@@ -148,7 +148,9 @@ class SeedReport:
     resource_count: int
 
 
-def inspect_seed(payload: Any, *, allow_sample_sections: bool = False) -> SeedReport:
+def inspect_seed(
+    payload: Any, *, allow_sample_sections: bool = False, today: date | None = None
+) -> SeedReport:
     """Inspect a parsed seed document and report every problem found.
 
     Total by construction — a document this rejects still yields a report
@@ -162,6 +164,14 @@ def inspect_seed(payload: Any, *, allow_sample_sections: bool = False) -> SeedRe
             credentials (see :func:`_sample_only_errors`). Only the bundled-sample
             path may pass ``True``; the default rejects them, so a new caller is
             fail-closed.
+        today: "today" for the actual-date future bound. A server caller passes
+            ``scheduling.services.project_today(None)``: a seed carries no project
+            time zone and the importer sets none, so every imported project runs on
+            the workspace's clock (else the server's), and the bound has to be
+            checked on the date the REST path will later hold that project to
+            (#5213). This module cannot read the workspace itself (it must import
+            without Django), so ``None`` — the Django-free fixture scripts — falls
+            back to the host's ``date.today()``.
 
     Returns:
         A :class:`SeedReport` whose ``valid`` is ``True`` only when ``errors``
@@ -179,7 +189,7 @@ def inspect_seed(payload: Any, *, allow_sample_sections: bool = False) -> SeedRe
             resource_count=0,
         )
 
-    errors = _document_errors(payload)
+    errors = _document_errors(payload, today)
     if not allow_sample_sections:
         errors = _sample_only_errors(payload) + errors
     return SeedReport(
@@ -219,7 +229,7 @@ def _claimed_shape(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _document_errors(payload: dict[str, Any]) -> list[str]:
+def _document_errors(payload: dict[str, Any], today: date | None = None) -> list[str]:
     """Collect every diagnostic for an object-shaped document.
 
     Version handling is the one place the passes are *not* purely additive, and
@@ -244,7 +254,7 @@ def _document_errors(payload: dict[str, Any]) -> list[str]:
         latest = SUPPORTED_MAJORS[-1]
         return [
             "$.schema_version: required and missing",
-            *_schema_errors({**payload, "schema_version": f"{latest}.0"}, latest),
+            *_schema_errors({**payload, "schema_version": f"{latest}.0"}, latest, today),
         ]
 
     major = version.split(".")[0] if isinstance(version, str) else None
@@ -254,7 +264,7 @@ def _document_errors(payload: dict[str, Any]) -> list[str]:
             f"$.schema_version: unsupported version {version!r}; this build supports {supported}"
         ]
 
-    return _schema_errors(payload, major)
+    return _schema_errors(payload, major, today)
 
 
 def _bounded_message(message: str) -> str:
@@ -281,7 +291,7 @@ def _error_message(error: Any) -> str:
     return str(error.message)
 
 
-def _schema_errors(payload: dict[str, Any], major: str) -> list[str]:
+def _schema_errors(payload: dict[str, Any], major: str, today: date | None = None) -> list[str]:
     """Run the structural pass, then the semantic passes it is a precondition for."""
     errors: list[str] = [
         f"{_json_path(e.absolute_path)}: {_bounded_message(_error_message(e))}"
@@ -291,7 +301,7 @@ def _schema_errors(payload: dict[str, Any], major: str) -> list[str]:
     # Referential integrity only runs when the document is structurally sound —
     # the cross-reference walk assumes well-typed slugs and arrays.
     if not errors:
-        errors.extend(_referential_errors(payload))
+        errors.extend(_referential_errors(payload, today))
         errors.extend(_node_budget_errors(payload))
         if major == "2":
             errors.extend(_event_errors(payload))
@@ -300,17 +310,20 @@ def _schema_errors(payload: dict[str, Any], major: str) -> list[str]:
     return errors
 
 
-def validate_seed(payload: Any, *, allow_sample_sections: bool = False) -> None:
+def validate_seed(
+    payload: Any, *, allow_sample_sections: bool = False, today: date | None = None
+) -> None:
     """Validate a parsed seed document. Returns ``None`` on success.
 
     Args:
         payload: the already-parsed JSON (a ``dict``), not a raw string.
         allow_sample_sections: see :func:`inspect_seed`. Default ``False``.
+        today: see :func:`inspect_seed`. Default: the host's ``date.today()``.
 
     Raises:
         SeedValidationError: with one message per problem found.
     """
-    report = inspect_seed(payload, allow_sample_sections=allow_sample_sections)
+    report = inspect_seed(payload, allow_sample_sections=allow_sample_sections, today=today)
     if not report.valid:
         raise SeedValidationError(report.errors)
 
@@ -960,9 +973,11 @@ class _RefContext:
     project_slugs: set[str]
     task_index: dict[str, set[str]]
     anchor: date | None = None
+    #: "today" on the imported projects' clock, for the actual-date future bound.
+    today: date | None = None
 
 
-def _referential_errors(payload: dict[str, Any]) -> list[str]:
+def _referential_errors(payload: dict[str, Any], today: date | None = None) -> list[str]:
     """Check duplicate slugs and dangling cross-references (ADR-0109 identity)."""
     errors: list[str] = []
 
@@ -979,6 +994,7 @@ def _referential_errors(payload: dict[str, Any]) -> list[str]:
         project_slugs,
         task_index,
         anchor=_parse_anchor(payload.get("anchor")),
+        today=today,
     )
 
     # program.lead -> account
@@ -1151,7 +1167,9 @@ def _project_reference_errors(
         _task_reference_errors(
             task, wbs, tpath, slug, sprint_slugs, label_slugs, own_tasks, ctx, errors
         )
-        _check_actual_dates(task, tpath, project, ctx.anchor or date.today(), errors)
+        _check_actual_dates(
+            task, tpath, project, ctx.anchor or date.today(), errors, today=ctx.today
+        )
 
     _check_dependencies(project, base, slug, ctx.task_index, errors)
     _check_baselines(project, base, own_tasks, errors)
@@ -1280,6 +1298,8 @@ def _check_actual_dates(
     project: dict[str, Any],
     anchor: date,
     errors: list[str],
+    *,
+    today: date | None = None,
 ) -> None:
     """Apply the shared ADR-1153 actual-date rules to a seed task.
 
@@ -1293,7 +1313,9 @@ def _check_actual_dates(
     ``anchor`` is the importer's own resolution (explicit anchor, else today), so
     relative dates mean here what they will mean at import. The bound mirrors
     ``actual_date_rules._bound_upper``: the later of today and the project's
-    declared ``status_date`` (absent from older seeds, which resolve to today). The
+    declared ``status_date`` (absent from older seeds, which resolve to today).
+    "Today" is ``today`` — the caller's project clock, see :func:`inspect_seed` —
+    else the host's date, the only clock a Django-free caller has. The
     project start is resolved without weekend-snapping, which differs
     from the importer by at most a few days and cannot matter against a
     366,000-day cap. The future bound only loosens as wall-clock time passes, so
@@ -1310,11 +1332,12 @@ def _check_actual_dates(
         if isinstance(value, str) and resolved[field] is None:
             errors.append(f"{tpath}.{field}: {value!r} is not a valid date")
     data_date = _resolve_seed_date(project.get("status_date"), anchor)
+    clock = today or date.today()
     violation = check_resolved_actual_dates(
         actual_start=resolved["actual_start"],
         actual_finish=resolved["actual_finish"],
         status=task.get("status", "NOT_STARTED"),
-        upper=max(date.today(), data_date) if data_date is not None else date.today(),
+        upper=max(clock, data_date) if data_date is not None else clock,
         project_start=_resolve_seed_date(project.get("start_date"), anchor),
     )
     if violation is not None:

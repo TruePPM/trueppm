@@ -61,7 +61,12 @@ class WorkingCalendar:
         return bool(self.working_days & (1 << d.weekday()))
 
     def snap_forward(self, d: date) -> date:
-        """Advance ``d`` to the next working day (returns ``d`` if already one)."""
+        """Advance ``d`` to the next working day (returns ``d`` if already one).
+
+        Deliberately not ``trueppm_scheduler``'s walk: this is demo-seed code, not a
+        served path, and it runs on a bare bitmask plus exception dates before any
+        scheduler ``Calendar`` exists (see the module docstring).
+        """
         for _ in range(_MAX_SNAP_DAYS):
             if self.is_working_day(d):
                 return d

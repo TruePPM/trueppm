@@ -6,7 +6,10 @@ action did, briefly, on the frontend). This command finds rows that *should*
 have been IN_PROGRESS under the new rule and corrects them in one pass so
 the unified data model holds for existing data, not just new mutations.
 
-Targeted rows: ``status=NOT_STARTED`` AND ``planned_start <= today``.
+Targeted rows: ``status=NOT_STARTED`` AND ``planned_start <= today``, where
+"today" is each task's own project date (``scheduling.services.project_today``,
+#5213) — the clock the date-gated start rule reads on every write. A server-wide
+date would promote a New York task one evening early, or hold one at UTC+13 back.
 
 For each, the command:
 
@@ -26,13 +29,21 @@ Usage::
 from __future__ import annotations
 
 import logging
+from datetime import date
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
 from trueppm_api.apps.projects.models import Task, TaskStatus
+from trueppm_api.apps.scheduling.services import project_today
+from trueppm_api.apps.workspace.models import Workspace
+
+#: The zone whose date is the latest on Earth (UTC+14): no project's "today" is
+#: later, so it bounds the candidate query before the per-project check.
+_LATEST_ZONE = ZoneInfo("Pacific/Kiritimati")
 
 logger = logging.getLogger(__name__)
 
@@ -51,19 +62,31 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        today = timezone.localdate()
-        candidates = Task.objects.filter(
-            status=TaskStatus.NOT_STARTED,
-            planned_start__lte=today,
-        ).only("id", "name", "planned_start", "actual_start")
+        workspace = Workspace.objects.filter(singleton_key=1).first()
+        todays: dict[Any, date] = {}
 
-        count = candidates.count()
+        def arrived(t: Task) -> bool:
+            if t.project_id not in todays:
+                todays[t.project_id] = project_today(t.project, workspace=workspace)
+            return t.planned_start is not None and t.planned_start <= todays[t.project_id]
+
+        prefilter = Task.objects.filter(
+            status=TaskStatus.NOT_STARTED,
+            planned_start__lte=timezone.localdate(timezone=_LATEST_ZONE),
+        ).select_related("project")
+        candidate_ids = [t.pk for t in prefilter if arrived(t)]
+        candidates = Task.objects.filter(pk__in=candidate_ids).only(
+            "id", "name", "planned_start", "actual_start", "status"
+        )
+
+        count = len(candidate_ids)
         if count == 0:
             self.stdout.write(self.style.SUCCESS("No tasks to backfill."))
             return
 
         self.stdout.write(
-            f"Found {count} NOT_STARTED task(s) with planned_start ≤ {today.isoformat()}."
+            f"Found {count} NOT_STARTED task(s) whose planned_start has arrived on "
+            "their project's own date."
         )
 
         if options["dry_run"]:

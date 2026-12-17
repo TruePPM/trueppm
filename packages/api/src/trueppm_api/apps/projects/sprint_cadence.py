@@ -153,23 +153,25 @@ def render_sprint_name(pattern: str, index: int) -> str:
     return pattern.replace(NAME_TOKEN, str(index))
 
 
-# TODO(#5009): the three walks below become trueppm_scheduler.next_working_day,
-# nth_working_day and working_day_count once scheduler 0.5 is on PyPI (keep this
-# module's tighter MAX_CALENDAR_SCAN_DAYS bound and CadenceError messages);
-# tests/apps/projects/test_calendar_walks_match_library.py pins them together.
+# The three walks below are the engine's (``trueppm_scheduler`` next_working_day,
+# nth_working_day and working_day_count, #5009). This module keeps its own, tighter
+# MAX_CALENDAR_SCAN_DAYS bound and its CadenceError messages on top of them, so an
+# operator still reads "no working day within N days" rather than an engine error.
 def _next_working_day(cal: Any, d: date) -> date:
     """``d`` itself when it is a working day, else the first working day after it."""
-    scanned = 0
-    while not cal.is_working_day(d):
-        if scanned >= MAX_CALENDAR_SCAN_DAYS:
-            raise CadenceError(
-                "This project's calendar has no working day within "
-                f"{MAX_CALENDAR_SCAN_DAYS} days of the requested start. Check the "
-                "project's working-day mask and its holiday overlays."
-            )
-        d += timedelta(days=1)
-        scanned += 1
-    return d
+    from trueppm_scheduler import InvalidScheduleInput, next_working_day
+
+    try:
+        found: date | None = next_working_day(d, cal, inclusive=True)
+    except InvalidScheduleInput:
+        found = None
+    if found is None or (found - d).days > MAX_CALENDAR_SCAN_DAYS:
+        raise CadenceError(
+            "This project's calendar has no working day within "
+            f"{MAX_CALENDAR_SCAN_DAYS} days of the requested start. Check the "
+            "project's working-day mask and its holiday overlays."
+        )
+    return found
 
 
 def _window_from_start(cal: Any, start: date, length_days: int) -> tuple[date, int]:
@@ -177,26 +179,23 @@ def _window_from_start(cal: Any, start: date, length_days: int) -> tuple[date, i
 
     ``start`` must already be a working day. Returns the inclusive finish date
     and the count of non-working days that fell inside the window — the number
-    the preview shows so a holiday-lengthened sprint reads as deliberate.
+    the preview shows so a holiday-lengthened sprint reads as deliberate. A
+    ``length_days`` below one is a one-day window, as it always was.
     """
-    counted = 1  # `start` is a working day and is day one
-    cursor = start
-    skipped = 0
-    scanned = 0
-    while counted < length_days:
-        cursor += timedelta(days=1)
-        scanned += 1
-        if scanned >= MAX_CALENDAR_SCAN_DAYS:
-            raise CadenceError(
-                f"This project's calendar cannot fit {length_days} working days "
-                f"within {MAX_CALENDAR_SCAN_DAYS} days of {start.isoformat()}. "
-                "Check the project's working-day mask and its holiday overlays."
-            )
-        if cal.is_working_day(cursor):
-            counted += 1
-        else:
-            skipped += 1
-    return cursor, skipped
+    from trueppm_scheduler import InvalidScheduleInput, nth_working_day
+
+    days = max(length_days, 1)
+    try:
+        finish: date | None = nth_working_day(start, days, cal)
+    except InvalidScheduleInput:
+        finish = None
+    if finish is None or (finish - start).days >= MAX_CALENDAR_SCAN_DAYS:
+        raise CadenceError(
+            f"This project's calendar cannot fit {length_days} working days "
+            f"within {MAX_CALENDAR_SCAN_DAYS} days of {start.isoformat()}. "
+            "Check the project's working-day mask and its holiday overlays."
+        )
+    return finish, (finish - start).days + 1 - days
 
 
 def working_days_in_window(cal: Any, start: date, finish: date) -> tuple[int, int]:
@@ -206,6 +205,8 @@ def working_days_in_window(cal: Any, start: date, finish: date) -> tuple[int, in
     the calendar read-out stays server-computed so an edited row reports the same
     kind of fact a generated one does.
     """
+    from trueppm_scheduler import working_day_count
+
     # Strictly greater, matching the model's own CheckConstraint — a same-day
     # window is rejected here rather than at INSERT time as an IntegrityError.
     # (The serializer rejects it first; the guard keeps the helper honest for
@@ -215,7 +216,7 @@ def working_days_in_window(cal: Any, start: date, finish: date) -> tuple[int, in
     span = (finish - start).days + 1
     if span > MAX_CALENDAR_SCAN_DAYS:
         raise CadenceError(f"An iteration may not span more than {MAX_CALENDAR_SCAN_DAYS} days.")
-    working = sum(1 for i in range(span) if cal.is_working_day(start + timedelta(days=i)))
+    working = int(working_day_count(start, finish, cal))
     return working, span - working
 
 
@@ -283,6 +284,9 @@ def build_cadence(
                 exists=name in taken,
             )
         )
+        # The next sprint may start the day after this one ends; _next_working_day
+        # (the engine's walk) snaps it onto the calendar.
+        # engine-boundary-ok: calendar-day cursor, snapped by the library
         cursor = finish + timedelta(days=1)
     return rows
 

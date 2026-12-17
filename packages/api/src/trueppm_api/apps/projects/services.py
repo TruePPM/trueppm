@@ -286,46 +286,29 @@ def enqueue_project_cascade_soft_delete(project_id: str | uuid.UUID) -> None:
 # ---------------------------------------------------------------------------
 
 
-# TODO(#5009): call trueppm_scheduler.working_day_count once scheduler 0.5 is on PyPI;
-# tests/apps/projects/test_calendar_walks_match_library.py pins the two together.
 def _working_days(start: date, finish: date, working_days_mask: int = 31) -> int:
     """Count working days in [start, finish] inclusive using a weekday bitmask.
 
-    Mon=1, Tue=2, Wed=4, Thu=8, Fri=16, Sat=32, Sun=64. Default 31 = Mon–Fri.
+    Mon=1, Tue=2, Wed=4, Thu=8, Fri=16, Sat=32, Sun=64. Default 31 = Mon–Fri. Counted
+    by the engine (``trueppm_scheduler.working_day_count``, #5009) on a calendar with
+    that mask and no exceptions; ``finish`` before ``start`` counts 0.
     """
-    total = 0
-    cur = start
-    while cur <= finish:
-        # Python: Monday=0 → bit 1; map weekday() to bitmask.
-        bit = 1 << cur.weekday()
-        if working_days_mask & bit:
-            total += 1
-        # Guard the final increment: stepping past date.max raises OverflowError.
-        # Reachable only via an absurd finish (the serializer caps the span first,
-        # #951) but kept here so no caller can crash the count.
-        if cur >= date.max:
-            break
-        cur += timedelta(days=1)
-    return total
+    from trueppm_scheduler import Calendar, working_day_count
+
+    return working_day_count(start, finish, Calendar(working_days=working_days_mask))
 
 
-# TODO(#5009): call trueppm_scheduler.working_day_count once scheduler 0.5 is on PyPI.
 def _layered_working_days(cal: Any, start: date, finish: date) -> int:
     """Working-day count in ``[start, finish]`` inclusive under a composed calendar.
 
-    Counts through the scheduler ``Calendar``'s ``is_working_day`` so holiday
-    exceptions, overlay layers and inherited calendars are honored — the same
-    answer CPM, Monte Carlo and sprint generation give for the same window (#3004).
+    The engine's own count (``trueppm_scheduler.working_day_count``, #5009) over the
+    scheduler ``Calendar``, so holiday exceptions, overlay layers and inherited
+    calendars are honored — the same answer CPM, Monte Carlo and sprint generation
+    give for the same window (#3004). ``finish`` before ``start`` counts 0.
     """
-    total = 0
-    cur = start
-    while cur <= finish:
-        if cal.is_working_day(cur):
-            total += 1
-        if cur >= date.max:
-            break
-        cur += timedelta(days=1)
-    return total
+    from trueppm_scheduler import working_day_count
+
+    return int(working_day_count(start, finish, cal))
 
 
 def project_working_day_duration(

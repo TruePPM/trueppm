@@ -185,7 +185,6 @@ def schedule_result_finish(result: Any) -> Finish | None:
     return latest_finish((t.early_finish, task_finish_at_day_start(t), None) for t in result.tasks)
 
 
-# TODO(#5009): use trueppm_scheduler.previous_working_day once scheduler 0.5 is on PyPI.
 def working_time_end_day(finish: Finish, calendar: Any) -> date:
     """The day whose end is the same working-time position as ``finish``.
 
@@ -195,12 +194,12 @@ def working_time_end_day(finish: Finish, calendar: Any) -> date:
     finish) is kept as recorded: it is a fact the user entered, not a reading the
     engine chose, and it cannot hop a weekend between two recalculations.
     """
-    from trueppm_scheduler.engine import _prev_working_day
+    from trueppm_scheduler import previous_working_day
 
     day, at_day_start = finish
     if not at_day_start:
         return day
-    return _prev_working_day(day - timedelta(days=1), calendar)
+    return previous_working_day(day, calendar)
 
 
 def finish_shift_days(prior: Finish, new: Finish, calendar: Any | None) -> int:

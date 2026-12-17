@@ -101,7 +101,11 @@ from trueppm_api.apps.resources.models import (
     TaskSkillRequirement,
 )
 from trueppm_api.apps.resources.services import ensure_project_resource
-from trueppm_api.apps.scheduling.services import enqueue_recalculate, recalc_lock_order
+from trueppm_api.apps.scheduling.services import (
+    enqueue_recalculate,
+    project_today,
+    recalc_lock_order,
+)
 from trueppm_api.apps.sync.broadcast import broadcast_board_event
 from trueppm_api.apps.sync.sequence import allocate_for_projects, coalesce_sync_seq
 from trueppm_api.apps.timetracking.models import (
@@ -277,7 +281,9 @@ def import_seed(
     # Agent actions and share links are evidence and credentials: only the
     # server-curated sample path (``load_sample``, the one caller that passes
     # is_sample) may carry them, the same trust line ``persona_password`` uses.
-    validate_seed(payload, allow_sample_sections=is_sample)
+    # The imported projects carry no zone of their own, so their clock is the
+    # workspace's: the actual-date bound is checked on that date (#5213).
+    validate_seed(payload, allow_sample_sections=is_sample, today=project_today(None))
     importer = _SeedImporter(
         payload,
         owner=owner,

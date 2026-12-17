@@ -66,9 +66,11 @@ schedule**. Each gains a clause naming the status change, and the confirmation
 after the write repeats what actually happened. A future date changes nothing but
 the date, and the controls read as they always have.
 
-"Already arrived" is judged against **the server's date**, not your browser's. On
+"Already arrived" is judged against **the project's date** (its time zone, else the
+workspace's, else the server's), as the server resolves it, not your browser's. On
 a team spread across time zones the two can disagree by a day, and it is the
-server that decides.
+server that decides. See "Today" is the project's own date, below, for what
+changes in 0.5.
 
 To commit a past start *without* moving the task out of To Do, set the status back
 to **To Do** after committing — the promote only fires on the write that sets the
@@ -325,6 +327,23 @@ people update the board on Monday for work they finished on Friday.
 | **In review** ⇄ **Complete** | Nothing changes — the recorded finish is kept |
 | Reopened out of In review or Complete | **Actual finish** is cleared |
 
+**"Today" is the project's own date.** From 0.5, every rule on this page that reads
+or records today — the recorded actual dates above, whether the change comes from the
+app, the API or an external system's task sync; committing a start that has already
+arrived; and the future-date ceiling below — will use the date on the project's
+clock: the project's time zone (**Project settings → General**), else the workspace
+time zone, else the server's. It is the same date the project's data date defaults
+to, so a New York project updated at 10 pm will record that evening's date, not the
+next day's UTC date, and a recorded date cannot land past the ceiling it is checked
+against. A seed import checks its actual dates on the workspace's clock, because an
+imported project has no time zone of its own until you set one.
+
+:::note[Ships in 0.5]
+In 0.4 these rules, like the default data date, use the server's date (UTC in the
+shipped Helm chart). In the evening west of UTC, a status change can record
+tomorrow's date as the actual start or finish.
+:::
+
 Two things about this table are deliberate and worth stating plainly, because both
 look like omissions.
 
@@ -355,7 +374,8 @@ Three rules apply, and TruePPM will tell you which one you hit:
 - **Actual start cannot be later than actual finish.** Editing either field is
   checked against whatever the other one currently holds.
 - **Neither date can be in the future.** The ceiling is the project's data date
-  when that is set ahead of today, otherwise today.
+  when that is set ahead of today, otherwise today — from 0.5, the project's today, as
+  above.
 - **Actual finish can only be set on a task that is in review or complete.** On a
   task still in progress the field is present but inert, and says so. This is not
   bureaucracy: the scheduling engine reads a recorded finish as "this task is

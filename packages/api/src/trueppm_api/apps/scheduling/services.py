@@ -70,8 +70,18 @@ VELOCITY_ROLLING_WINDOW = 6
 _PROJECT_ZONE_CACHE_ATTR = "_project_today_zone"
 
 
-def project_today(project: Any) -> date:
-    """Today's date on the project's wall clock — the default CPM / Monte Carlo data date.
+def project_today(project: Any, *, workspace: Any = None) -> date:
+    """Today's date on the project's wall clock — THE "today" of every project-scoped date rule.
+
+    The project clock rule (#5213): any rule that compares a project's dates against
+    "today", or stamps "today" onto one, reads this — never ``timezone.localdate()``,
+    which is the server's zone (UTC in the shipped chart). That covers the default
+    data date, the actual-date future bound (``actual_date_rules._bound_upper``), the
+    ``actual_start`` / ``actual_finish`` stamps a status change or the date-gated start
+    rule writes (``TaskEditSerializer``), and the ``server_date`` the project payload
+    emits so a client can predict those rules. Mixing the two clocks is the bug: a New
+    York project in the evening had the data date on today and ``actual_start``
+    stamped tomorrow, which the future bound then had to tolerate.
 
     A data date is a calendar date, and "today" depends on where the project runs: with
     the server on UTC, a project in the Americas would be floored at tomorrow for its
@@ -88,6 +98,9 @@ def project_today(project: Any) -> date:
     and seed replay) would otherwise pay that query once per task. The date itself is
     not cached, so a long-lived instance still crosses midnight correctly; a workspace
     zone changed while one instance is in use is picked up by the next instance.
+    ``workspace`` is an already-loaded workspace (anything with a ``timezone``) for a
+    caller resolving many projects at once, so a list costs one workspace read, not one
+    per row.
     """
     from trueppm_api.apps.notifications.services import resolve_quiet_hours_timezone
 
@@ -96,7 +109,7 @@ def project_today(project: Any) -> date:
     if cached is not None and cached[0] == key:
         zone = cached[1]
     else:
-        zone, _source = resolve_quiet_hours_timezone(project)
+        zone, _source = resolve_quiet_hours_timezone(project, workspace=workspace)
         if project is not None:
             # An object that refuses attributes (slots, a frozen stub) just resolves
             # every time.
@@ -1373,63 +1386,27 @@ def forecast_diagnostic(
     }
 
 
-# TODO(#5010): call trueppm_scheduler.roll_up_summary once scheduler 0.5 is on PyPI;
-# tests/apps/scheduling/test_summary_rollup_matches_library.py pins the two together.
 def _rollup_one_summary(
     sid: str, leaf_results: list[Any], db_task_by_id: dict[str, Any]
 ) -> Any | None:
     """Derive one summary task's synthetic CPM row from its leaf results (ADR-0105).
 
+    The derivation is the engine's, not the API's (#5010):
+    ``trueppm_scheduler.roll_up_summary`` takes the earliest start, the latest
+    finish, and the tightest ``total_float`` and critical-if-any over the
+    **incomplete** leaves (#5183: a completed leaf's pinned zero float says nothing
+    about the open work beside it). Which float a summary reports decides whether a
+    WBS group reads as critical, so it is a scheduling rule and lives beside the pass
+    that produced the leaf values. This wrapper only supplies the row's display name.
+
     Returns ``None`` when no leaf carries both an early start and an early finish:
     there is nothing to roll up, and a half-populated row would render a bar with
     no span rather than no bar at all.
     """
-    from datetime import timedelta
+    from trueppm_scheduler import roll_up_summary
 
-    from trueppm_scheduler.models import Task as SchedTask
-
-    es_dates = [t.early_start for t in leaf_results if t.early_start is not None]
-    ef_dates = [t.early_finish for t in leaf_results if t.early_finish is not None]
-    if not es_dates or not ef_dates:
-        return None
-
-    ls_dates = [t.late_start for t in leaf_results if t.late_start is not None]
-    lf_dates = [t.late_finish for t in leaf_results if t.late_finish is not None]
-    # ADR-0752: a summary's span start is the earliest of its leaves' span
-    # starts — the same min-aggregation as early_start, so a leaf whose work
-    # actually began before its own remaining-work window (actual_start <
-    # early_start) still pulls the rolled-up summary bar's span left. Falls
-    # back to early_start when no leaf carries one (pre-#2622 synced rows).
-    ss_dates = [t.scheduled_start for t in leaf_results if t.scheduled_start is not None]
-    # #5183: float and criticality are taken over the INCOMPLETE leaves only. The
-    # engine pins a completed leaf to its recorded dates, which yields a zero float
-    # that says nothing about the open work beside it; counting it made any summary
-    # holding finished work report total_float = 0 while is_critical stayed False.
-    # An all-complete summary reads like a completed leaf: zero float, not critical.
-    # The completion predicate is inlined (not the engine's private _is_complete)
-    # because the API may import only names the released scheduler wheel carries.
-    open_results = [
-        t
-        for t in leaf_results
-        if getattr(t, "actual_finish", None) is None
-        and (getattr(t, "percent_complete", 0) or 0) < 100
-    ]
-    floats = [t.total_float for t in open_results if t.total_float is not None]
-
-    summary_sched = SchedTask(
-        id=sid,
-        name=db_task_by_id[sid].name if sid in db_task_by_id else sid,
-        duration=timedelta(days=0),
-    )
-    summary_sched.early_start = min(es_dates)
-    summary_sched.early_finish = max(ef_dates)
-    summary_sched.late_start = min(ls_dates) if ls_dates else summary_sched.early_start
-    summary_sched.late_finish = max(lf_dates) if lf_dates else summary_sched.early_finish
-    summary_sched.scheduled_start = min(ss_dates) if ss_dates else summary_sched.early_start
-    summary_sched.total_float = min(floats) if floats else timedelta(days=0)
-    summary_sched.free_float = timedelta(days=0)
-    summary_sched.is_critical = any(t.is_critical for t in open_results)
-    return summary_sched
+    name = db_task_by_id[sid].name if sid in db_task_by_id else sid
+    return roll_up_summary(sid, leaf_results, name=name)
 
 
 def apply_summary_rollups(

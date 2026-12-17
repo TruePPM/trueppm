@@ -473,8 +473,10 @@ test.describe('Program lifecycle settings (#530)', () => {
         status: 200,
         contentType: 'application/json',
         body: pj({
-          program: { ...FIXTURE_PROGRAM, is_closed: true },
-          sub_programs: [{ ...FIXTURE_PROGRAM, id: NEW_SUB_ID, name: 'Alpha', code: 'ALPHA' }],
+          program: { ...FIXTURE_PROGRAM, created_by: 1, is_closed: true },
+          sub_programs: [
+            { ...FIXTURE_PROGRAM, created_by: 1, id: NEW_SUB_ID, name: 'Alpha', code: 'ALPHA' },
+          ],
         }),
       });
     });

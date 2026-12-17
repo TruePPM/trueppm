@@ -137,7 +137,9 @@ class Command(BaseCommand):
         run has to answer is "did I grab the right file?" — the program slug in
         particular, since that is what the real import would wipe and rebuild.
         """
-        report = inspect_seed(payload)
+        from trueppm_api.apps.scheduling.services import project_today
+
+        report = inspect_seed(payload, today=project_today(None))
 
         self.stdout.write(f"Checked {path}")
         self.stdout.write(f"  schema_version: {report.schema_version or '(missing)'}")

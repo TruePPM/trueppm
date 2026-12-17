@@ -66,9 +66,9 @@ const FIXTURE_TASKS = [
 
 // Sibling-project tasks returned by the program task-search endpoint.
 const CROSS_ROWS = [
-  { id: 'x1', name: 'Security sign-off', short_id: 'SEC-3', project_id: 'p-sec', project_name: 'Security' },
-  { id: 'x2', name: 'Security review', short_id: 'SEC-8', project_id: 'p-sec', project_name: 'Security' },
-  { id: 'x3', name: 'Legal go-ahead', short_id: 'LEG-1', project_id: 'p-leg', project_name: 'Legal' },
+  { id: 'x1', name: 'Security sign-off', short_id: 3, short_id_display: 'T3', qualified_id: 'SEC-3', project_id: 'p-sec', project_name: 'Security' },
+  { id: 'x2', name: 'Security review', short_id: 8, short_id_display: 'T8', qualified_id: 'SEC-8', project_id: 'p-sec', project_name: 'Security' },
+  { id: 'x3', name: 'Legal go-ahead', short_id: 1, short_id_display: 'T1', qualified_id: 'LEG-1', project_id: 'p-leg', project_name: 'Legal' },
 ];
 
 /** Register the program task-search mock. */

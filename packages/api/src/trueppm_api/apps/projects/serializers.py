@@ -924,9 +924,10 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # ran the 30 s fallback poll forever. Calls the SAME predicate the consumer
     # enforces — one rule, called twice (ADR-0133).
     can_subscribe_live = serializers.SerializerMethodField()
-    # The server's own current date, so a client can tell whether a date it is about to
-    # commit has already arrived (#3075). Several server rules are gated on
-    # ``timezone.localdate()`` — most visibly the NOT_STARTED → IN_PROGRESS promote in
+    # The server's own current date for this project, so a client can tell whether a
+    # date it is about to commit has already arrived (#3075). Several server rules are
+    # gated on the project clock (``scheduling.services.project_today``, #5213) — most
+    # visibly the NOT_STARTED → IN_PROGRESS promote in
     # ``TaskEditSerializer._apply_date_gated_start_transition`` — and a client comparing
     # against the *browser's* date gets a different answer across a timezone boundary,
     # which is the one case where the answer matters. Emitted rather than inferred for
@@ -1631,16 +1632,38 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
 
     @extend_schema_field(serializers.DateField())
     def get_server_date(self, obj: Project) -> str:
-        """The server's current date, as the date-gated task rules resolve it.
+        """The server's current date for this project, as the date-gated task rules resolve it.
 
-        ``timezone.localdate()`` — the exact call
-        ``TaskEditSerializer._apply_date_gated_start_transition`` and the other
-        date-gated rules make — so a client can predict them instead of guessing from
-        the browser clock. Not per-project: it resolves ``settings.TIME_ZONE``, which is
-        what those rules read. Named for what it is rather than "today", because whose
-        today it is is precisely the thing that was ambiguous (#3075).
+        ``project_today(project)`` — the exact call
+        ``TaskEditSerializer._apply_date_gated_start_transition``, the actual-date
+        stamps and the actual-date future bound make (the project clock, #5213) — so a
+        client can predict them instead of guessing from the browser clock. Per
+        project: it resolves ``Project.timezone``, then the workspace's, then
+        ``settings.TIME_ZONE``. Named for what it is rather than "today", because
+        whose today it is is precisely the thing that was ambiguous (#3075).
         """
-        return timezone.localdate().isoformat()
+        from trueppm_api.apps.scheduling.services import project_today
+
+        # A project with its own zone never reaches the workspace tier, so only a
+        # zoneless one pays the (once-per-payload) workspace read.
+        own_zone = (getattr(obj, "timezone", "") or "").strip()
+        workspace = None if own_zone else self._server_date_workspace()
+        return project_today(obj, workspace=workspace).isoformat()
+
+    def _server_date_workspace(self) -> Any:
+        """The workspace timezone, read once per serialized payload, not once per project.
+
+        Cached in the serializer context, which a list serializer shares with every
+        child, so a project list pays one workspace read for ``server_date``.
+        """
+        from types import SimpleNamespace
+
+        from trueppm_api.apps.notifications.services import _workspace_timezone_name
+
+        key = "_server_date_workspace"
+        if key not in self.context:
+            self.context[key] = SimpleNamespace(timezone=_workspace_timezone_name())
+        return self.context[key]
 
     def _caller_sees_cost(self, obj: Project) -> bool:
         """Whether the caller holds project ADMIN+ (Project Manager) on ``obj`` (ADR-1324 §4).
@@ -8209,16 +8232,20 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         drops; explicit ``actual_start = planned_start`` for past drops is set here
         so the IN_PROGRESS side-effect branch doesn't overwrite it).
         """
+        from trueppm_api.apps.scheduling.services import project_today
+
         if (
             "planned_start" in validated_data
             and validated_data["planned_start"] is not None
             and "status" not in validated_data
             and instance.status == TaskStatus.NOT_STARTED
-            and validated_data["planned_start"] <= timezone.localdate()
+            # The project clock (#5213): the same "today" the data date and the
+            # actual-date bound read, never the server's UTC date.
+            and validated_data["planned_start"] <= project_today(instance.project)
         ):
             validated_data["status"] = TaskStatus.IN_PROGRESS
             if (
-                validated_data["planned_start"] < timezone.localdate()
+                validated_data["planned_start"] < project_today(instance.project)
                 and "actual_start" not in validated_data
             ):
                 validated_data["actual_start"] = validated_data["planned_start"]
@@ -8243,7 +8270,10 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             if role is not None and role >= Role.MEMBER:
                 validated_data["status"] = TaskStatus.IN_PROGRESS
                 if "actual_start" not in validated_data and not instance.actual_start:
-                    validated_data["actual_start"] = timezone.localdate()
+                    from trueppm_api.apps.scheduling.services import project_today
+
+                    # Project clock (#5213), as every actual-date stamp is.
+                    validated_data["actual_start"] = project_today(instance.project)
 
     def _apply_percent_complete_auto_status(
         self, instance: Task, validated_data: dict[str, Any]
@@ -8334,8 +8364,15 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         new_status: str,
         old_status: str,
     ) -> None:
-        """Auto-set actual_start/actual_finish/remaining_points for the target status."""
-        today = timezone.localdate()
+        """Auto-set actual_start/actual_finish/remaining_points for the target status.
+
+        "Today" is the project clock (``project_today``, #5213): the stamped date is
+        the one the data date and the actual-date future bound read, so a stamp made
+        in a project's local evening is not a server-UTC tomorrow.
+        """
+        from trueppm_api.apps.scheduling.services import project_today
+
+        today = project_today(instance.project)
 
         # Reopening out of a sign-off state: clear actual_finish unless explicitly
         # provided. Checked first so it applies regardless of the target status.

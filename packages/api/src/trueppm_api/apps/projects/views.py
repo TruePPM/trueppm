@@ -3609,8 +3609,9 @@ class ProjectViewSet(
             )
         ]
 
-        # TODO(#5009): may legitimately stay hand-rolled — it evaluates each source calendar
-        # per day to attribute blocking sources, which no library count/walk helper returns.
+        # Not a working-day walk: the preview lists EVERY calendar day and asks each
+        # source calendar the engine's own is_working_day, to attribute the block to its
+        # source — a per-day verdict no library count or walk helper returns (#5009).
         days: list[dict[str, Any]] = []
         day = start
         while day <= end:
@@ -3620,6 +3621,7 @@ class ProjectViewSet(
                 if not sched.is_working_day(day)
             ]
             days.append({"date": day, "working": not blocking, "sources": blocking})
+            # engine-boundary-ok: lists every day; the verdict is the library's
             day += datetime.timedelta(days=1)
 
         return Response({"start": start, "end": end, "days": days})

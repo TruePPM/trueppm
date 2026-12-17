@@ -2961,7 +2961,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8,<1.0" },
     { name = "schemathesis", marker = "extra == 'fuzz'", specifier = ">=4.0,<5.0" },
     { name = "testcontainers", extras = ["postgres"], marker = "extra == 'dev'", specifier = ">=4.7,<5.0" },
-    { name = "trueppm-scheduler", specifier = ">=0.5.0a1,<0.6" },
+    { name = "trueppm-scheduler", specifier = ">=0.5.0a2,<0.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29,<1.0" },
     { name = "whitenoise", specifier = ">=6.0,<7.0" },
 ]
@@ -2969,14 +2969,14 @@ provides-extras = ["c", "binary", "dev", "fuzz"]
 
 [[package]]
 name = "trueppm-scheduler"
-version = "0.5.0a1"
+version = "0.5.0a2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/ef/b980cbaa4d4746b4fd878e5ce696bcde58f7c492e9b705d70405df92de48/trueppm_scheduler-0.5.0a1.tar.gz", hash = "sha256:40929aea8be1d22bd64860984e4a6fed8d99f75536d6ad9463d74257f218b3f8", size = 1016355, upload-time = "2026-12-12T00:57:01.28Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/10/ef/1a6ac0894fe8aa88e82a39da020051c56637f3b1f44c92be3cbe804cbedb/trueppm_scheduler-0.5.0a2.tar.gz", hash = "sha256:b4e5341de8cb59c73ac42e9b9501373f440c9dc9d18b2de9e17a262bd50a450b", size = 1034768, upload-time = "2026-12-15T13:06:25.052Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ed/74/d320733a37756936056838b85b3881497fa2ab6ad63addb59d98d253c790/trueppm_scheduler-0.5.0a1-py3-none-any.whl", hash = "sha256:04b0de6c29f9dda5c43ab19223560febb6bc81c40b4094f1c406ed0b8f0cf189", size = 359980, upload-time = "2026-12-12T00:56:59.538Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/24/27cadaf6466ba3ffac2354036845b804a2bbb278e928e08688131e7d4734/trueppm_scheduler-0.5.0a2-py3-none-any.whl", hash = "sha256:ee5c41db25c5a5f6d1c9b3df87134b4b63bb2c525ba71e9ea8495c48751df405", size = 361556, upload-time = "2026-12-15T13:06:23.601Z" },
 ]
 
 [[package]]

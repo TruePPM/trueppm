@@ -174,3 +174,75 @@ def test_idempotent_second_run_is_a_noop(project: Project) -> None:
     second = _run()
     assert "Backfilled 1 task" in first
     assert "No tasks to backfill" in second
+
+
+@pytest.mark.django_db
+def test_date_gate_reads_each_projects_own_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    """02:00 UTC on 2026-03-14 is 22:00 on the 13th in New York (#5213): a task
+    starting on the 14th has not arrived there, one starting on the 13th has."""
+    from datetime import UTC, datetime
+
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 3, 14, 2, 0, tzinfo=UTC))
+    ny = Project.objects.create(name="NY", start_date=date(2026, 3, 1), timezone="America/New_York")
+    utc = Project.objects.create(name="UTC", start_date=date(2026, 3, 1), timezone="UTC")
+    ny_future = Task.objects.create(
+        project=ny,
+        name="NY 14th",
+        duration=3,
+        status="NOT_STARTED",
+        planned_start=date(2026, 3, 14),
+    )
+    ny_today = Task.objects.create(
+        project=ny,
+        name="NY 13th",
+        duration=3,
+        status="NOT_STARTED",
+        planned_start=date(2026, 3, 13),
+    )
+    utc_today = Task.objects.create(
+        project=utc,
+        name="UTC 14th",
+        duration=3,
+        status="NOT_STARTED",
+        planned_start=date(2026, 3, 14),
+    )
+    output = _run()
+    for t in (ny_future, ny_today, utc_today):
+        t.refresh_from_db()
+    assert ny_future.status == "NOT_STARTED"
+    assert ny_today.status == "IN_PROGRESS"
+    assert utc_today.status == "IN_PROGRESS"
+    assert "Backfilled 2 task" in output
+
+
+@pytest.mark.django_db
+def test_date_gate_reads_projects_east_of_utc(monkeypatch: pytest.MonkeyPatch) -> None:
+    """11:00 UTC on 2026-03-14 is 01:00 on the 15th in Pacific/Kiritimati (#5213):
+    a task starting on the 15th has arrived there, though the UTC date is the 14th.
+    Pins the pre-filter's upper bound, which must admit the furthest-ahead zone."""
+    from datetime import UTC, datetime
+
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 3, 14, 11, 0, tzinfo=UTC))
+    east = Project.objects.create(
+        name="Kiritimati", start_date=date(2026, 3, 1), timezone="Pacific/Kiritimati"
+    )
+    utc = Project.objects.create(name="UTC", start_date=date(2026, 3, 1), timezone="UTC")
+    east_task = Task.objects.create(
+        project=east,
+        name="East 15th",
+        duration=3,
+        status="NOT_STARTED",
+        planned_start=date(2026, 3, 15),
+    )
+    utc_task = Task.objects.create(
+        project=utc,
+        name="UTC 15th",
+        duration=3,
+        status="NOT_STARTED",
+        planned_start=date(2026, 3, 15),
+    )
+    _run()
+    east_task.refresh_from_db()
+    utc_task.refresh_from_db()
+    assert east_task.status == "IN_PROGRESS"
+    assert utc_task.status == "NOT_STARTED"

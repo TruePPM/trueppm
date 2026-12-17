@@ -35,7 +35,7 @@ from django.utils import timezone
 from trueppm_api.apps.projects.utilization import (
     _DEFAULT_WORKING_DAYS,
     _exception_ranges,
-    _is_working_day,
+    _raw_calendar,
 )
 
 if TYPE_CHECKING:
@@ -212,15 +212,18 @@ def _last_working_day_start(project: Project, sprint: Sprint, now: _dt.datetime)
     mask = cal.working_days if cal is not None else _DEFAULT_WORKING_DAYS
     ranges = _exception_ranges(cal.exceptions) if cal is not None else []
 
+    from trueppm_scheduler import InvalidScheduleInput, previous_working_day
+
     today = timezone.localdate(now)
-    # TODO(#5009): this scan becomes trueppm_scheduler.previous_working_day once scheduler 0.5
-    # is on PyPI. It reads the RAW ``project.calendar`` mask + exceptions, not
-    # ``compose_project_calendar()``, so swapping to a composed Calendar is a behavior change.
-    day = today - _dt.timedelta(days=1)
-    for _ in range(_MAX_BACK_SCAN_DAYS):
-        if _is_working_day(mask, ranges, day):
-            break
-        day -= _dt.timedelta(days=1)
+    # The engine's walk (#5009) over the RAW ``project.calendar`` mask + exceptions, not
+    # ``compose_project_calendar()`` — widening it to layers is a behavior change.
+    # A calendar with no working day in the last _MAX_BACK_SCAN_DAYS stops at that
+    # floor, as the bounded scan always did.
+    floor = today - _dt.timedelta(days=_MAX_BACK_SCAN_DAYS + 1)  # engine-boundary-ok: scan floor
+    try:
+        day = max(previous_working_day(today, _raw_calendar(mask, ranges)), floor)
+    except InvalidScheduleInput:
+        day = floor
 
     start = timezone.make_aware(
         _dt.datetime.combine(day, _dt.time.min), timezone.get_current_timezone()
