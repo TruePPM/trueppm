@@ -466,6 +466,17 @@ def test_sprint_target_milestone_must_exist() -> None:
     _expect_error(seed, "no task '404' in this project")
 
 
+@pytest.mark.parametrize("field", ["capacity_points", "committed_points", "completed_points"])
+def test_sprint_points_are_bounded_by_the_int4_column_ceiling(field: str) -> None:
+    """The columns are int4; a larger value would 500 the import with a DataError."""
+    seed = _valid_seed()
+    seed["projects"][0]["sprints"][0][field] = 2_147_483_647
+    validate_seed(seed)
+
+    seed["projects"][0]["sprints"][0][field] = 2_147_483_648
+    _expect_error(seed, field)
+
+
 def test_baseline_task_must_exist() -> None:
     seed = _valid_seed()
     seed["projects"][0]["baselines"][0]["tasks"][0]["task"] = "404"

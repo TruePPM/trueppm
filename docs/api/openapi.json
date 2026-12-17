@@ -109053,15 +109053,18 @@
                     },
                     "committed_points": {
                         "type": "integer",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 2147483647
                     },
                     "completed_points": {
                         "type": "integer",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 2147483647
                     },
                     "capacity_points": {
                         "type": "integer",
-                        "minimum": 0
+                        "minimum": 0,
+                        "maximum": 2147483647
                     },
                     "target_milestone": {
                         "$ref": "#/components/schemas/SeedDocumentWbsPath",

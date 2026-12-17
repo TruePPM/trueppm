@@ -649,7 +649,7 @@ def test_far_future_start_date_alone_does_not_500(client: APIClient, project: Pr
     res = client.post(
         url(project), body(count=25, length_days=2, start_date="3517-09-30"), format="json"
     )
-    assert res.status_code < 500, res.content
+    assert res.status_code == 201, res.content
 
 
 @pytest.mark.django_db

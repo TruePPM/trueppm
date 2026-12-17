@@ -678,9 +678,9 @@
         "start_date": { "$ref": "#/$defs/seedDate" },
         "finish_date": { "$ref": "#/$defs/seedDate" },
         "state": { "enum": ["PLANNED", "ACTIVE", "COMPLETED", "CANCELLED"] },
-        "committed_points": { "type": "integer", "minimum": 0 },
-        "completed_points": { "type": "integer", "minimum": 0 },
-        "capacity_points": { "type": "integer", "minimum": 0 },
+        "committed_points": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "completed_points": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "capacity_points": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
         "target_milestone": {
           "$ref": "#/$defs/wbsPath",
           "description": "wbs_path of a milestone task in the same project."
