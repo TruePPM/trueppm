@@ -404,3 +404,17 @@ describe('task-less non-project time (#5243)', () => {
     expect(isTasklessRow(nonProjectRowMeta('training'))).toBe(true);
   });
 });
+
+describe('buildRows citation (#3888)', () => {
+  it('labels the row with the qualified id when the server sends one', () => {
+    expect(buildRows([entry({ task_qualified_id: 'RIV-T-1' })])[0].taskShortId).toBe('RIV-T-1');
+  });
+
+  it('falls back to the raw short id, then to empty', () => {
+    expect(buildRows([entry({ task_qualified_id: null })])[0].taskShortId).toBe('RIV-1');
+    expect(buildRows([entry({ task_qualified_id: '' })])[0].taskShortId).toBe('RIV-1');
+    expect(
+      buildRows([entry({ task_qualified_id: null, task_short_id: null })])[0].taskShortId,
+    ).toBe('');
+  });
+});

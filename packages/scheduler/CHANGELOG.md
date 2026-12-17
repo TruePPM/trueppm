@@ -26,6 +26,17 @@ change between releases. Pin an exact version (e.g.
   can therefore finish earlier than before, which affects `schedule()`,
   `derive_value` and `monte_carlo`.
 
+### Added
+
+- `Project.children_map` (summary task id to direct child ids), appended as the
+  last field. `schedule()`, `monte_carlo()` and `to_graph()` apply it through
+  `expand_summary_dependencies` and return leaf rows only, matching a project you
+  expanded yourself; `to_dict()`/`to_json()` write it only when set, and
+  `from_dict()`/`from_json()` read it back. A key naming no task in `tasks` (an
+  already-expanded project) raises `InvalidScheduleInput`, as do `derive_value()`
+  on a project carrying the field and `perturb_task_duration()` on a summary id
+  ([#4171](https://gitlab.com/trueppm/trueppm/-/issues/4171)).
+
 ## [0.5.0a2] - 2026-12-15
 
 _No library-facing changes in this release._

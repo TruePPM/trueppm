@@ -118,8 +118,19 @@ def commitment_status_payload(sprint: Any) -> dict[str, Any]:
         ScopeChangeStatus,
         SprintScopeChange,
         SprintState,
+        format_qualified_ref,
+        format_short_id_display,
     )
     from trueppm_api.apps.scheduling.derivation_summary import finish_causes
+
+    # Every task listed here is in this sprint's project, so its key qualifies all
+    # of them (#3888): an agent cites ``PLAT-T-10``, not a UUID.
+    code = sprint.project.code
+
+    def _qualified(task: Any) -> str | None:
+        if task is None:
+            return None
+        return format_qualified_ref(code, format_short_id_display(task.short_id, "T"))
 
     now = timezone.now()
     at_risk: list[dict[str, Any]] = []
@@ -130,6 +141,7 @@ def commitment_status_payload(sprint: Any) -> dict[str, Any]:
         at_risk = [
             {
                 "task_id": t.pk,
+                "task_qualified_id": _qualified(t),
                 "task_name": t.name,
                 "finish": t.early_finish,
                 "working_days_after_sprint_end": late[t.pk],
@@ -149,6 +161,7 @@ def commitment_status_payload(sprint: Any) -> dict[str, Any]:
             "kind": r.kind,
             "batch_id": r.batch_id,
             "task_id": r.task_id,
+            "task_qualified_id": _qualified(r.task),
             "task_name": r.item_name,
             "requested_by": r.added_by_id,
             "requested_by_name": _requester_name(r.added_by),

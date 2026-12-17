@@ -5191,17 +5191,23 @@ class ProjectViewSet(
             # Skip if the action item has been promoted AND that task is COMPLETE.
             if promoted_task is not None and promoted_task.status == TaskStatus.COMPLETE:
                 continue
-            rows.append(self._retro_carryover_row(it, promoted_task, today))
+            rows.append(self._retro_carryover_row(it, promoted_task, today, project.code))
         return Response({"items": rows}, status=status.HTTP_200_OK)
 
     @staticmethod
-    def _retro_carryover_row(item: Any, promoted_task: Any, today: datetime.date) -> dict[str, Any]:
+    def _retro_carryover_row(
+        item: Any, promoted_task: Any, today: datetime.date, code: str = ""
+    ) -> dict[str, Any]:
         """Shape one unresolved retro action item for the planning carryover lane.
 
         ``promoted_task`` is None when the item was never promoted to a Task,
         which is a valid unresolved state — the promoted-task fields go null
-        rather than the row being dropped.
+        rather than the row being dropped. ``code`` is the project key; the
+        source sprint and the promoted task both belong to that project, so it
+        qualifies both references (#3888).
         """
+        from trueppm_api.apps.projects.models import format_qualified_ref, format_short_id_display
+
         from_sprint = item.retro.sprint
         return {
             "action_item_id": item.pk,
@@ -5209,9 +5215,17 @@ class ProjectViewSet(
             "from_retro_id": item.retro_id,
             "from_sprint_id": from_sprint.pk,
             "from_sprint_short_id": from_sprint.short_id,
+            "from_sprint_qualified_id": format_qualified_ref(
+                code, format_short_id_display(from_sprint.short_id, "SP")
+            ),
             "promoted_task_id": item.promoted_task_id,
             "promoted_task_status": promoted_task.status if promoted_task else None,
             "promoted_task_short_id": promoted_task.short_id if promoted_task else None,
+            "promoted_task_qualified_id": (
+                format_qualified_ref(code, format_short_id_display(promoted_task.short_id, "T"))
+                if promoted_task
+                else None
+            ),
             "age_days": (today - item.created_at.date()).days,
             "assignee_id": item.assignee_id,
             "assignee_username": (
@@ -21519,10 +21533,16 @@ class MeWorkView(McpReadableViewMixin, generics.ListAPIView[Task]):
                                 "task_id": serializers.UUIDField(),
                                 "task_status": serializers.CharField(),
                                 "task_short_id": serializers.CharField(),
+                                "task_qualified_id": serializers.CharField(
+                                    help_text="The task's citable reference (``PLAT-T-10``)."
+                                ),
                                 "text": serializers.CharField(),
                                 "from_retro_id": serializers.UUIDField(),
                                 "from_sprint_id": serializers.UUIDField(),
                                 "from_sprint_short_id": serializers.CharField(),
+                                "from_sprint_qualified_id": serializers.CharField(
+                                    help_text="The source sprint's citable reference."
+                                ),
                                 "suggested_by_id": serializers.IntegerField(
                                     allow_null=True,
                                     help_text="Null for an 'owned' row.",
@@ -21925,11 +21945,19 @@ def _retro_suggested_rows(
 
     ``mcp_excluded`` withholds suggestions on a project that opted out of agent
     reads (ADR-0678, #3001).
+
+    Suggestions are scoped to projects the caller is still a member of, matching
+    :func:`_retro_owned_rows`. A suggestion is not revoked when its addressee
+    leaves the project, so without the scope a removed member would keep reading
+    the task's name, status and project key from a project they lost access to —
+    and could not act on the row anyway, since accept/decline is member-gated.
     """
     from trueppm_api.apps.projects.models import (
         RetroActionItem,
         SuggestionState,
         TaskSuggestedAssignee,
+        format_qualified_ref,
+        format_short_id_display,
     )
 
     rows: list[dict[str, Any]] = []
@@ -21941,10 +21969,14 @@ def _retro_suggested_rows(
             suggested_user=user,
             state=SuggestionState.PENDING,
             is_deleted=False,
+            # Subquery, not a list: the scope costs no extra round trip.
+            task__project_id__in=ProjectMembership.objects.filter(
+                user=user, is_deleted=False, project__is_deleted=False
+            ).values("project_id"),
         )
         # P6: add suggested_user so TaskSuggestedAssigneeSerializer.get_suggested_user_username
         # doesn't fire a per-row User query (suggested_by was already covered).
-        .select_related("task", "suggested_by", "suggested_user")
+        .select_related("task__project", "suggested_by", "suggested_user")
         .order_by("-created_at")
     )
     if mcp_excluded is not None:
@@ -21965,6 +21997,12 @@ def _retro_suggested_rows(
         if action_item is None:
             continue  # task isn't from a retro — skip
         from_sprint = action_item.retro.sprint
+        # #3888: qualify with the suggested TASK's project key (the caller was
+        # suggested on it). The action item is matched on promoted_task_id alone,
+        # so its sprint is only qualified when it is in that same project — a key
+        # is never read off a project this lookup did not scope.
+        code = s.task.project.code
+        sprint_code = code if from_sprint.project_id == s.task.project_id else ""
         rows.append(
             {
                 "suggestion_state": "suggested",
@@ -21972,10 +22010,16 @@ def _retro_suggested_rows(
                 "task_id": str(s.task_id),
                 "task_status": s.task.status,
                 "task_short_id": s.task.short_id,
+                "task_qualified_id": format_qualified_ref(
+                    code, format_short_id_display(s.task.short_id, "T")
+                ),
                 "text": action_item.text,
                 "from_retro_id": str(action_item.retro_id),
                 "from_sprint_id": str(from_sprint.pk),
                 "from_sprint_short_id": from_sprint.short_id,
+                "from_sprint_qualified_id": format_qualified_ref(
+                    sprint_code, format_short_id_display(from_sprint.short_id, "SP")
+                ),
                 "suggested_by_id": s.suggested_by_id,
                 "suggested_by_username": (
                     getattr(s.suggested_by, "username", None) if s.suggested_by_id else None
@@ -22006,7 +22050,13 @@ def _retro_owned_rows(
     ``mcp_excluded`` withholds items sourced from a project that opted out of agent
     reads (ADR-0678, #3001).
     """
-    from trueppm_api.apps.projects.models import RetroActionItem, Task, TaskStatus
+    from trueppm_api.apps.projects.models import (
+        RetroActionItem,
+        Task,
+        TaskStatus,
+        format_qualified_ref,
+        format_short_id_display,
+    )
 
     rows: list[dict[str, Any]] = []
 
@@ -22029,7 +22079,7 @@ def _retro_owned_rows(
         promoted_task_id__isnull=False,
         is_deleted=False,
         retro__sprint__project_id__in=member_project_ids,
-    ).select_related("retro__sprint")
+    ).select_related("retro__sprint__project")
     if mcp_excluded is not None:
         owned_items = owned_items.exclude(retro__sprint__project_id__in=mcp_excluded)
     owned_task_ids = [it.promoted_task_id for it in owned_items if it.promoted_task_id]
@@ -22050,6 +22100,11 @@ def _retro_owned_rows(
             continue
         task = owned_tasks[it.promoted_task_id]
         from_sprint = it.retro.sprint
+        # #3888: the retro's project is one the caller is a member of (the query
+        # above scopes it); the task is qualified with that key only when it is
+        # in the same project, and otherwise shows its bare display form.
+        code = from_sprint.project.code
+        task_code = code if task.project_id == from_sprint.project_id else ""
         rows.append(
             {
                 "suggestion_state": "owned",
@@ -22057,10 +22112,16 @@ def _retro_owned_rows(
                 "task_id": str(task.pk),
                 "task_status": task.status,
                 "task_short_id": task.short_id,
+                "task_qualified_id": format_qualified_ref(
+                    task_code, format_short_id_display(task.short_id, "T")
+                ),
                 "text": it.text,
                 "from_retro_id": str(it.retro_id),
                 "from_sprint_id": str(from_sprint.pk),
                 "from_sprint_short_id": from_sprint.short_id,
+                "from_sprint_qualified_id": format_qualified_ref(
+                    code, format_short_id_display(from_sprint.short_id, "SP")
+                ),
                 "suggested_by_id": None,
                 "suggested_by_username": None,
                 "reason": "",

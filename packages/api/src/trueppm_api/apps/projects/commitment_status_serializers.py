@@ -13,6 +13,9 @@ class AtRiskTaskSerializer(serializers.Serializer[dict[str, Any]]):
     """A committed task the last recalculation places after the sprint's end."""
 
     task_id = serializers.UUIDField()
+    task_qualified_id = serializers.CharField(
+        help_text="The task's citable reference (``PLAT-T-10``) (#3888)."
+    )
     task_name = serializers.CharField()
     finish = serializers.DateField()
     working_days_after_sprint_end = serializers.IntegerField(
@@ -30,6 +33,10 @@ class OpenScopeChangeSerializer(serializers.Serializer[dict[str, Any]]):
     kind = serializers.ChoiceField(choices=["injection", "slip"])
     batch_id = serializers.UUIDField(allow_null=True)
     task_id = serializers.UUIDField(allow_null=True)
+    task_qualified_id = serializers.CharField(
+        allow_null=True,
+        help_text="The task's citable reference (``PLAT-T-10``); null with no task (#3888).",
+    )
     task_name = serializers.CharField()
     requested_by = serializers.IntegerField(allow_null=True)
     requested_by_name = serializers.CharField(allow_null=True)

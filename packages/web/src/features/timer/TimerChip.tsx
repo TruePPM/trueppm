@@ -22,7 +22,7 @@ export function TimerChip() {
   if (!timer) return null;
 
   const clock = formatElapsed(elapsed);
-  const taskLabel = `${timer.task_short_id} · ${timer.task_name}`;
+  const taskLabel = `${timer.task_qualified_id || timer.task_short_id} · ${timer.task_name}`;
   const tint = timer.stale
     ? 'border-semantic-critical/40 bg-semantic-critical-bg text-semantic-critical'
     : 'border-semantic-on-track/40 bg-semantic-on-track-bg text-semantic-on-track';

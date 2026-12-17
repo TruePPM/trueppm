@@ -112,4 +112,21 @@ describe('MyWorkRetroSection', () => {
     expect(screen.getByText('retro')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
   });
+
+  it('cites the task and the source sprint by qualified id when sent (#3888)', () => {
+    render(
+      <MyWorkRetroSection
+        items={[
+          item({
+            suggestion_state: 'owned',
+            suggestion_id: null,
+            task_qualified_id: 'RIV-T-7',
+            from_sprint_qualified_id: 'RIV-SP-3',
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByText('RIV-T-7')).toBeInTheDocument();
+    expect(screen.getByText('RIV-SP-3 retro')).toBeInTheDocument();
+  });
 });

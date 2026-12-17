@@ -991,6 +991,26 @@ async def test_monte_carlo_forecast_attaches_compact_why(settings: Settings) -> 
     assert why["see_also"].startswith("get_schedule_derivation")
 
 
+async def test_monte_carlo_why_names_the_driver_by_qualified_id(settings: Settings) -> None:
+    """#3888: the ``why`` sentence cites ``PLAT-T-10``, not the driver's UUID."""
+    routes: Routes = {
+        "projects/p-1/monte-carlo/latest/": _json(
+            {
+                "p80": "2026-09-15",
+                "cpm_finish": "2026-08-20",
+                "delta_vs_cpm": {"p80": 18},
+                "sensitivity": [{"task_id": "t-hot", "index": 0.82, "qualified_id": "PLAT-T-10"}],
+            }
+        )
+    }
+    async with _client(settings, routes) as client:
+        result = await _get_monte_carlo_forecast(client, "p-1")
+    why = result["why"]
+    assert why["top_driver"]["qualified_id"] == "PLAT-T-10"
+    assert "task PLAT-T-10" in why["explanation"]
+    assert "t-hot" not in why["explanation"]
+
+
 async def test_monte_carlo_why_leads_with_staleness_when_the_plan_moved(
     settings: Settings,
 ) -> None:

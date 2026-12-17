@@ -433,7 +433,7 @@ function BlockersRow({
           const typeLabel = blockerTypeLabel(b.blocker_type);
           return (
             <li key={b.task_id} className="text-sm flex flex-wrap items-center gap-2">
-              <TaskRef taskId={b.task_id} shortId={b.task_short_id} title={b.task_title} />
+              <TaskRef taskId={b.task_id} shortId={b.task_qualified_id || b.task_short_id} title={b.task_title} />
               <span
                 className={[
                   'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-xs font-medium',
@@ -469,7 +469,7 @@ function MovedRow({ changes }: { changes: SprintDailyDelta['task_changes'] }) {
       <ul aria-labelledby="dd-moved" className="flex flex-col gap-0.5">
         {changes.map((c, i) => (
           <li key={`${c.task_id}-${i}`} className="text-sm flex items-center gap-2">
-            <TaskRef taskId={c.task_id} shortId={c.task_short_id} title={c.task_title} />
+            <TaskRef taskId={c.task_id} shortId={c.task_qualified_id || c.task_short_id} title={c.task_title} />
             <span className="text-xs text-neutral-text-secondary shrink-0">
               {statusLabel(c.from)} → {statusLabel(c.to)}
             </span>
@@ -512,7 +512,7 @@ function ScopeRow({
             key={`${s.task_id ?? s.task_short_id}-${i}`}
             className="text-sm flex items-center gap-2 flex-wrap"
           >
-            <TaskRef taskId={s.task_id} shortId={s.task_short_id} title={s.task_title} />
+            <TaskRef taskId={s.task_id} shortId={s.task_qualified_id || s.task_short_id} title={s.task_title} />
             {s.epic && (
               <span className="rounded-full bg-brand-primary/10 px-1.5 py-0.5 text-xs font-medium text-brand-primary shrink-0">
                 {s.epic.name}
@@ -553,7 +553,9 @@ function TaskRef({
   const setSelectedTaskId = useScheduleStore((s) => s.setSelectedTaskId);
   const inner = (
     <>
-      <span className="tppm-mono text-xs text-neutral-text-secondary w-16 shrink-0">{shortId}</span>
+      <span className="tppm-mono text-xs text-neutral-text-secondary min-w-16 shrink-0 whitespace-nowrap">
+        {shortId}
+      </span>
       <span className="flex-1 min-w-0 truncate text-neutral-text-primary">{title}</span>
     </>
   );

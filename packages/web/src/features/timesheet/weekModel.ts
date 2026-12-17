@@ -19,6 +19,8 @@ export interface WeeklyEntry {
   /** Null for non-project time recorded with no task (ADR-1495 §4 amendment); so are the labels. */
   task: string | null;
   task_short_id: string | null;
+  /** Citable `PLAT-T-10` form (#3888); null on a non-project entry. */
+  task_qualified_id?: string | null;
   task_name: string | null;
   project: string | null;
   project_code: string | null;
@@ -264,7 +266,7 @@ export function buildRows(entries: WeeklyEntry[]): TimesheetRow[] {
     if (row === undefined) {
       row = {
         taskId,
-        taskShortId: e.task_short_id ?? '',
+        taskShortId: e.task_qualified_id || e.task_short_id || '',
         // A task-less row is named for its category ("Paid time off").
         taskName:
           e.task_name ??

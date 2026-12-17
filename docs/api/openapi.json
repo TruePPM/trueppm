@@ -66562,6 +66562,11 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "description": "The task's citable reference (#3888). Never null: ``ActiveTimer.task`` is required.\n\nReads ``task.project.code``; the views ``select_related(\"task__project\")``.",
+                        "readOnly": true
+                    },
                     "task_name": {
                         "type": "string",
                         "readOnly": true
@@ -66596,6 +66601,7 @@
                     "started_at",
                     "task",
                     "task_name",
+                    "task_qualified_id",
                     "task_short_id"
                 ]
             },
@@ -67960,6 +67966,10 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "description": "The task's citable reference (``PLAT-T-10``) (#3888)."
+                    },
                     "task_name": {
                         "type": "string"
                     },
@@ -67991,6 +68001,7 @@
                     "finish",
                     "task_id",
                     "task_name",
+                    "task_qualified_id",
                     "working_days_after_sprint_end"
                 ]
             },
@@ -71739,6 +71750,10 @@
                     "task_short_id": {
                         "type": "string"
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "description": "The task's citable reference (``PLAT-T-10``), decoded from the snapshot."
+                    },
                     "task_title": {
                         "type": "string"
                     },
@@ -71780,6 +71795,7 @@
                     "next_sprint_name",
                     "story_points",
                     "task_id",
+                    "task_qualified_id",
                     "task_short_id",
                     "task_title",
                     "was_pending"
@@ -74936,6 +74952,9 @@
                     "task_short_id": {
                         "type": "string"
                     },
+                    "task_qualified_id": {
+                        "type": "string"
+                    },
                     "task_name": {
                         "type": "string"
                     },
@@ -75315,6 +75334,10 @@
                     "task_short_id": {
                         "type": "string"
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "description": "The task's citable reference (``PLAT-T-10``)."
+                    },
                     "text": {
                         "type": "string"
                     },
@@ -75328,6 +75351,10 @@
                     },
                     "from_sprint_short_id": {
                         "type": "string"
+                    },
+                    "from_sprint_qualified_id": {
+                        "type": "string",
+                        "description": "The source sprint's citable reference."
                     },
                     "suggested_by_id": {
                         "type": "integer",
@@ -75353,6 +75380,7 @@
                     "age_days",
                     "from_retro_id",
                     "from_sprint_id",
+                    "from_sprint_qualified_id",
                     "from_sprint_short_id",
                     "reason",
                     "story_points",
@@ -75361,6 +75389,7 @@
                     "suggestion_id",
                     "suggestion_state",
                     "task_id",
+                    "task_qualified_id",
                     "task_short_id",
                     "task_status",
                     "text"
@@ -75972,6 +76001,10 @@
                     "milestone_short_id": {
                         "type": "string"
                     },
+                    "milestone_qualified_id": {
+                        "type": "string",
+                        "description": "The milestone's citable reference (``PLAT-T-10``)."
+                    },
                     "slip_days": {
                         "type": "integer"
                     },
@@ -75993,6 +76026,7 @@
                     "forecast_finish",
                     "milestone_id",
                     "milestone_name",
+                    "milestone_qualified_id",
                     "milestone_short_id",
                     "slip_days"
                 ]
@@ -76738,6 +76772,10 @@
                     "index": {
                         "type": "number",
                         "format": "double"
+                    },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "The task's citable reference (``PLAT-T-10``). Present on ``GET /projects/{pk}/monte-carlo/latest/``; empty for a task since deleted."
                     }
                 },
                 "required": [
@@ -77184,6 +77222,11 @@
                         "format": "uuid",
                         "nullable": true
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The task's citable reference (``PLAT-T-10``); null with no task (#3888)."
+                    },
                     "task_name": {
                         "type": "string"
                     },
@@ -77252,7 +77295,8 @@
                     "sprint_id",
                     "sprint_name",
                     "task_id",
-                    "task_name"
+                    "task_name",
+                    "task_qualified_id"
                 ]
             },
             "MyCommitmentRequests": {
@@ -77725,6 +77769,11 @@
                         "format": "uuid",
                         "nullable": true
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The task's citable reference (``PLAT-T-10``); null with no task (#3888)."
+                    },
                     "task_name": {
                         "type": "string"
                     },
@@ -77769,7 +77818,8 @@
                     "requested_by",
                     "requested_by_name",
                     "task_id",
-                    "task_name"
+                    "task_name",
+                    "task_qualified_id"
                 ]
             },
             "OpenScopeChangeKindEnum": {
@@ -90665,6 +90715,11 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "from_sprint_qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The source sprint's citable reference (``PLAT-SP-4``)."
+                    },
                     "promoted_task_id": {
                         "type": "string",
                         "format": "uuid",
@@ -90680,6 +90735,12 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "promoted_task_qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The promoted task's citable reference (``PLAT-T-10``); null if unpromoted."
                     },
                     "age_days": {
                         "type": "integer",
@@ -90708,8 +90769,10 @@
                     "assignee_username",
                     "from_retro_id",
                     "from_sprint_id",
+                    "from_sprint_qualified_id",
                     "from_sprint_short_id",
                     "promoted_task_id",
+                    "promoted_task_qualified_id",
                     "promoted_task_short_id",
                     "promoted_task_status",
                     "story_points",
@@ -107456,6 +107519,12 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The task's citable reference, or null on a non-project entry (#3888).\n\nReads ``task.project.code``; the viewset ``select_related(\"task__project\")``.",
+                        "readOnly": true
+                    },
                     "task_name": {
                         "type": "string",
                         "readOnly": true,
@@ -107515,6 +107584,7 @@
                     "project_name",
                     "server_version",
                     "task_name",
+                    "task_qualified_id",
                     "task_short_id"
                 ]
             },
@@ -109789,6 +109859,9 @@
                         "type": "boolean"
                     },
                     "two_fa": {
+                        "type": "boolean"
+                    },
+                    "has_password": {
                         "type": "boolean"
                     }
                 },

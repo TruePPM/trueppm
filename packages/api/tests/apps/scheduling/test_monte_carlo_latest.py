@@ -7,6 +7,8 @@ from datetime import date
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -307,6 +309,60 @@ class TestMonteCarloLatest:
         # survive the TTL (the headline #1231 fix).
         assert data["confidence_curve"] != []
         assert data["histogram_buckets"] != []
+
+    def test_sensitivity_rows_carry_qualified_id(
+        self,
+        member_client: APIClient,
+        scheduler_client: APIClient,
+        project: Project,
+        pert_task: Task,
+    ) -> None:
+        """#3888: each driver is citable as PLAT-T-n, on the cache and history branches."""
+        Project.objects.filter(pk=project.pk).update(code="PLAT")
+        scheduler_client.post(self.mc_url(project.pk), {"n_simulations": 200}, format="json")
+        for branch in ("cache", "history"):
+            if branch == "history":
+                cache.clear()
+            data = member_client.get(self.url(project.pk)).json()
+            assert data["sensitivity"], branch
+            for row in data["sensitivity"]:
+                assert row["qualified_id"].startswith("PLAT-T-"), (branch, row)
+
+    def test_sensitivity_qualification_query_count_is_flat(
+        self,
+        member_client: APIClient,
+        scheduler_client: APIClient,
+        project: Project,
+        pert_task: Task,
+    ) -> None:
+        """#3888: qualifying the drivers is one query, not one per driver."""
+        Project.objects.filter(pk=project.pk).update(code="PLAT")
+
+        def latest_queries() -> tuple[int, int]:
+            scheduler_client.post(self.mc_url(project.pk), {"n_simulations": 200}, format="json")
+            for branch in ("cache", "history"):
+                if branch == "history":
+                    cache.clear()
+                with CaptureQueriesContext(connection) as ctx:
+                    data = member_client.get(self.url(project.pk)).json()
+                counts[branch].append((len(data["sensitivity"]), len(ctx.captured_queries)))
+            return counts["cache"][-1]
+
+        counts: dict[str, list[tuple[int, int]]] = {"cache": [], "history": []}
+        latest_queries()
+        for i in range(6):
+            Task.objects.create(
+                project=project,
+                name=f"T{i + 2}",
+                duration=5,
+                optimistic_duration=2 + i,
+                most_likely_duration=5 + i,
+                pessimistic_duration=12 + 2 * i,
+            )
+        latest_queries()
+        for branch, ((few, q_few), (many, q_many)) in counts.items():
+            assert many > few, (branch, counts)
+            assert q_many == q_few, (branch, counts)
 
     # ── #2531 / ADR-0698 — added time rides the forecast payload ─────────────
 

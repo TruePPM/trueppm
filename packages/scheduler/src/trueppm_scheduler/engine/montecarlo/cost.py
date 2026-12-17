@@ -28,7 +28,7 @@ rate change re-prices the remaining work and, in ``actual_to_date``, past work t
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
@@ -102,8 +102,16 @@ class CostModel:
             InvalidScheduleInput: An assignment names a task not in ``project``, or
                 an amount, rate or units value is not a finite number ``>= 0``.
         """
+        # Local import: ``engine.summary`` imports from the montecarlo package.
+        from trueppm_scheduler.engine.summary import _leaf_project
+
         _finite_non_negative(self.actual_to_date, "cost.actual_to_date")
         _finite_non_negative(self.hours_per_day, "cost.hours_per_day")
+        # A summary id is a task of the un-expanded project, so name it as one before
+        # the expansion drops it from the leaf network (#4171).
+        if isinstance(project.children_map, dict):
+            refuse_summary_costs(self, project.children_map.keys())
+        project = _leaf_project(project)
         ids = {t.id for t in project.tasks}
         for a in self.assignments:
             if not isinstance(a, CostAssignment):
@@ -175,12 +183,32 @@ def _finite_non_negative(value: object, what: str) -> float:
     return float(value)
 
 
-def _validate_cost(project: Project, cost: object) -> CostModel | None:
+def refuse_summary_costs(cost: CostModel, summary_ids: Collection[str] | None) -> None:
+    """Refuse a cost assignment on a summary task of ``children_map`` (#4171).
+
+    A summary has no duration of its own once expanded, so its cost would price
+    nothing; the plain "unknown task" message would also misstate that the id is in
+    ``project.tasks``.
+    """
+    if not summary_ids:
+        return
+    for a in cost.assignments:
+        if isinstance(a, CostAssignment) and a.task_id in summary_ids:
+            raise InvalidScheduleInput(
+                f"cost assignment names {a.task_id!r}, a summary in children_map; "
+                "assign cost to its leaf tasks."
+            )
+
+
+def _validate_cost(
+    project: Project, cost: object, summary_ids: Collection[str] | None = None
+) -> CostModel | None:
     """Check a ``cost=`` argument against the project; ``None`` passes through."""
     if cost is None:
         return None
     if not isinstance(cost, CostModel):
         raise InvalidScheduleInput(f"cost must be a CostModel or None, got {type(cost).__name__}")
+    refuse_summary_costs(cost, summary_ids)
     cost.validate(project)
     return cost
 

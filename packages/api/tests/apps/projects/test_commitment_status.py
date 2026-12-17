@@ -37,6 +37,7 @@ from trueppm_api.apps.projects.models import (
     SprintState,
     Task,
     TaskStatus,
+    format_qualified_task_ref,
 )
 from trueppm_api.apps.projects.views import _dispatch_webhooks as _real_dispatch_webhooks
 
@@ -147,6 +148,8 @@ def test_read_lists_at_risk_with_provenance(
         assert row["task_id"] == str(late.pk)
         assert row["finish"] == LATE.isoformat()
         assert row["working_days_after_sprint_end"] == 3
+        # #3888: citable by its qualified id, not only the UUID.
+        assert row["task_qualified_id"] == format_qualified_task_ref(late)
         # D10: the provenance keys are always present, null when the engine has none.
         assert "cause" in row
         assert row["derivation_ref"] in (
@@ -192,6 +195,7 @@ def test_read_lists_open_changes_of_both_kinds(
     assert slip["requested_by"] == member.pk
     assert slip["proposed_finish"] == LATE.isoformat()
     assert slip["age_seconds"] >= 0
+    assert slip["task_qualified_id"] == format_qualified_task_ref(slipped)  # #3888
     assert body["oldest_open_age_seconds"] is not None
 
 

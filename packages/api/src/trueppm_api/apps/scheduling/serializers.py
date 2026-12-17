@@ -189,6 +189,13 @@ class MonteCarloSensitivitySerializer(serializers.Serializer[dict[str, Any]]):
 
     task_id = serializers.CharField()
     index = serializers.FloatField()
+    qualified_id = serializers.CharField(
+        required=False,
+        help_text=(
+            "The task's citable reference (``PLAT-T-10``). Present on "
+            "``GET /projects/{pk}/monte-carlo/latest/``; empty for a task since deleted."
+        ),
+    )
 
 
 class MonteCarloDistributionFieldsSerializer(serializers.Serializer[dict[str, Any]]):

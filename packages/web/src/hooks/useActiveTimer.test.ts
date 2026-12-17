@@ -98,6 +98,32 @@ describe('useActiveTimer', () => {
     expect(toastAction).not.toHaveBeenCalled();
   });
 
+  it('cites the prior task by its qualified id in the auto-log toast (#3888)', async () => {
+    const prior: ActiveTimer = { ...RUNNING, task_qualified_id: 'RIV-T-1' };
+    getMock.mockResolvedValue({ data: { active: true, ...prior } });
+    postMock.mockResolvedValue({
+      data: {
+        active_timer: { ...prior, id: 'timer-2', task: 'task-b', task_name: 'Framing' },
+        finalized_entry: {
+          id: 'entry-9',
+          task: 'task-a',
+          minutes: 25,
+          entry_date: '2026-07-05',
+          note: '',
+          source: 'timer',
+          server_version: 1,
+          created_at: '2026-07-05T10:25:00Z',
+        },
+      },
+    });
+
+    const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
+    await waitFor(() => expect(result.current.isRunning).toBe(true));
+    act(() => result.current.startTimer('task-b'));
+    await waitFor(() => expect(toastAction).toHaveBeenCalledTimes(1));
+    expect(toastAction.mock.calls[0][0]).toBe('Logged 25m on RIV-T-1 · Foundation pour');
+  });
+
   it('second-start auto-logs the prior timer and shows an Undo toast', async () => {
     // A running timer on task A (the query is the source of truth; agree with it
     // so the queryFn does not overwrite the running state mid-test).
