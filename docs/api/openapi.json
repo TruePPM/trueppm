@@ -111634,6 +111634,7 @@
                     },
                     "first_sprint_capacity_points": {
                         "type": "integer",
+                        "maximum": 2147483647,
                         "minimum": 0,
                         "nullable": true,
                         "description": "Optional points target stored on the first row of the cadence, and only when that row is one this call creates — a re-run that skips an existing first iteration stores it nowhere. Omitted by default: generation never sets a capacity on its own. SCHEDULER+ only, matching the field-level gate on Sprint.capacity_points."

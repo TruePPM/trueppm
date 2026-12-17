@@ -48,7 +48,7 @@ Manager+, matching the field-level gate on `capacity_points`.
 | `name_pattern` | string | Name template; must contain `{n}` (default `Sprint {n}`) |
 | `first_index` | integer | Value substituted for `{n}` in the first iteration (default 1) |
 | `dry_run` | boolean | Compute and return the cadence without writing anything (default `false`) |
-| `first_sprint_capacity_points` | integer / null | Stored on the **first row of the cadence**, and only when supplied and that row is one this call creates. Resource Manager+ |
+| `first_sprint_capacity_points` | integer / null | Integer 0 to 2147483647 (larger values answer 400). Stored on the **first row of the cadence**, and only when supplied and that row is one this call creates. Resource Manager+ |
 | `sprints` | array | `{name, start_date, finish_date}` rows — the edited preview posted back. Wins over `count`/`start_date`. Each row must span 120 days or fewer |
 
 **Response** — the same shape for a preview (`200`) and a commit (`201`):
