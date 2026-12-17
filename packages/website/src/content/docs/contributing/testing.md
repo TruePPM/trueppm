@@ -151,11 +151,19 @@ code itself (`models.py`, `derive.py`, `cli.py`) also runs the full suite, but
 score is reported and attributed to the diff that moved it without blocking an
 ordinary scheduler change on a full mutation re-triage. This closed the gap
 that let two 2026-09-25 merge requests each drop the nightly score by a few
-points with nothing catching it pre-merge (#4147). An MR that changes any file
-under `engine/` runs the engine shard, `scheduler:mutation:engine` (#4687), because an
-unmutated engine module's tests are the kill suite for the mutated ones. That shard
+points with nothing catching it pre-merge (#4147). An MR that changes a mutated
+engine module (`engine/calendar_math.py`, `engine/digraph.py`) or the tests that kill
+its mutants (`test_calendar_math_kills.py`, `test_digraph.py`) runs the engine shard,
+`scheduler:mutation:engine` (#4687). That shard
 is **report-only today**: `MUTATION_ENGINE_MIN` is still 0, so it blocks nothing until
-the floor is set from its first CI run, and the intent is for it to gate then. An MR that touches none of these paths does not run this job at all
+the floor is set from its first CI run. The intent is for it to gate then, and to run
+on any change under `engine/`, because an unmutated engine module's tests are the kill
+suite for the mutated ones. Until then, the nightly covers those changes.
+
+Both shards cap mutmut's worker count at the runner's cgroup CPU quota
+(`scripts/mutmut_workers.py`). mutmut defaults to `os.cpu_count()`, which reports the
+host's cores, so a runner limited to 6 of 16 cores ran 16 workers, slowed every test,
+and turned ordinary mutants into timeouts. An MR that touches none of these paths does not run this job at all
 and still waits for the nightly.
 
 The two scopes carry separate floors. `MUTATION_MIN` gates the beachhead
