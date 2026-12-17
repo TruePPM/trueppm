@@ -9911,7 +9911,7 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
     Permission matrix:
       list / retrieve — any project member (Viewer+)
       create          — Project Manager+ (IsProjectAdmin, role ≥ 3)
-      partial_update  — Project Manager+ (same gate as create); ``name`` only (#1906)
+      partial_update  — Project Manager+ (same gate as create); ``name`` only
       destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)
     """
 
@@ -10017,11 +10017,28 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
 
     @extend_schema(
         summary="Rename a baseline",
-        request=BaselineRenameSerializer,
+        # A raw schema, not ``BaselineRenameSerializer``: drf-spectacular rewrites any
+        # serializer on a PATCH into a ``Patched…`` component with every field
+        # optional, which would document ``name`` as omittable when the handler
+        # answers 400 without it. The serializer still does the validating.
+        request={
+            "application/json": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "description": "New label; unique among the project's baselines.",
+                    }
+                },
+                "required": ["name"],
+            }
+        },
         responses={200: BaselineSerializer},
     )
     def partial_update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        """Rename a baseline: ``name`` is the only writable field (#1906).
+        """Rename a baseline: ``name`` is the only writable field.
 
         Reads through the rename serializer (name only), answers with the full
         list shape so the client can swap the row in place. The ``task_count``

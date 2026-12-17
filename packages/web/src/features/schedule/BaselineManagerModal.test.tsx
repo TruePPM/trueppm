@@ -83,9 +83,14 @@ vi.mock('@/components/Toast', () => ({ toast: toastSpies }));
 // it also exports (#3208) stay live. A bare factory mock silently hands any
 // component that reaches for `getFocusable` an `undefined` (BottomSheet and nine
 // dialogs now import it), and the failure names the helper, not this mock.
+const trapSpy = vi.hoisted(() => ({ onEscape: undefined as (() => void) | undefined }));
+
 vi.mock('@/hooks/useFocusTrap', async (importActual) => ({
   ...(await importActual<typeof import('@/hooks/useFocusTrap')>()),
-  useFocusTrap: () => ({ current: null }),
+  useFocusTrap: (_active: boolean, onEscape?: () => void) => {
+    trapSpy.onEscape = onEscape;
+    return { current: null };
+  },
 }));
 
 const { BaselineManagerModal } = await import('./BaselineManagerModal');
@@ -657,6 +662,35 @@ describe('BaselineManagerModal — rename', () => {
     });
     expect(screen.getByRole('alert').textContent).toMatch(/already exists/);
     expect(screen.getByRole('textbox', { name: 'Name for Baseline 1' })).toBeTruthy();
+  });
+
+  it('puts focus back on the input after a refused save (Save blurs while pending)', () => {
+    const view = render(ROLE_ADMIN);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Baseline 1' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name for Baseline 1' }), {
+      target: { value: 'Taken' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    renameMut.isPending = true;
+    view.rerender(<BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={vi.fn()} />);
+    (document.activeElement as HTMLElement | null)?.blur();
+    act(() => {
+      renameMut.mutate.mock.calls[0][1].onError({
+        response: { data: { name: ['Taken.'] } },
+      });
+    });
+    renameMut.isPending = false;
+    view.rerender(<BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={vi.fn()} />);
+    expect(screen.getByRole('textbox', { name: 'Name for Baseline 1' })).toHaveFocus();
+  });
+
+  it('Escape does not close the modal while a rename is pending', () => {
+    const onClose = vi.fn();
+    renameMut.isPending = true;
+    render(ROLE_ADMIN, onClose);
+    trapSpy.onEscape?.();
+    expect(onClose).not.toHaveBeenCalled();
+    renameMut.isPending = false;
   });
 
   it('Cancel closes the editor without calling the server', () => {

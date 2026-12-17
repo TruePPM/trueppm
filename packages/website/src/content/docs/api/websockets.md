@@ -193,7 +193,7 @@ The set is open-ended and grows as features land; current event types include:
   absent on every other run, whose movement arrives as `task_dates_updated`. It is also
   set when the recompute rolled a phase's `status` up from its leaves (ships in 0.5): no
   per-task delta carries status, so re-read the task list to see it.
-- **Baselines**: `baseline_created`, `baseline_updated` (rename), `baseline_activated`, `baseline_deleted`
+- **Baselines**: `baseline_created`, `baseline_updated` (rename; ships in 0.5), `baseline_activated`, `baseline_deleted`
 - **Risks**: `risk_created`, `risk_updated`, `risk_deleted`, `risks_imported`
 - **Labels**: `label_created`, `label_updated`, `label_deleted` (catalog changes;
   payload carries the label `id`). Assigning or removing a label from a task emits

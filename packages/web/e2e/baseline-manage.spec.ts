@@ -275,6 +275,8 @@ test.describe('Baseline capture & management', () => {
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog.getByRole('alert')).toContainText("already exists");
     await expect(dialog.getByRole('textbox', { name: 'Name for Baseline 1' })).toBeVisible();
+    // Save disabled itself while pending; focus must land back on the input, not <body>.
+    await expect(dialog.getByRole('textbox', { name: 'Name for Baseline 1' })).toBeFocused();
   });
 
   test('a member sees no rename control', async ({ page }) => {

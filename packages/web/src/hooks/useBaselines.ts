@@ -205,6 +205,10 @@ export function useRenameBaseline(projectId: string | null | undefined) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['baselines', projectId] });
+      // The name is echoed by the changeset (active_baseline_name) and the
+      // per-task baseline read (baseline_name); refresh both or they show the old name.
+      void queryClient.invalidateQueries({ queryKey: ['changeset', projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['task-baseline', projectId] });
     },
   });
 }

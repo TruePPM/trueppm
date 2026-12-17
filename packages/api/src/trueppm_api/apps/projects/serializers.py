@@ -9203,7 +9203,7 @@ class BaselineSerializer(serializers.ModelSerializer[Baseline]):
 
 
 class BaselineRenameSerializer(serializers.ModelSerializer[Baseline]):
-    """PATCH body for renaming a baseline: ``name`` and nothing else (#1906).
+    """PATCH body for renaming a baseline: ``name`` and nothing else.
 
     A baseline is a frozen record; only its label is editable. Every other field
     is absent from ``fields``, so DRF drops it silently: ``is_active`` stays owned
@@ -9217,8 +9217,8 @@ class BaselineRenameSerializer(serializers.ModelSerializer[Baseline]):
         extra_kwargs = {"name": {"required": True, "allow_blank": False}}
 
     def validate_name(self, value: str) -> str:
-        # CharField trims whitespace by default; a whitespace-only name arrives
-        # here as "" only if allow_blank were True, so non-empty is already enforced.
+        # CharField trims whitespace, so a whitespace-only name becomes "" and is
+        # rejected by allow_blank=False before this runs; only uniqueness is checked here.
         instance = self.instance
         if (
             instance is not None

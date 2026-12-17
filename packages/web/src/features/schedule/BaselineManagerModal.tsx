@@ -79,8 +79,11 @@ export function BaselineManagerModal({
   // and the trap has to re-seat.
   const trapRef = useFocusTrap<HTMLDivElement>(
     deleteTarget === null && !showCaptureConfirm && !changesetSheetOpen,
-    onClose,
-    activateBaseline.isPending,
+    // A pending rename must not dismiss the modal (the save outcome would be lost).
+    () => {
+      if (!renameBaseline.isPending) onClose();
+    },
+    `${activateBaseline.isPending}:${renameBaseline.isPending}`,
   );
 
   const activeBaselineName = baselines.find((b) => b.is_active)?.name;
@@ -320,6 +323,17 @@ function BaselineRow({
     }
   }, [editing]);
 
+  // The Save button the user pressed is disabled while pending, which blurs it to
+  // <body>; on a refused save put focus back on the input so the error is reached
+  // (web-rule 245/362).
+  const wasPending = useRef(false);
+  useEffect(() => {
+    if (wasPending.current && !renaming.isPending && editing) {
+      inputRef.current?.focus();
+    }
+    wasPending.current = renaming.isPending;
+  }, [renaming.isPending, editing]);
+
   function startEdit() {
     setDraft(baseline.name);
     setError(null);
@@ -386,7 +400,7 @@ function BaselineRow({
                 aria-label={`Name for ${baseline.name}`}
                 aria-invalid={error !== null}
                 aria-describedby={error ? `baseline-rename-error-${baseline.id}` : undefined}
-                disabled={renaming.isPending}
+                readOnly={renaming.isPending}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {

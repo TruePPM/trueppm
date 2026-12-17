@@ -38532,7 +38532,7 @@
         "/api/v1/projects/{project_pk}/baselines/": {
             "get": {
                 "operationId": "v1_projects_baselines_list",
-                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only (#1906)\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)",
+                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)",
                 "parameters": [
                     {
                         "name": "ordering",
@@ -38632,7 +38632,7 @@
             },
             "post": {
                 "operationId": "v1_projects_baselines_create",
-                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only (#1906)\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)",
+                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)",
                 "parameters": [
                     {
                         "in": "path",
@@ -39023,7 +39023,7 @@
         "/api/v1/projects/{project_pk}/baselines/{id}/": {
             "get": {
                 "operationId": "v1_projects_baselines_retrieve",
-                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only (#1906)\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)",
+                "description": "CRUD for schedule baselines within a project.\n\nA baseline is a frozen snapshot of all task dates at a point in time, used\nfor plan-vs-actual tracking via the baseline comparison table and the\nper-task variance in the detail drawer. ADR-0376 defers the Gantt ghost-bar\noverlay to 0.5 — these dates are not drawn on the canvas.\n\nPermission matrix:\n  list / retrieve — any project member (Viewer+)\n  create          — Project Manager+ (IsProjectAdmin, role ≥ 3)\n  partial_update  — Project Manager+ (same gate as create); ``name`` only\n  destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)",
                 "parameters": [
                     {
                         "in": "path",
@@ -39115,7 +39115,7 @@
             },
             "patch": {
                 "operationId": "v1_projects_baselines_partial_update",
-                "description": "Rename a baseline: ``name`` is the only writable field (#1906).\n\nReads through the rename serializer (name only), answers with the full\nlist shape so the client can swap the row in place. The ``task_count``\nannotation comes from ``get_queryset`` on the fetched instance. The\nserializer is deliberately not ``partial``: ``name`` is the whole body, so\nan empty PATCH is a 400 rather than a silent no-op.",
+                "description": "Rename a baseline: ``name`` is the only writable field.\n\nReads through the rename serializer (name only), answers with the full\nlist shape so the client can swap the row in place. The ``task_count``\nannotation comes from ``get_queryset`` on the fetched instance. The\nserializer is deliberately not ``partial``: ``name`` is the whole body, so\nan empty PATCH is a 400 rather than a silent no-op.",
                 "summary": "Rename a baseline",
                 "parameters": [
                     {
@@ -39156,17 +39156,18 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedBaselineRenameRequest"
-                            }
-                        },
-                        "application/x-www-form-urlencoded": {
-                            "schema": {
-                                "$ref": "#/components/schemas/PatchedBaselineRenameRequest"
-                            }
-                        },
-                        "multipart/form-data": {
-                            "schema": {
-                                "$ref": "#/components/schemas/PatchedBaselineRenameRequest"
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "minLength": 1,
+                                        "description": "New label; unique among the project's baselines."
+                                    }
+                                },
+                                "required": [
+                                    "name"
+                                ]
                             }
                         }
                     }
@@ -92416,17 +92417,6 @@
                         "maximum": 32767,
                         "minimum": 0,
                         "nullable": true
-                    }
-                }
-            },
-            "PatchedBaselineRenameRequest": {
-                "type": "object",
-                "description": "PATCH body for renaming a baseline: ``name`` and nothing else (#1906).\n\nA baseline is a frozen record; only its label is editable. Every other field\nis absent from ``fields``, so DRF drops it silently: ``is_active`` stays owned\nby the activate endpoint / baseline decisions (#1349) and the BaselineTask\nsnapshot is never reachable from here. Uniqueness per project mirrors create.",
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 255
                     }
                 }
             },

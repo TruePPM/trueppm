@@ -868,6 +868,11 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
   });
   on(['baseline_created', 'baseline_updated', 'baseline_activated', 'baseline_deleted'], (_payload, event_type) => {
     void queryClient.invalidateQueries({ queryKey: ['baselines', projectIdRef.current] });
+    // A rename changes the name echoed by the changeset and per-task baseline reads.
+    if (event_type === 'baseline_updated') {
+      void queryClient.invalidateQueries({ queryKey: ['changeset', projectIdRef.current] });
+      void queryClient.invalidateQueries({ queryKey: ['task-baseline', projectIdRef.current] });
+    }
     // Active baseline change affects the task overlay annotation.
     if (event_type === 'baseline_activated' || event_type === 'baseline_deleted') {
       scheduleInvalidate('tasks');

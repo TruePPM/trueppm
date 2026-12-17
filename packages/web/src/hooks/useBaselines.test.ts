@@ -381,6 +381,9 @@ describe('useRenameBaseline', () => {
     });
     expect(result.current.data?.name).toBe('Phase 1 commit');
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['baselines', 'proj-1'] });
+    // Name-carrying reads: the changeset's active_baseline_name and the task drawer's baseline_name.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['changeset', 'proj-1'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['task-baseline', 'proj-1'] });
   });
 
   it('surfaces a refusal and does not invalidate', async () => {
