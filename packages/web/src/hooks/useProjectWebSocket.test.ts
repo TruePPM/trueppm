@@ -3426,11 +3426,11 @@ describe('useProjectWebSocket — remaining invalidation handlers', () => {
     });
   });
 
-  it('invalidates only baselines on baseline_created (no task overlay change)', () => {
+  it.each(['baseline_created', 'baseline_updated'])('invalidates only baselines on %s (no task overlay change)', (eventType) => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
 
-    dispatch('baseline_created', { id: 'b1' });
+    dispatch(eventType, { id: 'b1' });
     flushDebounce();
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['baselines', 'proj-1'] });

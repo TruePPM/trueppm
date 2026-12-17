@@ -9202,6 +9202,38 @@ class BaselineSerializer(serializers.ModelSerializer[Baseline]):
         extra_kwargs = {"name": {"required": False, "allow_blank": True}}
 
 
+class BaselineRenameSerializer(serializers.ModelSerializer[Baseline]):
+    """PATCH body for renaming a baseline: ``name`` and nothing else (#1906).
+
+    A baseline is a frozen record; only its label is editable. Every other field
+    is absent from ``fields``, so DRF drops it silently: ``is_active`` stays owned
+    by the activate endpoint / baseline decisions (#1349) and the BaselineTask
+    snapshot is never reachable from here. Uniqueness per project mirrors create.
+    """
+
+    class Meta:
+        model = Baseline
+        fields = ["name"]
+        extra_kwargs = {"name": {"required": True, "allow_blank": False}}
+
+    def validate_name(self, value: str) -> str:
+        # CharField trims whitespace by default; a whitespace-only name arrives
+        # here as "" only if allow_blank were True, so non-empty is already enforced.
+        instance = self.instance
+        if (
+            instance is not None
+            and Baseline.objects.filter(
+                project_id=instance.project_id, name=value, is_deleted=False
+            )
+            .exclude(pk=instance.pk)
+            .exists()
+        ):
+            raise serializers.ValidationError(
+                f"A baseline named '{value}' already exists for this project."
+            )
+        return value
+
+
 class BaselineDetailSerializer(BaselineSerializer):
     """Retrieve response — includes the full task snapshot."""
 

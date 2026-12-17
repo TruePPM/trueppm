@@ -430,6 +430,7 @@
 -----++  PATCH api/v1/projects/<pk>/phases/reorder/::patch
 ---+-++  PATCH api/v1/projects/<pk>/tasks/classification/::patch
 --+++++  PATCH api/v1/projects/<pk>/views/::patch
+-----++  PATCH api/v1/projects/<project_pk>/baselines/<pk>/::partial_update
 ----+++  PATCH api/v1/projects/<project_pk>/changeset/entries/<entry_pk>/::patch
 --+++++  PATCH api/v1/projects/<project_pk>/decisions-policy/::patch
 ----+++  PATCH api/v1/projects/<project_pk>/fields/<pk>/::partial_update

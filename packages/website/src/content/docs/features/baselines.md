@@ -110,6 +110,13 @@ From the **Schedule** view, open the toolbar's **Actions** menu:
   Manager can **Set active** to switch the comparison baseline on a draft plan (a committed plan hides it: its baseline moves only through **Take v2** in the changeset review), and a Project Owner can
   **Delete** one.
 
+:::note[Ships in 0.5]
+A Project Manager can also **rename** a baseline: choose the pencil beside its name in the
+baseline manager, type a new name and press **Save** (Enter saves, Escape cancels). Only
+the name changes. The snapshot and which baseline is active are untouched, and names must
+stay unique within the project. In 0.4 a captured baseline's name is fixed.
+:::
+
 The same operations are available through the [REST API](#capturing-and-managing-baselines-via-the-api)
 for automation. Baseline ghost bars drawn directly on the Gantt canvas and structured
 rebaseline reasons are planned for 0.5.
@@ -260,6 +267,7 @@ curl -X DELETE -H "Authorization: Bearer $JWT" \
 | `GET /api/v1/projects/{id}/baseline-decisions/` | The decision trail, newest first | Any project member |
 | `GET /api/v1/projects/{id}/baseline-decisions/preview/` | What taking a new baseline would do: finish before and after, milestones that move, tasks with new dates | Project Manager (`ADMIN`) |
 | `POST /api/v1/projects/{id}/baseline-decisions/` | Take a new baseline (`kind: "taken"`) or keep this one (`kind: "kept"`). Send `expected_open_count`; a stale count is `409 changeset_changed`, and an unanswered change blocks `taken` with `409 changeset_unreasoned` naming the entries | Project Manager (`ADMIN`), signed-in session only |
+| `PATCH /api/v1/projects/{id}/baselines/{baselineId}/` | Rename a baseline (`{"name": "..."}`, required, trimmed, at most 255 characters, unique per project; other fields in the body are ignored). `PUT` is not supported. Ships in 0.5 | Project Manager (`ADMIN`) |
 | `DELETE /api/v1/projects/{id}/baselines/{baselineId}/` | Delete a baseline | Project Admin (`OWNER`) |
 
 ## Baseline bars on the Gantt

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -505,31 +506,167 @@ class TestBaselineIsActiveReadOnly:
         assert r.status_code == 200
         assert r.data["is_active"] is True
 
-    def test_detail_route_exposes_no_update_verb(
+    def test_patch_cannot_flip_is_active(
         self,
         client: APIClient,
         project: Project,
         owner_membership: ProjectMembership,
     ) -> None:
-        """A PATCH that tries to flip is_active is rejected with 405, untouched.
+        """PATCH exists now (rename, #1906) but is_active is not a writable field.
 
-        is_active being serializer-read-only is the inner guard, but the stronger
-        guarantee is the router map itself: the detail route is wired
-        ``{"get": "retrieve", "delete": "destroy"}`` with no update action, so a
-        PATCH never reaches serialization — it 405s and the baseline is unchanged.
-        This locks the map so a later edit can't silently add partial_update and
-        reopen the #1349 activation bypass.
+        The rename serializer exposes ``name`` only, so a body carrying is_active
+        is dropped: the baseline stays inactive (the #1349 bypass stays closed).
         """
         b = Baseline.objects.create(project=project, name="B1", is_active=False)
         with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"):
             r = client.patch(
                 f"/api/v1/projects/{project.pk}/baselines/{b.pk}/",
-                {"is_active": True},
+                {"name": "B1", "is_active": True},
                 format="json",
             )
-        assert r.status_code == 405
+        assert r.status_code == 200
+        assert r.data["is_active"] is False
         b.refresh_from_db()
         assert b.is_active is False
+
+    def test_put_is_still_405(
+        self,
+        client: APIClient,
+        project: Project,
+        owner_membership: ProjectMembership,
+    ) -> None:
+        """Only PATCH is wired; a full PUT replace is not a verb of this route."""
+        b = Baseline.objects.create(project=project, name="B1")
+        r = client.put(
+            f"/api/v1/projects/{project.pk}/baselines/{b.pk}/",
+            {"name": "X"},
+            format="json",
+        )
+        assert r.status_code == 405
+
+
+@pytest.mark.django_db
+class TestBaselineRename:
+    def _url(self, project: Project, b: Baseline) -> str:
+        return f"/api/v1/projects/{project.pk}/baselines/{b.pk}/"
+
+    def test_owner_renames_and_broadcasts(
+        self,
+        client: APIClient,
+        project: Project,
+        owner_membership: ProjectMembership,
+        tasks_with_cpm: list[Task],
+        django_capture_on_commit_callbacks: Any,
+    ) -> None:
+        b = Baseline.objects.create(project=project, name="Baseline 1")
+        with (
+            patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as mock_broadcast,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            r = client.patch(self._url(project, b), {"name": "  Phase 1 commit  "}, format="json")
+        assert r.status_code == 200
+        assert r.data["name"] == "Phase 1 commit"
+        assert r.data["id"] == str(b.pk)
+        assert "task_count" in r.data
+        b.refresh_from_db()
+        assert b.name == "Phase 1 commit"
+        events = [c.args[1] for c in mock_broadcast.call_args_list]
+        assert events == ["baseline_updated"]
+
+    def test_rename_leaves_snapshot_and_activation_untouched(
+        self,
+        client: APIClient,
+        project: Project,
+        owner_membership: ProjectMembership,
+        tasks_with_cpm: list[Task],
+    ) -> None:
+        with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"):
+            created = client.post(
+                f"/api/v1/projects/{project.pk}/baselines/", {"name": "B"}, format="json"
+            )
+        b = Baseline.objects.get(pk=created.data["id"])
+        rows_before = list(b.tasks.values_list("pk", flat=True))
+        with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"):
+            r = client.patch(
+                self._url(project, b),
+                {"name": "Renamed", "is_active": True, "created_by": 999, "project": "x"},
+                format="json",
+            )
+        assert r.status_code == 200
+        b.refresh_from_db()
+        assert b.name == "Renamed"
+        assert b.is_active is False
+        assert b.project_id == project.pk
+        assert list(b.tasks.values_list("pk", flat=True)) == rows_before
+
+    @pytest.mark.parametrize("body", [{}, {"name": ""}, {"name": "   "}, {"name": "x" * 256}])
+    def test_invalid_name_is_400(
+        self,
+        client: APIClient,
+        project: Project,
+        owner_membership: ProjectMembership,
+        body: dict[str, str],
+    ) -> None:
+        b = Baseline.objects.create(project=project, name="Keep")
+        r = client.patch(self._url(project, b), body, format="json")
+        assert r.status_code == 400
+        b.refresh_from_db()
+        assert b.name == "Keep"
+
+    def test_duplicate_name_is_400_but_own_name_is_fine(
+        self,
+        client: APIClient,
+        project: Project,
+        owner_membership: ProjectMembership,
+    ) -> None:
+        a = Baseline.objects.create(project=project, name="A")
+        b = Baseline.objects.create(project=project, name="B")
+        with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"):
+            dup = client.patch(self._url(project, b), {"name": "A"}, format="json")
+            same = client.patch(self._url(project, a), {"name": "A"}, format="json")
+        assert dup.status_code == 400
+        assert "name" in dup.data
+        assert same.status_code == 200
+
+    def test_viewer_and_member_refused(
+        self,
+        viewer_client: APIClient,
+        member_client: APIClient,
+        project: Project,
+        viewer_membership: ProjectMembership,
+        member_membership: ProjectMembership,
+    ) -> None:
+        b = Baseline.objects.create(project=project, name="B1")
+        for c in (viewer_client, member_client):
+            r = c.patch(self._url(project, b), {"name": "Nope"}, format="json")
+            assert r.status_code == 403
+        b.refresh_from_db()
+        assert b.name == "B1"
+
+    def test_scheduler_refused_admin_allowed(self, project: Project) -> None:
+        b = Baseline.objects.create(project=project, name="B1")
+        for role, expected in ((Role.SCHEDULER, 403), (Role.ADMIN, 200)):
+            u = User.objects.create_user(username=f"u-{role}", password="pw")
+            ProjectMembership.objects.create(user=u, project=project, role=role)
+            c = APIClient()
+            c.force_authenticate(user=u)
+            with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"):
+                r = c.patch(self._url(project, b), {"name": f"By {role}"}, format="json")
+            assert r.status_code == expected
+
+    def test_cross_project_id_is_404(
+        self,
+        client: APIClient,
+        project: Project,
+        calendar: Calendar,
+        owner_membership: ProjectMembership,
+    ) -> None:
+        other = Project.objects.create(name="Other", start_date=date(2026, 3, 2), calendar=calendar)
+        foreign = Baseline.objects.create(project=other, name="Foreign")
+        r = client.patch(self._url(project, foreign), {"name": "Hijack"}, format="json")
+        assert r.status_code == 404
+        foreign.refresh_from_db()
+        assert foreign.name == "Foreign"
 
 
 # ---------------------------------------------------------------------------

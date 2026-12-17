@@ -165,9 +165,30 @@ async function gotoSchedule(page: Page, { role, baselines }: GotoOpts) {
       body: JSON.stringify(baseline({ id: 'b2', name: 'Baseline 2', is_active: true })),
     }),
   );
-  await page.route('**/api/v1/projects/*/baselines/*/', (route) =>
-    route.fulfill({ status: 204, body: '' }),
-  );
+  await page.route('**/api/v1/projects/*/baselines/*/', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      // Stateful: the write lands in `baselines`, which the list GET above
+      // serves, so the refetch the hook fires on success echoes the new name.
+      const id = route.request().url().split('/baselines/')[1].replace(/\/$/, '');
+      const body = route.request().postDataJSON() as { name: string };
+      if (body.name === 'Taken') {
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ name: ["A baseline named 'Taken' already exists for this project."] }),
+        });
+      }
+      const row = baselines.find((b) => b.id === id);
+      if (!row) return route.fulfill({ status: 404, body: '' });
+      row.name = body.name;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(row),
+      });
+    }
+    return route.fulfill({ status: 204, body: '' });
+  });
 
   await page.routeWebSocket('**/ws/v1/projects/**', () => {
     /* accept and hold open */
@@ -228,6 +249,38 @@ test.describe('Baseline capture & management', () => {
     await openManager(page);
     await page.getByRole('button', { name: 'Set active' }).click();
     await expect(page.getByText('Baseline 2 is now the active baseline')).toBeVisible();
+  });
+
+  test('admin renames a baseline inline and the list shows the new name', async ({ page }) => {
+    await gotoSchedule(page, { role: 300, baselines: [baseline()] });
+    await openManager(page);
+    const dialog = page.getByRole('dialog', { name: 'Baselines' });
+    await dialog.getByRole('button', { name: 'Rename Baseline 1' }).click();
+    const input = dialog.getByRole('textbox', { name: 'Name for Baseline 1' });
+    await input.fill('Phase 1 commit');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Renamed to Phase 1 commit')).toBeVisible();
+    await expect(dialog.getByText('Phase 1 commit', { exact: true })).toBeVisible();
+    await expect(dialog.getByRole('textbox')).toHaveCount(0);
+    // Focus returns to the pencil control that opened the editor.
+    await expect(dialog.getByRole('button', { name: 'Rename Phase 1 commit' })).toBeFocused();
+  });
+
+  test('a refused rename keeps the editor open with the server message', async ({ page }) => {
+    await gotoSchedule(page, { role: 300, baselines: [baseline()] });
+    await openManager(page);
+    const dialog = page.getByRole('dialog', { name: 'Baselines' });
+    await dialog.getByRole('button', { name: 'Rename Baseline 1' }).click();
+    await dialog.getByRole('textbox', { name: 'Name for Baseline 1' }).fill('Taken');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByRole('alert')).toContainText("already exists");
+    await expect(dialog.getByRole('textbox', { name: 'Name for Baseline 1' })).toBeVisible();
+  });
+
+  test('a member sees no rename control', async ({ page }) => {
+    await gotoSchedule(page, { role: 100, baselines: [baseline()] });
+    await openManager(page);
+    await expect(page.getByRole('button', { name: /^Rename / })).toHaveCount(0);
   });
 
   test('owner deletes a baseline through the destructive confirm', async ({ page }) => {

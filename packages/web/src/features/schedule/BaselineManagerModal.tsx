@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
-import { ClockIcon, CloseIcon, WarningIcon } from '@/components/Icons';
+import { ClockIcon, CloseIcon, PencilIcon, WarningIcon } from '@/components/Icons';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { toast } from '@/components/Toast';
 import { CaptureBaselineConfirmDialog } from './CaptureBaselineConfirmDialog';
@@ -15,6 +15,7 @@ import {
   useBaselines,
   useCreateBaseline,
   useDeleteBaseline,
+  useRenameBaseline,
   type ApiBaseline,
 } from '@/hooks/useBaselines';
 import { ROLE_ADMIN, ROLE_OWNER } from '@/lib/roles';
@@ -51,6 +52,8 @@ export function BaselineManagerModal({
   const { data: project } = useProject(projectId);
   const committed = project?.lifecycle === 'active';
   const canActivate = roleCanActivate && !committed;
+  // Rename shares create's gate (IsProjectAdmin); a committed plan may still rename.
+  const canRename = canCapture;
   const canDelete = currentRole != null && currentRole >= ROLE_OWNER;
 
   const { data: baselines = [], isLoading, isError, refetch } = useBaselines(projectId);
@@ -63,6 +66,7 @@ export function BaselineManagerModal({
   const createBaseline = useCreateBaseline(projectId);
   const activateBaseline = useActivateBaseline(projectId);
   const deleteBaseline = useDeleteBaseline(projectId);
+  const renameBaseline = useRenameBaseline(projectId);
 
   const [deleteTarget, setDeleteTarget] = useState<ApiBaseline | null>(null);
   const [showCaptureConfirm, setShowCaptureConfirm] = useState(false);
@@ -215,6 +219,8 @@ export function BaselineManagerModal({
                     }
                     canActivate={canActivate}
                     canDelete={canDelete}
+                    canRename={canRename}
+                    renaming={renameBaseline}
                     activating={activateBaseline.isPending}
                     onActivate={handleActivate}
                     onDelete={setDeleteTarget}
@@ -280,6 +286,8 @@ interface BaselineRowProps {
   capturedBy: string | undefined;
   canActivate: boolean;
   canDelete: boolean;
+  canRename: boolean;
+  renaming: ReturnType<typeof useRenameBaseline>;
   activating: boolean;
   onActivate: (b: ApiBaseline) => void;
   onDelete: (b: ApiBaseline) => void;
@@ -290,12 +298,73 @@ function BaselineRow({
   capturedBy,
   canActivate,
   canDelete,
+  canRename,
+  renaming,
   activating,
   onActivate,
   onDelete,
 }: BaselineRowProps) {
   const { formatInstantDate } = useUserDateFormat();
   const active = baseline.is_active;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(baseline.name);
+  const [error, setError] = useState<string | null>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Focus + select the name when the editor opens (the user just asked to edit it).
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editing]);
+
+  function startEdit() {
+    setDraft(baseline.name);
+    setError(null);
+    setEditing(true);
+  }
+
+  function stopEdit() {
+    setEditing(false);
+    setError(null);
+    // Return focus to the control that opened the editor (the input unmounts).
+    requestAnimationFrame(() => editButtonRef.current?.focus());
+  }
+
+  function submitRename(e: FormEvent) {
+    e.preventDefault();
+    const name = draft.trim();
+    if (name === '') {
+      setError('Enter a name.');
+      return;
+    }
+    if (name === baseline.name) {
+      stopEdit();
+      return;
+    }
+    if (!navigator.onLine) {
+      toast.info("You're offline — reconnect to rename a baseline.");
+      return;
+    }
+    renaming.mutate(
+      { baselineId: baseline.id, name },
+      {
+        onSuccess: (b) => {
+          toast.success(`Renamed to ${b.name}`);
+          stopEdit();
+        },
+        onError: (err) => {
+          const data = (err as { response?: { data?: { name?: string[] | string } } }).response
+            ?.data;
+          const detail = Array.isArray(data?.name) ? data?.name[0] : data?.name;
+          setError(detail ?? "Couldn't rename baseline — try again.");
+        },
+      },
+    );
+  }
+
   return (
     <li className="flex items-start justify-between gap-3 border-b border-neutral-border py-3 last:border-b-0">
       <div className="min-w-0 flex-1">
@@ -307,15 +376,65 @@ function BaselineRow({
               active ? 'bg-semantic-on-track' : 'border border-neutral-text-secondary'
             }`}
           />
-          <span className="truncate text-sm font-medium text-neutral-text-primary">
-            {baseline.name}
-          </span>
-          {active && (
+          {editing ? (
+            <form onSubmit={submitRename} className="flex min-w-0 flex-1 items-center gap-2">
+              <input
+                type="text"
+                ref={inputRef}
+                value={draft}
+                maxLength={255}
+                aria-label={`Name for ${baseline.name}`}
+                aria-invalid={error !== null}
+                aria-describedby={error ? `baseline-rename-error-${baseline.id}` : undefined}
+                disabled={renaming.isPending}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    // Cancel the edit, not the surrounding modal's focus-trap escape.
+                    e.stopPropagation();
+                    if (!renaming.isPending) stopEdit();
+                  }
+                }}
+                className="min-w-0 flex-1 rounded-control border border-neutral-border bg-neutral-surface px-2 py-1 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+              />
+              <Button type="submit" variant="primary" size="sm" disabled={renaming.isPending}>
+                {renaming.isPending ? 'Saving…' : 'Save'}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={stopEdit} disabled={renaming.isPending}>
+                Cancel
+              </Button>
+            </form>
+          ) : (
+            <span className="truncate text-sm font-medium text-neutral-text-primary">
+              {baseline.name}
+            </span>
+          )}
+          {canRename && !editing && (
+            <button
+              ref={editButtonRef}
+              type="button"
+              onClick={startEdit}
+              aria-label={`Rename ${baseline.name}`}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-neutral-text-secondary hover:bg-neutral-surface-sunken hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            >
+              <PencilIcon className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+          {active && !editing && (
             <span className="rounded-chip bg-semantic-on-track-bg px-2 py-0.5 text-xs font-medium text-semantic-on-track">
               Active
             </span>
           )}
         </div>
+        {error && (
+          <p
+            id={`baseline-rename-error-${baseline.id}`}
+            role="alert"
+            className="mt-1 text-xs text-semantic-critical"
+          >
+            {error}
+          </p>
+        )}
         <p className="mt-1 text-xs text-neutral-text-secondary">
           Captured{' '}
           <span className="tppm-mono">{formatInstantDate(baseline.created_at, 'medium')}</span>
