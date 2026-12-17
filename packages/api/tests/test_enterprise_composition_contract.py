@@ -109,16 +109,32 @@ def test_every_registration_hook_is_cataloged() -> None:
     assert documented - in_code == set(), "catalog row for a hook that no longer exists"
 
 
+def _provider_registries_in_code() -> set[str]:
+    """Every module-level ``ProviderRegistry`` instance under the apps tree."""
+    from trueppm_api.apps.integrations.registry import ProviderRegistry
+
+    src = Path(trueppm_api.__file__).parent
+    found: set[str] = set()
+    for path in src.rglob("*.py"):
+        if "migrations" in path.parts or "ProviderRegistry(" not in path.read_text():
+            continue
+        dotted = ".".join(("trueppm_api", *path.relative_to(src).with_suffix("").parts))
+        module = importlib.import_module(dotted)
+        found |= {
+            name for name, value in vars(module).items() if isinstance(value, ProviderRegistry)
+        }
+    return found
+
+
 def test_provider_registries_are_cataloged() -> None:
-    from trueppm_api.apps.integrations import external_sources, registry
     from trueppm_api.workflows import registry as workflows
 
-    in_code = {
-        name
-        for module in (registry, external_sources)
-        for name, value in vars(module).items()
-        if isinstance(value, registry.ProviderRegistry)
-    } | {"WORKFLOWS"}
+    # WORKFLOWS is a WorkflowRegistry, not a ProviderRegistry (it mirrors the
+    # pattern, ADR-0049), so discovery by type cannot see it. It is an
+    # Enterprise-facing registry, so it is added explicitly and verified to exist.
     assert hasattr(workflows, "WORKFLOWS")
+    in_code = _provider_registries_in_code() | {"WORKFLOWS"}
+    assert len(in_code) > 1, "registry discovery found nothing; the scan is broken"
     documented = _table_names(_section("Provider registries", "###"))
-    assert in_code - documented == set()
+    assert in_code - documented == set(), "registry without a catalog row"
+    assert documented - in_code == set(), "catalog row for a registry that no longer exists"

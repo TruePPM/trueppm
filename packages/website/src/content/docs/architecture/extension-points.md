@@ -49,9 +49,14 @@ import is what `make enterprise-boundary-check` forbids.
 
 Receivers connect in the extension's own `AppConfig.ready()`. Every signal is
 dispatched with `dispatch_extension_signal()`
-(`trueppm_api.core.extension_signals`), which uses robust dispatch so a raising
-receiver cannot break the OSS write that fired it, and runs each external receiver
-in its own savepoint. Two exceptions are fail-closed: `agent_action_prune_requested`
+(`trueppm_api.core.extension_signals`), which uses `send_robust()` semantics: a
+receiver's exception is logged with the receiver, signal and sender, and is not
+propagated to the OSS write that fired it. When the dispatch happens inside a
+transaction, each *external* receiver (code outside the `trueppm_api` package,
+such as Enterprise) also runs in its own savepoint, so a `DatabaseError` rolls
+back only that receiver's work. First-party receivers get no savepoint, so a
+failing query in one can still poison the caller's transaction. Receivers must be
+synchronous: an `async def` receiver is skipped inside a transaction. One signal is fail-closed: `agent_action_prune_requested`
 uses plain `send()` on purpose, because a receiver raising is the legal-hold veto.
 
 **Conventions.** `sender` is the OSS model class the signal is about, or `None`
@@ -148,8 +153,31 @@ frozen but no OSS render point exists yet.
 
 The overlay loader that would let an Enterprise bundle call `register()` at
 startup is not built yet, so nothing can register against any slot today, live
-or reserved. The authoritative, current list of slots and their live or reserved
-status is the `SlotId` type in that file.
+or reserved.
+
+<!-- slot-table:start -->
+| Slot | Status |
+|---|---|
+| `nav.portfolio_section` | Live: an OSS component renders it |
+| `resources_heatmap.level_loads` | Live: an OSS component renders it |
+| `task_detail.section` | Live: an OSS component renders it |
+| `project_settings.integrations` | Live: an OSS component renders it |
+| `user_settings.connected_accounts` | Live: an OSS component renders it |
+| `today_view.gate_status` | Live: an OSS component renders it |
+| `project_overview.kpi_row` | Reserved: name frozen, no OSS render point yet |
+| `project_overview.hero_right` | Reserved: name frozen, no OSS render point yet |
+| `project_overview.below_hero` | Reserved: name frozen, no OSS render point yet |
+| `top_bar.context` | Reserved: name frozen, no OSS render point yet |
+| `routes` | Reserved: name frozen, no OSS render point yet |
+| `resources_page.toolbar_end` | Reserved: name frozen, no OSS render point yet |
+| `resources_page.detail_managed_by` | Reserved: name frozen, no OSS render point yet |
+| `resources_page.create_form_extension` | Reserved: name frozen, no OSS render point yet |
+| `task_detail.external_links` | Reserved: name frozen, no OSS render point yet |
+<!-- slot-table:end -->
+
+The table is checked against `LIVE_SLOTS` and `RESERVED_SLOTS` in that file by a
+unit test, so it cannot drift from the code. Live means OSS renders the slot
+once something is registered; it does not mean anything can register yet.
 
 ## Stability, in one paragraph
 
