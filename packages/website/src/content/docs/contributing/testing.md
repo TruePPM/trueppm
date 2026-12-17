@@ -158,13 +158,14 @@ its mutants (`test_calendar_math_kills.py`, `test_digraph.py`) runs the engine s
 is **report-only today**: `MUTATION_ENGINE_MIN` is still 0, so it blocks nothing until
 the floor is set from its first CI run. The intent is for it to gate then, and to run
 on any change under `engine/`, because an unmutated engine module's tests are the kill
-suite for the mutated ones. Until then, the nightly covers those changes.
+suite for the mutated ones. Until then, the nightly covers those changes. An MR
+that touches none of these paths does not run this job at all and still waits for
+the nightly.
 
 Both shards cap mutmut's worker count at the runner's cgroup CPU quota
 (`scripts/mutmut_workers.py`). mutmut defaults to `os.cpu_count()`, which reports the
 host's cores, so a runner limited to 6 of 16 cores ran 16 workers, slowed every test,
-and turned ordinary mutants into timeouts. An MR that touches none of these paths does not run this job at all
-and still waits for the nightly.
+and turned ordinary mutants into timeouts.
 
 The two scopes carry separate floors. `MUTATION_MIN` gates the beachhead
 (`models.py`, `derive.py`, `cli.py`) and `MUTATION_ENGINE_MIN` is the floor for the mutated

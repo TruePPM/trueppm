@@ -3749,11 +3749,14 @@ scheduler:mutation:
     # not the night after, and GATES like the nightly. Listed FIRST because
     # GitLab rules are first-match: an MR touching both the instrument and the
     # measured files below must still gate, not fall through to the
-    # informational rule.
+    # informational rule. mutmut_workers.py is part of the instrument: it
+    # sets how many workers run, and so how many mutants time out (a timeout
+    # counts as a kill).
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/scheduler/pyproject.toml
         - packages/scheduler/scripts/check_mutation_score.py
+        - packages/scheduler/scripts/mutmut_workers.py
     # An MR that changes the MEASURED code itself — the only_mutate beachhead
     # in [tool.mutmut]: models.py, derive.py, cli.py — now runs this job too
     # (#4147), so a score drop is caught and attributed to the diff that moved
@@ -3910,9 +3913,8 @@ scheduler:mutation:engine:
   # instrument rule, which gates. It does NOT fire on the rest of engine/: a
   # run is ~2h of runner time for a report-only number, and a forward.py
   # change that stops a calendar mutant reaching an assertion is caught by
-  # the nightly the same night. Widen this back to engine/** when the change
-  # that sets MUTATION_ENGINE_MIN makes the rule gate. The change that sets MUTATION_ENGINE_MIN
-  # removes that allow_failure; see "WHY THE ENGINE RULE IS MEANT TO GATE"
+  # the nightly the same night. The change that sets MUTATION_ENGINE_MIN
+  # widens this back to engine/** and removes that allow_failure; see "WHY THE ENGINE RULE IS MEANT TO GATE"
   # above. A beachhead-only MR does not run this shard.
   #
   # fetch-conformance-inputs.py reads scheduler:mutation's artifact, so the
