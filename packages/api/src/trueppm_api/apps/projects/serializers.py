@@ -1644,7 +1644,11 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         """
         from trueppm_api.apps.scheduling.services import project_today
 
-        return project_today(obj, workspace=self._server_date_workspace()).isoformat()
+        # A project with its own zone never reaches the workspace tier, so only a
+        # zoneless one pays the (once-per-payload) workspace read.
+        own_zone = (getattr(obj, "timezone", "") or "").strip()
+        workspace = None if own_zone else self._server_date_workspace()
+        return project_today(obj, workspace=workspace).isoformat()
 
     def _server_date_workspace(self) -> Any:
         """The workspace timezone, read once per serialized payload, not once per project.
