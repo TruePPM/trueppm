@@ -1,0 +1,123 @@
+"""Every project-scoped "today" is the project clock (#5213).
+
+#5189 made the default data date the project's local date; the actual-date rules still
+read the server's (UTC) date. At 22:00 in New York the data date was today and a status
+change stamped ``actual_start`` tomorrow. The rule now is one clock,
+``scheduling.services.project_today``: the date-gated start, the progress auto-promote,
+the transition stamps, the actual-date future bound and ``server_date`` all read it.
+
+The instant is pinned to 02:00 UTC on 2026-03-14, which is 22:00 on 2026-03-13 in New
+York (EDT): the two clocks disagree by one date, so a site still on UTC fails here.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.models import Project, Task, TaskStatus
+
+pytestmark = pytest.mark.django_db
+
+User = get_user_model()
+
+_INSTANT = datetime(2026, 3, 14, 2, 0, tzinfo=UTC)
+_NY_TODAY = "2026-03-13"
+_UTC_TODAY = "2026-03-14"
+
+
+@pytest.fixture(autouse=True)
+def _pinned_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(timezone, "now", lambda: _INSTANT)
+
+
+@pytest.fixture
+def project() -> Project:
+    return Project.objects.create(
+        name="NY", start_date=date(2026, 3, 1), timezone="America/New_York"
+    )
+
+
+@pytest.fixture
+def client(project: Project) -> APIClient:
+    user = User.objects.create_user(username="clock-pm", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
+    c = APIClient()
+    c.force_authenticate(user=user)
+    return c
+
+
+def _patch(client: APIClient, task: Task, data: dict[str, Any]) -> Any:
+    with (
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"),
+        patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay"),
+    ):
+        return client.patch(f"/api/v1/tasks/{task.pk}/", data, format="json")
+
+
+def test_server_date_is_the_projects_local_date(client: APIClient, project: Project) -> None:
+    r = client.get(f"/api/v1/projects/{project.pk}/")
+    assert r.status_code == 200, r.data
+    assert r.data["server_date"] == _NY_TODAY
+
+
+def test_server_date_follows_each_projects_own_zone(client: APIClient, project: Project) -> None:
+    utc_project = Project.objects.create(name="UTC", start_date=date(2026, 3, 1), timezone="UTC")
+    user = User.objects.get(username="clock-pm")
+    ProjectMembership.objects.create(project=utc_project, user=user, role=Role.ADMIN)
+    r = client.get(f"/api/v1/projects/{utc_project.pk}/")
+    assert r.data["server_date"] == _UTC_TODAY
+
+
+def test_status_change_stamps_actual_start_on_the_project_clock(
+    client: APIClient, project: Project
+) -> None:
+    task = Task.objects.create(project=project, name="T", duration=5)
+    r = _patch(client, task, {"status": "IN_PROGRESS"})
+    assert r.status_code == 200, r.data
+    task.refresh_from_db()
+    assert task.actual_start == date.fromisoformat(_NY_TODAY)
+
+
+def test_progress_auto_promote_stamps_actual_start_on_the_project_clock(
+    client: APIClient, project: Project
+) -> None:
+    task = Task.objects.create(project=project, name="T", duration=5)
+    r = _patch(client, task, {"percent_complete": 40})
+    assert r.status_code == 200, r.data
+    task.refresh_from_db()
+    assert task.status == TaskStatus.IN_PROGRESS
+    assert task.actual_start == date.fromisoformat(_NY_TODAY)
+
+
+def test_date_gated_start_waits_for_the_projects_own_today(
+    client: APIClient, project: Project
+) -> None:
+    task = Task.objects.create(project=project, name="T", duration=5)
+    # UTC's today, still tomorrow in New York: not arrived, no promote.
+    r = _patch(client, task, {"planned_start": _UTC_TODAY})
+    assert r.status_code == 200, r.data
+    task.refresh_from_db()
+    assert task.status == TaskStatus.NOT_STARTED
+
+    r = _patch(client, task, {"planned_start": _NY_TODAY})
+    assert r.status_code == 200, r.data
+    task.refresh_from_db()
+    assert task.status == TaskStatus.IN_PROGRESS
+
+
+def test_actual_date_bound_is_the_project_clock(client: APIClient, project: Project) -> None:
+    task = Task.objects.create(project=project, name="T", duration=5, status=TaskStatus.IN_PROGRESS)
+    r = _patch(client, task, {"actual_start": _UTC_TODAY})
+    assert r.status_code == 400, r.data
+    assert "actual_start" in r.data
+
+    r = _patch(client, task, {"actual_start": _NY_TODAY})
+    assert r.status_code == 200, r.data

@@ -70,8 +70,18 @@ VELOCITY_ROLLING_WINDOW = 6
 _PROJECT_ZONE_CACHE_ATTR = "_project_today_zone"
 
 
-def project_today(project: Any) -> date:
-    """Today's date on the project's wall clock — the default CPM / Monte Carlo data date.
+def project_today(project: Any, *, workspace: Any = None) -> date:
+    """Today's date on the project's wall clock — THE "today" of every project-scoped date rule.
+
+    The project clock rule (#5213): any rule that compares a project's dates against
+    "today", or stamps "today" onto one, reads this — never ``timezone.localdate()``,
+    which is the server's zone (UTC in the shipped chart). That covers the default
+    data date, the actual-date future bound (``actual_date_rules._bound_upper``), the
+    ``actual_start`` / ``actual_finish`` stamps a status change or the date-gated start
+    rule writes (``TaskEditSerializer``), and the ``server_date`` the project payload
+    emits so a client can predict those rules. Mixing the two clocks is the bug: a New
+    York project in the evening had the data date on today and ``actual_start``
+    stamped tomorrow, which the future bound then had to tolerate.
 
     A data date is a calendar date, and "today" depends on where the project runs: with
     the server on UTC, a project in the Americas would be floored at tomorrow for its
@@ -88,6 +98,9 @@ def project_today(project: Any) -> date:
     and seed replay) would otherwise pay that query once per task. The date itself is
     not cached, so a long-lived instance still crosses midnight correctly; a workspace
     zone changed while one instance is in use is picked up by the next instance.
+    ``workspace`` is an already-loaded workspace (anything with a ``timezone``) for a
+    caller resolving many projects at once, so a list costs one workspace read, not one
+    per row.
     """
     from trueppm_api.apps.notifications.services import resolve_quiet_hours_timezone
 
@@ -96,7 +109,7 @@ def project_today(project: Any) -> date:
     if cached is not None and cached[0] == key:
         zone = cached[1]
     else:
-        zone, _source = resolve_quiet_hours_timezone(project)
+        zone, _source = resolve_quiet_hours_timezone(project, workspace=workspace)
         if project is not None:
             # An object that refuses attributes (slots, a frozen stub) just resolves
             # every time.

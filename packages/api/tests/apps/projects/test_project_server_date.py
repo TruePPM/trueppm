@@ -6,8 +6,8 @@
 that PATCH, and neither disclosed it.
 
 The disclosure has to be made *before* the click, which means the client has to know
-whether the date has arrived — and "arrived" is judged by Django's
-``timezone.localdate()`` under ``settings.TIME_ZONE``, not by the browser's clock. The
+whether the date has arrived — and "arrived" is judged by the project clock
+(``scheduling.services.project_today``, #5213), not by the browser's clock. The
 two disagree across a timezone boundary, which is the one case where the answer matters.
 So the server emits its own date rather than leaving the client to guess.
 
@@ -58,7 +58,8 @@ def test_it_is_the_same_call_the_date_gated_task_rule_makes(
     """Not "today" from any other source — the field is only useful if it agrees.
 
     ``_apply_date_gated_start_transition`` compares ``planned_start`` against
-    ``timezone.localdate()``. A client predicting that rule from a value derived any
+    ``project_today`` (which resolves through ``timezone.localdate``, patched here). A
+    client predicting that rule from a value derived any
     other way (UTC, the request's ``Date`` header, the project's start timezone) would
     be right most days and wrong at exactly the boundary the field exists to get right.
     """

@@ -20,8 +20,6 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
-from django.utils import timezone
-
 from trueppm_api.apps.projects.actual_date_core import (
     ActualDateViolation,
     check_actual_date_order,
@@ -49,9 +47,15 @@ SIGNOFF_STATUSES: frozenset[str] = frozenset({TaskStatus.REVIEW, TaskStatus.COMP
 
 
 def _bound_upper(project: Project) -> date:
-    from trueppm_api.apps.scheduling.services import resolve_cpm_status_date
+    """``max(data date, today)``, both on the project clock (#5213).
 
-    return max(resolve_cpm_status_date(project), timezone.localdate())
+    "Today" is ``project_today`` — the same date the stamps in
+    ``TaskEditSerializer`` write — so a stamp the server itself made can never
+    land past the bound it is checked against.
+    """
+    from trueppm_api.apps.scheduling.services import project_today, resolve_cpm_status_date
+
+    return max(resolve_cpm_status_date(project), project_today(project))
 
 
 def check_actual_date_bound(
