@@ -6581,6 +6581,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -6707,6 +6710,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -8576,6 +8582,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -13789,6 +13798,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -16330,6 +16342,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -16463,6 +16478,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -32363,6 +32381,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -32496,6 +32517,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -33539,6 +33563,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -35016,6 +35043,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -35199,6 +35229,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -37275,6 +37308,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -56301,6 +56337,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -56902,6 +56941,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -61051,6 +61093,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -66381,6 +66426,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -69621,6 +69669,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -70153,6 +70204,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -71803,6 +71857,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -72169,6 +72226,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -77335,6 +77395,9 @@
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
@@ -86281,6 +86344,29 @@
                     "short_id",
                     "short_id_display",
                     "story_points"
+                ]
+            },
+            "InputRefusalError": {
+                "type": "object",
+                "description": "A refusal of input no endpoint validated itself: a malformed UUID in a query filter, a lone surrogate in a text value, or a request body that is not parseable JSON.",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string",
+                        "enum": [
+                            "invalid_uuid",
+                            "unpaired_surrogate",
+                            "parse_error"
+                        ],
+                        "description": "Stable refusal code — branch on this, not on ``detail``.",
+                        "x-trueppm-enum": "open"
+                    }
+                },
+                "required": [
+                    "detail",
+                    "code"
                 ]
             },
             "InviteAcceptRequest": {
@@ -123058,6 +123144,9 @@
                                 },
                                 {
                                     "$ref": "#/components/schemas/NulByteError"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/InputRefusalError"
                                 }
                             ]
                         }

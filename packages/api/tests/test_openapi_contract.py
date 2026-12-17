@@ -466,11 +466,12 @@ def test_ownership_guards_declare_their_403_and_no_stray_400(schema: dict) -> No
 _IDEMPOTENCY_400 = {"$ref": "#/components/responses/IdempotencyKeyTooLong"}
 _IDEMPOTENCY_ERROR_REF = {"$ref": "#/components/schemas/IdempotencyKeyError"}
 _NUL_BYTE_ERROR_REF = {"$ref": "#/components/schemas/NulByteError"}
+_INPUT_REFUSAL_ERROR_REF = {"$ref": "#/components/schemas/InputRefusalError"}
 
 
 def _declared_400_body(body: dict) -> dict:
     """Strip the pre-handler layers' ``anyOf`` branches to get the handler's own 400."""
-    layers = (_IDEMPOTENCY_ERROR_REF, _NUL_BYTE_ERROR_REF)
+    layers = (_IDEMPOTENCY_ERROR_REF, _NUL_BYTE_ERROR_REF, _INPUT_REFUSAL_ERROR_REF)
     branches = body.get("anyOf")
     if branches and any(layer in branches for layer in layers):
         rest = [b for b in branches if b not in layers]
@@ -582,6 +583,7 @@ def test_the_bare_array_refusal_shape_is_declared_where_drf_emits_it(schema: dic
                 {"type": "array", "items": {"type": "string"}},
                 _IDEMPOTENCY_ERROR_REF,
                 _NUL_BYTE_ERROR_REF,
+                _INPUT_REFUSAL_ERROR_REF,
             ]
         }, (
             f"{method.upper()} {path} returns a bare array of messages; declaring an "
@@ -1789,3 +1791,36 @@ def test_non_project_time_entry_post_requires_a_non_task_category(schema: dict) 
     cat = comp["properties"]["category"]
     cat = schema["components"]["schemas"][cat["$ref"].rsplit("/", 1)[-1]] if "$ref" in cat else cat
     assert set(cat["enum"]) == {"pto", "admin", "training"}
+
+
+def test_every_declared_400_admits_the_input_refusal_body(schema: dict) -> None:
+    """The exception handler's UUID / surrogate / parse-error 400s validate everywhere (#5299)."""
+    import jsonschema
+
+    bodies = [
+        {"detail": "A value in the request is not a valid UUID.", "code": "invalid_uuid"},
+        {
+            "detail": "Text values must not contain unpaired surrogate characters.",
+            "code": "unpaired_surrogate",
+        },
+        {"detail": "JSON parse error", "code": "parse_error"},
+    ]
+    checked = 0
+    for path, ops in schema["paths"].items():
+        for method, op in ops.items():
+            response = op.get("responses", {}).get("400") if isinstance(op, dict) else None
+            if not isinstance(response, dict):
+                continue
+            if "$ref" in response:
+                response = schema["components"]["responses"][response["$ref"].rsplit("/", 1)[-1]]
+            media = response.get("content", {}).get("application/json")
+            if media is None:
+                continue  # a 400 declared with no body schema constrains nothing
+            declared = media["schema"]
+            for body in bodies:
+                try:
+                    jsonschema.validate(body, {**declared, "components": schema["components"]})
+                except jsonschema.ValidationError as exc:
+                    raise AssertionError(f"{method.upper()} {path} rejects {body}") from exc
+            checked += 1
+    assert checked > 200
