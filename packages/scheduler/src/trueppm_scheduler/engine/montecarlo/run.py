@@ -1005,6 +1005,7 @@ def monte_carlo(
     _require_project(project)
     # Expand the WBS first (#4171) so max_tasks, targets and cost all see the leaf
     # network the simulation actually samples.
+    summary_ids = set(project.children_map) if isinstance(project.children_map, dict) else set()
     project = _leaf_project(project)
     _validate_monte_carlo_args(
         project,
@@ -1018,8 +1019,8 @@ def monte_carlo(
     )
     deadline = _validate_deadline(deadline)
     _validate_project(project)
-    target_ids = _validate_targets(project, targets)
-    cost = _validate_cost(project, cost)
+    target_ids = _validate_targets(project, targets, summary_ids)
+    cost = _validate_cost(project, cost, summary_ids)
 
     g = _build_graph(project)
     # Detect cycles via the topological sort itself (#1526), the same happy-path

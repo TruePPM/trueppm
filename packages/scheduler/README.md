@@ -524,7 +524,7 @@ result = schedule(Project(
 
 ### Summary tasks
 
-In 0.4, `Project` carries no task hierarchy (0.5 adds one, see below), and
+Through 0.5.0a2, `Project` carries no task hierarchy (the first release after 0.5.0a2 adds one, see below), and
 `schedule()` has no concept of a summary (phase) row. Every task it is given is scheduled as an ordinary leaf. Pass a phase
 straight in and a 0-duration phase becomes a milestone at the project start, and a
 link from it constrains only its direct successor, not the phase's leaves, with no
@@ -581,7 +581,7 @@ one, with `InvalidScheduleInput`
 [#4437](https://gitlab.com/trueppm/trueppm/-/issues/4437)).
 Called that way, `schedule()` never sees a summary, so it never raises for one.
 
-From 0.5, `Project` will also carry the WBS itself, as an optional last field:
+From the first release after 0.5.0a2, `Project` will also carry the WBS itself, as an optional last field:
 `Project(..., tasks=tasks, dependencies=deps, children_map=children_map)`, with the
 summary rows still in `tasks`. `schedule()` and `monte_carlo()` will then apply it
 through the same `expand_summary_dependencies` before their passes, raise the same

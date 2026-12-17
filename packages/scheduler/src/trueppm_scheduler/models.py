@@ -1389,7 +1389,7 @@ class Project:
         # retiring Rust engine parses with ``deny_unknown_fields`` and cannot apply
         # summaries, so it keeps accepting every flat document and refuses a WBS one
         # rather than scheduling summaries as leaves (ADR-0599, ADR-1573).
-        if self.children_map is not None:
+        if self.children_map:
             doc["children_map"] = {sid: list(kids) for sid, kids in self.children_map.items()}
         return doc
 

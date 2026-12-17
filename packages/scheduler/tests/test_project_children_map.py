@@ -13,6 +13,8 @@ from datetime import date, timedelta
 import pytest
 
 from trueppm_scheduler import (
+    CostAssignment,
+    CostModel,
     CyclicDependencyError,
     Dependency,
     DependencyType,
@@ -110,6 +112,11 @@ class TestRoundTrip:
         doc = project.to_dict()
         # Flat documents stay byte-identical to the pre-#4171 form, which the
         # retiring Rust engine (deny_unknown_fields) still parses.
+        assert "children_map" not in doc
+        assert Project.from_dict(doc).children_map is None
+
+    def test_empty_map_is_omitted_so_the_document_stays_flat(self) -> None:
+        doc = _project([_task("A")], [], {}).to_dict()
         assert "children_map" not in doc
         assert Project.from_dict(doc).children_map is None
 
@@ -262,9 +269,30 @@ class TestPreExpandedConflict:
         project = _summary_to_leaf()
         with pytest.raises(InvalidScheduleInput, match="applied only by schedule"):
             derive_value(project, "T", "early_start")
-        # derive_value with a supplied result reaches the milestone replay's guard too.
+        # With a supplied result the refusal comes from derive_value's own guard and
+        # _resolve_result's _validate_project, not from a milestone replay.
         with pytest.raises(InvalidScheduleInput, match="applied only by schedule"):
             derive_value(project, "T", "early_start", schedule(project))
+
+    def test_cost_validate_refuses_a_summary_assignment(self) -> None:
+        project = _summary_to_leaf()
+        cm = CostModel(assignments=[CostAssignment(task_id="S", resource_id="r", rate=10.0)])
+        with pytest.raises(InvalidScheduleInput, match="summary"):
+            cm.validate(project)
+
+    def test_cost_validate_applies_the_map_to_a_leaf_assignment(self) -> None:
+        project = _summary_to_leaf()
+        CostModel(assignments=[CostAssignment(task_id="S1", resource_id="r", rate=10.0)]).validate(
+            project
+        )
+
+    def test_monte_carlo_refuses_a_summary_cost_or_target(self) -> None:
+        project = _summary_to_leaf()
+        cm = CostModel(assignments=[CostAssignment(task_id="S", resource_id="r", rate=10.0)])
+        with pytest.raises(InvalidScheduleInput, match="summary"):
+            monte_carlo(project, runs=10, seed=1, cost=cm)
+        with pytest.raises(InvalidScheduleInput, match="summary"):
+            monte_carlo(project, runs=10, seed=1, targets=["S"])
 
     def test_perturbing_a_summary_is_refused(self) -> None:
         """Its own duration is dropped before scheduling: a silent zero-impact what-if."""
