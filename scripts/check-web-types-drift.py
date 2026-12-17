@@ -118,7 +118,6 @@ UNMAPPED: dict[str, str] = {
     "WorstMilestone": "client view model (camelCase), not a wire shape",
     "ResourceWithSkillFit": "skill-fit extension of ResourceDetail, a client view model",
     "CustomFieldPersonValue": "nested payload with no named component schema",
-    "DecisionSprintContext": "nested payload with no named component schema",
     "PokerRevealedVote": "nested payload with no named component schema",
     "SprintTargetMilestone": "nested payload with no named component schema",
 }
