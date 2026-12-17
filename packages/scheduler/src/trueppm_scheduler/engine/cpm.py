@@ -44,6 +44,9 @@ from trueppm_scheduler.engine.results import (
     _SCHEDULED_PROJECT_ATTR,
     ScheduleResult,
 )
+from trueppm_scheduler.engine.summary import (
+    _leaf_project,
+)
 from trueppm_scheduler.engine.validate import (
     _validate_project,
 )
@@ -120,6 +123,9 @@ def schedule(project: Project) -> ScheduleResult:
         InvalidScheduleInput: Also if a dependency references an unknown task ID.
     """
     _require_project(project)
+    # The WBS carried on the project is applied before anything else reads it
+    # (#4171): every pass below runs on the leaf network.
+    project = _leaf_project(project)
     if not project.tasks:
         raise InvalidScheduleInput("Project must have at least one task.")
     _validate_project(project)

@@ -1217,7 +1217,9 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
         InvalidScheduleInput: If ``task_id`` names no task in ``project``. A silent
             no-op is the failure this function exists to prevent, so an unknown id
             is refused rather than returning an unperturbed project that the caller
-            would report as a zero-impact what-if. A non-:class:`Project` ``project``,
+            would report as a zero-impact what-if. A ``task_id`` that is a summary
+            key of ``project.children_map`` is refused for the same reason: its own
+            duration is dropped before scheduling (#4171). A non-:class:`Project` ``project``,
             a ``delta_days`` that is not an ``int`` (``bool`` included, as for
             ``runs``/``seed``), or one whose magnitude exceeds
             :data:`MAX_DURATION_DAYS` is refused too (#4518). A **completed** task (an
@@ -1242,6 +1244,13 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
     if target is None:
         raise InvalidScheduleInput(
             f"Task {_short_repr(task_id)} is not in project {_short_repr(project.id)}."
+        )
+    if isinstance(project.children_map, dict) and task_id in project.children_map:
+        # schedule()/monte_carlo() drop a summary before their passes (#4171), so its
+        # own duration moves nothing: another silent zero-impact what-if.
+        raise InvalidScheduleInput(
+            f"Task {_short_repr(task_id)} is a summary in children_map; its dates come "
+            "from its leaves, so perturb one of those instead."
         )
     if _is_complete(target):
         # Completed work is pinned by its actuals and laid out at full duration

@@ -9,7 +9,7 @@ tornado ranking as one that does not.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import date
 
 import numpy as np
@@ -20,7 +20,9 @@ from trueppm_scheduler.engine.results import Percentile, TargetForecast
 from trueppm_scheduler.models import Project
 
 
-def _validate_targets(project: Project, targets: object) -> list[str] | None:
+def _validate_targets(
+    project: Project, targets: object, summary_ids: Collection[str] | None = None
+) -> list[str] | None:
     """``targets`` as a de-duplicated id list, or ``None`` when not requested.
 
     Raises :class:`InvalidScheduleInput` for a bare string, a non-string member, an id
@@ -42,6 +44,11 @@ def _validate_targets(project: Project, targets: object) -> list[str] | None:
         raise InvalidScheduleInput(
             f"targets lists {len(ids):,} tasks; at most MC_TARGET_CAP={MC_TARGET_CAP} "
             "may be requested in one simulation."
+        )
+    summarized = [tid for tid in ids if summary_ids and tid in summary_ids]
+    if summarized:
+        raise InvalidScheduleInput(
+            f"targets name {summarized[0]!r}, a summary in children_map; request its leaf tasks."
         )
     known = {t.id for t in project.tasks}
     missing = [tid for tid in ids if tid not in known]
