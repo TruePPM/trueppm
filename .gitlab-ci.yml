@@ -875,9 +875,15 @@ boundary:check:
   extends: .fast-job
   # Detect open OSS issues that describe enterprise functionality (labeled
   # `enterprise` or `portfolio`) and therefore violate the Two-Repo Rule
-  # (CLAUDE.md). Two GitLab API calls; ~2s. Runs on main pushes (catches
-  # the moment a violation lands) and on schedule (catches violations that
-  # were created via the GitLab UI without an MR).
+  # (CLAUDE.md). Two GitLab API calls; ~2s.
+  #
+  # SCHEDULE ONLY (#3954). Its input is the live tracker, not the tree: a label
+  # edit on an unrelated issue flipped it, so on a push or MR pipeline it was a
+  # verdict on the code that no commit could change (it reded main for 6.5h on
+  # 2026-08-18 with 77 of 78 jobs green). On the schedule it is a hygiene signal
+  # about the tracker, which is what it measures; it is also folded into the
+  # nightly tracker-drift report (scripts/tracker-drift-report.sh). It still
+  # fails closed where it runs: an unreadable tracker is exit 3, never a pass.
   #
   # An optional BOUNDARY_CHECK_TOKEN (project- or group-level access token)
   # can be set in CI/CD variables (CI_JOB_TOKEN cannot read issues, #3043). The
@@ -887,7 +893,6 @@ boundary:check:
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
-    - if: '$CI_COMMIT_BRANCH == "main"'
   # Exit 3 = tracker unreadable after the script's own retries: infrastructure,
   # retried here. Still fails closed (no allow_failure) if it stays unreadable.
   retry:

@@ -251,7 +251,7 @@ Do not debug code that is not broken. Match the shape first:
 |---|---|
 | 0 jobs, `yaml_errors: null` | Stale base or job-quota exhaustion — rebase (4j) or wait; not a code fix |
 | `lint:todo-grep` failing closed on an API timeout | Retry the job |
-| `boundary:check` red from a tracker label edit | Fix the label, not the code |
+| `boundary:check` red (scheduled pipeline only since #3954) from a tracker label | Fix the label, not the code; it never runs on an MR or push pipeline |
 | Helm gates | They discriminate by path — check whether your diff touches the path before debugging |
 | `success` hiding a failed `allow_failure` job | Query the jobs, not the pipeline summary |
 

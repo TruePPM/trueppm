@@ -515,7 +515,7 @@ glab issue create --repo trueppm/trueppm \
 
 - Respect the boundary: anything `enterprise-check` flags as Enterprise must be filed in
   `trueppm-enterprise`, **not** the OSS tracker. Never put the `enterprise` or `portfolio`
-  label on an open OSS issue — `boundary:check` fails `main` on the label alone; OSS-side
+  label on an open OSS issue — `boundary:check` fails the scheduled pipeline on the label alone; OSS-side
   extension-point work carries `enterprise-extension-point`.
 - Cross-link issues that share a feature.
 - Filing the gaps as issues is what makes development start from a clean tracked backlog —
