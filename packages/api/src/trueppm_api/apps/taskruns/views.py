@@ -24,7 +24,7 @@ from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.taskruns.models import TaskRun, TaskRunStatus
 from trueppm_api.apps.taskruns.serializers import SchedulerRunSerializer, TaskRunSerializer
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
-from trueppm_api.core.query_params import require_known_value
+from trueppm_api.core.query_params import parse_datetime_param, require_known_value
 
 # Task name written by scheduling.tasks.recalculate_schedule via TaskRunTracker.
 # The scheduler-runs endpoint is a typed thin view over TaskRun filtered on this.
@@ -190,6 +190,15 @@ class GlobalTaskRunViewSet(ReadOnlyModelViewSet[TaskRun]):
 
 @extend_schema_view(
     list=extend_schema(
+        responses={
+            200: SchedulerRunSerializer(many=True),
+            400: OpenApiResponse(
+                description=(
+                    "Unknown `status` value, or an unparseable `started_after` / "
+                    "`started_before`; the body is keyed by the offending parameter."
+                )
+            ),
+        },
         parameters=[
             OpenApiParameter(
                 name="status",
@@ -252,10 +261,10 @@ class ProjectSchedulerRunViewSet(ListModelMixin, RetrieveModelMixin, GenericView
 
         started_after = self.request.query_params.get("started_after")
         if started_after:
-            qs = qs.filter(started_at__gte=started_after)
+            qs = qs.filter(started_at__gte=parse_datetime_param("started_after", started_after))
         started_before = self.request.query_params.get("started_before")
         if started_before:
-            qs = qs.filter(started_at__lte=started_before)
+            qs = qs.filter(started_at__lte=parse_datetime_param("started_before", started_before))
 
         ordering = self.request.query_params.get("ordering", "-created_at")
         if ordering not in ("created_at", "-created_at"):
