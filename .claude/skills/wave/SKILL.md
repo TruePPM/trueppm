@@ -470,6 +470,8 @@ MR happen regardless of the audit. Otherwise run items 1–6 first:
      authorization boundary (`completeness-check/SKILL.md` § How to run) — same
      tier in, same tier checking, plus the auth-boundary case the auditor's own
      rule adds.
+   - Also **`opus`** if `python3 scripts/check-rigor-floor.py --list` (in the worktree) reports
+     a floor path: the branch then needs the strict ledger in `docs/harness/rigor.md`.
    - **`sonnet`** otherwise.
 2. Read its `BLOCKERS` / `GAPS` / `CLEAN` report.
 3. **`INCOMPLETE`, or no report with only a turn-limit NOTE, is not clean.** Record

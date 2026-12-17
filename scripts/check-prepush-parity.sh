@@ -66,6 +66,7 @@ MAKEFILE="${MAKEFILE_OVERRIDE:-Makefile}"
 OPT_OUT="
 check-issue-boundary.sh	reads the GitLab tracker, not the repo — a failure comes from an issue label and no commit can fix it, so as a pre-push gate it would block pushes on state the pusher did not touch (#2977)
 check-mr-followups.sh	reads the MR description from the GitLab API, which does not exist before the push that opens the MR; run it by hand with --file <description.md>
+check-rigor-floor.py	reads the MR description from the GitLab API, which does not exist before the push that opens the MR; run it by hand with --list or --file <description.md> (#4874)
 check-adr-collisions.sh	compares ADR numbers against remote branches
 check-release-images.sh	verifies published release images; release-time only
 check-mermaid-rendered.sh	requires a full astro build of packages/website (minutes, not seconds)

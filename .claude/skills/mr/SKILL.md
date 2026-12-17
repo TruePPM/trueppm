@@ -281,7 +281,10 @@ Rules:
 - **A gate's named sub-mode goes in the gate name itself, as `<gate>/<mode>`, never a
   parenthetical.** The fix-diff re-check (`.claude/skills/completeness-check/SKILL.md`
   § Fix-diff re-check) is the current example:
-  `- gate: completeness-check/fix-diff — <N> findings`. `/kaizen`'s `gate:` regex
+  `- gate: completeness-check/fix-diff — <N> findings`. On a rigor-floor MR (`python3
+  scripts/check-rigor-floor.py --list` names the floor paths the branch touches) the line must
+  carry the model, `- gate: completeness-check/fix-diff — <N> findings (opus)`: the check
+  cannot infer Opus from a bare line and reports it as "ran below opus". `/kaizen`'s `gate:` regex
   (`.claude/skills/kaizen/SKILL.md`) accepts `/`, `_` and `-` inside the name and an optional bullet, but still requires whitespace before the dash (without it `completeness-check (fix-diff) — 9` parses as a phantom gate named `completeness`); a label written as
   `completeness-check (fix-diff) — 9 findings` does not parse as a second gate at all —
   the parenthesis breaks the match on the internal hyphen of "completeness-check" and the
@@ -294,10 +297,15 @@ Rules:
   `<k>` is what it confirmed, or `no report`. `/kaizen` counts these apart from completed runs.
   Each such agent also counts in the `budget-exceeded:` line (`.claude/skills/wave/SKILL.md`
   § Per-agent budget).
+- **Rigor floor.** If `python3 scripts/check-rigor-floor.py --list` reports a floor path, add
+  `rigor: strict (floor: <path>)` and the strict gate lines (`docs/harness/rigor.md`), even on
+  a chore MR; `lint:rigor-floor` fails the MR otherwise.
 - **`n/a` and `skipped` are different.** `n/a` means the fast-path table or the gate's own
   scope excludes this diff (no models changed → `migration-check — n/a`). `skipped` means
   the gate applied and was deliberately not run — only ever at the user's request, and
   the reason is theirs, quoted. Do not use `skipped` to mean `n/a`.
+  On a rigor-floor MR, `security-review` and `regression-check` can never be `n/a` (only the
+  four batch gates `rbac-check`, `perf-check`, `broadcast-check`, `migration-check` may).
 - **Never inflate a count.** This section exists to let gates be *removed* when they stop
   paying for themselves. Padding it defeats its only purpose and quietly re-imposes
   ceremony the fast-path table was written to strip out.

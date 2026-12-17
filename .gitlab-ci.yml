@@ -1254,6 +1254,52 @@ lint:mr-followups:
     - bash scripts/check-mr-followups.sh --self-test
     - bash scripts/check-mr-followups.sh
 
+lint:rigor-floor:
+  extends: .fast-job
+  # Release, security-gate, image-signing and CI-image changes need a strict `## Gates`
+  # ledger (#4874, docs/harness/rigor.md). Reads the MR description from the API, only
+  # when the diff touches the floor, and fails closed; so it is its own job. Fix the
+  # description and retry. GIT_DEPTH 0 gives the diff its base.
+  stage: lint
+  image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  before_script:
+    - apk add --no-cache git python3
+  script:
+    # The self-test runs the branch's copy; the check itself runs the BASE copy of the
+    # checker and its two libraries when the base has them, so an edit to the checker or its
+    # libraries alone cannot change its own verdict. Only the MR that introduces the checker
+    # falls back to its own copy. An empty or unresolvable base fails closed (exit 2): it
+    # must never select the branch copy. -I plus an inline PYTHONPATH keep a global
+    # PYTHONPATH from shadowing the stdlib.
+    - python3 scripts/check-rigor-floor.py --self-test
+    - |
+      set -eu
+      chk=scripts/check-rigor-floor.py
+      libs="scripts/lib/forge_http.py scripts/lib/ledger_lines.py"
+      base="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+      if [ -z "$base" ]; then
+        echo "lint:rigor-floor: CI_MERGE_REQUEST_DIFF_BASE_SHA is empty" >&2
+        exit 2
+      fi
+      if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+        echo "lint:rigor-floor: base $base is not a commit" >&2
+        exit 2
+      fi
+      if git cat-file -e "$base:$chk" 2>/dev/null; then
+        tmp="$(mktemp -d)"
+        mkdir -p "$tmp/scripts/lib"
+        for f in $chk $libs; do
+          git show "$base:$f" > "$tmp/$f"
+        done
+        env PYTHONPATH="$tmp/scripts:$tmp/scripts/lib" python3 -I "$tmp/$chk"
+      else
+        python3 "$chk"
+      fi
+
 lint:negated-closing-keywords:
   extends: .fast-job
   # A negated GitLab closing keyword ("does not fix #4883") in the MR description or a

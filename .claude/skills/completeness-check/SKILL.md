@@ -70,6 +70,8 @@ If the type is not registered (the session started before it merged, so the spaw
   sync protocol, or touches an authorization boundary. Every finding in the table above
   came from an Opus audit, including the ones no test could see (a phantom drag move, a
   borrowable release exemption, a refresh/edit race). Say which criterion applies.
+- **`opus`** also when `scripts/check-rigor-floor.py --list` reports a floor path
+  (`docs/harness/rigor.md`).
 - **`sonnet`** otherwise. Its yield on this gate is **unmeasured**; the ledger line below
   records the model (`… — N findings (sonnet)`) so `/kaizen` can compare the two rather
   than either being assumed. The brief must say: read-only, no
@@ -277,7 +279,9 @@ branch for the same round-1 result.
   suffix on the gate name, never a parenthetical label — the ledger parser requires
   whitespace before the dash and drops a parenthesized label silently (see
   `.claude/skills/kaizen/SKILL.md`'s `gate:` regex):
-  `- gate: completeness-check/fix-diff — <N> findings`. N counts BLOCKERS + GAPS the
+  `- gate: completeness-check/fix-diff — <N> findings`; on a rigor-floor MR (`python3
+  scripts/check-rigor-floor.py --list`) write `… — <N> findings (opus)`, since a bare line
+  cannot prove the model and the floor check rejects it. N counts BLOCKERS + GAPS the
   fix-diff pass found; `n/a` when § After round 1 selected "nothing" (the fix round was
   docs/tests/comments/changelog only).
 - Round 2 and the fix-diff re-check are mutually exclusive per § After round 1 — a branch
