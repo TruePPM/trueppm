@@ -794,9 +794,18 @@ def qualified_task_refs(project: Any, task_ids: Any) -> dict[str, str]:
     """``{task_id: qualified reference}`` for ids of ``project``'s tasks, in one query.
 
     For engine payloads, which name tasks by id alone. An id that is not a task of
-    this project is absent, so callers choose their own blank.
+    this project is absent, so callers choose their own blank. An id that is not a
+    UUID at all is dropped before the query: a persisted forecast distribution is
+    free-form JSON, and ``pk__in`` on a UUID column raises ``ValidationError`` (a 400
+    on the Monte Carlo ``latest`` read) rather than matching nothing.
     """
-    rows = Task.objects.filter(project=project, pk__in=list(task_ids)).values_list("pk", "short_id")
+    valid_ids = []
+    for task_id in task_ids:
+        try:
+            valid_ids.append(uuid.UUID(str(task_id)))
+        except ValueError:
+            continue
+    rows = Task.objects.filter(project=project, pk__in=valid_ids).values_list("pk", "short_id")
     return {
         str(pk): format_qualified_ref(project.code, format_short_id_display(short_id, "T"))
         for pk, short_id in rows
