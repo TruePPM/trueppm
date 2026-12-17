@@ -390,3 +390,24 @@ def test_a_stored_cycle_ends_the_project_pass_cleanly(project: Project) -> None:
     assert request.status == ScheduleRequestStatus.DONE
     project.refresh_from_db()
     assert project.recalculated_at is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("param", ["started_after", "started_before"])
+@pytest.mark.parametrize("bad", ["null", "yesterday", "2026-13-45T00:00:00Z", "2026-02-30"])
+def test_unparseable_datetime_filter_is_400_not_500(
+    member_client: APIClient, project: Project, param: str, bad: str
+) -> None:
+    resp = member_client.get(_url(project), {param: bad})
+    assert resp.status_code == 400
+    assert param in resp.json()
+
+
+@pytest.mark.django_db
+def test_bare_date_filter_still_accepted(
+    member_client: APIClient, project: Project, user: object
+) -> None:
+    _make_run(project, initiated_by=user, started_at=datetime(2026, 3, 1, tzinfo=UTC))
+    resp = member_client.get(_url(project), {"started_after": "2026-02-01"})
+    assert resp.status_code == 200
+    assert len(_results(resp)) == 1
