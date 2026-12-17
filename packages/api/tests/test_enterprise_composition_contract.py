@@ -18,8 +18,6 @@ import re
 from pathlib import Path
 
 from django.conf import settings
-from django.db.models import signals as model_signals
-from django.dispatch import Signal
 
 import trueppm_api
 
@@ -45,22 +43,15 @@ def _table_names(section: str) -> set[str]:
 
 
 def _signals_in_code() -> set[str]:
-    # Filesystem walk, not pkgutil: ``apps/`` has no ``__init__.py`` so
-    # ``walk_packages`` never descends into it.
+    # Source scan over every module, not only ``signals.py``: a ``Signal()``
+    # declared anywhere else must still need a catalog row. Matching the
+    # assignment also excludes framework signals a module merely imports.
     src = Path(trueppm_api.__file__).parent
-    framework = {id(v) for v in vars(model_signals).values()}
     found: set[str] = set()
-    for path in src.rglob("signals.py"):
-        dotted = ".".join(("trueppm_api", *path.relative_to(src).with_suffix("").parts))
-        module = importlib.import_module(dotted)
-        found |= {
-            name
-            for name, value in vars(module).items()
-            if isinstance(value, Signal)
-            and not name.startswith("_")
-            # Framework signals a module imports (post_save, ...) are not ours.
-            and id(value) not in framework
-        }
+    for path in src.rglob("*.py"):
+        if "migrations" in path.parts:
+            continue
+        found |= set(re.findall(r"^([A-Za-z]\w*)\s*=\s*(?:\w+\.)*Signal\(", path.read_text(), re.M))
     return found
 
 
