@@ -137,6 +137,12 @@ def test_every_edge_satisfies_its_raw_constraint(project: Project) -> None:
             anchor, bounded = pred.early_start - _DAY, succ.early_finish
             if dep.lag <= timedelta(0):
                 anchor = _previous_working(anchor, calendar_of(pred.id))
+        if dep.dep_type in (DependencyType.FF, DependencyType.SF) and dep.lag <= timedelta(0):
+            # ADR-1574: with no lag (or a lead) the successor's finish only has to reach
+            # the anchor in working time on its own week, so the zero-lag finish is the
+            # close of its last working day at or before the anchor; a lead counts back
+            # from there. On one calendar the anchor is already a working day.
+            anchor = _previous_working(anchor, calendar_of(succ.id))
         bound = _next_working(anchor + dep.lag, calendar_of(succ.id))
         assert bounded >= bound, (
             f"{dep.predecessor_id}->{dep.successor_id} {dep.dep_type.value} lag "
