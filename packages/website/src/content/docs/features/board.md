@@ -246,7 +246,7 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   per first assignee, ordered by name, with unowned cards in an **Unassigned** lane;
   **Lanes (Person)** then names the toolbar toggle), **Export PDF**, which produces
   the same PDF as the board above from the lanes and filters you are looking at, and
-  **Print board…**, which sends that same PDF to your print dialog.
+  **Print board** (from 0.5), which sends that same PDF to your print dialog.
 - **Sprint scoping, search and WIP confirmation are the board above's.** The sprint
   switcher scopes the columns to one sprint (a shareable `?sprint=` link, and a
   closed sprint is read-only); a card pulled in under a planned or active sprint
@@ -369,10 +369,10 @@ Board PDF export was added in 0.3.
 - **Cards** carry their title, assignee initials, due date, and key chips (critical-path marker, blocked, story points, milestone).
 - A **footer** stamps the project name, the generation timestamp, the exporting user, and the active filter / sprint context, so the artifact is self-describing.
 
-**Print board…**, beside **Export PDF** in the same overflow, sends the *same* rendered pages straight to your browser/OS print dialog instead of saving a file, so you do not have to download, open, and print. The bytes are identical to the download, so a printout matches the file exactly. Because the print dialog is owned by the browser and we cannot tell whether you printed or canceled, TruePPM confirms only that the dialog **opened** ("Print dialog opened"), never that anything was printed.
+**Print board**, beside **Export PDF** in the same overflow, sends the *same* rendered pages straight to your browser/OS print dialog instead of saving a file, so you do not have to download, open, and print. The bytes are identical to the download, so a printout matches the file exactly. Because the print dialog is owned by the browser and we cannot tell whether you printed or canceled, TruePPM confirms only that the dialog **opened** ("Print dialog opened"), never that anything was printed.
 
 :::note[Ships in 0.5]
-**Print board…** ships in 0.5. In the current release the overflow offers **Export PDF** (download) only.
+**Print board** ships in 0.5. In the current release the overflow offers **Export PDF** (download) only.
 :::
 
 The export honors your **current view** — the selected sprint scope and any active filters (My tasks, At-risk, Tech debt, search) carry through, because the PDF renders the same filtered card set the live board draws. Tall boards paginate automatically. The whole document is generated **in your browser** — nothing is uploaded, so anyone who can view the board can export it. The action is hidden on phones; export from a desktop.

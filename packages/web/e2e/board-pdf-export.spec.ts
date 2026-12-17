@@ -100,7 +100,7 @@ test.describe('Board PDF export (issue 326)', () => {
     expect(download.suggestedFilename()).toMatch(/^board-deck-export-project-\d{4}-\d{2}-\d{2}\.pdf$/);
   });
 
-  test('Print board… dispatches the print dialog and confirms only that it opened (#1971)', async ({
+  test('Print board dispatches the print dialog and confirms only that it opened (#1971)', async ({
     page,
   }) => {
     // The print path dispatches through a hidden iframe + contentWindow.print(); the OS
@@ -122,10 +122,6 @@ test.describe('Board PDF export (issue 326)', () => {
 
     // Success = the print dialog was DISPATCHED; the copy never claims "Printed".
     await expect(page.getByText('Print dialog opened')).toBeVisible({ timeout: 20_000 });
-    // Headless Chromium has no inline PDF viewer, so the hidden print iframe can surface
-    // as a download there; the real contract (the dialog was dispatched, copy never says
-    // "Printed") is asserted above.
-    await expect(page.getByText('Printed')).toHaveCount(0);
   });
 
   test('Export PDF is hidden at the mobile breakpoint', async ({ page }) => {

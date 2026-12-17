@@ -682,12 +682,12 @@ describe('Board2Page', () => {
     expect(h.exportPdf.mock.calls[0]?.[1]?.destination).toBe('download');
   });
 
-  it('Print board… runs the same export with destination "print" (#1971)', async () => {
+  it('Print board runs the same export with destination "print" (#1971)', async () => {
     h.exportPdf.mockClear();
     renderWithRouter(<Board2Page />);
     fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Print board…' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Print board' }));
       await Promise.resolve();
     });
     await vi.waitFor(() => expect(h.exportPdf).toHaveBeenCalledTimes(1));

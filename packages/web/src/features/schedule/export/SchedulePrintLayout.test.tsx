@@ -69,6 +69,26 @@ describe('SchedulePrintLayout — task labels (#1931)', () => {
     expect(pill.getAttribute('style')).toContain('var(--label-rose-text)');
   });
 
+  it('bounds the label pills so the activity name keeps room (#1931)', () => {
+    const long = [
+      { id: 'a', name: 'An extremely long label name one', color: 'rose', position: 0 },
+      { id: 'b', name: 'An extremely long label name two', color: 'teal', position: 1 },
+      { id: 'c', name: 'Third', color: 'teal', position: 2 },
+    ];
+    const { container } = render(<SchedulePrintLayout data={withLabels(long)} />);
+    const pill = screen
+      .getByText('An extremely long label name one')
+      .closest('span[title]') as HTMLElement;
+    expect(pill.className).toContain('max-w-[4.5rem]');
+    expect(pill.className).not.toContain('max-w-[10rem]');
+    const wrap = container.querySelector('[data-print-text="row-labels"]') as HTMLElement;
+    expect(wrap.className).toContain('max-w-[9rem]');
+    expect(wrap.className).toContain('overflow-hidden');
+    const name = screen.getByText('Design', { selector: 'span[title="Design"]' });
+    expect(name.className).toContain('flex-1');
+    expect(name.className).toContain('min-w-0');
+  });
+
   it('caps at two pills plus a +N overflow chip, and renders nothing for unlabeled rows', () => {
     const { container } = render(<SchedulePrintLayout data={withLabels(mk(4))} />);
     expect(screen.getByText('label-0')).toBeInTheDocument();

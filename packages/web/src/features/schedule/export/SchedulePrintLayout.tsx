@@ -404,10 +404,18 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
                       `labelTokenStyle`, the same mapping the board and drawer use, so the
                       PDF cannot drift from the app. Capped at 2 pills + "+N" (comfortable
                       density) so the fixed-height row never wraps; the name is the part
-                      that ellipsizes. The `.theme-light` island pins the light tokens. */}
+                      that ellipsizes. Each pill is capped at 4.5rem and the row at 9rem so the
+                      fixed-width name column always keeps a legible name. The `.theme-light` island pins the light tokens. */}
                   {row.labels && row.labels.length > 0 && (
-                    <span className="flex flex-shrink-0 items-center gap-1">
-                      <LabelPillRow labels={row.labels} density="comfortable" />
+                    <span
+                      data-print-text="row-labels"
+                      className="flex min-w-0 max-w-[9rem] flex-shrink-0 items-center gap-1 overflow-hidden"
+                    >
+                      <LabelPillRow
+                        labels={row.labels}
+                        density="comfortable"
+                        pillMaxWidthClass="max-w-[4.5rem]"
+                      />
                     </span>
                   )}
                   {/* Owner initials at text-xs (rule-50 floor) — the PDF is a zoom-less

@@ -921,7 +921,7 @@ export function CalmToolbar(props: CalmToolbarProps) {
                   aria-hidden="true"
                   className="mr-1 inline-block h-3 w-3 align-[-0.125em]"
                 />
-                Print board…
+                Print board
               </MoreItem>
             )}
           </div>

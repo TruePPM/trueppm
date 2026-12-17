@@ -240,6 +240,18 @@ test.describe('shell v2 board', () => {
       expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
     });
 
+    test('Print board dispatches the print dialog and confirms only that it opened', async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        window.print = () => {};
+      });
+      await open(page);
+      await page.getByRole('button', { name: /More board options/ }).click();
+      await page.getByRole('menuitem', { name: 'Print board' }).click();
+      await expect(page.getByText('Print dialog opened')).toBeVisible({ timeout: 20_000 });
+    });
+
     test('the empty backlog pane is open, quiet, and names the actions that fill it', async ({
       page,
     }) => {
