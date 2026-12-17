@@ -4,7 +4,8 @@
 read the server's (UTC) date. At 22:00 in New York the data date was today and a status
 change stamped ``actual_start`` tomorrow. The rule now is one clock,
 ``scheduling.services.project_today``: the date-gated start, the progress auto-promote,
-the transition stamps, the actual-date future bound and ``server_date`` all read it.
+the transition stamps (REST and inbound task sync), the actual-date future bound and
+``server_date`` all read it.
 
 The instant is pinned to 02:00 UTC on 2026-03-14, which is 22:00 on 2026-03-13 in New
 York (EDT): the two clocks disagree by one date, so a site still on UTC fails here.
@@ -22,7 +23,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Project, Task, TaskStatus
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.models import Project, ProjectApiToken, Task, TaskStatus
 
 pytestmark = pytest.mark.django_db
 
@@ -121,3 +123,40 @@ def test_actual_date_bound_is_the_project_clock(client: APIClient, project: Proj
 
     r = _patch(client, task, {"actual_start": _NY_TODAY})
     assert r.status_code == 200, r.data
+
+
+def _inbound_push(project: Project, status: str) -> Task:
+    """Push the same external item to ``project``'s inbound task-sync endpoint at ``status``."""
+    import secrets
+
+    user = User.objects.get(username="clock-pm")
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ProjectApiToken.objects.create(
+        project=project,
+        name="clock",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        created_by=user,
+    )
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"):
+        r = c.post(
+            f"/api/v1/projects/{project.pk}/task-sync/",
+            {"source": "jira", "external_id": "CLK-1", "name": "T", "status": status},
+            format="json",
+        )
+    assert r.status_code in (200, 201), r.data
+    return Task.objects.get(pk=r.data["task_id"])
+
+
+@pytest.mark.parametrize(
+    ("status", "field"), [("in_progress", "actual_start"), ("done", "actual_finish")]
+)
+def test_inbound_sync_stamps_actual_dates_on_the_project_clock(
+    client: APIClient, project: Project, status: str, field: str
+) -> None:
+    # Create first (lands in the backlog), then the update path's transition stamps.
+    _inbound_push(project, "todo")
+    task = _inbound_push(project, status)
+    assert getattr(task, field) == date.fromisoformat(_NY_TODAY)

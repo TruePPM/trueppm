@@ -237,7 +237,7 @@ def _create_inbound_task(
 
 
 def _status_transition_fields(
-    task: Task, old_status: str, new_status: str, story_points: int | None
+    task: Task, project: Project, old_status: str, new_status: str, story_points: int | None
 ) -> dict[str, Any]:
     """Re-apply the actual-date / percent coercions the bulk UPDATE bypasses.
 
@@ -250,10 +250,17 @@ def _status_transition_fields(
     #3709): before this, the same transition recorded a finish over REST and
     none over inbound sync, so a task an external system moved to "In Review"
     was pinned at the project start in CPM instead of at its real finish.
+
+    The stamped date is the project's own date (``project_today``, #5213), the
+    same clock the REST path stamps on and the actual-date future bound checks:
+    stamped on the server's UTC date, an evening push to a New York project
+    would record tomorrow, past the bound a REST edit of that date is held to.
     """
     from django.utils import timezone as _tz
 
-    today = _tz.localdate()
+    from trueppm_api.apps.scheduling.services import project_today
+
+    today = project_today(project)
     fields: dict[str, Any] = {"status": new_status, "status_changed_at": _tz.now()}
 
     # Reopening out of a sign-off state clears the finish stamp unless the
@@ -296,7 +303,11 @@ def _status_transition_fields(
 
 
 def _update_inbound_task(
-    link: InboundTaskLink, token: ProjectApiToken, resolved: _Resolved, warnings: list[str]
+    link: InboundTaskLink,
+    token: ProjectApiToken,
+    resolved: _Resolved,
+    warnings: list[str],
+    project: Project,
 ) -> Task:
     """Write through the mutable fields onto an already-linked task.
 
@@ -350,7 +361,7 @@ def _update_inbound_task(
             update_fields["assignee"] = resolved.assignee
     if status_changed:
         update_fields.update(
-            _status_transition_fields(task, old_status, new_status, resolved.story_points)
+            _status_transition_fields(task, project, old_status, new_status, resolved.story_points)
         )
     Task.objects.filter(pk=task.pk).update(**update_fields)
     # Refresh task to get post-update field values for downstream callers.
@@ -626,7 +637,7 @@ def upsert_inbound_task(
     if link is None:
         task, link = _create_inbound_task(project, token, resolved, warnings)
     else:
-        task = _update_inbound_task(link, token, resolved, warnings)
+        task = _update_inbound_task(link, token, resolved, warnings, project)
 
     # Audit row — same transaction; survives even if downstream broadcast fails.
     ApiTokenAuditEntry.objects.create(
