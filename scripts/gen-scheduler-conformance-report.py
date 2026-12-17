@@ -64,12 +64,10 @@ SCOPES = ("project calendar", "per-task calendars")
 REF, PAR, NOT = "reference-checked", "parity-only", "not generated"
 
 # (link, state, scope) -> (status, cited tests). Anything absent is NOT generated.
-# Verified by hand against ``progress_projects(modeled=True)``: ``_on_one_calendar`` rewrites an
-# FF/SF link to FS/SS only when its two tasks sit on DIFFERENT calendars (a task with none
-# counts as its own value), so an FF/SF link between two tasks on the same per-task calendar,
-# or both on the project calendar, is still drawn and reference-checked in every state.
-# Cross-calendar FF/SF is refused by the reference (#4639) and so is never generated. A
-# completed milestone with recorded actuals is refused too: the generator drops its actuals.
+# Verified by hand against ``progress_projects(modeled=True)``: an FF/SF link is drawn and
+# reference-checked in every state whether its two tasks share a calendar or not (ADR-1574,
+# #4639 lifted the cross-calendar refusal). A completed milestone with recorded actuals is
+# refused by the reference: the generator drops its actuals.
 _NET = ("test_python_engine_matches_reference_on_networks_of_work",)
 _PROG = ("test_python_engine_matches_reference_with_progress",)
 MATRIX: dict[tuple[str, str, str], tuple[str, tuple[str, ...]]] = {}
@@ -387,9 +385,9 @@ def static_block() -> str:
         + ", ".join(f"`{t}`" for t in CITED)
         + ".",
         "",
-        f"{_X_CAL} On per-task calendars an FF/SF link is drawn only between two tasks on the "
-        "same calendar (or two with none). An FF/SF link across two different calendars is "
-        "refused by the reference (#4639), so it is rewritten to FS/SS and not generated.",
+        f"{_X_CAL} On per-task calendars an FF/SF link is drawn both between two tasks on the "
+        "same calendar and across two different calendars, where the predecessor's calendar "
+        "reads the anchor and the successor's places the finish (ADR-1574, #4639).",
         "",
         f"{_X_MS} A completed milestone with recorded actuals is refused by the reference; the "
         "generator drops its actuals, so that shape is not generated.",

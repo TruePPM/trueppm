@@ -17,6 +17,7 @@ from datetime import (
 )
 
 from trueppm_scheduler.engine.calendar_math import (
+    _advance_calendar_days,
     _is_complete,
     _next_working_day,
     _prev_working_day,
@@ -149,10 +150,50 @@ def _edge_anchor(
         instant = start
     if dep_type in _START_ANCHORED:
         return instant
-    if lag > timedelta(0):
-        # FF out of a milestone, or SF from anything (#4273, #4333).
+    if lag > timedelta(0) or dep_type == DependencyType.FF:
+        # FF out of a milestone, or SF from anything with a positive lag (#4273,
+        # #4333). An FF's zero-lag or lead anchor is the day the instant closes,
+        # unsnapped: the instant is the predecessor's finish on every calendar, and
+        # the successor's own calendar reads it (:func:`_edge_bound`, #4639).
         return _safe_offset(instant, -_ONE_DAY)
     return _prev_working_day(_safe_offset(instant, -_ONE_DAY), pred_cal)
+
+
+def _edge_bound(dep_type: DependencyType, anchor: date, lag: timedelta, succ_cal: Calendar) -> date:
+    """The successor's earliest start (FS/SS) or finish (FF/SF) day one link allows.
+
+    ``anchor`` is :func:`_edge_anchor`'s date, read on the predecessor's calendar;
+    everything after it is on the successor's calendar, ``succ_cal`` (ADR-1574,
+    #4639). A lag counts calendar days from the anchor and the result snaps
+    forward to the successor's next working day (#2534).
+
+    An FF/SF link with no lag has no date to snap: the successor's finish only has
+    to reach the anchor in working time on its own calendar, which the last of its
+    working days at or before the anchor day does. A lead counts back from that
+    zero-lag finish, so the finish stays monotone in the lag. When both tasks share
+    a calendar the anchor is already one of its working days and both readings
+    are ``next_wd(anchor + lag)``. Across calendars, snapping a predecessor's
+    Saturday finish forward on a Monday-to-Friday successor's calendar put the
+    successor's finish on Monday, a working day after the Friday close that is the
+    same working-time position on its own week.
+    """
+    if dep_type not in _START_ANCHORED and lag <= timedelta(0):
+        anchor = _prev_working_day(anchor, succ_cal)
+    return _advance_calendar_days(anchor, lag, succ_cal)
+
+
+def _finish_link_latest_anchor(target: date, lag: timedelta, succ_cal: Calendar) -> date:
+    """Latest anchor day an FF/SF link with no lag or a lead may measure from.
+
+    The inverse of :func:`_edge_bound`'s finish-side, non-positive-lag branch:
+    the largest ``A`` with ``next_wd(prev_wd(A) + lag) <= target`` on the
+    successor's calendar (#4639). That holds exactly when ``prev_wd(A)`` is at or
+    before ``Q = prev_wd(target) - lag``, so ``A`` may run up to the day before
+    the first working day after ``Q``. The caller turns it into the predecessor's
+    latest finish or start on its own calendar.
+    """
+    last = _safe_offset(_prev_working_day(target, succ_cal), -lag)
+    return _safe_offset(_next_working_day(_safe_offset(last, _ONE_DAY), succ_cal), -_ONE_DAY)
 
 
 def _start_is_recorded(task: Task) -> bool:
@@ -443,7 +484,16 @@ def _milestone_free_instants(
                     (succ_free, succ_instant[1]), dep.dep_type, dep.lag, own_link, succ_cal
                 )
                 refs = (start_ref, raw_refs[1])
-            bound = min(bound, _milestone_latest(dep.dep_type, dep.lag, *refs, cal))
+            bound = min(
+                bound,
+                _milestone_latest(
+                    dep.dep_type,
+                    dep.lag,
+                    *refs,
+                    cal,
+                    None if succ_free is not None else cal_for(succ_id),
+                ),
+            )
         free[node_id] = max(link, bound)
     return free
 
@@ -454,6 +504,7 @@ def _milestone_latest(
     start_ref: date,
     finish_ref: date,
     node_cal: Calendar,
+    succ_cal: Calendar | None,
 ) -> date:
     """Latest instant a milestone may sit on and still honor one successor link.
 
@@ -468,16 +519,31 @@ def _milestone_latest(
     ``prev_wd(X - 1)`` like zero lag and inverts through the finish-anchored
     branch. FF reaches this only from a successor with work: into a milestone it is
     FS (:func:`_milestone_link`), and the caller converts it.
+
+    With no lag or a lead into work, the successor's calendar ``succ_cal`` reads
+    the anchor (:func:`_finish_link_latest_anchor`, #4639). An FF anchors on the
+    raw ``X - 1``, so ``X`` may sit one day past the latest anchor; an SF anchors
+    on ``prev_wd(X - 1)`` on this milestone's calendar, so ``X`` may sit on the
+    first working day past it. ``succ_cal`` is ``None`` for a milestone
+    successor, which takes the proposed instant unsnapped
+    (:func:`_milestone_proposal`), so no calendar but this one reads it.
     """
     if dep_type in _START_ANCHORED:
         return _safe_offset(start_ref, -lag)
     if lag > timedelta(0):
         return _safe_offset(finish_ref, _ONE_DAY - lag)
-    last = _prev_working_day(_safe_offset(finish_ref, -lag), node_cal)
-    return _scan_for_working_day(last, node_cal, forward=True)
+    if succ_cal is None:
+        last = _prev_working_day(_safe_offset(finish_ref, -lag), node_cal)
+        return _scan_for_working_day(last, node_cal, forward=True)
+    latest = _safe_offset(_finish_link_latest_anchor(finish_ref, lag, succ_cal), _ONE_DAY)
+    if dep_type == DependencyType.FF:
+        return latest
+    return _next_working_day(latest, node_cal)
 
 
-def _sf_latest_start(succ_finish: date, lag: timedelta, node_cal: Calendar) -> date:
+def _sf_latest_start(
+    succ_finish: date, lag: timedelta, node_cal: Calendar, succ_cal: Calendar | None
+) -> date:
     """Latest start day an ordinary task may take without moving an SF successor's finish.
 
     The inverse of :func:`_edge_anchor`'s SF anchor for ordinary work (#4145). The
@@ -496,11 +562,19 @@ def _sf_latest_start(succ_finish: date, lag: timedelta, node_cal: Calendar) -> d
     ``start <= W + 1 - lag``; the latest start is the last working day at or
     before that — :func:`_milestone_latest`'s positive-lag branch, snapped to a day
     this task can start on.
+
+    With no lag or a lead the successor's calendar reads the anchor
+    (:func:`_finish_link_latest_anchor`, #4639); this task's own calendar then
+    picks the first day it can start on past it. ``succ_cal`` is ``None`` for a
+    milestone successor, whose proposal no other calendar snaps.
     """
     if lag > timedelta(0):
         return _prev_working_day(_safe_offset(succ_finish, _ONE_DAY - lag), node_cal)
-    last = _prev_working_day(_safe_offset(succ_finish, -lag), node_cal)
-    return _scan_for_working_day(last, node_cal, forward=True)
+    if succ_cal is None:
+        last = _prev_working_day(_safe_offset(succ_finish, -lag), node_cal)
+        return _scan_for_working_day(last, node_cal, forward=True)
+    latest = _finish_link_latest_anchor(succ_finish, lag, succ_cal)
+    return _next_working_day(_safe_offset(latest, _ONE_DAY), node_cal)
 
 
 def _milestone_finish_bound(finish_instant: date, project_finish: date) -> date:

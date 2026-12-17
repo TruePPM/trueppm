@@ -1965,9 +1965,10 @@ mod tests {
     /// project start and the data date snap to Tue 03-03. The data date is after
     /// the project start, so it floors B, which the project start does not (SF,
     /// #4218): B runs Tue 03-03..Wed 03-04, not Sat 02-28..Tue 03-03. The
-    /// conformance corpus pins a single-calendar variant only, because the
-    /// reference oracle refuses a cross-calendar SF link; this unit test and the
-    /// Python `test_data_date_on_start_day.py` cases pin the mixed-calendar shape.
+    /// conformance corpus pinned a single-calendar variant only, because the
+    /// reference oracle refused a cross-calendar SF link until ADR-1574 (#4639);
+    /// this unit test and the Python `test_data_date_on_start_day.py` cases pin
+    /// the mixed-calendar shape.
     #[test]
     fn test_data_date_on_the_start_day_floors_an_sf_linked_task() {
         let d = |m, dd| NaiveDate::from_ymd_opt(2026, m, dd).unwrap();

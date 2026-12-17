@@ -31,6 +31,14 @@ use trueppm_wasm_scheduler::schedule_impl;
 
 const SECONDS_PER_DAY: f64 = 86_400.0;
 
+/// Corpus cases whose Rust output is a known, reviewed divergence from the
+/// reference, as `conformance.rs`'s list of the same name. ADR-1574 (#4639,
+/// closed by this change) reads a zero-lag or lead FF/SF link across two calendars on the successor's
+/// calendar; this crate retires after the 0.5 tag (ADR-1573) and takes no new
+/// semantics, so it keeps the earlier forward snap, which shows up only in late
+/// dates and float on these two networks. Each entry must still name a case.
+const KNOWN_DIVERGENT: &[(&str, &str)] = &[("wide_054", "ADR-1574"), ("wide_079", "ADR-1574")];
+
 fn corpus() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures")
@@ -94,6 +102,12 @@ fn field_mismatches(expected: &Value, got: &Value) -> Vec<String> {
 fn rust_engine_matches_the_reference_corpus() {
     let corpus = corpus();
     let cases = corpus["cases"].as_array().expect("corpus must carry cases");
+    for (stem, issue) in KNOWN_DIVERGENT {
+        assert!(
+            cases.iter().any(|c| c["name"].as_str() == Some(stem)),
+            "known-divergent case {stem} ({issue}) is no longer in the corpus; drop its entry"
+        );
+    }
     // A corpus that silently emptied would pass every assertion below (#1506).
     assert!(
         cases.len() >= 100,
@@ -104,6 +118,10 @@ fn rust_engine_matches_the_reference_corpus() {
     let mut problems = vec![];
     for case in cases {
         let name = case["name"].as_str().unwrap();
+        if let Some((_, issue)) = KNOWN_DIVERGENT.iter().find(|(stem, _)| *stem == name) {
+            eprintln!("SKIP known-divergent corpus case {name} (tracked in {issue})");
+            continue;
+        }
         let project: Project = serde_json::from_value(case["project"].clone())
             .unwrap_or_else(|e| panic!("{name}: project should parse, got {e}"));
         let result = schedule_impl(&project).unwrap_or_else(|e| panic!("{name}: {e}"));

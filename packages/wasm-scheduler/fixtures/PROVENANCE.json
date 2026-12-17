@@ -107,9 +107,9 @@
       "evidence": "#4170: produced with REGEN_EXPECTED=1 from the Python engine; A-M dates also checked by hand against the Mon-Sat mask and the merged Mar 5-6 / Mar 11-13 closures"
     },
     "expected/driving_edge_cross_calendar_ff.json": {
-      "provenance": "unknown",
-      "issue": null,
-      "evidence": "c8d5a61b2: last change carries no regeneration or hand-derivation statement"
+      "provenance": "regenerated",
+      "issue": "#4639",
+      "evidence": "#4639: produced with REGEN_EXPECTED=1 from the Python engine under ADR-1574; checked by hand: X (seven-day) ends Sat 03-06, and Y (Mon-Fri) -FF+0 reaches that close at the close of Fri 03-05. Rust keeps the old forward snap and is listed in tests/conformance.rs KNOWN_DIVERGENT"
     },
     "expected/driving_edge_cross_calendar_fs.json": {
       "provenance": "unknown",

@@ -11,7 +11,6 @@ from datetime import (
 )
 
 from trueppm_scheduler.engine.calendar_math import (
-    _advance_calendar_days,
     _effective_duration_days,
     _elapsed_working_days,
     _finish_from_start,
@@ -30,6 +29,7 @@ from trueppm_scheduler.engine.milestones import (
     _closed_milestone_link,
     _earliest_equivalent_midnight,
     _edge_anchor,
+    _edge_bound,
     _Instant,
     _link_start,
     _place_milestone,
@@ -702,10 +702,12 @@ def _forward_edge_constraints(
     FS/SS bound when the successor may *start*; FF/SF bound when it may *finish*. All
     snapping uses ``cal`` — the successor's calendar — because lag is consumed on the
     successor's calendar and the successor is the node being computed. Each bound is
-    ``next_wd(anchor + lag)``; :func:`_edge_anchor` supplies the anchor, which for a
-    milestone predecessor is the instant its successors measure from (``instants``
-    here is :func:`_forward_pass`'s link map, #4225) rather than a day it occupies
-    (#4079).
+    :func:`_edge_bound` (``next_wd(anchor + lag)``, except a zero-lag or lead FF/SF
+    link, whose anchor the successor's calendar reads back first:
+    ``next_wd(prev_wd_succ(anchor) + lag)``, ADR-1574); :func:`_edge_anchor` supplies
+    the anchor, which for a milestone predecessor is the instant its successors
+    measure from (``instants`` here is :func:`_forward_pass`'s link map, #4225)
+    rather than a day it occupies (#4079).
     """
     es_constraints: list[date] = []
     ef_constraints: list[date] = []
@@ -725,7 +727,7 @@ def _forward_edge_constraints(
             cal_for(pred_id),
             dep.lag,
         )
-        bound = _advance_calendar_days(anchor, dep.lag, cal)
+        bound = _edge_bound(dep.dep_type, anchor, dep.lag, cal)
         if dep.dep_type in _START_ANCHORED:
             es_constraints.append(bound)
         else:

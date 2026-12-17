@@ -130,12 +130,13 @@ Summary tasks are generated: `expand_summary_dependencies` is compared with the
 reference's own expansion (`expand_summaries`), refusals included, and the leaf
 network it returns is scheduled against the reference (Python only, #4684).
 `live_day_end_on` is generated on every task the documented contract says does not
-read it, and must change nothing (#4684). Two inputs the reference refuses rather
-than answer, so the progress generator does not draw them: an FF or SF link between
-tasks on different calendars (the generator makes it FS/SS — which calendar reads its
-anchor is not documented, #4639) and a completed milestone with recorded actuals, the
-one task that reads `live_day_end_on` (the generator drops the actuals — its day edge
-is a display rule, #4433/#4525). That second refusal is a decision, not a gap waiting
+read it, and must change nothing (#4684). An FF or SF link between tasks on different
+calendars is drawn and compared like any other (ADR-1574, #4639: the predecessor's
+calendar reads the anchor, the successor's places the finish). One input the
+reference refuses rather than answer, so the progress generator does not draw it: a
+completed milestone with recorded actuals, the one task that reads `live_day_end_on`
+(the generator drops the actuals — its day edge is a display rule, #4433/#4525).
+That refusal is a decision, not a gap waiting
 for work (#5052): where such a milestone sits replays the caller's previous run
 (`live_day_end_on`, `live_link_on`) or, with no hand-back, reads its completed
 predecessors (#4690), so modeling it would mean feeding the reference hand-backs taken
