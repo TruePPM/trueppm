@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, render as rtlRender } from '@testing-library/react';
+import { screen, within, render as rtlRender } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -241,6 +241,34 @@ describe('SprintClosedOutcome — Sprint Review breakdown (#924)', () => {
     expect(sec).toHaveTextContent('1 criteria not set');
     expect(sec).not.toHaveTextContent('not accepted');
     expect(sec).not.toHaveTextContent('no criteria');
+  });
+
+  it("#3888: cites shipped and didn't-ship rows by qualified id, raw short id as fallback", () => {
+    const base = outcome();
+    render(
+      <SprintClosedOutcome
+        outcome={outcome({
+          didnt_ship: [
+            { ...base.didnt_ship[0], task_qualified_id: 'CHK-T-101' },
+            { ...base.didnt_ship[0], task_id: 't2', task_short_id: 'T-102', task_qualified_id: '' },
+          ],
+          review: review({
+            shipped: [
+              shippedStory({ task_qualified_id: 'CHK-T-200' }),
+              shippedStory({ outcome_id: 'o2', task_id: 't8', task_short_id: 'T-201' }),
+            ],
+          }),
+        })}
+      />,
+    );
+    const didnt = screen.getByTestId('didnt-ship');
+    expect(within(didnt).getByText('CHK-T-101')).toBeInTheDocument();
+    expect(within(didnt).queryByText('T-101')).toBeNull();
+    expect(within(didnt).getByText('T-102')).toBeInTheDocument();
+    const sec = screen.getByTestId('sprint-review');
+    expect(within(sec).getByText('CHK-T-200')).toBeInTheDocument();
+    expect(within(sec).queryByText('T-200')).toBeNull();
+    expect(within(sec).getByText('T-201')).toBeInTheDocument();
   });
 
   it('shows a shipped story with its acceptance badge', () => {

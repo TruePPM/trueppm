@@ -21945,6 +21945,12 @@ def _retro_suggested_rows(
 
     ``mcp_excluded`` withholds suggestions on a project that opted out of agent
     reads (ADR-0678, #3001).
+
+    Suggestions are scoped to projects the caller is still a member of, matching
+    :func:`_retro_owned_rows`. A suggestion is not revoked when its addressee
+    leaves the project, so without the scope a removed member would keep reading
+    the task's name, status and project key from a project they lost access to —
+    and could not act on the row anyway, since accept/decline is member-gated.
     """
     from trueppm_api.apps.projects.models import (
         RetroActionItem,
@@ -21963,6 +21969,10 @@ def _retro_suggested_rows(
             suggested_user=user,
             state=SuggestionState.PENDING,
             is_deleted=False,
+            # Subquery, not a list: the scope costs no extra round trip.
+            task__project_id__in=ProjectMembership.objects.filter(
+                user=user, is_deleted=False, project__is_deleted=False
+            ).values("project_id"),
         )
         # P6: add suggested_user so TaskSuggestedAssigneeSerializer.get_suggested_user_username
         # doesn't fire a per-row User query (suggested_by was already covered).

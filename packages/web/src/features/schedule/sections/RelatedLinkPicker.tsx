@@ -496,7 +496,7 @@ function ResultRow({
           active ? 'bg-neutral-row-hover' : '',
         ].join(' ')}
       >
-        <span className="tppm-mono text-xs text-neutral-text-disabled w-12 shrink-0 truncate">
+        <span className="tppm-mono text-xs text-neutral-text-disabled min-w-12 shrink-0 whitespace-nowrap">
           {item.displayId || '—'}
         </span>
         <span className="flex-1 min-w-0 truncate text-neutral-text-primary">{item.name}</span>

@@ -66564,8 +66564,7 @@
                     },
                     "task_qualified_id": {
                         "type": "string",
-                        "nullable": true,
-                        "description": "The task's citable reference, or null when the row has no task (#3888).\n\nReads ``task.project.code``; the views ``select_related(\"task__project\")``.",
+                        "description": "The task's citable reference (#3888). Never null: ``ActiveTimer.task`` is required.\n\nReads ``task.project.code``; the views ``select_related(\"task__project\")``.",
                         "readOnly": true
                     },
                     "task_name": {
@@ -74951,6 +74950,9 @@
                         "format": "uuid"
                     },
                     "task_short_id": {
+                        "type": "string"
+                    },
+                    "task_qualified_id": {
                         "type": "string"
                     },
                     "task_name": {

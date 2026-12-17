@@ -91,9 +91,19 @@ describe('CarryoverLane', () => {
   });
 
   it('cites the promoted task by its qualified id when the server sends one (#3888)', () => {
-    state.data = [item({ promoted_task_qualified_id: 'RIV-T-7' })];
-    render(<CarryoverLane projectId="p1" sprintId="s1" canPull />);
+    state.data = [
+      item({ promoted_task_qualified_id: 'RIV-T-7' }),
+      item({
+        action_item_id: 'a2',
+        promoted_task_short_id: 'RIV-08',
+        promoted_task_qualified_id: '',
+      }),
+    ];
+    const { container } = render(<CarryoverLane projectId="p1" sprintId="s1" canPull />);
+    // The qualified row shows the key form and nothing of the raw short id; the
+    // row without one falls back to `T-<short id>`.
     expect(screen.getByText('RIV-T-7')).toBeInTheDocument();
-    expect(screen.queryByText('T-RIV-07')).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent('RIV-07');
+    expect(screen.getByText('T-RIV-08')).toBeInTheDocument();
   });
 });

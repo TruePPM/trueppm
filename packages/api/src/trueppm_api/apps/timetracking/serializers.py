@@ -199,14 +199,14 @@ class ActiveTimerSerializer(serializers.ModelSerializer[ActiveTimer]):
             "stale",
         ]
 
-    def get_task_qualified_id(self, obj: ActiveTimer) -> str | None:
-        """The task's citable reference, or null when the row has no task (#3888).
+    def get_task_qualified_id(self, obj: ActiveTimer) -> str:
+        """The task's citable reference (#3888). Never null: ``ActiveTimer.task`` is required.
 
         Reads ``task.project.code``; the views ``select_related("task__project")``.
         """
         from trueppm_api.apps.projects.models import format_qualified_task_ref
 
-        return format_qualified_task_ref(obj.task) if obj.task_id else None
+        return format_qualified_task_ref(obj.task)
 
     def get_elapsed_seconds(self, obj: ActiveTimer) -> int:
         return int((timezone.now() - obj.started_at).total_seconds())

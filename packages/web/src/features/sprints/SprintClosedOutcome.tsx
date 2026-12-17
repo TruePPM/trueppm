@@ -376,7 +376,7 @@ function ShippedRow({
             ⠿
           </button>
         )}
-        <span className="tppm-mono text-xs text-neutral-text-secondary w-16 shrink-0">
+        <span className="tppm-mono text-xs text-neutral-text-secondary min-w-16 shrink-0 whitespace-nowrap">
           {story.task_qualified_id || story.task_short_id}
         </span>
         <span className="flex-1 min-w-0 truncate text-neutral-text-primary">
@@ -846,7 +846,7 @@ function DidntShipList({ outcome }: { outcome: SprintOutcome }) {
             key={`${it.task_short_id}-${it.task_id ?? it.task_title}`}
             className="flex items-center gap-3 px-3 py-2 text-sm"
           >
-            <span className="tppm-mono text-xs text-neutral-text-secondary w-16 shrink-0">
+            <span className="tppm-mono text-xs text-neutral-text-secondary min-w-16 shrink-0 whitespace-nowrap">
               {it.task_qualified_id || it.task_short_id}
             </span>
             <span className="flex-1 min-w-0 truncate text-neutral-text-primary">

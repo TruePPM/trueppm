@@ -116,7 +116,7 @@ function OwnedGroup({ items }: { items: MyWorkRetroActionItem[] }) {
             key={it.task_id}
             className="border-b border-neutral-border/60 px-2 py-2 flex items-center gap-2"
           >
-            <span className="tppm-mono text-xs text-neutral-text-secondary w-20 shrink-0">
+            <span className="tppm-mono text-xs text-neutral-text-secondary min-w-20 shrink-0 whitespace-nowrap">
               {it.task_qualified_id || (it.task_short_id ? `T-${it.task_short_id}` : '→ Task')}
             </span>
             <span className="flex-1 min-w-0 text-sm text-neutral-text-primary truncate">{it.text}</span>
