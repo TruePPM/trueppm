@@ -5,6 +5,8 @@ import { useWorkspaceMembers, type WorkspaceMember } from '../hooks/useWorkspace
 import {
   useUpdateWorkspaceMember,
   useRemoveWorkspaceMember,
+  useSendSetPasswordLink,
+  setPasswordLinkErrorMessage,
 } from '../hooks/useUpdateWorkspaceMember';
 import {
   useCreateInvite,
@@ -308,6 +310,10 @@ interface MemberTableRowProps {
   last: boolean;
   onRoleChange: (userId: string, roleValue: number) => void;
   onRemove: (userId: string) => void;
+  /** Sends a set-password link; resolves to an error message, or null on success. */
+  onSendSetPasswordLink: (userId: string) => Promise<string | null>;
+  /** Whether the caller may use the set-password-link action on this row (#5066). */
+  canSendSetPasswordLink: boolean;
   onAvailabilitySave: AvailabilityEditorProps['onSave'];
   /** True when the most recent mutation for this row failed. */
   hasError?: boolean;
@@ -339,6 +345,8 @@ function MemberTableRow({
   last,
   onRoleChange,
   onRemove,
+  onSendSetPasswordLink,
+  canSendSetPasswordLink,
   onAvailabilitySave,
   hasError,
   grantable,
@@ -350,6 +358,11 @@ function MemberTableRow({
   // does not silently strip a member's workspace access.
   const [confirming, setConfirming] = useState(false);
   const [editingAvailability, setEditingAvailability] = useState(false);
+  // Set-password link (#5066): the same inline confirm as Remove, then a refusal
+  // message in a role="alert" line (success is announced by a toast).
+  const [confirmingLink, setConfirmingLink] = useState(false);
+  const [sendingLink, setSendingLink] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const availabilityTriggerRef = useRef<HTMLButtonElement>(null);
   return (
     <>
@@ -457,6 +470,55 @@ function MemberTableRow({
                 2FA
               </span>
             )}
+            {canSendSetPasswordLink &&
+              (confirmingLink ? (
+                <span
+                  className="flex items-center gap-1.5 text-[11px]"
+                  role="group"
+                  aria-label={`Confirm set-password link for ${m.name}`}
+                >
+                  <span className="text-neutral-text-secondary">Email {m.email} a link?</span>
+                  <button
+                    type="button"
+                    disabled={sendingLink}
+                    onClick={() => {
+                      setSendingLink(true);
+                      setLinkError(null);
+                      void onSendSetPasswordLink(m.id).then((msg) => {
+                        setSendingLink(false);
+                        setConfirmingLink(false);
+                        setLinkError(msg);
+                      });
+                    }}
+                    className="text-brand-primary font-semibold hover:underline disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+                  >
+                    {sendingLink ? 'Sending…' : 'Send'}
+                  </button>
+                  <span className="text-neutral-text-disabled" aria-hidden="true">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    disabled={sendingLink}
+                    onClick={() => setConfirmingLink(false)}
+                    className="text-neutral-text-secondary hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+                  >
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkError(null);
+                    setConfirmingLink(true);
+                  }}
+                  aria-label={`Send set-password link to ${m.name}`}
+                  className="text-[11px] text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+                >
+                  Send set-password link
+                </button>
+              ))}
             {confirming ? (
               <span
                 className="flex items-center gap-1.5 text-[11px]"
@@ -499,6 +561,11 @@ function MemberTableRow({
           {hasError && (
             <span role="alert" className="text-semantic-critical text-[11px]">
               Action failed. Try again.
+            </span>
+          )}
+          {linkError && (
+            <span role="alert" className="text-semantic-critical text-[11px] text-right">
+              {linkError}
             </span>
           )}
         </span>
@@ -550,6 +617,7 @@ export function WorkspaceMembersPage() {
   const { download: downloadMembersCsv, region: downloadRegion } = useDownloadAnnouncer();
   const updateMember = useUpdateWorkspaceMember();
   const removeMember = useRemoveWorkspaceMember();
+  const sendSetPasswordLink = useSendSetPasswordLink();
   const createInvite = useCreateInvite();
   const revokeInvite = useRevokeInvite();
   const resendInvite = useResendInvite();
@@ -603,6 +671,16 @@ export function WorkspaceMembersPage() {
       : never,
   ) {
     await updateMember.mutateAsync({ userId, ...values });
+  }
+
+  async function handleSendSetPasswordLink(userId: string, email: string): Promise<string | null> {
+    try {
+      await sendSetPasswordLink.mutateAsync(userId);
+      toast.success(`Set-password link sent to ${email}.`);
+      return null;
+    } catch (err) {
+      return setPasswordLinkErrorMessage(err);
+    }
   }
 
   function handleRemove(userId: string) {
@@ -931,6 +1009,17 @@ export function WorkspaceMembersPage() {
                 last={i === visibleMembers.length - 1 && pendingInvites.length === 0}
                 onRoleChange={handleRoleChange}
                 onRemove={handleRemove}
+                onSendSetPasswordLink={(id) => handleSendSetPasswordLink(id, m.email)}
+                // Offered only where the server said the member has no local password
+                // (the field is Admin/Owner-only) and the caller outranks them; the
+                // server still decides every other refusal.
+                canSendSetPasswordLink={
+                  m.hasPassword === false &&
+                  !isSameUser(m.id, currentUser?.id) &&
+                  callerRole !== null &&
+                  callerRole >= WORKSPACE_ADMIN_ROLE &&
+                  m.roleValue < callerRole
+                }
                 onAvailabilitySave={handleAvailabilitySave}
                 hasError={errorMemberId === m.id}
                 grantable={grantable}

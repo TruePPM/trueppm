@@ -47,3 +47,55 @@ export function useRemoveWorkspaceMember() {
     },
   });
 }
+
+/**
+ * Email a member with no local password a single-use set-password link (#2927,
+ * #5066). Refetches the member list on success and on a 409 `member_has_password`,
+ * since the list's `has_password` is what decided the action was offered.
+ */
+export function useSendSetPasswordLink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => {
+      await apiClient.post(`/workspace/members/${userId}/send-set-password-link/`);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['workspace-members'] });
+    },
+  });
+}
+
+/**
+ * Copy for every refusal the endpoint returns. 409/503 carry a machine `code`; the
+ * 403s carry only a `detail` (their reasons differ: role ceiling, operator account,
+ * own row, API-token session), which is already user-safe copy, so it is shown.
+ */
+export function setPasswordLinkErrorMessage(err: unknown): string {
+  const response = (
+    err as { response?: { status?: number; data?: { code?: unknown; detail?: unknown } } }
+  )?.response;
+  const status = response?.status;
+  const code = response?.data?.code;
+  const detail = response?.data?.detail;
+  if (status === 429) return 'Too many links sent. Wait a while and try again.';
+  if (status === 409) {
+    switch (code) {
+      case 'member_has_password':
+        return 'This member already has a password. They can reset it from the sign-in page.';
+      case 'member_inactive':
+        return 'This member is deactivated, so no link was sent.';
+      case 'member_has_no_email':
+        return 'This member has no email address on record, so a link cannot be sent.';
+      case 'set_password_link_unavailable':
+        return 'The server is missing its base URL setting, so the email cannot carry a link. Ask the operator to set FRONTEND_BASE_URL.';
+    }
+  }
+  if (status === 503 && code === 'email_delivery_failed')
+    return 'The email could not be sent. Check the workspace mail settings.';
+  if (status === 403)
+    return typeof detail === 'string' && detail
+      ? detail
+      : 'You do not have permission to send this member a link.';
+  if (status === 404) return 'This member no longer exists.';
+  return 'Could not send the link. Please try again.';
+}

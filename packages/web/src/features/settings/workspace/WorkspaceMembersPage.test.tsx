@@ -1459,3 +1459,85 @@ describe('WorkspaceMembersPage — contextual help (#2266)', () => {
     expect(learnMore).toHaveAttribute('href', expect.stringContaining('rbac'));
   });
 });
+
+describe('WorkspaceMembersPage — send set-password link (#5066)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function setupLinkMembers(overrides: Record<string, unknown> = {}) {
+    getMock.mockImplementation((url: string) => {
+      if (url.includes('/workspace/members/'))
+        return Promise.resolve({
+          data: {
+            results: [
+              { ...MEMBERS[1], id: 'sso-1', name: 'Sso Only', has_password: false, ...overrides },
+              { ...MEMBERS[2], id: 'pw-1', name: 'Has Password', has_password: true },
+              { ...MEMBERS[3], id: 'hidden-1', name: 'Field Withheld' },
+            ],
+            next: null,
+          },
+        });
+      return Promise.resolve({ data: { results: [], next: null } });
+    });
+  }
+
+  it('offers the action only on a member the server reports as having no password', async () => {
+    setupLinkMembers();
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    expect(
+      await screen.findByRole('button', { name: 'Send set-password link to Sso Only' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Send set-password link to Has Password' }),
+    ).toBeNull();
+    // A withheld field (a non-admin response) is not the same as "no password".
+    expect(
+      screen.queryByRole('button', { name: 'Send set-password link to Field Withheld' }),
+    ).toBeNull();
+  });
+
+  it('hides the action on a peer or higher role, mirroring the server ceiling', async () => {
+    callerRole.value = 300;
+    setupLinkMembers({ role_value: 300, role: 'Admin' });
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    await screen.findByText('Sso Only');
+    expect(screen.queryByRole('button', { name: 'Send set-password link to Sso Only' })).toBeNull();
+  });
+
+  it('confirms, posts, and toasts on success', async () => {
+    setupLinkMembers();
+    postMock.mockResolvedValue({ data: { sent: true } });
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Send set-password link to Sso Only' }),
+    );
+    expect(postMock).not.toHaveBeenCalled();
+    const group = screen.getByRole('group', { name: 'Confirm set-password link for Sso Only' });
+    await userEvent.click(within(group).getByRole('button', { name: 'Send' }));
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/workspace/members/sso-1/send-set-password-link/'),
+    );
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith(expect.stringContaining('sent')));
+  });
+
+  it.each([
+    [409, { code: 'member_has_password' }, /already has a password/],
+    [409, { code: 'member_inactive' }, /deactivated/],
+    [409, { code: 'member_has_no_email' }, /no email address/],
+    [409, { code: 'set_password_link_unavailable' }, /FRONTEND_BASE_URL/],
+    [503, { code: 'email_delivery_failed' }, /could not be sent/],
+    [403, { detail: 'This account is recovered on the server.' }, /recovered on the server/],
+    [429, {}, /Too many links/],
+  ])('shows specific copy for a %i refusal', async (status, data, copy) => {
+    setupLinkMembers();
+    postMock.mockRejectedValue({ response: { status, data } });
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Send set-password link to Sso Only' }),
+    );
+    const group = screen.getByRole('group', { name: 'Confirm set-password link for Sso Only' });
+    await userEvent.click(within(group).getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy);
+  });
+});
