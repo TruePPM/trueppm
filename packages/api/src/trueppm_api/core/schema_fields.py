@@ -9,7 +9,7 @@ from rest_framework import serializers
 
 
 @extend_schema_field({"type": "object", "additionalProperties": True})
-class ArbitraryValueMapField(serializers.DictField):  # type: ignore[type-arg]
+class ArbitraryValueMapField(serializers.DictField):
     """A map keyed by name whose values are arbitrary JSON.
 
     Declared ``additionalProperties: true`` rather than left bare, so the schema says the
@@ -37,7 +37,7 @@ _ROW = {"type": "object", "additionalProperties": True}
         },
     }
 )
-class SyncChangesField(serializers.DictField):  # type: ignore[type-arg]
+class SyncChangesField(serializers.DictField):
     """Per-collection WatermelonDB buckets: ``{collection: {created, updated, deleted}}``.
 
     The collection names and each row's columns follow the synced model set, so rows stay

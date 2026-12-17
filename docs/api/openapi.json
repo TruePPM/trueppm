@@ -112291,7 +112291,7 @@
                     "retro_summary": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/SprintRetroSummary"
+                                "$ref": "#/components/schemas/SprintOutcomeRetroSummary"
                             }
                         ],
                         "nullable": true
@@ -112326,6 +112326,27 @@
                     "start_date",
                     "state",
                     "velocity"
+                ]
+            },
+            "SprintOutcomeRetroSummary": {
+                "type": "object",
+                "description": "Retro counts of ``SprintOutcome.retro_summary`` (``_retro_summary_block``).",
+                "properties": {
+                    "retro_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "action_item_count": {
+                        "type": "integer"
+                    },
+                    "has_notes": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "action_item_count",
+                    "has_notes",
+                    "retro_id"
                 ]
             },
             "SprintOutcomeVelocity": {
@@ -112702,23 +112723,58 @@
             },
             "SprintRetroSummary": {
                 "type": "object",
-                "description": "Retro counts of ``SprintOutcome.retro_summary`` (``_retro_summary_block``).",
+                "description": "Counts-only retro view for callers below the visibility threshold.\n\nSurfaces ``action_items_count`` and ``promoted_count`` so the UI can\nrender a \"team only\" summary card with shape but never the raw text.\nEnterprise rollups read this serializer (ADR-0071 §6).",
                 "properties": {
-                    "retro_id": {
+                    "id": {
                         "type": "string",
-                        "format": "uuid"
+                        "format": "uuid",
+                        "readOnly": true
                     },
-                    "action_item_count": {
-                        "type": "integer"
+                    "sprint": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
                     },
-                    "has_notes": {
-                        "type": "boolean"
+                    "team_visibility": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TeamVisibilityEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "action_items_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "promoted_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "readOnly": true
                     }
                 },
                 "required": [
-                    "action_item_count",
-                    "has_notes",
-                    "retro_id"
+                    "action_items_count",
+                    "created_at",
+                    "id",
+                    "kind",
+                    "promoted_count",
+                    "sprint",
+                    "team_visibility",
+                    "updated_at"
                 ]
             },
             "SprintRetroWriteRequest": {

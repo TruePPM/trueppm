@@ -12647,7 +12647,7 @@ class SprintDidntShipSummarySerializer(serializers.Serializer[dict[str, Any]]):
     dropped_points = serializers.IntegerField(allow_null=True)
 
 
-class SprintRetroSummarySerializer(serializers.Serializer[dict[str, Any]]):
+class SprintOutcomeRetroSummarySerializer(serializers.Serializer[dict[str, Any]]):
     """Retro counts of ``SprintOutcome.retro_summary`` (``_retro_summary_block``)."""
 
     retro_id = serializers.UUIDField()
@@ -12730,7 +12730,7 @@ class SprintOutcomeSerializer(serializers.Serializer[dict[str, Any]]):
     velocity = SprintOutcomeVelocitySerializer(allow_null=True)
     didnt_ship = DidntShipItemSerializer(many=True)
     didnt_ship_summary = SprintDidntShipSummarySerializer()
-    retro_summary = SprintRetroSummarySerializer(allow_null=True)
+    retro_summary = SprintOutcomeRetroSummarySerializer(allow_null=True)
     # ADR-0118 (#924): accepted-vs-not breakdown (counts always; *_points ADR-0104
     # gated), the shipped stories with acceptance + demo flag, and the team's demo
     # list. DictField (like commitment/velocity) — shape per ``_sprint_review_block``.
