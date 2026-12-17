@@ -124,7 +124,7 @@ WIRE_REFUSAL_CODES = frozenset(
 INVALID_UUID_CODE = "invalid_uuid"
 UNPAIRED_SURROGATE_CODE = "unpaired_surrogate"
 PARSE_ERROR_CODE = "parse_error"
-_INVALID_UUID_DETAIL = "A filter value is not a valid UUID."
+_INVALID_UUID_DETAIL = "A value in the request is not a valid UUID."
 
 
 def _find_wire_code(detail: Any) -> str | None:

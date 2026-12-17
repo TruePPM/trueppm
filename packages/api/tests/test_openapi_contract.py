@@ -1798,7 +1798,7 @@ def test_every_declared_400_admits_the_input_refusal_body(schema: dict) -> None:
     import jsonschema
 
     bodies = [
-        {"detail": "A filter value is not a valid UUID.", "code": "invalid_uuid"},
+        {"detail": "A value in the request is not a valid UUID.", "code": "invalid_uuid"},
         {
             "detail": "Text values must not contain unpaired surrogate characters.",
             "code": "unpaired_surrogate",

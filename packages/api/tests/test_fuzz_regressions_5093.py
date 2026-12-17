@@ -56,6 +56,20 @@ SURROGATE_BODY = {
 }
 
 
+def _assert_declared_400(body: object, path: str, method: str) -> None:
+    """Validate a live refusal against the 400 schema the API contract declares."""
+    import json
+    from pathlib import Path
+
+    import jsonschema
+
+    schema = json.loads((Path(__file__).parents[3] / "docs" / "api" / "openapi.json").read_text())
+    declared = schema["paths"][path][method]["responses"]["400"]["content"]["application/json"][
+        "schema"
+    ]
+    jsonschema.validate(body, {**declared, "components": schema["components"]})
+
+
 @pytest.fixture
 def owner(db: Any) -> User:
     return User.objects.create_user(username="fuzz-owner", password="pw")
@@ -148,6 +162,7 @@ def test_retro_sticky_refuses_a_lone_surrogate(client: APIClient, sprint: Sprint
     )
     assert response.status_code == 400
     assert response.json() == SURROGATE_BODY
+    _assert_declared_400(response.json(), "/api/v1/sprints/{id}/retro-board/", "post")
 
 
 @pytest.fixture
