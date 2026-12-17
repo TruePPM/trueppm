@@ -23,11 +23,11 @@ interface UnscheduledTaskRowProps {
    *  `···` button as the trigger so focus can be returned on close. */
   onScheduleRequest?: (task: Task, trigger: HTMLElement) => void;
   /**
-   * The server's `YYYY-MM-DD`, from the project payload's `server_date` (#3075).
+   * The project's `YYYY-MM-DD` as the server resolves it, from the project payload's `server_date` (#3075).
    *
    * Every date control here writes `planned_start`, which on a NOT_STARTED task also
    * flips it to In progress once the date has arrived — and "has arrived" is judged by
-   * Django's `timezone.localdate()`, not this browser's. Passed down rather than fetched
+   * the project's date (`project_today`), not this browser's. Passed down rather than fetched
    * here so this stays a presentational row, and so the drawer and the gutter disclose
    * the same rule from the same value.
    *
@@ -112,19 +112,24 @@ export function UnscheduledTaskRow({
     dragStarted.current = false;
     pointerId.current = e.pointerId;
     rowRef.current?.setPointerCapture(e.pointerId);
-    e.currentTarget.addEventListener('pointermove', handlePointerMove as unknown as EventListener, { once: false });
-  }, []);  // eslint-disable-line react-hooks/exhaustive-deps
+    e.currentTarget.addEventListener('pointermove', handlePointerMove as unknown as EventListener, {
+      once: false,
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handlePointerMove = useCallback((e: PointerEvent) => {
-    if (dragStarted.current) return;
-    const dx = e.clientX - startX.current;
-    const dy = e.clientY - startY.current;
-    if (Math.sqrt(dx * dx + dy * dy) >= 4) {
-      dragStarted.current = true;
-      rowRef.current?.releasePointerCapture(pointerId.current);
-      onDragStart?.(task, pointerId.current, e.clientX, e.clientY);
-    }
-  }, [task, onDragStart]);
+  const handlePointerMove = useCallback(
+    (e: PointerEvent) => {
+      if (dragStarted.current) return;
+      const dx = e.clientX - startX.current;
+      const dy = e.clientY - startY.current;
+      if (Math.sqrt(dx * dx + dy * dy) >= 4) {
+        dragStarted.current = true;
+        rowRef.current?.releasePointerCapture(pointerId.current);
+        onDragStart?.(task, pointerId.current, e.clientX, e.clientY);
+      }
+    },
+    [task, onDragStart],
+  );
 
   const handlePointerUp = useCallback(() => {
     dragStarted.current = false;
@@ -220,31 +225,34 @@ export function UnscheduledTaskRow({
     items[next].focus();
   }, []);
 
-  const handleMenuOpen = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    // Backlog rows open the shared ScheduleTaskDialog directly (no inline form);
-    // the dialog owns focus-first + focus-return, so pass our ··· button as the
-    // trigger and don't toggle the inline menu.
-    if (isBacklog) {
-      if (buttonRef.current) onScheduleRequest?.(task, buttonRef.current);
-      return;
-    }
-    setMenuOpen((v) => {
-      const next = !v;
-      if (next) {
-        // Focus the FIRST QUICK ACTION when there is one, falling back to the
-        // date input (#3064). Focusing the picker unconditionally would land a
-        // keyboard user *past* the one-click commits and make them shift-tab
-        // back — putting the slow path in front of the fast one for exactly the
-        // users who benefit most from the fast one.
-        setTimeout(() => {
-          const first = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
-          (first ?? dateInputRef.current)?.focus();
-        }, 0);
+  const handleMenuOpen = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      // Backlog rows open the shared ScheduleTaskDialog directly (no inline form);
+      // the dialog owns focus-first + focus-return, so pass our ··· button as the
+      // trigger and don't toggle the inline menu.
+      if (isBacklog) {
+        if (buttonRef.current) onScheduleRequest?.(task, buttonRef.current);
+        return;
       }
-      return next;
-    });
-  }, [isBacklog, onScheduleRequest, task]);
+      setMenuOpen((v) => {
+        const next = !v;
+        if (next) {
+          // Focus the FIRST QUICK ACTION when there is one, falling back to the
+          // date input (#3064). Focusing the picker unconditionally would land a
+          // keyboard user *past* the one-click commits and make them shift-tab
+          // back — putting the slow path in front of the fast one for exactly the
+          // users who benefit most from the fast one.
+          setTimeout(() => {
+            const first = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
+            (first ?? dateInputRef.current)?.focus();
+          }, 0);
+        }
+        return next;
+      });
+    },
+    [isBacklog, onScheduleRequest, task],
+  );
 
   // Position the portaled menu above the overflow button (escapes scroll-container clipping).
   useLayoutEffect(() => {
@@ -275,14 +283,17 @@ export function UnscheduledTaskRow({
     return () => document.removeEventListener('pointerdown', onDocPointerDown);
   }, [menuOpen]);
 
-  const handleDateSubmit = useCallback((e: React.FormEvent) => {
-    e.preventDefault();
-    if (dateInput) {
-      onSetDate?.(task, dateInput);
-      setMenuOpen(false);
-      setDateInput(task.start || todayLocalIso());
-    }
-  }, [dateInput, task, onSetDate]);
+  const handleDateSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      if (dateInput) {
+        onSetDate?.(task, dateInput);
+        setMenuOpen(false);
+        setDateInput(task.start || todayLocalIso());
+      }
+    },
+    [dateInput, task, onSetDate],
+  );
 
   // `planned` variant (#1790): a sprint-assigned backlog item shown under its
   // target sprint. Read-only by contract — no drag handle, no ··· menu, no
@@ -329,7 +340,9 @@ export function UnscheduledTaskRow({
       style={{ touchAction: 'none' }}
     >
       {/* Drag handle indicator */}
-      <span className="text-neutral-text-disabled text-xs shrink-0" aria-hidden="true">⋮⋮</span>
+      <span className="text-neutral-text-disabled text-xs shrink-0" aria-hidden="true">
+        ⋮⋮
+      </span>
 
       {/* WBS short_id */}
       <span className="tppm-mono text-xs text-neutral-text-secondary w-14 truncate shrink-0">
@@ -372,75 +385,75 @@ export function UnscheduledTaskRow({
         </button>
       </div>
 
-      {!isBacklog && menuOpen && menuPos && createPortal(
-        <div
-          ref={menuRef}
-          role="menu" // dropdown-scroll-ok: grandfathered hand-rolled spec (rule 260); content is 0-2 quick actions + a compact date form, provably bounded
-          tabIndex={-1}
-          onKeyDown={handleMenuKeyDown}
-          style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: 200 }}
-          className="z-50 bg-neutral-surface border border-neutral-border rounded-card py-2"
-        >
-          {quickActions.length > 0 && (
-            <div className="px-1 pb-1 flex flex-col">
-              {quickActions.map((a) => (
-                <button
-                  key={a.key}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => handleQuickAction(a.date)}
-                  className="text-left text-xs px-2 py-1.5 rounded-control text-neutral-text-primary
+      {!isBacklog &&
+        menuOpen &&
+        menuPos &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu" // dropdown-scroll-ok: grandfathered hand-rolled spec (rule 260); content is 0-2 quick actions + a compact date form, provably bounded
+            tabIndex={-1}
+            onKeyDown={handleMenuKeyDown}
+            style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: 200 }}
+            className="z-50 bg-neutral-surface border border-neutral-border rounded-card py-2"
+          >
+            {quickActions.length > 0 && (
+              <div className="px-1 pb-1 flex flex-col">
+                {quickActions.map((a) => (
+                  <button
+                    key={a.key}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleQuickAction(a.date)}
+                    className="text-left text-xs px-2 py-1.5 rounded-control text-neutral-text-primary
                     hover:bg-neutral-surface-sunken hover:text-brand-primary
                     focus:outline-none focus:ring-2 focus:ring-brand-primary"
-                >
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          )}
-          <form
-            onSubmit={handleDateSubmit}
-            className="px-3 py-2 flex flex-col gap-2 border-t border-neutral-border"
-          >
-            <label
-              htmlFor={inputId}
-              className="text-xs text-neutral-text-secondary font-medium"
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <form
+              onSubmit={handleDateSubmit}
+              className="px-3 py-2 flex flex-col gap-2 border-t border-neutral-border"
             >
-              Or pick a date
-            </label>
-            <input
-              ref={dateInputRef}
-              id={inputId}
-              type="date"
-              value={dateInput}
-              onChange={(e) => setDateInput(e.target.value)}
-              className="h-8 rounded-control border border-neutral-border px-2 text-sm
+              <label htmlFor={inputId} className="text-xs text-neutral-text-secondary font-medium">
+                Or pick a date
+              </label>
+              <input
+                ref={dateInputRef}
+                id={inputId}
+                type="date"
+                value={dateInput}
+                onChange={(e) => setDateInput(e.target.value)}
+                className="h-8 rounded-control border border-neutral-border px-2 text-sm
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
-            />
-            <button
-              type="submit"
-              disabled={!dateInput}
-              // The picked date decides whether the promote also changes Status, so the
-              // accessible name tracks the input rather than being fixed (#3075). The
-              // visible text stays "Promote to schedule": the clause is announced beside
-              // the field below, where a sighted user reads it without the button
-              // resizing on every keystroke.
-              aria-label={promoteClause ? `Promote to schedule — ${promoteClause}` : undefined}
-              className="h-7 rounded-control border border-neutral-border text-xs font-medium
+              />
+              <button
+                type="submit"
+                disabled={!dateInput}
+                // The picked date decides whether the promote also changes Status, so the
+                // accessible name tracks the input rather than being fixed (#3075). The
+                // visible text stays "Promote to schedule": the clause is announced beside
+                // the field below, where a sighted user reads it without the button
+                // resizing on every keystroke.
+                aria-label={promoteClause ? `Promote to schedule — ${promoteClause}` : undefined}
+                className="h-7 rounded-control border border-neutral-border text-xs font-medium
                 disabled:opacity-40 hover:border-brand-primary hover:text-brand-primary
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
-            >
-              Promote to schedule
-            </button>
-            {promoteClause && (
-              <p className="text-xs text-neutral-text-secondary leading-snug">
-                That date has arrived — this {promoteClause.replace(/^also /, '')}.
-              </p>
-            )}
-          </form>
-        </div>,
-        document.body,
-      )}
+              >
+                Promote to schedule
+              </button>
+              {promoteClause && (
+                <p className="text-xs text-neutral-text-secondary leading-snug">
+                  That date has arrived — this {promoteClause.replace(/^also /, '')}.
+                </p>
+              )}
+            </form>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

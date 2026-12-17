@@ -66,9 +66,11 @@ schedule**. Each gains a clause naming the status change, and the confirmation
 after the write repeats what actually happened. A future date changes nothing but
 the date, and the controls read as they always have.
 
-"Already arrived" is judged against **the server's date**, not your browser's. On
+"Already arrived" is judged against **the project's date** (its time zone, else the
+workspace's, else the server's), as the server resolves it, not your browser's. On
 a team spread across time zones the two can disagree by a day, and it is the
-server that decides.
+server that decides. See "Today" is the project's own date, below, for what
+changes in 0.5.
 
 To commit a past start *without* moving the task out of To Do, set the status back
 to **To Do** after committing — the promote only fires on the write that sets the
