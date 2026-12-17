@@ -585,7 +585,7 @@ export function UnscheduledGutter({
                 aria-label={`(${totalCount}) — go to the next unscheduled ${ROW_NOUN} in the outline, ${countRows(totalCount)} unscheduled`}
                 // Sized from the row-height owner rather than a literal (rule
                 // 315/328): on a coarse pointer the target is `ROW_HEIGHT_COARSE`,
-                // the same route `NUDGE_SIZE_COARSE` takes. On a mouse it matches
+                // the same route `ROW_HEIGHT_COARSE` takes. On a mouse it matches
                 // the 32px collapse toggle beside it rather than the `text-xs`
                 // glyph it wraps, so it is not a NEW sub-32px target on this strip.
                 style={{ minHeight: walkTargetSize, minWidth: walkTargetSize }}

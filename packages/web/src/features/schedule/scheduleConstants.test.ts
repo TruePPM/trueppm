@@ -13,7 +13,6 @@ import {
   resolveGripWidth,
   resolveGripReserve,
   NUDGE_SIZE_FINE,
-  NUDGE_SIZE_COARSE,
   NUDGE_GAP,
   NUDGE_COUNT,
   resolveNudgeSize,
@@ -93,10 +92,8 @@ describe('resolveRowHeight — the only place the two heights are chosen between
       }
     });
 
-    it('is the coarse height by identity, not by a matching literal', () => {
-      // A fourth `44` would be the "agree by luck" failure this module exists to
-      // prevent, one level up from the row height itself.
-      expect(constants.ROW_HEIGHT_COMFORTABLE).toBe(ROW_HEIGHT_COARSE);
+    it('resolves Comfortable rows to the coarse height', () => {
+      expect(resolveRowHeight(false, true)).toBe(ROW_HEIGHT_COARSE);
     });
   });
 });
@@ -445,13 +442,12 @@ describe('the structural-nudge lane (#3026)', () => {
     // A second literal `44` in this module would agree with the row by luck. The
     // moment one moves, a control stops being as tall as its row — and nothing
     // looks broken, which is why rule 315 is about ownership.
-    expect(NUDGE_SIZE_COARSE).toBe(ROW_HEIGHT_COARSE);
     expect(resolveNudgeSize(true)).toBeGreaterThanOrEqual(44);
   });
 
   it('leaves a mouse the compact pair — a fine pointer must not pay the touch floor', () => {
     expect(resolveNudgeSize(false)).toBe(NUDGE_SIZE_FINE);
-    expect(NUDGE_SIZE_FINE).toBeLessThan(NUDGE_SIZE_COARSE);
+    expect(NUDGE_SIZE_FINE).toBeLessThan(ROW_HEIGHT_COARSE);
   });
 
   it('sizes the lane for EVERY target — none may reach the floor by covering another', () => {
@@ -461,7 +457,7 @@ describe('the structural-nudge lane (#3026)', () => {
     // reserve widened rather than the third button sharing the pair's lane.
     expect(NUDGE_COUNT).toBe(3);
     expect(resolveNudgeLaneWidth(true)).toBe(
-      NUDGE_COUNT * NUDGE_SIZE_COARSE + (NUDGE_COUNT - 1) * NUDGE_GAP,
+      NUDGE_COUNT * ROW_HEIGHT_COARSE + (NUDGE_COUNT - 1) * NUDGE_GAP,
     );
     expect(resolveNudgeLaneWidth(true)).toBeGreaterThanOrEqual(NUDGE_COUNT * 44);
     expect(resolveNudgeLaneWidth(false)).toBe(

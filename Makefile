@@ -2,7 +2,7 @@
 # Run `make help` for a list of targets.
 
 .PHONY: help setup doctor lint typecheck test build clean up down logs admin up-prod memory-check \
-        migrations-check node-version-check e2e-drift-check e2e-fixture-clock-check migrations-numbering migrations-constraint-safety migration-upgrade-notes-check bulk-create-server-version-check app-layering-check pairings-check upload-generic-package-check api-engine-boundary-check settings-contract-check on-commit-durability-check schema-check openapi-check schema-breaking-check request-body-guards-check web-lint web-typecheck web-rule-numbers-check web-row-vocabulary-check pre-push pre-push-checks semgrep-freshness-check e2e-schema-guard-check web-types-drift-check dependency-gates-check cost-ledger-check api-scheduler-lock-check correctness-ledger-check \
+        migrations-check node-version-check e2e-drift-check e2e-fixture-clock-check migrations-numbering migrations-constraint-safety migration-upgrade-notes-check bulk-create-server-version-check app-layering-check pairings-check upload-generic-package-check api-engine-boundary-check settings-contract-check on-commit-durability-check schema-check openapi-check schema-breaking-check request-body-guards-check web-lint web-knip web-typecheck web-rule-numbers-check web-row-vocabulary-check pre-push pre-push-checks semgrep-freshness-check e2e-schema-guard-check web-types-drift-check dependency-gates-check cost-ledger-check api-scheduler-lock-check correctness-ledger-check \
         pre-push-behind-warn pre-push-collision-check pre-push-wasm pre-push-mobile role-route-matrix-check mobile-lint mobile-typecheck \
         mobile-version-check \
         coverage-diff coverage-diff-scheduler coverage-diff-api coverage-diff-web sonar \
@@ -233,6 +233,11 @@ scheduler-typecheck: ## Run the scheduler:type-check CI check (scheduler:lint jo
 
 web-lint: ## Run the web:lint CI job locally (eslint on packages/web/src + e2e)
 	cd packages/web && python3 ../../scripts/heavy-lock.py npm run lint
+
+web-knip: ## Run the web:knip CI check locally (unused files and duplicate exports at error, #3434)
+	# `files` is the class a developer reintroduces in one commit (a deleted caller leaves
+	# its module behind) and the one worth catching before the push. ~10s.
+	cd packages/web && python3 ../../scripts/heavy-lock.py npm run knip:strict
 
 web-typecheck: ## Run both web type-check passes locally (src + e2e projects)
 	# `npm run typecheck`, not a bare `tsc --noEmit`: CI checks `src` via
@@ -953,6 +958,7 @@ pre-push-checks: api-lint
 pre-push-checks: api-typecheck
 pre-push-checks: web-lint
 pre-push-checks: web-typecheck
+pre-push-checks: web-knip
 pre-push-checks: migrations-check
 pre-push-checks: migrations-numbering
 pre-push-checks: migrations-constraint-safety
