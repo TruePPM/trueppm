@@ -884,6 +884,12 @@ export interface WorkspaceMember {
   status: 'active' | 'guest' | 'deactivated';
   sso: boolean;
   twoFa: boolean;
+  /**
+   * False when the account has no usable local password (an SSO-only member) —
+   * the members a set-password link applies to (#5066). `undefined` when the
+   * server withheld it: only Admin/Owner callers receive the field.
+   */
+  hasPassword?: boolean;
   /** Baseline availability, 0–100 (#542). 100 = fully available. */
   availabilityPercent: number;
   /** ISO date the baseline starts applying, or null for no start bound. */

@@ -142,6 +142,7 @@ describe('WorkspaceSsoPage', () => {
     expect(dialog).toHaveTextContent(
       /except workspace Owners and Admins, who need an operator to re-link them/i,
     );
+    expect(dialog).toHaveTextContent(/email a member a set-password link from Settings → Members/i);
     expect(dialog).not.toHaveTextContent(/fall back to password sign-in/i);
 
     await user.click(within(dialog).getByRole('button', { name: 'Remove provider' }));

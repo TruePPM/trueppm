@@ -1842,7 +1842,7 @@ export function ScheduleView() {
     totalWidth,
     hasCustomWidths,
   } = useColumnWidths(projectDetail?.effective_methodology, { shellV2 });
-  // Shell v2 opens the grid at a fixed 448px: the Task column takes whatever the
+  // Shell v2 opens the grid at a fixed `V2_GRID_WIDTH`: the Task column takes whatever the
   // four fixed columns and the grip/nudge lanes leave (#5106). Once the reader
   // resizes anything their widths win.
   const widths = useMemo(() => {

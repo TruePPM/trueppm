@@ -109790,6 +109790,9 @@
                     },
                     "two_fa": {
                         "type": "boolean"
+                    },
+                    "has_password": {
+                        "type": "boolean"
                     }
                 },
                 "required": [

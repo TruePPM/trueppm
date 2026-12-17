@@ -141,7 +141,18 @@ def _initials(user: Any) -> str:
     return initials_for(user.first_name, user.last_name, user.username)
 
 
-def _build_member_rows(users: list[Any]) -> list[dict[str, Any]]:
+def _build_member_rows(
+    users: list[Any], *, include_credential_state: bool = False
+) -> list[dict[str, Any]]:
+    """Build member-list row dicts for one page of users.
+
+    ``include_credential_state`` adds ``has_password`` (see ``_has_local_password``).
+    It is True only for a caller who may send a set-password link (Admin/Owner):
+    whether an account has a local credential is not something a plain member needs
+    to learn about colleagues, and omitting the key (rather than nulling it) keeps
+    the field's presence itself a role-scoped fact. It costs nothing extra — the
+    password column is already on the fetched user rows.
+    """
     user_ids = [u.id for u in users]
     memberships = {
         m.user_id: m
@@ -194,6 +205,8 @@ def _build_member_rows(users: list[Any]) -> list[dict[str, Any]]:
                 "two_fa": False,
             }
         )
+        if include_credential_state:
+            rows[-1]["has_password"] = _has_local_password(u)
     return rows
 
 
@@ -656,7 +669,10 @@ class WorkspaceMemberListView(APIView):
         # page's user ids, so bounding the page bounds those queries too.
         paginator = WorkspaceMemberCursorPagination()
         page = paginator.paginate_queryset(qs, request, view=self)
-        rows = _build_member_rows(list(page) if page is not None else [])
+        rows = _build_member_rows(
+            list(page) if page is not None else [],
+            include_credential_state=role is not None and role >= WorkspaceRole.ADMIN,
+        )
         data = WorkspaceMemberSerializer(rows, many=True).data
         return paginator.get_paginated_response(data)
 
@@ -980,7 +996,11 @@ class WorkspaceMemberDetailView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
                 _revoke_offboarded_credentials(target, actor=request.user)
 
         users = list(WorkspaceMemberListView()._annotated_users(User.objects.filter(pk=target.pk)))
-        return Response(_build_member_rows(users)[0] if users else {})
+        rows = _build_member_rows(
+            users,
+            include_credential_state=actor_role is not None and actor_role >= WorkspaceRole.ADMIN,
+        )
+        return Response(rows[0] if rows else {})
 
     @extend_schema(
         responses={
