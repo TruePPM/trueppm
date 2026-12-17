@@ -1,12 +1,10 @@
-"""The API's summary rollup equals ``trueppm_scheduler.roll_up_summary`` (#5010).
+"""The API's summary rollup is ``trueppm_scheduler.roll_up_summary`` (#5010).
 
-Characterization for the move into the library. The API keeps
-``_rollup_one_summary`` until trueppm-scheduler 0.5 is on PyPI, because
-``api:wheel-install-probe`` checks every API import against the published package
-(the #4976 constraint). This file proves the two agree field for field, including
-``total_float`` (the tightest float over the incomplete leaves, #5183) and the
-``None`` result, so the later swap is behavior-preserving. No database: both sides
-are pure functions.
+``_rollup_one_summary`` delegates to the library. This file pins the delegation
+field for field, including ``total_float`` (the tightest float over the incomplete
+leaves, #5183) and the ``None`` result, so a later edit that re-derives any field in
+the API, or a library change the API did not expect, fails here. No database: both
+sides are pure functions.
 """
 
 from __future__ import annotations
