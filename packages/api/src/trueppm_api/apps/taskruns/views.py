@@ -9,8 +9,9 @@ from drf_spectacular.utils import (
     OpenApiResponse,
     extend_schema,
     extend_schema_view,
+    inline_serializer,
 )
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
 from rest_framework.permissions import BasePermission, IsAuthenticated
@@ -75,7 +76,13 @@ class ProjectTaskRunViewSet(
         summary="Cancel a task run",
         request=None,
         responses={
-            202: OpenApiResponse(description="Cancellation requested. Body: {'detail': str}."),
+            202: OpenApiResponse(
+                response=inline_serializer(
+                    name="TaskRunCancelAccepted",
+                    fields={"detail": serializers.CharField()},
+                ),
+                description="Cancellation requested.",
+            ),
             409: OpenApiResponse(
                 description=(
                     "Task run is not cancelable: it is not active (not PENDING or RUNNING), "

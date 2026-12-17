@@ -1976,8 +1976,13 @@ class ProjectViewSet(
     }
 
     # Ownership transfer promotes a member to OWNER, authority a revoked token does not
-    # take back (#3847). Read by get_permissions and the OpenAPI schema.
-    token_refused_actions = frozenset({"transfer"})
+    # take back (#3847). The seed and bundle exports hand over the whole project
+    # un-field-gated, and a copy pulled with a token outlives revoking it, so they are
+    # session/JWT-only like the workspace export (#4928). Read by get_permissions and the
+    # OpenAPI schema.
+    token_refused_actions = frozenset(
+        {"transfer", "export", "export_jobs", "export_job_detail", "export_job_download"}
+    )
 
     def get_permissions(self) -> list[BasePermission]:
         # Additively guard the API-token path (ADR-0186 §E): a mcp:read token is
@@ -8772,7 +8777,14 @@ class TaskViewSet(
             fields={"project": serializers.UUIDField()},
         ),
         responses={
-            200: OpenApiResponse(description='{"deleted": N}'),
+            200: OpenApiResponse(
+                response={
+                    "type": "object",
+                    "properties": {"deleted": {"type": "integer"}},
+                    "required": ["deleted"],
+                },
+                description="How many untouched seeded rows were deleted.",
+            ),
             400: OpenApiResponse(
                 description=(
                     "`project` is missing or not a UUID. Also `{code, detail}` with code "
@@ -13958,7 +13970,19 @@ class TaskCustomFieldValueView(IdempotencyMixin, APIView):
             fields={"value": serializers.JSONField()},
         ),
         responses={
-            200: OpenApiResponse(description="Value set (idempotent)"),
+            200: OpenApiResponse(
+                response={
+                    "type": "object",
+                    "properties": {
+                        "field_id": {"type": "string", "format": "uuid"},
+                        "value": {
+                            "description": "The resolved typed value (type follows the field)."
+                        },
+                    },
+                    "required": ["field_id", "value"],
+                },
+                description="Value set (idempotent)",
+            ),
             403: OpenApiResponse(
                 description="Caller is a project member but lacks write authority on this "
                 "task (Viewer, or a Member on someone else's task)."
@@ -18987,6 +19011,23 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         request=SprintCloseRequestSerializer,
         responses={
             202: OpenApiResponse(
+                response=inline_serializer(
+                    name="SprintCloseAccepted",
+                    fields={
+                        "queued": serializers.BooleanField(),
+                        "request_id": serializers.UUIDField(),
+                        "deduplicated": serializers.BooleanField(required=False),
+                        "carry_over_to": serializers.CharField(required=False, allow_null=True),
+                        "pending_disposition": serializers.CharField(
+                            required=False, allow_null=True
+                        ),
+                        "scope_pending_on_close": serializers.JSONField(
+                            required=False,
+                            allow_null=True,
+                            help_text="Pending-scope advisory, present when scope is pending.",
+                        ),
+                    },
+                ),
                 description=(
                     "Close request accepted; body includes the SprintCloseRequest id "
                     "(request_id) and an optional pending-scope advisory. At most one "
@@ -18994,7 +19035,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                     "its existing request_id with deduplicated=true, plus the "
                     "carry_over_to and pending_disposition that close is actually "
                     "using — this request's own values are not applied."
-                )
+                ),
             ),
             400: OpenApiResponse(
                 description="Sprint is not ACTIVE or carry_over_to target is invalid."

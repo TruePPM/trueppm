@@ -489,7 +489,16 @@ Two routes cannot honor a child's block by *withholding rows*, because they carr
 every member project's data in one artifact:
 
 - `GET /programs/{id}/export/` — the synchronous JSON seed.
-- `GET /programs/{id}/export-jobs/{job_id}/download/` — the async `.tar.gz` bundle.
+- `GET /programs/{id}/export/jobs/{job_id}/download/` — the async `.tar.gz` bundle.
+
+:::note[Ships in 0.5]
+From 0.5 an API token of any kind is refused (`403`) on **every** project and program
+export route, the seed and the bundle and their job list, poll and download. A child
+project that opted out is still checked by the policy first, and its refusal wins, but an
+agent token is refused on every route either way. Run the export from a signed-in session.
+The policy below then governs nothing an agent token can reach; it remains as defense in
+depth. In 0.4 the policy decides, as described here.
+:::
 
 Neither can be narrowed. The bundle is built asynchronously and streamed as opaque
 bytes, so by download time there is nothing left to filter; the seed *could* be

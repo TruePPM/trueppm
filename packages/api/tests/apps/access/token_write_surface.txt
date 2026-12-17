@@ -65,8 +65,9 @@
 # program membership viewsets, team membership PATCH (`teams/.../members/<pk>/`, which can grant team ADMIN), and the workspace export trio all mint authority (or
 # exfiltrate data) that revoking the leaked token does not undo, so they refuse a token
 # caller. `workspace/export/` left the set; its `<job_id>/` and `/download/` GETs were
-# never in it (safe methods). Project/program `export/` stay listed on purpose: only the
-# workspace export was ruled on (#3847); the others are a deliberate non-goal. `projects/.../members/<pk>/` and `programs/.../members/<pk>/`
+# never in it (safe methods). Project/program `export/` left the set in #4928 (maintainer ruling, 2026-12-16): the
+# seed and async-bundle exports, with their `export/jobs/` list, poll and download
+# routes, refuse a token of any scope like the workspace export. `projects/.../members/<pk>/` and `programs/.../members/<pk>/`
 # stay listed on purpose: their DELETE (removing access, or self-removal) remains
 # token-reachable; only create/update/partial_update are session-only.
 #
@@ -109,7 +110,6 @@ api/v1/^programs/$
 api/v1/^programs/(?P<pk>[^/.]+)/$
 api/v1/^programs/(?P<pk>[^/.]+)/bulk-project-fields/$
 api/v1/^programs/(?P<pk>[^/.]+)/close/$
-api/v1/^programs/(?P<pk>[^/.]+)/export/$
 api/v1/^programs/(?P<pk>[^/.]+)/pin/$
 api/v1/^programs/(?P<pk>[^/.]+)/remove-sample/$
 api/v1/^programs/(?P<pk>[^/.]+)/shift-sample-dates/$
@@ -134,7 +134,6 @@ api/v1/^projects/$
 api/v1/^projects/(?P<pk>[^/.]+)/$
 api/v1/^projects/(?P<pk>[^/.]+)/archive/$
 api/v1/^projects/(?P<pk>[^/.]+)/calendars/$
-api/v1/^projects/(?P<pk>[^/.]+)/export/$
 api/v1/^projects/(?P<pk>[^/.]+)/pin/$
 api/v1/^projects/(?P<pk>[^/.]+)/product-backlog/auto-rank/$
 api/v1/^projects/(?P<pk>[^/.]+)/product-backlog/reorder/$

@@ -138,13 +138,17 @@ workspace ownership, transfer a project's ownership or a program's sponsorship, 
 change a project or program member's role, or change a team member's role or facets. It
 will still *read* those lists, and it will still remove a project or program member,
 because removing access is the containment direction. A token also will not be able to
-create, list or download a **workspace export**: the archive holds every project's data,
-and revoking a token cannot recall one that was already downloaded. If you automated
-workspace backups with a token, run the export from a signed-in session instead (see
+create, list or download a **workspace export**, nor start, list, poll or download a
+**project export** or a **program export** (the sync JSON seed and the async bundle,
+`export/` and `export/jobs/`): the archive holds the whole project or program, and
+revoking a token cannot recall one that was already downloaded. This applies to every
+kind of token: personal, project-scoped and program-scoped. If you automated backups
+with a token, run the export from a signed-in session instead (see
 [workspace settings](/administration/workspace-settings/) and
-[backup and restore](/administration/backup-restore/)). Per-project and per-program
-exports will stay available to a token. A refused call will return `403` with a message
-saying API tokens cannot do this.
+[backup and restore](/administration/backup-restore/)). The narrower exports stay
+available to a token that holds the scope: the risk-register CSV, the MS Project XML
+export, the bug-report export and a status-update PDF. A refused call will return `403`
+with a message saying API tokens cannot do this.
 
 Even then, revocation is not containment for *everything*: a membership, group grant or
 role change made while the credential was live is not undone by revoking the token, by a
@@ -157,7 +161,7 @@ was live — your [token history](#your-token-history) is the starting point.
 In 0.4 all of those routes accept a token. A leaked token belonging to a workspace admin
 can still change a member's role, add someone to a group or grant a group a role on a
 project; one belonging to the workspace owner can still transfer ownership; and a
-workspace export can be created and downloaded with a token. None of that is undone by
+workspace, project or program export can be created and downloaded with a token. None of that is undone by
 revoking the token, by a password reset, or by off-boarding.
 :::
 

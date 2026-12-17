@@ -409,7 +409,33 @@ class PublicBoardShareView(APIView):
         summary="Public read-only board snapshot for a share token",
         responses={
             200: OpenApiResponse(
-                description="Minimized board snapshot (columns + whitelisted cards)."
+                response={
+                    "type": "object",
+                    "properties": {
+                        "content_kind": {"type": "string"},
+                        "project": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "short_id": {"type": "string"},
+                            },
+                        },
+                        "columns": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "key": {"type": "string"},
+                                    "label": {"type": "string"},
+                                    "cards": {"type": "array", "items": {}},
+                                },
+                            },
+                        },
+                        "show_assignees": {"type": "boolean"},
+                        "truncated": {"type": "boolean"},
+                    },
+                },
+                description="Minimized board snapshot (columns + whitelisted cards).",
             ),
             404: OpenApiResponse(description="Unknown/invalid token, or sharing disabled."),
             410: OpenApiResponse(
@@ -442,7 +468,18 @@ class PublicScheduleShareView(APIView):
         summary="Public read-only schedule snapshot for a share token",
         responses={
             200: OpenApiResponse(
-                description="Minimized schedule snapshot (tasks + dependency edges)."
+                response={
+                    "type": "object",
+                    "description": "Tasks and dependency edges, minimized for anonymous readers.",
+                    "properties": {
+                        "content_kind": {"type": "string"},
+                        "tasks": {"type": "array", "items": {}},
+                        "dependencies": {"type": "array", "items": {}},
+                        "show_assignees": {"type": "boolean"},
+                        "truncated": {"type": "boolean"},
+                    },
+                },
+                description="Minimized schedule snapshot (tasks + dependency edges).",
             ),
             404: OpenApiResponse(description="Unknown/invalid token, or sharing disabled."),
             410: OpenApiResponse(

@@ -798,7 +798,9 @@ def test_every_area_governs_a_routed_mcp_view() -> None:
     assert "baselines/" in joined["baselines"]
     assert "/variance/" in joined["baselines"]
     assert "[resource_contention]" in joined["resources"]
-    # The exports carry every area in one response, so every area governs them.
+    # The exports carry every area in one response, so every area governs them. Since
+    # #4928 a token is refused on these routes before the area guard runs, so this is
+    # defense in depth should the token refusal ever be relaxed.
     for area in agent_scope.AGENT_AREAS:
         assert "[export]" in joined[area], area
         assert "[export_job_download]" in joined[area], area
@@ -1086,26 +1088,36 @@ def export_world(world: dict[str, Any]) -> dict[str, Any]:
 @pytest.mark.django_db
 @pytest.mark.parametrize("missing", ["resources", "dependencies", "baselines"])
 def test_export_refused_without_every_area(export_world: dict[str, Any], missing: str) -> None:
+    """An agent is refused on every export route, whatever its area scope.
+
+    Since #4928 ``IsNotTokenAuthenticated`` refuses every API token on the project and
+    program exports, and it runs before ``AgentControlGuard``, so the generic token
+    refusal wins over the area refusal. The ``agent_action_areas`` mapping for
+    ``export`` / ``export_job_download`` is now defense in depth, pinned separately.
+    """
     _set_scope(export_world, **{missing: "none"})
     agent = _bearer(export_world["raw"])
     for path in _export_paths(export_world):
         refused = agent.get(path)
         assert refused.status_code == 403, path
         assert refused.data["refusal"]["constraint"] == RefusalConstraint.CAPABILITY_SCOPE
-        assert missing in str(refused.data["detail"]).lower(), path
-    # The project's Schedule reads stay open: only the all-areas exports close.
+        assert "API tokens cannot manage" in str(refused.data["detail"]), path
+    # The project's Schedule reads stay open: only the exports close.
     assert agent.get(_overview(export_world["project"])).status_code == 200
 
 
 @pytest.mark.django_db
-def test_export_served_with_every_area(export_world: dict[str, Any]) -> None:
+def test_export_refused_for_an_agent_even_with_every_area(export_world: dict[str, Any]) -> None:
     agent = _bearer(export_world["raw"])
+    for path in _export_paths(export_world):
+        assert agent.get(path).status_code == 403, path
+    # The same routes answer a session: the sync seeds 200, an unknown job 404.
+    person = _as(export_world["principal"])
     sync_project, project_dl, sync_program, program_dl = _export_paths(export_world)
-    assert agent.get(sync_project).status_code == 200
-    assert agent.get(sync_program).status_code == 200
-    # Past the guard, an unknown job is the view's own 404 rather than a refusal.
-    assert agent.get(project_dl).status_code == 404
-    assert agent.get(program_dl).status_code == 404
+    assert person.get(sync_project).status_code == 200
+    assert person.get(sync_program).status_code == 200
+    assert person.get(project_dl).status_code == 404
+    assert person.get(program_dl).status_code == 404
 
 
 @pytest.mark.django_db
@@ -2005,7 +2017,10 @@ _BODY_SCAN_SKIPPED_REASONS: dict[str, str] = {
     "ProjectCustomFieldViewSet.retrieve": "no fixture row for the detail id; 404",
     "RiskViewSet.retrieve": "no fixture row for the detail id; 404",
     "ProgramViewSet.download_sample": "needs a sample-file kind; not JSON data",
-    "ProgramViewSet.export_job_detail": "needs an export job id the fixture does not create",
+    "ProgramViewSet.export_job_detail": "refused to every API token (#4928); 403",
+    "ProgramViewSet.export_jobs": "refused to every API token (#4928); 403",
+    "ProjectViewSet.export_job_detail": "refused to every API token (#4928); 403",
+    "ProjectViewSet.export_jobs": "refused to every API token (#4928); 403",
     "ProgramViewSet.import_job_detail": "needs an import job id the fixture does not create",
     "MonteCarloWhatIfView": (
         "not scanned (needs a task_id and a perturbation); field review: the unperturbed and "
@@ -2155,7 +2170,7 @@ def test_schedule_area_bodies_carry_no_other_area_keys(rich_world: dict[str, Any
         assert must in scanned, must
     assert len(scanned) >= 60, sorted(scanned)
     # A view that answers non-200 is not scanned; every one must be reviewed here.
-    # The six views the shared fixture has no rows for answer non-200 here; the next
+    # The five views the shared fixture has no rows for answer non-200 here; the next
     # test scans them with their own rows.
     expected = _BODY_SCAN_SKIPPED | _FIXTURE_SCANNED_VIEWS
     assert skipped - scanned == expected, sorted(skipped - scanned)
@@ -2165,7 +2180,6 @@ def test_schedule_area_bodies_carry_no_other_area_keys(rich_world: dict[str, Any
 #: is scanned by ``test_fixture_scanned_views_carry_no_other_area_keys`` instead.
 _FIXTURE_SCANNED_VIEWS = frozenset(
     {
-        "ProjectViewSet.export_job_detail",
         "ProjectViewSet.working_calendars_preview",
         "SprintViewSet.close_request",
         "SprintViewSet.pulse",
@@ -2177,14 +2191,12 @@ _FIXTURE_SCANNED_VIEWS = frozenset(
 
 @pytest.mark.django_db
 def test_fixture_scanned_views_carry_no_other_area_keys(rich_world: dict[str, Any]) -> None:
-    """Scan the six allowlisted Schedule reads that need their own rows (#5201 (b)).
+    """Scan the five allowlisted Schedule reads that need their own rows (#5201 (b)).
 
     The agent has Schedule only, so any key naming Baselines, Dependencies or
     Resources data fails here unless it is reviewed onto ``_BODY_SCAN_REVIEWED``.
     """
     from trueppm_api.apps.projects.models import (
-        ExportJobStatus,
-        ProjectExportJob,
         PulseResponse,
         RetroActionItem,
         Sprint,
@@ -2197,9 +2209,6 @@ def test_fixture_scanned_views_carry_no_other_area_keys(rich_world: dict[str, An
 
     w = rich_world
     project, sprint, principal = w["project"], w["sprint"], w["principal"]
-    job = ProjectExportJob.objects.create(
-        project=project, requested_by=principal, status=ExportJobStatus.SUCCESS, file_size=10
-    )
     SprintCloseRequest.objects.create(
         sprint=sprint,
         status=SprintCloseRequestStatus.FAILED,
@@ -2228,7 +2237,6 @@ def test_fixture_scanned_views_carry_no_other_area_keys(rich_world: dict[str, An
     agent = _bearer(w["raw"])
     pid, sid = project.id, sprint.id
     urls = {
-        "ProjectViewSet.export_job_detail": f"/api/v1/projects/{pid}/export/jobs/{job.id}/",
         "ProjectViewSet.working_calendars_preview": (
             f"/api/v1/projects/{pid}/calendars/preview/?start=2026-04-01&end=2026-04-10"
         ),

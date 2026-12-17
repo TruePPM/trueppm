@@ -19,18 +19,14 @@ _NOT_AN_ACK = {
     "WorkspaceExportJob": "job resource: carries its own status",
     "CeilingProposal": "the created proposal resource",
     "WebhookTestPingResponse": "delivery receipt; tracked for 1.0 shape batch (#2844)",
+    "WorkspaceInviteResendAllAccepted": "a count of invites re-queued, not one job (#4616)",
+    "TaskRunCancelAccepted": "cancel signal, not a queued job: the run already exists (#4616)",
 }
 
 # Operations that return 202 with no declared body. Pinned so a NEW bare 202 fails
 # instead of passing vacuously: give it a `queued: true` body schema, or (only if it
 # genuinely has none) add it here with a reason.
-_EMPTY_202_OPERATIONS = {
-    ("POST", "/api/v1/project-templates/{id}/apply/"),
-    ("POST", "/api/v1/projects/{project_pk}/task-runs/{id}/cancel/"),
-    ("POST", "/api/v1/sprints/{id}/close/"),
-    ("POST", "/api/v1/workspace/invites/{invite_id}/resend/"),
-    ("POST", "/api/v1/workspace/invites/resend-all/"),
-}
+_EMPTY_202_OPERATIONS: set[tuple[str, str]] = set()  # every 202 now declares a body (#4616)
 
 
 @pytest.mark.django_db

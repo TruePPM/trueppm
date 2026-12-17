@@ -181,6 +181,28 @@ def apply_bulk_fields(
     return rows
 
 
+#: OpenAPI shape of :func:`build_bulk_response`, shared by the program and project
+#: bulk-fields endpoints so the two cannot drift from the helper.
+BULK_FIELDS_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "updated": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "format": "uuid"},
+                    "server_version": {"type": "integer"},
+                },
+                "required": ["id", "server_version"],
+            },
+        },
+        "fields": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["updated", "fields"],
+}
+
+
 def build_bulk_response(rows: list[Any], fields: dict[str, Any]) -> dict[str, Any]:
     """Lightweight, context-free response for a bulk apply.
 

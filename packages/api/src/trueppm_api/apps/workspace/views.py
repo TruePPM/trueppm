@@ -1641,7 +1641,13 @@ class WorkspaceInviteResendView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
     @extend_schema(
         request=None,
         responses={
-            202: OpenApiResponse(description="Invite re-queued for sending."),
+            202: OpenApiResponse(
+                response=inline_serializer(
+                    name="WorkspaceInviteResendAccepted",
+                    fields={"queued": serializers.BooleanField()},
+                ),
+                description="Invite re-queued for sending.",
+            ),
             404: OpenApiResponse(description="Invite not found."),
             409: OpenApiResponse(description="Invite is not in a resendable state."),
         },
@@ -1698,7 +1704,15 @@ class WorkspaceInviteResendAllView(SessionOnlyWritesMixin, IdempotencyMixin, API
 
     @extend_schema(
         request=None,
-        responses={202: OpenApiResponse(description="Pending invites re-queued.")},
+        responses={
+            202: OpenApiResponse(
+                response=inline_serializer(
+                    name="WorkspaceInviteResendAllAccepted",
+                    fields={"requeued": serializers.IntegerField()},
+                ),
+                description="Pending invites re-queued.",
+            )
+        },
     )
     def post(self, request: Request) -> Response:
         count = services.resend_all_pending(Workspace.load())
@@ -1770,7 +1784,9 @@ class WorkspaceLogoView(IdempotencyMixin, APIView):
 
     @extend_schema(
         responses={
-            200: OpenApiResponse(description="Logo image bytes."),
+            (200, "image/*"): OpenApiResponse(
+                response=OpenApiTypes.BINARY, description="Logo image bytes."
+            ),
             404: OpenApiResponse(description="No logo set."),
         },
         description="Serve the workspace logo (public). Returns 404 when unset.",
@@ -2062,7 +2078,19 @@ class TransferOwnershipView(IdempotencyMixin, APIView):
 
     @extend_schema(
         request=TransferOwnershipSerializer,
-        responses={200: OpenApiResponse(description="Ownership transferred.")},
+        responses={
+            200: OpenApiResponse(
+                response={
+                    "type": "object",
+                    "properties": {
+                        "detail": {"type": "string"},
+                        "new_owner_user_id": {"type": "integer"},
+                    },
+                    "required": ["detail", "new_owner_user_id"],
+                },
+                description="Ownership transferred.",
+            )
+        },
     )
     def post(self, request: Request) -> Response:
         serializer = TransferOwnershipSerializer(data=request.data)
@@ -2139,7 +2167,10 @@ class WorkspaceExportDownloadView(APIView):
 
     @extend_schema(
         responses={
-            200: OpenApiResponse(description="The archive bytes (``application/gzip``)."),
+            (200, "application/gzip"): OpenApiResponse(
+                response=OpenApiTypes.BINARY,
+                description="The archive bytes (``application/gzip``).",
+            ),
             409: OpenApiResponse(description="Export is not ready yet (still queued/running)."),
             410: OpenApiResponse(description="This export has expired. Request a new one."),
         },
