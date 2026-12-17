@@ -344,3 +344,66 @@ def test_eleventh_link_in_an_hour_is_429(admin: Any, sso_member: Any) -> None:
         assert client.post(_url(sso_member)).status_code == 200
     assert client.post(_url(sso_member)).status_code == 429
     assert len(mail.outbox) == 10
+
+
+# --- has_password on the member list (#5066) ---------------------------------------
+
+
+def _rows(client: APIClient) -> dict[str, dict[str, Any]]:
+    resp = client.get("/api/v1/workspace/members/")
+    assert resp.status_code == 200, resp.content
+    return {r["name"]: r for r in resp.data["results"]}
+
+
+def test_admin_member_list_reports_has_password_per_member(
+    admin: Any, owner: Any, sso_member: Any
+) -> None:
+    local = _user("localmember", WorkspaceRole.MEMBER, sso_only=False)
+    rows = _rows(_client(admin))
+    by_user = {r["email"]: r for r in rows.values()}
+    assert by_user[sso_member.email]["has_password"] is False
+    assert by_user[local.email]["has_password"] is True
+    assert by_user[admin.email]["has_password"] is True
+
+
+def test_empty_password_column_is_not_a_password(admin: Any) -> None:
+    blank = _user("blankpw", WorkspaceRole.MEMBER, sso_only=False)
+    User.objects.filter(pk=blank.pk).update(password="")
+    by_user = {r["email"]: r for r in _rows(_client(admin)).values()}
+    assert by_user[blank.email]["has_password"] is False
+
+
+def test_has_password_is_omitted_for_a_plain_member(admin: Any, sso_member: Any) -> None:
+    other = _user("peer", WorkspaceRole.MEMBER, sso_only=False)
+    resp = _client(other).get("/api/v1/workspace/members/")
+    assert resp.status_code == 200
+    assert [r["email"] for r in resp.data["results"]] == [other.email]
+    assert all("has_password" not in r for r in resp.data["results"])
+    # The same row is present for an admin, so the omission is the role gate.
+    assert "has_password" in _rows(_client(admin))["peer"]
+
+
+def test_has_password_adds_no_per_member_queries(
+    admin: Any, django_assert_max_num_queries: Any
+) -> None:
+    for i in range(8):
+        _user(f"bulk{i}", WorkspaceRole.MEMBER)
+    client = _client(admin)
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    with CaptureQueriesContext(connection) as small:
+        client.get("/api/v1/workspace/members/?page_size=2")
+    with CaptureQueriesContext(connection) as large:
+        client.get("/api/v1/workspace/members/?page_size=9")
+    assert len(large) == len(small)
+
+
+def test_member_patch_response_carries_has_password_for_admin_only(
+    admin: Any, sso_member: Any
+) -> None:
+    resp = _client(admin).patch(
+        f"/api/v1/workspace/members/{sso_member.pk}/", {"role": WorkspaceRole.MEMBER}, format="json"
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.data["has_password"] is False

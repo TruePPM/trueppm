@@ -415,15 +415,26 @@ A workspace Owner or Admin can email a member a **set-password link**, so a memb
 who only ever signed in through SSO can sign in with a password instead. It is the
 way back for members stranded by a removed provider, and also for one member who
 needs local access, for example because they left the identity provider or the
-tenant was migrated. It is an API action with no button in the web app yet (tracked in
-#5066):
+tenant was migrated.
+
+In the web app, open **Settings → Members**. A member with no local password shows
+a **Send set-password link** action on their row; select it, check the address in
+the confirmation, and select **Send**. The action is shown only to an Owner or
+Admin, only on members whose role is lower than yours, and only on members with no
+local password. A refusal (below) is shown on the row in plain words.
+
+The same action is available through the API:
 
 ```bash
 curl -X POST https://ppm.example.com/api/v1/workspace/members/<user-id>/send-set-password-link/ \
   -H "Authorization: Bearer <your session access token>"
 ```
 
-`<user-id>` is the member's `id` from `GET /api/v1/workspace/members/`. The request
+`<user-id>` is the member's `id` from `GET /api/v1/workspace/members/`. For an
+Owner or Admin caller that list also carries a `has_password` boolean on every row;
+`false` means the member has no usable local password, which is how you find every
+member a removed provider stranded without trying them one at a time. Other callers
+do not receive the field. The request
 needs a signed-in session (a browser session or the JWT access token from signing
 in). **Personal access tokens and agent tokens are refused**, because a leaked token
 must not be able to send password links. Each call sends one link to one member.
