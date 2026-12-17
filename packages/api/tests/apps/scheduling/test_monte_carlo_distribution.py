@@ -152,7 +152,9 @@ class TestLatestFallbackReturnsPersistedDistribution:
         data = admin_client.get(latest_url(project.pk)).json()
         assert data["from_history"] is True
         assert data["histogram_buckets"] == [{"date": "2026-09-01", "count": 250}]
-        assert data["sensitivity"] == [{"task_id": "t1", "index": 0.9}]
+        # "t1" is not a UUID, so it names no task: the row survives with a blank
+        # qualified id rather than the read failing with a 400.
+        assert data["sensitivity"] == [{"task_id": "t1", "index": 0.9, "qualified_id": ""}]
 
     def test_latest_legacy_run_without_distribution_falls_back_empty(
         self, admin_client: APIClient, project: Project
