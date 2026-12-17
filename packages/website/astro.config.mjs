@@ -618,6 +618,7 @@ export default defineConfig({
             { slug: "architecture/websocket-events" },
             { slug: "architecture/external-task-sources" },
             { slug: "architecture/seed-data-schema" },
+            { slug: "architecture/extension-points" },
           ],
         },
         // --- Contributing ---

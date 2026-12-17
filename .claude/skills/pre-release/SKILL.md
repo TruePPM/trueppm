@@ -123,7 +123,7 @@ Every wave agent is launched with the `Agent` tool as `subagent_type: "general-p
 | `docs-writer` (audit) | **Sonnet** | Enumerate features in `docs/` vs features in code; flag gaps. Enumeration, not reasoning. |
 | `api-design` (audit) | **Sonnet** | Enumerate endpoints/schemas/events in code vs `docs/api/`; flag gaps. Enumeration. |
 | `dependency` | **Sonnet** | License + CVE scan against pip and npm manifests. Tabular and well-defined. |
-| `enterprise-check` | **Opus** | OSS/Enterprise boundary leaks are subtle (signal hooks, settings includes, view registry). Missing one breaks the Apache 2.0 contract. Reasoning across two repos via extension points. This is a deliberate escalation above the skill's own `model: sonnet` default (annotated in `enterprise-check/SKILL.md`) — do not "fix" it back to Sonnet to match. |
+| `enterprise-check` | **Opus** | OSS/Enterprise boundary leaks are subtle (extension signals, `register_*` hooks, provider registries, frontend slots). Missing one breaks the Apache 2.0 contract. Reasoning across two repos via extension points. This is a deliberate escalation above the skill's own `model: sonnet` default (annotated in `enterprise-check/SKILL.md`) — do not "fix" it back to Sonnet to match. |
 | `regression-check` | **Sonnet** | Stale mocks, broken test suites, permission regressions — pattern-based. |
 | `test-strategy` (coverage) | **Sonnet** | Enumerate public functions/endpoints/hooks vs tests that cover them. Enumeration. |
 
@@ -273,7 +273,7 @@ Public contracts to consider in every audit:
 - Settings / env vars consumed by `packages/api/trueppm_api/settings.py`
 - Database migrations (any destructive op or NOT NULL without default is a deploy blocker)
 - TypeScript types generated from the OpenAPI schema (`packages/web/src/api/types.ts`)
-- OSS/enterprise extension points (settings includes, URL patterns, signal hooks)
+- OSS/enterprise extension points (extension signals, `register_*` hooks, provider registries, frontend slots; catalog: `architecture/extension-points.md`)
 
 ### `security`
 Run in parallel:
