@@ -12,7 +12,7 @@ import { addDaysIso, type RowTaskMeta } from './weekModel';
 export function myWorkTaskMeta(t: MyWorkTask): RowTaskMeta {
   return {
     taskId: t.id,
-    taskShortId: t.short_id,
+    taskShortId: t.qualified_id || t.short_id,
     taskName: t.name,
     projectId: t.project_id,
     // project_code is not on the /me/work payload; the row shows the project name, and the

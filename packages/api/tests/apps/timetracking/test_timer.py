@@ -78,6 +78,15 @@ def test_get_timer_active_reports_elapsed(calendar: Calendar, alice: object) -> 
     assert resp.data["elapsed_seconds"] >= 600
     assert resp.data["stale"] is False
     assert resp.data["task_short_id"] == task.short_id
+    # #3888: the chip's citable form, qualified with the project key.
+    from trueppm_api.apps.projects.models import Project, format_qualified_task_ref
+
+    Project.objects.filter(pk=proj.pk).update(code="PLAT")
+    resp = _client(alice).get("/api/v1/me/timer/")
+    task.refresh_from_db()
+
+    assert resp.data["task_qualified_id"] == format_qualified_task_ref(task)
+    assert resp.data["task_qualified_id"].startswith("PLAT-T-")
 
 
 @pytest.mark.django_db

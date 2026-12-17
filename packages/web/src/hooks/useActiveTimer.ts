@@ -35,6 +35,8 @@ export interface ActiveTimer {
   id: string;
   task: string;
   task_short_id: string;
+  /** Citable `PLAT-T-10` form (#3888); the chip renders this. */
+  task_qualified_id?: string;
   task_name: string;
   project: string;
   started_at: string;
@@ -210,7 +212,7 @@ export function useActiveTimer() {
       if (data.finalized_entry && prior) {
         // Second-start atomically logged the prior timer — refresh the entry reads.
         invalidateReads();
-        logToast(data.finalized_entry, `${prior.task_short_id} · ${prior.task_name}`);
+        logToast(data.finalized_entry, `${prior.task_qualified_id || prior.task_short_id} · ${prior.task_name}`);
       }
     },
     onError: (error) => {
@@ -237,7 +239,7 @@ export function useActiveTimer() {
     onSuccess: (entry, _vars, ctx) => {
       invalidateReads();
       if (ctx?.prior) {
-        logToast(entry, `${ctx.prior.task_short_id} · ${ctx.prior.task_name}`);
+        logToast(entry, `${ctx.prior.task_qualified_id || ctx.prior.task_short_id} · ${ctx.prior.task_name}`);
       }
     },
     onError: (error, _vars, ctx) => {

@@ -89,4 +89,11 @@ describe('CarryoverLane', () => {
     rerender(<CarryoverLane projectId="p1" sprintId="s1" canPull />);
     for (const b of screen.getAllByRole('button')) expect(b).toBeDisabled();
   });
+
+  it('cites the promoted task by its qualified id when the server sends one (#3888)', () => {
+    state.data = [item({ promoted_task_qualified_id: 'RIV-T-7' })];
+    render(<CarryoverLane projectId="p1" sprintId="s1" canPull />);
+    expect(screen.getByText('RIV-T-7')).toBeInTheDocument();
+    expect(screen.queryByText('T-RIV-07')).not.toBeInTheDocument();
+  });
 });

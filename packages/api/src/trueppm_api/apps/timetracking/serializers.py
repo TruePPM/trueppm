@@ -126,6 +126,8 @@ class TimeEntryWeeklySerializer(serializers.ModelSerializer[TimeEntry]):
 
     # Null on a non-project entry with no task (ADR-1495 §4 amendment).
     task_short_id = serializers.CharField(source="task.short_id", read_only=True, allow_null=True)
+    # #3888: the citable ``PLAT-T-10`` form; ``task_short_id`` stays the raw hex.
+    task_qualified_id = serializers.SerializerMethodField()
     task_name = serializers.CharField(source="task.name", read_only=True, allow_null=True)
     project = serializers.UUIDField(source="task.project_id", read_only=True, allow_null=True)
     project_code = serializers.CharField(
@@ -141,6 +143,7 @@ class TimeEntryWeeklySerializer(serializers.ModelSerializer[TimeEntry]):
             "id",
             "task",
             "task_short_id",
+            "task_qualified_id",
             "task_name",
             "project",
             "project_code",
@@ -154,6 +157,15 @@ class TimeEntryWeeklySerializer(serializers.ModelSerializer[TimeEntry]):
             "created_at",
         ]
 
+    def get_task_qualified_id(self, obj: TimeEntry) -> str | None:
+        """The task's citable reference, or null on a non-project entry (#3888).
+
+        Reads ``task.project.code``; the viewset ``select_related("task__project")``.
+        """
+        from trueppm_api.apps.projects.models import format_qualified_task_ref
+
+        return format_qualified_task_ref(obj.task) if obj.task_id else None
+
 
 class ActiveTimerSerializer(serializers.ModelSerializer[ActiveTimer]):
     """Read serializer for the running timer (``GET /me/timer/`` active branch).
@@ -165,6 +177,8 @@ class ActiveTimerSerializer(serializers.ModelSerializer[ActiveTimer]):
     """
 
     task_short_id = serializers.CharField(source="task.short_id", read_only=True)
+    # #3888: the citable ``PLAT-T-10`` form the timer chip shows.
+    task_qualified_id = serializers.SerializerMethodField()
     task_name = serializers.CharField(source="task.name", read_only=True)
     project = serializers.UUIDField(source="task.project_id", read_only=True)
     elapsed_seconds = serializers.SerializerMethodField()
@@ -176,6 +190,7 @@ class ActiveTimerSerializer(serializers.ModelSerializer[ActiveTimer]):
             "id",
             "task",
             "task_short_id",
+            "task_qualified_id",
             "task_name",
             "project",
             "started_at",
@@ -183,6 +198,15 @@ class ActiveTimerSerializer(serializers.ModelSerializer[ActiveTimer]):
             "note",
             "stale",
         ]
+
+    def get_task_qualified_id(self, obj: ActiveTimer) -> str | None:
+        """The task's citable reference, or null when the row has no task (#3888).
+
+        Reads ``task.project.code``; the views ``select_related("task__project")``.
+        """
+        from trueppm_api.apps.projects.models import format_qualified_task_ref
+
+        return format_qualified_task_ref(obj.task) if obj.task_id else None
 
     def get_elapsed_seconds(self, obj: ActiveTimer) -> int:
         return int((timezone.now() - obj.started_at).total_seconds())

@@ -308,6 +308,24 @@ class TestMonteCarloLatest:
         assert data["confidence_curve"] != []
         assert data["histogram_buckets"] != []
 
+    def test_sensitivity_rows_carry_qualified_id(
+        self,
+        member_client: APIClient,
+        scheduler_client: APIClient,
+        project: Project,
+        pert_task: Task,
+    ) -> None:
+        """#3888: each driver is citable as PLAT-T-n, on the cache and history branches."""
+        Project.objects.filter(pk=project.pk).update(code="PLAT")
+        scheduler_client.post(self.mc_url(project.pk), {"n_simulations": 200}, format="json")
+        for branch in ("cache", "history"):
+            if branch == "history":
+                cache.clear()
+            data = member_client.get(self.url(project.pk)).json()
+            assert data["sensitivity"], branch
+            for row in data["sensitivity"]:
+                assert row["qualified_id"].startswith("PLAT-T-"), (branch, row)
+
     # ── #2531 / ADR-0698 — added time rides the forecast payload ─────────────
 
     def test_live_run_response_carries_the_premium(

@@ -40,6 +40,12 @@ export function MyWorkRetroSection({ items }: Props) {
   );
 }
 
+/** The source retro, cited by the sprint's qualified id when the server sends it (#3888). */
+function retroLabel(it: MyWorkRetroActionItem): string {
+  if (it.from_sprint_qualified_id) return `${it.from_sprint_qualified_id} retro`;
+  return it.from_sprint_short_id ? `Sprint ${it.from_sprint_short_id} retro` : 'retro';
+}
+
 function SuggestedGroup({ items }: { items: MyWorkRetroActionItem[] }) {
   const accept = useAcceptSuggestion();
   const decline = useDeclineSuggestion();
@@ -58,7 +64,7 @@ function SuggestedGroup({ items }: { items: MyWorkRetroActionItem[] }) {
             >
               <p className="text-sm font-medium text-neutral-text-primary">{it.text}</p>
               <p className="text-xs text-neutral-text-secondary">
-                {it.from_sprint_short_id ? `Sprint ${it.from_sprint_short_id} retro` : 'retro'} ·
+                {retroLabel(it)} ·
                 from {it.suggested_by_username ?? '(unknown)'}
                 {it.reason ? ` — ${it.reason}` : ''}
               </p>
@@ -111,11 +117,11 @@ function OwnedGroup({ items }: { items: MyWorkRetroActionItem[] }) {
             className="border-b border-neutral-border/60 px-2 py-2 flex items-center gap-2"
           >
             <span className="tppm-mono text-xs text-neutral-text-secondary w-20 shrink-0">
-              {it.task_short_id ? `T-${it.task_short_id}` : '→ Task'}
+              {it.task_qualified_id || (it.task_short_id ? `T-${it.task_short_id}` : '→ Task')}
             </span>
             <span className="flex-1 min-w-0 text-sm text-neutral-text-primary truncate">{it.text}</span>
             <span className="text-xs text-neutral-text-disabled tppm-mono shrink-0">
-              {it.from_sprint_short_id ? `Sprint ${it.from_sprint_short_id} retro` : 'retro'}
+              {retroLabel(it)}
             </span>
             <span className="text-xs text-neutral-text-secondary tppm-mono uppercase tracking-wide shrink-0">
               {it.task_status}

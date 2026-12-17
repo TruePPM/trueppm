@@ -1435,7 +1435,14 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
         None: {"baselines": _COMMITMENT_FIELDS}
     }
 
-    def _respond(self, request: Request, payload: dict[str, Any]) -> Response:
+    def _respond(self, request: Request, payload: dict[str, Any], project: Project) -> Response:
+        # #3888: every sensitivity driver is cited by its qualified id, from both the
+        # cache and the persisted-run branch (one query for the whole list).
+        if isinstance(payload.get("sensitivity"), list):
+            payload = {
+                **payload,
+                "sensitivity": _qualified_drivers(project, payload["sensitivity"]),
+            }
         return Response(apply_agent_strips(payload, request, self.agent_strips[None]))
 
     @extend_schema(
@@ -1547,6 +1554,7 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                         calendar_for=lambda: compose_project_calendar(project),
                     ),
                 },
+                project,
             )
 
         if latest is None:
@@ -1625,6 +1633,7 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                     calendar_for=calendar_for,
                 ),
             },
+            project,
         )
 
 

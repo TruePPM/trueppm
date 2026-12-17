@@ -739,6 +739,7 @@ def test_me_work_retro_items_scoped_to_member_projects(
     """
     # Alice's project + sprint + retro + action item.
     alice_proj = _project(calendar, "Alice Project")
+    Project.objects.filter(pk=alice_proj.pk).update(code="ALICE")  # #3888
     _member(alice_proj, alice, role=Role.MEMBER)
     alice_sprint = Sprint.objects.create(
         project=alice_proj,
@@ -796,6 +797,9 @@ def test_me_work_retro_items_scoped_to_member_projects(
                 "Retro action item text should come from alice's project retro, "
                 "not bob's unrelated retro."
             )
+            # #3888: qualified with alice's project key — never bob's.
+            assert item["task_qualified_id"].startswith("ALICE-T-")
+            assert item["from_sprint_qualified_id"].startswith("ALICE-SP-")
 
 
 @pytest.mark.django_db
