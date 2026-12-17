@@ -238,6 +238,8 @@ _EXPECTED_FIELD_ORDER: dict[str, list[str]] = {
         "sprint_length_days",
         "status_date",
         "calendars",
+        # Appended (#4171).
+        "children_map",
     ],
     "ScheduleResult": [
         "project_id",

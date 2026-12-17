@@ -8,6 +8,7 @@ from collections.abc import (
 )
 from dataclasses import (
     dataclass,
+    replace,
 )
 from typing import (
     Any,
@@ -23,11 +24,14 @@ from trueppm_scheduler.engine.limits import (
 )
 from trueppm_scheduler.engine.validate import (
     _describe_link,
+    _validate_project_shape,
 )
 from trueppm_scheduler.models import (
     Dependency,
     DependencyType,
+    Project,
     Task,
+    _children_map_shape_error,
     _short_repr,
 )
 
@@ -438,6 +442,55 @@ def expand_summary_dependencies(
     _reject_overlapping_links(deps, leaves)
 
     return SummaryExpansion(tasks=leaf_tasks, dependencies=_cross_product_edges(deps, leaves))
+
+
+def _leaf_project(project: Project) -> Project:
+    """Apply ``project.children_map`` and return the leaf-level project (#4171).
+
+    The one place :func:`schedule` and :func:`monte_carlo` turn the WBS carried on
+    the project into the leaf network their passes run on, through the same
+    :func:`expand_summary_dependencies` an embedder calls itself. A project with no
+    map (``None`` or empty) is returned as is, so the flat path is unchanged.
+
+    The map describes the *un-expanded* graph, so every key must name a task in
+    ``project.tasks``. A key naming no task means the caller already expanded the
+    project (the API's path today, which strips summaries) and left the map
+    attached: applying it again would either refuse a valid network or describe a
+    WBS the tasks no longer have. Refused, rather than one side silently winning.
+
+    Raises:
+        InvalidScheduleInput: The map is malformed (see
+            :func:`expand_summary_dependencies`), a key names no task, or a summary
+            link breaks a rule ``expand_summary_dependencies`` enforces (ADR-0370).
+        CyclicDependencyError: A link's endpoints share a leaf.
+    """
+    children_map = project.children_map
+    if children_map is None:
+        return project
+    shape_error = _children_map_shape_error(children_map)
+    if shape_error is not None:
+        raise InvalidScheduleInput(shape_error)
+    if not children_map:
+        return project
+    _validate_project_shape(project)
+    task_ids = {t.id for t in project.tasks}
+    for sid in children_map:
+        if sid not in task_ids:
+            raise InvalidScheduleInput(
+                f"children_map names summary {_short_repr(sid)}, which is not a task in "
+                "this project. A project carrying children_map must list its summary "
+                "tasks un-expanded; do not also pass it through "
+                "expand_summary_dependencies()."
+            )
+    # Never empty: every key is a task with a non-empty, acyclic child list, so at
+    # least one leaf survives.
+    expansion = expand_summary_dependencies(project.tasks, project.dependencies, children_map)
+    return replace(
+        project,
+        tasks=expansion.tasks,
+        dependencies=expansion.dependencies,
+        children_map=None,
+    )
 
 
 def _reject_duplicate_leaf_links(deps: list[Dependency], summary_ids: set[str]) -> None:

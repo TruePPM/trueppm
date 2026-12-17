@@ -461,6 +461,11 @@ class WorkspaceMemberSerializer(serializers.Serializer[Any]):
     # read-only so the members table renders without conditional columns.
     sso = serializers.BooleanField()
     two_fa = serializers.BooleanField()
+    # Admin/Owner only, absent for every other caller (#5066). False = no usable
+    # local password (an SSO-only account), i.e. the member the set-password-link
+    # action applies to; the action's own refusals (role ceiling, operator account,
+    # no email) are still decided server-side.
+    has_password = serializers.BooleanField(required=False)
 
 
 class WorkspaceMemberUpdateSerializer(serializers.Serializer[Any]):

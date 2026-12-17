@@ -147,7 +147,7 @@ leaving the cell. Each one opens a picker, so nothing has to be memorized.
 | `#4h` | Duration in hours — divided by the project calendar's hours per working day and rounded **up** to whole days, so an estimate is never quietly under-planned |
 | `@ana` `@ana:50` | Owner, at 100% or at 50% |
 | `>2.3` `>Survey` | Predecessor, by WBS path or by name |
-| `>2.3+2d` `>2.3-1d` | …with 2 days of lag, or 1 day of lead |
+| `>2.3+2d` `>2.3-1d` `>2.3+1w` | …with 2 days of lag, 1 day of lead, or 1 week of lag. Lag counts calendar days, so `1w` is 7 days (the scheduler then snaps the result forward to a working day) |
 | `>2.3:SS` | …as a Start-to-Start link (`FS`, `SS`, `FF`, `SF`) |
 | `!` or `#0` | Milestone |
 | `~sprint` `~gated` `~kanban` | Delivery mode for this row |
