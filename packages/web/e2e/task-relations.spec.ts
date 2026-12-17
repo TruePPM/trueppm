@@ -161,7 +161,9 @@ async function stubRelations(page: Page, initial: RelationWire[] = []): Promise<
         {
           id: SIBLING_TASK_ID,
           name: 'Sibling Task',
-          short_id: '00A3F',
+          short_id: 2623,
+          short_id_display: 'T00A3F',
+          qualified_id: 'SIB-00A3F',
           project_id: SIBLING_PROJECT_ID,
           project_name: 'Sibling Project',
         },

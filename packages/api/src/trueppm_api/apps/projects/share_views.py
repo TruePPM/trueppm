@@ -473,9 +473,17 @@ class PublicScheduleShareView(APIView):
                     "description": "Tasks and dependency edges, minimized for anonymous readers.",
                     "properties": {
                         "content_kind": {"type": "string"},
+                        "project": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "short_id": {"type": "string"},
+                            },
+                        },
                         "tasks": {"type": "array", "items": {}},
                         "dependencies": {"type": "array", "items": {}},
                         "show_assignees": {"type": "boolean"},
+                        "show_milestone_dates": {"type": "boolean"},
                         "truncated": {"type": "boolean"},
                     },
                 },

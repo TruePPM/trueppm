@@ -59931,6 +59931,17 @@
                                         "content_kind": {
                                             "type": "string"
                                         },
+                                        "project": {
+                                            "type": "object",
+                                            "properties": {
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "short_id": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        },
                                         "tasks": {
                                             "type": "array",
                                             "items": {}
@@ -59940,6 +59951,9 @@
                                             "items": {}
                                         },
                                         "show_assignees": {
+                                            "type": "boolean"
+                                        },
+                                        "show_milestone_dates": {
                                             "type": "boolean"
                                         },
                                         "truncated": {
