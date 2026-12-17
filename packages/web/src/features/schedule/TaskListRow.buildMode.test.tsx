@@ -27,6 +27,7 @@ import {
   INSERT_TAP_INSET_COARSE,
   resolveInsertTapSize,
   resolveNudgeLaneWidth,
+  resolveNudgeSize,
 } from './scheduleConstants';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -955,6 +956,7 @@ describe('TaskListRow — the nudges meet the touch floor on a coarse pointer (#
     // A second `44` in this file would agree with the row by luck. The moment
     // one moves, a control stops being as tall as its row and nothing looks
     // broken — which is the whole reason rule 315 is about ownership.
+    expect(resolveNudgeSize(true)).toBe(ROW_HEIGHT_COARSE);
   });
 
   it('leaves a mouse the compact 16px pair — no `md:` breakpoint in sight', () => {

@@ -929,8 +929,9 @@ tracker:release-labels:
   # carries exactly one release::* label, and no audit-batch-labeled issue sits
   # outside every milestone (CLAUDE.md § Milestone commitment). The gate reports;
   # it never relabels - the value is a human's call. Runs on main pushes and on
-  # schedule, beside boundary:check, because the state it reads changes outside
-  # MRs.
+  # schedule, because the state it reads changes outside MRs. (boundary:check is
+  # schedule-only since #3954; coupling this job's main-push run to the same
+  # model is tracked in #5390.)
   #
   # Reads the public issues list through scripts/lib/gitlab-issues.sh (retry,
   # 429, ISSUES_API_TOKEN fallback) - the shared reader exists because per-gate
