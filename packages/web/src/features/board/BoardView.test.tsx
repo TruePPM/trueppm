@@ -332,9 +332,10 @@ vi.mock('@/hooks/useTaskDependencies', () => ({
 // html2canvas/jsPDF, neither of which works in jsdom. Stub the two exports so
 // the request → mount print surface → rasterize → unmount cycle is testable.
 const exportBoardPdfMock =
-  vi.fn<(node: HTMLElement, opts: { fileName: string }) => Promise<void>>();
+  vi.fn<(node: HTMLElement, opts: { fileName: string; destination?: string }) => Promise<void>>();
 vi.mock('./export/exportBoardPdf', () => ({
-  exportBoardPdf: (node: HTMLElement, opts: { fileName: string }) => exportBoardPdfMock(node, opts),
+  exportBoardPdf: (node: HTMLElement, opts: { fileName: string; destination?: string }) =>
+    exportBoardPdfMock(node, opts),
   boardPdfFileName: (name: string) => `${name}.pdf`,
 }));
 
@@ -3212,6 +3213,31 @@ describe('board PDF export (#2459)', () => {
     renderBoard();
     await openMore(user);
     await user.click(exportButton());
+    await waitFor(() => expect(exportBoardPdfMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(exportButton()).not.toBeDisabled());
+  });
+
+  it('passes destination "download" for Export PDF and "print" for Print board (#1971)', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await openMore(user);
+    await user.click(exportButton());
+    await waitFor(() => expect(exportBoardPdfMock).toHaveBeenCalledTimes(1));
+    expect(exportBoardPdfMock.mock.calls[0][1].destination).toBe('download');
+    await waitFor(() => expect(exportButton()).not.toBeDisabled());
+
+    await user.click(screen.getByRole('button', { name: 'Print the board' }));
+    await waitFor(() => expect(exportBoardPdfMock).toHaveBeenCalledTimes(2));
+    expect(exportBoardPdfMock.mock.calls[1][1].destination).toBe('print');
+    await waitFor(() => expect(exportButton()).not.toBeDisabled());
+  });
+
+  it('shows a print-specific error toast when preparing the print job fails (#1971)', async () => {
+    exportBoardPdfMock.mockRejectedValue(new Error('canvas exploded'));
+    const user = userEvent.setup();
+    renderBoard();
+    await openMore(user);
+    await user.click(screen.getByRole('button', { name: 'Print the board' }));
     await waitFor(() => expect(exportBoardPdfMock).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(exportButton()).not.toBeDisabled());
   });

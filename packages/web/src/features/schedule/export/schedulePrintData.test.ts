@@ -159,6 +159,28 @@ describe('buildSchedulePrintData — rows', () => {
   });
 });
 
+describe('buildSchedulePrintData — task labels (#1931)', () => {
+  const lab = { id: 'l1', name: 'blocked-external', color: 'rose', position: 0 };
+
+  it('carries a task\'s labels onto its print row and omits the field when unlabeled', () => {
+    const data = build({
+      tasks: [task('1', { wbs: '1', labels: [lab] }), task('2', { wbs: '2' })],
+    });
+    expect(data.rows[0].labels).toEqual([lab]);
+    expect(data.rows[1].labels).toBeUndefined();
+  });
+
+  it('changes the content stamp when a label changes, and leaves a label-free stamp alone', () => {
+    const plain = build({ tasks: [task('1', { wbs: '1' })] });
+    const labeled = build({ tasks: [task('1', { wbs: '1', labels: [lab] })] });
+    const recolored = build({
+      tasks: [task('1', { wbs: '1', labels: [{ ...lab, color: 'teal' }] })],
+    });
+    expect(labeled.footer.contentSha).not.toBe(plain.footer.contentSha);
+    expect(recolored.footer.contentSha).not.toBe(labeled.footer.contentSha);
+  });
+});
+
 describe('buildSchedulePrintData — risk band', () => {
   it('ranks critical-path membership highest', () => {
     const data = build({ tasks: [task('a', { isCritical: true, totalFloat: 5 })] });

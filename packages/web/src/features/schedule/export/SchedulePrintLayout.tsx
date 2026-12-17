@@ -38,6 +38,7 @@ import {
   type GanttScaleData,
 } from '../engine';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
+import { LabelPillRow } from '@/components/LabelPill';
 import { compareCodeUnits } from '@/lib/compareStrings';
 import { scheduleExportFooterWatermark } from './scheduleExportEdition';
 import {
@@ -399,6 +400,16 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
                   <span className="min-w-0 flex-1 truncate" title={row.name}>
                     {row.name}
                   </span>
+                  {/* Task labels (#1931): the shared pill row — palette comes from
+                      `labelTokenStyle`, the same mapping the board and drawer use, so the
+                      PDF cannot drift from the app. Capped at 2 pills + "+N" (comfortable
+                      density) so the fixed-height row never wraps; the name is the part
+                      that ellipsizes. The `.theme-light` island pins the light tokens. */}
+                  {row.labels && row.labels.length > 0 && (
+                    <span className="flex flex-shrink-0 items-center gap-1">
+                      <LabelPillRow labels={row.labels} density="comfortable" />
+                    </span>
+                  )}
                   {/* Owner initials at text-xs (rule-50 floor) — the PDF is a zoom-less
                       paper artifact, so sub-12px initials are unreadable in print
                       (#2043). h-5 fits the 22px ROW_H with 1px clearance. */}

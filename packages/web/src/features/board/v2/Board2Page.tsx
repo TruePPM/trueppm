@@ -51,7 +51,11 @@ import { toast } from '@/components/Toast/toast';
 import { fmtUtcLong } from '@/lib/formatUtcDate';
 import { BoardPrintLayout } from '../export/BoardPrintLayout';
 import { buildBoardPrintData } from '../export/boardPrintData';
-import { exportBoardPdf, boardPdfFileName } from '../export/exportBoardPdf';
+import {
+  exportBoardPdf,
+  boardPdfFileName,
+  type BoardExportDestination,
+} from '../export/exportBoardPdf';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
@@ -320,6 +324,7 @@ export function Board2Page() {
   const [lanesOn, setLanesOn] = useState(true);
   const [lanesByPerson, setLanesByPerson] = useState(false);
   const [exportRequested, setExportRequested] = useState(false);
+  const [exportDestination, setExportDestination] = useState<BoardExportDestination>('download');
   const printRef = useRef<HTMLDivElement>(null);
   const [backlogOpen, setBacklogOpen] = useState(true);
   const [showWip, setShowWip] = useState(true);
@@ -485,10 +490,18 @@ export function Board2Page() {
         if (node) {
           await exportBoardPdf(node, {
             fileName: boardPdfFileName(projectDetail?.name ?? 'board', new Date().toISOString()),
+            destination: exportDestination,
           });
+          if (exportDestination === 'print' && !canceled) toast.success('Print dialog opened');
         }
       } catch {
-        if (!canceled) toast.error("Couldn't generate the PDF — try again.");
+        if (!canceled) {
+          toast.error(
+            exportDestination === 'print'
+              ? "Couldn't prepare the board for printing — try again."
+              : "Couldn't generate the PDF — try again.",
+          );
+        }
       } finally {
         if (!canceled) setExportRequested(false);
       }
@@ -767,11 +780,27 @@ export function Board2Page() {
           type="button"
           role="menuitem"
           disabled={exportRequested}
-          onClick={() => setExportRequested(true)}
+          onClick={() => {
+            setExportDestination('download');
+            setExportRequested(true);
+          }}
           className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 disabled:opacity-60 md:h-9 ${FOCUS_RING}`}
         >
           <span aria-hidden="true" className="w-4" />
           {exportRequested ? 'Generating PDF…' : 'Export PDF'}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          disabled={exportRequested}
+          onClick={() => {
+            setExportDestination('print');
+            setExportRequested(true);
+          }}
+          className={`flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 disabled:opacity-60 md:h-9 ${FOCUS_RING}`}
+        >
+          <span aria-hidden="true" className="w-4" />
+          Print board…
         </button>
       </Popover>
       {canCompose && (

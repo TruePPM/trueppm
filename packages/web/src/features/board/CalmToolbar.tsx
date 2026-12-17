@@ -27,6 +27,7 @@ import {
   DensityCompactIcon,
   DensityDetailedIcon,
   DownloadIcon,
+  PrinterIcon,
   ExternalLinkIcon,
   SlidersIcon,
   StarIcon,
@@ -347,7 +348,7 @@ export interface CalmToolbarProps {
   // Export PDF (issue 326) — rasterizes the off-screen print layout BoardView
   // mounts. Hidden at sm (a deck export is a desktop action) and disabled while
   // a generation is in flight to prevent re-entrant rasterize calls.
-  onExportPdf: () => void;
+  onExportPdf: (destination?: 'download' | 'print') => void;
   exportingPdf: boolean;
 }
 
@@ -894,7 +895,7 @@ export function CalmToolbar(props: CalmToolbarProps) {
             <MoreItem onClick={closeMoreThen(props.onOpenCheatsheet)}>? Keyboard shortcuts</MoreItem>
             {showQuietTogglesInline && (
               <MoreItem
-                onClick={props.onExportPdf}
+                onClick={() => props.onExportPdf('download')}
                 disabled={props.exportingPdf}
                 ariaBusy={props.exportingPdf}
                 ariaLabel="Export the board as a PDF"
@@ -907,6 +908,20 @@ export function CalmToolbar(props: CalmToolbarProps) {
                   className="mr-1 inline-block h-3 w-3 align-[-0.125em]"
                 />
                 {props.exportingPdf ? 'Generating PDF…' : 'Export PDF'}
+              </MoreItem>
+            )}
+            {showQuietTogglesInline && (
+              <MoreItem
+                onClick={() => props.onExportPdf('print')}
+                disabled={props.exportingPdf}
+                ariaBusy={props.exportingPdf}
+                ariaLabel="Print the board"
+              >
+                <PrinterIcon
+                  aria-hidden="true"
+                  className="mr-1 inline-block h-3 w-3 align-[-0.125em]"
+                />
+                Print board…
               </MoreItem>
             )}
           </div>

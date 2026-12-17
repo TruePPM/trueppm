@@ -386,6 +386,7 @@ The PDF is **not a screenshot**. It is a light-themed static re-projection of th
 
 - **The full project timeline** — task bars, milestone diamonds, and dependency arrows. Hard (mandatory) links draw as solid critical-colored connectors above soft (discretionary) links, and parallel arrows stagger into separate channels so a dense dependency web stays readable.
 - **A KPI strip** — the schedule window, the critical path, the P80 forecast, overall progress, and the milestone count.
+- **Task labels** — each activity row shows its [labels](/features/labels/) as colored pills next to the task name, using the same palette as the board and the task drawer. A row shows up to two pills plus a `+N` chip for the rest; the label name is always printed, so color is never the only signal.
 - **A "Critical path chain" box** — the activities that drive the finish date, listed in order, so a reader sees *what* is holding the date without reading every bar.
 - **A footer** — a content-fingerprint checksum (two identical schedules export the same stamp, so you can tell at a glance whether a printout is current) and a Community-edition watermark line.
 

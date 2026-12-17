@@ -43,6 +43,43 @@ function task(id: string, overrides: Partial<Task> = {}): Task {
   } as Task;
 }
 
+describe('SchedulePrintLayout — task labels (#1931)', () => {
+  const mk = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `l${i}`,
+      name: `label-${i}`,
+      color: i === 0 ? 'rose' : 'teal',
+      position: i,
+    }));
+  const withLabels = (labels: ReturnType<typeof mk>) =>
+    buildSchedulePrintData({
+      projectName: 'Apollo',
+      tasks: [task('a', { wbs: '1', name: 'Design', labels }), task('b', { wbs: '2', name: 'Build' })],
+      links: [],
+      sprints: [],
+      userName: 'Jane',
+      generatedAtLabel: 'Jun 30, 2026',
+    });
+
+  it('renders each label as a pill painted from the shared palette tokens', () => {
+    render(<SchedulePrintLayout data={withLabels(mk(1))} />);
+    const pill = screen.getByText('label-0').closest('span[title="label-0"]') as HTMLElement;
+    expect(pill).toBeTruthy();
+    expect(pill.getAttribute('style')).toContain('var(--label-rose-bg)');
+    expect(pill.getAttribute('style')).toContain('var(--label-rose-text)');
+  });
+
+  it('caps at two pills plus a +N overflow chip, and renders nothing for unlabeled rows', () => {
+    const { container } = render(<SchedulePrintLayout data={withLabels(mk(4))} />);
+    expect(screen.getByText('label-0')).toBeInTheDocument();
+    expect(screen.getByText('label-1')).toBeInTheDocument();
+    expect(screen.queryByText('label-2')).not.toBeInTheDocument();
+    expect(screen.getByText('+2')).toBeInTheDocument();
+    // Only the labelled row carries pills: 2 pills + the overflow chip (its title lists the hidden names).
+    expect(container.querySelectorAll('span[title^="label-"]').length).toBe(3);
+  });
+});
+
 const link: TaskLink = {
   id: 'l1',
   sourceId: 'a',

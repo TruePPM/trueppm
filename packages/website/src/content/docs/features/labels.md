@@ -1,7 +1,12 @@
 ---
 title: Task Labels
 description: Colored, filterable labels that categorize tasks across the board and schedule, independent of status, sprint, or WBS.
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+Labels printing in the **schedule PDF export** ships in 0.5. In the current release the schedule PDF omits labels; every other behavior on this page is unchanged.
+:::
 
 **Labels** are colored tags you attach to tasks to categorize work however your team finds useful — `bug`, `tech-debt`, `blocked-external`, `frontend` — completely independent of a task's status column, sprint, or place in the project outline. A task can carry several labels, and the board can be filtered to any of them.
 
@@ -9,6 +14,7 @@ Labels are **project-scoped**: each project owns its own label vocabulary. They 
 
 ## Where labels appear
 
+- **Schedule PDF export** — colored pills beside each activity name (up to two plus a `+N` chip), in the same palette as the board.
 - **Board cards** — colored pills in the card's badge row. Card density controls how many show: **compact** renders up to three color dots, **comfortable** shows up to two pills plus a `+N` overflow chip, and **detailed** shows them all.
 - **Schedule task drawer** — the task's labels, with an inline control to assign existing labels or create a new one.
 - **Board filter bar** — a **Label** facet joins the existing Assignee, Priority, and Due facets. Select one or more labels and the board narrows to cards carrying any of them; non-matching cards dim out. The facet appears only when the board has labeled cards.
@@ -129,7 +135,7 @@ Writing labels from an agent — attaching or detaching them — arrives with th
 
 ## Not in the first release
 
-- Labels do not yet appear in the **schedule PDF export** or color the **Gantt bars** — that is planned as a follow-up.
+- Labels do not color the **Gantt bars**. They do appear in the **schedule PDF export** (from 0.5), as pills beside each task name.
 - The **schedule / Gantt** view does not yet carry the Label facet — it is the one task view without it, since the Board, Table/Grid, and Product Backlog all have one. It lands in 0.5 as part of a single filter vocabulary shared across the task views ([#2443](https://gitlab.com/trueppm/trueppm/-/issues/2443)), and is tracked on the [Known Issues](/overview/known-issues/#findability-and-filtering) page until then. When it arrives it will **dim** non-matching rows rather than hide them, because a filtered-out task still drives the dates of the ones that remain.
 - A **workspace-wide** "tasks with label X" view does not exist — cross-project search is scoped to a single program (see [Finding a label across a program](#finding-a-label-across-a-program)).
 - Label colors are chosen from the fixed palette; free hex colors are not supported.
