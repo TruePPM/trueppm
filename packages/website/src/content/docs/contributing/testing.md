@@ -143,8 +143,9 @@ floor is one deterministic number. Raise the floor from a new
 multi-night record as the score improves; never lower it to quiet a red.
 
 It also runs on two merge request shapes, not only on the nightly schedule.
-An MR that changes the measuring instrument (`packages/scheduler/pyproject.toml`
-or `scripts/check_mutation_score.py`) **gates**, the same as the nightly — the
+An MR that changes the measuring instrument (`packages/scheduler/pyproject.toml`,
+`scripts/check_mutation_score.py` or `scripts/mutmut_workers.py`) **gates**, the
+same as the nightly — the
 new pin or floor is measured before it merges. An MR that changes the measured
 code itself (`models.py`, `derive.py`, `cli.py`) also runs the full suite, but
 **informationally**: that rule carries a per-rule `allow_failure: true`, so the

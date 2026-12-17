@@ -3914,8 +3914,8 @@ scheduler:mutation:engine:
   # run is ~2h of runner time for a report-only number, and a forward.py
   # change that stops a calendar mutant reaching an assertion is caught by
   # the nightly the same night. The change that sets MUTATION_ENGINE_MIN
-  # widens this back to engine/** and removes that allow_failure; see "WHY THE ENGINE RULE IS MEANT TO GATE"
-  # above. A beachhead-only MR does not run this shard.
+  # widens this back to engine/** and removes that allow_failure; see
+  # "WHY THE ENGINE RULE IS MEANT TO GATE" above. A beachhead-only MR does not run this shard.
   #
   # fetch-conformance-inputs.py reads scheduler:mutation's artifact, so the
   # release report's score line is the beachhead's; the engine floor reaches the
