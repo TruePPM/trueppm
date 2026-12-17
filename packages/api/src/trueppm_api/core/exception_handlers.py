@@ -98,6 +98,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "note_body_too_long",
         "note_count_cap",
         "note_edit_window_closed",
+        "parse_error",
         "phase_estimate_rollup_locked",
         "phase_in_sprint_forbidden",
         "phase_status_rollup_locked",
@@ -115,6 +116,15 @@ WIRE_REFUSAL_CODES = frozenset(
         "unschedulable_change",
     }
 )
+
+
+#: Codes of the object-shaped 400s this handler writes for input no view refused
+#: (#5299), declared in the schema by ``openapi._declare_input_refusals``. ``parse_error``
+#: is DRF's own code for an unparseable body, promoted through ``WIRE_REFUSAL_CODES``.
+INVALID_UUID_CODE = "invalid_uuid"
+UNPAIRED_SURROGATE_CODE = "unpaired_surrogate"
+PARSE_ERROR_CODE = "parse_error"
+_INVALID_UUID_DETAIL = "A filter value is not a valid UUID."
 
 
 def _find_wire_code(detail: Any) -> str | None:
@@ -309,7 +319,13 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
     delegates to DRF's default handler.
     """
     if _is_malformed_uuid_error(exc):
-        exc = NotFound() if _path_has_malformed_uuid(context) else DRFValidationError()
+        # A bare ``DRFValidationError()`` renders ``["Invalid input."]``, which no declared
+        # object 400 accepts (#5299).
+        exc = (
+            NotFound()
+            if _path_has_malformed_uuid(context)
+            else DRFValidationError({"detail": _INVALID_UUID_DETAIL, "code": INVALID_UUID_CODE})
+        )
     elif (
         isinstance(exc, DataError) and _NUL_ERROR_MARKER in str(exc).lower()
     ) or _is_jsonb_nul_error(exc):
@@ -320,7 +336,7 @@ def trueppm_exception_handler(exc: Exception, context: dict[str, Any]) -> Respon
         # which the aborted PostgreSQL transaction needs before the request closes.
         exc = DeadlockConflict({"detail": _DEADLOCK_DETAIL, "code": "conflict"})
     elif isinstance(exc, UnicodeEncodeError) and exc.reason == _SURROGATE_REASON:
-        exc = DRFValidationError({"detail": _SURROGATE_DETAIL})
+        exc = DRFValidationError({"detail": _SURROGATE_DETAIL, "code": UNPAIRED_SURROGATE_CODE})
     elif isinstance(exc, ProtectedError):
         return protected_error_response(
             exc.protected_objects,

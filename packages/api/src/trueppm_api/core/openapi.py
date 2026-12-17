@@ -45,6 +45,11 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.settings import api_settings
 
 from trueppm_api.core.demo_read_only import DEMO_READ_ONLY_CODE
+from trueppm_api.core.exception_handlers import (
+    INVALID_UUID_CODE,
+    PARSE_ERROR_CODE,
+    UNPAIRED_SURROGATE_CODE,
+)
 from trueppm_api.core.middleware import NUL_BYTE_CODE
 
 # ---------------------------------------------------------------------------
@@ -414,6 +419,7 @@ def postprocess_openapi(
     _register_idempotency_conflict(result)
     # After the shared 400s are registered, before the enum-openness pass.
     _declare_nul_byte_refusal(result)
+    _declare_input_refusals(result)
     _type_uuid_path_params(result)
     _describe_path_params(result)
     _rewrite_time_format(result)
@@ -1404,6 +1410,29 @@ _NUL_BYTE_ERROR_SCHEMA: dict[str, Any] = {
 }
 
 
+#: Component name for the 400s the exception handler writes for input no view refused (#5299).
+INPUT_REFUSAL_ERROR = "InputRefusalError"
+_INPUT_REFUSAL_ERROR_REF: dict[str, Any] = {"$ref": f"#/components/schemas/{INPUT_REFUSAL_ERROR}"}
+
+_INPUT_REFUSAL_ERROR_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "A refusal of input no endpoint validated itself: a malformed UUID in a query "
+        "filter, a lone surrogate in a text value, or a request body that is not "
+        "parseable JSON."
+    ),
+    "properties": {
+        "detail": {"type": "string"},
+        "code": {
+            "type": "string",
+            "enum": [INVALID_UUID_CODE, UNPAIRED_SURROGATE_CODE, PARSE_ERROR_CODE],
+            "description": "Stable refusal code — branch on this, not on ``detail``.",
+        },
+    },
+    "required": ["detail", "code"],
+}
+
+
 def _admits_nul_byte_error(schema: dict[str, Any]) -> bool:
     """Whether a declared 400 schema already accepts ``{"detail", "code": "nul_byte"}``.
 
@@ -1421,8 +1450,10 @@ def _admits_nul_byte_error(schema: dict[str, Any]) -> bool:
     return code is None or code.get("allOf") == [_VALIDATION_ERROR_DETAIL_REF]
 
 
-def _admit_nul_byte_error(response: dict[str, Any]) -> None:
-    """Make one 400 response also admit :data:`NUL_BYTE_ERROR`.
+def _admit_nul_byte_error(
+    response: dict[str, Any], ref: dict[str, Any] = _NUL_BYTE_ERROR_REF
+) -> None:
+    """Make one 400 response also admit the error component *ref* points at.
 
     ``content`` and the media dict are rebuilt rather than mutated: several operations
     share the module-level response constants by reference.
@@ -1432,11 +1463,11 @@ def _admit_nul_byte_error(response: dict[str, Any]) -> None:
         return
     declared = media["schema"]
     branches = declared.get("anyOf", [declared])
-    if _admits_nul_byte_error(declared) or _NUL_BYTE_ERROR_REF in branches:
+    if _admits_nul_byte_error(declared) or ref in branches:
         return
     response["content"] = {
         **response["content"],
-        _JSON_MEDIA_TYPE: {**media, "schema": {"anyOf": [*branches, _NUL_BYTE_ERROR_REF]}},
+        _JSON_MEDIA_TYPE: {**media, "schema": {"anyOf": [*branches, ref]}},
     }
 
 
@@ -1464,6 +1495,30 @@ def _declare_nul_byte_refusal(result: dict[str, Any]) -> None:
             response = operation.get("responses", {}).get("400")
             if isinstance(response, dict):
                 _admit_nul_byte_error(response)
+
+
+def _declare_input_refusals(result: dict[str, Any]) -> None:
+    """Make every declared 400 admit the handler's input refusals (#5299).
+
+    Same reasoning as :func:`_declare_nul_byte_refusal`: the malformed-UUID filter,
+    lone-surrogate and unparseable-body refusals are written by the exception handler,
+    not by any view, and the first used to render a bare array no declared object 400
+    accepts.
+    """
+    components = result.setdefault("components", {})
+    components.setdefault("schemas", {})[INPUT_REFUSAL_ERROR] = deepcopy(
+        _INPUT_REFUSAL_ERROR_SCHEMA
+    )
+    too_long = components.get("responses", {}).get(IDEMPOTENCY_KEY_TOO_LONG)
+    if too_long is not None:
+        _admit_nul_byte_error(too_long, _INPUT_REFUSAL_ERROR_REF)
+    for path_item in result.get("paths", {}).values():
+        for method, operation in path_item.items():
+            if method not in _HTTP_METHODS or not isinstance(operation, dict):
+                continue
+            response = operation.get("responses", {}).get("400")
+            if isinstance(response, dict):
+                _admit_nul_byte_error(response, _INPUT_REFUSAL_ERROR_REF)
 
 
 class TruePPMAutoSchema(AutoSchema):

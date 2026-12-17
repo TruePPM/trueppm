@@ -50,7 +50,10 @@ NUL_BODY = {
     "detail": "Text values must not contain NUL (0x00) characters.",
     "code": "nul_byte",
 }
-SURROGATE_BODY = {"detail": "Text values must not contain unpaired surrogate characters."}
+SURROGATE_BODY = {
+    "detail": "Text values must not contain unpaired surrogate characters.",
+    "code": "unpaired_surrogate",
+}
 
 
 @pytest.fixture

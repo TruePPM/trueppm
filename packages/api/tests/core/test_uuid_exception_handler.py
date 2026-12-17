@@ -70,6 +70,29 @@ class TestMalformedUuidHandling:
         # Malformed UUID in a filter query param is bad client input -> 400.
         r = client.get("/api/v1/tasks/?project=not-a-uuid")
         assert r.status_code == 400
+        assert r.json() == {"detail": "A filter value is not a valid UUID.", "code": "invalid_uuid"}
+
+    def test_malformed_filter_400_conforms_to_the_declared_schema(self, client: APIClient) -> None:
+        # The refusal used to be the bare array ["Invalid input."] (#5299).
+        import json
+        from pathlib import Path
+
+        import jsonschema
+
+        schema = json.loads(
+            (Path(__file__).parents[4] / "docs" / "api" / "openapi.json").read_text()
+        )
+        declared = schema["paths"]["/api/v1/task-relations/"]["get"]["responses"]["400"]["content"][
+            "application/json"
+        ]["schema"]
+        r = client.get("/api/v1/task-relations/?task=null")
+        assert r.status_code == 400
+        jsonschema.validate(r.json(), {**declared, "components": schema["components"]})
+
+    def test_unparseable_json_body_carries_a_parse_error_code(self, client: APIClient) -> None:
+        r = client.post("/api/v1/projects/", "{not json", content_type="application/json")
+        assert r.status_code == 400
+        assert r.json()["code"] == "parse_error"
 
     def test_valid_but_absent_uuid_detail_is_404(self, client: APIClient) -> None:
         r = client.get(f"/api/v1/projects/{_ABSENT_UUID}/")
