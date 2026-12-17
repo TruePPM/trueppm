@@ -823,6 +823,91 @@ test.describe('Workspace Members page', () => {
     ).toBeFocused();
   });
 
+  test('golden path — emails an SSO-only member a set-password link (#5066)', async ({ page }) => {
+    await setup(page);
+    const ssoOnly = {
+      ...MEMBER,
+      id: 'u2',
+      name: 'Sam Reyes',
+      email: 'sam@truescope.io',
+      role: 'Member',
+      role_value: 100,
+      has_password: false,
+    };
+    let posted = 0;
+    await page.route('**/api/v1/workspace/members/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: pjPage([{ ...MEMBER, has_password: true }, ssoOnly]),
+      }),
+    );
+    await page.route('**/api/v1/workspace/members/u2/send-set-password-link/', async (r) => {
+      posted += 1;
+      await r.fulfill({ status: 200, contentType: 'application/json', body: pj({ sent: true }) });
+    });
+    await page.route('**/api/v1/workspace/invites/', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: pjPage([]) }),
+    );
+    await page.goto('/settings/members');
+
+    const members = page.locator('[data-settings-section="members"]');
+    // Only the member without a local password is offered the action.
+    await expect(
+      members.getByRole('button', { name: 'Send set-password link to Alice Khoury' }),
+    ).toHaveCount(0);
+    await members.getByRole('button', { name: 'Send set-password link to Sam Reyes' }).click();
+    expect(posted).toBe(0);
+    const confirm = members.getByRole('group', { name: 'Confirm set-password link for Sam Reyes' });
+    await confirm.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect.poll(() => posted).toBe(1);
+    await expect(confirm).toBeHidden();
+    // The row clears the confirm on refusal too, so success is proven by the toast
+    // and by the absence of any error alert.
+    await expect(page.getByText('Set-password link sent to sam@truescope.io.')).toBeVisible();
+    await expect(members.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('error state — a refused set-password link shows the specific reason (#5066)', async ({
+    page,
+  }) => {
+    await setup(page);
+    const ssoOnly = {
+      ...MEMBER,
+      id: 'u2',
+      name: 'Sam Reyes',
+      email: 'sam@truescope.io',
+      role: 'Member',
+      role_value: 100,
+      has_password: false,
+    };
+    await page.route('**/api/v1/workspace/members/', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: pjPage([ssoOnly]) }),
+    );
+    await page.route('**/api/v1/workspace/members/u2/send-set-password-link/', (r) =>
+      r.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: pj({
+          code: 'member_has_no_email',
+          detail: 'This member has no email address on record, so a link cannot be sent.',
+        }),
+      }),
+    );
+    await page.route('**/api/v1/workspace/invites/', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: pjPage([]) }),
+    );
+    await page.goto('/settings/members');
+
+    const members = page.locator('[data-settings-section="members"]');
+    await members.getByRole('button', { name: 'Send set-password link to Sam Reyes' }).click();
+    await members
+      .getByRole('group', { name: 'Confirm set-password link for Sam Reyes' })
+      .getByRole('button', { name: 'Send', exact: true })
+      .click();
+    await expect(members.getByRole('alert').filter({ hasText: 'no email address' })).toBeVisible();
+  });
+
   test('error state — an inverted date range is refused before any request (#542)', async ({
     page,
   }) => {

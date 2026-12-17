@@ -1073,6 +1073,8 @@ export function useFlowMetrics(
 export interface DidntShipItem {
   task_id: string | null;
   task_short_id: string;
+  /** Citable `PLAT-T-10` form (#3888); render this, falling back to `task_short_id`. */
+  task_qualified_id?: string;
   task_title: string;
   /** Null for readers below the velocity audience (ADR-0104 side-channel guard). */
   story_points: number | null;
@@ -1095,6 +1097,8 @@ export interface ReviewShippedStory {
   outcome_id: string | null;
   task_id: string | null;
   task_short_id: string;
+  /** Citable `PLAT-T-10` form (#3888); render this, falling back to `task_short_id`. */
+  task_qualified_id?: string;
   task_title: string;
   story_points: number | null;
   acceptance: { met: number; total: number };
@@ -1193,6 +1197,8 @@ export interface SprintOutcome {
     milestone_id: string;
     milestone_name: string;
     milestone_short_id: string;
+    /** Citable `PLAT-T-10` form (#3888). */
+    milestone_qualified_id?: string;
     slip_days: number;
     baseline_finish: string;
     forecast_finish: string;
@@ -1327,6 +1333,8 @@ export function useFlagForBacklog(sprintId: string | null | undefined) {
 export interface DailyDeltaStatusChange {
   task_id: string;
   task_short_id: string;
+  /** Citable `PLAT-T-10` form (#3888); render this, falling back to `task_short_id`. */
+  task_qualified_id?: string;
   task_title: string;
   kind: 'status';
   from: string;
@@ -1339,6 +1347,8 @@ export interface DailyDeltaStatusChange {
 export interface DailyDeltaScopeItem {
   task_id: string | null;
   task_short_id: string;
+  /** Citable `PLAT-T-10` form (#3888); render this, falling back to `task_short_id`. */
+  task_qualified_id?: string;
   task_title: string;
   added_by_username: string | null;
   at: string;
@@ -1373,6 +1383,8 @@ export interface DailyDeltaSprintLoad {
 export interface DailyDeltaBlocker {
   task_id: string;
   task_short_id: string;
+  /** Citable `PLAT-T-10` form (#3888); render this, falling back to `task_short_id`. */
+  task_qualified_id?: string;
   task_title: string;
   actor_username: string | null;
   at: string;
@@ -1676,9 +1688,13 @@ export interface CarryoverItem {
   from_retro_id: string;
   from_sprint_id: string;
   from_sprint_short_id: string | null;
+  /** Citable `PLAT-SP-4` form (#3888). */
+  from_sprint_qualified_id?: string | null;
   promoted_task_id: string | null;
   promoted_task_status: string | null;
   promoted_task_short_id: string | null;
+  /** Citable `PLAT-T-10` form (#3888); null when unpromoted. */
+  promoted_task_qualified_id?: string | null;
   age_days: number;
   assignee_id: number | null;
   assignee_username: string | null;

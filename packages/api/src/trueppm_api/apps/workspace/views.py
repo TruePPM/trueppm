@@ -141,7 +141,18 @@ def _initials(user: Any) -> str:
     return initials_for(user.first_name, user.last_name, user.username)
 
 
-def _build_member_rows(users: list[Any]) -> list[dict[str, Any]]:
+def _build_member_rows(
+    users: list[Any], *, include_credential_state: bool = False
+) -> list[dict[str, Any]]:
+    """Build member-list row dicts for one page of users.
+
+    ``include_credential_state`` adds ``has_password`` (see ``_has_local_password``).
+    It is True only for a caller who may send a set-password link (Admin/Owner):
+    whether an account has a local credential is not something a plain member needs
+    to learn about colleagues, and omitting the key (rather than nulling it) keeps
+    the field's presence itself a role-scoped fact. It costs nothing extra — the
+    password column is already on the fetched user rows.
+    """
     user_ids = [u.id for u in users]
     memberships = {
         m.user_id: m
@@ -194,6 +205,8 @@ def _build_member_rows(users: list[Any]) -> list[dict[str, Any]]:
                 "two_fa": False,
             }
         )
+        if include_credential_state:
+            rows[-1]["has_password"] = _has_local_password(u)
     return rows
 
 
@@ -656,7 +669,10 @@ class WorkspaceMemberListView(APIView):
         # page's user ids, so bounding the page bounds those queries too.
         paginator = WorkspaceMemberCursorPagination()
         page = paginator.paginate_queryset(qs, request, view=self)
-        rows = _build_member_rows(list(page) if page is not None else [])
+        rows = _build_member_rows(
+            list(page) if page is not None else [],
+            include_credential_state=role is not None and role >= WorkspaceRole.ADMIN,
+        )
         data = WorkspaceMemberSerializer(rows, many=True).data
         return paginator.get_paginated_response(data)
 
@@ -980,7 +996,11 @@ class WorkspaceMemberDetailView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
                 _revoke_offboarded_credentials(target, actor=request.user)
 
         users = list(WorkspaceMemberListView()._annotated_users(User.objects.filter(pk=target.pk)))
-        return Response(_build_member_rows(users)[0] if users else {})
+        rows = _build_member_rows(
+            users,
+            include_credential_state=actor_role is not None and actor_role >= WorkspaceRole.ADMIN,
+        )
+        return Response(rows[0] if rows else {})
 
     @extend_schema(
         responses={
@@ -1621,7 +1641,13 @@ class WorkspaceInviteResendView(SessionOnlyWritesMixin, IdempotencyMixin, APIVie
     @extend_schema(
         request=None,
         responses={
-            202: OpenApiResponse(description="Invite re-queued for sending."),
+            202: OpenApiResponse(
+                response=inline_serializer(
+                    name="WorkspaceInviteResendAccepted",
+                    fields={"queued": serializers.BooleanField()},
+                ),
+                description="Invite re-queued for sending.",
+            ),
             404: OpenApiResponse(description="Invite not found."),
             409: OpenApiResponse(description="Invite is not in a resendable state."),
         },
@@ -1678,7 +1704,15 @@ class WorkspaceInviteResendAllView(SessionOnlyWritesMixin, IdempotencyMixin, API
 
     @extend_schema(
         request=None,
-        responses={202: OpenApiResponse(description="Pending invites re-queued.")},
+        responses={
+            202: OpenApiResponse(
+                response=inline_serializer(
+                    name="WorkspaceInviteResendAllAccepted",
+                    fields={"requeued": serializers.IntegerField()},
+                ),
+                description="Pending invites re-queued.",
+            )
+        },
     )
     def post(self, request: Request) -> Response:
         count = services.resend_all_pending(Workspace.load())
@@ -1750,7 +1784,9 @@ class WorkspaceLogoView(IdempotencyMixin, APIView):
 
     @extend_schema(
         responses={
-            200: OpenApiResponse(description="Logo image bytes."),
+            (200, "image/*"): OpenApiResponse(
+                response=OpenApiTypes.BINARY, description="Logo image bytes."
+            ),
             404: OpenApiResponse(description="No logo set."),
         },
         description="Serve the workspace logo (public). Returns 404 when unset.",
@@ -2042,7 +2078,19 @@ class TransferOwnershipView(IdempotencyMixin, APIView):
 
     @extend_schema(
         request=TransferOwnershipSerializer,
-        responses={200: OpenApiResponse(description="Ownership transferred.")},
+        responses={
+            200: OpenApiResponse(
+                response={
+                    "type": "object",
+                    "properties": {
+                        "detail": {"type": "string"},
+                        "new_owner_user_id": {"type": "integer"},
+                    },
+                    "required": ["detail", "new_owner_user_id"],
+                },
+                description="Ownership transferred.",
+            )
+        },
     )
     def post(self, request: Request) -> Response:
         serializer = TransferOwnershipSerializer(data=request.data)
@@ -2119,7 +2167,10 @@ class WorkspaceExportDownloadView(APIView):
 
     @extend_schema(
         responses={
-            200: OpenApiResponse(description="The archive bytes (``application/gzip``)."),
+            (200, "application/gzip"): OpenApiResponse(
+                response=OpenApiTypes.BINARY,
+                description="The archive bytes (``application/gzip``).",
+            ),
             409: OpenApiResponse(description="Export is not ready yet (still queued/running)."),
             410: OpenApiResponse(description="This export has expired. Request a new one."),
         },

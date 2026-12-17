@@ -150,11 +150,15 @@ Progress rules modeled (ADR-0132, ADR-0136; #4633)
   floor bind, and a mutation removing it (here or in the Python engine) survives
   every property (see :func:`_backward_task`).
 
+* **FF and SF links across two calendars (ADR-1574, #4639).** The predecessor's
+  calendar reads the anchor (:func:`link_need`); the successor's calendar places
+  the finish (:func:`finish_meeting`): a lag snaps forward from the anchor plus
+  the lag, no lag reaches the anchor in working time on the successor's week, and
+  a lead counts back from that zero-lag finish. The same two functions serve a
+  link on one calendar, where both calendars are the same.
+
 Not modeled, and refused by :func:`reference_schedule` rather than answered:
 
-* an FF or SF link between two tasks on different calendars — which calendar
-  reads its zero-lag close and snaps its finish is not documented, and the
-  engines' choice is not one the docs let this module derive (#4639);
 * a completed milestone with recorded actuals, which keeps the day edge it had
   live (#4433, #4525) through the caller's ``live_day_end_on`` hand-back. Refused
   by decision (#5052), not pending: the shape has no rule of its own to derive.
@@ -1262,10 +1266,6 @@ def _display_readings(
     return out
 
 
-def _same_calendar(project: RefProject, link: RefLink) -> bool:
-    return project.calendar_of(link.pred) == project.calendar_of(link.succ)
-
-
 class SummaryRefused(ValueError):
     """The documented summary-expansion rules refuse this input (``reason`` says why)."""
 
@@ -1337,20 +1337,8 @@ def expand_summaries(
     return expanded
 
 
-def _check_modeled(project: RefProject) -> None:
-    """Refuse the inputs this oracle does not model rather than answer them wrongly."""
-    for link in project.links:
-        if link.kind in ("FF", "SF") and not _same_calendar(project, link):
-            raise NotImplementedError(
-                "reference CPM: an FF or SF link between tasks on different calendars "
-                "is not modeled; which calendar reads its anchor and snaps its finish "
-                "is not documented"
-            )
-
-
 def reference_schedule(project: RefProject) -> RefResult:
     """Run the reference forward pass, backward pass, and float computation."""
-    _check_modeled(project)
     cal = project.calendar
     order = topological_order(project)
     project_start = start_at_or_after(project.start, cal)

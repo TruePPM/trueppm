@@ -72,6 +72,7 @@ from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.profiles.services import annotate_is_pinned
 from trueppm_api.apps.projects.agent_scope import ALL_AREAS, agent_lacks_read, apply_agent_strips
 from trueppm_api.apps.projects.bulk_settings import (
+    BULK_FIELDS_RESPONSE_SCHEMA,
     BulkFieldsRequestSerializer,
     ProgramBulkFieldsSerializer,
     ProjectBulkFieldsSerializer,
@@ -112,6 +113,7 @@ from trueppm_api.apps.projects.serializers import (
     ProgramScheduleSerializer,
     ProgramSerializer,
     ProgramSplitBodySerializer,
+    ProjectIntegrationsSummarySerializer,
     SeedImportRequestSerializer,
     SponsorshipTransferBodySerializer,
 )
@@ -966,9 +968,20 @@ class ProgramViewSet(
     search_fields = ["name", "code"]
     ordering_fields = ["name"]
 
-    # Sponsorship transfer promotes a member to OWNER (#3847). Read by get_permissions
-    # and the OpenAPI schema so the two cannot drift.
-    token_refused_actions = frozenset({"transfer_sponsorship"})
+    # Sponsorship transfer promotes a member to OWNER (#3847). The seed and bundle
+    # exports dump every member project verbatim, un-field-gated, and a token-pulled
+    # copy outlives revoking the token, so they are session/JWT-only like the workspace
+    # export (#4928). Read by get_permissions and the OpenAPI schema so the two cannot
+    # drift.
+    token_refused_actions = frozenset(
+        {
+            "transfer_sponsorship",
+            "export",
+            "export_jobs",
+            "export_job_detail",
+            "export_job_download",
+        }
+    )
 
     def get_permissions(self) -> list[BasePermission]:
         # ADR-0186 §E: append the read-only MCP token guards around the
@@ -1082,8 +1095,9 @@ class ProgramViewSet(
             # McpProgramExportConsent (#3014) governs the GET seed for AGENT callers
             # only: the seed carries every member project's rows verbatim, so without
             # it an mcp:read token reads through the parent what a child team closed
-            # to agents. No effect on the POST — TokenReadOnlyMethods already refuses
-            # a token there — and none on any human.
+            # to agents. It runs before the token refusal (#4928), so its refusal wins
+            # when a child opted out; every token is refused on this route either way.
+            # No effect on any human.
             #
             # Program Admin authority does not extend to a member project's content
             # (#4310, ADR-0161 amendment): the export body includes only the member
@@ -1854,7 +1868,8 @@ class ProgramViewSet(
             ),
             403: OpenApiResponse(
                 description=(
-                    "Not a program Admin — or an agent (`mcp:read`) token where a member "
+                    "Not a program Admin; every API token is refused (#4928) — or, for an agent "
+                    "(`mcp:read`) token, where a member "
                     "project has opted out of agent reads and "
                     "`TRUEPPM_MCP_PROGRAM_EXPORT_POLICY` is `withhold` (#3014). The body "
                     "carries the ADR-0809 refusal envelope naming `capability_scope`."
@@ -2023,7 +2038,8 @@ class ProgramViewSet(
             ),
             403: OpenApiResponse(
                 description=(
-                    "Not a program Admin — or an agent (`mcp:read`) token where a member "
+                    "Not a program Admin; every API token is refused (#4928) — or, for an agent "
+                    "(`mcp:read`) token, where a member "
                     "project has opted out of agent reads and "
                     "`TRUEPPM_MCP_PROGRAM_EXPORT_POLICY` is `withhold` (#3014). The body "
                     "carries the ADR-0809 refusal envelope naming `capability_scope`."
@@ -2997,10 +3013,17 @@ class ProgramViewSet(
         request=ProgramSplitBodySerializer,
         responses={
             200: OpenApiResponse(
+                response=inline_serializer(
+                    name="ProgramSplitResponse",
+                    fields={
+                        "program": ProgramSerializer(),
+                        "sub_programs": ProgramSerializer(many=True),
+                    },
+                ),
                 description=(
                     "The closed parent program plus the created sub-programs: "
                     "`{program, sub_programs}`."
-                )
+                ),
             ),
             400: OpenApiResponse(
                 description="Invalid payload, or a project does not belong to this program."
@@ -3371,10 +3394,11 @@ class ProgramViewSet(
         summary="Get the program-scoped integrations summary",
         responses={
             200: OpenApiResponse(
+                response=ProjectIntegrationsSummarySerializer,
                 description=(
                     "Summary object with `webhooks` and `api_tokens` sections "
-                    "scoped to the program."
-                )
+                    "scoped to the program (same shape as the project summary)."
+                ),
             ),
             503: OpenApiResponse(
                 description="A subservice failed; body names the `failed` section."
@@ -3746,11 +3770,32 @@ class ProgramViewSet(
         ],
         responses={
             200: OpenApiResponse(
+                response={
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string", "format": "uuid"},
+                            "name": {"type": "string"},
+                            "short_id": {"type": "integer", "nullable": True},
+                            "short_id_display": {"type": "string"},
+                            "qualified_id": {"type": "string"},
+                            "project_id": {"type": "string", "format": "uuid"},
+                            "project_name": {"type": "string"},
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "short_id_display",
+                            "qualified_id",
+                            "project_id",
+                            "project_name",
+                        ],
+                    },
+                },
                 description=(
-                    "Slim rows `[{id, name, short_id, short_id_display, qualified_id, "
-                    "project_id, project_name}]` for tasks in member projects the "
-                    "caller can read."
-                )
+                    "Slim rows for tasks in member projects the caller can read, capped at 200."
+                ),
             )
         },
     )
@@ -3923,7 +3968,8 @@ class ProgramViewSet(
         request=BulkFieldsRequestSerializer,
         responses={
             200: OpenApiResponse(
-                description="Per-program id + new server_version, and the fields applied."
+                response=BULK_FIELDS_RESPONSE_SCHEMA,
+                description="Per-program id + new server_version, and the fields applied.",
             )
         },
     )
@@ -3955,7 +4001,8 @@ class ProgramViewSet(
         request=BulkFieldsRequestSerializer,
         responses={
             200: OpenApiResponse(
-                description="Per-project id + new server_version, and the fields applied."
+                response=BULK_FIELDS_RESPONSE_SCHEMA,
+                description="Per-project id + new server_version, and the fields applied.",
             )
         },
     )

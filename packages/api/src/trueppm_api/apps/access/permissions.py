@@ -2490,6 +2490,14 @@ class IsNotTokenAuthenticated(BasePermission):
     own once the socket was open, unlike every other grant on this list, which a
     later revocation sweep can still reach.
 
+    Since #4928, it also covers the project and program seed and bundle exports
+    (``export``, ``export/jobs``, ``export/jobs/{id}`` and its ``download``): the same
+    whole-tree, un-field-gated copy the workspace export hands over (#3847), which a
+    revoked token cannot recall. The refusal covers every token kind, personal,
+    project-scoped and program-scoped, because this class refuses any ``ApiToken``.
+    Narrower exports (risk-register CSV, MSPDI, bug-report export, status-update PDF)
+    stay token-readable.
+
     Since #4803, it also covers the POST branch of
     ``ProjectStatusUpdateListCreateView`` (``/projects/{id}/status-updates/``), with
     an instance ``message`` naming that route's reason (the class message below would
@@ -2512,12 +2520,8 @@ class IsNotTokenAuthenticated(BasePermission):
     ``WorkspaceExportDownloadView``) are refused outright: a completed export is
     exfiltration that revoking the token cannot undo. A token therefore cannot automate
     a workspace export; that is a deliberate fail-closed ruling, not an oversight.
-    **Project and program exports (``projects/{id}/export/``, ``programs/{id}/export/``
-    and the async bundle exports) deliberately remain token-reachable.** That is a
-    non-goal of #3847, which ruled only on the workspace export; whether per-project
-    exfiltration deserves the same refusal is a separate decision, not an omission here.
-    For a controlled agent they are bounded by ``AgentControlGuard`` instead: an export
-    carries every scope area at once, so it needs ``read`` on all of them (#4814).
+    The project and program exports are refused too (#4928, see above); the area guard
+    (``AgentControlGuard``, #4814) behind them is defense in depth.
     ``destroy`` on the project/program membership viewsets stays token-reachable —
     removing access is the containment direction. ``tests/apps/access/
     token_write_surface.txt`` is the inventory of what remains reachable and this
@@ -2537,7 +2541,7 @@ class IsNotTokenAuthenticated(BasePermission):
     # cannot manage API tokens" would be a confidently wrong diagnosis there.
     message = (
         "API tokens cannot manage credentials, sign-in configuration, memberships or "
-        "workspace exports. Sign in to perform this action."
+        "exports. Sign in to perform this action."
     )
 
     def has_permission(self, request: Request, view: APIView) -> bool:

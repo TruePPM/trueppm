@@ -367,6 +367,20 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
             "usage_count",
         ]
 
+    @extend_schema_field(
+        inline_serializer(
+            name="ProjectTemplateCounts",
+            fields={
+                "task_count": serializers.IntegerField(),
+                "phase_count": serializers.IntegerField(),
+                "gate_count": serializers.IntegerField(),
+                "milestone_count": serializers.IntegerField(),
+                "dependency_count": serializers.IntegerField(),
+                "methodology": serializers.CharField(allow_null=True),
+                "carries": serializers.ListField(child=serializers.CharField()),
+            },
+        )
+    )
     def get_counts(self, obj: ProjectTemplate) -> dict[str, Any]:
         """Tasks, phases, gates and dependencies, off the frozen document (#2909).
 
@@ -898,6 +912,35 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
     @extend_schema(
         responses={
             200: OpenApiResponse(
+                response={
+                    "type": "object",
+                    "properties": {
+                        "task_count": {"type": "integer"},
+                        "phase_count": {"type": "integer"},
+                        "gate_count": {"type": "integer"},
+                        "milestone_count": {"type": "integer"},
+                        "dependency_count": {"type": "integer"},
+                        "methodology": {"type": "string", "nullable": True},
+                        "carries": {"type": "array", "items": {"type": "string"}},
+                        "name_taken": {"type": "boolean"},
+                        "next_version": {"type": "integer", "nullable": True},
+                        "existing_template": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": True,
+                        },
+                    },
+                    "required": [
+                        "task_count",
+                        "phase_count",
+                        "gate_count",
+                        "milestone_count",
+                        "dependency_count",
+                        "name_taken",
+                        "next_version",
+                        "existing_template",
+                    ],
+                },
                 description=(
                     "Dry run: what publishing this project would carry — "
                     "{task_count, phase_count, gate_count, milestone_count, "
@@ -906,7 +949,7 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
                     "name is taken by a template the caller may not publish a new "
                     "version of; existing_template is null when the caller cannot see "
                     "it. Writes nothing."
-                )
+                ),
             ),
             403: OpenApiResponse(description="Caller is not Admin+ on the project."),
         },
@@ -963,7 +1006,16 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
     @extend_schema(
         request=_ApplyRequestSerializer,
         responses={
-            202: OpenApiResponse(description='{"queued": true, "application": "<uuid>"}'),
+            202: OpenApiResponse(
+                response=inline_serializer(
+                    name="TemplateApplyAccepted",
+                    fields={
+                        "queued": serializers.BooleanField(),
+                        "application": serializers.UUIDField(),
+                    },
+                ),
+                description="Seeding was queued; poll the template application.",
+            ),
             403: OpenApiResponse(description=_ARCHIVED_403),
         },
         description="Apply this template to a project. Returns 202; seeding runs async.",

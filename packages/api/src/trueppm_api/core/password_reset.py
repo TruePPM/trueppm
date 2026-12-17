@@ -398,7 +398,16 @@ class PasswordResetRequestView(APIView):
             "limited (5/min per IP)."
         ),
         request=PasswordResetRequestSerializer,
-        responses={200: OpenApiResponse(description="Reset link sent if the account exists.")},
+        responses={
+            200: OpenApiResponse(
+                response={
+                    "type": "object",
+                    "properties": {"detail": {"type": "string"}},
+                    "required": ["detail"],
+                },
+                description="Reset link sent if the account exists.",
+            )
+        },
         auth=[],
         tags=["auth"],
     )
@@ -464,7 +473,12 @@ class PasswordResetConfirmView(APIView):
         request=PasswordResetConfirmSerializer,
         responses={
             200: OpenApiResponse(
-                description="Password reset; sessions, PATs, and durable grants revoked."
+                response={
+                    "type": "object",
+                    "properties": {"detail": {"type": "string"}},
+                    "required": ["detail"],
+                },
+                description="Password reset; sessions, PATs, and durable grants revoked.",
             ),
             400: OpenApiResponse(description="Invalid/expired token or weak password."),
         },

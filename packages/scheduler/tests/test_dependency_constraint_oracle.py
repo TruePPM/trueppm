@@ -26,7 +26,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from trueppm_scheduler import (
@@ -114,6 +114,25 @@ def _projects(draw: st.DrawFn) -> Project:
     )
 
 
+# CI's falsifying draw, cut to its one edge: a zero-lag SF from a seven-day calendar into
+# a Monday-to-Friday task. ADR-1574 finishes it on the Friday before the anchor, which the
+# old raw-anchor bound read as early.
+@example(
+    project=Project(
+        id="p",
+        name="edges",
+        start_date=_START,
+        tasks=[
+            Task(id="T3", name="T3", duration=_DAY),
+            Task(id="T5", name="T5", duration=_DAY, calendar_id="x"),
+        ],
+        dependencies=[
+            Dependency(predecessor_id="T3", successor_id="T5", dep_type=DependencyType.SF)
+        ],
+        calendar=Calendar(working_days=0b1111111),
+        calendars={"x": Calendar(working_days=0b0011111)},
+    )
+)
 @given(project=_projects())
 def test_every_edge_satisfies_its_raw_constraint(project: Project) -> None:
     scheduled = {t.id: t for t in schedule(project).tasks}
@@ -137,6 +156,12 @@ def test_every_edge_satisfies_its_raw_constraint(project: Project) -> None:
             anchor, bounded = pred.early_start - _DAY, succ.early_finish
             if dep.lag <= timedelta(0):
                 anchor = _previous_working(anchor, calendar_of(pred.id))
+        if dep.dep_type in (DependencyType.FF, DependencyType.SF) and dep.lag <= timedelta(0):
+            # ADR-1574: with no lag (or a lead) the successor's finish only has to reach
+            # the anchor in working time on its own week, so the zero-lag finish is the
+            # close of its last working day at or before the anchor; a lead counts back
+            # from there. On one calendar the anchor is already a working day.
+            anchor = _previous_working(anchor, calendar_of(succ.id))
         bound = _next_working(anchor + dep.lag, calendar_of(succ.id))
         assert bounded >= bound, (
             f"{dep.predecessor_id}->{dep.successor_id} {dep.dep_type.value} lag "

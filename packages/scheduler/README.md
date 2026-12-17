@@ -524,8 +524,8 @@ result = schedule(Project(
 
 ### Summary tasks
 
-`Project` carries no task hierarchy, and `schedule()` has no concept of a summary
-(phase) row. Every task it is given is scheduled as an ordinary leaf. Pass a phase
+Through 0.5.0a2, `Project` carries no task hierarchy (the first release after 0.5.0a2 will add one, see below), and
+`schedule()` has no concept of a summary (phase) row. Every task it is given is scheduled as an ordinary leaf. Pass a phase
 straight in and a 0-duration phase becomes a milestone at the project start, and a
 link from it constrains only its direct successor, not the phase's leaves, with no
 error. If your data has a WBS (an MS Project import, for example), call
@@ -579,7 +579,22 @@ leaves, and rejects an SS or SF link *from* a summary, and an FF or SF link *int
 one, with `InvalidScheduleInput`
 ([ADR-0370](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/0370-reject-ss-sf-from-summary-tasks.md),
 [#4437](https://gitlab.com/trueppm/trueppm/-/issues/4437)).
-`schedule()` never sees a summary, so it never raises for one.
+Called that way, `schedule()` never sees a summary, so it never raises for one.
+
+From the first release after 0.5.0a2, `Project` will also carry the WBS itself, as an optional last field:
+`Project(..., tasks=tasks, dependencies=deps, children_map=children_map)`, with the
+summary rows still in `tasks`. `schedule()` and `monte_carlo()` will then apply it
+through the same `expand_summary_dependencies` before their passes, raise the same
+errors for a bad map or a forbidden summary link, and return leaf rows only, exactly
+as if you had expanded the project yourself; derive a summary's row with
+`roll_up_summary`. `to_json()` will write the field as `children_map` only when it
+is set, so a flat project's document is unchanged, and `from_json()` will read it
+back. The two routes are exclusive: a key naming no task in `tasks` (a project you
+already expanded, with the map left attached) will raise `InvalidScheduleInput`, and
+so will `derive_value()`, rather than treating summaries as leaves. `to_graph()` and
+`CostModel.validate()` apply the map as well; `perturb_task_duration()` refuses a
+summary id and otherwise keeps the map
+([#4171](https://gitlab.com/trueppm/trueppm/-/issues/4171)).
 
 ## Helpers and result types
 
@@ -1100,9 +1115,7 @@ release it is scheduled for:
   previous run's `milestone_link_on` back as `live_link_on` and it cannot (the
   same hand-back keeps the live link of a milestone closed ahead of an open
   predecessor, which without it links from the start of its recorded day);
-  which calendar anchors and snaps an FF/SF link across
-  different calendars is still undecided
-  ([#4639](https://gitlab.com/trueppm/trueppm/-/issues/4639)); and several
+  and several
   MS-Project-parity cases — SF out of a milestone, mixed SF+FS/SS/FF at the
   project-start floor — remain unverified against a real MS Project export
   ([#4327](https://gitlab.com/trueppm/trueppm/-/issues/4327),

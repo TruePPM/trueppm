@@ -615,9 +615,12 @@ def _instant_chain_project(
 # Seeded P50/P80/P95 and the SHA-256 of the full ``to_dict()`` of
 # _instant_dense_project() at runs=300, seed=3824, as the full-width instant matrices
 # of origin/main produced them before _InstantColumns, recaptured when each task
-# got its own random stream.
-PINNED_INSTANT_PERCENTILES = ("2026-01-20", "2026-01-21", "2026-01-22")
-PINNED_INSTANT_RESULT_SHA256 = "6da74b2fbea6050d97bbd1f3ec48284f710b2d2a781c0e4ade5f5ddc34d35579"
+# got its own random stream, and again when FF/SF links with no lag or a lead
+# across calendars took ``schedule()``'s rule (#4639): the fixture's four-day
+# tasks are linked to five-day ones, and at its most-likely and pessimistic
+# durations the old values disagreed with ``schedule()`` on 33 of its 48 tasks.
+PINNED_INSTANT_PERCENTILES = ("2026-01-15", "2026-01-19", "2026-01-21")
+PINNED_INSTANT_RESULT_SHA256 = "1622513130dd750170d28c0da738ca03234500f24f3d2d5a08bda8adfc8a4e7b"
 
 
 def test_instant_columns_are_exact_under_chunking(monkeypatch: pytest.MonkeyPatch) -> None:

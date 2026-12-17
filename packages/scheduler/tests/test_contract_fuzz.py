@@ -885,6 +885,42 @@ def _sparse_feeds_dense(sparse: Calendar, days: int) -> Project:
     )
 
 
+def _cross_calendar_finish_link_4639(kind: DependencyType) -> Project:
+    """A zero-lag FF/SF link from a seven-day or Mon-Fri anchor into a sparser week (#4639).
+
+    SF is #4639's own example: ``T0`` starts Mon 2026-01-12, so its anchor is the
+    close of Fri 01-09, which ``T2``'s week (Thu/Fri off) reaches at the close of
+    Wed 01-07. FF is a six-day seven-day ``T0`` ending Sat 01-10 into a Mon-Fri
+    ``T2``, which reaches it at the close of Fri 01-09. ``T3`` follows ``T2`` so the
+    successor's finish drives the project finish. Monte Carlo used to snap the
+    anchor forward on ``T2``'s calendar (01-12 both times) while ``schedule()`` did not.
+    """
+    five_off = Calendar(
+        working_days=0b0011111, exceptions=(DateRange(date(2026, 1, 8), date(2026, 1, 9)),)
+    )
+    if kind == DependencyType.SF:
+        head = Task(id="T0", name="T0", duration=timedelta(days=1), planned_start=date(2026, 1, 12))
+        succ_cal: str | None = "five_off"
+    else:
+        head = Task(id="T0", name="T0", duration=timedelta(days=6), calendar_id="seven")
+        succ_cal = None
+    return Project(
+        id="p",
+        name="p",
+        start_date=date(2026, 1, 5),
+        tasks=[
+            head,
+            Task(id="T2", name="T2", duration=timedelta(days=1), calendar_id=succ_cal),
+            Task(id="T3", name="T3", duration=timedelta(days=10)),
+        ],
+        dependencies=[Dependency("T0", "T2", dep_type=kind), Dependency("T2", "T3")],
+        calendar=Calendar(working_days=0b0011111),
+        calendars={"five_off": five_off, "seven": Calendar(working_days=0b1111111)},
+    )
+
+
+@example(project=_cross_calendar_finish_link_4639(DependencyType.SF))  # #4639 SF+0
+@example(project=_cross_calendar_finish_link_4639(DependencyType.FF))  # #4639 FF+0
 @example(project=_sparse_feeds_dense(Calendar(working_days=0b0000001), 40))  # #4429 Monday-only
 @example(project=_sparse_feeds_dense(Calendar(working_days=0b0001111), 180))  # #4429 Mon-Thu
 @example(
@@ -1545,6 +1581,8 @@ def test_targets_never_later_than_project_and_change_nothing_else(project: Proje
 
 
 @example(project=_sf_prestart_weekend_milestone_5261())
+@example(project=_cross_calendar_finish_link_4639(DependencyType.SF))  # #4639 SF+0
+@example(project=_cross_calendar_finish_link_4639(DependencyType.FF))  # #4639 FF+0
 @given(project=_per_task_calendar_projects())
 def test_zero_variance_target_equals_its_cpm_early_finish(project: Project) -> None:
     """With no estimates every target's P50 == P80 == P95 == its own ``early_finish`` (#4135).

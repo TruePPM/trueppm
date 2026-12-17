@@ -1970,3 +1970,27 @@ class TestCapacitySummariesForSprintsBatch:
         # A sprint with no assignments keeps the same empty-totals shape.
         assert summaries[sprint_b.pk]["members"] == []
         assert summaries[sprint_b.pk]["totals"]["committed_hours"] == 0.0
+
+
+class TestFormatStoredTaskDisplay:
+    """#3888: a snapshotted ``T-<hex>`` decodes to the display form, once."""
+
+    def test_decodes_marked_hex(self) -> None:
+        from trueppm_api.apps.projects.models import format_stored_task_display
+
+        assert format_stored_task_display("T-0000000A") == "T-10"
+
+    def test_decodes_bare_hex(self) -> None:
+        from trueppm_api.apps.projects.models import format_stored_task_display
+
+        assert format_stored_task_display("0000001F") == "T-31"
+
+    def test_blank_stays_blank(self) -> None:
+        from trueppm_api.apps.projects.models import format_stored_task_display
+
+        assert format_stored_task_display("") == ""
+
+    def test_non_hex_falls_back_without_double_prefix(self) -> None:
+        from trueppm_api.apps.projects.models import format_stored_task_display
+
+        assert format_stored_task_display("T-XYZ") == "T-XYZ"

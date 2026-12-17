@@ -329,7 +329,12 @@ def _mc_forecast_why(payload: Mapping[str, Any]) -> dict[str, Any]:
     why: dict[str, Any] = {}
     if isinstance(top, Mapping) and top.get("task_id"):
         why["top_driver"] = {"task_id": top["task_id"], "index": top.get("index")}
-        segments.append(f"the largest single driver of that spread is task {top['task_id']}")
+        # #3888: name the driver by its citable id when the server sent one; a UUID
+        # in the sentence is what a model then repeats to a person.
+        ref = top.get("qualified_id") or top["task_id"]
+        if top.get("qualified_id"):
+            why["top_driver"]["qualified_id"] = top["qualified_id"]
+        segments.append(f"the largest single driver of that spread is task {ref}")
 
     # Whether the run still describes the current plan (#3140). Prepended so the caveat
     # travels inside the sentence a model actually reads, rather than sitting in a
@@ -1405,8 +1410,10 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Includes a compact ``why`` — the P80 risk premium over the deterministic CPM
         finish and the single largest duration-sensitivity driver — so the percentile
-        is explained by default. Call ``get_schedule_derivation`` (quantity=p50/p80/p95)
-        for the full per-driver breakdown.
+        is explained by default. Cite tasks by ``qualified_id`` (``PLAT-T-10``): each
+        ``sensitivity`` row and ``why.top_driver`` carry it. Call
+        ``get_schedule_derivation`` (quantity=p50/p80/p95) for the full per-driver
+        breakdown.
 
         ``forecast_staleness`` states whether the run still describes the current plan
         (``current``/``project_changed``/``aged``/``unknown``/``engine_superseded``);
@@ -1829,7 +1836,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         still awaiting accept or reject, of kind ``injection`` or ``slip``, with
         ``batch_id``, requester, ``age_seconds`` and proposed dates. A token can read
         this and can never accept or reject. Only an ACTIVE sprint has a commitment,
-        so any other state reads an empty ``at_risk``. Read-only.
+        so any other state reads an empty ``at_risk``. Cite tasks by
+        ``task_qualified_id`` (``PLAT-T-10``), on each ``at_risk`` and
+        ``open_scope_changes`` row (null on a scope change with no task). Read-only.
 
         Args:
             sprint_id: The sprint's UUID.

@@ -3616,8 +3616,9 @@ scheduler:mutation:
   # score falls below MUTATION_MIN goes RED and stays red until someone kills
   # the mutant or moves the floor (#3215). An MR that changes the measuring
   # instrument itself GATES too, for the same reason as the nightly: measured
-  # before it merges, not the night after. An MR that changes the engine core
-  # (anything under engine/) runs the engine shard, scheduler:mutation:engine,
+  # before it merges, not the night after. An MR that changes the mutated
+  # engine modules (engine/calendar_math.py, engine/digraph.py) or their kill
+  # tests runs the engine shard, scheduler:mutation:engine,
   # which is REPORT-ONLY until MUTATION_ENGINE_MIN is set (#4687). An MR that
   # changes the beachhead code (models.py, derive.py, cli.py) also runs this job, but
   # per-rule `allow_failure: true` — informational, not blocking (#4147; see
@@ -3724,14 +3725,17 @@ scheduler:mutation:
   # so an ordinary scheduler change does not wait on the full run. For engine/
   # that trade is to be reversed once the floor exists: the engine core is the
   # code this job exists to prove, and an informational number on it is what let
-  # #4079/#4130 merge a score drop green. An MR touching any file under engine/
-  # runs the engine shard, scheduler:mutation:engine, including engine modules
+  # #4079/#4130 merge a score drop green. Once it gates, an MR touching any
+  # file under engine/ should run the engine shard, including engine modules
   # that are not mutated: their tests are the kill suite for calendar_math.py
   # and digraph.py, so a forward.py change can stop a calendar mutant from
   # reaching an assertion. TODAY the floor is 0, so the shard blocks nothing
-  # on a score, and its MR rule carries `allow_failure: true` so an
-  # infrastructure failure (timeout, stats pass) does not block either. The
-  # change that sets MUTATION_ENGINE_MIN also removes that allow_failure.
+  # on a score, its MR rule fires only on the two mutated modules and their
+  # kill tests (a ~2h run for a report-only number is not worth it on every
+  # engine MR; the nightly covers the rest), and that rule carries
+  # `allow_failure: true` so an infrastructure failure (timeout, stats pass)
+  # does not block either. The change that sets MUTATION_ENGINE_MIN removes
+  # that allow_failure and widens the rule back to engine/**.
   # The beachhead rule keeps its per-rule allow_failure on non-engine paths.
   extends: .scheduler
   stage: test
@@ -3745,11 +3749,14 @@ scheduler:mutation:
     # not the night after, and GATES like the nightly. Listed FIRST because
     # GitLab rules are first-match: an MR touching both the instrument and the
     # measured files below must still gate, not fall through to the
-    # informational rule.
+    # informational rule. mutmut_workers.py is part of the instrument: it
+    # sets how many workers run, and so how many mutants time out (a timeout
+    # counts as a kill).
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/scheduler/pyproject.toml
         - packages/scheduler/scripts/check_mutation_score.py
+        - packages/scheduler/scripts/mutmut_workers.py
     # An MR that changes the MEASURED code itself — the only_mutate beachhead
     # in [tool.mutmut]: models.py, derive.py, cli.py — now runs this job too
     # (#4147), so a score drop is caught and attributed to the diff that moved
@@ -3783,9 +3790,12 @@ scheduler:mutation:
   # plus one such tail, without much to spare.
   #
   # Not `tags:` — the only tag that excludes the dells (`fast`) names a single
-  # runner. Not --max-children: unset, mutmut forks os.cpu_count() workers, and
-  # the dells' CPU count and quota were not in any trace; the script now prints
-  # them. Not timeout_multiplier: a timeout counts as a kill, so lowering it can
+  # runner. --max-children IS set now, from the cgroup quota (see the script):
+  # dell-runner-01 printed os.cpu_count 16 under cpu.max 600000 100000, so
+  # mutmut's default forked 16 workers onto 6 cores, every test ran ~2.5x
+  # slower, and mutants crossed the 15x timeout in a long tail (job
+  # 19060704193, #2468). A runner with no quota keeps os.cpu_count() workers.
+  # Not timeout_multiplier: a timeout counts as a kill, so lowering it can
   # raise the score without a better test.
   #
   # #4793 asked for sharding past ~75 min instead of a higher timeout. Every
@@ -3840,6 +3850,13 @@ scheduler:mutation:
     # quota; both go in the trace so a slow runner can be diagnosed (#5295).
     - 'python -c "import os; print(''os.cpu_count'', os.cpu_count(), ''affinity'', len(os.sched_getaffinity(0)))"'
     - 'echo "cgroup cpu.max $(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo unknown)"'
+    # Workers = min(affinity, ceil(cgroup quota)), so an oversubscribed runner
+    # does not turn ordinary mutants into timeouts. A separate line, not a
+    # $(...) inside `mutmut run`: there `|| true` would swallow a failure here
+    # and the run would measure nothing.
+    - python scripts/mutmut_workers.py --self-test
+    - MUTMUT_WORKERS=$(python scripts/mutmut_workers.py)
+    - echo "mutmut --max-children $MUTMUT_WORKERS"
     # `|| true` on both: a non-zero exit from `mutmut run` just means survivors
     # exist. It ALSO swallows a stats-collection crash, which is how this job
     # measured nothing for thirteen nightlies and stayed green (#3216) — the score
@@ -3848,7 +3865,7 @@ scheduler:mutation:
     # would red the job on ordinary survivors, which is not the signal.
     # $MUTMUT_FILTER is unquoted on purpose: it is a list of mutant-name globs,
     # which match no file in the checkout and so reach mutmut literally.
-    - mutmut run $MUTMUT_FILTER || true
+    - mutmut run --max-children "$MUTMUT_WORKERS" $MUTMUT_FILTER || true
     - mutmut results || true
     - mutmut export-cicd-stats
     # Per-mutant verdicts, so the beachhead and the engine core are scored
@@ -3890,12 +3907,15 @@ scheduler:mutation:engine:
   # results), and that must red the nightly (#3216). The same choice means a
   # timeout reds it too; accepted, because a shard that cannot finish inside 3h
   # is not measuring. (2) The single MR rule has `allow_failure: true`: it
-  # fires on the instrument files (pyproject.toml, check_mutation_score.py) or
-  # any file under engine/ (including unmutated modules, whose tests are the
-  # kill suite for the mutated ones), and is informational, unlike the parent's
-  # instrument rule, which gates. The change that sets MUTATION_ENGINE_MIN
-  # removes that allow_failure; see "WHY THE ENGINE RULE IS MEANT TO GATE"
-  # above. A beachhead-only MR does not run this shard.
+  # fires on the instrument files (pyproject.toml, check_mutation_score.py,
+  # mutmut_workers.py), the two mutated engine modules, or the tests written
+  # to kill their mutants, and is informational, unlike the parent's
+  # instrument rule, which gates. It does NOT fire on the rest of engine/: a
+  # run is ~2h of runner time for a report-only number, and a forward.py
+  # change that stops a calendar mutant reaching an assertion is caught by
+  # the nightly the same night. The change that sets MUTATION_ENGINE_MIN
+  # widens this back to engine/** and removes that allow_failure; see
+  # "WHY THE ENGINE RULE IS MEANT TO GATE" above. A beachhead-only MR does not run this shard.
   #
   # fetch-conformance-inputs.py reads scheduler:mutation's artifact, so the
   # release report's score line is the beachhead's; the engine floor reaches the
@@ -3907,7 +3927,11 @@ scheduler:mutation:engine:
       changes:
         - packages/scheduler/pyproject.toml
         - packages/scheduler/scripts/check_mutation_score.py
-        - packages/scheduler/src/trueppm_scheduler/engine/**/*
+        - packages/scheduler/scripts/mutmut_workers.py
+        - packages/scheduler/src/trueppm_scheduler/engine/calendar_math.py
+        - packages/scheduler/src/trueppm_scheduler/engine/digraph.py
+        - packages/scheduler/tests/test_calendar_math_kills.py
+        - packages/scheduler/tests/test_digraph.py
       allow_failure: true
   variables:
     MUTMUT_FILTER: "trueppm_scheduler.engine.*"

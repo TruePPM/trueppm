@@ -16,7 +16,26 @@ change between releases. Pin an exact version (e.g.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Changed
+
+- An FF or SF link between tasks on two different calendars is now drawn
+  (ADR-1574, #4639): the predecessor's calendar reads the anchor and the
+  successor's calendar places the finish. A zero-lag link reaches the anchor in
+  working time on the successor's calendar, and a lead counts back from there on
+  the successor's calendar. Cross-calendar FF/SF links with zero lag or a lead
+  can therefore finish earlier than before, which affects `schedule()`,
+  `derive_value` and `monte_carlo`.
+
+### Added
+
+- `Project.children_map` (summary task id to direct child ids), appended as the
+  last field. `schedule()`, `monte_carlo()` and `to_graph()` apply it through
+  `expand_summary_dependencies` and return leaf rows only, matching a project you
+  expanded yourself; `to_dict()`/`to_json()` write it only when set, and
+  `from_dict()`/`from_json()` read it back. A key naming no task in `tasks` (an
+  already-expanded project) raises `InvalidScheduleInput`, as do `derive_value()`
+  on a project carrying the field and `perturb_task_duration()` on a summary id
+  ([#4171](https://gitlab.com/trueppm/trueppm/-/issues/4171)).
 
 ## [0.5.0a2] - 2026-12-15
 

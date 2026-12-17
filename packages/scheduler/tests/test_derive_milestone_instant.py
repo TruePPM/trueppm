@@ -34,8 +34,8 @@ Each network targets a distinct milestone path:
 * ``two_preds`` — an FS and an SS term competing for one instant, which the
   ``(instant, start_display)`` key resolves and a plain date comparison cannot;
 * ``finish_anchored`` — FF and SF links into a milestone (the end-of-day reading);
-* ``saturday_milestone`` — a milestone on its own six-day calendar, so the
-  predecessor's calendar (not the successor's) decides a finish-anchored bound;
+* ``saturday_milestone`` — a milestone on its own six-day calendar, so a
+  finish-anchored bound out of it is read on the successor's calendar (#4639);
 * ``milestone_with_float`` — a milestone off the critical path;
 * ``milestone_floors`` — an SNET and a data date competing with a link;
 * ``milestone_on_a_saturday_actual`` — an instant pinned to a non-working day,
@@ -518,12 +518,12 @@ A early_finish = 2026-01-09
     project_start - - - 2026-01-05 0 - .
     duration_from_early_start - - - 2026-01-09 - 5 B
 A late_start = 2026-01-05
-    project_finish - - - 2026-01-12 - - .
-    successor_fs M FS 1 2026-01-09 -2 - .
+    project_finish - - - 2026-01-09 - - .
+    successor_fs M FS 1 2026-01-09 0 - .
     duration_from_late_finish - - - 2026-01-05 - 5 B
 A late_finish = 2026-01-09
-    project_finish - - - 2026-01-12 - - .
-    successor_fs M FS 1 2026-01-09 -2 - B
+    project_finish - - - 2026-01-09 - - .
+    successor_fs M FS 1 2026-01-09 0 - B
 A total_float = 0
     early_start - - - 2026-01-05 - 0 B
     late_start - - - 2026-01-05 - - .
@@ -536,16 +536,16 @@ C early_start = 2026-01-05
 C early_finish = 2026-01-06
     project_start - - - 2026-01-05 0 - .
     duration_from_early_start - - - 2026-01-06 - 2 B
-C late_start = 2026-01-09
-    project_finish - - - 2026-01-12 - - .
-    successor_ff M FF 0 2026-01-12 0 - .
-    duration_from_late_finish - - - 2026-01-09 - 2 B
-C late_finish = 2026-01-12
-    project_finish - - - 2026-01-12 - - .
-    successor_ff M FF 0 2026-01-12 0 - B
-C total_float = 4
-    early_start - - - 2026-01-05 - 4 B
-    late_start - - - 2026-01-09 - - .
+C late_start = 2026-01-08
+    project_finish - - - 2026-01-09 - - .
+    successor_ff M FF 0 2026-01-09 -1 - .
+    duration_from_late_finish - - - 2026-01-08 - 2 B
+C late_finish = 2026-01-09
+    project_finish - - - 2026-01-09 - - .
+    successor_ff M FF 0 2026-01-09 -1 - B
+C total_float = 3
+    early_start - - - 2026-01-05 - 3 B
+    late_start - - - 2026-01-08 - - .
 C free_float = 3
     successor_free_slack M FF 0 2026-01-09 - 3 B
 C scheduled_start = 2026-01-05
@@ -558,38 +558,38 @@ M early_finish = 2026-01-10
     project_start - - - 2026-01-05 0 - .
     predecessor_fs A FS 1 2026-01-10 -1 - B
     predecessor_ff C FF 0 2026-01-06 -1 - .
-M late_start = 2026-01-12
-    project_finish - - - 2026-01-12 - - .
-    successor_ff B FF 0 2026-01-12 0 - B
-M late_finish = 2026-01-12
-    project_finish - - - 2026-01-12 - - .
-    successor_ff B FF 0 2026-01-12 0 - B
-M total_float = 1
-    early_start - - - 2026-01-10 - 1 B
-    late_start - - - 2026-01-12 - - .
-M free_float = 1
-    successor_free_slack B FF 0 2026-01-12 - 1 B
+M late_start = 2026-01-10
+    project_finish - - - 2026-01-10 - - B
+    successor_ff B FF 0 2026-01-10 1 - .
+M late_finish = 2026-01-10
+    project_finish - - - 2026-01-10 - - B
+    successor_ff B FF 0 2026-01-10 1 - .
+M total_float = 0
+    early_start - - - 2026-01-10 - 0 B
+    late_start - - - 2026-01-10 - - .
+M free_float = 0
+    successor_free_slack B FF 0 2026-01-10 - 0 B
 M scheduled_start = 2026-01-10
     early_start - - - 2026-01-10 - - B
-B early_start = 2026-01-09
+B early_start = 2026-01-08
     project_start - - - 2026-01-05 0 - .
-    predecessor_ff M FF 0 2026-01-12 2 - .
-    early_finish_pullback M FF 0 2026-01-09 - - B
-B early_finish = 2026-01-12
+    predecessor_ff M FF 0 2026-01-09 -1 - .
+    early_finish_pullback M FF 0 2026-01-08 - - B
+B early_finish = 2026-01-09
     project_start - - - 2026-01-05 0 - .
-    predecessor_ff M FF 0 2026-01-12 2 - B
-B late_start = 2026-01-09
-    project_finish - - - 2026-01-12 - - .
-    duration_from_late_finish - - - 2026-01-09 - 2 B
-B late_finish = 2026-01-12
-    project_finish - - - 2026-01-12 - - B
+    predecessor_ff M FF 0 2026-01-09 -1 - B
+B late_start = 2026-01-08
+    project_finish - - - 2026-01-09 - - .
+    duration_from_late_finish - - - 2026-01-08 - 2 B
+B late_finish = 2026-01-09
+    project_finish - - - 2026-01-09 - - B
 B total_float = 0
-    early_start - - - 2026-01-09 - 0 B
-    late_start - - - 2026-01-09 - - .
+    early_start - - - 2026-01-08 - 0 B
+    late_start - - - 2026-01-08 - - .
 B free_float = 0
     total_float - - - - - 0 B
-B scheduled_start = 2026-01-09
-    early_start - - - 2026-01-09 - - B
+B scheduled_start = 2026-01-08
+    early_start - - - 2026-01-08 - - B
 """
 
 MILESTONE_WITH_FLOAT = """
@@ -1045,13 +1045,15 @@ def test_total_float_of_a_milestone_on_a_non_working_day_cites_both_ends() -> No
     assert [c.source_task_id for c in span] == [None, None]
 
 
-def test_a_finish_anchored_bound_out_of_a_milestone_uses_the_milestones_calendar() -> None:
-    """The predecessor's calendar, not the successor's (#4079).
+def test_a_finish_anchored_bound_out_of_a_milestone_is_read_on_the_successors_calendar() -> None:
+    """The milestone's instant is the anchor; the successor's calendar reads it (#4639).
 
     ``M`` is a milestone on a six-day calendar and its instant falls on a Sunday,
-    so the last working moment before it is the Saturday. ``B`` runs on the
-    default five-day calendar: reading the FF anchor on *B's* calendar would find
-    the Friday instead and hand ``B`` a two-day head start it does not have.
+    the close of its Saturday. ``B`` runs on the default five-day calendar, where
+    the close of Friday and the opening of Monday are that same working-time
+    position, so a zero-lag FF finishes ``B`` on the Friday (ADR-1574). Snapping
+    the Saturday forward on B's calendar, the pre-#4639 rule, finished it on the
+    Monday: a working day of B's own week spent waiting on nothing.
     """
     project = _networks()["saturday_milestone"]
     result = schedule(project)
@@ -1064,10 +1066,9 @@ def test_a_finish_anchored_bound_out_of_a_milestone_uses_the_milestones_calendar
     assert derivation.binding is not None
     assert derivation.binding.kind == "predecessor_ff"
     assert derivation.binding.source_task_id == "M"
-    assert derivation.binding.imposed_date == date(2026, 1, 12)
-    # Saturday -> Monday is the two-day snap on B's own calendar; anchoring on the
-    # Friday instead would make this 0 and move the date back to 2026-01-09.
-    assert derivation.binding.calendar_days_added == 2
+    assert derivation.binding.imposed_date == date(2026, 1, 9)
+    # The day the instant closes (Saturday) read back to B's Friday close.
+    assert derivation.binding.calendar_days_added == -1
 
 
 def test_a_milestone_instant_is_the_anchor_for_its_own_successors() -> None:

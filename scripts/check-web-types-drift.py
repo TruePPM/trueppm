@@ -99,7 +99,6 @@ UNMAPPED: dict[str, str] = {
     "StatusUpdateLiveDiffEntry": "the status-update snapshot (#4803), which the schema declares free-form (StatusUpdate.snapshot / live_diff)",
     "PaginatedResponse": "generic DRF envelope; each concrete list has its own Paginated*List",
     "KeysetPaginatedResponse": "generic keyset envelope (#3381); the concrete schema is the Paginated*List with optional count",
-    "EffectiveCalendar": "nested in Project.effective_calendar, which the schema declares free-form",
     "PendingInvite": "client view model mapped from WorkspaceInvite (camelCase), not a wire shape",
     "WorkspaceGroup": "client view model mapped from the groups payload, not a wire shape",
     "WorkspaceGroupMember": "client view model nested in WorkspaceGroup, not a wire shape",

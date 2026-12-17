@@ -15,7 +15,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import APIException
 from trueppm_scheduler import InvalidScheduleInput, find_cycle
@@ -2040,6 +2040,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             )
         return value
 
+    @extend_schema_field(EffectiveCalendarSerializer(allow_null=True))
     def get_effective_calendar(self, obj: Project) -> dict[str, Any] | None:
         """The resolved base calendar this project schedules against (ADR-0441).
 
@@ -3341,6 +3342,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             )
         return value
 
+    @extend_schema_field(EffectiveCalendarSerializer(allow_null=True))
     def get_effective_calendar(self, obj: Program) -> dict[str, Any] | None:
         """The resolved base calendar this program schedules against (ADR-0441).
 
@@ -3354,6 +3356,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             return None
         return EffectiveCalendarSerializer(cal, context=self.context).data
 
+    @extend_schema_field(EffectiveCalendarSerializer(allow_null=True))
     def get_inherited_calendar(self, obj: Program) -> dict[str, Any] | None:
         """The workspace calendar the program inherits when its override is cleared."""
         from .calendar_settings import resolve_inherited_base_calendar
@@ -11654,6 +11657,20 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             return None
         return user.get_full_name() or user.get_username()
 
+    @extend_schema_field(
+        inline_serializer(
+            name="SprintTargetMilestoneDetail",
+            fields={
+                "id": serializers.UUIDField(),
+                "name": serializers.CharField(),
+                "wbs_path": serializers.CharField(allow_null=True),
+                "finish": serializers.DateField(allow_null=True),
+                "predecessor_ids": serializers.ListField(child=serializers.UUIDField()),
+                "rollup": MilestoneRollupPayloadSerializer(allow_null=True),
+            },
+            allow_null=True,
+        )
+    )
     def get_target_milestone_detail(self, obj: Sprint) -> dict[str, Any] | None:
         """Inline the milestone task so the Sprints UI can render the
         "Advancing to milestone" card without a second round-trip.
@@ -12525,6 +12542,9 @@ class DidntShipItemSerializer(serializers.Serializer[dict[str, Any]]):
 
     task_id = serializers.UUIDField(allow_null=True)
     task_short_id = serializers.CharField()
+    task_qualified_id = serializers.CharField(
+        help_text="The task's citable reference (``PLAT-T-10``), decoded from the snapshot."
+    )
     task_title = serializers.CharField()
     story_points = serializers.IntegerField(allow_null=True)
     final_status = serializers.CharField()
@@ -12546,6 +12566,9 @@ class MilestoneSlipSerializer(serializers.Serializer[dict[str, Any]]):
     milestone_id = serializers.UUIDField()
     milestone_name = serializers.CharField()
     milestone_short_id = serializers.CharField(allow_blank=True)
+    milestone_qualified_id = serializers.CharField(
+        allow_blank=True, help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
     slip_days = serializers.IntegerField()
     baseline_finish = serializers.DateField()
     forecast_finish = serializers.DateField()
@@ -13546,10 +13569,12 @@ class RetroCarryoverItemSerializer(serializers.Serializer[Any]):
     text = serializers.CharField()
     from_retro_id = serializers.UUIDField()
     from_sprint_short_id = serializers.CharField(allow_null=True)
+    from_sprint_qualified_id = serializers.CharField(allow_null=True)
     from_sprint_id = serializers.UUIDField()
     promoted_task_id = serializers.UUIDField(allow_null=True)
     promoted_task_status = serializers.CharField(allow_null=True)
     promoted_task_short_id = serializers.CharField(allow_null=True)
+    promoted_task_qualified_id = serializers.CharField(allow_null=True)
     age_days = serializers.IntegerField()
     assignee_id = serializers.IntegerField(allow_null=True)
     assignee_username = serializers.CharField(allow_null=True)
@@ -15947,9 +15972,17 @@ class ProjectRetroCarryoverItemSerializer(serializers.Serializer[dict[str, Any]]
     from_retro_id = serializers.UUIDField(read_only=True)
     from_sprint_id = serializers.UUIDField(read_only=True)
     from_sprint_short_id = serializers.CharField(read_only=True)
+    from_sprint_qualified_id = serializers.CharField(
+        read_only=True, help_text="The source sprint's citable reference (``PLAT-SP-4``)."
+    )
     promoted_task_id = serializers.UUIDField(read_only=True, allow_null=True)
     promoted_task_status = serializers.CharField(read_only=True, allow_null=True)
     promoted_task_short_id = serializers.CharField(read_only=True, allow_null=True)
+    promoted_task_qualified_id = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text="The promoted task's citable reference (``PLAT-T-10``); null if unpromoted.",
+    )
     age_days = serializers.IntegerField(read_only=True)
     assignee_id = serializers.IntegerField(read_only=True, allow_null=True)
     assignee_username = serializers.CharField(read_only=True, allow_null=True)

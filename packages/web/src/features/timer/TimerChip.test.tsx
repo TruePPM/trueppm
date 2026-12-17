@@ -76,4 +76,10 @@ describe('TimerChip', () => {
     fireEvent.click(screen.getByRole('button', { name: /Stop timer and log time/ }));
     expect(stopTimerSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('labels the task with its qualified id when the server sends one (#3888)', () => {
+    hookState.timer = { ...RUNNING, task_qualified_id: 'RIV-T-1' } as never;
+    render(<TimerChip />);
+    expect(screen.getAllByText(/RIV-T-1 ·/).length).toBeGreaterThan(0);
+  });
 });

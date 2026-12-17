@@ -69,10 +69,9 @@ interface RowProps {
 function CarryoverRow({ item, canPull, isPulling, iterationLower, onPull }: RowProps) {
   return (
     <li className="px-3 py-2 flex items-center gap-3 border-b border-neutral-border/60 last:border-b-0">
-      <span className="tppm-mono text-xs text-neutral-text-secondary w-20 shrink-0">
-        {item.promoted_task_short_id
-          ? `T-${item.promoted_task_short_id}`
-          : '—'}
+      <span className="tppm-mono text-xs text-neutral-text-secondary min-w-20 shrink-0 whitespace-nowrap">
+        {item.promoted_task_qualified_id ||
+          (item.promoted_task_short_id ? `T-${item.promoted_task_short_id}` : '—')}
       </span>
       <span className="flex-1 min-w-0 text-sm text-neutral-text-primary truncate" title={item.text}>
         {item.text}

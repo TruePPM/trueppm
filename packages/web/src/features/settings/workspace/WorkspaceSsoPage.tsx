@@ -128,7 +128,8 @@ function removeDialogBody(provider: SsoProvider): string {
     `${base} ${who}, so they will not be able to sign in at all — the ` +
     'password-reset email cannot help them either. They can sign in again if you add ' +
     'this provider back with the same issuer, except workspace Owners and Admins, ' +
-    'who need an operator to re-link them.'
+    'who need an operator to re-link them. Or an Owner or Admin can email a member a ' +
+    'set-password link from Settings → Members (an Owner can also send one to an Admin).'
   );
 }
 

@@ -740,9 +740,12 @@ def test_retro_carryover_unaffected_for_humans(project: Project, owner: Any) -> 
     """The opt-out governs agents. A human reading their own project still sees it."""
     _retro_action_item(project, owner, "carryover-secret")
     _opt_out(project)
+    type(project).objects.filter(pk=project.pk).update(code="PLAT")
     resp = _human(owner).get(f"/api/v1/projects/{project.pk}/retrospective/carryover/")
     assert resp.status_code == 200, resp.data
     assert [i["text"] for i in resp.data["items"]] == ["carryover-secret"]
+    # #3888: the source sprint is cited by its qualified id on the lane.
+    assert resp.data["items"][0]["from_sprint_qualified_id"].startswith("PLAT-SP-")
 
 
 @pytest.mark.django_db
@@ -949,12 +952,16 @@ def test_program_bundle_download_withheld_when_a_child_opted_out(
 def test_program_exports_served_when_no_child_opted_out(
     project: Project, program: Program, owner: Any, _export_job: Any
 ) -> None:
-    """The default must not be "refuse agents program exports" — only "refuse when a
-    team said no". Without this the withhold tests would pass on a guard that denies
-    unconditionally."""
+    """A *person* still gets the export when no team opted out. Since #4928 an agent
+    token is refused on every program export route outright (the maintainer ruling),
+    so the consent gate is now defense in depth behind that refusal; this proves the
+    consent gate does not deny a session unconditionally."""
+    human = _human(owner)
+    assert human.get(f"/api/v1/programs/{program.pk}/{_SEED_EXPORT}").status_code == 200
+    assert human.get(_download_url(program, _export_job)).status_code == 200
     agent = _agent(owner)
-    assert agent.get(f"/api/v1/programs/{program.pk}/{_SEED_EXPORT}").status_code == 200
-    assert agent.get(_download_url(program, _export_job)).status_code == 200
+    assert agent.get(f"/api/v1/programs/{program.pk}/{_SEED_EXPORT}").status_code == 403
+    assert agent.get(_download_url(program, _export_job)).status_code == 403
 
 
 @pytest.mark.django_db
@@ -969,9 +976,13 @@ def test_allow_policy_restores_the_program_level_artifact_behavior(
     the program surfaces) is defensible, and ADR-0678 never settled it.
     """
     _opt_out(project)
+    # #4928: the policy only widens what the consent gate admits; an agent token is
+    # refused before it by the session-only guard, so `allow` no longer reaches an agent.
     agent = _agent(owner)
-    assert agent.get(f"/api/v1/programs/{program.pk}/{_SEED_EXPORT}").status_code == 200
-    assert agent.get(_download_url(program, _export_job)).status_code == 200
+    assert agent.get(f"/api/v1/programs/{program.pk}/{_SEED_EXPORT}").status_code == 403
+    assert agent.get(_download_url(program, _export_job)).status_code == 403
+    human = _human(owner)
+    assert human.get(f"/api/v1/programs/{program.pk}/{_SEED_EXPORT}").status_code == 200
 
 
 @pytest.mark.django_db
@@ -993,16 +1004,17 @@ def test_program_exports_unaffected_for_humans_under_either_policy(
 def test_job_status_polling_is_not_withheld(
     project: Project, program: Program, owner: Any, _export_job: Any
 ) -> None:
-    """Only the download streams child data; the job list and poll report bookkeeping.
+    """The consent gate withholds only the download; the job list and poll are not behind it.
 
-    Withholding those would cost an agent the ability to poll a job while protecting
-    nothing — the rows name no child project's contents.
+    The consent gate is not what refuses an agent here any more: since #4928 every
+    program export route refuses a token. This pins that a *session* still polls a
+    job when a child opted out, which the consent gate must never take away.
     """
     _opt_out(project)
-    agent = _agent(owner)
-    assert agent.get(f"/api/v1/programs/{program.pk}/export/jobs/").status_code == 200
+    human = _human(owner)
+    assert human.get(f"/api/v1/programs/{program.pk}/export/jobs/").status_code == 200
     assert (
-        agent.get(f"/api/v1/programs/{program.pk}/export/jobs/{_export_job.pk}/").status_code == 200
+        human.get(f"/api/v1/programs/{program.pk}/export/jobs/{_export_job.pk}/").status_code == 200
     )
 
 

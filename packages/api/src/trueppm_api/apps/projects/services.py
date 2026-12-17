@@ -1652,6 +1652,7 @@ def incoming_carryover(sprint: Any) -> dict[str, Any]:
         TaskStatus,
         format_qualified_ref,
         format_short_id_display,
+        format_stored_task_display,
     )
 
     prior = (
@@ -1685,9 +1686,12 @@ def incoming_carryover(sprint: Any) -> dict[str, Any]:
                 # #2671: the carryover row rendered this raw hex short_id
                 # directly (`t.short_id` in IncomingCarryoverCard) — the same
                 # leak #2430 fixed on board cards, never applied here.
-                "short_id_display": format_short_id_display(o.task_short_id, "T"),
+                # The outcome row stores "T-<hex>", so decode it with the
+                # stored-form helper: format_short_id_display on the stored value
+                # rendered "T-T-0000000A" (#3888).
+                "short_id_display": format_stored_task_display(o.task_short_id),
                 "qualified_id": format_qualified_ref(
-                    code, format_short_id_display(o.task_short_id, "T")
+                    code, format_stored_task_display(o.task_short_id)
                 ),
                 "name": o.task_title,
                 "story_points": o.story_points,
@@ -2066,7 +2070,12 @@ def _milestone_slip_for_sprint(sprint: Any) -> dict[str, Any] | None:
     milestone with a computable forecast finish AND an active baseline carries a
     finish date for that milestone.
     """
-    from trueppm_api.apps.projects.models import Baseline, BaselineTask
+    from trueppm_api.apps.projects.models import (
+        Baseline,
+        BaselineTask,
+        format_qualified_ref,
+        format_short_id_display,
+    )
     from trueppm_api.apps.scheduling.finish_reading import (
         actual_finish_reading,
         finish_shift_days,
@@ -2126,6 +2135,11 @@ def _milestone_slip_for_sprint(sprint: Any) -> dict[str, Any] | None:
         "milestone_id": str(milestone.pk),
         "milestone_name": milestone.name,
         "milestone_short_id": f"T-{milestone.short_id}" if milestone.short_id else "",
+        # #3888: the citable form; milestone_short_id above stays the raw-hex
+        # shape it always had, for existing clients.
+        "milestone_qualified_id": format_qualified_ref(
+            sprint.project.code, format_short_id_display(milestone.short_id, "T")
+        ),
         "slip_days": slip_days,
         "baseline_finish": baseline_finish.isoformat(),
         "forecast_finish": forecast_finish.isoformat(),
@@ -2211,14 +2225,24 @@ def _didnt_ship_rows(
         SprintTaskOutcome,
         Task,
         TaskStatus,
+        format_qualified_ref,
+        format_short_id_display,
+        format_stored_task_display,
     )
 
+    # Every row is this sprint's project's task (a snapshot row may have lost its
+    # live task), so one key qualifies them all at read time — which also covers
+    # outcome rows snapshotted before the qualified form existed (#3888).
+    code = sprint.project.code
     if not is_closed:
         # Provisional: current incomplete tasks; disposition is decided at close.
         provisional_rows = [
             {
                 "task_id": str(t.pk),
                 "task_short_id": f"T-{t.short_id}" if t.short_id else "",
+                "task_qualified_id": format_qualified_ref(
+                    code, format_short_id_display(t.short_id, "T")
+                ),
                 "task_title": t.name,
                 "story_points": t.story_points if velocity_readable else None,
                 "final_status": t.status,
@@ -2238,6 +2262,9 @@ def _didnt_ship_rows(
         {
             "task_id": str(r.task_id) if r.task_id else None,
             "task_short_id": r.task_short_id,
+            "task_qualified_id": format_qualified_ref(
+                code, format_stored_task_display(r.task_short_id)
+            ),
             "task_title": r.task_title,
             "story_points": r.story_points if velocity_readable else None,
             "final_status": r.final_status,
@@ -2478,14 +2505,21 @@ def _review_entries(sprint: Any, *, is_closed: bool) -> list[dict[str, Any]]:
         SprintTaskOutcome,
         Task,
         TaskStatus,
+        format_qualified_ref,
+        format_short_id_display,
+        format_stored_task_display,
     )
 
+    code = sprint.project.code
     if is_closed:
         return [
             {
                 "outcome_id": str(r.id),
                 "task_id": r.task_id,
                 "short_id": r.task_short_id,
+                "qualified_id": format_qualified_ref(
+                    code, format_stored_task_display(r.task_short_id)
+                ),
                 "title": r.task_title,
                 "points": r.story_points,
                 "demo_ready": r.demo_ready,
@@ -2503,6 +2537,7 @@ def _review_entries(sprint: Any, *, is_closed: bool) -> list[dict[str, Any]]:
             "outcome_id": None,
             "task_id": t.pk,
             "short_id": f"T-{t.short_id}" if t.short_id else "",
+            "qualified_id": format_qualified_ref(code, format_short_id_display(t.short_id, "T")),
             "title": t.name,
             "points": t.story_points,
             "demo_ready": False,  # no outcome row pre-close; curate at review
@@ -2559,6 +2594,7 @@ def _shipped_entry(
         "outcome_id": e["outcome_id"],  # toggle-demo key (null if provisional)
         "task_id": str(e["task_id"]) if e["task_id"] else None,
         "task_short_id": e["short_id"],
+        "task_qualified_id": e["qualified_id"],
         "task_title": e["title"],
         "story_points": e["points"] if velocity_readable else None,
         "acceptance": {"met": met, "total": total},
@@ -2865,11 +2901,14 @@ def _history_is_flagged(history_row: Any) -> bool:
     return bool((getattr(history_row, "blocked_reason", "") or "").strip())
 
 
-def _status_move_entry(row: Any, prev: Any, short_id: str, actor: Any) -> dict[str, Any]:
+def _status_move_entry(
+    row: Any, prev: Any, short_id: str, actor: Any, qualified_id: str = ""
+) -> dict[str, Any]:
     """One ``task_changes`` row for a status transition between two history rows."""
     return {
         "task_id": str(row.id),
         "task_short_id": short_id,
+        "task_qualified_id": qualified_id,
         "task_title": row.name,
         "kind": "status",
         "from": prev.status,
@@ -2880,7 +2919,9 @@ def _status_move_entry(row: Any, prev: Any, short_id: str, actor: Any) -> dict[s
     }
 
 
-def _new_blocker_entry(row: Any, short_id: str, actor: Any, until: Any) -> dict[str, Any]:
+def _new_blocker_entry(
+    row: Any, short_id: str, actor: Any, until: Any, qualified_id: str = ""
+) -> dict[str, Any]:
     """One ``new_blockers`` row for a blocked_reason empty→non-empty transition.
 
     Carries blocker type and age but NEVER the free-text reason: the standup is a
@@ -2893,6 +2934,7 @@ def _new_blocker_entry(row: Any, short_id: str, actor: Any, until: Any) -> dict[
     return {
         "task_id": str(row.id),
         "task_short_id": short_id,
+        "task_qualified_id": qualified_id,
         "task_title": row.name,
         "actor_username": getattr(actor, "username", None) if actor else None,
         "at": row.history_date.isoformat(),
@@ -2909,6 +2951,7 @@ def _collect_history_deltas(
     effective_since: Any,
     until: Any,
     bump: Callable[[Any, str], None],
+    code: str = "",
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Replay sprint task history into (status moves, new blockers).
 
@@ -2917,7 +2960,12 @@ def _collect_history_deltas(
     predecessor is the task's creation and is not a transition. Bounded by sprint
     size; one query (ADR-0121 §1).
     """
-    from trueppm_api.apps.projects.models import Task, TaskStatus
+    from trueppm_api.apps.projects.models import (
+        Task,
+        TaskStatus,
+        format_qualified_ref,
+        format_short_id_display,
+    )
 
     task_changes: list[dict[str, Any]] = []
     new_blockers: list[dict[str, Any]] = []
@@ -2937,12 +2985,14 @@ def _collect_history_deltas(
             continue
         actor = r.history_user
         short_id = f"T-{r.short_id}" if r.short_id else ""
+        # ``code`` is the sprint's project key: every task in the window is its.
+        qualified_id = format_qualified_ref(code, format_short_id_display(r.short_id, "T"))
 
         # Status moves ("moved cards" — the issue's core signal). Tracked
         # independently of the blocker flag so a task can both move and be
         # flagged in the same window.
         if r.status != prev.status:
-            task_changes.append(_status_move_entry(r, prev, short_id, actor))
+            task_changes.append(_status_move_entry(r, prev, short_id, actor, qualified_id))
             bump(actor, "moved")
             if r.status == TaskStatus.COMPLETE:
                 bump(actor, "completed")
@@ -2951,23 +3001,30 @@ def _collect_history_deltas(
         # transition — the intentional human flag — NOT a move into the deprecated
         # ON_HOLD status (which conflated blocked / deprioritized / parked).
         if _history_is_flagged(r) and not _history_is_flagged(prev):
-            new_blockers.append(_new_blocker_entry(r, short_id, actor, until))
+            new_blockers.append(_new_blocker_entry(r, short_id, actor, until, qualified_id))
             bump(actor, "blocked")
 
     return task_changes, new_blockers
 
 
-def _scope_added_entry(sc: Any, *, velocity_readable: bool) -> dict[str, Any]:
+def _scope_added_entry(sc: Any, *, velocity_readable: bool, code: str = "") -> dict[str, Any]:
     """One ``scope_added`` row for a mid-sprint ``SprintScopeChange``.
 
     ADR-0104 points gate: a below-audience reader sees the row (and its epic), but
     never the point cost.
     """
+    from trueppm_api.apps.projects.models import format_qualified_ref, format_short_id_display
+
     task = sc.task
     epic = task.parent_epic if task is not None else None
     return {
         "task_id": str(sc.task_id) if sc.task_id else None,
         "task_short_id": f"T-{task.short_id}" if task and task.short_id else "",
+        "task_qualified_id": (
+            format_qualified_ref(code, format_short_id_display(task.short_id, "T"))
+            if task is not None
+            else ""
+        ),
         "task_title": task.name if task else "",
         "added_by_username": getattr(sc.added_by, "username", None) if sc.added_by else None,
         "at": sc.added_at.isoformat(),
@@ -3003,7 +3060,9 @@ def _collect_scope_added(
         .select_related("task", "added_by", "task__parent_epic")
         .order_by("added_at")
     ):
-        scope_added.append(_scope_added_entry(sc, velocity_readable=velocity_readable))
+        scope_added.append(
+            _scope_added_entry(sc, velocity_readable=velocity_readable, code=sprint.project.code)
+        )
         bump(sc.added_by, "added")
     return scope_added
 
@@ -3138,7 +3197,9 @@ def sprint_daily_delta(sprint: Any, since: Any, request: Any) -> dict[str, Any]:
         )
         row[field] += 1
 
-    task_changes, new_blockers = _collect_history_deltas(task_ids, effective_since, until, _bump)
+    task_changes, new_blockers = _collect_history_deltas(
+        task_ids, effective_since, until, _bump, code=sprint.project.code
+    )
     scope_added = _collect_scope_added(
         sprint, effective_since, velocity_readable=velocity_readable, bump=_bump
     )

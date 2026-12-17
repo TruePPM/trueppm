@@ -36,10 +36,11 @@ What is compared, exactly
   non-working days and before the project start), a data date, SNETs, four-,
   five- and seven-day per-task calendars with exceptions, and ``live_day_end_on``
   hand-backs on every kind of task the documented contract says does not read one
-  (``_inert_hand_backs``, #4684), which must leave the schedule unchanged. Not
-  generated there, because the reference refuses them: an FF/SF link across two
-  calendars (``_on_one_calendar`` makes it FS/SS; the rule is undecided, #4639) and
-  a completed milestone with recorded actuals, the one task that reads the
+  (``_inert_hand_backs``, #4684), which must leave the schedule unchanged. An
+  FF/SF link across two calendars is generated and compared like any other link
+  (ADR-1574, #4639: the predecessor's calendar reads the anchor, the successor's
+  places the finish). Not generated there, because the reference refuses it: a
+  completed milestone with recorded actuals, the one task that reads the
   hand-back (its actuals are dropped; the reference refuses the day edge it keeps
   from its live run by decision, #5052). A link out of a non-working actual is read in
   working time by all three (#4631, #4702) and compared like any other input. The
@@ -612,10 +613,7 @@ def _random_progress_project(  # noqa: C901 - one flat seeded draw; splitting re
     link_p = 0.35 if near or n <= 8 else 2 / max(3, n // 2)
     lag_lo, lag_hi = (-3, 5) if near else (-15, 25)
     links = [
-        _on_one_calendar(
-            RefLink(f"T{i}", f"T{j}", rng.choice(LINK_TYPES), rng.randint(lag_lo, lag_hi)),
-            task_calendar,
-        )
+        RefLink(f"T{i}", f"T{j}", rng.choice(LINK_TYPES), rng.randint(lag_lo, lag_hi))
         for j in range(n)
         for i in range(j)
         if rng.random() < link_p
@@ -696,6 +694,29 @@ FF_LEAD_OUT_OF_A_START_OF_DAY_MILESTONE = RefProject(
     durations={"T0": 5, "T1": 0, "T2": 1},
     links=(RefLink("T0", "T1", "FS", 2), RefLink("T1", "T2", "FF", -1)),
 )
+#: ADR-1574 (#4639) — ``A(7-day, 6d) -FF+0-> B(Mon-Fri) -FS-> C(3d)``: ``B`` must finish
+#: Fri 01-09, the Sunday close on ``A``'s week, so ``A``'s late finish is Sun 01-11 and
+#: it carries a day of float. Retreating the zero lag in calendar days gives Saturday.
+FF_LATE_FINISH_ACROSS_A_SEVEN_DAY_PREDECESSOR = RefProject(
+    start=_EPOCH,
+    durations={"T0": 6, "T1": 1, "T2": 3},
+    links=(RefLink("T0", "T1", "FF", 0), RefLink("T1", "T2", "FS", 0)),
+    calendars={"seven": RefCalendar(working_mask=0b1111111)},
+    task_calendar={"T0": "seven"},
+)
+#: ADR-1574 (#4639) — ``A(7-day, 1d) -SF+0-> B(Thu/Fri off) -FS-> C``, ``X(6d)`` setting the
+#: project finish: ``B``'s week reads Wed 01-07 through Sun 01-11 as one close, so ``A`` may
+#: start as late as Mon 01-12. Retreating on ``A``'s own calendar gives Thu 01-08.
+SF_LATE_START_INTO_A_CALENDAR_WITH_DAYS_OFF = RefProject(
+    start=_EPOCH,
+    durations={"T0": 1, "T1": 1, "T2": 1, "T3": 6},
+    links=(RefLink("T0", "T1", "SF", 0), RefLink("T1", "T2", "FS", 0)),
+    calendars={
+        "seven": RefCalendar(working_mask=0b1111111),
+        "off": RefCalendar(exceptions=((date(2026, 1, 8), date(2026, 1, 9)),)),
+    },
+    task_calendar={"T0": "seven", "T1": "off"},
+)
 
 
 # ---------------------------------------------------------------------------
@@ -705,6 +726,8 @@ FF_LEAD_OUT_OF_A_START_OF_DAY_MILESTONE = RefProject(
 
 @pytest.mark.fuzz
 @given(ref_projects(milestones=False))
+@example(FF_LATE_FINISH_ACROSS_A_SEVEN_DAY_PREDECESSOR)
+@example(SF_LATE_START_INTO_A_CALENDAR_WITH_DAYS_OFF)
 def test_python_engine_matches_reference_on_networks_of_work(project: RefProject) -> None:
     """Every compared field, every link type with lead/lag, any working-day calendar."""
     assert_matches_reference(python_engine(project), project)
@@ -1602,13 +1625,6 @@ def _progress(draw: st.DrawFn, start: date, n: int) -> RefProgress | None:
     return RefProgress(percent_complete=pct, actual_start=actual_start, actual_finish=finish)
 
 
-def _on_one_calendar(link: RefLink, task_calendar: dict[str, str]) -> RefLink:
-    """An FF/SF link across two calendars, made FS/SS: the reference refuses it."""
-    if link.kind in ("FS", "SS") or task_calendar.get(link.pred) == task_calendar.get(link.succ):
-        return link
-    return replace(link, kind="FS" if link.kind == "FF" else "SS")
-
-
 @st.composite
 def progress_projects(
     draw: st.DrawFn, max_tasks: int = 6, modeled: bool = False, no_remaining: bool = False
@@ -1619,10 +1635,10 @@ def progress_projects(
     with its own exceptions, beside a project calendar with any working-day mask.
 
     ``modeled`` keeps to what the reference models (:func:`reference_schedule`
-    refuses the rest): an FF or SF link only between two tasks on one calendar
-    (the project's, or one per-task calendar; #4639), and a completed milestone
-    only without recorded actuals (#5052). It also draws ``live_day_end_on``
-    hand-backs, which on such a network nothing reads (:func:`_inert_hand_backs`).
+    refuses the rest): a completed milestone only without recorded actuals
+    (#5052). FF/SF links across two calendars are drawn as they come (#4639).
+    It also draws ``live_day_end_on`` hand-backs, which on such a network nothing reads
+    (:func:`_inert_hand_backs`).
 
     ``no_remaining`` also marks some open tasks with work as having no remaining
     work (``Task.zero_remaining``, ADR-1474), with and without a recorded start or
@@ -1665,8 +1681,6 @@ def progress_projects(
             cid = draw(st.sampled_from((None, "five", "four", "seven")))
             if cid is not None:
                 task_calendar[tid] = cid
-    if modeled:
-        links = [_on_one_calendar(link, task_calendar) for link in links]
     # Reaches 40 days before the start (#4635: a data date only a weekend before it
     # snaps onto the start itself) and 90 days after it (#4671: production's data date
     # sits weeks in, past the finish of the early work, where the #4439 class lives).
@@ -3448,8 +3462,7 @@ PROGRESS_EXAMPLES = (
     MILESTONE_STARTED_ON_ITS_SHOWN_DAY_BELOW_THE_START,
     MILESTONE_STARTED_ON_ITS_SHOWN_MONDAY,
     MILESTONE_STARTED_THE_DAY_AFTER_ITS_SHOWN_MONDAY,
-    # Not SF_INTO_A_FOUR_DAY_MILESTONE: an SF link across two calendars, which the
-    # reference refuses (``_check_modeled``).
+    SF_INTO_A_FOUR_DAY_MILESTONE,
 )
 
 
@@ -3869,7 +3882,7 @@ def _no_remaining_on_a_task_calendar_by_ff_or_sf(project: RefProject) -> bool:
 def test_the_no_remaining_generator_reaches_task_calendars_on_ff_sf_links() -> None:
     """Non-vacuity for #5115: the ``no_remaining`` draw the reference properties run on
     puts a no-remaining task on a per-task calendar at an end of an FF or SF link
-    (same-calendar; across two calendars is #4639), so that shape is compared — late
+    (on one calendar or across two, ADR-1574), so that shape is compared — late
     dates and floats included — against the reference, not only by monotonicity."""
     hits = 0
 
