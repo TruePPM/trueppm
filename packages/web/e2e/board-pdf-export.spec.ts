@@ -100,6 +100,30 @@ test.describe('Board PDF export (issue 326)', () => {
     expect(download.suggestedFilename()).toMatch(/^board-deck-export-project-\d{4}-\d{2}-\d{2}\.pdf$/);
   });
 
+  test('Print board dispatches the print dialog and confirms only that it opened (#1971)', async ({
+    page,
+  }) => {
+    // The print path dispatches through a hidden iframe + contentWindow.print(); the OS
+    // dialog is undrivable and headless print is a no-op, so assert the state machine
+    // (toast + no download), not the OS dialog.
+    await page.addInitScript(() => {
+      window.print = () => {};
+    });
+    await setup(page);
+    await page.goto(`${BASE_URL}/board`);
+    await expect(page.getByRole('toolbar', { name: 'Board toolbar' })).toBeVisible({
+      timeout: 10_000,
+    });
+
+    await page.getByRole('button', { name: 'More board controls' }).click();
+    const printItem = page.getByRole('button', { name: 'Print the board' });
+    await expect(printItem).toBeVisible();
+    await printItem.click();
+
+    // Success = the print dialog was DISPATCHED; the copy never claims "Printed".
+    await expect(page.getByText('Print dialog opened')).toBeVisible({ timeout: 20_000 });
+  });
+
   test('Export PDF is hidden at the mobile breakpoint', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 });
     await setup(page);
@@ -112,5 +136,6 @@ test.describe('Board PDF export (issue 326)', () => {
     // gated out below `sm`.
     await page.getByRole('button', { name: 'More board controls' }).click();
     await expect(page.getByRole('button', { name: 'Export the board as a PDF' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Print the board' })).toHaveCount(0);
   });
 });

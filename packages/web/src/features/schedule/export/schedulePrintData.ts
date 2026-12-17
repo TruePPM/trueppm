@@ -12,7 +12,14 @@
  * transform performs NO new compute and reads NO new endpoint (ADR-0188:
  * "no API/migration/permission surface").
  */
-import type { ApiSprint, Task, TaskLink, LinkType, MonteCarloResult } from '@/types';
+import type {
+  ApiSprint,
+  Task,
+  TaskLabel,
+  TaskLink,
+  LinkType,
+  MonteCarloResult,
+} from '@/types';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { initialsOf } from '@/lib/initials';
 import { compareCodeUnits } from '@/lib/compareStrings';
@@ -68,6 +75,13 @@ export interface SchedulePrintRow {
   milestoneAtDayEnd?: boolean;
   /** Met/pending for milestone rows; null for non-milestones. */
   milestoneMet: boolean | null;
+  /**
+   * The task's colored labels (ADR-0400, #1089), copied from the task payload the
+   * schedule already holds — no extra fetch. Optional: absent reads as no labels.
+   * The layout renders them with the shared `LabelPillRow`, so the PDF and the app
+   * cannot drift on palette mapping.
+   */
+  labels?: TaskLabel[];
 }
 
 /**
@@ -333,6 +347,7 @@ function toPrintRow(task: Task): SchedulePrintRow {
     indentLevel: Math.min(depth, MAX_INDENT_LEVELS),
     kind,
     name: task.name,
+    labels: task.labels?.length ? task.labels : undefined,
     owner,
     ownerInitials: owner ? initialsOf(owner) : null,
     start: task.start || null,
@@ -645,7 +660,9 @@ export function scheduleContentSha(
     .map(
       (r) =>
         `${r.id}|${r.wbsCode}|${r.start ?? ''}|${r.finish ?? ''}|${r.pctComplete}|` +
-        `${r.isCritical ? 1 : 0}|${r.isMilestone ? 1 : 0}|${r.milestoneAtDayEnd ? 1 : 0}`,
+        `${r.isCritical ? 1 : 0}|${r.isMilestone ? 1 : 0}|${r.milestoneAtDayEnd ? 1 : 0}` +
+        // Appended only when labelled so a label-free sheet keeps its prior stamp.
+        (r.labels?.length ? `|${r.labels.map((l) => `${l.id}:${l.color}`).join(',')}` : ''),
     )
     .join(';');
   const linkPart = links.map((l) => `${l.id}>${l.fromId}>${l.toId}>${l.hard ? 1 : 0}`).join(';');

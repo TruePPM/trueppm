@@ -15,8 +15,11 @@ import { labelDotStyle, labelTokenStyle } from '@/lib/labelColors';
 export function LabelPill({
   label,
   dotOnly = false,
+  maxWidthClass = 'max-w-[10rem]',
 }: {
   label: TaskLabel;
+  /** Tailwind max-width utility for the pill; print contexts pass a tighter cap. */
+  maxWidthClass?: string;
   /** Compact board density: render just the color dot (name in the tooltip). */
   dotOnly?: boolean;
 }) {
@@ -32,7 +35,7 @@ export function LabelPill({
   }
   return (
     <span
-      className="inline-flex max-w-[10rem] items-center gap-1 rounded-chip border px-1.5 py-px text-xs font-medium"
+      className={`inline-flex ${maxWidthClass} min-w-0 items-center gap-1 rounded-chip border px-1.5 py-px text-xs font-medium`}
       style={labelTokenStyle(label.color)}
       title={label.name}
     >
@@ -58,9 +61,12 @@ export type LabelDensity = 'compact' | 'comfortable' | 'detailed';
 export function LabelPillRow({
   labels,
   density = 'comfortable',
+  pillMaxWidthClass,
 }: {
   labels: TaskLabel[];
   density?: LabelDensity;
+  /** Per-pill max-width utility, for fixed-width contexts (the schedule PDF). */
+  pillMaxWidthClass?: string;
 }) {
   if (labels.length === 0) return null;
   const sorted = [...labels].sort(
@@ -89,7 +95,7 @@ export function LabelPillRow({
   return (
     <>
       {shown.map((l) => (
-        <LabelPill key={l.id} label={l} />
+        <LabelPill key={l.id} label={l} maxWidthClass={pillMaxWidthClass} />
       ))}
       {hidden.length > 0 && (
         <span

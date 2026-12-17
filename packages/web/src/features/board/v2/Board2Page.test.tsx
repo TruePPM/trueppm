@@ -1,4 +1,4 @@
-import { fireEvent, screen, within, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import type { Task } from '@/types';
@@ -13,7 +13,8 @@ const h = vi.hoisted(() => ({
   create: vi.fn(),
   role: 3 as number | null,
   desktop: true,
-  exportPdf: vi.fn(() => Promise.resolve()),
+  toastSuccess: vi.fn(),
+  exportPdf: vi.fn((_node?: unknown, _opts?: { destination?: string }) => Promise.resolve()),
   offline: vi.fn(),
   sprintId: null as string | null,
   sprintClosed: false,
@@ -83,6 +84,10 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 }));
 vi.mock('@/hooks/useCurrentUserResourceId', () => ({
   useCurrentUserResourceId: () => ({ resourceId: h.myIds[0], resourceIds: new Set(h.myIds) }),
+}));
+// The print path confirms with a toast; mock it so its store update stays out of act().
+vi.mock('@/components/Toast/toast', () => ({
+  toast: { success: h.toastSuccess, error: vi.fn(), info: vi.fn() },
 }));
 vi.mock('../export/exportBoardPdf', () => ({
   exportBoardPdf: h.exportPdf,
@@ -671,6 +676,23 @@ describe('Board2Page', () => {
     fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Export PDF' }));
     await vi.waitFor(() => expect(h.exportPdf).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-print-text="masthead"]')).toBeNull(),
+    );
+    expect(h.exportPdf.mock.calls[0]?.[1]?.destination).toBe('download');
+  });
+
+  it('Print board runs the same export with destination "print" (#1971)', async () => {
+    h.exportPdf.mockClear();
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Print board' }));
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(h.exportPdf).toHaveBeenCalledTimes(1));
+    expect(h.exportPdf.mock.calls[0]?.[1]?.destination).toBe('print');
+    await vi.waitFor(() => expect(h.toastSuccess).toHaveBeenCalledWith('Print dialog opened'));
     await vi.waitFor(() =>
       expect(document.querySelector('[data-print-text="masthead"]')).toBeNull(),
     );

@@ -18,6 +18,13 @@ import {
   setPrintDocumentMetadata,
   stampTextLayerForPage,
 } from '../../export/pdfTextLayer';
+import { dispatchPrintViaIframe } from '../../export/printPdf';
+
+/**
+ * Where the finished PDF goes (issue 1971, parity with the schedule's #1970).
+ * `print` sends the SAME bytes to the print dialog; it never forks the render.
+ */
+export type BoardExportDestination = 'download' | 'print';
 
 /** Rasterizer sampling ratio — CSS px × this = source image px (crisp card text). */
 const PIXEL_RATIO = 2;
@@ -35,16 +42,51 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
 export interface ExportBoardPdfOptions {
   /** Download file name, including the `.pdf` extension. */
   fileName: string;
+  /** `download` (default) saves a file; `print` dispatches the same bytes to the print dialog. */
+  destination?: BoardExportDestination;
+}
+
+/** Minimal jsPDF surface the terminal step needs (the library is dynamically imported). */
+interface FinalizablePdf {
+  output: (type: string) => unknown;
+  save: (name: string) => void;
+  autoPrint?: () => void;
 }
 
 /**
- * Rasterize `node` and save a paginated A4-landscape PDF. Throws if the snapshot
+ * Run the PDF's terminal action. `destination` selects ONLY this last step: `download`
+ * is `pdf.save` (unchanged); `print` embeds `autoPrint()` BEFORE the blob is read, so
+ * the bytes are identical to the download plus the auto-print action, then hands the
+ * blob to a hidden iframe. No blob/createObjectURL (jsdom) → nothing to dispatch.
+ */
+function finalizePdf(
+  pdf: FinalizablePdf,
+  fileName: string,
+  destination: BoardExportDestination,
+): void {
+  if (destination !== 'print') {
+    pdf.save(fileName);
+    return;
+  }
+  if (typeof pdf.autoPrint === 'function') pdf.autoPrint();
+  try {
+    const blob = pdf.output('blob') as Blob;
+    if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      dispatchPrintViaIframe(URL.createObjectURL(blob));
+    }
+  } catch {
+    /* jsdom / mock: no real blob — nothing to print. */
+  }
+}
+
+/**
+ * Rasterize `node` and save (or print) a paginated A4-landscape PDF. Throws if the snapshot
  * cannot be produced (the caller surfaces a toast); nothing is persisted, so a
  * retry is the only recovery.
  */
 export async function exportBoardPdf(
   node: HTMLElement,
-  { fileName }: ExportBoardPdfOptions,
+  { fileName, destination = 'download' }: ExportBoardPdfOptions,
 ): Promise<void> {
   const { toPng } = await import('html-to-image');
   const { jsPDF } = await import('jspdf');
@@ -78,7 +120,7 @@ export async function exportBoardPdf(
       destY: 0,
       scale,
     });
-    pdf.save(fileName);
+    finalizePdf(pdf, fileName, destination);
     return;
   }
 
@@ -99,7 +141,7 @@ export async function exportBoardPdf(
       destY: 0,
       scale,
     });
-    pdf.save(fileName);
+    finalizePdf(pdf, fileName, destination);
     return;
   }
 
@@ -127,7 +169,7 @@ export async function exportBoardPdf(
     page += 1;
   }
 
-  pdf.save(fileName);
+  finalizePdf(pdf, fileName, destination);
 }
 
 /** Build a filesystem-safe export file name: `board-<slug>-<yyyy-mm-dd>.pdf`. */

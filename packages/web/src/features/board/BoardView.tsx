@@ -159,7 +159,11 @@ import { canEditSavedView } from './savedViewPermissions';
 import { toast } from '@/components/Toast/toast';
 import { fmtUtcLong } from '@/lib/formatUtcDate';
 import { buildBoardPrintData } from './export/boardPrintData';
-import { exportBoardPdf, boardPdfFileName } from './export/exportBoardPdf';
+import {
+  exportBoardPdf,
+  boardPdfFileName,
+  type BoardExportDestination,
+} from './export/exportBoardPdf';
 
 // ---------------------------------------------------------------------------
 // Sort helper
@@ -2374,6 +2378,8 @@ export function BoardView() {
   // collides with the live board's text nodes — which would otherwise break
   // single-match queries across the app and the board's own tests.
   const [exportRequested, setExportRequested] = useState(false);
+  // Where the in-flight export goes (issue 1971) — set together with `exportRequested`.
+  const [exportDestination, setExportDestination] = useState<BoardExportDestination>('download');
   const boardPrintData = useMemo(
     () =>
       buildBoardPrintData({
@@ -2413,10 +2419,14 @@ export function BoardView() {
   // surface (below). The rasterize itself runs in the effect once the node is
   // committed to the DOM — so the layout exists for exactly the export and
   // never lingers to duplicate the board's text.
-  const onExportPdf = useCallback(() => {
+  const onExportPdf = useCallback(
+    (destination: BoardExportDestination = 'download') => {
     if (exportRequested || exportingPdf) return;
+    setExportDestination(destination);
     setExportRequested(true);
-  }, [exportRequested, exportingPdf]);
+    },
+    [exportRequested, exportingPdf],
+  );
 
   useEffect(() => {
     if (!exportRequested) return;
@@ -2428,10 +2438,20 @@ export function BoardView() {
         if (node) {
           await exportBoardPdf(node, {
             fileName: boardPdfFileName(projectName ?? 'board', new Date().toISOString()),
+            destination: exportDestination,
           });
+          // We cannot tell whether the user printed or canceled the OS dialog, so
+          // the copy says only that it opened — never "Printed".
+          if (exportDestination === 'print' && !cancelled) toast.success('Print dialog opened');
         }
       } catch {
-        if (!cancelled) toast.error("Couldn't generate the PDF — try again.");
+        if (!cancelled) {
+          toast.error(
+            exportDestination === 'print'
+              ? "Couldn't prepare the board for printing — try again."
+              : "Couldn't generate the PDF — try again.",
+          );
+        }
       } finally {
         if (!cancelled) {
           setExportingPdf(false);
@@ -2442,7 +2462,7 @@ export function BoardView() {
     return () => {
       cancelled = true;
     };
-  }, [exportRequested, projectName]);
+  }, [exportRequested, exportDestination, projectName]);
 
   // Demotion confirmation candidate (ADR-0057, Option C) — set by handleDragEnd
   // when a NOT_STARTED card is dropped on the band; cleared on confirm/cancel.

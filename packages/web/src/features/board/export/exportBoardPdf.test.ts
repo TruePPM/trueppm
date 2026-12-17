@@ -4,12 +4,14 @@ import { exportBoardPdf, boardPdfFileName } from './exportBoardPdf';
 // html-to-image + jspdf are dynamically imported by the helper; mock both.
 // Spies are declared via vi.hoisted so the hoisted vi.mock factories can close
 // over them (a plain const would be in the temporal dead zone at mock time).
-const { toPng, addImage, addPage, save, text, setFontSize, setTextColor, setLanguage, setProperties } =
+const { toPng, addImage, addPage, save, autoPrint, output, text, setFontSize, setTextColor, setLanguage, setProperties } =
   vi.hoisted(() => ({
     toPng: vi.fn(),
     addImage: vi.fn(),
     addPage: vi.fn(),
     save: vi.fn(),
+    autoPrint: vi.fn(),
+    output: vi.fn(),
     // The selectable text layer (issue 1687) exercises these; real jsPDF exposes them.
     text: vi.fn(),
     setFontSize: vi.fn(),
@@ -24,6 +26,8 @@ vi.mock('jspdf', () => ({
     addImage = addImage;
     addPage = addPage;
     save = save;
+    autoPrint = autoPrint;
+    output = output;
     text = text;
     setFontSize = setFontSize;
     setTextColor = setTextColor;
@@ -65,6 +69,49 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('exportBoardPdf destination (#1971)', () => {
+  it('download (default) saves and never prints', async () => {
+    stubImage(800, 400);
+    const createObjectURL = vi.fn(() => 'blob:x');
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
+    await exportBoardPdf(document.createElement('div'), { fileName: 'b.pdf' });
+    expect(save).toHaveBeenCalledWith('b.pdf');
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('print embeds autoPrint, dispatches the blob to the shared iframe helper, and does not save', async () => {
+    stubImage(800, 400);
+    autoPrint.mockClear();
+    output.mockClear().mockReturnValue(new Blob(['pdf']));
+    const createObjectURL = vi.fn(() => 'blob:print');
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
+    await exportBoardPdf(document.createElement('div'), {
+      fileName: 'b.pdf',
+      destination: 'print',
+    });
+    expect(save).not.toHaveBeenCalled();
+    expect(autoPrint).toHaveBeenCalledTimes(1);
+    // autoPrint must run before the blob is read so the bytes carry the OpenAction.
+    expect(autoPrint.mock.invocationCallOrder[0]).toBeLessThan(output.mock.invocationCallOrder[0]);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    const iframe = document.querySelector('iframe[aria-hidden="true"]');
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute('src')).toBe('blob:print');
+    iframe?.remove();
+  });
+
+  it('print in a blob-less environment neither saves nor throws', async () => {
+    stubImage(800, 400);
+    output.mockClear().mockImplementation(() => {
+      throw new Error('no blob');
+    });
+    await expect(
+      exportBoardPdf(document.createElement('div'), { fileName: 'b.pdf', destination: 'print' }),
+    ).resolves.toBeUndefined();
+    expect(save).not.toHaveBeenCalled();
+  });
 });
 
 describe('exportBoardPdf', () => {
