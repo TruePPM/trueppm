@@ -15,7 +15,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import APIException
 from trueppm_scheduler import InvalidScheduleInput, find_cycle
@@ -2017,6 +2017,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             )
         return value
 
+    @extend_schema_field(EffectiveCalendarSerializer(allow_null=True))
     def get_effective_calendar(self, obj: Project) -> dict[str, Any] | None:
         """The resolved base calendar this project schedules against (ADR-0441).
 
@@ -3318,6 +3319,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             )
         return value
 
+    @extend_schema_field(EffectiveCalendarSerializer(allow_null=True))
     def get_effective_calendar(self, obj: Program) -> dict[str, Any] | None:
         """The resolved base calendar this program schedules against (ADR-0441).
 
@@ -3331,6 +3333,7 @@ class ProgramSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Progra
             return None
         return EffectiveCalendarSerializer(cal, context=self.context).data
 
+    @extend_schema_field(EffectiveCalendarSerializer(allow_null=True))
     def get_inherited_calendar(self, obj: Program) -> dict[str, Any] | None:
         """The workspace calendar the program inherits when its override is cleared."""
         from .calendar_settings import resolve_inherited_base_calendar
@@ -11617,6 +11620,20 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             return None
         return user.get_full_name() or user.get_username()
 
+    @extend_schema_field(
+        inline_serializer(
+            name="SprintTargetMilestoneDetail",
+            fields={
+                "id": serializers.UUIDField(),
+                "name": serializers.CharField(),
+                "wbs_path": serializers.CharField(allow_null=True),
+                "finish": serializers.DateField(allow_null=True),
+                "predecessor_ids": serializers.ListField(child=serializers.UUIDField()),
+                "rollup": MilestoneRollupPayloadSerializer(allow_null=True),
+            },
+            allow_null=True,
+        )
+    )
     def get_target_milestone_detail(self, obj: Sprint) -> dict[str, Any] | None:
         """Inline the milestone task so the Sprints UI can render the
         "Advancing to milestone" card without a second round-trip.

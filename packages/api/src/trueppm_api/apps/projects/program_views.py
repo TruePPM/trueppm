@@ -1094,8 +1094,9 @@ class ProgramViewSet(
             # McpProgramExportConsent (#3014) governs the GET seed for AGENT callers
             # only: the seed carries every member project's rows verbatim, so without
             # it an mcp:read token reads through the parent what a child team closed
-            # to agents. No effect on the POST — TokenReadOnlyMethods already refuses
-            # a token there — and none on any human.
+            # to agents. It runs before the token refusal (#4928), so its refusal wins
+            # when a child opted out; every token is refused on this route either way.
+            # No effect on any human.
             #
             # Program Admin authority does not extend to a member project's content
             # (#4310, ADR-0161 amendment): the export body includes only the member

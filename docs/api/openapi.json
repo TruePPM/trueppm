@@ -84179,6 +84179,47 @@
                     "version"
                 ]
             },
+            "EffectiveCalendar": {
+                "type": "object",
+                "description": "Compact read-only view of a resolved effective calendar (ADR-0441, #1987).\n\nA lean representation of the base calendar a program/project actually schedules\nagainst once inheritance is resolved (project ?? program ?? workspace) — enough\nfor a client or integration to know the working-day pattern and which calendar to\nfetch for full holiday detail, without inlining every ``CalendarException`` on every\nrow of a project list. ``holiday_count`` reads the prefetched ``exceptions`` (callers\nthat surface this on a list must prefetch ``calendar__exceptions`` /\n``program__calendar__exceptions`` and the workspace calendar's exceptions).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "working_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "Bitmask: Mon=1, Tue=2, Wed=4, Thu=8, Fri=16, Sat=32, Sun=64"
+                    },
+                    "hours_per_day": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true
+                    },
+                    "timezone": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "holiday_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "holiday_count",
+                    "hours_per_day",
+                    "id",
+                    "name",
+                    "timezone",
+                    "working_days"
+                ]
+            },
             "EncryptionModeEnum": {
                 "enum": [
                     "none",
@@ -95396,17 +95437,21 @@
                         "nullable": true
                     },
                     "effective_calendar": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/EffectiveCalendar"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "The resolved base calendar this program schedules against (ADR-0441).\n\n``None`` means the system default (program and workspace both unset). Uses the\ncached workspace singleton so a program list resolves it once, not per row.",
                         "readOnly": true
                     },
                     "inherited_calendar": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/EffectiveCalendar"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "The workspace calendar the program inherits when its override is cleared.",
                         "readOnly": true
                     },
                     "calendar_source": {
@@ -97903,10 +97948,12 @@
                         "nullable": true
                     },
                     "effective_calendar": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/EffectiveCalendar"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "The resolved base calendar this project schedules against (ADR-0441).\n\n``None`` means the system default (Mon-Fri/8h/UTC) — nothing up the chain sets\na calendar. Uses the cached workspace singleton so a project list resolves it\nonce, not once per row.",
                         "readOnly": true
                     },
                     "calendar_source": {
@@ -99390,10 +99437,12 @@
                         "nullable": true
                     },
                     "effective_calendar": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/EffectiveCalendar"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "The resolved base calendar this project schedules against (ADR-0441).\n\n``None`` means the system default (Mon-Fri/8h/UTC) — nothing up the chain sets\na calendar. Uses the cached workspace singleton so a project list resolves it\nonce, not once per row.",
                         "readOnly": true
                     },
                     "calendar_source": {
@@ -102242,10 +102291,12 @@
                         "nullable": true
                     },
                     "effective_calendar": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/EffectiveCalendar"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "The resolved base calendar this project schedules against (ADR-0441).\n\n``None`` means the system default (Mon-Fri/8h/UTC) — nothing up the chain sets\na calendar. Uses the cached workspace singleton so a project list resolves it\nonce, not once per row.",
                         "readOnly": true
                     },
                     "calendar_source": {
@@ -103229,9 +103280,11 @@
                         "readOnly": true
                     },
                     "counts": {
-                        "type": "object",
-                        "additionalProperties": {},
-                        "description": "Tasks, phases, gates and dependencies, off the frozen document (#2909).\n\nServer-side because the publish inventory and the gallery's carries\nsummary are both screens whose credibility rests on a number, and a\nclient-side walk of a filtered tree would produce a different one.",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectTemplateCounts"
+                            }
+                        ],
                         "readOnly": true
                     },
                     "usage_count": {
@@ -103271,6 +103324,45 @@
                 },
                 "required": [
                     "project"
+                ]
+            },
+            "ProjectTemplateCounts": {
+                "type": "object",
+                "properties": {
+                    "task_count": {
+                        "type": "integer"
+                    },
+                    "phase_count": {
+                        "type": "integer"
+                    },
+                    "gate_count": {
+                        "type": "integer"
+                    },
+                    "milestone_count": {
+                        "type": "integer"
+                    },
+                    "dependency_count": {
+                        "type": "integer"
+                    },
+                    "methodology": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "carries": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "carries",
+                    "dependency_count",
+                    "gate_count",
+                    "methodology",
+                    "milestone_count",
+                    "phase_count",
+                    "task_count"
                 ]
             },
             "ProjectTemplateDetail": {
@@ -103365,9 +103457,11 @@
                         "readOnly": true
                     },
                     "counts": {
-                        "type": "object",
-                        "additionalProperties": {},
-                        "description": "Tasks, phases, gates and dependencies, off the frozen document (#2909).\n\nServer-side because the publish inventory and the gallery's carries\nsummary are both screens whose credibility rests on a number, and a\nclient-side walk of a filtered tree would produce a different one.",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectTemplateCounts"
+                            }
+                        ],
                         "readOnly": true
                     },
                     "usage_count": {
@@ -110009,10 +110103,12 @@
                         "description": "Optional milestone task this sprint progresses toward."
                     },
                     "target_milestone_detail": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SprintTargetMilestoneDetail"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "Inline the milestone task so the Sprints UI can render the\n\"Advancing to milestone\" card without a second round-trip.\n\nReturns ``None`` when no milestone is linked. The nested shape is\nread-only — writes still go through ``target_milestone`` (the FK id).\n\nIncludes ``rollup`` (ADR-0074): the same payload that appears on\n``TaskSerializer.milestone_rollup`` so the AdvancingToMilestoneCard\nand the Gantt show one number, not two.",
                         "readOnly": true
                     },
                     "milestone_bound_by": {
@@ -110246,10 +110342,12 @@
                         "description": "Optional milestone task this sprint progresses toward."
                     },
                     "target_milestone_detail": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SprintTargetMilestoneDetail"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "Inline the milestone task so the Sprints UI can render the\n\"Advancing to milestone\" card without a second round-trip.\n\nReturns ``None`` when no milestone is linked. The nested shape is\nread-only — writes still go through ``target_milestone`` (the FK id).\n\nIncludes ``rollup`` (ADR-0074): the same payload that appears on\n``TaskSerializer.milestone_rollup`` so the AdvancingToMilestoneCard\nand the Gantt show one number, not two.",
                         "readOnly": true
                     },
                     "milestone_bound_by": {
@@ -112332,6 +112430,50 @@
                     "points_added",
                     "points_removed",
                     "total"
+                ]
+            },
+            "SprintTargetMilestoneDetail": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "wbs_path": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "predecessor_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    "rollup": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MilestoneRollupPayload"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "finish",
+                    "id",
+                    "name",
+                    "predecessor_ids",
+                    "rollup",
+                    "wbs_path"
                 ]
             },
             "SprintTaskDispositionEnum": {

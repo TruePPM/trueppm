@@ -2520,12 +2520,8 @@ class IsNotTokenAuthenticated(BasePermission):
     ``WorkspaceExportDownloadView``) are refused outright: a completed export is
     exfiltration that revoking the token cannot undo. A token therefore cannot automate
     a workspace export; that is a deliberate fail-closed ruling, not an oversight.
-    **Project and program exports (``projects/{id}/export/``, ``programs/{id}/export/``
-    and the async bundle exports) deliberately remain token-reachable.** That is a
-    non-goal of #3847, which ruled only on the workspace export; whether per-project
-    exfiltration deserves the same refusal is a separate decision, not an omission here.
-    For a controlled agent they are bounded by ``AgentControlGuard`` instead: an export
-    carries every scope area at once, so it needs ``read`` on all of them (#4814).
+    The project and program exports are refused too (#4928, see above); the area guard
+    (``AgentControlGuard``, #4814) behind them is defense in depth.
     ``destroy`` on the project/program membership viewsets stays token-reachable —
     removing access is the containment direction. ``tests/apps/access/
     token_write_surface.txt`` is the inventory of what remains reachable and this

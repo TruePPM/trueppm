@@ -241,6 +241,15 @@ the project's or program's data (including time entries, attachments, and histor
 so a Viewer or Member cannot bulk-export it even though they can read individual
 items through the app.
 
+:::note[Ships in 0.5]
+From 0.5 the project and program exports, the seed and the bundle and their job list,
+poll and download routes, need a **signed-in session**: an API token of any kind
+(personal, `mcp:read`, project- or program-scoped, an agent's included) gets `403`. A
+copy pulled with a leaked token would outlive revoking it, so the workspace export
+already refused tokens and the project and program exports now do the same. In 0.4 a
+token with the right role can still run them.
+:::
+
 Async bundles are written to your configured object storage under the
 `project-exports/` and `program-exports/` prefixes, downloaded only through the
 authenticated API (never a raw or presigned storage URL), and purged automatically

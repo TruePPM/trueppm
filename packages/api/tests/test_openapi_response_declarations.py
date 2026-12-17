@@ -23,7 +23,7 @@ _SCHEMA = pathlib.Path(__file__).resolve().parents[2].parent / "docs" / "api" / 
 _METHODS = ("get", "post", "put", "patch", "delete")
 
 #: Lower these when the count falls; raising one needs the same review as a baseline bump.
-FREEFORM_PROPERTY_CEILING = 47
+FREEFORM_PROPERTY_CEILING = 38
 UNDESCRIBED_PARAMETER_CEILING = 35
 
 #: 2xx responses that legitimately carry no body (205 Reset Content has none by definition).
@@ -111,6 +111,14 @@ def test_export_routes_do_not_advertise_token_schemes(schema: dict[str, Any]) ->
 
 
 def test_free_form_object_properties_only_shrink(schema: dict[str, Any]) -> None:
+    """Count component properties that are a bare ``type: object`` (#4616 step 3).
+
+    "Bare" means no ``properties``, no non-empty ``additionalProperties`` and no
+    ``allOf``: drf-spectacular emits ``additionalProperties: {}`` for a ``JSONField`` or
+    a ``DictField`` with no child, and that still counts. The issue counted 39 beyond
+    #3855's five; the first burn-down took 47 to 38 by typing the calendar, template
+    ``counts`` and sprint ``target_milestone_detail`` payloads.
+    """
     count = sum(
         1
         for comp in schema["components"]["schemas"].values()

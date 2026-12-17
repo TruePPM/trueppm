@@ -367,6 +367,20 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
             "usage_count",
         ]
 
+    @extend_schema_field(
+        inline_serializer(
+            name="ProjectTemplateCounts",
+            fields={
+                "task_count": serializers.IntegerField(),
+                "phase_count": serializers.IntegerField(),
+                "gate_count": serializers.IntegerField(),
+                "milestone_count": serializers.IntegerField(),
+                "dependency_count": serializers.IntegerField(),
+                "methodology": serializers.CharField(allow_null=True),
+                "carries": serializers.ListField(child=serializers.CharField()),
+            },
+        )
+    )
     def get_counts(self, obj: ProjectTemplate) -> dict[str, Any]:
         """Tasks, phases, gates and dependencies, off the frozen document (#2909).
 

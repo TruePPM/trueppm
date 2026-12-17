@@ -25,6 +25,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.access.permissions import IsNotTokenAuthenticated
+from trueppm_api.apps.agents.models import RefusalConstraint
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
     SCOPE_LEGACY_FULL,
@@ -115,16 +117,23 @@ def _token_clients(owner: Any, project: Project, program: Program) -> dict[str, 
 def test_every_export_route_refuses_every_token(
     kind: str, owner: Any, project: Project, program: Program
 ) -> None:
+    """Every token kind gets exactly 403 from ``IsNotTokenAuthenticated`` on every route.
+
+    The personal full-access and ``mcp:read`` tokens are the ones #4928 newly refuses:
+    each is authenticated, so they only fail here if the permission class is wired to
+    the export actions. The project- and program-scoped tokens were already kept off
+    these routes before #4928; they are asserted too, but they cannot fail for a
+    missing wiring, so the first two are what pin it.
+    """
     pk = project.pk if kind == "projects" else program.pk
     for label, client in _token_clients(owner, project, program).items():
         for method, url in _routes(kind, pk):
             resp = getattr(client, method)(url, {}, format="json")
-            assert resp.status_code in (401, 403), (label, method, url, resp.status_code)
-    # The personal full-access token is authenticated everywhere, so it must reach the
-    # permission class and be refused there, not merely fail to authenticate.
-    full = _token_clients(owner, project, program)["personal-full"]
-    for method, url in _routes(kind, pk):
-        assert getattr(full, method)(url, {}, format="json").status_code == 403, (method, url)
+            where = (label, method, url)
+            assert resp.status_code == 403, (*where, resp.status_code)
+            assert resp.data["detail"].code == "permission_denied", where
+            assert str(resp.data["detail"]) == IsNotTokenAuthenticated.message, where
+            assert resp.data["refusal"]["constraint"] == RefusalConstraint.CAPABILITY_SCOPE, where
 
 
 @pytest.mark.parametrize("kind", ["projects", "programs"])
