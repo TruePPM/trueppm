@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db.models import Count
 from django.http import HttpResponse
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
@@ -205,7 +206,9 @@ def beat_health(_request: Request) -> Response:
         "log-based alerting works without scraping this endpoint."
     ),
     responses={
-        200: OpenApiResponse(description="Prometheus text-format dead-letter gauge."),
+        (200, "text/plain"): OpenApiResponse(
+            response=OpenApiTypes.STR, description="Prometheus text-format dead-letter gauge."
+        ),
     },
     tags=["meta"],
 )
@@ -259,7 +262,9 @@ def dead_letter_metrics(_request: Request) -> HttpResponse:
         "token. Needs its own scrape job — these are not OTLP metrics."
     ),
     responses={
-        200: OpenApiResponse(description="Prometheus text-format outbound-email gauges."),
+        (200, "text/plain"): OpenApiResponse(
+            response=OpenApiTypes.STR, description="Prometheus text-format outbound-email gauges."
+        ),
     },
     tags=["meta"],
 )

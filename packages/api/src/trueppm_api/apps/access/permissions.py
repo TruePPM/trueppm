@@ -2490,6 +2490,14 @@ class IsNotTokenAuthenticated(BasePermission):
     own once the socket was open, unlike every other grant on this list, which a
     later revocation sweep can still reach.
 
+    Since #4928, it also covers the project and program seed and bundle exports
+    (``export``, ``export/jobs``, ``export/jobs/{id}`` and its ``download``): the same
+    whole-tree, un-field-gated copy the workspace export hands over (#3847), which a
+    revoked token cannot recall. The refusal covers every token kind, personal,
+    project-scoped and program-scoped, because this class refuses any ``ApiToken``.
+    Narrower exports (risk-register CSV, MSPDI, bug-report export, status-update PDF)
+    stay token-readable.
+
     Since #4803, it also covers the POST branch of
     ``ProjectStatusUpdateListCreateView`` (``/projects/{id}/status-updates/``), with
     an instance ``message`` naming that route's reason (the class message below would

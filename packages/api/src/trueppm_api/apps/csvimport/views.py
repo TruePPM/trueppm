@@ -11,6 +11,7 @@ from typing import Any, cast
 from django.conf import settings
 from django.db import transaction
 from django.http import HttpResponse
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -931,7 +932,11 @@ class CsvImportTemplateView(APIView):
 
     @extend_schema(
         summary="Download a known-good CSV import template",
-        responses={200: OpenApiResponse(description="text/csv template file.")},
+        responses={
+            (200, "text/csv"): OpenApiResponse(
+                response=OpenApiTypes.STR, description="text/csv template file."
+            )
+        },
     )
     def get(self, request: Request) -> HttpResponse:
         response = HttpResponse(CSV_TEMPLATE, content_type="text/csv; charset=utf-8")

@@ -410,10 +410,12 @@ def postprocess_openapi(
 
     _register_validation_error_detail(result)
     _register_demo_read_only_error(result)
+    _register_auth_errors(result)
     _register_idempotency_conflict(result)
     # After the shared 400s are registered, before the enum-openness pass.
     _declare_nul_byte_refusal(result)
     _type_uuid_path_params(result)
+    _describe_path_params(result)
     _rewrite_time_format(result)
     # Order matters: the role ordinal stops being an enum before the openness pass
     # runs, so it is never marked as one.
@@ -1101,6 +1103,57 @@ def ownership_refusal_403(description: str, *, codes: tuple[str, ...] = ()) -> A
     return OpenApiResponse(response=schema, description=description)
 
 
+AUTH_REQUIRED_ERROR = "AuthRequiredError"
+PERMISSION_DENIED_ERROR = "PermissionDeniedError"
+_UNAUTHENTICATED_TEXT = (
+    "No credential, or an invalid, expired or revoked one. Sign in again or send a "
+    "valid token. The body is DRF's ``detail`` envelope."
+)
+_FORBIDDEN_TEXT = (
+    "Authenticated, but refused: the caller's role or a permission class does not allow "
+    "this action, or a cookie-authenticated write failed its CSRF check. The body is "
+    "DRF's ``detail`` envelope; a refusal may add a stable ``code``."
+)
+
+
+def _auth_response(component: str, description: str) -> dict[str, Any]:
+    """A ``401``/``403`` response pointing at a shared error component (#4616)."""
+    return {
+        "description": description,
+        "content": {_JSON_MEDIA_TYPE: {"schema": {"$ref": f"#/components/schemas/{component}"}}},
+    }
+
+
+def _register_auth_errors(result: dict[str, Any]) -> None:
+    """Register the ``401``/``403`` body components every authenticated op references.
+
+    Both are DRF's stock ``{"detail": ...}`` envelope; ``code`` is optional because only
+    some refusals add it. Neither is ``required``-strict about extra keys, so a refusal
+    that carries a ``refusal`` envelope or ``reason`` (token refusals) still validates.
+    """
+    schemas = result.setdefault("components", {}).setdefault("schemas", {})
+    detail = {"type": "string", "description": "Human-readable explanation; do not match on it."}
+    for name, text in (
+        (AUTH_REQUIRED_ERROR, _UNAUTHENTICATED_TEXT),
+        (PERMISSION_DENIED_ERROR, _FORBIDDEN_TEXT),
+    ):
+        schemas[name] = {
+            "type": "object",
+            "description": text,
+            "properties": {
+                "detail": detail,
+                "code": {"type": "string", "description": "Stable refusal code, when present."},
+                "reason": {"type": "string", "description": "Refusal reason, when present."},
+                "refusal": {
+                    "type": "object",
+                    "description": "Structured refusal envelope, when present.",
+                    "additionalProperties": True,
+                },
+            },
+        }
+    result["components"]["schemas"] = dict(sorted(schemas.items()))
+
+
 _THROTTLE_RESPONSE = {
     "description": (
         "Rate limit exceeded. The client is issuing requests faster than the "
@@ -1269,6 +1322,52 @@ def _type_uuid_path_params(result: dict[str, Any]) -> None:
                     and not ({"format", "pattern", "enum"} & schema.keys())
                 ):
                     schema["format"] = "uuid"
+
+
+def _path_param_description(name: str, path: str) -> str | None:
+    """A sentence for a path parameter, from its name and the path segment before it.
+
+    ``{project_pk}`` -> the project; ``{id}`` -> the resource named by the literal
+    segment it follows (``/sprints/{id}/`` -> "sprint"). Returns ``None`` when the
+    noun cannot be derived, so a parameter is left undescribed rather than mis-described.
+    """
+    noun: str | None = None
+    if name.endswith("_pk") and name != "pk":
+        noun = _humanize(name[: -len("_pk")])
+    elif name.endswith("_id") and name != "id":
+        noun = _humanize(name[: -len("_id")])
+    elif name in ("id", "pk"):
+        parts = path.split("{" + name + "}")[0].split("/")
+        literal = [p for p in parts if p and not p.startswith("{") and p not in ("api", "v1")]
+        noun = _singularize(_humanize(literal[-1])) if literal else None
+    if not noun:
+        return None
+    return f"Unique identifier of the {noun}."
+
+
+def _describe_path_params(result: dict[str, Any]) -> None:
+    """Give identifier path parameters a description (#4616).
+
+    drf-spectacular emits ``{project_pk}`` and ``{id}`` with no text, which is roughly
+    700 of the parameters a generated client documents as blank. The noun is derived
+    from the parameter name or the path segment it follows; an explicit description is
+    never overwritten. ``tests/test_openapi_response_declarations.py`` ratchets what is
+    still undescribed.
+    """
+    for path, path_item in result.get("paths", {}).items():
+        groups = [path_item.get("parameters", [])]
+        groups.extend(
+            op.get("parameters", [])
+            for method, op in path_item.items()
+            if method in _HTTP_METHODS and isinstance(op, dict)
+        )
+        for params in groups:
+            for param in params:
+                if param.get("in") != "path" or param.get("description"):
+                    continue
+                text = _path_param_description(param.get("name", ""), path)
+                if text:
+                    param["description"] = text
 
 
 def _register_idempotency_conflict(result: dict[str, Any]) -> None:
@@ -1570,7 +1669,62 @@ class TruePPMAutoSchema(AutoSchema):
             # way fifteen hand-written `@extend_schema` blocks would (#2878).
             responses = operation.setdefault("responses", {})
             responses.setdefault("403", dict(_TOKEN_REFUSED_RESPONSE))
+        self._declare_auth_outcomes(operation, method)
         return operation
+
+    def _is_anonymous(self) -> bool:
+        """Whether every permission class on this operation is ``AllowAny``.
+
+        Read from ``get_permissions()`` (spectacular points the view at this
+        operation's method/action first) so a view that is anonymous on one method and
+        authenticated on another, like the workspace logo, is classified per operation.
+        A view whose ``get_permissions`` cannot run without a real request is treated as
+        authenticated: the safe error is a missing ``security: []``, never a missing 401.
+        """
+        from rest_framework.permissions import AllowAny
+
+        try:
+            perms = self.view.get_permissions()
+        except Exception:
+            return False
+        return bool(perms) and all(isinstance(p, AllowAny) for p in perms)
+
+    def _declare_auth_outcomes(self, operation: dict[str, Any], method: str) -> None:
+        """Declare ``security: []`` on anonymous ops, ``401``/``403`` on authenticated ones (#4616).
+
+        The global security requirement is the default, so an anonymous view that no
+        one remembered to list in ``PUBLIC_PATHS`` told generated clients to attach a
+        credential to a call that has none (password reset, #4616). Reading the
+        permission classes closes that class instead of listing it.
+
+        An authenticated operation can always answer ``401`` (no or invalid
+        credential). It can answer ``403`` on any unsafe method — cookie auth enforces
+        CSRF, and every unsafe route checks a role — and on a safe method when a
+        permission class beyond ``IsAuthenticated`` can refuse. ``setdefault`` keeps an
+        operation's own richer ``401``/``403`` (the refusal-code enums, the token-refusal
+        body, the login envelope).
+        """
+        security = operation.get("security")
+        if self._is_anonymous():
+            if security is None or security == [] or {} not in security:
+                operation["security"] = []
+            return
+        if security == [] or (security and {} in security):
+            return  # explicitly public or optional-auth: no credential to be refused
+        responses = operation.setdefault("responses", {})
+        responses.setdefault("401", _auth_response(AUTH_REQUIRED_ERROR, _UNAUTHENTICATED_TEXT))
+        if method not in SAFE_METHODS or self._role_gated():
+            responses.setdefault("403", _auth_response(PERMISSION_DENIED_ERROR, _FORBIDDEN_TEXT))
+
+    def _role_gated(self) -> bool:
+        """Whether a permission class beyond bare ``IsAuthenticated`` can refuse a read."""
+        from rest_framework.permissions import AllowAny, IsAuthenticated
+
+        try:
+            perms = self.view.get_permissions()
+        except Exception:
+            perms = [cls() for cls in getattr(self.view, "permission_classes", [])]
+        return any(not isinstance(p, (AllowAny, IsAuthenticated)) for p in perms)
 
     def _map_basic_serializer(self, serializer: Any, direction: Any) -> dict[str, Any]:
         """Honor an explicit ``required=False`` on a read-only response field.
