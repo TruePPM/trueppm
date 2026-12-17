@@ -45,6 +45,7 @@ import fnmatch
 import json
 import re
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -197,6 +198,54 @@ def corpora() -> dict[str, int]:
 def mutation_scope() -> list[str]:
     cfg = tomllib.loads(read(f"{SCHED}/pyproject.toml"))["tool"]["mutmut"]
     return [re.sub(r"^\*/", "", m) for m in cfg["only_mutate"]]
+
+
+def _job_body(ci: str, job: str) -> str:
+    m = re.search(rf"^{re.escape(job)}:\n(.*?)(?=^\S|\Z)", ci, re.S | re.M)
+    return m.group(1) if m else ""
+
+
+def mutation_floors(ci: str | None = None) -> dict[str, str]:
+    """Read the mutation floors and the engine floor's measurement date.
+
+    ``MUTATION_MIN`` comes from ``scheduler:mutation``. The engine floor is applied by
+    ``scheduler:mutation:engine`` (the parent passes ``--engine-min 0``), so it is read
+    from that job's block first and falls back to the value it inherits from the
+    parent. Read from ``.gitlab-ci.yml`` rather than restated here, so the page cannot
+    keep quoting a floor the job no longer enforces (#4687). A key neither job sets is
+    reported as ``not set``, never guessed.
+    """
+    if ci is None:
+        ci = read(".gitlab-ci.yml")
+    parent = _job_body(ci, "scheduler:mutation")
+    shard = _job_body(ci, "scheduler:mutation:engine")
+
+    def find(body: str, key: str) -> str | None:
+        v = re.search(rf'^\s+{key}:[ \t]*"?([^"\n#]*?)"?[ \t]*(?:#.*)?$', body, re.M)
+        return v.group(1) if v else None
+
+    out = {"MUTATION_MIN": find(parent, "MUTATION_MIN") or "not set"}
+    for key in ("MUTATION_ENGINE_MIN", "MUTATION_ENGINE_MIN_MEASURED"):
+        v = find(shard, key)
+        out[key] = v if v is not None else (find(parent, key) or "not set")
+    return out
+
+
+def mutation_floor_line(ci: str | None = None) -> str:
+    """The published floors sentence; a floor not yet measured says so, not a date."""
+    f = mutation_floors(ci)
+    when = f["MUTATION_ENGINE_MIN_MEASURED"]
+    source = (
+        f"set from a measurement on {when}"
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", when)
+        else "not yet set from a measurement, so it reports and does not gate"
+    )
+    return (
+        f"Score floors: `MUTATION_MIN` {f['MUTATION_MIN']} over the non-engine modules, "
+        "enforced by `scheduler:mutation`; `MUTATION_ENGINE_MIN` "
+        f"{f['MUTATION_ENGINE_MIN']} over the mutated `engine/` modules, enforced by "
+        f"`scheduler:mutation:engine`, {source}."
+    )
 
 
 ENGINE_DIR = f"{SCHED}/src/trueppm_scheduler/engine"
@@ -385,6 +434,8 @@ def static_block() -> str:
         + ", ".join(f"`{m}`" for m in mutation_scope())
         + ". "
         + engine_scope_line(),
+        "",
+        mutation_floor_line(),
     ]
     return "\n".join(lines)
 
@@ -429,7 +480,7 @@ def release_report(
             f"missing input(s): {', '.join(missing)} -- refusing to publish a partial report"
         )
     version = tomllib.loads(read(f"{SCHED}/pyproject.toml"))["project"]["version"]
-    scope = mutation_scope()
+    beachhead = [m for m in mutation_scope() if not m.startswith("engine/")]
     out = [
         f"## trueppm-scheduler {version} conformance report",
         "",
@@ -446,7 +497,8 @@ def release_report(
         total = killed + survived + int(s.get("timeout", 0))
         out.append(
             f"{killed} killed, {survived} survived ({killed / total:.1%} of scoreable mutants) "
-            f"over {', '.join(scope)}."
+            f"over {', '.join(beachhead)}. The `engine/` modules are scored by "
+            "`scheduler:mutation:engine`; that score is not in this report."
             if total
             else "no scoreable mutants."
         )
@@ -454,6 +506,8 @@ def release_report(
         out.append(f"{NA}: no mutation stats artifact was supplied.")
     out.append("")
     out.append(engine_scope_line())
+    out.append("")
+    out.append(mutation_floor_line())
     out += ["", "### Benchmarks", ""]
     if benchmark and benchmark.is_file():
         data = json.loads(benchmark.read_text())
@@ -539,7 +593,72 @@ def self_test() -> int:
         )
     lenient = release_report(None, None, None, "abc", strict=False)
     check(NA + ": no mutation stats" in lenient, "lenient lacks explicit not-available")
+    with tempfile.TemporaryDirectory() as td:
+        sp = Path(td) / "stats.json"
+        sp.write_text('{"killed": 9, "survived": 1}')
+        rep = release_report(None, sp, None, "abc", strict=False)
+        score = rep.split("### Mutation score", 1)[1].split("###", 1)[0]
+        sentence = score.split(" The `engine/`", 1)[0]
+        check("9 killed, 1 survived" in score, "mutation score sentence missing")
+        check(
+            "engine/" not in sentence,
+            f"score sentence credits engine modules with the beachhead score: {sentence}",
+        )
+    ci2 = (
+        'scheduler:mutation:\n  variables:\n    MUTATION_MIN: "0.95"\n'
+        '    MUTATION_ENGINE_MIN: "0"\n    MUTATION_ENGINE_MIN_MEASURED: "not yet measured"\n'
+        'scheduler:mutation:engine:\n  variables:\n    MUTATION_ENGINE_MIN: "0.8"\n'
+        '    MUTATION_ENGINE_MIN_MEASURED: "2027-01-02"\n'
+    )
+    f2 = mutation_floors(ci2)
+    check(
+        f2["MUTATION_ENGINE_MIN"] == "0.8"
+        and f2["MUTATION_ENGINE_MIN_MEASURED"] == "2027-01-02"
+        and f2["MUTATION_MIN"] == "0.95",
+        f"engine shard override must win over the inherited parent value: {f2}",
+    )
+    check(
+        "scheduler:mutation:engine" in mutation_floor_line(ci2)
+        and "2027-01-02" in mutation_floor_line(ci2),
+        "floor line must name the engine shard and use its override",
+    )
+    ci3 = (
+        'scheduler:mutation:\n  variables:\n    MUTATION_MIN: "0.95"\n'
+        '    MUTATION_ENGINE_MIN: "0"\n'
+        "scheduler:mutation:engine:\n  variables:\n    MUTATION_ENGINE_MIN: 0.8  # unquoted\n"
+    )
+    f3 = mutation_floors(ci3)
+    check(
+        f3["MUTATION_ENGINE_MIN"] == "0.8",
+        f"an unquoted shard scalar must be read, not skipped for the parent's: {f3}",
+    )
     check(engine_scope_line() in lenient, "mutation scope line missing")
+    check(mutation_floor_line() in lenient, "mutation floor line missing")
+    ci = (
+        'a:\n  variables:\n    MUTATION_ENGINE_MIN: "0.5"\n'
+        'scheduler:mutation:\n  variables:\n    MUTATION_MIN: "0.95"\n'
+        '    MUTATION_ENGINE_MIN: "0.9"\n    MUTATION_ENGINE_MIN_MEASURED: "2026-12-16"\n'
+        'api:mutation:\n  variables:\n    MUTATION_MIN: "0.1"\n'
+    )
+    check(
+        mutation_floors(ci)
+        == {
+            "MUTATION_MIN": "0.95",
+            "MUTATION_ENGINE_MIN": "0.9",
+            "MUTATION_ENGINE_MIN_MEASURED": "2026-12-16",
+        },
+        f"floors must be read from the scheduler:mutation job only: {mutation_floors(ci)}",
+    )
+    check(
+        mutation_floors("scheduler:mutation:\n  stage: test\n")["MUTATION_ENGINE_MIN"]
+        == "not set",
+        "an absent floor must read 'not set'",
+    )
+    live = mutation_floors()
+    check(
+        all(v != "not set" for v in live.values()),
+        f"scheduler:mutation must set every floor key: {live}",
+    )
     files = ["cpm.py", "forward.py", "montecarlo/sampling.py", "montecarlo/run.py"]
     none = engine_scope_line(["*/models.py"], files)
     check(

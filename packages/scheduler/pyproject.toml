@@ -157,20 +157,26 @@ markers = [
 
 # Mutation testing (#2282). Coverage proves a line ran under test; mutation
 # testing proves the tests would FAIL if that line were wrong — the missing third
-# leg alongside Hypothesis (#1456) and Schemathesis (#2121). Runs nightly and
-# non-gating via the `scheduler:mutation` CI job (the fuzz-job pattern), never on
-# the MR critical path.
+# leg alongside Hypothesis (#1456) and Schemathesis (#2121). Runs in the
+# `scheduler:mutation` CI job; its comment says which pipelines it gates and
+# with which floor.
 #
 # Beachhead scope: the pure-logic modules where a weak assertion is most
-# dangerous. engine.py (the ~148 KB CPM/Monte-Carlo core) is the tracked phase-2
-# expansion — add it to `only_mutate` once this baseline is stable so its
-# thousands of mutants don't swamp the first runs.
+# dangerous. Phase 2 (#2468) adds the engine/ package one module at a time, the
+# modules every date and ordering error runs through first: calendar_math.py and
+# digraph.py. The rest of engine/ (forward.py, backward.py, milestones.py,
+# validate.py, cpm.py, montecarlo/, ...) is not mutated yet. Name engine modules
+# by package path (`*/engine/forward.py`): a bare `*/forward.py` also matches
+# engine/montecarlo/forward.py. scripts/gen-scheduler-conformance-report.py derives
+# the published engine scope from this list.
 [tool.mutmut]
 source_paths = ["src/trueppm_scheduler"]
 only_mutate = [
     "*/models.py",
     "*/derive.py",
     "*/cli.py",
+    "*/engine/calendar_math.py",
+    "*/engine/digraph.py",
 ]
 # The full deterministic behavioral suite runs against every mutant (mutmut's
 # stats pass maps tests to the mutants they cover, then runs only the covering

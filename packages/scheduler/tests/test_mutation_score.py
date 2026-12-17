@@ -22,6 +22,18 @@ cms = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cms)
 
 
+@pytest.fixture(autouse=True)
+def _no_job_floors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the job's floors out of every case here.
+
+    scheduler:mutation exports MUTATION_ENGINE_MIN, and its stats pass runs this
+    file: a case that passes no --engine-min would inherit the real floor and read
+    "not measured", killing the stats pass and the whole measurement (#3216 shape).
+    """
+    for var in ("MUTATION_MIN", "MUTATION_ENGINE_MIN", "MUTATION_MAX_NO_TESTS_SHARE"):
+        monkeypatch.delenv(var, raising=False)
+
+
 class TestComputeScore:
     def test_all_killed_is_one(self) -> None:
         assert cms.compute_score({"killed": 10, "survived": 0}) == pytest.approx(1.0)
@@ -156,3 +168,96 @@ class TestNoTestsCeiling:
     def test_ceiling_is_tunable(self, tmp_path: Path) -> None:
         p = self._write(tmp_path, {"killed": 5, "no_tests": 80})
         assert cms.main([str(p), "--min", "0.9", "--max-no-tests-share", "0.95"]) == 0
+
+
+class TestPerScopeFloors:
+    """The engine core and the beachhead are gated on their own mutants (#4687)."""
+
+    def _write(self, tmp_path: Path, lines: str) -> tuple[Path, Path]:
+        stats = tmp_path / "stats.json"
+        stats.write_text(json.dumps({"killed": 90, "survived": 10}), "utf-8")
+        results = tmp_path / "results.txt"
+        results.write_text(lines, "utf-8")
+        return stats, results
+
+    @staticmethod
+    def _lines(n: int, module: str, status: str) -> str:
+        return "".join(f"    {module}.x_f__mutmut_{i}: {status}\n" for i in range(n))
+
+    def test_split_counts_each_scope_in_export_key_spelling(self) -> None:
+        text = (
+            "⠋ Running mutation testing\n"
+            "    trueppm_scheduler.models.x_a__mutmut_1: killed\n"
+            "    trueppm_scheduler.engine.digraph.x_b__mutmut_2: survived\n"
+            "    trueppm_scheduler.engine.calendar_math.x_c__mutmut_3: no tests\n"
+            "    trueppm_scheduler.engine.calendar_math.x_c__mutmut_4: timeout\n"
+            "    trueppm_scheduler.cli.x_d__mutmut_5: not checked\n"
+        )
+        beachhead, engine = cms.split_results(text)
+        assert beachhead == {"killed": 1}
+        assert engine == {"survived": 1, "no_tests": 1, "timeout": 1}
+
+    def test_engine_montecarlo_counts_as_engine(self) -> None:
+        _, engine = cms.split_results(
+            "    trueppm_scheduler.engine.montecarlo.forward.x_s__mutmut_1: survived\n"
+        )
+        assert engine == {"survived": 1}
+
+    def test_engine_below_its_floor_fails_under_a_passing_beachhead(self, tmp_path: Path) -> None:
+        stats, results = self._write(
+            tmp_path,
+            self._lines(90, "trueppm_scheduler.derive", "killed")
+            + self._lines(8, "trueppm_scheduler.engine.digraph", "killed")
+            + self._lines(2, "trueppm_scheduler.engine.digraph", "survived"),
+        )
+        argv = [str(stats), "--min", "0.95", "--results", str(results)]
+        assert cms.main([*argv, "--engine-min", "0.9"]) == 1
+        assert cms.main([*argv, "--engine-min", "0.8"]) == 0
+
+    def test_beachhead_floor_ignores_engine_survivors(self, tmp_path: Path) -> None:
+        stats, results = self._write(
+            tmp_path,
+            self._lines(90, "trueppm_scheduler.derive", "killed")
+            + self._lines(10, "trueppm_scheduler.engine.digraph", "survived"),
+        )
+        # Blended this is 90%, under 0.95; split, the beachhead is 100%.
+        assert cms.main([str(stats), "--min", "0.95", "--results", str(results)]) == 0
+
+    def test_engine_floor_cannot_be_evaluated_without_results(self, tmp_path: Path) -> None:
+        stats, _ = self._write(tmp_path, "")
+        assert cms.main([str(stats), "--min", "0.8", "--engine-min", "0.9"]) == 2
+        missing = ["--results", str(tmp_path / "absent.txt"), "--engine-min", "0.9"]
+        assert cms.main([str(stats), "--min", "0.8", *missing]) == 2
+
+    def test_engine_floor_with_no_engine_mutants_is_not_measured(self, tmp_path: Path) -> None:
+        stats, results = self._write(tmp_path, self._lines(90, "trueppm_scheduler.cli", "killed"))
+        argv = [str(stats), "--min", "0.8", "--results", str(results), "--engine-min", "0.9"]
+        assert cms.main(argv) == 2
+
+    def test_require_engine_measured_fails_at_floor_zero(self, tmp_path: Path) -> None:
+        flags = ["--min", "0", "--engine-min", "0", "--require-engine-measured"]
+        stats, results = self._write(tmp_path, self._lines(90, "trueppm_scheduler.cli", "killed"))
+        assert cms.main([str(stats), "--results", str(results), *flags]) == 2
+        stats, results = self._write(tmp_path, "")
+        assert cms.main([str(stats), "--results", str(results), *flags]) == 2
+        assert cms.main([str(stats), *flags]) == 2
+
+    def test_require_engine_measured_passes_when_engine_scored(self, tmp_path: Path) -> None:
+        flags = ["--min", "0", "--engine-min", "0", "--require-engine-measured"]
+        stats, results = self._write(
+            tmp_path, self._lines(5, "trueppm_scheduler.engine.digraph", "survived")
+        )
+        assert cms.main([str(stats), "--results", str(results), *flags]) == 0
+
+    def test_engine_floor_reads_the_job_variable(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stats, results = self._write(
+            tmp_path, self._lines(10, "trueppm_scheduler.engine.digraph", "survived")
+        )
+        monkeypatch.setenv("MUTATION_ENGINE_MIN", "0.5")
+        assert cms.main([str(stats), "--min", "0", "--results", str(results)]) == 1
+
+    def test_self_test_ignores_the_job_floors(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("MUTATION_ENGINE_MIN", "0.9")
+        assert cms.main(["--self-test"]) == 0

@@ -92,7 +92,9 @@ longer matches the generator.
 
 ### Mutation testing scope
 
-Mutated modules: `models.py`, `derive.py`, `cli.py`. No `engine/` module is mutated: its mutants are not scored.
+Mutated modules: `models.py`, `derive.py`, `cli.py`, `engine/calendar_math.py`, `engine/digraph.py`. Engine modules mutated: `calendar_math.py`, `digraph.py`; not mutated: `backward.py`, `cpm.py`, `errors.py`, `forward.py`, `graph.py`, `limits.py`, `milestones.py`, `montecarlo/*`, `replay.py`, `results.py`, `summary.py`, `validate.py`.
+
+Score floors: `MUTATION_MIN` 0.95 over the non-engine modules, enforced by `scheduler:mutation`; `MUTATION_ENGINE_MIN` 0 over the mutated `engine/` modules, enforced by `scheduler:mutation:engine`, not yet set from a measurement, so it reports and does not gate.
 
 <!-- generated:end -->
 
@@ -110,4 +112,5 @@ when any of those inputs is missing rather than publishing a partial page.
   the engine, but it is still code, written by the same project.
 - A cell marked *reference-checked* means the generator draws that shape, not that
   every value in it is drawn. Hypothesis samples; the budgets above say how much.
-- Mutation scoring covers the modules listed, not the CPM core in the `engine/` package.
+- Mutation scoring covers the modules listed. The `engine/` modules marked not mutated,
+  which include the forward and backward passes and Monte Carlo, have no mutation score.

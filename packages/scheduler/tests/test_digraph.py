@@ -195,3 +195,15 @@ def test_a_chain_past_the_recursion_limit_is_handled() -> None:
     edges = list(pairwise(ids))
     assert not find_cycle(edges)
     assert find_cycle([*edges, (ids[-1], ids[0])]).cycle == [*ids, ids[0]]
+
+
+def test_has_edge_is_directed_and_false_for_unknown_nodes() -> None:
+    # Killed by the engine/digraph.py mutation run (#2468): nothing asked about an
+    # absent tail node or the reverse direction.
+    g = _DiGraph()
+    g.add_edge("a", "b")
+    g.add_node("c")
+    assert g.has_edge("a", "b") is True
+    assert g.has_edge("b", "a") is False
+    assert g.has_edge("c", "a") is False
+    assert g.has_edge("zz", "b") is False

@@ -104,14 +104,14 @@ variables:
   #
   # Bump by running `bash scripts/check-ci-api-tag.sh`, which prints the value
   # the current inputs require. Enforced by api:ci-api-tag.
-  CI_API_TAG: "py3.11-fc500bb5d2f5"
+  CI_API_TAG: "py3.11-fcbda197c282"
 
   # Same mechanism for the ci-scheduler image (#4791): `py3.11-<digest>` over
   # scheduler.Dockerfile plus packages/scheduler/pyproject.toml. A fixed tag let
   # dell-03 and nuc-03 run one SHA against different cached pytest versions
   # (#4787). Bump with `bash scripts/check-ci-api-tag.sh --image scheduler
   # --print-expected`; enforced by api:ci-api-tag. See contributing/ci-images.
-  CI_SCHEDULER_TAG: "py3.11-7053418934b8"
+  CI_SCHEDULER_TAG: "py3.11-e4634bffa60e"
 
 # ---------------------------------------------------------------------------
 # retry() — surgical command-level retry for flaky network steps (#1212).
@@ -3616,11 +3616,13 @@ scheduler:mutation:
   # score falls below MUTATION_MIN goes RED and stays red until someone kills
   # the mutant or moves the floor (#3215). An MR that changes the measuring
   # instrument itself GATES too, for the same reason as the nightly: measured
-  # before it merges, not the night after. An MR that changes the MEASURED
-  # code (the only_mutate beachhead — models.py, derive.py, cli.py) also runs
-  # this job now, but per-rule `allow_failure: true` — informational, not
-  # blocking (#4147; see "WHY allow_failure IS PER-RULE" below). See the
-  # rules below for exactly which MR shape hits which posture.
+  # before it merges, not the night after. An MR that changes the engine core
+  # (anything under engine/) runs the engine shard, scheduler:mutation:engine,
+  # which is REPORT-ONLY until MUTATION_ENGINE_MIN is set (#4687). An MR that
+  # changes the beachhead code (models.py, derive.py, cli.py) also runs this job, but
+  # per-rule `allow_failure: true` — informational, not blocking (#4147; see
+  # "WHY allow_failure IS PER-RULE" below). See the rules below for exactly
+  # which MR shape hits which posture.
   #
   # Read "report first, gate later" as done, not as ongoing. Three mechanisms used
   # to stack here — MUTATION_MIN: "0", an early `if args.min <= 0: return 0` in the
@@ -3691,14 +3693,46 @@ scheduler:mutation:
   # MUTATION_MAX_NO_TESTS_SHARE (--max-no-tests-share). Like MUTATION_MIN it only
   # gates when MUTATION_MIN is above 0; at 0 the job reports and never fails.
   #
-  # Scope is the beachhead in [tool.mutmut]: models.py, derive.py, cli.py. The
-  # engine expansion is tracked as phase 2; #4550 split engine.py into the
-  # engine/ package so phase 2 can add it one module at a time. Name those
-  # modules by package path (`*/engine/cpm.py`): a bare `*/forward.py` matches
-  # both engine/forward.py and engine/montecarlo/forward.py. (The matching note
-  # in [tool.mutmut] still says engine.py: scheduler pyproject.toml is an input
-  # of the CI_API_TAG / CI_SCHEDULER_TAG digests, so a comment edit there forces
-  # both CI images to rebuild.)
+  # SCOPE AND TWO FLOORS (#2468, #4687). [tool.mutmut] only_mutate is the
+  # beachhead (models.py, derive.py, cli.py) plus, since phase 2, the first
+  # engine/ modules: engine/calendar_math.py and engine/digraph.py, the two every
+  # date and ordering error runs through. The rest of engine/ (forward.py,
+  # backward.py, milestones.py, validate.py, cpm.py, montecarlo/, ...) is NOT
+  # mutated yet. Name engine modules by package path (`*/engine/cpm.py`): a bare
+  # `*/forward.py` matches both engine/forward.py and engine/montecarlo/forward.py.
+  #
+  # The two scopes are scored separately, from `mutmut results --all true`
+  # (check_mutation_score.py --results): MUTATION_MIN gates the beachhead and
+  # MUTATION_ENGINE_MIN gates the engine/ mutants. One blended floor was rejected
+  # both ways. Judged blended, the beachhead's floor would silently change meaning
+  # (it was calibrated on a beachhead-only record, #3721), and ~20 new engine
+  # survivors would hide inside ~3,300 beachhead mutants without moving the
+  # number past one point. Two floors keep each a ratchet on its own code.
+  #
+  # WHERE MUTATION_ENGINE_MIN COMES FROM. Not measured yet: the engine scope
+  # was 722 mutants on 2026-12-16 (engine/calendar_math.py 584, engine/digraph.py
+  # 138). The first local run had checked 479 of them when this was committed:
+  # 422 killed + 9 timed out of 479 = 90.0%, before the kill tests in
+  # test_calendar_math_kills.py and test_digraph.py that target its survivors.
+  # A partial run is not a reading, so the floor is 0: the engine shard scores
+  # and prints the engine core but gates nothing on it, and the beachhead floor
+  # still gates. Set it from a complete measurement minus jitter, with the date
+  # below, and never lower it to quiet a red (#2468, #4687).
+  #
+  # WHY THE ENGINE RULE IS MEANT TO GATE WHEN THE BEACHHEAD RULE DOES NOT
+  # (#4687). The #4147 argument below keeps the beachhead MR rule informational
+  # so an ordinary scheduler change does not wait on the full run. For engine/
+  # that trade is to be reversed once the floor exists: the engine core is the
+  # code this job exists to prove, and an informational number on it is what let
+  # #4079/#4130 merge a score drop green. An MR touching any file under engine/
+  # runs the engine shard, scheduler:mutation:engine, including engine modules
+  # that are not mutated: their tests are the kill suite for calendar_math.py
+  # and digraph.py, so a forward.py change can stop a calendar mutant from
+  # reaching an assertion. TODAY the floor is 0, so the shard blocks nothing
+  # on a score, and its MR rule carries `allow_failure: true` so an
+  # infrastructure failure (timeout, stats pass) does not block either. The
+  # change that sets MUTATION_ENGINE_MIN also removes that allow_failure.
+  # The beachhead rule keeps its per-rule allow_failure on non-engine paths.
   extends: .scheduler
   stage: test
   needs:
@@ -3756,11 +3790,27 @@ scheduler:mutation:
   #
   # #4793 asked for sharding past ~75 min instead of a higher timeout. Every
   # shard would repeat the serial setup and the score would need a merge job, so
-  # the timeout was raised instead. Shard when #2468 (engine/ scope) lands, or
-  # if a run passes ~2h30m.
+  # the timeout was raised instead. #2468 then added the engine/ scope as its
+  # own shard (scheduler:mutation:engine); shard further if a run passes ~2h30m.
   timeout: 3h
   variables:
+    # Beachhead floor (models.py, derive.py, cli.py); see "WHERE MUTATION_MIN
+    # COMES FROM" above.
     MUTATION_MIN: "0.95"
+    # Engine-core floor and the date it was measured; see "WHERE
+    # MUTATION_ENGINE_MIN COMES FROM" above. 0 means report-only: nothing is
+    # gated on the engine score yet. The floor is set in the
+    # scheduler:mutation:engine shard's variables: block, which takes
+    # precedence: scripts/gen-scheduler-conformance-report.py reads the shard
+    # first and falls back to these parent values. Change both keys together.
+    MUTATION_ENGINE_MIN: "0"
+    MUTATION_ENGINE_MIN_MEASURED: "not yet measured"
+    # SHARDED (#2468). This job mutates and gates the beachhead only;
+    # scheduler:mutation:engine below runs the engine/ mutants and gates them.
+    # Each shard filters `mutmut run` by mutant name and turns the other scope's
+    # floor off, since the other scope's mutants read `not checked` here.
+    MUTMUT_FILTER: "trueppm_scheduler.models.* trueppm_scheduler.derive.* trueppm_scheduler.cli.*"
+    MUTATION_SCORE_ARGS: "--engine-min 0"
     # mutmut's stats pass runs the whole suite with `-x`, including
     # test_result_stability's merge-base rule, which FAILS (not skips) in CI when
     # origin/main is unreachable. A shallow clone therefore killed the stats pass
@@ -3796,19 +3846,75 @@ scheduler:mutation:
     # check below is what now catches that, by exiting 2 when a floor was set and
     # no mutant was scoreable. Do not "fix" this by dropping the `|| true`; that
     # would red the job on ordinary survivors, which is not the signal.
-    - mutmut run || true
+    # $MUTMUT_FILTER is unquoted on purpose: it is a list of mutant-name globs,
+    # which match no file in the checkout and so reach mutmut literally.
+    - mutmut run $MUTMUT_FILTER || true
     - mutmut results || true
     - mutmut export-cicd-stats
+    # Per-mutant verdicts, so the beachhead and the engine core are scored
+    # separately (#4687). The `>` creates the file even when mutmut printed
+    # nothing, so an empty file is the failure shape, not a missing one: at a
+    # real engine floor it reads NOT MEASURED (exit 2), and the engine shard
+    # passes --require-engine-measured so it does so at floor 0 as well.
+    - mutmut results --all true > mutants/mutmut-results.txt || true
     # Self-test FIRST — same image, same interpreter, before the real invocation
     # decides anything (#3195). Unlike before, it is no longer the only thing in
     # this job capable of failing; the line under it can now fail too.
     - python scripts/check_mutation_score.py --self-test
-    - python scripts/check_mutation_score.py mutants/mutmut-cicd-stats.json
+    - python scripts/check_mutation_score.py mutants/mutmut-cicd-stats.json --results mutants/mutmut-results.txt $MUTATION_SCORE_ARGS
   artifacts:
     paths:
       - packages/scheduler/mutants/mutmut-cicd-stats.json
+      - packages/scheduler/mutants/mutmut-results.txt
     expire_in: 30 days
     when: always
+
+scheduler:mutation:engine:
+  # The engine/ shard of scheduler:mutation (#2468, #4687): same image, script,
+  # floors and artifacts, with `mutmut run` filtered to the engine/ mutants and
+  # MUTATION_ENGINE_MIN as the only floor that applies. It is its own job, not
+  # part of the beachhead run, because engine mutants are slow: every
+  # calendar_math.py mutant is covered by most of the suite. Measured on
+  # 2026-12-16 on an 18-core workstation: a ~20 min stats pass, then 479 of the
+  # 722 engine mutants in ~45 min, with stalls of several minutes on mutants
+  # that time out. Added to the ~3,330-mutant beachhead run, that would have
+  # pushed the dell estimate (see the timeout note above) well past 3h. The
+  # shard inherits `timeout: 3h`; re-check it against the first CI runs. Each shard repeats the serial stats
+  # pass, which is the cost #4793 named; each scope still gates in its own shard,
+  # so no merge job is needed.
+  #
+  # Rules, exactly. (1) The nightly schedule rule has NO allow_failure: it gates,
+  # on purpose. With the floor at 0 the score blocks nothing, but
+  # --require-engine-measured (below) exits 2 when the run measured no engine
+  # mutant (stats pass killed by -x, a MUTMUT_FILTER matching nothing, empty
+  # results), and that must red the nightly (#3216). The same choice means a
+  # timeout reds it too; accepted, because a shard that cannot finish inside 3h
+  # is not measuring. (2) The single MR rule has `allow_failure: true`: it
+  # fires on the instrument files (pyproject.toml, check_mutation_score.py) or
+  # any file under engine/ (including unmutated modules, whose tests are the
+  # kill suite for the mutated ones), and is informational, unlike the parent's
+  # instrument rule, which gates. The change that sets MUTATION_ENGINE_MIN
+  # removes that allow_failure; see "WHY THE ENGINE RULE IS MEANT TO GATE"
+  # above. A beachhead-only MR does not run this shard.
+  #
+  # fetch-conformance-inputs.py reads scheduler:mutation's artifact, so the
+  # release report's score line is the beachhead's; the engine floor reaches the
+  # report through the floors line the generator reads from this file.
+  extends: scheduler:mutation
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - packages/scheduler/pyproject.toml
+        - packages/scheduler/scripts/check_mutation_score.py
+        - packages/scheduler/src/trueppm_scheduler/engine/**/*
+      allow_failure: true
+  variables:
+    MUTMUT_FILTER: "trueppm_scheduler.engine.*"
+    # The engine floor is applied HERE, not by the parent (which passes
+    # --engine-min 0): set MUTATION_ENGINE_MIN / _MEASURED in this block, where
+    # scripts/gen-scheduler-conformance-report.py reads them first.
+    MUTATION_SCORE_ARGS: "--min 0 --require-engine-measured"
 
 api:mutation:
   # Mutation testing for the API's own high-risk beachhead module (#4266),

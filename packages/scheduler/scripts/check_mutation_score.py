@@ -155,9 +155,63 @@ def compute_no_tests_share(stats: dict[str, int]) -> float | None:
     return no_tests / total
 
 
-def _format_summary(stats: dict[str, int], score: float | None) -> str:
+# Mutant names under this prefix are the engine/ core (#2468); everything else is the
+# beachhead (models.py, derive.py, cli.py). mutmut names a mutant
+# ``<module path>.<mangled function>__mutmut_<n>``.
+ENGINE_PREFIX = "trueppm_scheduler.engine."
+BEACHHEAD_LABEL = "beachhead: models.py, derive.py, cli.py"
+
+# `mutmut results --all true` prints one `<name>: <status>` line per mutant, in
+# mutmut's own words. Statuses not listed here (`not checked`, `caught by type check`,
+# `check was interrupted by user`) are in neither side of the score, the same as
+# `export-cicd-stats` scoring.
+_STATUS_KEYS = {
+    "killed": "killed",
+    "timeout": "timeout",
+    "survived": "survived",
+    "suspicious": "suspicious",
+    "segfault": "segfault",
+    "no tests": "no_tests",
+    "skipped": "skipped",
+}
+
+
+def split_results(text: str) -> tuple[dict[str, int], dict[str, int]]:
+    """Split ``mutmut results --all true`` output into (beachhead, engine) counts.
+
+    Why a second input at all: ``export-cicd-stats`` writes one aggregate, so a floor
+    on it cannot tell the engine core's score from the beachhead's. The two scopes
+    carry separate floors (#4687): the beachhead's ``MUTATION_MIN`` was calibrated
+    on a beachhead-only record (#3721) and must not silently change meaning when the
+    engine's mutants join the pool, and a few dozen new engine survivors would vanish
+    inside the ~3,300 beachhead mutants of one blended number.
+
+    Args:
+        text: The command's stdout. Lines that are not ``<name>: <status>`` are
+            ignored, so mutmut's progress output does not need stripping.
+
+    Returns:
+        Two dicts of per-verdict counts in the ``export-cicd-stats`` key spelling.
+    """
+    beachhead: dict[str, int] = {}
+    engine: dict[str, int] = {}
+    for raw in text.splitlines():
+        name, sep, status = raw.strip().rpartition(": ")
+        key = _STATUS_KEYS.get(status.strip())
+        if not sep or key is None or "__mutmut_" not in name:
+            continue
+        side = engine if name.startswith(ENGINE_PREFIX) else beachhead
+        side[key] = side.get(key, 0) + 1
+    return beachhead, engine
+
+
+def _format_summary(
+    stats: dict[str, int],
+    score: float | None,
+    label: str = BEACHHEAD_LABEL,
+) -> str:
     lines = [
-        "Mutation testing summary (scheduler beachhead: models.py, derive.py, cli.py)",
+        f"Mutation testing summary ({label})",
         f"  killed:     {stats.get('killed', 0)}",
         f"  timeout:    {stats.get('timeout', 0)}  (counted as killed)",
         f"  survived:   {stats.get('survived', 0)}",
@@ -184,10 +238,15 @@ def _run_real_script(stats_path: Path, floor: str, extra: tuple[str, ...] = ()) 
     exit code CI observes — including any future path that exits the interpreter
     rather than returning, which an in-process call would swallow or die on.
     """
+    # The job exports MUTATION_ENGINE_MIN (and may export the other knobs); a case
+    # that passes no --engine-min must not inherit the real floor, or every
+    # aggregate-only case reads "not measured" inside scheduler:mutation itself.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MUTATION_")}
     completed = subprocess.run(
         [sys.executable, str(Path(__file__).resolve()), str(stats_path), "--min", floor, *extra],
         capture_output=True,
         text=True,
+        env=env,
     )
     return completed.returncode
 
@@ -294,7 +353,96 @@ def _self_test() -> int:
                 file=sys.stderr,
             )
             rc = 1
-        cases_run = len(cases) + 2
+        # PER-SCOPE FLOORS (#4687). The aggregate below is 90 killed of 100, under a
+        # 0.95 floor if it were judged blended; split, the beachhead is 90/90 and
+        # the engine 0/10. Each case proves one side is judged on its own mutants.
+        results_path = Path(tmp) / "mutmut-results.txt"
+        stats_path.write_text(json.dumps({"killed": 90, "survived": 10}), "utf-8")
+
+        def lines(n: int, module: str, status: str) -> str:
+            return "".join(f"    {module}.x_f__mutmut_{i}: {status}\n" for i in range(n))
+
+        beach = "trueppm_scheduler.models"
+        eng = "trueppm_scheduler.engine.digraph"
+        scoped: dict[str, tuple[str, tuple[str, ...], int]] = {
+            "an engine scope below its floor under a passing beachhead": (
+                lines(90, beach, "killed") + lines(8, eng, "killed") + lines(2, eng, "survived"),
+                ("--engine-min", "0.9"),
+                1,
+            ),
+            "an engine scope exactly at its floor": (
+                lines(90, beach, "killed") + lines(9, eng, "killed") + lines(1, eng, "survived"),
+                ("--engine-min", "0.9"),
+                0,
+            ),
+            "the beachhead judged without the engine's survivors": (
+                lines(90, beach, "killed") + lines(10, eng, "survived"),
+                ("--engine-min", "0"),
+                0,
+            ),
+            "an engine floor with no engine mutant in the results": (
+                lines(90, beach, "killed"),
+                ("--engine-min", "0.9"),
+                2,
+            ),
+        }
+        for name, (body, extra, expected) in scoped.items():
+            results_path.write_text(body, "utf-8")
+            actual = _run_real_script(stats_path, "0.95", ("--results", str(results_path), *extra))
+            if actual != expected:
+                print(
+                    f"SELF-TEST FAILED: {name} exited {actual}, expected {expected}",
+                    file=sys.stderr,
+                )
+                rc = 1
+        # An engine floor that cannot be evaluated is "not measured", never a pass.
+        for name, extra in {
+            "an engine floor without --results": ("--engine-min", "0.9"),
+            "an engine floor with a missing results file": (
+                "--engine-min",
+                "0.9",
+                "--results",
+                str(Path(tmp) / "absent.txt"),
+            ),
+        }.items():
+            actual = _run_real_script(stats_path, "0.8", extra)
+            if actual != 2:
+                print(f"SELF-TEST FAILED: {name} exited {actual}, expected 2", file=sys.stderr)
+                rc = 1
+        # A report-only engine shard (floors 0) must still fail when it measured
+        # nothing: results holding only beachhead lines, and an empty results file.
+        for name, body in {
+            "--require-engine-measured with only beachhead results": lines(90, beach, "killed"),
+            "--require-engine-measured with an empty results file": "",
+        }.items():
+            results_path.write_text(body, "utf-8")
+            actual = _run_real_script(
+                stats_path,
+                "0",
+                (
+                    "--results",
+                    str(results_path),
+                    "--engine-min",
+                    "0",
+                    "--require-engine-measured",
+                ),
+            )
+            if actual != 2:
+                print(f"SELF-TEST FAILED: {name} exited {actual}, expected 2", file=sys.stderr)
+                rc = 1
+        results_path.write_text(lines(90, beach, "killed") + lines(5, eng, "killed"), "utf-8")
+        actual = _run_real_script(
+            stats_path,
+            "0",
+            ("--results", str(results_path), "--engine-min", "0", "--require-engine-measured"),
+        )
+        if actual != 0:
+            print(
+                f"SELF-TEST FAILED: a measured engine at floor 0 exited {actual}, expected 0",
+                file=sys.stderr,
+            )
+            rc = 1
+        cases_run = len(cases) + len(scoped) + 7
 
         missing = _run_real_script(Path(tmp) / "nope.json", "0.8")
         if missing != 2:
@@ -345,6 +493,34 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--results",
+        type=Path,
+        default=None,
+        help=(
+            "Output of `mutmut results --all true`. When given, the beachhead and the "
+            "engine/ core are scored separately: --min gates the beachhead and "
+            "--engine-min gates the engine core (#4687)."
+        ),
+    )
+    parser.add_argument(
+        "--engine-min",
+        type=float,
+        default=float(os.environ.get("MUTATION_ENGINE_MIN", "0") or "0"),
+        help=(
+            "Minimum mutation score for the engine/ core, in [0, 1]. Needs --results. "
+            "Defaults to $MUTATION_ENGINE_MIN, or 0 (report-only) if unset."
+        ),
+    )
+    parser.add_argument(
+        "--require-engine-measured",
+        action="store_true",
+        help=(
+            "Exit 2 when the engine/ split has no scoreable mutant, whatever the floor. "
+            "Keeps a report-only engine shard (floor 0) from going green on a run that "
+            "measured nothing (#3216)."
+        ),
+    )
+    parser.add_argument(
         "--self-test",
         action="store_true",
         help="prove this check can still fail, then exit (reads no real stats file)",
@@ -383,13 +559,57 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    score = compute_score(stats)
-    print(_format_summary(stats, score))
+    if args.results is None:
+        if args.require_engine_measured:
+            print(
+                "NOT MEASURED: --require-engine-measured needs a --results file.",
+                file=sys.stderr,
+            )
+            return 2
+        if args.engine_min > 0:
+            print(
+                f"NOT MEASURED: an engine floor of {args.engine_min:.1%} was requested "
+                "but no --results file was given, so the engine/ mutants cannot be "
+                "told apart from the beachhead's in the aggregate.",
+                file=sys.stderr,
+            )
+            return 2
+        return _gate(stats, args.min, args.max_no_tests_share, "every mutated module")
 
-    if args.min <= 0:
+    if not args.results.exists():
+        print(
+            f"NOT MEASURED: results file not found: {args.results}\n"
+            "  Did `mutmut results --all true` run?",
+            file=sys.stderr,
+        )
+        return 2
+    beachhead, engine = split_results(args.results.read_text("utf-8"))
+    print(_format_summary(stats, compute_score(stats), "aggregate, as exported"))
+    engine_unmeasured = args.require_engine_measured and compute_score(engine) is None
+    if engine_unmeasured:
+        print(
+            "NOT MEASURED: --require-engine-measured, but the results hold no scoreable "
+            f"{ENGINE_PREFIX}* mutant (stats pass killed, filter matched nothing, or "
+            "empty results). A floor of 0 does not excuse a run that measured nothing.",
+            file=sys.stderr,
+        )
+    rcs = [
+        _gate(beachhead, args.min, args.max_no_tests_share, BEACHHEAD_LABEL),
+        _gate(engine, args.engine_min, args.max_no_tests_share, f"engine core: {ENGINE_PREFIX}*"),
+    ]
+    # "Not measured" outranks "below the floor": it is the instruction to fix first.
+    return 2 if (2 in rcs or engine_unmeasured) else max(rcs)
+
+
+def _gate(stats: dict[str, int], floor: float, max_share: float, label: str) -> int:
+    """Gate one scope's counts against its floor; returns the exit-code contract."""
+    score = compute_score(stats)
+    print(_format_summary(stats, score, label))
+
+    if floor <= 0:
         # No floor was requested, so there is nothing to fail closed on — this
         # branch is report-only whether or not anything was scoreable.
-        print("floor: report-only (--min/MUTATION_MIN is 0) — not gating")
+        print(f"floor ({label}): report-only (floor is 0) — not gating")
         return 0
     if score is None:
         # FAIL CLOSED (#3216). A floor was requested and could not be evaluated.
@@ -397,7 +617,7 @@ def main(argv: list[str] | None = None) -> int:
         # measured at all" is the entire finding, and collapsing them here would
         # re-lose it in the other direction.
         print(
-            f"NOT MEASURED: a floor of {args.min:.1%} was requested but no mutant was "
+            f"NOT MEASURED: a floor of {floor:.1%} was requested but no mutant was "
             "scoreable.\n"
             "  mutmut ran nothing, or its stats pass died before mutating. Check the "
             "job log for `failed to collect stats`, then check that every repo file "
@@ -406,14 +626,14 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     failed = False
-    if score < args.min:
-        print(f"FAIL: score {score:.1%} is below the floor {args.min:.1%}")
+    if score < floor:
+        print(f"FAIL ({label}): score {score:.1%} is below the floor {floor:.1%}")
         failed = True
     share = compute_no_tests_share(stats)
-    if share is not None and share > args.max_no_tests_share:
+    if share is not None and share > max_share:
         print(
             f"FAIL: {share:.1%} of checked mutants were reached by no test, over the "
-            f"ceiling {args.max_no_tests_share:.1%} (#5032).\n"
+            f"ceiling {max_share:.1%} (#5032).\n"
             "  Those mutants are outside the score, so a deleted or skipped test "
             "would otherwise raise it. Restore the coverage, or raise "
             "MUTATION_MAX_NO_TESTS_SHARE deliberately."
@@ -421,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
         failed = True
     if failed:
         return 1
-    print(f"OK: score {score:.1%} meets the floor {args.min:.1%}")
+    print(f"OK ({label}): score {score:.1%} meets the floor {floor:.1%}")
     return 0
 
 
