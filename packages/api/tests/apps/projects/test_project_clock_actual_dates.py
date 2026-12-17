@@ -160,3 +160,64 @@ def test_inbound_sync_stamps_actual_dates_on_the_project_clock(
     _inbound_push(project, "todo")
     task = _inbound_push(project, status)
     assert getattr(task, field) == date.fromisoformat(_NY_TODAY)
+
+
+def _seed_with_actual_start(actual_start: str) -> dict[str, Any]:
+    return {
+        "schema_version": "1.0",
+        "program": {"slug": "clk", "name": "Clock", "methodology": "WATERFALL", "lead": "pm"},
+        "accounts": [{"slug": "pm", "username": "clk-pm", "role": "OWNER"}],
+        "projects": [
+            {
+                "slug": "p",
+                "name": "P",
+                "methodology": "WATERFALL",
+                "start_date": "2026-03-01",
+                "tasks": [
+                    {
+                        "wbs_path": "1",
+                        "name": "T",
+                        "status": "IN_PROGRESS",
+                        "duration": 5,
+                        "actual_start": actual_start,
+                    }
+                ],
+            }
+        ],
+    }
+
+
+class _ServerDate(date):
+    """``date`` whose ``today()`` is the server's (UTC) date at the pinned instant."""
+
+    @classmethod
+    def today(cls) -> _ServerDate:
+        return cls(2026, 3, 14)
+
+
+def test_seed_import_bounds_actual_dates_on_the_imported_projects_clock(
+    client: APIClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A seed carries no project zone and the importer sets none, so the imported
+    project runs on the workspace clock — and the seed's future bound must be that
+    date, not the server's (it mirrors ``actual_date_rules._bound_upper``)."""
+    from trueppm_api.apps.projects.seed import SeedValidationError, import_seed, validation
+    from trueppm_api.apps.workspace.models import Workspace
+
+    # Seed validation is Django-free, so its fallback clock is ``date.today()``;
+    # pin that to the server's date too, or a regression to it would pass here on
+    # any real day after the pinned one.
+    monkeypatch.setattr(validation, "date", _ServerDate)
+
+    ws = Workspace.load()
+    ws.timezone = "America/New_York"
+    ws.save()
+    owner = User.objects.get(username="clock-pm")
+
+    with pytest.raises(SeedValidationError) as exc:
+        import_seed(_seed_with_actual_start(_UTC_TODAY), owner=owner, create_users=True)
+    assert any("actual_start" in e for e in exc.value.errors), exc.value.errors
+
+    program = import_seed(_seed_with_actual_start(_NY_TODAY), owner=owner, create_users=True)
+    task = Task.objects.get(project__program=program)
+    assert task.actual_start == date.fromisoformat(_NY_TODAY)

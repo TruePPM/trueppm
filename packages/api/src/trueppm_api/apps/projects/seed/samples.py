@@ -29,6 +29,7 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.projects.seed.importer import import_seed
 from trueppm_api.apps.resources.models import Resource, TaskResource
 from trueppm_api.apps.resources.services import ensure_project_resource
+from trueppm_api.apps.scheduling.services import project_today
 
 _SEEDS_DIR = Path(__file__).resolve().parent.parent / "fixtures" / "seeds"
 
@@ -144,7 +145,7 @@ def sample_metadata(sample: Sample) -> SampleMetadata:
     if isinstance(payload, dict):
         # A registered bundled fixture is the trusted source the sample-only
         # sections exist for, so the catalog summarizes it on those terms.
-        report = inspect_seed(payload, allow_sample_sections=True)
+        report = inspect_seed(payload, allow_sample_sections=True, today=project_today(None))
         metadata = SampleMetadata(
             available=True,
             size_bytes=len(raw),

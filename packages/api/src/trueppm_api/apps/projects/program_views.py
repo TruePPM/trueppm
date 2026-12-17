@@ -127,6 +127,7 @@ from trueppm_api.apps.projects.views import (
     _ScheduleNotComputedError,
     pin_limit_detail,
 )
+from trueppm_api.apps.scheduling.services import project_today
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdmin
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
 from trueppm_api.core.export_downloads import stream_export_job_or_error
@@ -1373,7 +1374,7 @@ class ProgramViewSet(
                 resource_count=0,
             )
         else:
-            report = inspect_seed(payload)
+            report = inspect_seed(payload, today=project_today(None))
 
         # The destructive half of the answer (ADR-0726 §7). A dry run that says
         # "valid" while withholding "and it will move 3 projects to Trash" is
@@ -1638,7 +1639,7 @@ class ProgramViewSet(
         expected_program_id = options.validated_data.get("expected_program_id")
 
         try:
-            validate_seed(payload)
+            validate_seed(payload, today=project_today(None))
         except SeedValidationError as exc:
             # Standardized on the `detail` envelope (#1325). For the line-level
             # import report `detail` is the *list* of validation messages (the FE
