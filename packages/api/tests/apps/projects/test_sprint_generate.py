@@ -609,6 +609,50 @@ def test_explicit_capacity_lands_on_the_first_iteration_only(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("fmt", ["json", "multipart"])
+def test_fuzzed_overflow_body_is_a_400_not_a_500(
+    client: APIClient, project: Project, fmt: str
+) -> None:
+    """The exact body schemathesis sent (#5387): int4-overflowing capacity, year 3517."""
+    payload = {
+        "count": 25,
+        "length_days": 2,
+        "start_date": "3517-09-30",
+        "dry_run": False,
+        "first_sprint_capacity_points": 187108872925604,
+    }
+    res = client.post(url(project), payload, format=fmt)
+
+    assert res.status_code == 400, res.content
+    assert "first_sprint_capacity_points" in res.json()
+    assert Sprint.objects.filter(project=project).count() == 0
+
+
+@pytest.mark.django_db
+def test_capacity_at_the_int4_ceiling_is_accepted_and_one_past_is_refused(
+    client: APIClient, project: Project
+) -> None:
+    over = client.post(
+        url(project), body(count=1, first_sprint_capacity_points=2_147_483_648), format="json"
+    )
+    assert over.status_code == 400
+    assert "first_sprint_capacity_points" in over.json()
+
+    ok = client.post(
+        url(project), body(count=1, first_sprint_capacity_points=2_147_483_647), format="json"
+    )
+    assert ok.status_code == 201, ok.content
+
+
+@pytest.mark.django_db
+def test_far_future_start_date_alone_does_not_500(client: APIClient, project: Project) -> None:
+    res = client.post(
+        url(project), body(count=25, length_days=2, start_date="3517-09-30"), format="json"
+    )
+    assert res.status_code == 201, res.content
+
+
+@pytest.mark.django_db
 def test_capacity_is_not_diverted_onto_a_mid_series_sprint_on_a_rerun(
     client: APIClient, project: Project
 ) -> None:
@@ -861,3 +905,22 @@ def test_capacity_hint_is_gated_on_the_commit_path_too(project: Project) -> None
     member = _commit_hint("commit-dev", Role.MEMBER, "Dev {n}")
     assert member["points"] == 24
     assert member["basis"] == "velocity_average"
+
+
+@pytest.mark.django_db
+def test_sprint_serializer_capacity_points_is_bounded_too(
+    client: APIClient, project: Project
+) -> None:
+    """The sibling writer of Sprint.capacity_points (#5387 sweep) must also refuse overflow."""
+    res = client.post(
+        f"/api/v1/projects/{project.pk}/sprints/",
+        {
+            "name": "S",
+            "start_date": "2026-04-06",
+            "finish_date": "2026-04-17",
+            "capacity_points": 187108872925604,
+        },
+        format="json",
+    )
+    assert res.status_code == 400, res.content
+    assert "capacity_points" in res.json()

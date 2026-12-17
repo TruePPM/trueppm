@@ -71,6 +71,9 @@ MIN_SPRINT_LENGTH_DAYS = 2
 # would make a two-week default land as a two-and-a-half-week sprint.
 DEFAULT_SPRINT_LENGTH_DAYS = 10
 MAX_FIRST_INDEX = 999
+# Postgres int4 ceiling: Sprint.capacity_points is a PositiveIntegerField, so a larger
+# value passes DRF's bare IntegerField and then fails at INSERT as a DataError (500).
+MAX_CAPACITY_POINTS = 2_147_483_647
 # Calendar-day ceiling on a single window, applied to the *edited* rows a client
 # posts back. The generated path is bounded in working days, but an edited row
 # carries the operator's own dates and would otherwise accept any span the scan

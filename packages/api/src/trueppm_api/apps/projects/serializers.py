@@ -157,6 +157,7 @@ from trueppm_api.apps.projects.schema_migrations import (
 )
 from trueppm_api.apps.projects.sprint_cadence import (
     DEFAULT_SPRINT_LENGTH_DAYS,
+    MAX_CAPACITY_POINTS,
     MAX_FIRST_INDEX,
     MAX_GENERATED_SPRINTS,
     MAX_SPRINT_LENGTH_DAYS,
@@ -12097,6 +12098,7 @@ class SprintGenerateSerializer(serializers.Serializer[dict[str, Any]]):
         default=None,
         allow_null=True,
         min_value=0,
+        max_value=MAX_CAPACITY_POINTS,
         help_text=(
             "Optional points target stored on the first row of the cadence, and "
             "only when that row is one this call creates — a re-run that skips an "
