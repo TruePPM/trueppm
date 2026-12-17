@@ -1,5 +1,5 @@
 /**
- * Shell v2 Schedule opening state (#5106), behind `shell_v2`: the 448px grid, today's
+ * Shell v2 Schedule opening state (#5106), behind `shell_v2`: the 560px grid, today's
  * phase open and the others folded, children capped at ten with "N more", the per-row
  * "no committed start" chips rolled up into one footer count with a filter.
  */
@@ -164,12 +164,20 @@ test.describe('shell v2 Schedule opening state (#5106)', () => {
     await expect(page.getByText('Work item 13', { exact: true })).toBeVisible();
   });
 
-  test('the grid opens at 448px', async ({ page }) => {
+  test('the Item column leaves room to read nested names at 1520px (#5368)', async ({ page }) => {
+    await page.setViewportSize({ width: 1520, height: 900 });
+    await open(page);
+    await expect(page.getByTestId('schedule-grid-footer')).toBeVisible({ timeout: 15_000 });
+    const item = await page.getByRole('columnheader', { name: 'Item', exact: true }).boundingBox();
+    expect(item?.width ?? 0).toBeGreaterThanOrEqual(240);
+  });
+
+  test('the grid opens at 560px', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);
     await expect(page.getByTestId('schedule-grid-footer')).toBeVisible({ timeout: 15_000 });
     const box = await page.getByTestId('task-list-panel').boundingBox();
-    expect(Math.round(box?.width ?? 0)).toBe(448);
+    expect(Math.round(box?.width ?? 0)).toBe(560);
     // Exactly the five default columns: ID (WBS), task, owner, finish, total float.
     const headers = page.getByRole('columnheader');
     await expect(headers).toHaveCount(5);

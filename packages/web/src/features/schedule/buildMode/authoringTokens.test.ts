@@ -138,8 +138,10 @@ describe('parseAuthoringTokens', () => {
     expect(parseAuthoringTokens('Design >2.3-1d')[0]).toMatchObject({ query: '2.3', lag: -1 });
   });
 
-  it('converts a lag in weeks to working days', () => {
-    expect(parseAuthoringTokens('Design >2.3+1w')[0]).toMatchObject({ lag: 5 });
+  it('converts a lag in weeks to calendar days', () => {
+    expect(parseAuthoringTokens('Design >2.3+1w')[0]).toMatchObject({ lag: 7 });
+    expect(parseAuthoringTokens('Design >2.3-1w')[0]).toMatchObject({ lag: -7 });
+    expect(parseAuthoringTokens('Design >2.3+2d')[0]).toMatchObject({ lag: 2 });
   });
 
   it('lifts a quoted multi-word predecessor', () => {
