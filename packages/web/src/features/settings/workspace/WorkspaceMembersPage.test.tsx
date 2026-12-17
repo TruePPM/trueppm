@@ -1505,6 +1505,18 @@ describe('WorkspaceMembersPage — send set-password link (#5066)', () => {
     expect(screen.queryByRole('button', { name: 'Send set-password link to Sso Only' })).toBeNull();
   });
 
+  it('hides the action on a deactivated member and on one with no email', async () => {
+    setupLinkMembers({ status: 'deactivated' });
+    const { unmount } = render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    await screen.findByText('Sso Only');
+    expect(screen.queryByRole('button', { name: 'Send set-password link to Sso Only' })).toBeNull();
+    unmount();
+    setupLinkMembers({ email: '  ' });
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper() });
+    await screen.findByText('Sso Only');
+    expect(screen.queryByRole('button', { name: 'Send set-password link to Sso Only' })).toBeNull();
+  });
+
   it('confirms, posts, and toasts on success', async () => {
     setupLinkMembers();
     postMock.mockResolvedValue({ data: { sent: true } });

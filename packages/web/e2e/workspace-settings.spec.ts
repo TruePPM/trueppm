@@ -862,6 +862,10 @@ test.describe('Workspace Members page', () => {
     await confirm.getByRole('button', { name: 'Send', exact: true }).click();
     await expect.poll(() => posted).toBe(1);
     await expect(confirm).toBeHidden();
+    // The row clears the confirm on refusal too, so success is proven by the toast
+    // and by the absence of any error alert.
+    await expect(page.getByText('Set-password link sent to sam@truescope.io.')).toBeVisible();
+    await expect(members.getByRole('alert')).toHaveCount(0);
   });
 
   test('error state — a refused set-password link shows the specific reason (#5066)', async ({

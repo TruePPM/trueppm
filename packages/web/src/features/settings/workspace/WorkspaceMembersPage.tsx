@@ -1015,6 +1015,8 @@ export function WorkspaceMembersPage() {
                 // server still decides every other refusal.
                 canSendSetPasswordLink={
                   m.hasPassword === false &&
+                  m.status !== 'deactivated' &&
+                  m.email.trim() !== '' &&
                   !isSameUser(m.id, currentUser?.id) &&
                   callerRole !== null &&
                   callerRole >= WORKSPACE_ADMIN_ROLE &&
