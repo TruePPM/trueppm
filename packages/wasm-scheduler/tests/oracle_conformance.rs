@@ -32,12 +32,12 @@ use trueppm_wasm_scheduler::schedule_impl;
 const SECONDS_PER_DAY: f64 = 86_400.0;
 
 /// Corpus cases whose Rust output is a known, reviewed divergence from the
-/// reference, as `conformance.rs`'s list of the same name. ADR-1574 (#4639)
-/// reads a zero-lag or lead FF/SF link across two calendars on the successor's
+/// reference, as `conformance.rs`'s list of the same name. ADR-1574 (#4639,
+/// closed by this change) reads a zero-lag or lead FF/SF link across two calendars on the successor's
 /// calendar; this crate retires after the 0.5 tag (ADR-1573) and takes no new
 /// semantics, so it keeps the earlier forward snap, which shows up only in late
 /// dates and float on these two networks. Each entry must still name a case.
-const KNOWN_DIVERGENT: &[(&str, &str)] = &[("wide_054", "#4639"), ("wide_079", "#4639")];
+const KNOWN_DIVERGENT: &[(&str, &str)] = &[("wide_054", "ADR-1574"), ("wide_079", "ADR-1574")];
 
 fn corpus() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

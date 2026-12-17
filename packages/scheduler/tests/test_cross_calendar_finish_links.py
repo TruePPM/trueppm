@@ -91,6 +91,7 @@ def test_the_issue_example_sf_reads_back_on_the_successors_calendar() -> None:
     assert derivation.binding is not None
     assert derivation.binding.source_task_id == "T0"
     assert derivation.binding.imposed_date == date(2026, 1, 7)
+    assert derivation.binding.calendar_days_added == -2
     _assert_mc_finish(project, "T2", date(2026, 1, 7))
 
 

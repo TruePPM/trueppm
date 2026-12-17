@@ -702,10 +702,12 @@ def _forward_edge_constraints(
     FS/SS bound when the successor may *start*; FF/SF bound when it may *finish*. All
     snapping uses ``cal`` — the successor's calendar — because lag is consumed on the
     successor's calendar and the successor is the node being computed. Each bound is
-    ``next_wd(anchor + lag)``; :func:`_edge_anchor` supplies the anchor, which for a
-    milestone predecessor is the instant its successors measure from (``instants``
-    here is :func:`_forward_pass`'s link map, #4225) rather than a day it occupies
-    (#4079).
+    :func:`_edge_bound` (``next_wd(anchor + lag)``, except a zero-lag or lead FF/SF
+    link, whose anchor the successor's calendar reads back first:
+    ``next_wd(prev_wd_succ(anchor) + lag)``, ADR-1574); :func:`_edge_anchor` supplies
+    the anchor, which for a milestone predecessor is the instant its successors
+    measure from (``instants`` here is :func:`_forward_pass`'s link map, #4225)
+    rather than a day it occupies (#4079).
     """
     es_constraints: list[date] = []
     ef_constraints: list[date] = []

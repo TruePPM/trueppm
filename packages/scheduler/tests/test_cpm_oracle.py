@@ -694,6 +694,29 @@ FF_LEAD_OUT_OF_A_START_OF_DAY_MILESTONE = RefProject(
     durations={"T0": 5, "T1": 0, "T2": 1},
     links=(RefLink("T0", "T1", "FS", 2), RefLink("T1", "T2", "FF", -1)),
 )
+#: ADR-1574 (#4639) — ``A(7-day, 6d) -FF+0-> B(Mon-Fri) -FS-> C(3d)``: ``B`` must finish
+#: Fri 01-09, the Sunday close on ``A``'s week, so ``A``'s late finish is Sun 01-11 and
+#: it carries a day of float. Retreating the zero lag in calendar days gives Saturday.
+FF_LATE_FINISH_ACROSS_A_SEVEN_DAY_PREDECESSOR = RefProject(
+    start=_EPOCH,
+    durations={"T0": 6, "T1": 1, "T2": 3},
+    links=(RefLink("T0", "T1", "FF", 0), RefLink("T1", "T2", "FS", 0)),
+    calendars={"seven": RefCalendar(working_mask=0b1111111)},
+    task_calendar={"T0": "seven"},
+)
+#: ADR-1574 (#4639) — ``A(7-day, 1d) -SF+0-> B(Thu/Fri off) -FS-> C``, ``X(6d)`` setting the
+#: project finish: ``B``'s week reads Wed 01-07 through Sun 01-11 as one close, so ``A`` may
+#: start as late as Mon 01-12. Retreating on ``A``'s own calendar gives Thu 01-08.
+SF_LATE_START_INTO_A_CALENDAR_WITH_DAYS_OFF = RefProject(
+    start=_EPOCH,
+    durations={"T0": 1, "T1": 1, "T2": 1, "T3": 6},
+    links=(RefLink("T0", "T1", "SF", 0), RefLink("T1", "T2", "FS", 0)),
+    calendars={
+        "seven": RefCalendar(working_mask=0b1111111),
+        "off": RefCalendar(exceptions=((date(2026, 1, 8), date(2026, 1, 9)),)),
+    },
+    task_calendar={"T0": "seven", "T1": "off"},
+)
 
 
 # ---------------------------------------------------------------------------
@@ -703,6 +726,8 @@ FF_LEAD_OUT_OF_A_START_OF_DAY_MILESTONE = RefProject(
 
 @pytest.mark.fuzz
 @given(ref_projects(milestones=False))
+@example(FF_LATE_FINISH_ACROSS_A_SEVEN_DAY_PREDECESSOR)
+@example(SF_LATE_START_INTO_A_CALENDAR_WITH_DAYS_OFF)
 def test_python_engine_matches_reference_on_networks_of_work(project: RefProject) -> None:
     """Every compared field, every link type with lead/lag, any working-day calendar."""
     assert_matches_reference(python_engine(project), project)

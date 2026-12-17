@@ -186,9 +186,11 @@ class DerivationContribution:
     Exactly one contribution in a :class:`Derivation` carries ``is_binding=True``
     — the term the engine's ``max``/``min`` selected (its ``imposed_date`` equals
     the derived value for a date quantity). ``calendar_days_added`` is the number
-    of days the working-day snap pushed the raw offset (lag/duration arithmetic is
-    calendar-agnostic; the calendar's own contribution is this snap), computed as
-    ``(snapped_working_day - raw_offset).days`` — never estimated.
+    of days the calendar's own reading moved the raw offset (lag/duration arithmetic
+    is calendar-agnostic; the calendar's own contribution is this snap), computed as
+    ``(snapped_working_day - raw_offset).days`` — never estimated. It is negative
+    when the successor's calendar reads a zero-lag or lead FF/SF anchor back to its
+    last working day (ADR-1574, #4639).
 
     Attributes:
         kind: Constraint category, a :class:`ContributionKind` member such as
@@ -202,7 +204,8 @@ class DerivationContribution:
         lag_days: Signed lag in calendar days on the link; ``None`` for anchors.
         imposed_date: The date this constraint forced onto the target; ``None``
             for a float slack term.
-        calendar_days_added: Days the working-day snap added to the raw offset;
+        calendar_days_added: Days the working-day snap added to the raw offset
+            (negative when the successor's calendar read the anchor back);
             ``None`` when not applicable.
         slack_days: Working-day slack this term allows; ``None`` when not
             applicable.
@@ -222,7 +225,7 @@ class DerivationContribution:
     lag_days: int | None = None
     #: The date this constraint forced onto the target; ``None`` for a float slack term.
     imposed_date: date | None = None
-    #: Days the working-day snap added to the raw offset; ``None`` when N/A.
+    #: Days the snap added to the raw offset (negative when read back); ``None`` when N/A.
     calendar_days_added: int | None = None
     #: Working-day slack this term allows (free-float successor slack / total-float span).
     slack_days: int | None = None
@@ -578,7 +581,11 @@ def _pred_forward_contribution(
     the predecessor's ``early_finish`` (FS with the extra +1 inclusive→exclusive
     interval day), SS its start, and SF the last working day *before* its start on
     the predecessor's calendar (#4145) — the day before it with a positive lag
-    (#4333); then snap ``anchor + lag`` forward to the next working day. The start
+    (#4333); then ``engine._edge_bound`` places the bound on the successor's
+    calendar: ``next_wd(anchor + lag)``, except a zero-lag or lead FF/SF link
+    reads the anchor back first, ``next_wd(prev_wd_succ(anchor) + lag)``
+    (ADR-1574, #4639). ``calendar_days_added`` is then negative when that read-back
+    moves the bound earlier than the raw ``anchor + lag``. The start
     is ``engine._link_start``'s (#4523): a started task's recorded
     ``actual_start``; for in-progress work with none, its derived
     ``scheduled_start``; otherwise its ``early_start``.
