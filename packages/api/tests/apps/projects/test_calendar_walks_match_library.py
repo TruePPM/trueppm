@@ -12,9 +12,12 @@ Pure functions over a scheduler ``Calendar``: no database.
 from __future__ import annotations
 
 import random
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
+from django.utils import timezone as dj_timezone
 from trueppm_scheduler import Calendar, DateRange
 from trueppm_scheduler.calendar import (
     next_working_day,
@@ -23,7 +26,7 @@ from trueppm_scheduler.calendar import (
     working_day_count,
 )
 
-from trueppm_api.apps.projects import sprint_cadence, utilization
+from trueppm_api.apps.projects import sprint_cadence, standup, utilization
 from trueppm_api.apps.projects.services import _layered_working_days, _working_days
 from trueppm_api.apps.scheduling.finish_reading import working_time_end_day
 
@@ -166,3 +169,151 @@ def test_first_working_day_in_keeps_its_one_year_reach() -> None:
     far = start + timedelta(days=utilization._MAX_FLOOR_SCAN_DAYS * 2)
     assert utilization._first_working_day_in(31, blackout, start, far) is None
     assert _old_first_in(31, blackout, start, far) is None
+
+
+# Old-loop oracles (#5009): the hand-rolled walks this branch replaced, restated
+# verbatim from origin/main, so the wrappers are checked against the answers they
+# used to give rather than against the library calls they now make.
+_MAX = sprint_cadence.MAX_CALENDAR_SCAN_DAYS
+
+
+def _old_next_working_day(cal: Calendar, d: date) -> date:
+    """``sprint_cadence._next_working_day`` before #5009."""
+    scanned = 0
+    while not cal.is_working_day(d):
+        if scanned >= _MAX:
+            raise sprint_cadence.CadenceError("no working day")
+        d += timedelta(days=1)
+        scanned += 1
+    return d
+
+
+def _old_window_from_start(cal: Calendar, start: date, length_days: int) -> tuple[date, int]:
+    """``sprint_cadence._window_from_start`` before #5009."""
+    counted = 1
+    cursor = start
+    skipped = 0
+    scanned = 0
+    while counted < length_days:
+        cursor += timedelta(days=1)
+        scanned += 1
+        if scanned >= _MAX:
+            raise sprint_cadence.CadenceError("cannot fit")
+        if cal.is_working_day(cursor):
+            counted += 1
+        else:
+            skipped += 1
+    return cursor, skipped
+
+
+def _old_standup_day(mask: int, ranges: list[tuple[date, date]], today: date) -> date:
+    """The reverse scan in ``standup._last_working_day_start`` before #5009."""
+    day = today - timedelta(days=1)
+    for _ in range(standup._MAX_BACK_SCAN_DAYS):
+        if _old_raw_predicate(mask, ranges, day):
+            break
+        day -= timedelta(days=1)
+    return day
+
+
+def _first_working_at(offset: int) -> Calendar:
+    """Every weekday works, but a holiday blacks out the first ``offset`` days."""
+    exceptions = [DateRange(_BASE, _BASE + timedelta(days=offset - 1))] if offset > 0 else []
+    return Calendar(working_days=127, exceptions=exceptions)
+
+
+def _outcome(fn: Any, *args: Any) -> Any:
+    try:
+        return fn(*args)
+    except sprint_cadence.CadenceError:
+        return "CadenceError"
+
+
+@pytest.mark.parametrize("offset", [0, 1, _MAX - 1, _MAX, _MAX + 1])
+def test_next_working_day_keeps_its_pre_library_reach(offset: int) -> None:
+    cal = _first_working_at(offset)
+    old = _outcome(_old_next_working_day, cal, _BASE)
+    assert _outcome(sprint_cadence._next_working_day, cal, _BASE) == old
+    # The boundary itself: exactly _MAX days out is found, one more is refused.
+    assert old == ("CadenceError" if offset > _MAX else _BASE + timedelta(days=offset))
+
+
+@pytest.mark.parametrize("offset", [1, 2, _MAX - 1, _MAX, _MAX + 1])
+def test_window_from_start_keeps_its_pre_library_reach(offset: int) -> None:
+    # Day one is _BASE; the second working day is ``offset`` days later.
+    holiday = (
+        [DateRange(_BASE + timedelta(days=1), _BASE + timedelta(days=offset - 1))]
+        if offset > 1
+        else []
+    )
+    cal = Calendar(working_days=127, exceptions=holiday)
+    old = _outcome(_old_window_from_start, cal, _BASE, 2)
+    assert _outcome(sprint_cadence._window_from_start, cal, _BASE, 2) == old
+    assert old == (
+        "CadenceError" if offset >= _MAX else (_BASE + timedelta(days=offset), offset - 1)
+    )
+
+
+@pytest.mark.parametrize("length", [1, 0, -3])
+def test_window_from_start_below_one_day_is_a_one_day_window(length: int) -> None:
+    cal = Calendar(working_days=31)
+    assert _old_window_from_start(cal, _BASE, length) == (_BASE, 0)
+    assert sprint_cadence._window_from_start(cal, _BASE, length) == (_BASE, 0)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_cadence_walks_keep_their_pre_library_answers(seed: int) -> None:
+    cal = _calendar(seed)
+    start, _, length = _span(seed)
+    first = _old_next_working_day(cal, start)
+    assert sprint_cadence._next_working_day(cal, start) == first
+    assert sprint_cadence._window_from_start(cal, first, length) == _old_window_from_start(
+        cal, first, length
+    )
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_working_time_end_day_keeps_its_pre_library_answer(seed: int) -> None:
+    from trueppm_scheduler.engine import _prev_working_day
+
+    cal = _calendar(seed)
+    start, _, _ = _span(seed)
+    # The removed call, verbatim: the engine's private snap from the day before.
+    assert working_time_end_day((start, True), cal) == _prev_working_day(
+        start - timedelta(days=1), cal
+    )
+
+
+def _standup_day(mask: int, ranges: list[tuple[date, date]], today: date) -> date:
+    exc = [SimpleNamespace(exc_start=lo, exc_end=hi) for lo, hi in ranges]
+    project = SimpleNamespace(
+        calendar=SimpleNamespace(working_days=mask, exceptions=SimpleNamespace(all=lambda: exc))
+    )
+    tz = dj_timezone.get_current_timezone()
+    now = datetime.combine(today, time(12), tzinfo=tz)
+    start = standup._last_working_day_start(project, SimpleNamespace(activated_at=None), now)
+    return dj_timezone.localtime(start, tz).date()
+
+
+@pytest.mark.parametrize("blackout", [0, 1, 365, 366, 367, 400])
+def test_standup_floor_keeps_its_pre_library_answer(blackout: int) -> None:
+    today = _BASE + timedelta(days=500)
+    ranges = [(today - timedelta(days=blackout), today - timedelta(days=1))] if blackout else []
+    assert _standup_day(127, ranges, today) == _old_standup_day(127, ranges, today)
+
+
+def test_standup_floor_with_no_working_day_at_all() -> None:
+    today = _BASE + timedelta(days=500)
+    old = _old_standup_day(0, [], today)
+    assert old == today - timedelta(days=standup._MAX_BACK_SCAN_DAYS + 1)
+    assert _standup_day(0, [], today) == old
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_standup_day_keeps_its_pre_library_answer(seed: int) -> None:
+    cal = _calendar(seed)
+    ranges = [(r.start, r.end) for r in cal.exceptions]
+    today, _, _ = _span(seed)
+    assert _standup_day(cal.working_days, ranges, today) == _old_standup_day(
+        cal.working_days, ranges, today
+    )
