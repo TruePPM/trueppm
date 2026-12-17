@@ -201,7 +201,7 @@ If the dependency links form a loop (task A waits on B, B on C, and C on A), no 
 
 ### How the redesigned page will open
 
-A project will open on a fixed 448-pixel item list showing ID, task, owner, finish and float, and a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Resizing a column or turning a column on in the Display menu overrides these defaults.
+A project will open on a fixed 560-pixel item list showing ID, task, owner, finish and float, and a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Resizing a column or turning a column on in the Display menu overrides these defaults.
 
 The amber "no committed start" chip will no longer repeat on every row. The item list's footer will say how many tasks there are and how many are blocked, and one **N no committed start** button will filter the list to those tasks (select it again to show everything). The one warning a row still carries is a **Blocked** pill on a blocked task. An empty project will offer **Import plan** and **Add phase** next to **Add item**.
 

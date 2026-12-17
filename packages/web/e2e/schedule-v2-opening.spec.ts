@@ -25,6 +25,9 @@ const base = {
   linked_risks_max_severity: null,
 };
 
+// Measured width of the row-task-name element for the level-3 row. See the test.
+const MIN_NAME_WIDTH = 120;
+
 const PROJECTS = [
   {
     id: PROJECT_ID,
@@ -35,7 +38,7 @@ const PROJECTS = [
   },
 ];
 
-function rows(children = 13) {
+function rows(children = 13, deep = false) {
   const out: Record<string, unknown>[] = [
     {
       ...base,
@@ -104,13 +107,48 @@ function rows(children = 13) {
       planned_start: i <= 2 ? null : iso(-5 + i),
     });
   }
+  if (deep) {
+    // A level-3 leaf (phase > sub-phase > task) carrying a delivery-mode chip and two
+    // assignees: the row that left ~86px for its name at 448px wide (#5368).
+    out.push(
+      {
+        ...base,
+        id: 'sub',
+        wbs_path: '2.90',
+        name: 'Sub phase',
+        is_summary: true,
+        parent_id: 'now',
+        status: 'IN_PROGRESS',
+        early_start: iso(-5),
+        early_finish: iso(20),
+        planned_start: iso(-5),
+      },
+      {
+        ...base,
+        id: 'deep1',
+        wbs_path: '2.90.1',
+        name: 'Deeply nested work item',
+        is_summary: false,
+        parent_id: 'sub',
+        delivery_mode: 'scrum',
+        status: 'NOT_STARTED',
+        early_start: iso(1),
+        early_finish: iso(5),
+        planned_start: iso(1),
+        assignments: [
+          { resource_id: 'res-1', resource_name: 'Ana Rivera', units: '1.00' },
+          { resource_id: 'res-2', resource_name: 'Ben Okafor', units: '1.00' },
+        ],
+      },
+    );
+  }
   return out;
 }
 
 async function open(
   page: Page,
   children = 13,
-  opts: { demoReadOnly?: boolean; before?: (page: Page) => Promise<unknown> } = {},
+  opts: { deep?: boolean; demoReadOnly?: boolean; before?: (page: Page) => Promise<unknown> } = {},
 ) {
   await page.addInitScript(() => {
     localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
@@ -120,10 +158,10 @@ async function open(
   await setupApiMocks(page, {
     projects: PROJECTS,
     projectId: PROJECT_ID,
-    tasks: rows(children),
+    tasks: rows(children, opts.deep),
     demoReadOnly: opts.demoReadOnly ?? false,
   });
-  await setupTaskStore(page, { tasks: rows(children) });
+  await setupTaskStore(page, { tasks: rows(children, opts.deep) });
   if (opts.before) await opts.before(page);
   await page.goto(BASE_URL);
 }
@@ -164,12 +202,19 @@ test.describe('shell v2 Schedule opening state (#5106)', () => {
     await expect(page.getByText('Work item 13', { exact: true })).toBeVisible();
   });
 
-  test('the Item column leaves room to read nested names at 1520px (#5368)', async ({ page }) => {
+  test('a level-3 name with a chip and two assignees stays readable at 1520px (#5368)', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1520, height: 900 });
-    await open(page);
-    await expect(page.getByTestId('schedule-grid-footer')).toBeVisible({ timeout: 15_000 });
-    const item = await page.getByRole('columnheader', { name: 'Item', exact: true }).boundingBox();
-    expect(item?.width ?? 0).toBeGreaterThanOrEqual(240);
+    await open(page, 0, { deep: true });
+    const name = page.getByTestId('row-task-name').filter({ hasText: 'Deeply nested work item' });
+    await expect(name).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('mode-chip').first()).toBeVisible();
+    const box = await name.boundingBox();
+    // Measured with this fixture at 1520px: 132px at V2_GRID_WIDTH 560, 20px at 448 (the
+    // negative control). 120 sits above the 448 failure by a wide margin and keeps ~12px of
+    // headroom for font-metric drift on the passing side.
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(MIN_NAME_WIDTH);
   });
 
   test('the grid opens at 560px', async ({ page }) => {
