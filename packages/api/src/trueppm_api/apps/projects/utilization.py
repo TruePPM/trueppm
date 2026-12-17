@@ -49,7 +49,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from decimal import Decimal
 from typing import Any, cast
 
@@ -57,8 +57,6 @@ from django.db.models import DateField, Exists, OuterRef, Prefetch, Q
 from django.db.models.functions import Coalesce
 
 # weekday() returns 0=Mon, 1=Tue, …, 6=Sun.
-# Calendar.working_days bitmask: Mon=1, Tue=2, Wed=4, Thu=8, Fri=16, Sat=32, Sun=64.
-_DOW_BITS: list[int] = [1, 2, 4, 8, 16, 32, 64]
 
 # Sentinel calendar used when no calendar is configured: Mon–Fri, 8 h/day.
 _DEFAULT_WORKING_DAYS = 31  # 0b0011111 = Mon–Fri
@@ -80,25 +78,49 @@ def _load_band(load_pct: float) -> str:
     return "on-track"
 
 
-# TODO(#5009): once scheduler 0.5 is on PyPI the walks in this module can become
-# Calendar(...).is_working_day / working_day_count / next_working_day. They read the RAW
-# ``project.calendar`` mask + exceptions, not ``compose_project_calendar()``, so swapping
-# to a composed Calendar is a behavior change; build the Calendar from the same raw
-# mask/exceptions. tests/apps/projects/test_calendar_walks_match_library.py pins
-# ``_is_working_day`` to ``Calendar.is_working_day``.
-def _is_working_day(
+def _raw_calendar(
     working_days_mask: int,
     exception_ranges: list[tuple[datetime.date, datetime.date]],
-    d: datetime.date,
-) -> bool:
-    """Return True if `d` is a working day under the given calendar parameters.
+) -> Any:
+    """The scheduler ``Calendar`` for a RAW ``project.calendar`` mask + exception ranges.
 
-    `exception_ranges` is a pre-fetched list of (exc_start, exc_end) tuples;
-    fetching it once per resource avoids repeated DB hits in the inner loop.
+    Every walk in this module (and ``standup``'s previous-working-day reach) is the
+    engine's (``trueppm_scheduler`` working_day_count / next_working_day /
+    previous_working_day, #5009) over this calendar. It is built from the project's
+    own mask and exceptions, not ``compose_project_calendar()``: these read paths have
+    always ignored inherited bases and layers, and widening them is a behavior change
+    this module does not make silently. An inverted range (end before start) is
+    dropped: it never matched a day before, and ``DateRange`` rejects it.
     """
-    if not (working_days_mask & _DOW_BITS[d.weekday()]):
-        return False
-    return not any(exc_s <= d <= exc_e for exc_s, exc_e in exception_ranges)
+    from trueppm_scheduler import Calendar, DateRange
+
+    return Calendar(
+        working_days=working_days_mask,
+        exceptions=[DateRange(lo, hi) for lo, hi in exception_ranges if lo <= hi],
+    )
+
+
+def _iter_working_days(
+    cal: Any, start: datetime.date, end: datetime.date
+) -> Iterator[datetime.date]:
+    """Yield every working day of ``cal`` in the inclusive ``[start, end]``, in order.
+
+    Steps with the engine's ``next_working_day``. The engine raises
+    ``InvalidScheduleInput`` when no working day lies within its scan bound (or the
+    walk would leave the ``date`` range); every such case is past ``end`` here, so
+    it ends the iteration rather than the request.
+    """
+    from trueppm_scheduler import InvalidScheduleInput, next_working_day
+
+    if end < start:
+        return
+    try:
+        d = next_working_day(start, cal, inclusive=True)
+        while d <= end:
+            yield d
+            d = next_working_day(d, cal)
+    except InvalidScheduleInput:
+        return
 
 
 def _exception_ranges(
@@ -135,17 +157,17 @@ def first_working_day(project: Any) -> datetime.date:
     mask = cal.working_days if cal is not None else _DEFAULT_WORKING_DAYS
     ranges = _exception_ranges(cal.exceptions) if cal is not None else []
 
-    # TODO(#5009): per-day walk over the raw calendar; see the note on ``_is_working_day``.
     start: datetime.date = project.start_date
-    d = start
-    for _ in range(_MAX_FLOOR_SCAN_DAYS):
-        if _is_working_day(mask, ranges, d):
-            return d
-        d += datetime.timedelta(days=1)
     # Degenerate calendar — no working day within a year. Fall back to the literal
     # start_date rather than raise; the floor guard is advisory, not load-bearing,
     # and a hard error here would block all task edits on a misconfigured calendar.
-    return start
+    from trueppm_scheduler import InvalidScheduleInput, next_working_day
+
+    try:
+        d: datetime.date = next_working_day(start, _raw_calendar(mask, ranges), inclusive=True)
+    except InvalidScheduleInput:
+        return start
+    return d if (d - start).days < _MAX_FLOOR_SCAN_DAYS else start
 
 
 # ---------------------------------------------------------------------------
@@ -179,15 +201,11 @@ def _first_working_day_in(
     bitmask, or exceptions blanketing the span) cannot spin across a multi-year
     span — the same guard ``first_working_day`` applies.
     """
-    # TODO(#5009): per-day walk over the raw calendar; see the note on ``_is_working_day``.
-    d = start
-    for _ in range(_MAX_FLOOR_SCAN_DAYS):
-        if d > end:
-            return None
-        if _is_working_day(working_days_mask, exception_ranges, d):
-            return d
-        d += datetime.timedelta(days=1)
-    return None
+    cal = _raw_calendar(working_days_mask, exception_ranges)
+    d = next(_iter_working_days(cal, start, end), None)
+    if d is None or (d - start).days >= _MAX_FLOOR_SCAN_DAYS:
+        return None
+    return d
 
 
 def _partition_allocations(
@@ -475,14 +493,9 @@ def _count_working_days_in_range(
     end: datetime.date,
 ) -> int:
     """Count working days between start and end inclusive under the given calendar."""
-    # TODO(#5009): per-day walk over the raw calendar; see the note on ``_is_working_day``.
-    count = 0
-    d = start
-    while d <= end:
-        if _is_working_day(working_days_mask, exception_ranges, d):
-            count += 1
-        d += datetime.timedelta(days=1)
-    return count
+    from trueppm_scheduler import working_day_count
+
+    return int(working_day_count(start, end, _raw_calendar(working_days_mask, exception_ranges)))
 
 
 def aggregate_utilization_weekly(
@@ -522,7 +535,7 @@ def aggregate_utilization_weekly(
     week_labels: list[str] = []
     for i in range(num_weeks):
         wstart = weeks_start + datetime.timedelta(weeks=i)
-        wend = wstart + datetime.timedelta(days=6)
+        wend = wstart + datetime.timedelta(days=6)  # engine-boundary-ok: ISO week end, not a walk
         week_dates.append((wstart, wend))
         # strftime %G/%V is ISO year/week — handles year-boundary weeks correctly.
         week_labels.append(f"{wstart.strftime('%G')}-W{wstart.strftime('%V')}")
@@ -580,7 +593,7 @@ def _sum_week_hours(days: dict[str, Any], wstart: datetime.date, wend: datetime.
         iso = d.isoformat()
         if iso in days:
             total += days[iso]["hours"]
-        d += datetime.timedelta(days=1)
+        d += datetime.timedelta(days=1)  # engine-boundary-ok: sums every day of the week
     return total
 
 
@@ -936,16 +949,12 @@ def _accumulate_days(
 
     ``estimated`` marks each such day as carrying a bare-assignee estimate.
     """
-    # TODO(#5009): per-day walk over the raw calendar; see the note on ``_is_working_day``.
-    d = task_start
-    while d <= task_end:
-        if _is_working_day(mask, exc_ranges, d):
-            key = d.isoformat()
-            days[key]["hours"] = round(days[key]["hours"] + daily_hours, 4)
-            days[key]["tasks"].append(task_pk)
-            if estimated:
-                days[key]["estimated"] = True
-        d += datetime.timedelta(days=1)
+    for d in _iter_working_days(_raw_calendar(mask, exc_ranges), task_start, task_end):
+        key = d.isoformat()
+        days[key]["hours"] = round(days[key]["hours"] + daily_hours, 4)
+        days[key]["tasks"].append(task_pk)
+        if estimated:
+            days[key]["estimated"] = True
 
 
 def _accumulate_assignment(

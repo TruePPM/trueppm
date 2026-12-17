@@ -42,17 +42,14 @@ class Variance:
 
 def _memoized_count(calendar: Any) -> Callable[[date, date], int]:
     """Inclusive working-day count, cached: a slipped plan repeats the same date pairs."""
-    # TODO(#5009): call trueppm_scheduler's working_day_count once scheduler 0.5 is on
-    # PyPI. The API still supports 0.4.0, which does not have it, so importing it
-    # would break an install of the published wheel.
-    from .services import _layered_working_days
+    from trueppm_scheduler import working_day_count
 
     seen: dict[tuple[date, date], int] = {}
 
     def count(first: date, last: date) -> int:
         key = (first, last)
         if key not in seen:
-            seen[key] = _layered_working_days(calendar, first, last)
+            seen[key] = working_day_count(first, last, calendar)
         return seen[key]
 
     return count

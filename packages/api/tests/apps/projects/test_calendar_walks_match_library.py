@@ -1,12 +1,10 @@
-"""The API's hand-rolled working-day walks equal ``trueppm_scheduler.calendar`` (#5009).
+"""The API's working-day walks are ``trueppm_scheduler.calendar``'s (#5009).
 
-Characterization for the move: each API walk is pinned, input for input, to the
-public library helper that will replace it. The API cannot call those helpers yet
-— ``api:wheel-install-probe`` resolves ``trueppm-scheduler`` from PyPI, and 0.4.0
-does not have them (the #4976 constraint) — so this file is what proves the swap
-is behavior-preserving once 0.5 publishes, and what catches either side drifting
-until then. Test modules sit outside the installed package, so the probe does not
-read this file's imports.
+Each API walk is pinned, input for input, to the public library helper it now
+delegates to, so a later edit that re-derives one in the API (or wraps it with a
+bound that changes the answer) fails here. ``utilization``'s raw-calendar builder is
+pinned to the hand-rolled mask-and-ranges predicate it replaced, which is the
+behavior the read paths had before the swap.
 
 Pure functions over a scheduler ``Calendar``: no database.
 """
@@ -89,6 +87,13 @@ def test_working_time_end_day_is_the_library_previous_working_day(seed: int) -> 
     assert working_time_end_day((start, False), cal) == start
 
 
+def _old_raw_predicate(mask: int, ranges: list[tuple[date, date]], d: date) -> bool:
+    """The hand-rolled predicate ``utilization`` used before #5009 (the oracle)."""
+    if not (mask & (1 << d.weekday())):
+        return False
+    return not any(lo <= d <= hi for lo, hi in ranges)
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 def test_utilization_is_working_day_is_the_library_predicate(seed: int) -> None:
     # utilization reads the raw mask + exception ranges (not the composed calendar).
@@ -97,4 +102,67 @@ def test_utilization_is_working_day_is_the_library_predicate(seed: int) -> None:
     rng = random.Random(seed * 31 + 7)
     for _ in range(40):
         d = _BASE + timedelta(days=rng.randint(-10, 200))
-        assert utilization._is_working_day(cal.working_days, ranges, d) == cal.is_working_day(d)
+        assert utilization._raw_calendar(cal.working_days, ranges).is_working_day(d) == (
+            _old_raw_predicate(cal.working_days, ranges, d)
+        )
+
+
+def _old_first_in(
+    mask: int, ranges: list[tuple[date, date]], start: date, end: date
+) -> date | None:
+    """``utilization._first_working_day_in`` before #5009 (bounded day walk)."""
+    d = start
+    for _ in range(utilization._MAX_FLOOR_SCAN_DAYS):
+        if d > end:
+            return None
+        if _old_raw_predicate(mask, ranges, d):
+            return d
+        d += timedelta(days=1)
+    return None
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_utilization_walks_keep_their_pre_library_answers(seed: int) -> None:
+    cal = _calendar(seed)
+    ranges = [(r.start, r.end) for r in cal.exceptions]
+    start, finish, _ = _span(seed)
+    mask = cal.working_days
+
+    expected_days = [
+        start + timedelta(days=i)
+        for i in range(max((finish - start).days + 1, 0))
+        if _old_raw_predicate(mask, ranges, start + timedelta(days=i))
+    ]
+    raw = utilization._raw_calendar(mask, ranges)
+    assert list(utilization._iter_working_days(raw, start, finish)) == expected_days
+    assert utilization._count_working_days_in_range(mask, ranges, start, finish) == len(
+        expected_days
+    )
+    assert utilization._first_working_day_in(mask, ranges, start, finish) == _old_first_in(
+        mask, ranges, start, finish
+    )
+
+
+def test_raw_calendar_drops_an_inverted_exception_range_it_never_matched() -> None:
+    monday = date(2026, 1, 5)
+    raw = utilization._raw_calendar(31, [(monday, monday - timedelta(days=3))])
+    assert raw.is_working_day(monday)
+
+
+def test_degenerate_raw_calendar_walks_end_instead_of_raising() -> None:
+    start = date(2026, 1, 5)
+    finish = start + timedelta(days=30)
+    assert (
+        list(utilization._iter_working_days(utilization._raw_calendar(0, []), start, finish)) == []
+    )
+    assert utilization._first_working_day_in(0, [], start, finish) is None
+    assert utilization._count_working_days_in_range(0, [], start, finish) == 0
+
+
+def test_first_working_day_in_keeps_its_one_year_reach() -> None:
+    # Only a working day more than _MAX_FLOOR_SCAN_DAYS out: the old walk gave up.
+    start = date(2026, 1, 5)
+    blackout = [(start, start + timedelta(days=utilization._MAX_FLOOR_SCAN_DAYS + 3))]
+    far = start + timedelta(days=utilization._MAX_FLOOR_SCAN_DAYS * 2)
+    assert utilization._first_working_day_in(31, blackout, start, far) is None
+    assert _old_first_in(31, blackout, start, far) is None
