@@ -108,6 +108,7 @@ def test_export_routes_do_not_advertise_token_schemes(schema: dict[str, Any]) ->
                 names = {n for entry in op["security"] for n in entry}
                 assert names == {"jwtAuth", "cookieAuth"}, (method, path, names)
                 assert "403" in op["responses"]
+                assert "token" in op["responses"]["403"]["description"].lower(), (method, path)
 
 
 def test_free_form_object_properties_only_shrink(schema: dict[str, Any]) -> None:

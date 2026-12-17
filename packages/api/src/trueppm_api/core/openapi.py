@@ -773,7 +773,7 @@ def _annotate_operation(
 _TOKEN_REFUSED_RESPONSE = {
     "description": (
         "Refused because the caller authenticated with an API token. Managing "
-        "credentials or sign-in configuration requires a session or JWT — a token can "
+        "credentials, sign-in configuration or exports requires a session or JWT — a token can "
         "neither mint, list or revoke tokens, nor read or reconfigure SSO providers — "
         "so that revoking a leaked credential is actual containment. The ``refusal`` "
         "envelope carries ``reason: policy`` and ``constraint: capability_scope``. A "
@@ -792,7 +792,7 @@ _TOKEN_REFUSED_RESPONSE = {
                         "type": "string",
                         "example": (
                             "API tokens cannot manage credentials, sign-in "
-                            "configuration, memberships or workspace exports. Sign in "
+                            "configuration, memberships or exports. Sign in "
                             "to perform this action."
                         ),
                     },

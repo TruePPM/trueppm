@@ -1867,7 +1867,8 @@ class ProgramViewSet(
             ),
             403: OpenApiResponse(
                 description=(
-                    "Not a program Admin — or an agent (`mcp:read`) token where a member "
+                    "Not a program Admin; every API token is refused (#4928) — or, for an agent "
+                    "(`mcp:read`) token, where a member "
                     "project has opted out of agent reads and "
                     "`TRUEPPM_MCP_PROGRAM_EXPORT_POLICY` is `withhold` (#3014). The body "
                     "carries the ADR-0809 refusal envelope naming `capability_scope`."
@@ -2036,7 +2037,8 @@ class ProgramViewSet(
             ),
             403: OpenApiResponse(
                 description=(
-                    "Not a program Admin — or an agent (`mcp:read`) token where a member "
+                    "Not a program Admin; every API token is refused (#4928) — or, for an agent "
+                    "(`mcp:read`) token, where a member "
                     "project has opted out of agent reads and "
                     "`TRUEPPM_MCP_PROGRAM_EXPORT_POLICY` is `withhold` (#3014). The body "
                     "carries the ADR-0809 refusal envelope naming `capability_scope`."

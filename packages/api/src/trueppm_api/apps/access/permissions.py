@@ -2541,7 +2541,7 @@ class IsNotTokenAuthenticated(BasePermission):
     # cannot manage API tokens" would be a confidently wrong diagnosis there.
     message = (
         "API tokens cannot manage credentials, sign-in configuration, memberships or "
-        "workspace exports. Sign in to perform this action."
+        "exports. Sign in to perform this action."
     )
 
     def has_permission(self, request: Request, view: APIView) -> bool:
