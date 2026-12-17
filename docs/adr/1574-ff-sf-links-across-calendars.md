@@ -2,10 +2,10 @@
 
 ## Status
 
-Proposed (2026-12-16, #4639): zero-lag/lead refinement awaiting owner confirmation on #4639.
-The project owner's comment on #4639 decided points 1, 2 and the positive-lag rule of
-point 3; the zero-lag and lead rules of point 3 are the implementer's refinement and are
-not yet confirmed.
+Accepted (2026-12-16, #4639). The maintainer decided points 1, 2 and the positive-lag
+rule of point 3 on 2026-12-16 and confirmed the zero-lag and lead rule the same day: a
+zero-lag cross-calendar FF/SF link reaches the anchor in working time on the successor's
+calendar, and a lead counts back from there on the successor's calendar.
 
 ## Context
 

@@ -16,7 +16,15 @@ change between releases. Pin an exact version (e.g.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Changed
+
+- An FF or SF link between tasks on two different calendars is now drawn
+  (ADR-1574, #4639): the predecessor's calendar reads the anchor and the
+  successor's calendar places the finish. A zero-lag link reaches the anchor in
+  working time on the successor's calendar, and a lead counts back from there on
+  the successor's calendar. Cross-calendar FF/SF links with zero lag or a lead
+  can therefore finish earlier than before, which affects `schedule()`,
+  `derive_value` and `monte_carlo`.
 
 ## [0.5.0a2] - 2026-12-15
 

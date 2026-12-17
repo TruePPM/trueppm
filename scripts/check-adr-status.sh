@@ -266,7 +266,6 @@ ADR_DIR="docs/adr"
 ADR_STATUS_ALLOWLIST="
 0096 only Part 1 (the history diff, apps/projects/views.py) shipped; the unified activity timeline that names the ADR is still future — the citing comment says so
 0099 the Release model is 0.7 work and does not exist; the single citation is a note that Task.type matches ADR-0099's committed field shape
-1574 the engine implements it, but its zero-lag/lead rule awaits the owner's confirmation on #4639; flip the status to Accepted and drop this line once confirmed
 "
 
 # ---------------------------------------------------------------------------

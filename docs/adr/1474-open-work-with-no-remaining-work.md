@@ -98,7 +98,7 @@ produces, and a milestone's SS/SF links go through its instant, not its link sta
   extending the oracle there is tracked in #5115.
   **Superseded by #5115 (2026-11-30):** the `no_remaining` draw now puts such a task on a
   per-task calendar at an end of an FF or SF link, compared against the reference; only an
-  FF/SF link across two calendars stays refused (#4639).
+  FF/SF link across two calendars stays refused (#4639). Superseded by ADR-1574 (2026-12-16): drawn and compared.
 - The oracle compares only the position of instant-like tasks, so late dates and float for
   this case rest on hand-computed tests (`test_late_dates_and_float_of_a_task_with_no_remaining_work`)
   and engine agreement; tracked with #5115.

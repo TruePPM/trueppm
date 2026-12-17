@@ -175,3 +175,47 @@ def test_start_links_across_calendars_are_unchanged(kind: DependencyType, start:
         [_dep("A", "B", kind)],
     )
     assert _by_id(project)["B"].early_start == start
+
+
+def test_ff_late_finish_and_float_of_a_predecessor_that_is_not_the_last_task() -> None:
+    """``A (seven-day) -FF+0-> B (Mon-Fri) -FS-> C``: A's late finish inverts the anchor rule.
+
+    ``B`` must finish Fri 01-09, which is the Sunday close on ``A``'s week, so
+    ``A`` may finish as late as Sun 01-11 and carries one day of float. Retreating
+    the lag in calendar days instead (zero lag, no successor calendar) would give
+    Sat 01-10 and no float. ``A`` is not the last task, so only the late-date
+    inversion, not the forward pass, can show it.
+    """
+    project = _project(
+        [_task("A", 6, "seven"), _task("B", 1), _task("C", 3)],
+        [_dep("A", "B", DependencyType.FF), _dep("B", "C", DependencyType.FS)],
+    )
+    tasks = _by_id(project)
+    assert tasks["A"].early_finish == date(2026, 1, 10)
+    assert tasks["A"].late_finish == date(2026, 1, 11)
+    assert tasks["A"].total_float == timedelta(days=1)
+
+
+def test_sf_late_start_and_float_of_a_predecessor_that_is_not_the_last_task() -> None:
+    """``A (seven-day) -SF+0-> B (Thu/Fri off) -FS-> C``, with ``X`` setting the project finish.
+
+    ``C`` may finish as late as Mon 01-12, so ``B`` may finish Wed 01-07. ``B``'s
+    week reads every anchor from Wed 01-07 through Sun 01-11 as that same close,
+    so ``A`` may start as late as Mon 01-12, seven days of float. Retreating from
+    ``B``'s late finish on ``A``'s own calendar instead would give Thu 01-08. ``A`` is not the
+    last task, so only the late-date inversion can show it.
+    """
+    project = _project(
+        [
+            _task("A", 1, "seven"),
+            _task("B", 1, "five_off"),
+            _task("C", 1),
+            _task("X", 6),
+        ],
+        [_dep("A", "B", DependencyType.SF), _dep("B", "C", DependencyType.FS)],
+    )
+    tasks = _by_id(project)
+    assert tasks["B"].late_finish == date(2026, 1, 7)
+    assert tasks["A"].early_start == date(2026, 1, 5)
+    assert tasks["A"].late_start == date(2026, 1, 12)
+    assert tasks["A"].total_float == timedelta(days=7)
