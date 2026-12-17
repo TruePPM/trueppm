@@ -1306,8 +1306,10 @@ class Project:
             passes, so their results carry leaf tasks only; derive a summary's
             row with :func:`~trueppm_scheduler.roll_up_summary`. A key naming no
             task in ``tasks`` (a project that was already expanded) is refused
-            with :class:`InvalidScheduleInput`, as is any other public function
-            that takes a ``Project`` and does not apply the map.
+            with :class:`InvalidScheduleInput`. ``schedule()``, ``monte_carlo()``,
+            ``to_graph()`` and ``CostModel.validate()`` apply the map;
+            ``derive_value()`` raises on it; ``perturb_task_duration()``
+            refuses a summary id and otherwise keeps the map.
 
     Note:
         Concurrency: :func:`~trueppm_scheduler.schedule` and

@@ -118,8 +118,7 @@ word.**
    summary-link refusals, `MAX_EXPANDED_EDGES`) on every route, where (b) would
    make each client re-derive them. The field and caller-side expansion are
    exclusive: a key that names no task (a pre-expanded project with the map left
-   attached) raises `InvalidScheduleInput`, and so does any entry point that takes
-   a `Project` without applying the map (`derive_value`), rather than one
+   attached) raises `InvalidScheduleInput`, and so does `derive_value` (which does not apply the map), rather than one
    description silently winning. Results carry leaf rows only; summary rows remain
    a rollup step (`roll_up_summary`, the API's `apply_summary_rollups`). Not done,
    and not to be done: the Rust crate does not mirror the field and gets no WBS
@@ -127,7 +126,7 @@ word.**
    when set keeps every flat document parseable under its `deny_unknown_fields`, and
    a WBS document is refused there rather than scheduled with summaries as leaves.
    The API still expands before calling the engine and does not set the field yet;
-   adopting it waits until a released `trueppm-scheduler` carries it.)*
+   adopting it waits until a released `trueppm-scheduler` carries it, tracked in #5374. `schedule()`, `monte_carlo()`, `to_graph()` and `CostModel.validate()` apply the map; `perturb_task_duration()` refuses a summary id and otherwise keeps the map.)*
 
 3. **The scheduling engine as a separable library.**
    `trueppm-scheduler` (PyPI) and the Rust crate are usable with no API — embedded

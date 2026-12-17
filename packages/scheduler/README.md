@@ -524,7 +524,7 @@ result = schedule(Project(
 
 ### Summary tasks
 
-Through 0.5.0a2, `Project` carries no task hierarchy (the first release after 0.5.0a2 adds one, see below), and
+Through 0.5.0a2, `Project` carries no task hierarchy (the first release after 0.5.0a2 will add one, see below), and
 `schedule()` has no concept of a summary (phase) row. Every task it is given is scheduled as an ordinary leaf. Pass a phase
 straight in and a 0-duration phase becomes a milestone at the project start, and a
 link from it constrains only its direct successor, not the phase's leaves, with no
@@ -591,8 +591,9 @@ as if you had expanded the project yourself; derive a summary's row with
 is set, so a flat project's document is unchanged, and `from_json()` will read it
 back. The two routes are exclusive: a key naming no task in `tasks` (a project you
 already expanded, with the map left attached) will raise `InvalidScheduleInput`, and
-so will `derive_value()` and any other function that takes a `Project` but does not
-apply the map, rather than treating summaries as leaves
+so will `derive_value()`, rather than treating summaries as leaves. `to_graph()` and
+`CostModel.validate()` apply the map as well; `perturb_task_duration()` refuses a
+summary id and otherwise keeps the map
 ([#4171](https://gitlab.com/trueppm/trueppm/-/issues/4171)).
 
 ## Helpers and result types
