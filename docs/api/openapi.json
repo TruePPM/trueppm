@@ -83679,6 +83679,55 @@
                     },
                     "summary": {
                         "type": "object",
+                        "properties": {
+                            "filename": {
+                                "type": "string"
+                            },
+                            "rows_read": {
+                                "type": "integer"
+                            },
+                            "rows_skipped": {
+                                "type": "integer"
+                            },
+                            "tasks_created": {
+                                "type": "integer"
+                            },
+                            "plan_tasks_created": {
+                                "type": "integer"
+                            },
+                            "parked_row_count": {
+                                "type": "integer"
+                            },
+                            "review_branch_name": {
+                                "type": "string"
+                            },
+                            "error_count": {
+                                "type": "integer"
+                            },
+                            "warning_count": {
+                                "type": "integer"
+                            },
+                            "row_error_count": {
+                                "type": "integer"
+                            },
+                            "row_errors": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            },
+                            "warnings": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "error": {
+                                "type": "string",
+                                "description": "Set when the job was marked dead."
+                            }
+                        },
                         "additionalProperties": true,
                         "description": "The importer's own result summary — counts, parked rows, row errors. **Empty (`{}`), never null**, until the job has run: `result_summary` is a `JSONField(default=dict)` with `null=False` and nothing writes `None` to it. Branch on `status`, not on this being absent."
                     },
@@ -86221,8 +86270,7 @@
                 "description": "Minimal user representation in a history record.",
                 "properties": {
                     "id": {
-                        "type": "string",
-                        "format": "uuid"
+                        "type": "string"
                     },
                     "display_name": {
                         "type": "string",
@@ -114730,6 +114778,48 @@
                     "total_bytes"
                 ]
             },
+            "SystemHealthClientAddress": {
+                "type": "object",
+                "description": "How the calling request's address resolved (``describe_client_address``).",
+                "properties": {
+                    "num_proxies": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "resolved": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "remote_addr": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "forwarded_for": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "forwarded_for_entries": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "detail",
+                    "forwarded_for",
+                    "forwarded_for_entries",
+                    "num_proxies",
+                    "remote_addr",
+                    "resolved",
+                    "status"
+                ]
+            },
             "SystemHealthDeadLetter": {
                 "type": "object",
                 "properties": {
@@ -114821,8 +114911,11 @@
                         "type": "boolean"
                     },
                     "client_address": {
-                        "type": "object",
-                        "additionalProperties": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SystemHealthClientAddress"
+                            }
+                        ],
                         "description": "How the calling request's address resolved (#4020)."
                     }
                 },
@@ -114868,6 +114961,77 @@
                     },
                     "live": {
                         "type": "object",
+                        "properties": {
+                            "available": {
+                                "type": "boolean"
+                            },
+                            "window_seconds": {
+                                "type": "integer"
+                            },
+                            "pods_reporting": {
+                                "type": "integer"
+                            },
+                            "traces": {
+                                "type": "object",
+                                "properties": {
+                                    "state": {
+                                        "type": "string"
+                                    },
+                                    "last_success_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "last_success_age_seconds": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "items_per_window": {
+                                        "type": "integer"
+                                    },
+                                    "last_error": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "last_error_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "pods_reporting": {
+                                        "type": "integer"
+                                    }
+                                }
+                            },
+                            "metrics": {
+                                "type": "object",
+                                "properties": {
+                                    "state": {
+                                        "type": "string"
+                                    },
+                                    "last_success_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "last_success_age_seconds": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "items_per_window": {
+                                        "type": "integer"
+                                    },
+                                    "last_error": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "last_error_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "pods_reporting": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        },
                         "additionalProperties": true,
                         "description": "Live OTLP export health; `{available: false}` when off."
                     }
@@ -122837,12 +123001,15 @@
                         "nullable": true
                     },
                     "failure_reason": {
-                        "allOf": [
+                        "readOnly": true,
+                        "oneOf": [
                             {
                                 "$ref": "#/components/schemas/WorkflowOutboxFailureReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
                             }
-                        ],
-                        "readOnly": true
+                        ]
                     },
                     "error_message": {
                         "type": "string",

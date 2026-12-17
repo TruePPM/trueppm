@@ -9,6 +9,7 @@ from rest_framework import serializers
 
 from trueppm_api.apps.workflow_engine.models import (
     WorkflowInstance,
+    WorkflowOutboxFailureReason,
     WorkflowOutboxRow,
     WorkflowStatus,
 )
@@ -18,6 +19,13 @@ _TERMINAL = (WorkflowStatus.COMPLETED, WorkflowStatus.FAILED, WorkflowStatus.CAN
 
 class WorkflowStepSerializer(serializers.ModelSerializer[WorkflowOutboxRow]):
     """The latest step-dispatch row: where the workflow is and why it stopped."""
+
+    # Declared explicitly so the schema admits ``""``: the column is blank=True and every
+    # row that has not failed carries an empty reason, which a model-derived read-only
+    # field would omit from the enum.
+    failure_reason = serializers.ChoiceField(
+        choices=WorkflowOutboxFailureReason.choices, allow_blank=True, read_only=True
+    )
 
     class Meta:
         model = WorkflowOutboxRow

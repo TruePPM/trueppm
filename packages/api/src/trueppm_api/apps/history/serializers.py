@@ -11,7 +11,9 @@ from rest_framework import serializers
 class HistoryUserSerializer(serializers.Serializer[Any]):
     """Minimal user representation in a history record."""
 
-    id = serializers.UUIDField()
+    # The value is ``str(auth.User.pk)`` — a decimal integer PK, not a UUID — so the
+    # declaration is a plain string (the client compares it with ``isSameUser``).
+    id = serializers.CharField()
     display_name = serializers.SerializerMethodField()
 
     def get_display_name(self, obj: Any) -> str:

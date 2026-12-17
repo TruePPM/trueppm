@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 from django.conf import settings
 from django.db.models import Count
@@ -42,7 +43,7 @@ from trueppm_api.apps.observability.services import (
     start_purge_run,
 )
 from trueppm_api.apps.scheduling.models import FailedTask, FailedTaskStatus
-from trueppm_api.core.schema_fields import ArbitraryValueMapField
+from trueppm_api.core.schema_fields import open_object_field
 from trueppm_api.core.throttling import ReadyzRateThrottle
 
 # Matches trueppm_api.apps.observability.tasks._SINGLETON_KEY — the single row.
@@ -321,6 +322,46 @@ def email_metrics(_request: Request) -> HttpResponse:
     return HttpResponse(body, content_type=_PROMETHEUS_CONTENT_TYPE)
 
 
+_SIGNAL_BLOCK = {
+    "type": "object",
+    "properties": {
+        "state": {"type": "string"},
+        "last_success_at": {"type": "string", "nullable": True},
+        "last_success_age_seconds": {"type": "integer", "nullable": True},
+        "items_per_window": {"type": "integer"},
+        "last_error": {"type": "string", "nullable": True},
+        "last_error_at": {"type": "string", "nullable": True},
+        "pods_reporting": {"type": "integer"},
+    },
+}
+
+# ``{available: false}`` when export is off or the store is unreachable, otherwise the
+# aggregated block, so every key but ``available`` is optional.
+TelemetryLiveField = open_object_field(
+    "TelemetryLiveField",
+    {
+        "available": {"type": "boolean"},
+        "window_seconds": {"type": "integer"},
+        "pods_reporting": {"type": "integer"},
+        "traces": _SIGNAL_BLOCK,
+        "metrics": _SIGNAL_BLOCK,
+    },
+    help_text="Live OTLP export health; `{available: false}` when off.",
+)
+
+
+class SystemHealthClientAddressSerializer(serializers.Serializer[Any]):
+    """How the calling request's address resolved (``describe_client_address``)."""
+
+    num_proxies = serializers.IntegerField(allow_null=True)
+    resolved = serializers.CharField(allow_null=True)
+    remote_addr = serializers.CharField(allow_null=True)
+    forwarded_for = serializers.ListField(child=serializers.CharField())
+    forwarded_for_entries = serializers.IntegerField()
+    status = serializers.CharField()
+    detail = serializers.CharField()
+
+
 @extend_schema(
     summary="System health overview (operator dashboard)",
     description=(
@@ -385,16 +426,14 @@ def email_metrics(_request: Request) -> HttpResponse:
                         "metrics_enabled": serializers.BooleanField(),
                         "sampler": serializers.CharField(),
                         "sampler_arg": serializers.CharField(allow_blank=True),
-                        "live": ArbitraryValueMapField(
-                            help_text="Live OTLP export health; `{available: false}` when off."
-                        ),
+                        "live": TelemetryLiveField(),
                     },
                 ),
                 "security": inline_serializer(
                     "SystemHealthSecurity",
                     {
                         "rate_limiting_enabled": serializers.BooleanField(),
-                        "client_address": ArbitraryValueMapField(
+                        "client_address": SystemHealthClientAddressSerializer(
                             required=False,
                             help_text="How the calling request's address resolved (#4020).",
                         ),

@@ -21,6 +21,26 @@ class ArbitraryValueMapField(serializers.DictField):
         super().__init__(*args, **kwargs)
 
 
+def open_object_field(
+    name: str, properties: dict[str, Any], *, help_text: str = ""
+) -> type[serializers.DictField]:
+    """Build a map field whose known keys are typed and whose remaining keys stay open.
+
+    For a producer that merges a stable set of keys with keys owned by another module
+    (the importer's own counts, a pod-health record): the declared properties are all
+    optional, so ``{}`` and an unknown extra key both validate, while a wrong type on a
+    known key is still caught by the e2e schema guard.
+    """
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": properties,
+        "additionalProperties": True,
+    }
+    if help_text:
+        schema["description"] = help_text
+    return extend_schema_field(schema)(type(name, (serializers.DictField,), {}))
+
+
 _ROW = {"type": "object", "additionalProperties": True}
 
 
