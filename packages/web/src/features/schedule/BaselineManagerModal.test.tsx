@@ -693,6 +693,38 @@ describe('BaselineManagerModal — rename', () => {
     renameMut.isPending = false;
   });
 
+  it('Close button and scrim do not dismiss while a rename is pending, and do once it settles', () => {
+    const onClose = vi.fn();
+    renameMut.isPending = true;
+    const view = render(ROLE_ADMIN, onClose);
+    const closeBtn = screen.getByRole('button', { name: /close baselines/i });
+    expect(closeBtn.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(closeBtn);
+    fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Baselines' }));
+    expect(onClose).not.toHaveBeenCalled();
+    renameMut.isPending = false;
+    view.rerender(<BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={onClose} />);
+    expect(screen.getByRole('button', { name: /close baselines/i }).getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /close baselines/i }));
+    fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Baselines' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps focus on a readonly input when the save goes pending', () => {
+    const view = render(ROLE_ADMIN);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Baseline 1' }));
+    const input = screen.getByRole('textbox', { name: 'Name for Baseline 1' });
+    fireEvent.change(input, { target: { value: 'Phase 1' } });
+    input.focus();
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+    renameMut.isPending = true;
+    view.rerender(<BaselineManagerModal projectId="p1" currentRole={ROLE_ADMIN} onClose={vi.fn()} />);
+    const pendingInput = screen.getByRole('textbox', { name: 'Name for Baseline 1' });
+    expect(pendingInput).toHaveFocus();
+    expect(pendingInput.hasAttribute('readonly')).toBe(true);
+    renameMut.isPending = false;
+  });
+
   it('Cancel closes the editor without calling the server', () => {
     render(ROLE_ADMIN);
     fireEvent.click(screen.getByRole('button', { name: 'Rename Baseline 1' }));

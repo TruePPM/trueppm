@@ -77,12 +77,16 @@ export function BaselineManagerModal({
   // `activateBaseline.isPending` is the focusKey (web-rule 362): it disables the
   // "Set active" button the user just pressed, so the browser blurs it to <body>
   // and the trap has to re-seat.
+  // A pending rename must not dismiss the modal: the row unmounts and the per-call
+  // onSuccess/onError never fire, so the save outcome would be lost. Every dismissal
+  // path (Escape, scrim, Close button) goes through here.
+  function requestClose() {
+    if (!renameBaseline.isPending) onClose();
+  }
+
   const trapRef = useFocusTrap<HTMLDivElement>(
     deleteTarget === null && !showCaptureConfirm && !changesetSheetOpen,
-    // A pending rename must not dismiss the modal (the save outcome would be lost).
-    () => {
-      if (!renameBaseline.isPending) onClose();
-    },
+    requestClose,
     `${activateBaseline.isPending}:${renameBaseline.isPending}`,
   );
 
@@ -141,7 +145,7 @@ export function BaselineManagerModal({
       tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-overlay p-4 focus:outline-none motion-safe:animate-scrim-fade"
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
@@ -174,7 +178,8 @@ export function BaselineManagerModal({
             )}
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
+              aria-disabled={renameBaseline.isPending || undefined}
               aria-label="Close baselines"
               className="flex h-8 w-8 items-center justify-center rounded-control text-neutral-text-secondary hover:bg-neutral-surface-sunken hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
