@@ -185,6 +185,15 @@ function toDays(count: number, unit: string | undefined, hoursPerDay: number): n
   return count;
 }
 
+/**
+ * Convert a lag unit to calendar days. The engine counts lag in calendar days and
+ * snaps the result forward to a working day, so a week is 7, not the 5 working days
+ * a duration week is. The lag grammar only spells `d` and `w`.
+ */
+function toLagDays(count: number, unit: string | undefined): number {
+  return unit?.toLowerCase() === 'w' ? count * 7 : count;
+}
+
 function lexDurationTokens(raw: string, hoursPerDay: number): AnyAuthoringToken[] {
   const tokens: AnyAuthoringToken[] = [];
 
@@ -265,7 +274,7 @@ export function parseAuthoringTokens(
       raw: m[1],
       start: m.index + m[0].indexOf(m[1]),
       query,
-      lag: toDays(lagCount, m[6], hoursPerDay),
+      lag: toLagDays(lagCount, m[6]),
       // Omitted means FS — the default, and by far the common case.
       depType: (m[4]?.toUpperCase() as DependencyType | undefined) ?? 'FS',
     };
