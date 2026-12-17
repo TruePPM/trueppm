@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { ComponentType } from 'react';
 import {
@@ -266,7 +267,7 @@ describe('extension-points catalog slot table', () => {
   // widget-registry.ts), so comparing against those two lists covers the union.
   const page = readFileSync(
     resolve(
-      __dirname,
+      fileURLToPath(new URL('.', import.meta.url)),
       '../../../website/src/content/docs/architecture/extension-points.md',
     ),
     'utf8',
