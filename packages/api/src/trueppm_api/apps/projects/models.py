@@ -760,6 +760,22 @@ def format_qualified_ref(code: str, display: str) -> str:
     return f"{code}-{display}" if code and display else display
 
 
+def format_stored_task_display(stored: str) -> str:
+    """Display form of a task short id snapshotted as ``"T-<hex>"`` (#3888).
+
+    ``SprintTaskOutcome.task_short_id`` and the sprint-review rows freeze the task
+    reference as ``f"T-{task.short_id}"`` — the raw hex with a ``T-`` marker
+    (``T-0000000A``), not the decoded ``T-10``. Rows are immutable once written, so
+    the decode happens at read time: strip the marker, then decode as
+    :func:`format_short_id_display` does. A bare hex value (no marker) is accepted
+    too. A hex string never starts with ``T-``, so the strip is unambiguous.
+    """
+    if not stored:
+        return ""
+    raw = stored[2:] if stored.startswith("T-") else stored
+    return format_short_id_display(raw, "T")
+
+
 def format_qualified_task_ref(task: Any) -> str:
     """The qualified reference of a ``Task`` row whose ``project`` is loaded.
 
@@ -778,9 +794,18 @@ def qualified_task_refs(project: Any, task_ids: Any) -> dict[str, str]:
     """``{task_id: qualified reference}`` for ids of ``project``'s tasks, in one query.
 
     For engine payloads, which name tasks by id alone. An id that is not a task of
-    this project is absent, so callers choose their own blank.
+    this project is absent, so callers choose their own blank. An id that is not a
+    UUID at all is dropped before the query: a persisted forecast distribution is
+    free-form JSON, and ``pk__in`` on a UUID column raises ``ValidationError`` (a 400
+    on the Monte Carlo ``latest`` read) rather than matching nothing.
     """
-    rows = Task.objects.filter(project=project, pk__in=list(task_ids)).values_list("pk", "short_id")
+    valid_ids = []
+    for task_id in task_ids:
+        try:
+            valid_ids.append(uuid.UUID(str(task_id)))
+        except ValueError:
+            continue
+    rows = Task.objects.filter(project=project, pk__in=valid_ids).values_list("pk", "short_id")
     return {
         str(pk): format_qualified_ref(project.code, format_short_id_display(short_id, "T"))
         for pk, short_id in rows

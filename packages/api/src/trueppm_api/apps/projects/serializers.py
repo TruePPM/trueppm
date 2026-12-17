@@ -12505,6 +12505,9 @@ class DidntShipItemSerializer(serializers.Serializer[dict[str, Any]]):
 
     task_id = serializers.UUIDField(allow_null=True)
     task_short_id = serializers.CharField()
+    task_qualified_id = serializers.CharField(
+        help_text="The task's citable reference (``PLAT-T-10``), decoded from the snapshot."
+    )
     task_title = serializers.CharField()
     story_points = serializers.IntegerField(allow_null=True)
     final_status = serializers.CharField()
@@ -12526,6 +12529,9 @@ class MilestoneSlipSerializer(serializers.Serializer[dict[str, Any]]):
     milestone_id = serializers.UUIDField()
     milestone_name = serializers.CharField()
     milestone_short_id = serializers.CharField(allow_blank=True)
+    milestone_qualified_id = serializers.CharField(
+        allow_blank=True, help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
     slip_days = serializers.IntegerField()
     baseline_finish = serializers.DateField()
     forecast_finish = serializers.DateField()
@@ -13526,10 +13532,12 @@ class RetroCarryoverItemSerializer(serializers.Serializer[Any]):
     text = serializers.CharField()
     from_retro_id = serializers.UUIDField()
     from_sprint_short_id = serializers.CharField(allow_null=True)
+    from_sprint_qualified_id = serializers.CharField(allow_null=True)
     from_sprint_id = serializers.UUIDField()
     promoted_task_id = serializers.UUIDField(allow_null=True)
     promoted_task_status = serializers.CharField(allow_null=True)
     promoted_task_short_id = serializers.CharField(allow_null=True)
+    promoted_task_qualified_id = serializers.CharField(allow_null=True)
     age_days = serializers.IntegerField()
     assignee_id = serializers.IntegerField(allow_null=True)
     assignee_username = serializers.CharField(allow_null=True)
@@ -15927,9 +15935,17 @@ class ProjectRetroCarryoverItemSerializer(serializers.Serializer[dict[str, Any]]
     from_retro_id = serializers.UUIDField(read_only=True)
     from_sprint_id = serializers.UUIDField(read_only=True)
     from_sprint_short_id = serializers.CharField(read_only=True)
+    from_sprint_qualified_id = serializers.CharField(
+        read_only=True, help_text="The source sprint's citable reference (``PLAT-SP-4``)."
+    )
     promoted_task_id = serializers.UUIDField(read_only=True, allow_null=True)
     promoted_task_status = serializers.CharField(read_only=True, allow_null=True)
     promoted_task_short_id = serializers.CharField(read_only=True, allow_null=True)
+    promoted_task_qualified_id = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text="The promoted task's citable reference (``PLAT-T-10``); null if unpromoted.",
+    )
     age_days = serializers.IntegerField(read_only=True)
     assignee_id = serializers.IntegerField(read_only=True, allow_null=True)
     assignee_username = serializers.CharField(read_only=True, allow_null=True)

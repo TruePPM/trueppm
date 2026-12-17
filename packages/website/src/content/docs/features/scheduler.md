@@ -812,6 +812,17 @@ An expansion past `MAX_EXPANDED_EDGES` will be refused from leaf counts, in time
 The limit is an upper bound that counts links expanding onto the same leaf pair separately.
 :::
 
+:::note[Ships in 0.5]
+In 0.4 the expansion is always the caller's step, as above. The 0.5 release will
+add an optional `children_map` field to `Project` that carries the WBS, with the
+summary tasks left in `tasks`; `schedule()` and `monte_carlo()` will apply it through this same
+function before they run, with the same errors, and return leaf rows only. The
+project's JSON form will include `children_map` only when it is set. A project that
+carries the field must not also be expanded beforehand: a `children_map` key that
+names no task raises `InvalidScheduleInput`, as does `derive_value()`, which does
+not apply the field. The TruePPM server still expands summaries itself in 0.5.
+:::
+
 When two links resolve to the same leaf pair — say `build → test` and
 `phase-1 → test` with a 7-day lag — they merge into one edge that keeps the
 **largest** lag, so the result never depends on the order of `dependencies`. If the

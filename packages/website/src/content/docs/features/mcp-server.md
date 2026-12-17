@@ -234,7 +234,9 @@ tasks without a UUID too. `get_schedule_derivation` (`qualified_id`,
 `source_qualified_id`), `get_baseline_variance` (`task_qualified_id`),
 `get_schedule_whatif` and `whatif` (`qualified_id`, plus a `…_qualified_ids` list beside
 each list of task ids) do the same for the tasks they name.
-`get_monte_carlo_forecast` and `get_sprint_commitment_status` still identify tasks by UUID only.
+`get_monte_carlo_forecast` carries `qualified_id` on each `sensitivity` row and on
+`why.top_driver`, and its `why` sentence names that driver by it. `get_sprint_commitment_status`
+carries `task_qualified_id` on each `at_risk` and `open_scope_changes` row.
 
 ## Example prompts
 

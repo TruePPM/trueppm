@@ -780,6 +780,39 @@ def test_me_work_includes_pending_suggestions(
     assert suggested[0]["suggested_by_username"] == "member"
 
 
+@pytest.mark.django_db
+def test_me_work_hides_pending_suggestion_after_membership_removed(
+    project: Project, member: object, member_other: object
+) -> None:
+    """#3888: a removed member's still-PENDING suggestion leaves My Work.
+
+    Removing a member does not revoke the suggestion, and the row carries the
+    task's name, status and qualified id (with the project key). The addressee
+    can no longer accept or decline it (member-gated, #1373), so the row is
+    scoped to member projects exactly like the owned rows.
+    """
+    Project.objects.filter(pk=project.pk).update(code="SECRET")
+    sprint, _, item = _retro_with_item(project, assignee=member_other)
+    _client(member).post(
+        f"/api/v1/sprints/{sprint.pk}/retrospective/action-items/{item.pk}/promote/",
+        {},
+        format="json",
+    )
+    before = _client(member_other).get("/api/v1/me/work/").data["retro_action_items"]
+    assert [r["task_qualified_id"][:9] for r in before] == ["SECRET-T-"]
+
+    ProjectMembership.objects.filter(project=project, user=member_other).update(is_deleted=True)
+
+    resp = _client(member_other).get("/api/v1/me/work/")
+    assert resp.status_code == 200
+    assert resp.data["retro_action_items"] == []
+    assert "SECRET" not in str(resp.data)
+    # The suggestion itself is untouched — only its visibility changed.
+    assert TaskSuggestedAssignee.objects.get(task__project=project).state == (
+        SuggestionState.PENDING
+    )
+
+
 # ---------------------------------------------------------------------------
 # #1546 — response task carries the caller's permission flags
 # ---------------------------------------------------------------------------

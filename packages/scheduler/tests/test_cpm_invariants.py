@@ -1210,10 +1210,8 @@ def test_link_that_places_its_successor_is_a_driving_edge_on_any_link_type(
 ) -> None:
     """The same property with FF and SF links across calendars (#4704).
 
-    :func:`~tests.test_cpm_oracle.progress_projects` turns an FF/SF link between
-    two calendars into FS/SS (the reference it feeds refuses them), so the
-    property above never sees one. ``_plausible_projects`` keeps every link type
-    and a lag from a lead to over two weeks on per-task calendars.
+    ``_plausible_projects`` keeps every link type on per-task calendars and adds
+    wide lags, from a lead to over two weeks, on every link type.
     """
     try:
         schedule(project)

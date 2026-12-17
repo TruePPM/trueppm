@@ -19,13 +19,18 @@ fn fixtures_dir() -> PathBuf {
 }
 
 /// Fixtures whose Rust output is a known, tracked divergence from the Python
-/// engine. Each entry pins the fixture to its follow-up issue; the fixture stays
-/// committed (and its `expected/` snapshot generated from Python) so the gap is
-/// visible and cannot regress further, but the cross-engine comparison is skipped
-/// until the Rust engine is fixed. Empty in the normal case — a divergence must
+/// engine. Each entry pins the fixture to its tracking issue, or to the ADR that
+/// accepts the divergence as permanent; the fixture stays committed (and its
+/// `expected/` snapshot generated from Python) so the gap is visible and cannot
+/// regress further, but the cross-engine comparison is skipped until the Rust
+/// engine is fixed or, for an ADR pin, until the crate retires (ADR-1573, #4743). Empty in the normal case — a divergence must
 /// be a deliberate, reviewed entry here, never a silently-loosened assertion.
 const KNOWN_DIVERGENT: &[(&str, &str)] = &[
     // ("fixture_stem", "#NNNN"),
+    // ADR-1574: a zero-lag FF/SF link across two calendars is read on the
+    // successor's calendar. This crate retires after the 0.5 tag (ADR-1573) and
+    // takes no new semantics, so it keeps the pre-ADR-1574 forward snap here.
+    ("driving_edge_cross_calendar_ff", "ADR-1574"),
 ];
 
 /// Every top-level `*.json` under `fixtures/` (excludes the `expected/`,

@@ -57,6 +57,9 @@ from trueppm_scheduler.engine.limits import (
 from trueppm_scheduler.engine.results import (
     ScheduleResult,
 )
+from trueppm_scheduler.engine.summary import (
+    _leaf_project,
+)
 from trueppm_scheduler.models import (
     DependencyType,
     Project,
@@ -432,7 +435,9 @@ def to_graph(result: ScheduleResult, project: Project) -> GraphExport:
     Args:
         result: The :class:`ScheduleResult` returned by ``schedule(project)``.
         project: The :class:`Project` that was scheduled, supplying each
-            dependency's type and lag.
+            dependency's type and lag. A ``children_map`` on it is applied as
+            :func:`~trueppm_scheduler.schedule` applies it, so the graph holds the
+            leaf tasks and expanded links (#4171).
 
     Returns:
         A :class:`GraphExport` with one node per task and one edge per
@@ -455,6 +460,9 @@ def to_graph(result: ScheduleResult, project: Project) -> GraphExport:
         raise InvalidScheduleInput(
             f"result must be a ScheduleResult (got {type(result).__name__})."
         )
+    # schedule() ran on the leaf network a children_map describes (#4171); compare
+    # the result against that network, not the summaries it never saw.
+    project = _leaf_project(project)
     if result.project_id != project.id:
         raise InvalidScheduleInput(
             f"Result is for project {_short_repr(result.project_id)}, "

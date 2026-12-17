@@ -119,3 +119,11 @@ describe('assignedTasks', () => {
     expect(out.map((t) => t.id)).toEqual(['a']);
   });
 });
+
+describe('myWorkTaskMeta citation (#3888)', () => {
+  it('prefers the qualified id and falls back to the raw short id', () => {
+    expect(myWorkTaskMeta(task('a', { qualified_id: 'WEB-T-7' })).taskShortId).toBe('WEB-T-7');
+    expect(myWorkTaskMeta(task('a', { qualified_id: '' })).taskShortId).toBe('A');
+    expect(myWorkTaskMeta(task('a')).taskShortId).toBe('A');
+  });
+});

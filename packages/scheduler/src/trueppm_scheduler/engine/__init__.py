@@ -29,7 +29,8 @@ engine now follows the MS Project / Primavera P6 convention:
   ``A -FF+1d-> M`` lands ``M`` exactly where ``A -FS+1d-> M`` does (#4272).
 * Links **out of** a milestone measure from the instant (FS/SS, and an FF or SF
   with a positive lag, #4273, #4333) or the last working day before it (an FF or
-  SF with no lag or a lead, so a finish is monotone in its lag). The instant
+  SF with no lag or a lead, so a finish is monotone in its lag; across two
+  calendars that day is read on the successor's, ADR-1574, #4639). The instant
   is never rounded to a working day, so calendar-day lags compose through it:
   ``A -FS(l1)-> M -FS(l2)-> B`` schedules exactly as ``A -FS(l1+l2)-> B`` unless
   ``l2`` is negative or a hard floor holds ``M``. The project-start floor does not

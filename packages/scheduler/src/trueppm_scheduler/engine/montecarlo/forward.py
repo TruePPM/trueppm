@@ -23,7 +23,6 @@ from trueppm_scheduler.engine.calendar_math import (
     _next_working_day,
     _prev_working_day,
     _safe_fromordinal,
-    _safe_offset,
 )
 from trueppm_scheduler.engine.digraph import _DiGraph
 from trueppm_scheduler.engine.forward import (
@@ -33,6 +32,7 @@ from trueppm_scheduler.engine.milestones import (
     _START_ANCHORED,
     _earliest_equivalent_midnight,
     _edge_anchor,
+    _edge_bound,
     _Instant,
     _milestone_link,
     _milestone_proposal,
@@ -289,7 +289,7 @@ def _completed_edge_constraints(
             cal_of[u],
             dep.lag,
         )
-        imposed = _next_working_day(_safe_offset(anchor, dep.lag), succ_cal)
+        imposed = _edge_bound(dep.dep_type, anchor, dep.lag, succ_cal)
         # What the same link proposes to a milestone successor: engine
         # _place_milestone's own rule (#4079, #4272), not re-derived here.
         proposal, start_display = _milestone_proposal(
@@ -1257,7 +1257,15 @@ def _mc_instant_edge_bound(
         # (#4273, #4333); a lead counts back from the zero-lag anchor below.
         anchor_ord = instant - 1
     else:
-        anchor_ord = index.prev_wd_ordinal(p, instant - 1)
+        # :func:`_edge_anchor` then :func:`_edge_bound` (#4639): an FF anchors on
+        # the day the instant closes, an SF on the predecessor's last working day
+        # before it, and the successor's finish reaches that anchor in working
+        # time on its own calendar. On one calendar both ``prev_wd`` steps are the
+        # pre-#4639 single one.
+        closes = instant - 1
+        if dep.dep_type == DependencyType.SF:
+            closes = index.prev_wd_ordinal(p, closes)
+        anchor_ord = index.prev_wd_ordinal(col, closes)
     landing = anchor_ord + dep.lag.days
     bound = index.next_wd_offset(col, landing).astype(np.float64)
     if dep.dep_type not in _START_ANCHORED:
@@ -1295,9 +1303,10 @@ def _mc_edge_constraints(
     A live milestone predecessor (#4079) is read from its per-run instant —
     ``milestones`` is ``(milestone_ids, instants, index, this_col)``: FS/SS
     measure from the instant, an FF or SF with a positive lag from the day it closes
-    (#4273, #4333), and an FF or SF with no lag or a lead from the last working day
-    before it (:func:`_edge_anchor`), then ``next_wd(anchor + lag)`` on this task's
-    calendar.
+    (#4273, #4333), then ``next_wd(anchor + lag)`` on this task's calendar. With no
+    lag or a lead an FF anchors on that day and an SF on the predecessor's last
+    working day before it (:func:`_edge_anchor`), and this task's calendar reads the
+    anchor in working time before the lead counts back (:func:`_edge_bound`, #4639).
 
     An SS or SF link from started work measures from the recorded ``actual_start``
     (:func:`_link_start`, #4523), a run-invariant date, so it arrives in

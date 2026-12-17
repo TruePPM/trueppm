@@ -740,9 +740,12 @@ def test_retro_carryover_unaffected_for_humans(project: Project, owner: Any) -> 
     """The opt-out governs agents. A human reading their own project still sees it."""
     _retro_action_item(project, owner, "carryover-secret")
     _opt_out(project)
+    type(project).objects.filter(pk=project.pk).update(code="PLAT")
     resp = _human(owner).get(f"/api/v1/projects/{project.pk}/retrospective/carryover/")
     assert resp.status_code == 200, resp.data
     assert [i["text"] for i in resp.data["items"]] == ["carryover-secret"]
+    # #3888: the source sprint is cited by its qualified id on the lane.
+    assert resp.data["items"][0]["from_sprint_qualified_id"].startswith("PLAT-SP-")
 
 
 @pytest.mark.django_db

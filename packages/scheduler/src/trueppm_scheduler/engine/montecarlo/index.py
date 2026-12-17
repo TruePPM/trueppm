@@ -289,13 +289,7 @@ def _mc_pre_start_pad_days(
             record_link_lo(tid)
             continue
         bound = max(
-            _next_working_day(
-                _safe_offset(
-                    _prev_working_day(_safe_offset(link_lo[pred], -_ONE_DAY), cal_of[pred]),
-                    g[pred][tid]["dep"].lag,
-                ),
-                cal,
-            )
+            _sf_pad_bound(link_lo[pred], g[pred][tid]["dep"].lag, cal_of[pred], cal)
             for pred in g.predecessors(tid)
             if g[pred][tid]["dep"].dep_type is DependencyType.SF
         )
@@ -312,6 +306,19 @@ def _mc_pre_start_pad_days(
         record_link_lo(tid)
         earliest = min(earliest, lo[tid])
     return (project.start_date - earliest).days + _MC_PRE_START_PAD_BUFFER_DAYS, sf_linked
+
+
+def _sf_pad_bound(pred_lo: date, lag: timedelta, pred_cal: Calendar, cal: Calendar) -> date:
+    """A lower bound on the finish an SF link from a start no earlier than ``pred_lo`` allows.
+
+    The anchor is at least the predecessor's working day before ``pred_lo``; with no
+    lag or a lead the successor's calendar then reads it at or before that day
+    (:func:`_edge_bound`, #4639), so the bound the pre-start pad sizes for does too.
+    """
+    anchor = _prev_working_day(_safe_offset(pred_lo, -_ONE_DAY), pred_cal)
+    if lag <= timedelta(0):
+        anchor = _prev_working_day(anchor, cal)
+    return _next_working_day(_safe_offset(anchor, lag), cal)
 
 
 def _link_lower_bound(
@@ -347,6 +354,29 @@ def _snapped_offsets(
     """
     off = np.searchsorted(wd_ord, anchor_ords + shift_days, side="left").astype(np.float64)
     off[off > last_off] = np.nan
+    return off
+
+
+def _finish_offsets_at_or_before(
+    wd_ord: np.ndarray, last_off: int, anchor_ords: np.ndarray, lag_days: int
+) -> np.ndarray:
+    """Vectorised :func:`_edge_bound` for an FF/SF link with no lag or a lead (#4639).
+
+    The successor's finish reaches each anchor in working time on its own calendar
+    (``wd_ord``): the last of its working days at or before the anchor, then the
+    lead counted back from it and snapped forward, ``next_wd(prev_wd(A) + lag)``.
+    When the anchors are working days of the same calendar ``prev_wd`` is the
+    identity, so a single-calendar link is exactly :func:`_snapped_offsets`.
+
+    An anchor before the index start keeps its own ordinal: its ``prev_wd`` lies
+    before the start as well, and with ``lag <= 0`` both snap to offset 0. An
+    anchor past the index end cannot be resolved (a working day may lie between the
+    last entry and it), so its cell is NaN, the overrun sentinel (#4429).
+    """
+    idx = np.searchsorted(wd_ord, anchor_ords, side="right") - 1
+    prev = np.where(idx >= 0, wd_ord[np.clip(idx, 0, len(wd_ord) - 1)], anchor_ords)
+    off = _snapped_offsets(wd_ord, last_off, prev, lag_days)
+    off[anchor_ords > wd_ord[last_off]] = np.nan
     return off
 
 
@@ -403,7 +433,13 @@ def _build_lag_delta(
     elif dt == DependencyType.FF:
         # Anchor k is the exclusive EF offset (inclusive last day = wd_index[k-1]);
         # the inclusive→exclusive +1 is folded into the -(k-1) baseline.
-        off = _snapped_offsets(wd_ord_succ, last_off_succ, wd_ord_pred[:-1], lag_days)
+        # With no lag or a lead the successor's finish reaches the anchor in
+        # working time on its own calendar (:func:`_edge_bound`, #4639).
+        anchors = wd_ord_pred[:-1]
+        if lag_days <= 0:
+            off = _finish_offsets_at_or_before(wd_ord_succ, last_off_succ, anchors, lag_days)
+        else:
+            off = _snapped_offsets(wd_ord_succ, last_off_succ, anchors, lag_days)
         arr[1:] = off - k_arange[: index_size - 1]
     elif dt == DependencyType.SS:
         # Start-anchored ES constraint; both sides are inclusive starts.
@@ -421,12 +457,12 @@ def _build_lag_delta(
             # A positive lag counts from the day the start instant closes,
             # ``start - 1`` itself, not the working day before it (#4333).
             anchor_ords[:] = wd_ord_pred - 1
+            off = _snapped_offsets(wd_ord_succ, last_off_succ, anchor_ords, lag_days)
         else:
             anchor_ords[0] = pred_prev_ord
             anchor_ords[1:] = wd_ord_pred[:-1]
-        arr[:] = (
-            _snapped_offsets(wd_ord_succ, last_off_succ, anchor_ords, lag_days) + 1.0 - k_arange
-        )
+            off = _finish_offsets_at_or_before(wd_ord_succ, last_off_succ, anchor_ords, lag_days)
+        arr[:] = off + 1.0 - k_arange
     # Every cell is a whole working-day offset difference, bounded by
     # MAX_LAG_DAYS + MAX_CALENDAR_SCAN_DAYS (~73k), so int32 is exact and halves
     # the table's footprint (#4129). The float64 scratch above is one array at a
