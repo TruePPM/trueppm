@@ -189,11 +189,12 @@ export function cadenceRailFont(): string {
  * not mention near-critical, so at 200% the glyph stays 14px and a screen reader
  * gets no equivalent. That gap is known and out of scope here.
  *
- * Invariant 50 corollary (a) says that when glyphs do not fit, drop them and rely
- * on an adjacent label instead of shrinking them. These caps fall on the safe
- * side of that rule: they never go below the scale-1 size (they only stop
- * growing), and initials and ◆ have no adjacent label to defer to, so they are
- * kept at the capped size rather than dropped.
+ * Invariant 50 corollary (a) says a size that cannot hold legible type should
+ * drop the glyphs and lean on an adjacent label, and that if nothing adjacent
+ * carries the meaning the container is the wrong one. This cap does not apply
+ * that corollary: it only stops growth and never shrinks below the scale-1 size,
+ * and dropping the initials or the ◆ would lose information that has no other
+ * carrier on the canvas. That is a judgment call, not a ruling of the invariant.
  */
 export function barInitialsFont(): string {
   return `${Math.min(scaledFontPx(12), INITIALS_FONT_MAX_PX)}px Inter, system-ui, sans-serif`;
