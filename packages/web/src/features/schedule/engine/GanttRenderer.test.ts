@@ -409,7 +409,7 @@ describe('drawTimelineHeader — fiscal quarters (#755)', () => {
 // drawTaskBar — wave 3 bar render (#212)
 // ---------------------------------------------------------------------------
 
-import { drawTaskBar } from './GanttRenderer';
+import { drawTaskBar, barChipFont, barInitialsFont } from './GanttRenderer';
 
 function makeBarTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -2422,6 +2422,23 @@ describe('canvas text-only zoom font scaling (#1758)', () => {
     stubRootFontSize('4px'); // 0.25× → clamp to 0.75
     refreshFontScale();
     expect(getFontScale()).toBe(0.75);
+  });
+
+  it('bar-internal fonts cap at what fits the fixed bar/chip interior (#2288)', () => {
+    stubRootFontSize('16px');
+    refreshFontScale();
+    // Scale 1: byte-identical to the uncapped fonts.
+    expect(barChipFont()).toBe(chipFont());
+    expect(barInitialsFont()).toBe(canvasFont());
+    stubRootFontSize('32px'); // scale 2: chip 22px / initials 24px would clip
+    refreshFontScale();
+    expect(chipFont()).toContain('22px');
+    expect(barChipFont()).toBe('11px "JetBrains Mono", monospace'); // CHIP_H 12 - 1
+    expect(barInitialsFont()).toBe('14px Inter, system-ui, sans-serif'); // BAR_HEIGHT 18 - 4
+    stubRootFontSize('12px'); // scale 0.75 shrinks, never capped upward
+    refreshFontScale();
+    expect(barChipFont()).toBe('8px "JetBrains Mono", monospace');
+    expect(barInitialsFont()).toBe('9px Inter, system-ui, sans-serif');
   });
 
   it('ignores an unparseable root font-size and keeps the prior scale', () => {

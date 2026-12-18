@@ -15,6 +15,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '@/types';
 import { GanttEngineImpl, CPM_DELTA_FIELDS } from './GanttEngineImpl';
+import { getFontScale, refreshFontScale } from './GanttRenderer';
 import { applyTaskDatesDelta } from '@/hooks/useScheduleTasks';
 import { CHART_HEADER_HEIGHT, ROW_HEIGHT } from '../scheduleConstants';
 import { CALENDAR_QUARTERS, ZOOM_CONFIGS, dateToLeft, dateToRight } from './GanttScaleData';
@@ -206,7 +207,17 @@ interface Harness {
  * `bgCtxNull` makes the bg canvas return a null context to exercise the
  * constructor's getContext-failure guard.
  */
-function setup(opts?: { initialZoom?: 'day' | 'week' | 'month'; bgCtxNull?: boolean }): Harness {
+interface ObserverRecord {
+  cb: ResizeObserverCallback;
+  target: Element | null;
+  disconnect: ReturnType<typeof vi.fn>;
+}
+
+function setup(opts?: {
+  initialZoom?: 'day' | 'week' | 'month';
+  bgCtxNull?: boolean;
+  observers?: ObserverRecord[];
+}): Harness {
   let nextFrame: FrameRequestCallback | null = null;
   let rafSeq = 0;
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback): number => {
@@ -220,9 +231,18 @@ function setup(opts?: { initialZoom?: 'day' | 'week' | 'month'; bgCtxNull?: bool
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      observe = vi.fn();
+      private readonly rec: ObserverRecord;
+      constructor(cb: ResizeObserverCallback) {
+        this.rec = { cb, target: null, disconnect: roDisconnect };
+        opts?.observers?.push(this.rec);
+      }
+      observe = vi.fn((t: Element) => {
+        this.rec.target = t;
+      });
       unobserve = vi.fn();
-      disconnect = roDisconnect;
+      disconnect = (): void => {
+        roDisconnect();
+      };
     },
   );
 
@@ -834,6 +854,35 @@ describe('GanttEngineImpl — setTasks date-only delta partial repaint (#795)', 
 // ---------------------------------------------------------------------------
 // Lifecycle / teardown
 // ---------------------------------------------------------------------------
+
+describe('GanttEngineImpl — root-font sentinel (#2288)', () => {
+  it('refreshes the font scale on a sentinel resize without a container resize, and tears down', () => {
+    const observers: ObserverRecord[] = [];
+    const { engine, container, flushFrame, roDisconnect } = setup({ observers });
+    const sentinel = container.querySelector('[aria-hidden="true"]') as HTMLElement;
+    expect(sentinel).not.toBeNull();
+    expect(sentinel.style.width).toBe('10em');
+    const sentinelObs = observers.find((o) => o.target === sentinel)!;
+
+    const real = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '24px' }) as unknown as CSSStyleDeclaration);
+    try {
+      sentinelObs.cb([], {} as ResizeObserver);
+      expect(getFontScale()).toBeCloseTo(1.5);
+      flushFrame();
+    } finally {
+      globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '16px' }) as unknown as CSSStyleDeclaration);
+      refreshFontScale();
+      globalThis.getComputedStyle = real;
+    }
+
+    engine.destroy();
+    expect(roDisconnect.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(container.contains(sentinel)).toBe(false);
+    // A late callback after destroy is a no-op.
+    expect(() => sentinelObs.cb([], {} as ResizeObserver)).not.toThrow();
+  });
+});
 
 describe('GanttEngineImpl — destroy', () => {
   it('cancels the rAF loop, disconnects the ResizeObserver, and clears handlers', () => {

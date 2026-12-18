@@ -100,10 +100,12 @@ export const GHOST_BAR_HEIGHT = 6;
 // byte-identical strings to the previous hardcoded constants — a strict
 // no-regression guarantee.
 //
-// Scope is fonts-only (not bar/row heights), so bar-internal text (% chip,
-// assignee initials) still clips at high zoom, and the recompute currently hangs
-// off the container ResizeObserver. Scaling bar-internal regions and a
-// container-independent root-font trigger are tracked in TODO(#2288).
+// Row and bar heights do NOT scale (changing them reshapes layout everywhere).
+// Bar-internal text (% chip, assignee initials) therefore caps its scaled font at
+// what fits the fixed interior (`barChipFont()` / `barInitialsFont()`, #2288)
+// instead of being vertically clipped. The recompute runs off the container
+// ResizeObserver AND an em-sized sentinel in the engine, so a text-only zoom on a
+// px-fixed container is also seen (#2288).
 let _fontScale = 1;
 
 /**
@@ -143,6 +145,33 @@ export function canvasFont(): string {
  *  scaled for text-only zoom (#1758). */
 export function chipFont(): string {
   return `${scaledFontPx(11)}px "JetBrains Mono", monospace`;
+}
+
+/** Tallest font that fits inside the % chip pill (`CHIP_H`) without vertical clipping. */
+const CHIP_H = 12;
+const CHIP_FONT_MAX_PX = CHIP_H - 1;
+/** Tallest font that fits inside the bar interior (`BAR_HEIGHT`) with 2px headroom. */
+const INITIALS_FONT_MAX_PX = BAR_HEIGHT - 4;
+
+/**
+ * Chip font for bar-internal use: the text-only-zoom scaled size, capped to fit
+ * the fixed-height pill. WCAG 1.4.4 note: the capped content stays available —
+ * the % is redundant with the bar's progress fill and is in the task option's
+ * aria-label (ScheduleAriaOverlay `buildTaskAriaLabel`). Never below the
+ * unscaled-at-0.75 size, so scale 1 is byte-identical to `chipFont()`.
+ */
+export function barChipFont(): string {
+  const px = Math.min(scaledFontPx(11), CHIP_FONT_MAX_PX);
+  return `${px}px "JetBrains Mono", monospace`;
+}
+
+/**
+ * Assignee-initials font for bar-internal use, capped to fit the bar interior.
+ * Unlike the %, initials are NOT in the schedule option's aria-label (only the
+ * canvas draws them); the assignee is available in the task detail panel.
+ */
+export function barInitialsFont(): string {
+  return `${Math.min(scaledFontPx(12), INITIALS_FONT_MAX_PX)}px Inter, system-ui, sans-serif`;
 }
 
 /** Extract initials from a full name (e.g. "Jane Smith" → "JS"). */
@@ -1647,10 +1676,10 @@ function drawTaskBarChip(
       : modeLetter
     : `${Math.round(task.progress)}%`;
   const chipPadX = 4;
-  const chipH = 12;
+  const chipH = CHIP_H;
 
   ctx.save();
-  ctx.font = chipFont();
+  ctx.font = barChipFont();
   const textW = measureTextWidth(ctx, label);
   const chipW = Math.max(28, textW + chipPadX * 2);
   const chipX = barLeft + 4;
@@ -1877,10 +1906,11 @@ export function drawTaskBar(
     // the state does not ride on the dash pattern alone (WCAG 1.4.1, #5106). Drawn
     // only where the bar is wide enough to hold it without covering the fill.
     if (barWidth >= NEAR_CRITICAL_GLYPH_MIN_BAR) {
-      ctx.font = canvasFont();
+      ctx.font = barInitialsFont();
       ctx.fillStyle = _palette.barNearCritical;
       ctx.textBaseline = 'middle';
       ctx.fillText('\u25C6', barLeft + 5, barTop + BAR_HEIGHT / 2);
+      ctx.font = canvasFont(); // restore engine default (rule 71)
     }
   }
   if (criticalFrame) {
@@ -2213,8 +2243,8 @@ function drawAssigneeInitials(
   ctx.rect(barLeft, barTop, barWidth, BAR_HEIGHT);
   ctx.clip();
   const initials = getInitials(name);
-  // Initials font matches rule 50 floor when scaled for canvas (rule 71 reset below).
-  ctx.font = canvasFont();
+  // Capped to the bar interior so text-only zoom never clips it (#2288); rule 71 reset below.
+  ctx.font = barInitialsFont();
   ctx.fillStyle = _palette.chipTextOnSurface;
   ctx.textBaseline = 'middle';
   const textWidth = measureTextWidth(ctx, initials);
