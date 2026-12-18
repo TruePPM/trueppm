@@ -849,3 +849,44 @@ def test_long_dependency_cycle_message_is_bounded(monkeypatch: pytest.MonkeyPatc
         validate_seed(_valid_seed())
     msgs = [e for e in exc.value.errors if "dependency cycle" in e]
     assert msgs and all(len(m) < MAX_SEED_ERROR_CHARS + 120 for m in msgs), [len(m) for m in msgs]
+
+
+# --- integer bounds match the columns they feed (#5388) -----------------------
+#
+# A seed integer with no ``maximum`` passes validation and then fails at INSERT
+# with a DataError, a 500 or a dead import task. ``Task.story_points`` and
+# ``remaining_points`` are smallint columns, so they top out at 32767.
+
+
+@pytest.mark.parametrize("field", ["story_points", "remaining_points"])
+def test_task_points_at_the_smallint_limit_pass_and_one_past_is_refused(field: str) -> None:
+    ok = _valid_seed()
+    ok["projects"][0]["tasks"][0][field] = 32767
+    validate_seed(ok)
+
+    bad = _valid_seed()
+    bad["projects"][0]["tasks"][0][field] = 32768
+    with pytest.raises(SeedValidationError) as exc:
+        validate_seed(bad)
+    assert any(field in e or "32767" in e for e in exc.value.errors), exc.value.errors
+
+
+def test_every_seed_integer_property_declares_a_maximum() -> None:
+    """Class guard: no integer property may be left unbounded again."""
+    import json
+    from pathlib import Path
+
+    import trueppm_api.apps.projects as projects_pkg
+
+    # event.criterion indexes a list in the target task; it feeds no column.
+    index_only = {("event", "criterion")}
+    unbounded: list[str] = []
+    for name in ("seed_v1.json", "seed_v2.json"):
+        schema = json.loads((Path(projects_pkg.__file__).parent / "schemas" / name).read_text())
+        for def_name, definition in schema["$defs"].items():
+            for prop, spec in definition.get("properties", {}).items():
+                kind = spec.get("type")
+                is_int = kind == "integer" or (isinstance(kind, list) and "integer" in kind)
+                if is_int and "maximum" not in spec and (def_name, prop) not in index_only:
+                    unbounded.append(f"{name}:{def_name}.{prop}")
+    assert unbounded == []

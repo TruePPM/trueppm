@@ -160,7 +160,7 @@
           "maxItems": 20,
           "items": { "type": "string", "minLength": 1, "maxLength": 64 }
         },
-        "priority_rank": { "type": "integer", "minimum": 0 },
+        "priority_rank": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
         "story_points": { "type": "integer", "minimum": 0, "maximum": 32767 },
         "pulled_to": {
           "type": "string",
@@ -304,7 +304,7 @@
         },
         "time_of_day": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
         "end_date": { "$ref": "#/$defs/seedDate" },
-        "end_count": { "type": "integer", "minimum": 1 }
+        "end_count": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
       }
     },
     "proficiency": { "enum": ["beginner", "intermediate", "expert"] },
@@ -401,7 +401,7 @@
       "properties": {
         "key": { "$ref": "#/$defs/slug" },
         "label": { "type": "string", "minLength": 1, "maxLength": 32 },
-        "wip_limit": { "type": ["integer", "null"], "minimum": 1 }
+        "wip_limit": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 }
       }
     },
     "boardColumn": {
@@ -416,8 +416,8 @@
         "label": { "type": "string", "minLength": 1, "maxLength": 32 },
         "visible": { "type": "boolean" },
         "color": { "type": ["string", "null"], "pattern": "^#[0-9A-Fa-f]{6}$" },
-        "wip_limit": { "type": ["integer", "null"], "minimum": 1 },
-        "age_threshold_days": { "type": ["integer", "null"], "minimum": 1 },
+        "wip_limit": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 },
+        "age_threshold_days": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 },
         "lanes": {
           "type": "array",
           "maxItems": 6,
@@ -500,7 +500,7 @@
         "p80_end": { "$ref": "#/$defs/seedDate" },
         "p95_start": { "$ref": "#/$defs/seedDate" },
         "p95_end": { "$ref": "#/$defs/seedDate" },
-        "mc_iterations": { "type": "integer", "minimum": 1 },
+        "mc_iterations": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "completion_ratio": {
           "type": "number",
           "minimum": 0,
@@ -543,9 +543,9 @@
       "required": ["optimistic", "most_likely", "pessimistic"],
       "description": "Three-point PERT estimate in working days. All-or-none: present means all three; omit entirely for unestimated tasks. Never set on summary or milestone tasks.",
       "properties": {
-        "optimistic": { "type": "integer", "minimum": 0 },
-        "most_likely": { "type": "integer", "minimum": 0 },
-        "pessimistic": { "type": "integer", "minimum": 0 }
+        "optimistic": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "most_likely": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "pessimistic": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
       }
     },
     "task": {
@@ -575,7 +575,7 @@
           "description": "Final state at import. The events timeline + synthesizer reconstruct how the task reached it."
         },
         "is_milestone": { "type": "boolean" },
-        "duration": { "type": "integer", "minimum": 0 },
+        "duration": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
         "planned_start": { "$ref": "#/$defs/seedDate" },
         "actual_start": { "$ref": "#/$defs/seedDate" },
         "actual_finish": { "$ref": "#/$defs/seedDate" },
@@ -583,8 +583,8 @@
         "percent_complete": { "type": "number", "minimum": 0, "maximum": 100 },
         "notes": { "type": "string", "maxLength": 10000 },
         "estimate": { "$ref": "#/$defs/estimate" },
-        "story_points": { "type": "integer", "minimum": 0 },
-        "remaining_points": { "type": "integer", "minimum": 0 },
+        "story_points": { "type": "integer", "minimum": 0, "maximum": 32767 },
+        "remaining_points": { "type": "integer", "minimum": 0, "maximum": 32767 },
         "assignee": { "$ref": "#/$defs/slug" },
         "sprint": { "$ref": "#/$defs/slug" },
         "parent_epic": {
@@ -592,7 +592,7 @@
           "description": "wbs_path of the epic task grouping this story (Task.parent_epic)."
         },
         "dor": { "enum": ["idea", "refine", "ready"] },
-        "sprint_rank": { "type": "integer", "minimum": 0 },
+        "sprint_rank": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
         "governance_class": { "enum": ["gated", "flow", "hybrid"] },
         "delivery_mode": { "enum": ["waterfall", "scrum", "kanban", "milestone"] },
         "color": { "$ref": "#/$defs/color" },
@@ -648,6 +648,8 @@
         "dep_type": { "enum": ["FS", "SS", "FF", "SF"] },
         "lag": {
           "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
           "description": "Calendar days. Positive = delay, negative = lead."
         }
       }
@@ -695,8 +697,8 @@
         "task": { "$ref": "#/$defs/wbsPath" },
         "start": { "$ref": "#/$defs/seedDate" },
         "finish": { "$ref": "#/$defs/seedDate" },
-        "duration": { "type": "integer", "minimum": 0 },
-        "story_points": { "type": "integer", "minimum": 0 }
+        "duration": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "story_points": { "type": "integer", "minimum": 0, "maximum": 32767 }
       }
     },
     "baseline": {
@@ -816,8 +818,8 @@
           "type": "boolean",
           "description": "On sprint.scope_inject: whether the injection threatens the sprint goal."
         },
-        "points": { "type": "integer", "minimum": 0 },
-        "remaining_points": { "type": "integer", "minimum": 0 },
+        "points": { "type": "integer", "minimum": 0, "maximum": 32767 },
+        "remaining_points": { "type": "integer", "minimum": 0, "maximum": 32767 },
         "estimate": { "$ref": "#/$defs/estimate" },
         "assignee": { "$ref": "#/$defs/slug" },
         "body": { "type": "string", "maxLength": 10000 },
@@ -870,7 +872,7 @@
           "enum": ["slate", "teal", "purple", "blue", "rose", "amber", "green", "cyan"],
           "description": "Stable categorical palette key (LabelColor), never a raw hex."
         },
-        "position": { "type": "integer", "minimum": 0 }
+        "position": { "type": "integer", "minimum": 0, "maximum": 32767 }
       }
     },
     "project": {
