@@ -887,7 +887,7 @@ Health probes ship on every tier and are value-tunable under `probes.*`:
   breakdown per component.
 
 For multi-replica production the chart also ships an optional
-`PodDisruptionBudget` (`podDisruptionBudget.enabled=true`, api + worker) and an
+`PodDisruptionBudget` (`podDisruptionBudget.enabled=true`, api, worker and web; per-tier `podDisruptionBudget.<tier>.enabled`) and an
 optional `HorizontalPodAutoscaler` (`autoscaling.enabled=true`, api by default,
 worker optional). Both are **off by default**: the PDB is only meaningful at
 `replicaCount >= 2`, and the HPA needs `metrics-server` installed. These, along

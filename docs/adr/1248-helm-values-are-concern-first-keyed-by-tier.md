@@ -81,6 +81,18 @@ Option (a) from #4299: **concern first, keyed by tier.** The maintainer chose it
 6. **Beat never gets a `replicas` or `podDisruptionBudget` entry.** It is a pinned
    singleton (ADR-0081). A second Beat double-fires every periodic task, and a
    PDB on it only blocks node drains.
+7. **A concern map's `enabled` is a master switch, and each tier carries its own.**
+   (Amended by #4389.) `autoscaling.enabled` and `podDisruptionBudget.enabled`
+   render nothing while false; they never double as one tier's switch. Under
+   them, every tier entry has an `enabled` that defaults to `true`:
+   `autoscaling.api.enabled`, `autoscaling.worker.enabled` (which keeps its
+   `false` default because a CPU HPA is the wrong signal for a queue consumer) and
+   `podDisruptionBudget.{api,worker,web}.enabled`. Adding the tier switches with a
+   `true` default is additive, so every existing values file renders unchanged,
+   and worker-only autoscaling (#2276) needs `autoscaling.enabled=true`,
+   `autoscaling.api.enabled=false`, `autoscaling.worker.enabled=true` rather than a
+   redefinition of the root key. `autoscaling` has no `web` entry: the web tier is
+   static nginx and is scaled with `replicas.web`.
 
 ### The mapping (0.4 prerelease → 0.4.0)
 

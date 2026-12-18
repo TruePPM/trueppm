@@ -1327,29 +1327,39 @@ probes:
 logging:
   level: ""
 
-# PodDisruptionBudgets for the API and worker tiers (#1904). OFF by default — a PDB
+# PodDisruptionBudgets for the API, worker and web tiers (#1904). OFF by default — a PDB
 # is only meaningful at replicaCount >= 2 (the production posture); on a
 # single-replica dev install it adds nothing. Expressed as maxUnavailable so it
 # never wedges a node drain. Beat is excluded (pinned singleton).
 # https://docs.trueppm.com/administration/helm-values/#scaling-and-availability
 podDisruptionBudget:
   enabled: false
+  # `enabled` above is the master switch. Each tier below has its own switch
+  # (default true), so one tier's budget can be dropped without the others (#4389).
   api:
+    enabled: true
     maxUnavailable: 1
   worker:
+    enabled: true
     maxUnavailable: 1
   # The web tier had no budget at all until #3188 — the one tier a browser
   # actually loads was the unprotected one.
   web:
+    enabled: true
     maxUnavailable: 1
 
 # Optional HorizontalPodAutoscaler (#1904). OFF by default: an HPA overrides the
 # static replicaCount and needs metrics-server (or a custom metrics adapter)
 # installed. Enable to scale the API (and optionally the worker) on CPU/memory.
 # https://docs.trueppm.com/administration/helm-values/#scaling-and-availability
+# `enabled` is the master switch only (#4389, ADR-1248): nothing renders while it
+# is false. Under it each tier has its own switch. `api.enabled` defaults to true,
+# so turning the master on still gives the API HPA exactly as before; set
+# `api.enabled: false` with `worker.enabled: true` for worker-only autoscaling.
 autoscaling:
   enabled: false
   api:
+    enabled: true
     minReplicas: 2
     maxReplicas: 6
     targetCPUUtilizationPercentage: 75

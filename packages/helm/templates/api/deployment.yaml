@@ -12,7 +12,7 @@ spec:
   # scale-down flap. Verified before the fix: with autoscaling.enabled=true the
   # Deployment rendered `replicas: 1` against the HPA's minReplicas: 2.
   # Omitting the field lets Kubernetes keep whatever the HPA has set.
-  {{- if not .Values.autoscaling.enabled }}
+  {{- if not (include "trueppm.apiHpaOn" .) }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   {{- with (include "trueppm.rollout" (dict "root" $ "tier" "api")) }}

@@ -1057,6 +1057,9 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
             "maxUnavailable": {
               "type": [
                 "integer",
@@ -1069,6 +1072,9 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
             "maxUnavailable": {
               "type": [
                 "integer",
@@ -1081,6 +1087,9 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
             "maxUnavailable": {
               "type": [
                 "integer",
@@ -1102,6 +1111,9 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
             "minReplicas": {
               "type": "integer",
               "minimum": 1
