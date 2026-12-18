@@ -228,8 +228,8 @@ client distinguishes "the policy moved the number" from "the policy left it
 alone". The events list is empty, never absent, for a sprint with no changes.
 
 The **per-task** endpoint is [paginated](/api/reference/#pagination) instead, returning
-`{count, next, previous, results}` where each result carries the raw `task`,
-`actor`, and `sprint` foreign keys plus a `source` enum.
+`{count, next, previous, results}` where each result carries `task`,
+`actor_id` (with `actor_name`; `actor` is a deprecated alias), and `sprint`, plus a `source` enum.
 
 ## Estimation poker
 

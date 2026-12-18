@@ -88,7 +88,7 @@ Kubernetes should point a readiness probe at.
 
 ## Decimal values
 
-A decimal reaches you in one of two encodings, and the
+A decimal reaches you in one of two encodings, and, from 0.5, the
 [OpenAPI schema](#interactive-schema) says which on every field:
 
 - **`type: string, format: decimal`** is an exact decimal sent as a JSON string, such

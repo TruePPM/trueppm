@@ -298,3 +298,14 @@ def test_format_decimal_is_only_ever_a_string() -> None:
         if decl.get("format") == "decimal" and decl.get("type") != "string"
     ]
     assert not mixed, f"{mixed} pair format: decimal with a non-string type"
+
+
+def test_project_resource_effective_max_units_is_a_decimal_string() -> None:
+    """Pin the one decimal the derived-name check cannot see.
+
+    ``effective_max_units`` is declared by a single component, so the cross-component
+    name derivation never learns it is a decimal name.
+    """
+    decl = _SCHEMA["components"]["schemas"]["ProjectResource"]["properties"]["effective_max_units"]
+    assert decl["type"] == "string"
+    assert decl["format"] == "decimal"
