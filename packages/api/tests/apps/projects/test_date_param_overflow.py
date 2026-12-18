@@ -54,10 +54,12 @@ class TestDateMaxOverflow:
         assert resp.status_code == 400
 
     def test_utilization_window(self, client: APIClient, project: Project) -> None:
-        resp = client.get(f"/api/v1/projects/{project.pk}/utilization/", {"start": FAR, "end": FAR})
+        resp = client.get(
+            f"/api/v1/projects/{project.pk}/utilization/", {"start": "2026-03-02", "end": FAR}
+        )
         assert resp.status_code == 400
 
-    def test_calendar_preview_end(self, client: APIClient, project: Project) -> None:
+    def test_calendar_preview_start(self, client: APIClient, project: Project) -> None:
         resp = client.get(
             f"/api/v1/projects/{project.pk}/calendars/preview/", {"start": FAR, "end": FAR}
         )

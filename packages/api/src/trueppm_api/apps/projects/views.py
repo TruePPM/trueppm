@@ -352,6 +352,12 @@ from trueppm_api.apps.projects.serializers import (
     TaskWriteRefusal,
     TaskWriteResponseSerializer,
 )
+
+# Module-level on purpose, against the lazy-import convention the rest of this file
+# follows for `services`: `@extend_schema` is evaluated at class-creation time, so the
+# burn window bounds must be importable then for the OpenAPI parameter descriptions to
+# quote the same constants the view enforces (#3566). Safe because `services` imports
+# models lazily and never imports this module.
 from trueppm_api.apps.projects.services import (
     MAX_BURN_HORIZON_DAYS,
     MAX_BURN_WINDOW_DAYS,
@@ -401,12 +407,6 @@ from trueppm_api.apps.webhooks.models import (
 )
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
-
-# Module-level on purpose, against the lazy-import convention the rest of this file
-# follows for `services`: `@extend_schema` is evaluated at class-creation time, so the
-# burn window bounds must be importable then for the OpenAPI parameter descriptions to
-# quote the same constants the view enforces (#3566). Safe because `services` imports
-# models lazily and never imports this module.
 from trueppm_api.core.dateparse import exceeds_window_ceiling
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
 from trueppm_api.core.export_downloads import stream_export_job_or_error
