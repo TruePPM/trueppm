@@ -253,6 +253,12 @@ export interface Task {
    * `undefined` on rows that predate the field; callers fall back to the mode check.
    */
   canEditEstimates?: boolean;
+  /**
+   * Server-derived time-log verdict (ADR-0185 §3), wire key `can_log_time`. A Member may
+   * log against any task on a project they belong to, so this is NOT `canEdit`. Gate the
+   * "Log time" affordance off it; `undefined` (pre-field rows) fails closed.
+   */
+  canLogTime?: boolean;
   /** Agent-task fields (ADR-1485 child 14); wire keys snake_case, mapped in `mapTask`. */
   executorKind?: 'human' | 'agent';
   agentState?: '' | 'queued' | 'running' | 'done' | 'needs_review' | 'refused';

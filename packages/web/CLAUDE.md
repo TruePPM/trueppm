@@ -384,3 +384,5 @@ the surfaces they govern; they are simply not part of the set indexed above.
 - A row-3 control that removes itself when used (Apply suggestions…, Show all) must leave focus on a stable target. The diff confirm seats focus on its own action.
 
 484. **Text on `bg-brand-primary-light` is `text-brand-primary`, never `text-brand-primary-dark` (4.1:1 in dark).** → [rule](../../docs/design/invariants/484-text-on-bg-brand-primary-light-is-text-brand-primary.md)
+
+489. **An inline form in a popover collapses on Escape (focus back to the trigger) before the popover closes; success is announced via the toast host, not a region the close unmounts.** → [rule](../../docs/design/invariants/489-an-inline-form-in-a-popover-collapses-on-escape-before-the-popover-closes.md)

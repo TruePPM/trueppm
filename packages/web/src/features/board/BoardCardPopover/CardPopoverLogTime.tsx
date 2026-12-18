@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { toast } from '@/components/Toast';
+import { parseHoursToMinutes } from '@/lib/parseHours';
+import { addDaysIso } from '@/features/timesheet/weekModel';
+import { todayIso, useCreateTimeEntry } from '@/hooks/useTimeEntry';
+
+/** Mirrors the server default backdate window (`TIMETRACKING_BACKDATE_DAYS`). */
+const BACKDATE_DAYS = 60;
+
+export interface CardPopoverLogTimeProps {
+  taskId: string;
+  taskName: string;
+  taskShortId: string;
+  projectId: string;
+  projectName: string;
+  /** Called after a successful log — the popover closes and the toast announces. */
+  onLogged: () => void;
+  /** Cancel / Escape: collapse the form and hand focus back to the "Log time" button. */
+  onCancel: () => void;
+}
+
+/** `90` → `1.5`, `60` → `1`, `20` → `0.33`: decimal hours without trailing zeros. */
+function formatHours(minutes: number): string {
+  return String(Number((minutes / 60).toFixed(2)));
+}
+
+/**
+ * Inline "Log time" form inside the card popover (#609). Posts through the same
+ * `useCreateTimeEntry` mutation the My Work popover uses (offline outbox, optimistic
+ * week cache, idempotency key), so there is exactly one write path for time entries.
+ * Hours accept `1.5` or `1:30`. The confirmation goes through the toast host, which is
+ * an `aria-live="polite"` region that outlives this component — the popover closes on
+ * success, so a live region local to it would be torn out before it announced.
+ */
+export function CardPopoverLogTime({
+  taskId,
+  taskName,
+  taskShortId,
+  projectId,
+  projectName,
+  onLogged,
+  onCancel,
+}: CardPopoverLogTimeProps) {
+  const create = useCreateTimeEntry();
+  const hoursRef = useRef<HTMLInputElement>(null);
+  const [hours, setHours] = useState('');
+  const [entryDate, setEntryDate] = useState(() => todayIso());
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    hoursRef.current?.focus();
+  }, []);
+
+  const today = todayIso();
+  const minDate = addDaysIso(today, -BACKDATE_DAYS);
+  const minutes = parseHoursToMinutes(hours);
+  const hoursInvalid = hours.trim() !== '' && (minutes === null || minutes === 0);
+  const canSubmit = minutes !== null && minutes > 0 && !create.isPending;
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!canSubmit || minutes === null) return;
+    setError(null);
+    create.mutate(
+      {
+        taskId,
+        taskShortId,
+        taskName,
+        projectId,
+        projectName,
+        minutes,
+        entryDate,
+        note: note.trim(),
+      },
+      {
+        onSuccess: () => {
+          toast.success(`${formatHours(minutes)}h logged on ${taskName}`);
+          onLogged();
+        },
+        // Keep the form open with what the user typed so they can retry or adjust.
+        onError: () => setError("Couldn't log time — try again."),
+      },
+    );
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    // Escape collapses the form first; a second Escape (form gone) closes the popover.
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      onCancel();
+    }
+  }
+
+  const fieldClass =
+    'h-9 min-h-11 md:min-h-0 rounded-control border bg-neutral-surface px-2 text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      onKeyDown={onKeyDown}
+      aria-label={`Log time on ${taskName}`}
+      className="flex flex-col gap-2 px-4 py-2.5 border-t border-neutral-border bg-neutral-surface-raised"
+    >
+      <div className="flex gap-2">
+        <label className="flex flex-1 flex-col gap-1 text-xs text-neutral-text-secondary">
+          Hours
+          <input
+            ref={hoursRef}
+            type="text"
+            inputMode="decimal"
+            value={hours}
+            onChange={(e) => setHours(e.target.value)}
+            placeholder="1.5 or 1:30"
+            aria-invalid={hoursInvalid}
+            aria-describedby={hoursInvalid ? 'card-log-hours-error' : undefined}
+            className={`${fieldClass} ${hoursInvalid ? 'border-semantic-critical' : 'border-neutral-border'}`}
+          />
+        </label>
+        <label className="flex flex-1 flex-col gap-1 text-xs text-neutral-text-secondary">
+          Date
+          <input
+            type="date"
+            value={entryDate}
+            min={minDate}
+            max={today}
+            onChange={(e) => setEntryDate(e.target.value)}
+            className={`${fieldClass} border-neutral-border`}
+          />
+        </label>
+      </div>
+      {hoursInvalid && (
+        <span id="card-log-hours-error" className="text-xs text-semantic-critical">
+          Enter hours like 1.5 or 1:30.
+        </span>
+      )}
+      <label className="flex flex-col gap-1 text-xs text-neutral-text-secondary">
+        Note (optional)
+        <input
+          type="text"
+          value={note}
+          maxLength={500}
+          onChange={(e) => setNote(e.target.value)}
+          className={`${fieldClass} border-neutral-border`}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="text-xs text-semantic-critical">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-8 min-h-11 md:min-h-0 px-3 rounded-control text-[13px] text-neutral-text-secondary hover:text-neutral-text-primary focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={!canSubmit}
+          className="h-8 min-h-11 md:min-h-0 px-3.5 rounded-control bg-brand-primary text-neutral-text-inverse text-[13px] font-medium hover:bg-brand-primary-dark focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-brand-primary focus-visible:outline-none disabled:opacity-40"
+        >
+          {create.isPending ? 'Logging…' : 'Log time'}
+        </button>
+      </div>
+    </form>
+  );
+}

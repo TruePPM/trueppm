@@ -1,14 +1,19 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Task } from '@/types';
 import { BoardCardPopover } from './index';
 
+const { postMock, toastSuccess } = vi.hoisted(() => ({ postMock: vi.fn(), toastSuccess: vi.fn() }));
 vi.mock('@/api/client', () => ({
   apiClient: {
     get: vi.fn().mockResolvedValue({ data: { count: 0, next: null, previous: null, results: [] } }),
+    post: postMock,
   },
+}));
+vi.mock('@/components/Toast', () => ({
+  toast: { success: toastSuccess, error: vi.fn(), action: vi.fn() },
 }));
 
 const PROJECT_ID = 'project-1';
@@ -274,5 +279,79 @@ describe('BoardCardPopover (issue #304)', () => {
     const last = focusables[focusables.length - 1];
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(last);
+  });
+});
+
+describe('BoardCardPopover — Log time (#609)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    postMock.mockResolvedValue({
+      data: { id: 'e1', task: 't1', user: 1, minutes: 90, entry_date: '2026-05-04', note: '',
+        source: 'manual', server_version: 1, created_at: '2026-05-04T00:00:00Z' },
+    });
+  });
+
+  it('hides the action unless the server says the user can log time (fails closed)', () => {
+    renderPopover(baseTask());
+    expect(screen.queryByRole('button', { name: 'Log time' })).not.toBeInTheDocument();
+    renderPopover(baseTask({ canLogTime: false }));
+    expect(screen.queryByRole('button', { name: 'Log time' })).not.toBeInTheDocument();
+  });
+
+  it('expands the form with Hours focused, and Cancel returns focus to the trigger', async () => {
+    renderPopover(baseTask({ canLogTime: true }));
+    const trigger = screen.getByRole('button', { name: 'Log time' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(trigger);
+    expect(screen.getByLabelText('Hours')).toHaveFocus();
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByLabelText('Hours')).not.toBeInTheDocument();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('Escape collapses the form without closing the popover', () => {
+    const { props } = renderPopover(baseTask({ canLogTime: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
+    fireEvent.keyDown(screen.getByLabelText('Hours'), { key: 'Escape' });
+    expect(screen.queryByLabelText('Hours')).not.toBeInTheDocument();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('validates hours: submit disabled when empty, flags junk, accepts 1:30', () => {
+    renderPopover(baseTask({ canLogTime: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
+    const form = screen.getByRole('form', { name: /Log time on/ });
+    const submit = () => form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: 'abc' } });
+    expect(screen.getByText('Enter hours like 1.5 or 1:30.')).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1:30' } });
+    expect(submit()).toBeEnabled();
+  });
+
+  it('submits once, announces "{hours}h logged on {task}", and closes', async () => {
+    const { props } = renderPopover(baseTask({ canLogTime: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1.5' } });
+    fireEvent.change(screen.getByLabelText(/Note/), { target: { value: ' pairing ' } });
+    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(postMock.mock.calls[0][0]).toBe('/tasks/t1/time-entries/');
+    expect(postMock.mock.calls[0][1]).toMatchObject({ minutes: 90, note: 'pairing' });
+    expect(toastSuccess).toHaveBeenCalledWith('1.5h logged on Design review with stakeholders');
+  });
+
+  it('shows a server refusal inline and keeps the form open with its input', async () => {
+    postMock.mockRejectedValue({ response: { status: 400 } });
+    const { props } = renderPopover(baseTask({ canLogTime: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '2' } });
+    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't log time");
+    expect(screen.getByLabelText('Hours')).toHaveValue('2');
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 });

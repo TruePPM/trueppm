@@ -319,6 +319,10 @@ The board toolbar (top of the board) groups its controls into these clusters:
 - **Layout segmented control** — **Rail · Drawer · Queue** backlog layout variants
 - **More⋯ overflow** — collapse/expand all lanes, **WIP** limit chips, column **Tints**, **EVM** mode, the **Columns** configuration panel, and **Export PDF** (see below)
 
+**My tasks is scoped to this project.** While it is on, the banner above the board carries a **See work across all projects →** link to [My Work](/features/my-work/), which lists your tasks from every project. If you have no tasks here, the empty state offers the same link.
+
+**Log time from a card.** Clicking a card opens its popover; **Log time** (shown only if you can log time on that task) expands an inline form for **Hours** (`1.5` or `1:30`), **Date** (defaults to today) and an optional note. Submitting logs the entry, closes the popover and announces "1.5h logged on *task name*". A refusal from the server appears inline and keeps the form open. **Escape** closes the form first, then the popover. The entry appears on your [Timesheet](/features/timesheet/).
+
 ## Search
 
 The toolbar's search box finds cards by **title, description and comments** across the project (a card whose only match is in a comment still lights up). Press <kbd>/</kbd> anywhere on the board to focus it (typing in a form never steals focus to search).

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { StarIcon, ToolsIcon } from '@/components/Icons';
 
 const BANNER_CLASS = `flex items-center gap-2 px-3 py-1.5 text-xs
@@ -14,13 +15,15 @@ interface LensBannerProps {
   clearLabel: string;
   onClear: () => void;
   testId?: string;
+  /** Optional secondary affordance rendered after the clear link. */
+  extra?: ReactNode;
 }
 
 /**
  * One "this board is narrowed" banner. Every active lens gets one so a filtered
  * board can never read as "lost tasks" — the filter state stays inescapable.
  */
-function LensBanner({ glyph, label, clearLabel, onClear, testId }: LensBannerProps) {
+function LensBanner({ glyph, label, clearLabel, onClear, testId, extra }: LensBannerProps) {
   return (
     <div className={BANNER_CLASS} role="status" data-testid={testId}>
       <span aria-hidden="true">{glyph}</span>
@@ -28,6 +31,7 @@ function LensBanner({ glyph, label, clearLabel, onClear, testId }: LensBannerPro
       <button type="button" onClick={onClear} className={CLEAR_LINK_CLASS}>
         {clearLabel}
       </button>
+      {extra}
     </div>
   );
 }
@@ -56,6 +60,12 @@ export function BoardLensBanners({
           label="Filter: My tasks"
           clearLabel="Show all →"
           onClear={onClearMine}
+          extra={
+            // #611: the board's filter is one project; /me/work is the cross-project view.
+            <Link to="/me/work" data-testid="my-tasks-all-projects-link" className={CLEAR_LINK_CLASS}>
+              See work across all projects →
+            </Link>
+          }
         />
       )}
       {debtOnly && (
