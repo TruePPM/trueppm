@@ -1721,15 +1721,14 @@ api_hpa_replicas="$(helm template trueppm "$CHART" --set image.tag=latest --set 
 # boolean `enabled`. The key sets are NOT identical on purpose: `autoscaling` is exempt from a
 # `web` key (ADR-1248 rule 7), so a literal same-key-set assertion cannot hold; hence the
 # per-map tier lists below.
-yq eval -o=json '.' "$CHART/values.yaml" | jq -e '
-  (.autoscaling | [.api.enabled, .worker.enabled] | all(type == "boolean"))
-  and (.podDisruptionBudget | [.api.enabled, .worker.enabled, .web.enabled] | all(type == "boolean"))' >/dev/null \
-  || fail "values.yaml: every autoscaling/podDisruptionBudget tier entry must carry a boolean enabled (#4389, ADR-1248 rule 7)"
-jq -e '
-  (.properties.autoscaling.properties | [.api.properties.enabled.type, .worker.properties.enabled.type] | all(. == "boolean"))
-  and (.properties.podDisruptionBudget.properties | [.api.properties.enabled.type, .worker.properties.enabled.type, .web.properties.enabled.type] | all(. == "boolean"))' \
-  "$CHART/values.schema.json" >/dev/null \
-  || fail "values.schema.json: every autoscaling/podDisruptionBudget tier entry must declare enabled as boolean (#4389)"
+# yq only (the CI helm image ships yq, not jq): `tag` is "!!bool" for a boolean.
+for tier_path in autoscaling.api autoscaling.worker podDisruptionBudget.api podDisruptionBudget.worker podDisruptionBudget.web; do
+  [ "$(yq eval ".${tier_path}.enabled | tag" "$CHART/values.yaml")" = "!!bool" ] \
+    || fail "values.yaml: ${tier_path} must carry a boolean enabled (#4389, ADR-1248 rule 7)"
+  schema_path=".properties.${tier_path%%.*}.properties.${tier_path#*.}.properties.enabled.type"
+  [ "$(yq eval "$schema_path" "$CHART/values.schema.json" | tr -d '"')" = "boolean" ] \
+    || fail "values.schema.json: ${tier_path}.enabled must be declared as boolean (#4389)"
+done
 
 # N+5. Celery liveness/readiness probes must be tunable APART, and the shipped
 #      defaults must stay derived from the worker's termination grace (#3230).
