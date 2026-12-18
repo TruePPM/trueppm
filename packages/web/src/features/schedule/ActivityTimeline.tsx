@@ -645,8 +645,10 @@ export function ActivityTimeline({ projectId, taskId }: DrawerSectionProps) {
       .map((entry, i) => ({
         key: eventKey(entry, i),
         ts: new Date(entry.timestamp).getTime(),
-        actorKey: entry.actor?.id ?? null,
-        actor: entry.actor?.display_name ?? null,
+        // `actor_id`/`actor_name` are the API's one shape (#4479); the nested `actor`
+        // is the deprecated fallback for a payload (or cache) that predates them.
+        actorKey: entry.actor_id != null ? String(entry.actor_id) : (entry.actor?.id ?? null),
+        actor: entry.actor_name ?? entry.actor?.display_name ?? null,
         groups: groupsFor(entry),
         entry,
       }))

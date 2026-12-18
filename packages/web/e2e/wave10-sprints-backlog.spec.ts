@@ -239,8 +239,13 @@ async function setupAmbientReads(page: import('@playwright/test').Page) {
         blocker_summary: { impediment: 0, paused: 0 },
         burndown_delta: null,
         per_actor: [],
-        actor_aggregate: { actor_count: 0, completed_count: 0, moved_count: 0 },
-        sprint_load: { assigned_count: 0, unassigned_count: 0 },
+        actor_aggregate: { moved: 0, completed: 0, added: 0, blocked: 0 },
+        sprint_load: {
+          committed_points: null,
+          current_points: null,
+          delta_points: null,
+          pct_loaded: null,
+        },
       }),
     }),
   );

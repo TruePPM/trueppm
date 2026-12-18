@@ -154,7 +154,6 @@ GET /api/v1/projects/{id}/template-divergence/
 POST /api/v1/projects/{id}/transfer/
 POST /api/v1/projects/{id}/unarchive/
 GET /api/v1/projects/{id}/utilization/
-GET /api/v1/projects/{id}/velocity/
 POST /api/v1/projects/{id}/visit/
 GET /api/v1/projects/{project_pk}/api-token-audit/
 GET /api/v1/projects/{project_pk}/api-tokens/

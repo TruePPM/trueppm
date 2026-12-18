@@ -767,6 +767,8 @@ export interface SprintDurationChangeEvent {
   /** Non-null only when the policy prorated the % (keep/confirm leave it null). */
   percent_complete_after: number | null;
   policy_applied: 'keep' | 'prorate' | 'confirm';
+  /** The acting user's integer id; null for automated events. Compare with `isSameUser`. */
+  actor_id: number | null;
   actor_name: string | null;
   created_at: string;
 }

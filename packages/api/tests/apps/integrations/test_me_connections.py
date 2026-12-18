@@ -613,3 +613,31 @@ def test_personal_access_token_cannot_manage_connections(
     assert c.delete(url).status_code == 403
     assert c.get(url).status_code == 403
     assert not IntegrationCredential.objects.filter(user=user).exists()
+
+
+def test_summary_nests_source_keys_under_config(client: APIClient) -> None:
+    """#4292: the Jira keys sit under ``config``; the deprecated top-level copies match."""
+    put = client.put(
+        "/api/v1/me/connections/jira/",
+        _connect_body(project_keys=["RIV"], jql="assignee = currentUser()"),
+        format="json",
+    )
+    assert put.status_code == 200
+    for body in (put.json(), client.get("/api/v1/me/connections/jira/").json()):
+        config = body["config"]
+        assert set(config) == {"deployment", "account_email", "jql", "project_keys"}
+        assert config["jql"] == "assignee = currentUser()"
+        assert config["project_keys"] == ["RIV"]
+        for key, value in config.items():
+            assert body[key] == value
+
+
+def test_unconnected_summary_still_carries_an_empty_config(client: APIClient) -> None:
+    body = client.get("/api/v1/me/connections/jira/").json()
+    assert body["exists"] is False
+    assert body["config"] == {
+        "deployment": "cloud",
+        "account_email": "",
+        "jql": "",
+        "project_keys": [],
+    }

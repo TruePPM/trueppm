@@ -308,6 +308,21 @@ describe('ActivityTimeline — schedule / risk / time / attachment events (#1883
     expect(screen.getByText(/on the critical path/i)).toBeInTheDocument();
   });
 
+  it('labels and filters by actor_id / actor_name when the nested actor is absent (#4479)', () => {
+    const entry = evt({
+      event_type: 'comment_added',
+      actor: null,
+      actor_id: 7,
+      actor_name: 'Dana',
+      timestamp: '2026-05-06T10:00:00Z',
+      detail: { body: 'hello' },
+    });
+    historySpy.mockReturnValue(makeHistory([entry]));
+    renderWithProvidersAndRouter(<ActivityTimeline projectId="p1" taskId="t1" />);
+    expect(screen.getAllByText('Dana').length).toBeGreaterThan(0);
+    expect(screen.queryByText('System')).not.toBeInTheDocument();
+  });
+
   it('renders the #1948 recalc summary: N tasks moved · finish slip, with a schedule link', () => {
     const cpm = evt({
       event_type: 'cpm_recalculated',

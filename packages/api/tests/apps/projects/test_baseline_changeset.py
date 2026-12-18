@@ -462,6 +462,9 @@ class TestTheTwoExits:
         self._post(client, committed, kind="kept", expected_open_count=0, note="two")
         rows = client.get(f"{API}/projects/{committed.pk}/baseline-decisions/").json()
         assert [r["note"] for r in rows] == ["two", "one"]
+        # #4479: the integer id under its one API-wide name, beside the deprecated alias.
+        assert isinstance(rows[0]["actor_id"], int)
+        assert rows[0]["actor_id"] == rows[0]["actor"]
 
 
 @pytest.mark.django_db

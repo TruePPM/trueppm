@@ -182,7 +182,7 @@ from trueppm_api.apps.resources.services import (
     rostered_resource_ids,
     task_is_summary,
 )
-from trueppm_api.core.schema_fields import ArbitraryValueMapField
+from trueppm_api.core.schema_fields import ArbitraryValueMapField, DecimalStringField
 
 User = get_user_model()
 
@@ -4341,7 +4341,7 @@ class ProgramResourceContentionTaskSerializer(serializers.Serializer[dict[str, A
         allow_null=True,
         help_text="Task's SPAN start (ADR-0752); null until the next CPM recalculation.",
     )
-    units = serializers.CharField(read_only=True)
+    units = DecimalStringField(read_only=True)
     status = serializers.CharField(read_only=True)
 
 
@@ -4355,7 +4355,7 @@ class ProgramResourceContentionResourceSerializer(serializers.Serializer[dict[st
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
-    max_units = serializers.CharField(read_only=True)
+    max_units = DecimalStringField(read_only=True)
     tasks = ProgramResourceContentionTaskSerializer(many=True, read_only=True)
 
 
@@ -8716,15 +8716,23 @@ class TaskWriteResponseSerializer(TaskSerializer):
         ]
 
 
+@extend_schema_serializer(deprecate_fields=["actor"])
 class TaskDurationChangeEventSerializer(serializers.ModelSerializer[TaskDurationChangeEvent]):
     """Read serializer for a task's duration-change audit events (ADR-0151, #414).
 
     Powers ``GET /api/v1/tasks/{id}/duration-events/`` and is the API surface the
     deferred desktop affordance and the future activity timeline (ADR-0096) read.
     ``actor_name`` is denormalized so a client can render attribution without a
-    second round trip; ``null`` for automated (non-user) events.
+    second round trip; ``null`` for automated (non-user) events. ``actor_id`` is the
+    API's one name for the acting user's id; ``actor`` carries the same value and is
+    deprecated for one minor release (#4479).
     """
 
+    actor_id = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="The user who changed the duration. NULL for automated sources.",
+    )
     actor_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -8733,6 +8741,7 @@ class TaskDurationChangeEventSerializer(serializers.ModelSerializer[TaskDuration
             "id",
             "task",
             "actor",
+            "actor_id",
             "actor_name",
             "old_duration",
             "new_duration",
@@ -8784,6 +8793,7 @@ class SprintDurationChangeEventSerializer(serializers.Serializer[Any]):
     policy_applied = serializers.ChoiceField(
         choices=DurationChangePercentPolicy.choices, read_only=True
     )
+    actor_id = serializers.IntegerField(read_only=True, allow_null=True)
     actor_name = serializers.CharField(read_only=True, allow_null=True)
     created_at = serializers.DateTimeField(read_only=True)
 
@@ -16009,7 +16019,7 @@ class ProjectUtilizationResourceSerializer(serializers.Serializer[dict[str, Any]
 
     resource_id = serializers.CharField(read_only=True)
     resource_name = serializers.CharField(read_only=True)
-    max_units = serializers.CharField(read_only=True)
+    max_units = DecimalStringField(read_only=True)
     hours_per_day = serializers.FloatField(read_only=True)
     calendar_id = serializers.CharField(read_only=True, allow_null=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)
@@ -16072,7 +16082,7 @@ class ProjectResourceAllocationTaskSerializer(serializers.Serializer[dict[str, A
     early_start = serializers.DateField(read_only=True, allow_null=True)
     early_finish = serializers.DateField(read_only=True, allow_null=True)
     scheduled_start = serializers.DateField(read_only=True, allow_null=True)
-    units = serializers.CharField(read_only=True)
+    units = DecimalStringField(read_only=True)
     status = serializers.CharField(read_only=True)
 
 
@@ -16081,7 +16091,7 @@ class ProjectResourceAllocationResourceSerializer(serializers.Serializer[dict[st
 
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
-    max_units = serializers.CharField(read_only=True)
+    max_units = DecimalStringField(read_only=True)
     tasks = ProjectResourceAllocationTaskSerializer(many=True, read_only=True)
 
 

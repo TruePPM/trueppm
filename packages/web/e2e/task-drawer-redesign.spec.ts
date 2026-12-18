@@ -93,12 +93,16 @@ const FIXTURE_HISTORY = {
     {
       event_type: 'comment_edited',
       actor: { id: 'u-erin', display_name: 'Erin' },
+      actor_id: 5,
+      actor_name: 'Erin',
       timestamp: '2026-04-25T13:00:00Z',
       detail: { comment_id: 'c1', preview: 'Reworded take' },
     },
     {
       event_type: 'risk_linked',
       actor: { id: 'u-bob', display_name: 'Bob' },
+      actor_id: 2,
+      actor_name: 'Bob',
       timestamp: '2026-04-25T12:00:00Z',
       detail: { risk_id: 'r1', risk_short_id: 'R-7', risk_title: 'Vendor slip' },
     },

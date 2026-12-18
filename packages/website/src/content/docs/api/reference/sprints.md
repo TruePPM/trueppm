@@ -212,7 +212,7 @@ returns a single object:
   {"id": "…", "task_id": "…", "task_name": "Design",
    "old_duration": 10, "new_duration": 20,
    "percent_complete_at_change": 50.0, "percent_complete_after": 25.0,
-   "policy_applied": "prorate", "actor_name": "Sarah Chen",
+   "policy_applied": "prorate", "actor_id": 42, "actor_name": "Sarah Chen",
    "created_at": "2026-04-03T09:12:00+00:00"}
 ]}
 ```
@@ -228,8 +228,8 @@ client distinguishes "the policy moved the number" from "the policy left it
 alone". The events list is empty, never absent, for a sprint with no changes.
 
 The **per-task** endpoint is [paginated](/api/reference/#pagination) instead, returning
-`{count, next, previous, results}` where each result carries the raw `task`,
-`actor`, and `sprint` foreign keys plus a `source` enum.
+`{count, next, previous, results}` where each result carries `task`,
+`actor_id` (with `actor_name`; `actor` is a deprecated alias), and `sprint`, plus a `source` enum.
 
 ## Estimation poker
 

@@ -83,13 +83,13 @@ that merges non-diff activity into the same feed:
 | `comments` | `comment_added`, `comment_edited`, `comment_deleted` |
 | `time` | `time_logged` (scoped to your own entries) |
 | `attachments` | `attachment_uploaded` |
-| `schedule` | `cpm_recalculated`, `baseline_drift_detected` (system events, `actor` is `null`) |
+| `schedule` | `cpm_recalculated`, `baseline_drift_detected` (system events, `actor_id` and `actor_name` are `null`) |
 | `risks` | `risk_linked`, `risk_unlinked` |
 | `all` | all of the above |
 
 Without `?include`, the response is unchanged. With it, every entry — including
-field-diff changes — carries a consistent `{event_type, actor, timestamp, detail}`
-shape, and `actor` is `null` for authorless or system-generated events. Time-log
+field-diff changes — carries a consistent `{event_type, actor_id, actor_name, timestamp, detail}`
+shape from 0.5, and `actor_id` and `actor_name` are both `null` for authorless or system-generated events. The nested `actor` object (`{id, display_name}`) stays alongside them as a deprecated alias; see the [stability entry](/api/stability/#task-activity-and-duration-change-actor-4479). Time-log
 events are deliberately limited to the requesting user's own entries, matching the
 privacy boundary of the time-tracking endpoints.
 
@@ -99,9 +99,9 @@ late dates or float is not recorded, and a single recompute records at most 500 
 per project, and which 500 it keeps is unspecified rather than ordered by impact; each
 row carries the full moved-task count), and a
 `baseline_drift_detected` row the moment a task first crosses past its active
-baseline finish. Both are system-generated, so their `actor` is `null`. The `risks`
+baseline finish. Both are system-generated, so their `actor_id` and `actor_name` are `null`. The `risks`
 events record when a risk is linked to or unlinked from the task, with the acting
-member as `actor`.
+member as `actor_id` and `actor_name`.
 
 ## Retention
 

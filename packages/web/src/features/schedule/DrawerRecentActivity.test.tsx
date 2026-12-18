@@ -47,6 +47,17 @@ describe('DrawerRecentActivity (#2315 slice 3)', () => {
     expect(items[2]).toHaveTextContent('System linked a risk');
   });
 
+  it('names the actor from actor_name / actor_id, with no nested actor (#4479)', () => {
+    hookState = page([
+      { event_type: 'comment_added', actor_id: 7, actor_name: 'Dana', timestamp: '2026-04-25T11:00:00Z', detail: {} },
+      { event_type: 'risk_linked', actor_id: null, actor_name: null, timestamp: '2026-04-25T09:00:00Z', detail: {} },
+    ]);
+    render(<DrawerRecentActivity projectId="p1" taskId="t1" onViewActivity={vi.fn()} />);
+    const items = screen.getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Dana commented');
+    expect(items[1]).toHaveTextContent('System linked a risk');
+  });
+
   it('the "Activity" affordance switches to the Activity tab', async () => {
     const onViewActivity = vi.fn();
     hookState = page([NEWEST]);

@@ -571,6 +571,8 @@ def test_sprint_duration_events_body_matches_its_declared_schema(
 
     assert list(response.json()) == ["events"], "the payload is a single `events` key"
     assert len(response.json()["events"]) == 1
+    # #4479: the acting user's integer id beside actor_name.
+    assert isinstance(response.json()["events"][0]["actor_id"], int)
     assert_response_matches_schema(
         committed_schema, response, "/api/v1/sprints/{id}/duration-events/"
     )

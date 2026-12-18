@@ -8,6 +8,7 @@ from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from trueppm_api.apps.access.models import Role
@@ -22,6 +23,7 @@ from trueppm_api.apps.resources.models import (
 )
 from trueppm_api.apps.resources.services import MAX_ASSIGNMENT_UNITS, MIN_ASSIGNMENT_UNITS
 from trueppm_api.apps.workspace.permissions import is_workspace_admin
+from trueppm_api.core.schema_fields import DECIMAL_STRING_SCHEMA
 
 
 def _active_resource_field() -> serializers.PrimaryKeyRelatedField[Resource]:
@@ -496,6 +498,16 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
             data[field] = "" if field == "overage_reason" else None
         return data
 
+    @extend_schema_field(
+        {
+            **DECIMAL_STRING_SCHEMA,
+            "description": (
+                "This resource's capacity on this project: the roster's units_override "
+                "when one is set (0 means rostered here with no capacity here), otherwise "
+                "the resource's catalog-wide max_units. Rendered to two decimal places."
+            ),
+        }
+    )
     def get_effective_max_units(self, obj: ProjectResource) -> str:
         """This resource's capacity on this project.
 

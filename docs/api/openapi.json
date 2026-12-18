@@ -80770,7 +80770,14 @@
                     "actor": {
                         "type": "integer",
                         "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "actor_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The user who made the decision. NULL when the account was removed."
                     },
                     "actor_name": {
                         "type": "string",
@@ -80785,6 +80792,7 @@
                 },
                 "required": [
                     "actor",
+                    "actor_id",
                     "actor_name",
                     "commitment_moved",
                     "created_at",
@@ -85017,7 +85025,7 @@
             },
             "ExternalConnectionSummary": {
                 "type": "object",
-                "description": "Owner-facing summary of a connection — **never** the secret (ADR-0097 §3).\n\nThe ``source`` key is intentionally not echoed: the caller already has it from\nthe ``/me/connections/{source}/`` request path, and a serializer field literally\nnamed ``source`` collides with DRF's internal ``Field.source`` attribute.",
+                "description": "Owner-facing summary of a connection — **never** the secret (ADR-0097 §3).\n\nThe ``source`` key is intentionally not echoed: the caller already has it from\nthe ``/me/connections/{source}/`` request path, and a serializer field literally\nnamed ``source`` collides with DRF's internal ``Field.source`` attribute.\n\nThe top level holds what every source has; ``config`` holds what one source has.\nThe Jira keys also stay at the top level, deprecated, for one minor release\n(#4292): the path is a generic ``EXTERNAL_TASK_SOURCES`` key, so a top-level\n``jql`` would force every later source to send an empty one.",
                 "properties": {
                     "name": {
                         "type": "string"
@@ -85029,10 +85037,12 @@
                         "type": "string"
                     },
                     "deployment": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true
                     },
                     "account_email": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true
                     },
                     "status": {
                         "type": "string"
@@ -85043,13 +85053,15 @@
                         "nullable": true
                     },
                     "jql": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true
                     },
                     "project_keys": {
                         "type": "array",
                         "items": {
                             "type": "string"
-                        }
+                        },
+                        "deprecated": true
                     },
                     "poll_enabled": {
                         "type": "boolean"
@@ -85061,11 +85073,38 @@
                             }
                         ],
                         "nullable": true
+                    },
+                    "config": {
+                        "type": "object",
+                        "properties": {
+                            "deployment": {
+                                "type": "string",
+                                "description": "Jira: `cloud` or `server`."
+                            },
+                            "account_email": {
+                                "type": "string",
+                                "description": "Jira Cloud: the login email."
+                            },
+                            "jql": {
+                                "type": "string",
+                                "description": "Jira: the query the pull runs."
+                            },
+                            "project_keys": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "Jira: project keys ANDed onto the query."
+                            }
+                        },
+                        "additionalProperties": true,
+                        "description": "The source's own settings. Which keys appear depends on the source in the path; the listed keys are the Jira source's. Never carries the secret."
                     }
                 },
                 "required": [
                     "account_email",
                     "base_url",
+                    "config",
                     "deployment",
                     "exists",
                     "jql",
@@ -97202,6 +97241,7 @@
                     },
                     "max_units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "tasks": {
@@ -97267,6 +97307,7 @@
                     },
                     "units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "status": {
@@ -102263,7 +102304,8 @@
                     },
                     "effective_max_units": {
                         "type": "string",
-                        "description": "This resource's capacity on this project.\n\nThe roster's ``units_override`` when one is set — including ``0``, which\nmeans rostered here and holding no capacity here — otherwise the resource's\ncatalog-wide ``max_units``. Rendered to two decimal places. This is the\nfigure every per-project capacity read measures against (#3574).",
+                        "format": "decimal",
+                        "description": "This resource's capacity on this project: the roster's units_override when one is set (0 means rostered here with no capacity here), otherwise the resource's catalog-wide max_units. Rendered to two decimal places.",
                         "readOnly": true
                     },
                     "notes": {
@@ -102399,6 +102441,7 @@
                     },
                     "max_units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "tasks": {
@@ -102452,6 +102495,7 @@
                     },
                     "units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "status": {
@@ -104234,6 +104278,7 @@
                     },
                     "max_units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "hours_per_day": {
@@ -112041,6 +112086,11 @@
                         ],
                         "readOnly": true
                     },
+                    "actor_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "actor_name": {
                         "type": "string",
                         "readOnly": true,
@@ -112053,6 +112103,7 @@
                     }
                 },
                 "required": [
+                    "actor_id",
                     "actor_name",
                     "created_at",
                     "id",
@@ -117325,7 +117376,7 @@
             },
             "TaskDurationChangeEvent": {
                 "type": "object",
-                "description": "Read serializer for a task's duration-change audit events (ADR-0151, #414).\n\nPowers ``GET /api/v1/tasks/{id}/duration-events/`` and is the API surface the\ndeferred desktop affordance and the future activity timeline (ADR-0096) read.\n``actor_name`` is denormalized so a client can render attribution without a\nsecond round trip; ``null`` for automated (non-user) events.",
+                "description": "Read serializer for a task's duration-change audit events (ADR-0151, #414).\n\nPowers ``GET /api/v1/tasks/{id}/duration-events/`` and is the API surface the\ndeferred desktop affordance and the future activity timeline (ADR-0096) read.\n``actor_name`` is denormalized so a client can render attribution without a\nsecond round trip; ``null`` for automated (non-user) events. ``actor_id`` is the\nAPI's one name for the acting user's id; ``actor`` carries the same value and is\ndeprecated for one minor release (#4479).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -117338,6 +117389,13 @@
                         "readOnly": true
                     },
                     "actor": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The user who changed the duration. NULL for automated sources.",
+                        "deprecated": true
+                    },
+                    "actor_id": {
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
@@ -117401,6 +117459,7 @@
                 },
                 "required": [
                     "actor",
+                    "actor_id",
                     "actor_name",
                     "created_at",
                     "id",
@@ -117637,7 +117696,18 @@
                                 "$ref": "#/components/schemas/TaskHistoryActor"
                             }
                         ],
-                        "nullable": true
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "actor_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Acting user's id; null for a system event."
+                    },
+                    "actor_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Acting user's name; null for a system event."
                     },
                     "timestamp": {
                         "type": "string",

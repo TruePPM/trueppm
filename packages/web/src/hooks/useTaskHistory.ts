@@ -30,7 +30,16 @@ export interface ActivityActor {
  */
 export interface TaskActivityEntry {
   event_type: string;
+  /** @deprecated Read `actor_id` / `actor_name`; removed after one minor release (#4479). */
   actor: ActivityActor | null;
+  /**
+   * The acting user's integer id; null for a system event. Compare with `isSameUser`.
+   * Optional only for the deprecation window, so fixtures written against `actor` alone
+   * still type-check; the server always sends it on an `include` feed.
+   */
+  actor_id?: number | null;
+  /** The acting user's display name; null for a system event. */
+  actor_name?: string | null;
   timestamp: string;
   detail: Record<string, unknown>;
   // Legacy field-diff keys — present only on task_created/fields_changed/task_deleted.

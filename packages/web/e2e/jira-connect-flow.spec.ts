@@ -57,6 +57,13 @@ function connectionSummary(
     last_synced_at: lastSynced,
     jql: '',
     project_keys: [],
+    // The UI reads `config` first (#4292); the top-level keys above are the deprecated copy.
+    config: {
+      deployment,
+      account_email: connected && !isServer ? 'alice@example.com' : '',
+      jql: '',
+      project_keys: [] as string[],
+    },
   };
 }
 

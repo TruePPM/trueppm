@@ -10,7 +10,8 @@ Isolation & security posture (ADR-0097 §3 / §Threat Model → Resolution):
 - **Secret never serialized.** The Fernet-encrypted PAT (``secret_ciphertext``)
   is never returned — the summary exposes only ``{source, exists, base_url,
   account_email, status, last_synced_at, jql, project_keys, poll_enabled,
-  last_sync}``. The stored ``config`` is never echoed wholesale; every key it
+  last_sync, config}``, where ``config`` nests the source-specific keys (#4292).
+  The stored ``config`` is never echoed wholesale; every key it
   contributes is projected explicitly (see :func:`last_sync_summary`).
 - **SSRF collapsed at connect.** ``base_url`` is Jira-Cloud-allow-listed
   (``providers.assert_base_url_allowed`` → ``*.atlassian.net``, https) *before*
@@ -38,7 +39,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_serializer
 from rest_framework import generics, pagination, serializers, status
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
@@ -48,6 +49,7 @@ from rest_framework.views import APIView
 from trueppm_api.apps.access.permissions import IsNotTokenAuthenticated
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.core.openapi import state_refusal_400
+from trueppm_api.core.schema_fields import open_object_field
 
 from . import providers
 from .encryption import encrypt_secret
@@ -298,12 +300,42 @@ class ExternalConnectionLastSyncSerializer(serializers.Serializer[Any]):
     truncated = serializers.BooleanField()
 
 
+#: The keys a connection's ``config`` carries that belong to one source, not to every
+#: source. They are the Jira source's today; a second source (#488) adds its own keys
+#: under ``config`` without reshaping the response (#4292).
+SOURCE_CONFIG_KEYS: tuple[str, ...] = ("deployment", "account_email", "jql", "project_keys")
+
+ExternalConnectionConfigField = open_object_field(
+    "ExternalConnectionConfigField",
+    {
+        "deployment": {"type": "string", "description": "Jira: `cloud` or `server`."},
+        "account_email": {"type": "string", "description": "Jira Cloud: the login email."},
+        "jql": {"type": "string", "description": "Jira: the query the pull runs."},
+        "project_keys": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Jira: project keys ANDed onto the query.",
+        },
+    },
+    help_text=(
+        "The source's own settings. Which keys appear depends on the source in the "
+        "path; the listed keys are the Jira source's. Never carries the secret."
+    ),
+)
+
+
+@extend_schema_serializer(deprecate_fields=list(SOURCE_CONFIG_KEYS))
 class ExternalConnectionSummarySerializer(serializers.Serializer[Any]):
     """Owner-facing summary of a connection — **never** the secret (ADR-0097 §3).
 
     The ``source`` key is intentionally not echoed: the caller already has it from
     the ``/me/connections/{source}/`` request path, and a serializer field literally
     named ``source`` collides with DRF's internal ``Field.source`` attribute.
+
+    The top level holds what every source has; ``config`` holds what one source has.
+    The Jira keys also stay at the top level, deprecated, for one minor release
+    (#4292): the path is a generic ``EXTERNAL_TASK_SOURCES`` key, so a top-level
+    ``jql`` would force every later source to send an empty one.
     """
 
     name = serializers.CharField()
@@ -324,6 +356,7 @@ class ExternalConnectionSummarySerializer(serializers.Serializer[Any]):
     # row has a status but no outcome yet, which is a different thing from a pull
     # that returned nothing.
     last_sync = ExternalConnectionLastSyncSerializer(allow_null=True)
+    config = ExternalConnectionConfigField()
 
 
 class ExternalConnectionPollSerializer(serializers.Serializer[Any]):
@@ -405,7 +438,7 @@ def _as_count(value: Any) -> int:
 def _summary(label: str, row: IntegrationCredential | None) -> dict[str, Any]:
     """Build the owner-facing summary dict for one source (secret excluded)."""
     cfg = (row.config if row else None) or {}
-    return {
+    summary: dict[str, Any] = {
         "name": label,
         "exists": row is not None,
         "base_url": row.base_url if row else "",
@@ -428,6 +461,10 @@ def _summary(label: str, row: IntegrationCredential | None) -> dict[str, Any]:
         # What the last pull did — counts, and whether a cap truncated it (#2925).
         "last_sync": last_sync_summary(cfg),
     }
+    # The source-specific keys, nested (#4292); the top-level copies above are the
+    # deprecated spelling and carry the same values.
+    summary["config"] = {key: summary[key] for key in SOURCE_CONFIG_KEYS}
+    return summary
 
 
 @extend_schema(tags=["me"])

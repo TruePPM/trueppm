@@ -68,13 +68,18 @@ export function ExternalSourceConnectDialog({ source, onDismiss, onConnected, co
   const descId = useId();
   const [step, setStep] = useState<Step>('credentials');
 
-  const [deployment, setDeployment] = useState<Deployment>(connection?.deployment === 'server' ? 'server' : 'cloud');
+  // Source settings live under `config` (#4292); the top-level keys are the deprecated fallback.
+  const stored = connection?.config;
+  const storedJql = stored?.jql ?? connection?.jql;
+  const [deployment, setDeployment] = useState<Deployment>(
+    (stored?.deployment ?? connection?.deployment) === 'server' ? 'server' : 'cloud',
+  );
   const [baseUrl, setBaseUrl] = useState(connection?.base_url ?? '');
-  const [accountEmail, setAccountEmail] = useState(connection?.account_email ?? '');
+  const [accountEmail, setAccountEmail] = useState(stored?.account_email ?? connection?.account_email ?? '');
   const [secret, setSecret] = useState('');
-  const [pullMode, setPullMode] = useState<'assigned' | 'jql'>(connection?.jql ? 'jql' : 'assigned');
-  const [jql, setJql] = useState(connection?.jql || DEFAULT_JQL);
-  const [projects, setProjects] = useState((connection?.project_keys ?? []).join(', '));
+  const [pullMode, setPullMode] = useState<'assigned' | 'jql'>(storedJql ? 'jql' : 'assigned');
+  const [jql, setJql] = useState(storedJql || DEFAULT_JQL);
+  const [projects, setProjects] = useState((stored?.project_keys ?? connection?.project_keys ?? []).join(', '));
   const [error, setError] = useState<string | null>(null);
 
   const connect = useConnectExternalSource(source.provider);

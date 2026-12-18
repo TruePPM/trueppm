@@ -41,6 +41,23 @@ def open_object_field(
     return extend_schema_field(schema)(type(name, (serializers.DictField,), {}))
 
 
+#: The schema every decimal published as a JSON string carries. DRF's ``DecimalField``
+#: emits it on its own; a hand-built row rendered with ``str(Decimal)`` or an f-string
+#: needs it declared, or the schema calls the value free text (#4612).
+DECIMAL_STRING_SCHEMA: dict[str, Any] = {"type": "string", "format": "decimal"}
+
+
+@extend_schema_field(DECIMAL_STRING_SCHEMA)
+class DecimalStringField(serializers.CharField):
+    """A read-only decimal that a view renders to a string before the serializer sees it.
+
+    Allocation ``units`` / ``max_units`` on the hand-built resource reads are formatted by
+    the view, so a ``DecimalField`` would re-quantize a value the view already rounded.
+    This keeps the value as the view wrote it and gives the schema ``format: decimal``, the
+    same declaration every model-backed decimal on the API carries.
+    """
+
+
 _ROW = {"type": "object", "additionalProperties": True}
 
 
