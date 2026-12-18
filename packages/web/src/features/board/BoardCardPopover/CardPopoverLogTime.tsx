@@ -3,7 +3,7 @@ import { toast } from '@/components/Toast';
 import { isOutboxPlaceholderId } from '@/lib/pwa/outbox';
 import { parseHoursToMinutes } from '@/lib/parseHours';
 import { addDaysIso } from '@/features/timesheet/weekModel';
-import { todayIso, useCreateTimeEntry } from '@/hooks/useTimeEntry';
+import { todayIso, useCreateTimeEntry, useDeleteTimeEntry } from '@/hooks/useTimeEntry';
 
 /**
  * Mirrors the server default backdate window (`TIMETRACKING_BACKDATE_DAYS`, 60) — the
@@ -47,6 +47,7 @@ export function CardPopoverLogTime({
   onCancel,
 }: CardPopoverLogTimeProps) {
   const create = useCreateTimeEntry();
+  const del = useDeleteTimeEntry();
   const hoursRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [hours, setHours] = useState('');
@@ -94,10 +95,18 @@ export function CardPopoverLogTime({
       })
       .then(
         (created) => {
-          toast.success(
+          // Undo mirrors My Work's popover (same hook). `del` outlives this component: the
+          // mutation runs at cache level, so it still fires after the popover has closed.
+          toast.action(
             isOutboxPlaceholderId(created.id)
               ? `${hoursLabel}h queued on ${taskName} — will sync when you're back online`
               : `${hoursLabel}h logged on ${taskName}`,
+            {
+              label: 'Undo',
+              ariaLabel: `Undo logging ${hoursLabel}h on ${taskName}`,
+              onClick: () => del.mutate({ entryId: created.id, entryDate }),
+            },
+            { variant: 'success' },
           );
           if (mountedRef.current) onLogged();
         },

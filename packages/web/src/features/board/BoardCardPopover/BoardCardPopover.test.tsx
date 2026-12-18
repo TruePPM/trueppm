@@ -5,11 +5,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Task } from '@/types';
 import { BoardCardPopover } from './index';
 
-const { postMock, toastSuccess } = vi.hoisted(() => ({ postMock: vi.fn(), toastSuccess: vi.fn() }));
+const { postMock, deleteMock, toastAction } = vi.hoisted(() => ({
+  postMock: vi.fn(),
+  deleteMock: vi.fn(),
+  toastAction: vi.fn(),
+}));
 vi.mock('@/api/client', () => ({
   apiClient: {
     get: vi.fn().mockResolvedValue({ data: { count: 0, next: null, previous: null, results: [] } }),
     post: postMock,
+    delete: deleteMock,
   },
 }));
 const { offlineState } = vi.hoisted(() => ({ offlineState: { offline: false } }));
@@ -20,7 +25,7 @@ vi.mock('@/lib/pwa/offlineWrites', async (orig) => ({
   queueLogTimeOffline: vi.fn().mockResolvedValue({ id: 'q1', createdAt: 1_700_000_000_000 }),
 }));
 vi.mock('@/components/Toast', () => ({
-  toast: { success: toastSuccess, error: vi.fn(), action: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), action: toastAction, info: vi.fn() },
 }));
 
 const PROJECT_ID = 'project-1';
@@ -349,7 +354,11 @@ describe('BoardCardPopover — Log time (#609)', () => {
     expect(postMock).toHaveBeenCalledTimes(1);
     expect(postMock.mock.calls[0][0]).toBe('/tasks/t1/time-entries/');
     expect(postMock.mock.calls[0][1]).toMatchObject({ minutes: 90, note: 'pairing' });
-    expect(toastSuccess).toHaveBeenCalledWith('1.5h logged on Design review with stakeholders');
+    expect(toastAction).toHaveBeenCalledWith(
+      '1.5h logged on Design review with stakeholders',
+      expect.objectContaining({ label: 'Undo' }),
+      { variant: 'success' },
+    );
   });
 
   it('shows a server refusal inline and keeps the form open with its input', async () => {
@@ -397,7 +406,11 @@ describe('BoardCardPopover — Log time (#609)', () => {
         source: 'manual', server_version: 1, created_at: '2026-05-04T00:00:00Z' },
     });
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('1.5h logged on Design review with stakeholders'),
+      expect(toastAction).toHaveBeenCalledWith(
+        '1.5h logged on Design review with stakeholders',
+        expect.objectContaining({ label: 'Undo' }),
+        { variant: 'success' },
+      ),
     );
   });
 
@@ -410,8 +423,26 @@ describe('BoardCardPopover — Log time (#609)', () => {
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
     offlineState.offline = false;
     expect(postMock).not.toHaveBeenCalled();
-    expect(toastSuccess).toHaveBeenCalledWith(
+    expect(toastAction).toHaveBeenCalledWith(
       "2h queued on Design review with stakeholders — will sync when you're back online",
+      expect.objectContaining({ label: 'Undo' }),
+      { variant: 'success' },
     );
+  });
+
+  it('Undo on the toast deletes the logged entry, even after the popover closed', async () => {
+    postMock.mockResolvedValue({
+      data: { id: 'e1', task: 't1', user: 1, minutes: 60, entry_date: '2026-05-04', note: '',
+        source: 'manual', server_version: 1, created_at: '2026-05-04T00:00:00Z' },
+    });
+    deleteMock.mockResolvedValue({});
+    const { props } = renderPopover(baseTask({ canLogTime: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1' } });
+    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    const undo = toastAction.mock.calls[0][1] as { onClick: () => void };
+    undo.onClick();
+    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/e1/'));
   });
 });

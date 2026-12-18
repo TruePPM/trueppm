@@ -280,6 +280,7 @@ These rules are enforced at review time. Violations block merge.
 485. **A surface that reveals a value the server will never return again is a one-time-reveal surface, and all of them reuse the shipped panel parts.** → [rule](../../docs/design/invariants/485-one-time-reveal-surfaces-share-one-implementation.md)
 487. **A control or dialog inside a `role="button"` row stops propagation of its Enter/Space keydown (portals included), or the row swallows the activation; never stop Escape or Tab.** → [rule](../../docs/design/invariants/487-a-control-or-dialog-inside-a-clickable-row-keeps-its-activation-keys.md)
 488. **The four Schedule hint strips share one slot, and no overlay opens unasked over the work surface.** → [rule](../../docs/design/invariants/488-one-dismissible-hint-per-band.md)
+489. **An inline form in a popover collapses on Escape (focus back to the trigger) before the popover closes; success is announced via the toast host, not a region the close unmounts.** → [rule](../../docs/design/invariants/489-an-inline-form-in-a-popover-collapses-on-escape-before-the-popover-closes.md)
 
 ## Canvas
 
@@ -384,5 +385,3 @@ the surfaces they govern; they are simply not part of the set indexed above.
 - A row-3 control that removes itself when used (Apply suggestions…, Show all) must leave focus on a stable target. The diff confirm seats focus on its own action.
 
 484. **Text on `bg-brand-primary-light` is `text-brand-primary`, never `text-brand-primary-dark` (4.1:1 in dark).** → [rule](../../docs/design/invariants/484-text-on-bg-brand-primary-light-is-text-brand-primary.md)
-
-489. **An inline form in a popover collapses on Escape (focus back to the trigger) before the popover closes; success is announced via the toast host, not a region the close unmounts.** → [rule](../../docs/design/invariants/489-an-inline-form-in-a-popover-collapses-on-escape-before-the-popover-closes.md)

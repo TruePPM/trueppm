@@ -239,9 +239,19 @@ function CalendarGridArea({
         title="Nothing assigned to you"
         description={`None of the tasks in this ${calView} are assigned to you.`}
         action={
-          <Button variant="secondary" onClick={onClearMineOnly}>
-            Show all tasks
-          </Button>
+          <div className="flex flex-col items-center gap-2">
+            <Button variant="secondary" onClick={onClearMineOnly}>
+              Show all tasks
+            </Button>
+            {/* The lens is one project; /me/work is the cross-project view (#611). */}
+            <Link
+              to="/me/work"
+              data-testid="my-tasks-all-projects-link"
+              className="text-sm text-brand-primary underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded-control"
+            >
+              See your work across all projects →
+            </Link>
+          </div>
         }
       />
     );

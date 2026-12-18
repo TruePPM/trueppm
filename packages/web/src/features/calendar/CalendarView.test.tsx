@@ -623,6 +623,10 @@ describe('CalendarView toolbar filters and sprint header (#3169, #3170, #3171)',
     render();
     expect(screen.getByText('Nothing assigned to you')).toBeInTheDocument();
     expect(screen.queryByText('No tasks yet')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /See your work across all projects/ })).toHaveAttribute(
+      'href',
+      '/me/work',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Show all tasks' }));
     expect(calFilterMock.setMineOnly).toHaveBeenCalledWith(false);
   });
