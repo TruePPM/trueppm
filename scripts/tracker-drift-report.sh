@@ -23,11 +23,11 @@
 #   clean, no open issue           -> nothing
 #
 # It also folds in boundary:check (check-issue-boundary.sh). That gate is
-# label-driven by design and keeps its own blocking job on main and schedule —
-# an `enterprise`/`portfolio` label on an open OSS issue is a governance leak
-# worth an immediate red, the fix is a relabel in seconds, and the job never
-# runs on MR pipelines, so it cannot fail an unrelated MR. Listing it here as
-# well puts a violation created from the UI into the same tracking issue.
+# label-driven by design and keeps its own job on the schedule only (#3954) —
+# an `enterprise`/`portfolio` label on an open OSS issue is a governance leak,
+# but it is tracker state, so it never runs on a push or MR pipeline where no
+# commit could clear it. Listing it here as well puts a violation created from
+# the UI into the same tracking issue.
 #
 # Exit status: 0 when the report was recorded (drift or not). Drift itself does
 # not red this job: the tracking issue is the durable signal, and a red

@@ -81,21 +81,21 @@
   // `unresolved`, `dependencies`, `devDependencies`, `binaries`, `enumMembers`,
   // `namespaceMembers`, `nsExports`, `nsTypes`, `cycles`, and the catalog rules.
   //
-  // The four below have a non-zero backlog that predates this gate. Promoting
-  // each to `error` as it reaches zero is #3434 — do not promote one while it
-  // still reports, and do not clear a finding by adding an `ignore`.
+  // `files` and `duplicates` reached zero and are enforced (#3434): the one
+  // remaining unused file (`src/fixtures/projects.ts`, no importer of
+  // `FIXTURE_PROJECTS` anywhere) was deleted, and the aliased constant pairs in
+  // `scheduleConstants.ts` were collapsed to one name each.
   //
-  //   files (9)       every one is deleted by #3369, already in flight. This is
-  //                   the class the gate exists for; it is the first to promote.
-  //   exports (50)    mostly barrel re-exports nobody imports through the barrel
-  //                   (`schedule/buildMode/index.ts` alone is ~28 of them).
-  //   types (53)      same shape, same barrels.
-  //   duplicates (3)  three aliased re-export pairs in `scheduleConstants.ts`.
+  // The two below still have a backlog that predates this gate. Promoting each
+  // to `error` as it reaches zero is #3434 — do not promote one while it still
+  // reports, and do not clear a finding by adding an `ignore`.
+  //
+  //   exports (48)    mostly barrel re-exports nobody imports through the barrel
+  //                   (`schedule/buildMode/index.ts` alone is ~25 of them).
+  //   types (56)      same shape, same barrels.
   "rules": {
-    "files": "warn",
     "exports": "warn",
-    "types": "warn",
-    "duplicates": "warn"
+    "types": "warn"
   },
 
   // A symbol exported only so a sibling in the same file can use it is a

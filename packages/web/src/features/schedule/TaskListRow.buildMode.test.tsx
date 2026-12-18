@@ -20,15 +20,14 @@ import { MemoryRouter } from 'react-router';
 import { stubCoarsePointer, restoreCoarsePointer } from '@/test/coarsePointer';
 import { useRowMetrics } from '@/hooks/useRowHeight';
 import {
-  NUDGE_SIZE_COARSE,
-  NUDGE_SIZE_FINE,
   ROW_HEIGHT_COARSE,
+  NUDGE_SIZE_FINE,
   INSERT_DISC_SIZE,
   INSERT_LANE_GAP,
   INSERT_TAP_INSET_COARSE,
-  INSERT_TAP_SIZE_COARSE,
   resolveInsertTapSize,
   resolveNudgeLaneWidth,
+  resolveNudgeSize,
 } from './scheduleConstants';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -947,9 +946,9 @@ describe('TaskListRow — the nudges meet the touch floor on a coarse pointer (#
     renderHarness({ task: editable });
     for (const name of [/Indent Foundation/, /Outdent Foundation/, /^Milestone — Foundation/]) {
       const btn = screen.getByRole('button', { name });
-      expect(btn.style.width).toBe(`${NUDGE_SIZE_COARSE}px`);
-      expect(btn.style.height).toBe(`${NUDGE_SIZE_COARSE}px`);
-      expect(NUDGE_SIZE_COARSE).toBeGreaterThanOrEqual(44);
+      expect(btn.style.width).toBe(`${ROW_HEIGHT_COARSE}px`);
+      expect(btn.style.height).toBe(`${ROW_HEIGHT_COARSE}px`);
+      expect(ROW_HEIGHT_COARSE).toBeGreaterThanOrEqual(44);
     }
   });
 
@@ -957,7 +956,7 @@ describe('TaskListRow — the nudges meet the touch floor on a coarse pointer (#
     // A second `44` in this file would agree with the row by luck. The moment
     // one moves, a control stops being as tall as its row and nothing looks
     // broken — which is the whole reason rule 315 is about ownership.
-    expect(NUDGE_SIZE_COARSE).toBe(ROW_HEIGHT_COARSE);
+    expect(resolveNudgeSize(true)).toBe(ROW_HEIGHT_COARSE);
   });
 
   it('leaves a mouse the compact 16px pair — no `md:` breakpoint in sight', () => {
@@ -1181,8 +1180,8 @@ describe('TaskListRow — the ◆ milestone toggle is the cluster\u2019s third c
     stubCoarsePointer(true);
     renderHarness({ task: editable });
     const btn = screen.getByRole('button', { name: /^Milestone — Foundation/ });
-    expect(btn.style.width).toBe(`${NUDGE_SIZE_COARSE}px`);
-    expect(btn.style.height).toBe(`${NUDGE_SIZE_COARSE}px`);
+    expect(btn.style.width).toBe(`${ROW_HEIGHT_COARSE}px`);
+    expect(btn.style.height).toBe(`${ROW_HEIGHT_COARSE}px`);
     // Same ink wrapper as ⇤/⇥ — full strength on a finger, 32% at rest on a mouse.
     expect(screen.getByTestId('row-structure-nudges-ink').contains(btn)).toBe(true);
   });
@@ -1314,15 +1313,14 @@ describe('TaskListRow — the row-edge `+` meets the touch floor on a coarse poi
     // luck" arrangement rule 315 exists to forbid: nothing connects it to the
     // row model, so a floor that moves grows the row and silently leaves this
     // target behind, with no visual symptom at all.
-    expect(INSERT_TAP_SIZE_COARSE).toBe(ROW_HEIGHT_COARSE);
     expect(resolveInsertTapSize(true)).toBeGreaterThanOrEqual(44);
   });
 
   it('derives the inset from the disc and the box rather than declaring it', () => {
     // The box must stay centered on its mark. Deriving the overhang is what
     // makes that true by construction instead of by a matching pair of literals.
-    expect(INSERT_TAP_INSET_COARSE).toBe((INSERT_TAP_SIZE_COARSE - INSERT_DISC_SIZE) / 2);
-    expect(INSERT_DISC_SIZE + 2 * INSERT_TAP_INSET_COARSE).toBe(INSERT_TAP_SIZE_COARSE);
+    expect(INSERT_TAP_INSET_COARSE).toBe((ROW_HEIGHT_COARSE - INSERT_DISC_SIZE) / 2);
+    expect(INSERT_DISC_SIZE + 2 * INSERT_TAP_INSET_COARSE).toBe(ROW_HEIGHT_COARSE);
   });
 
   it('SIZES the box rather than insetting it — the two pixels jsdom cannot see', () => {
@@ -1336,7 +1334,7 @@ describe('TaskListRow — the row-edge `+` meets the touch floor on a coarse poi
     stubCoarsePointer(true);
     renderHarness({ task: editable });
     const disc = insertDisc();
-    expect(disc.style.getPropertyValue('--insert-tap-size')).toBe(`${INSERT_TAP_SIZE_COARSE}px`);
+    expect(disc.style.getPropertyValue('--insert-tap-size')).toBe(`${ROW_HEIGHT_COARSE}px`);
     expect(disc.className).toContain('before:w-[var(--insert-tap-size)]');
     expect(disc.className).toContain('before:h-[var(--insert-tap-size)]');
     // The inset form, in any spelling, is the bug.

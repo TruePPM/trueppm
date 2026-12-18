@@ -62,13 +62,17 @@ be resolved fails closed.
 | | heading matches its section | Tree-only, so it blocks in both modes | — |
 | `check-suppression-issues.sh` (`suppressions:check`) | `SUPPRESSED-UNTIL(#N)` names an open issue | A marker on a line the diff adds whose issue is closed or missing, or any marker whose issue the change closes | A pre-existing marker whose issue closed (the #2603 case) |
 | `check-claude-md-stale-issues.sh` (`lint:claude-md-stale-issues`) | closed issue described as live | A trigger sentence on a line the diff adds or edits, or one citing an issue the change closes | An untouched sentence whose issue closed |
-| `check-issue-boundary.sh` (`boundary:check`) | no open issue labeled `enterprise`/`portfolio` | n/a: label-driven by design | **Kept as its own blocking job on main and schedule**, and also listed in the nightly report |
+| `check-issue-boundary.sh` (`boundary:check`) | no open issue labeled `enterprise`/`portfolio` | n/a: label-driven by design | **Its own job on the schedule only (#3954)**, and also listed in the nightly report |
 
-`boundary:check` was weighed and kept blocking. An enterprise label on an open
-OSS issue is a governance leak worth an immediate red, the fix is a relabel
-that takes seconds, and the job never runs on MR pipelines, so it cannot fail
-an unrelated MR. The report lists it as well, so a violation created from the
-UI lands in the same tracking issue.
+`boundary:check` reads the live tracker, so it cannot be a verdict on a commit:
+an enterprise label on an open OSS issue is a governance leak, but the fix is a
+relabel and no code change can clear it. It used to run on `main` pushes too,
+and a label edit on an unrelated issue reded main for 6.5 hours with 77 of 78
+jobs green (#2977). Since #3954 it runs on the **scheduled** pipeline only, so
+neither an MR nor a push pipeline can change result because of a tracker edit,
+and it still fails closed (exit 3) when the tracker is unreadable. The nightly
+report lists it as well, so a violation created from the UI lands in the same
+tracking issue.
 
 Under `make pre-push`, a diff-mode gate makes **no tracker call** when the
 change adds, removes and closes nothing, so a typical pre-push needs no network.

@@ -54,18 +54,6 @@ export const ROW_HEIGHT_FINE = 28;
  */
 export const ROW_HEIGHT_COARSE = 44;
 
-/**
- * Row height when the user has asked for **Comfortable rows** (#3019).
- *
- * Deliberately an alias rather than a fourth `44` literal: the design's wording
- * is *"44px rows and larger controls when on, the same sizing the coarse-pointer
- * rule applies automatically"* — so this is not a number that happens to match
- * the coarse height, it **is** the coarse height, reached by a second route. A
- * separate literal here would be the "agree by luck" failure the module docstring
- * above describes, one level up.
- */
-export const ROW_HEIGHT_COMFORTABLE = ROW_HEIGHT_COARSE;
-
 /** Height of a task bar. Constant across pointer classes — only its inset moves. */
 export const BAR_HEIGHT = 18;
 
@@ -85,7 +73,7 @@ export const BAR_HEIGHT = 18;
 export function resolveRowHeight(coarse: boolean, comfortable = false): number {
   return Math.max(
     coarse ? ROW_HEIGHT_COARSE : ROW_HEIGHT_FINE,
-    comfortable ? ROW_HEIGHT_COMFORTABLE : ROW_HEIGHT_FINE,
+    comfortable ? ROW_HEIGHT_COARSE : ROW_HEIGHT_FINE,
   );
 }
 
@@ -267,7 +255,10 @@ let cadenceRailInput = false;
  * / `MonteCarloGanttMarkers`' `top` (or the drag preview and the P50/P80 markers
  * start inside the rail).
  */
-export let CHART_HEADER_HEIGHT = HEADER_HEIGHT;
+// Seeded from `resolveChartHeaderHeight()` below, not from `HEADER_HEIGHT`: a second
+// name bound to the same expression is exactly what knip's `duplicates` rule rejects,
+// and the resolver is the one definition of the stack order anyway.
+export let CHART_HEADER_HEIGHT = 0;
 
 /**
  * Height of the **timescale marker lane** — the strip under the ruler (and the
@@ -331,6 +322,8 @@ function resolveChartHeaderHeight(): number {
     (markerLaneInput ? MARKER_LANE_HEIGHT : 0)
   );
 }
+
+CHART_HEADER_HEIGHT = resolveChartHeaderHeight();
 
 /**
  * Install whether the marker lane is drawn (#4068). Idempotent and silent when
@@ -500,7 +493,7 @@ export function resolveOutlineGripReserve(coarse: boolean, authorable: boolean):
  *
  * ## Why the coarse size is 44 and where the 44 comes from
  *
- * `NUDGE_SIZE_COARSE` is `ROW_HEIGHT_COARSE`, not a second literal `44`. That is
+ * The coarse nudge size is `ROW_HEIGHT_COARSE`, not a second literal `44`. That is
  * web rule 315 taken literally: the row-height owner is the only place the touch
  * floor is written down, and a control sized to it should say so rather than
  * agree with it by luck.
@@ -528,7 +521,6 @@ export function resolveOutlineGripReserve(coarse: boolean, authorable: boolean):
  * been the same defect with a third participant.
  */
 export const NUDGE_SIZE_FINE = 16;
-export const NUDGE_SIZE_COARSE = ROW_HEIGHT_COARSE;
 
 /** Gap between adjacent nudges. `gap-0.5` in the markup this replaces. */
 export const NUDGE_GAP = 2;
@@ -543,7 +535,7 @@ export const NUDGE_COUNT = 3;
 
 /** Edge length of ONE nudge button. Square, so this is both width and height. */
 export function resolveNudgeSize(coarse: boolean): number {
-  return coarse ? NUDGE_SIZE_COARSE : NUDGE_SIZE_FINE;
+  return coarse ? ROW_HEIGHT_COARSE : NUDGE_SIZE_FINE;
 }
 
 /** Width of the lane holding every nudge plus the gaps between them. */
@@ -611,8 +603,8 @@ export const INSERT_LANE_GAP = 12;
  * meaning 14px, chosen because `16 + 2 × 14` happens to be 44. That is the
  * "agree by luck" arrangement rule 315 exists to forbid: it is not derived from
  * the row model, so if the touch floor ever moves the row grows and this target
- * silently does not, with no visual symptom at all. `INSERT_TAP_SIZE_COARSE` now
- * *is* `ROW_HEIGHT_COARSE`, the same route `NUDGE_SIZE_COARSE` takes (#3026),
+ * silently does not, with no visual symptom at all. The box is now
+ * `ROW_HEIGHT_COARSE` itself, the same route the nudges take (#3026),
  * and the inset is arithmetic on top of it rather than a second declaration.
  *
  * ## Why the box is coarse-only — the decision, so it is not re-litigated
@@ -649,15 +641,6 @@ export const INSERT_LANE_GAP = 12;
 export const INSERT_DISC_SIZE = 16;
 
 /**
- * Edge length of the insert `+`'s tap box on a coarse pointer.
- *
- * `ROW_HEIGHT_COARSE`, not a second literal `44` — see above. Deliberately keyed
- * on the pointer class rather than on the resolved `ROW_HEIGHT`, in parity with
- * `resolveNudgeSize` and `resolveGripWidth`.
- */
-export const INSERT_TAP_SIZE_COARSE = ROW_HEIGHT_COARSE;
-
-/**
  * How far the tap box reaches PAST the disc's border box on each side, on a
  * coarse pointer. Derived: `(44 - 16) / 2 = 14`.
  *
@@ -678,15 +661,15 @@ export const INSERT_TAP_SIZE_COARSE = ROW_HEIGHT_COARSE;
  *
  * The fix is rule 315's own corollary, stated there for `inset-y-0`: **size a
  * target from an explicit height, not from insets.** The box is now
- * `INSERT_TAP_SIZE_COARSE` square and centered on the disc, so it is immune to
+ * `ROW_HEIGHT_COARSE` square and centered on the disc, so it is immune to
  * the border, to any future padding, and to the disc's size — where the inset
  * form silently subtracted whichever of those changed.
  */
-export const INSERT_TAP_INSET_COARSE = (INSERT_TAP_SIZE_COARSE - INSERT_DISC_SIZE) / 2;
+export const INSERT_TAP_INSET_COARSE = (ROW_HEIGHT_COARSE - INSERT_DISC_SIZE) / 2;
 
 /** Edge length of the `+`'s hit box. Square, so this is both width and height. */
 export function resolveInsertTapSize(coarse: boolean): number {
-  return coarse ? INSERT_TAP_SIZE_COARSE : INSERT_DISC_SIZE;
+  return coarse ? ROW_HEIGHT_COARSE : INSERT_DISC_SIZE;
 }
 
 /**
@@ -718,8 +701,8 @@ export function resolveInsertLaneGap(coarse: boolean): number {
  * coarse one, because a Tailwind class is a static string and cannot vary at
  * runtime.
  *
- * So the sizes are aliases, not fresh literals, on the same route
- * `NUDGE_SIZE_COARSE` (#3026) and `INSERT_TAP_SIZE_COARSE` (#3029) take: the
+ * So the sizes read `ROW_HEIGHT_COARSE` directly rather than declaring fresh
+ * literals or second names for it (the nudges #3026, the insert tap box #3029): the
  * touch floor is written down once, here, and every control that meets it says
  * where it got the number.
  *
@@ -758,12 +741,9 @@ export function resolveInsertLaneGap(coarse: boolean): number {
  * decision across the grip, the nudges, the insert `+` and this picker rather
  * than a divergence introduced here.
  */
-export const UNIT_SEGMENT_SIZE_FINE = ROW_HEIGHT_FINE;
-export const UNIT_SEGMENT_SIZE_COARSE = ROW_HEIGHT_COARSE;
-
 /** Edge length of ONE unit segment. Square, so this is both width and height. */
 export function resolveUnitSegmentSize(coarse: boolean): number {
-  return coarse ? UNIT_SEGMENT_SIZE_COARSE : UNIT_SEGMENT_SIZE_FINE;
+  return coarse ? ROW_HEIGHT_COARSE : ROW_HEIGHT_FINE;
 }
 
 /**

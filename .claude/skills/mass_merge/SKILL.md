@@ -588,7 +588,7 @@ the next MR to run its pipeline in parallel — that overlap is fine; it is the 
 the main it branched from*; it does not prove the merge *commit* on main is green.
 A merge can turn main red in ways the MR pipeline never saw — an aggregate/ratchet
 gate that only overflows once combined, a `ref: main`-only job that never runs on
-`merge_request_event` (e.g. `security:osv`, `boundary:check`, CodeQL mirror), or a
+`merge_request_event` (e.g. `security:osv`, CodeQL mirror), or a
 newly-published advisory the scanner picks up mid-run. If you skip this gate and
 keep merging, every subsequent MR lands on an already-red main and you discover it
 seven merges too late. **The invariant: at most ONE merge may land on a newly-red
@@ -773,7 +773,7 @@ Rules for Phase B:
 - **Gate on the post-merge `ref: main` pipeline after EVERY merge — at most one
   merge may land on a red main.** The MR-ref pipeline being green does not prove
   the merge commit on main is green: `ref: main`-only jobs (`security:osv`,
-  `boundary:check`, CodeQL mirror), aggregate/ratchet gates that overflow only when
+  CodeQL mirror), aggregate/ratchet gates that overflow only when
   combined, and externally-published advisories all surface *only* on the main
   pipeline the merge triggers. After `glab mr merge`, fetch main, capture the new
   `origin/main` sha, and poll `pipelines?ref=main` for that exact sha to reach
@@ -908,7 +908,7 @@ before merging rather than after.
   only once **both** MR(N+1)'s pipeline and the main(N) pipeline are green.
 - **Gate on the `ref: main` pipeline after every merge — at most one merge lands
   on a red main.** The MR-ref pipeline proves the branch against its old base, not
-  the merge commit on main; `ref: main`-only jobs (`security:osv`, `boundary:check`,
+  the merge commit on main; `ref: main`-only jobs (`security:osv`,
   CodeQL), combined-tree ratchet overflows, and fresh advisories show up only on
   the main pipeline. Poll it for the new `origin/main` sha to `success` before
   *merging* the next MR (the next push may already be in flight); the first red

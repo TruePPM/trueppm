@@ -285,4 +285,15 @@ for gate in "check-todo-grep.sh:1 TODO(#NNN) reference(s) added" \
 done
 ok
 
+# 15. boundary:check must not run on a push or MR pipeline (#3954). Its input is
+#     the live tracker, so a label edit on an unrelated issue changed its verdict
+#     with no commit to blame. Pin the job's `rules:` to the schedule alone.
+rules=$(awk '/^boundary:check:/{f=1;next} f&&/^[^ #]/{exit} f' "$ROOT/.gitlab-ci.yml" |
+  awk '/^  rules:/{r=1;next} r&&/^    /{print;next} r{exit}')
+[ -n "$rules" ] || fail "boundary:check lost its rules: block"
+[ "$(printf '%s\n' "$rules" | wc -l | tr -d ' ')" = 1 ] || fail "boundary:check has more than one rule: $rules"
+[ "$rules" = "    - if: '\$CI_PIPELINE_SOURCE == \"schedule\"'" ] ||
+  fail "boundary:check is no longer scheduled-only: $rules"
+ok
+
 echo "gitlab-issues.test.sh: all ${pass} checks passed"

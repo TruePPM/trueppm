@@ -60,7 +60,7 @@ document classification and labeling, legal hold, cross-program documentation se
 and an externally-notarized record of who read what belong in `trueppm-enterprise`, where
 it is filed as **EE#194**. Filing it there from the start is the boundary rule, not a
 preference — CLAUDE.md makes the `enterprise` and `portfolio` labels invalid on an open
-OSS issue, and `boundary:check` reds `main` on one regardless of the issue's text.
+OSS issue, and `boundary:check` reds the scheduled pipeline on one regardless of the issue's text.
 
 One line of that counterpart points back at this ADR and must not be quietly reversed
 there: §9's exclusion of wiki pages from the MCP surface is an OSS **product** decision,

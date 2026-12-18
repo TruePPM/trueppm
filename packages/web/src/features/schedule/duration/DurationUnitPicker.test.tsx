@@ -4,8 +4,6 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
   ROW_HEIGHT_COARSE,
   ROW_HEIGHT_FINE,
-  UNIT_SEGMENT_SIZE_COARSE,
-  UNIT_SEGMENT_SIZE_FINE,
   resolveUnitSegmentSize,
 } from '../scheduleConstants';
 import { DurationUnitPicker } from './DurationUnitPicker';
@@ -80,10 +78,9 @@ describe('DurationUnitPicker segment sizing (#3212)', () => {
     // arrangement web rule 315 exists to forbid — they agree until one moves,
     // and a control that stopped growing with the touch floor looks fine in
     // every screenshot.
-    expect(UNIT_SEGMENT_SIZE_FINE).toBe(ROW_HEIGHT_FINE);
-    expect(UNIT_SEGMENT_SIZE_COARSE).toBe(ROW_HEIGHT_COARSE);
+    expect(resolveUnitSegmentSize(true)).toBe(ROW_HEIGHT_COARSE);
     expect(resolveUnitSegmentSize(true)).toBeGreaterThanOrEqual(44);
-    expect(resolveUnitSegmentSize(false)).toBe(UNIT_SEGMENT_SIZE_FINE);
+    expect(resolveUnitSegmentSize(false)).toBe(ROW_HEIGHT_FINE);
   });
 
   it('emits the resolved size as a custom property on the group', () => {
