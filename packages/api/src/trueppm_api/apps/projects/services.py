@@ -5139,6 +5139,7 @@ def sprint_duration_change_payload(sprint: Any) -> dict[str, Any]:
             "percent_complete_at_change": r.percent_complete_at_change,
             "percent_complete_after": r.percent_complete_after,
             "policy_applied": r.policy_applied,
+            "actor_id": r.actor_id,
             "actor_name": (r.actor.get_full_name() or r.actor.get_username()) if r.actor else None,
             "created_at": r.created_at.isoformat(),
         }

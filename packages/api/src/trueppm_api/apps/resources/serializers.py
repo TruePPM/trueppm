@@ -498,7 +498,16 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
             data[field] = "" if field == "overage_reason" else None
         return data
 
-    @extend_schema_field(DECIMAL_STRING_SCHEMA)
+    @extend_schema_field(
+        {
+            **DECIMAL_STRING_SCHEMA,
+            "description": (
+                "This resource's capacity on this project: the roster's units_override "
+                "when one is set (0 means rostered here with no capacity here), otherwise "
+                "the resource's catalog-wide max_units. Rendered to two decimal places."
+            ),
+        }
+    )
     def get_effective_max_units(self, obj: ProjectResource) -> str:
         """This resource's capacity on this project.
 

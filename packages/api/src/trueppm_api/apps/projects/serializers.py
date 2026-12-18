@@ -8793,6 +8793,7 @@ class SprintDurationChangeEventSerializer(serializers.Serializer[Any]):
     policy_applied = serializers.ChoiceField(
         choices=DurationChangePercentPolicy.choices, read_only=True
     )
+    actor_id = serializers.IntegerField(read_only=True, allow_null=True)
     actor_name = serializers.CharField(read_only=True, allow_null=True)
     created_at = serializers.DateTimeField(read_only=True)
 

@@ -21,7 +21,12 @@ from typing import Any
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
+from drf_spectacular.utils import (
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_serializer,
+    inline_serializer,
+)
 from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -93,12 +98,20 @@ class ChangesetEntrySerializer(serializers.ModelSerializer[ChangesetEntry]):
         return obj.reason_by.username if obj.reason_by is not None else None
 
 
+@extend_schema_serializer(deprecate_fields=["actor"])
 class BaselineDecisionSerializer(serializers.ModelSerializer[BaselineDecision]):
     # Declared, not generated: ModelSerializer drops ``allow_blank`` from a read-only
     # field, so the schema published a closed enum without ``""`` while a ``kept``
     # decision (no reason required) stores and returns the blank (#5093).
     reason_code = serializers.ChoiceField(
         choices=RebaselineReasonCode.choices, allow_blank=True, read_only=True
+    )
+    # ``actor`` is the same integer under its pre-0.5 name; ``actor_id`` is the API's
+    # one name for the acting user's id (#4479). ``actor`` stays one minor release.
+    actor_id = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="The user who made the decision. NULL when the account was removed.",
     )
     actor_name = serializers.SerializerMethodField()
     to_baseline_name = serializers.SerializerMethodField()
@@ -119,6 +132,7 @@ class BaselineDecisionSerializer(serializers.ModelSerializer[BaselineDecision]):
             "entry_ids",
             "finish_at_decision",
             "actor",
+            "actor_id",
             "actor_name",
             "created_at",
         )

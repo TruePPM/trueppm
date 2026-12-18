@@ -530,14 +530,19 @@ same body.
 
 ### Task activity and duration-change `actor` (#4479)
 
-The acting user reaches you in three wire types across the API, two of them on task
-reads. From 0.5 those two reads will also send the one shape the rest converge on: an
-integer `actor_id` beside an `actor_name` display string, both `null` for a system event.
+The acting user reaches you in several wire types across the API. From 0.5 the four
+0.4 and 0.5-alpha reads below also send the one shape the rest converge on: an integer
+`actor_id` beside an `actor_name` display string, both `null` for a system event.
 
 - `GET /api/v1/tasks/{id}/duration-events/` keeps `actor`, the same integer, as a
   deprecated alias of the new `actor_id`. `actor_name` is unchanged.
 - `GET /api/v1/projects/{project_pk}/tasks/{task_pk}/history/?include=…` keeps the nested
   `actor` object (`{id, display_name}`, with `id` a string) beside the new flat pair.
+- `GET /api/v1/projects/{project_pk}/baseline-decisions/` (and the `POST` that returns one
+  row) keeps `actor`, the same integer, as a deprecated alias of the new `actor_id`.
+  `actor_name` is unchanged.
+- `GET /api/v1/sprints/{id}/duration-events/` sent only `actor_name`; each event now also
+  carries `actor_id`. Nothing is deprecated there.
 
 | | |
 |---|---|
