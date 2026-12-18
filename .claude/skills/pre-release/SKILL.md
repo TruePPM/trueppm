@@ -123,7 +123,7 @@ Every wave agent is launched with the `Agent` tool as `subagent_type: "general-p
 | `docs-writer` (audit) | **Sonnet** | Enumerate features in `docs/` vs features in code; flag gaps. Enumeration, not reasoning. |
 | `api-design` (audit) | **Sonnet** | Enumerate endpoints/schemas/events in code vs `docs/api/`; flag gaps. Enumeration. |
 | `dependency` | **Sonnet** | License + CVE scan against pip and npm manifests. Tabular and well-defined. |
-| `enterprise-check` | **Opus** | OSS/Enterprise boundary leaks are subtle (signal hooks, settings includes, view registry). Missing one breaks the Apache 2.0 contract. Reasoning across two repos via extension points. This is a deliberate escalation above the skill's own `model: sonnet` default (annotated in `enterprise-check/SKILL.md`) — do not "fix" it back to Sonnet to match. |
+| `enterprise-check` | **Opus** | OSS/Enterprise boundary leaks are subtle (extension signals, `register_*` hooks, provider registries, frontend slots). Missing one breaks the Apache 2.0 contract. Reasoning across two repos via extension points. This is a deliberate escalation above the skill's own `model: sonnet` default (annotated in `enterprise-check/SKILL.md`) — do not "fix" it back to Sonnet to match. |
 | `regression-check` | **Sonnet** | Stale mocks, broken test suites, permission regressions — pattern-based. |
 | `test-strategy` (coverage) | **Sonnet** | Enumerate public functions/endpoints/hooks vs tests that cover them. Enumeration. |
 
@@ -273,7 +273,7 @@ Public contracts to consider in every audit:
 - Settings / env vars consumed by `packages/api/trueppm_api/settings.py`
 - Database migrations (any destructive op or NOT NULL without default is a deploy blocker)
 - TypeScript types generated from the OpenAPI schema (`packages/web/src/api/types.ts`)
-- OSS/enterprise extension points (settings includes, URL patterns, signal hooks)
+- OSS/enterprise extension points (extension signals, `register_*` hooks, provider registries, frontend slots; catalog: `architecture/extension-points.md`)
 
 ### `security`
 Run in parallel:
@@ -311,7 +311,7 @@ Run in parallel:
 1. **dependency** *(Sonnet)* — Full dependency audit across all pip packages (scheduler, api) and npm packages (web). Block GPL-2.0/GPL-3.0/AGPL on the OSS Apache 2.0 codebase. Flag known CVEs and any dependency that has been superseded by a safer or lighter alternative. Verify `packages/scheduler` has no transitive dependencies that conflict with Apache 2.0 — once it ships to PyPI this becomes downstream-visible.
 
 ### `enterprise`
-1. **enterprise-check** *(Opus)* — Full OSS/enterprise boundary audit. Verify the OSS core is fully functional without the `trueppm-enterprise` repo. Run `make enterprise-boundary-check` — must print "OK: no trueppm-enterprise imports or dependency entries in packages." (A plain `grep -r "trueppm_enterprise" packages/` is NOT the check; it returns legitimate prose. #2603.) Verify all extension points (settings includes, URL patterns, signal hooks, view registry, etc.) are stable and that no enterprise-only logic has leaked into OSS files. Confirm features classified as Enterprise per CLAUDE.md (portfolio dashboard, SSO/SAML, custom roles, etc.) are not present in the OSS surface.
+1. **enterprise-check** *(Opus)* — Full OSS/enterprise boundary audit. Verify the OSS core is fully functional without the `trueppm-enterprise` repo. Run `make enterprise-boundary-check` — must print "OK: no trueppm-enterprise imports or dependency entries in packages." (A plain `grep -r "trueppm_enterprise" packages/` is NOT the check; it returns legitimate prose. #2603.) Verify all extension points (extension signals, `register_*` hooks, provider registries, frontend slots, as cataloged in `packages/website/src/content/docs/architecture/extension-points.md`, plus the settings/`urlpatterns` composition names that page pins) are stable and that no enterprise-only logic has leaked into OSS files. Confirm features classified as Enterprise per CLAUDE.md (portfolio dashboard, SSO/SAML, custom roles, etc.) are not present in the OSS surface.
 
 ### `tests`
 1. **test-strategy** (coverage-audit mode) *(Sonnet)* — Full test coverage audit across all backend Django apps and frontend modules. For each app in `packages/api/trueppm_api/` and each module in `packages/web/src/`, identify: (a) public functions/methods/endpoints with no test, (b) edge cases (empty state, permission boundary, error path, offline fallback) that are exercised in code but not in tests, (c) any `SerializerMethodField`, custom model method, or React hook that has only routing tests (asserting the right function is called) and lacks state/behaviour tests (asserting the result is correct). Include the scheduler package — coverage gaps in CPM, Monte Carlo, or float calculations are correctness-critical. Verify Playwright E2E coverage (`packages/web/e2e/`) for every user-visible flow. Do NOT generate scaffold files — return a structured findings report only, grouped by package/app/module, severity-rated as 🔴 (no coverage at all) or 🟡 (routing-only / missing edge cases). Scope to surfaces shipped since the last tag plus security-sensitive paths (auth, invites, import/seed, sync, signal-privacy); read sibling agents' reports from the run directory first and do not re-derive findings their domains own.

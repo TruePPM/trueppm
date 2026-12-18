@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { ComponentType } from 'react';
 import {
@@ -254,5 +256,38 @@ describe('Slot contract freeze — LIVE vs RESERVED', () => {
     expect(isReservedSlot('nav.portfolio_section')).toBe(false); // now LIVE — hosted in Sidebar (rule 231)
     expect(isReservedSlot('task_detail.section')).toBe(false);
     expect(isReservedSlot('today_view.gate_status')).toBe(false);
+  });
+});
+
+describe('extension-points catalog slot table', () => {
+  // The catalog page is the Enterprise-facing contract; it must list exactly the
+  // slots the code classifies, with the same live/reserved status. SlotId itself
+  // is compile-time-exhaustive over LIVE_SLOTS + RESERVED_SLOTS (see
+  // widget-registry.ts), so comparing against those two lists covers the union.
+  const page = readFileSync(
+    resolve(
+      // vitest runs with cwd = packages/web
+      // eslint-disable-next-line no-undef -- `process` is available in the vitest (node) runtime; test files only load browser globals in eslint.
+      process.cwd(),
+      '../website/src/content/docs/architecture/extension-points.md',
+    ),
+    'utf8',
+  );
+  const block = /<!-- slot-table:start -->([\s\S]*?)<!-- slot-table:end -->/.exec(page);
+  const rows = [...(block?.[1] ?? '').matchAll(/^\| `([\w.]+)` \| (Live|Reserved)\b/gm)];
+  const documented = new Map(rows.map((m) => [m[1], m[2]]));
+
+  it('finds the table', () => {
+    expect(documented.size).toBeGreaterThan(0);
+  });
+
+  it('lists every live slot as Live and no extra', () => {
+    const docLive = [...documented].filter(([, v]) => v === 'Live').map(([k]) => k);
+    expect([...docLive].sort()).toEqual([...LIVE_SLOTS].sort());
+  });
+
+  it('lists every reserved slot as Reserved and no extra', () => {
+    const docReserved = [...documented].filter(([, v]) => v === 'Reserved').map(([k]) => k);
+    expect([...docReserved].sort()).toEqual([...RESERVED_SLOTS].sort());
   });
 });

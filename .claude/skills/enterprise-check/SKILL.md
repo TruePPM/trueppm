@@ -285,8 +285,10 @@ These rules are **non-negotiable**:
      pointers) on a clean tree. The gate matches import syntax and quoted module paths
      and ignores comments (#2603).
 2. Enterprise code may import from OSS (dependency is one-way: enterprise → core)
-3. Extension points (settings, URL patterns, signal hooks) must remain stable;
-   enterprise registers against them without OSS knowing
+3. Extension points (signals, `register_*` hooks, provider registries, frontend slots
+   — catalog: `architecture/extension-points.md`) must remain stable; enterprise
+   registers against them without OSS knowing. There is no settings-include or
+   URL-include hook: enterprise wraps the base settings and extends `urlpatterns`
 4. The community edition must be **fully functional** without the enterprise package
 
 ### Every Enterprise affordance in the OSS UI is checked against rule 231
@@ -334,7 +336,7 @@ State the classification: **OSS** or **Enterprise**, then explain in 2-3 sentenc
 
 If the feature straddles the boundary (e.g., an OSS hook + enterprise implementation):
 ```
-OSS: Define the extension point (signal / plugin hook / settings include)
+OSS: Define the extension point (signal / `register_*` hook / provider registry / frontend slot)
 Enterprise: Implement the feature against that hook
 ```
 

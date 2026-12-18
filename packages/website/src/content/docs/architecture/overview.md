@@ -223,7 +223,7 @@ flowchart TB
     subgraph oss["trueppm-suite · Apache 2.0"]
         direction LR
         core["<b>Community core</b><br/>API, scheduler, web"]:::engine
-        ext["<b>Extension points</b><br/>settings includes · extension signals<br/>task-source registry"]:::api
+        ext["<b>Extension points</b><br/>extension signals · register hooks<br/>provider registries · UI slots"]:::api
         ci["<b>CI-enforced</b><br/>boundary:imports<br/>blocks enterprise imports"]:::scaffold
         core --- ext
         ext -.- ci
