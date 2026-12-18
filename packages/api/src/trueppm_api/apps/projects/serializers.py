@@ -8716,15 +8716,23 @@ class TaskWriteResponseSerializer(TaskSerializer):
         ]
 
 
+@extend_schema_serializer(deprecate_fields=["actor"])
 class TaskDurationChangeEventSerializer(serializers.ModelSerializer[TaskDurationChangeEvent]):
     """Read serializer for a task's duration-change audit events (ADR-0151, #414).
 
     Powers ``GET /api/v1/tasks/{id}/duration-events/`` and is the API surface the
     deferred desktop affordance and the future activity timeline (ADR-0096) read.
     ``actor_name`` is denormalized so a client can render attribution without a
-    second round trip; ``null`` for automated (non-user) events.
+    second round trip; ``null`` for automated (non-user) events. ``actor_id`` is the
+    API's one name for the acting user's id; ``actor`` carries the same value and is
+    deprecated for one minor release (#4479).
     """
 
+    actor_id = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text="The user who changed the duration. NULL for automated sources.",
+    )
     actor_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -8733,6 +8741,7 @@ class TaskDurationChangeEventSerializer(serializers.ModelSerializer[TaskDuration
             "id",
             "task",
             "actor",
+            "actor_id",
             "actor_name",
             "old_duration",
             "new_duration",

@@ -117330,7 +117330,7 @@
             },
             "TaskDurationChangeEvent": {
                 "type": "object",
-                "description": "Read serializer for a task's duration-change audit events (ADR-0151, #414).\n\nPowers ``GET /api/v1/tasks/{id}/duration-events/`` and is the API surface the\ndeferred desktop affordance and the future activity timeline (ADR-0096) read.\n``actor_name`` is denormalized so a client can render attribution without a\nsecond round trip; ``null`` for automated (non-user) events.",
+                "description": "Read serializer for a task's duration-change audit events (ADR-0151, #414).\n\nPowers ``GET /api/v1/tasks/{id}/duration-events/`` and is the API surface the\ndeferred desktop affordance and the future activity timeline (ADR-0096) read.\n``actor_name`` is denormalized so a client can render attribution without a\nsecond round trip; ``null`` for automated (non-user) events. ``actor_id`` is the\nAPI's one name for the acting user's id; ``actor`` carries the same value and is\ndeprecated for one minor release (#4479).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -117343,6 +117343,13 @@
                         "readOnly": true
                     },
                     "actor": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The user who changed the duration. NULL for automated sources.",
+                        "deprecated": true
+                    },
+                    "actor_id": {
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
@@ -117406,6 +117413,7 @@
                 },
                 "required": [
                     "actor",
+                    "actor_id",
                     "actor_name",
                     "created_at",
                     "id",
@@ -117642,7 +117650,18 @@
                                 "$ref": "#/components/schemas/TaskHistoryActor"
                             }
                         ],
-                        "nullable": true
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "actor_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Acting user's id; null for a system event."
+                    },
+                    "actor_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Acting user's name; null for a system event."
                     },
                     "timestamp": {
                         "type": "string",

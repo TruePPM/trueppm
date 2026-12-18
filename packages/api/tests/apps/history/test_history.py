@@ -1093,6 +1093,12 @@ class TestTaskActivityInclude:
         assert events[str(with_actor.id)]["actor"]["display_name"] == "Owen"
         assert events[str(with_actor.id)]["detail"]["label"] == "Spec"
         assert events[str(authorless.id)]["actor"] is None
+        # #4479: the flat pair sits beside the deprecated object, derived from it.
+        assert events[str(with_actor.id)]["actor_id"] == owner.pk  # type: ignore[attr-defined]
+        assert isinstance(events[str(with_actor.id)]["actor_id"], int)
+        assert events[str(with_actor.id)]["actor_name"] == "Owen"
+        assert events[str(authorless.id)]["actor_id"] is None
+        assert events[str(authorless.id)]["actor_name"] is None
 
     def test_attachment_soft_delete_keeps_upload_and_adds_deleted_event(
         self,

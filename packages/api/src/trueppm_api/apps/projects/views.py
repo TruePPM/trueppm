@@ -50,6 +50,7 @@ from drf_spectacular.utils import (
     OpenApiResponse,
     PolymorphicProxySerializer,
     extend_schema,
+    extend_schema_serializer,
     extend_schema_view,
     inline_serializer,
 )
@@ -16632,6 +16633,28 @@ def _activity_actor(user: Any | None) -> dict[str, Any] | None:
     return {"id": str(user.pk), "display_name": full or user.get_username()}
 
 
+def _with_flat_actor(payload: dict[str, Any]) -> dict[str, Any]:
+    """Add ``actor_id`` / ``actor_name`` beside an activity event's ``actor`` object.
+
+    The flat pair is the API's one actor shape (an integer user id plus a display
+    string, as on ``TaskDurationChangeEvent``); the nested ``actor`` object with a
+    string ``id`` is deprecated and kept for one minor release (#4479). Both are
+    derived from the same object, so they can never disagree, and both are ``None``
+    for a system event.
+    """
+    actor = payload["actor"]
+    payload["actor_id"] = int(actor["id"]) if actor else None
+    payload["actor_name"] = actor["display_name"] if actor else None
+    return payload
+
+
+def _deprecate_inline_fields(serializer: Any, *names: str) -> Any:
+    """Mark ``names`` deprecated on an ``inline_serializer`` (many or not) in the schema."""
+    target = serializer.child if isinstance(serializer, serializers.ListSerializer) else serializer
+    extend_schema_serializer(deprecate_fields=list(names))(type(target))
+    return serializer
+
+
 # DB-fetch bound for the dependency stream. Transition detection needs each edge's
 # recent timeline, so we fetch a small multiple of the per-source cap newest-first and
 # process in memory (a task's edge-history count is small in practice). The bound keeps
@@ -17387,7 +17410,9 @@ def _merge_activity_feed(
     count_truncated = count_truncated or extra_truncated
     # Stable newest-first order across all sources; ties keep insertion order.
     merged.sort(key=lambda pair: pair[0], reverse=True)
-    feed: list[Any] = [payload for _, payload in merged]
+    # Every entry in an `include` feed carries `actor`, so this is the one place the
+    # flat actor pair is added for all sources at once (#4479).
+    feed: list[Any] = [_with_flat_actor(payload) for _, payload in merged]
     return feed, count_truncated
 
 
@@ -17510,53 +17535,67 @@ def _history_paginated_response(
                         "count": serializers.IntegerField(required=False),
                         "next": serializers.URLField(required=False, allow_null=True),
                         "previous": serializers.URLField(required=False, allow_null=True),
-                        "results": inline_serializer(
-                            name="TaskHistoryItem",
-                            many=True,
-                            fields={
-                                # Legacy field-diff keys — always present without
-                                # `include`; still present (alongside the unified
-                                # keys below) on a field-diff entry with `include`.
-                                "id": serializers.IntegerField(required=False),
-                                "history_date": serializers.DateTimeField(required=False),
-                                "history_type": serializers.CharField(required=False),
-                                "history_user": serializers.CharField(
-                                    required=False, allow_null=True
-                                ),
-                                "history_user_display": serializers.CharField(
-                                    required=False, allow_null=True
-                                ),
-                                "diff": inline_serializer(
-                                    name="TaskHistoryFieldDiff",
-                                    many=True,
-                                    required=False,
-                                    fields={
-                                        "field": serializers.CharField(),
-                                        "old": serializers.CharField(allow_null=True),
-                                        "new": serializers.CharField(allow_null=True),
-                                    },
-                                ),
-                                # Unified activity keys — present only when `include`
-                                # is set. A non-diff activity event (comment, time,
-                                # attachment, schedule, risk, resource, dependency)
-                                # carries ONLY these four keys, with no legacy keys
-                                # above.
-                                "event_type": serializers.CharField(required=False),
-                                "actor": inline_serializer(
-                                    name="TaskHistoryActor",
-                                    required=False,
-                                    allow_null=True,
-                                    fields={
-                                        "id": serializers.CharField(),
-                                        "display_name": serializers.CharField(),
-                                    },
-                                ),
-                                "timestamp": serializers.DateTimeField(required=False),
-                                # Free-form: shape depends on `event_type` (a
-                                # field-diff entry's detail is `{diff: [...]}`;
-                                # every other source has its own detail shape).
-                                "detail": ArbitraryValueMapField(required=False),
-                            },
+                        "results": _deprecate_inline_fields(
+                            inline_serializer(
+                                name="TaskHistoryItem",
+                                many=True,
+                                fields={
+                                    # Legacy field-diff keys — always present without
+                                    # `include`; still present (alongside the unified
+                                    # keys below) on a field-diff entry with `include`.
+                                    "id": serializers.IntegerField(required=False),
+                                    "history_date": serializers.DateTimeField(required=False),
+                                    "history_type": serializers.CharField(required=False),
+                                    "history_user": serializers.CharField(
+                                        required=False, allow_null=True
+                                    ),
+                                    "history_user_display": serializers.CharField(
+                                        required=False, allow_null=True
+                                    ),
+                                    "diff": inline_serializer(
+                                        name="TaskHistoryFieldDiff",
+                                        many=True,
+                                        required=False,
+                                        fields={
+                                            "field": serializers.CharField(),
+                                            "old": serializers.CharField(allow_null=True),
+                                            "new": serializers.CharField(allow_null=True),
+                                        },
+                                    ),
+                                    # Unified activity keys — present only when `include`
+                                    # is set. A non-diff activity event (comment, time,
+                                    # attachment, schedule, risk, resource, dependency)
+                                    # carries ONLY these four keys, with no legacy keys
+                                    # above.
+                                    "event_type": serializers.CharField(required=False),
+                                    # Deprecated (#4479): read `actor_id` / `actor_name`.
+                                    "actor": inline_serializer(
+                                        name="TaskHistoryActor",
+                                        required=False,
+                                        allow_null=True,
+                                        fields={
+                                            "id": serializers.CharField(),
+                                            "display_name": serializers.CharField(),
+                                        },
+                                    ),
+                                    "actor_id": serializers.IntegerField(
+                                        required=False,
+                                        allow_null=True,
+                                        help_text="Acting user's id; null for a system event.",
+                                    ),
+                                    "actor_name": serializers.CharField(
+                                        required=False,
+                                        allow_null=True,
+                                        help_text="Acting user's name; null for a system event.",
+                                    ),
+                                    "timestamp": serializers.DateTimeField(required=False),
+                                    # Free-form: shape depends on `event_type` (a
+                                    # field-diff entry's detail is `{diff: [...]}`;
+                                    # every other source has its own detail shape).
+                                    "detail": ArbitraryValueMapField(required=False),
+                                },
+                            ),
+                            "actor",
                         ),
                         "count_truncated": serializers.BooleanField(),
                         # Present on the keyset envelope always, and on the

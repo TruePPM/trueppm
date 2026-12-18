@@ -508,6 +508,9 @@ def test_duration_events_action_returns_newest_first(
     assert results[0]["new_duration"] == 30
     assert results[1]["old_duration"] == 10
     assert results[0]["actor_name"] == "pm"
+    # #4479: `actor_id` is the integer user id; the deprecated `actor` carries the same.
+    assert isinstance(results[0]["actor_id"], int)
+    assert results[0]["actor_id"] == results[0]["actor"]
 
 
 @pytest.mark.django_db

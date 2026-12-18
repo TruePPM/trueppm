@@ -528,6 +528,28 @@ same body.
 | Earliest removal | 0.6 |
 | Migration | read `GET /api/v1/me/pinned/` |
 
+### Task activity and duration-change `actor` (#4479)
+
+The acting user reaches you in three wire types across the API. From 0.5 the two task
+reads that shipped in 0.4 will use the one shape the rest converge on: an integer
+`actor_id` beside an `actor_name` display string, both `null` for a system event.
+
+- `GET /api/v1/tasks/{id}/duration-events/` keeps `actor`, the same integer, as a
+  deprecated alias of the new `actor_id`. `actor_name` is unchanged.
+- `GET /api/v1/projects/{project_pk}/tasks/{task_pk}/history/?include=…` keeps the nested
+  `actor` object (`{id, display_name}`, with `id` a string) beside the new flat pair.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | both shapes are sent and carry the same user; the old `actor` is `deprecated: true` in the schema |
+| Earliest removal | 0.6 |
+| Migration | read `actor_id` and `actor_name`; compare `actor_id` as an integer user id |
+
+The 0.3 shapes (`actor` on the API-token audit log, `actor_id` with `actor_label` on
+the workspace audit log, and the string `actor` and `actor_id` on the board activity
+feed) are unchanged until the 1.0 API freeze.
+
 ### `from` / `to` on the weekly time-entry read (#4480)
 
 From 0.5, `GET /api/v1/me/time-entries/` will take its window as `start` and `end`, the

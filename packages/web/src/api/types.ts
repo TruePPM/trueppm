@@ -414,7 +414,10 @@ export type EstimationMode = 'open' | 'suggest_approve' | 'pm_only';
 export interface TaskDurationChangeEvent {
   id: string;
   task: string;
+  /** @deprecated Same value as `actor_id`; removed after one minor release (#4479). */
   actor: number | null;
+  /** The acting user's integer id; null for automated events. Compare with `isSameUser`. */
+  actor_id: number | null;
   actor_name: string | null;
   old_duration: number;
   new_duration: number;
