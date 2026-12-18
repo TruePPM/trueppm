@@ -97202,6 +97202,7 @@
                     },
                     "max_units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "tasks": {
@@ -97267,6 +97268,7 @@
                     },
                     "units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "status": {
@@ -102263,7 +102265,7 @@
                     },
                     "effective_max_units": {
                         "type": "string",
-                        "description": "This resource's capacity on this project.\n\nThe roster's ``units_override`` when one is set — including ``0``, which\nmeans rostered here and holding no capacity here — otherwise the resource's\ncatalog-wide ``max_units``. Rendered to two decimal places. This is the\nfigure every per-project capacity read measures against (#3574).",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "notes": {
@@ -102399,6 +102401,7 @@
                     },
                     "max_units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "tasks": {
@@ -102452,6 +102455,7 @@
                     },
                     "units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "status": {
@@ -104234,6 +104238,7 @@
                     },
                     "max_units": {
                         "type": "string",
+                        "format": "decimal",
                         "readOnly": true
                     },
                     "hours_per_day": {

@@ -86,6 +86,23 @@ and the admin-only, deeper `/health/system/` used by
 [System health](/administration/system-health/) — `readyz` is the one
 Kubernetes should point a readiness probe at.
 
+## Decimal values
+
+A decimal reaches you in one of two encodings, and the
+[OpenAPI schema](#interactive-schema) says which on every field:
+
+- **`type: string, format: decimal`** is an exact decimal sent as a JSON string, such
+  as `"0.50"`. Money, rates, hours on cost reads, and allocation `units` and
+  `max_units` use it, so no value is rounded through a binary float. Parse it with a
+  decimal type rather than displaying it as text.
+- **`type: number`** is a JSON number. Computed ratios and percentages such as
+  `load_pct` use it.
+
+One field name ships both ways: `team_velocity_per_day` is a number on
+`GET /api/v1/projects/{id}/velocity/` and a decimal string on velocity suggestions.
+Read each from the schema of the endpoint you call. The encodings converge at the 1.0
+API freeze, through the [deprecation window](/api/stability/#deprecation-window--notice).
+
 ## Pagination
 
 Four pagination dialects ship today; a fifth, keyset on the task list, ships in 0.5. The generated

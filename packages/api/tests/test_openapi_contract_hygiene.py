@@ -222,3 +222,53 @@ def test_derivation_choice_literals_match_the_engine_enums() -> None:
     """The API spells the vocabulary out so it imports against scheduler 0.4.0 (#4291)."""
     assert sorted(SCHEDULE_CONTRIBUTION_KIND_CHOICES) == sorted(k.value for k in ContributionKind)
     assert sorted(SCHEDULE_DERIVATION_PASS_CHOICES) == sorted(p.value for p in DerivationPass)
+
+
+#: Property names the API publishes as decimals. Wherever one is a JSON string it must
+#: say ``format: decimal``, so a client knows to parse it as a number and not show text
+#: (#4612). A name that is a JSON number somewhere (``team_velocity_per_day`` on
+#: ``ProjectVelocity``) is that field's published encoding until the 1.0 freeze.
+_DECIMAL_PROPERTY_NAMES = frozenset(
+    {
+        "units",
+        "max_units",
+        "effective_max_units",
+        "units_override",
+        "cost_rate",
+        "amount",
+        "budget",
+        "team_velocity_per_day",
+    }
+)
+
+
+def _component_properties() -> list[tuple[str, str, dict[str, Any]]]:
+    rows = []
+    for name, component in _SCHEMA["components"]["schemas"].items():
+        for prop, decl in (component.get("properties") or {}).items():
+            if isinstance(decl, dict):
+                rows.append((name, prop, decl))
+    return rows
+
+
+def test_every_string_decimal_declares_format_decimal() -> None:
+    formatless = [
+        f"{name}.{prop}"
+        for name, prop, decl in _component_properties()
+        if prop in _DECIMAL_PROPERTY_NAMES
+        and decl.get("type") == "string"
+        and decl.get("format") != "decimal"
+    ]
+    assert not formatless, (
+        f"{formatless} publish a decimal as a bare string. Declare it with "
+        "core.schema_fields.DecimalStringField (or DECIMAL_STRING_SCHEMA on a method field)."
+    )
+
+
+def test_format_decimal_is_only_ever_a_string() -> None:
+    mixed = [
+        f"{name}.{prop}"
+        for name, prop, decl in _component_properties()
+        if decl.get("format") == "decimal" and decl.get("type") != "string"
+    ]
+    assert not mixed, f"{mixed} pair format: decimal with a non-string type"

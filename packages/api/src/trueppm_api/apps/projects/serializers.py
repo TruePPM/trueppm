@@ -182,7 +182,7 @@ from trueppm_api.apps.resources.services import (
     rostered_resource_ids,
     task_is_summary,
 )
-from trueppm_api.core.schema_fields import ArbitraryValueMapField
+from trueppm_api.core.schema_fields import ArbitraryValueMapField, DecimalStringField
 
 User = get_user_model()
 
@@ -4341,7 +4341,7 @@ class ProgramResourceContentionTaskSerializer(serializers.Serializer[dict[str, A
         allow_null=True,
         help_text="Task's SPAN start (ADR-0752); null until the next CPM recalculation.",
     )
-    units = serializers.CharField(read_only=True)
+    units = DecimalStringField(read_only=True)
     status = serializers.CharField(read_only=True)
 
 
@@ -4355,7 +4355,7 @@ class ProgramResourceContentionResourceSerializer(serializers.Serializer[dict[st
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
-    max_units = serializers.CharField(read_only=True)
+    max_units = DecimalStringField(read_only=True)
     tasks = ProgramResourceContentionTaskSerializer(many=True, read_only=True)
 
 
@@ -16009,7 +16009,7 @@ class ProjectUtilizationResourceSerializer(serializers.Serializer[dict[str, Any]
 
     resource_id = serializers.CharField(read_only=True)
     resource_name = serializers.CharField(read_only=True)
-    max_units = serializers.CharField(read_only=True)
+    max_units = DecimalStringField(read_only=True)
     hours_per_day = serializers.FloatField(read_only=True)
     calendar_id = serializers.CharField(read_only=True, allow_null=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)
@@ -16072,7 +16072,7 @@ class ProjectResourceAllocationTaskSerializer(serializers.Serializer[dict[str, A
     early_start = serializers.DateField(read_only=True, allow_null=True)
     early_finish = serializers.DateField(read_only=True, allow_null=True)
     scheduled_start = serializers.DateField(read_only=True, allow_null=True)
-    units = serializers.CharField(read_only=True)
+    units = DecimalStringField(read_only=True)
     status = serializers.CharField(read_only=True)
 
 
@@ -16081,7 +16081,7 @@ class ProjectResourceAllocationResourceSerializer(serializers.Serializer[dict[st
 
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
-    max_units = serializers.CharField(read_only=True)
+    max_units = DecimalStringField(read_only=True)
     tasks = ProjectResourceAllocationTaskSerializer(many=True, read_only=True)
 
 
