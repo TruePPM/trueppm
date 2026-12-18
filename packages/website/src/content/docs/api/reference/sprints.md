@@ -212,7 +212,7 @@ returns a single object:
   {"id": "…", "task_id": "…", "task_name": "Design",
    "old_duration": 10, "new_duration": 20,
    "percent_complete_at_change": 50.0, "percent_complete_after": 25.0,
-   "policy_applied": "prorate", "actor_name": "Sarah Chen",
+   "policy_applied": "prorate", "actor_id": 42, "actor_name": "Sarah Chen",
    "created_at": "2026-04-03T09:12:00+00:00"}
 ]}
 ```

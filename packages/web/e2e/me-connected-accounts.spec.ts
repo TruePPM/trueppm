@@ -100,6 +100,24 @@ interface ConnectionRow {
   last_sync?: LastSyncRow | null;
 }
 
+/**
+ * The server nests a source's settings under `config` beside the deprecated top-level keys
+ * (#4292); the UI reads `config` first, so every served connection carries both.
+ */
+function withConfig<T extends { account_email: string; jql: string; project_keys: string[] }>(
+  row: T,
+): T & { config: Record<string, unknown> } {
+  return {
+    ...row,
+    config: {
+      deployment: 'cloud',
+      account_email: row.account_email,
+      jql: row.jql,
+      project_keys: row.project_keys,
+    },
+  };
+}
+
 function notConnected(name: string): ConnectionRow {
   return {
     name,
@@ -186,9 +204,13 @@ async function setup(
       const body = JSON.parse(route.request().postData() ?? '{}') as { poll_enabled?: boolean };
       const next = { ...current, poll_enabled: body.poll_enabled === true };
       connectionState[source] = next;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: pj(next) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: pj(withConfig(next)) });
     }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: pj(current) });
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj(withConfig(current)),
+    });
   });
 
   await page.route('**/api/v1/me/credentials/*/', (route: Route) => {
@@ -492,18 +514,20 @@ test.describe('Available sources section (#1420)', () => {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
-          name: 'Jira',
-          exists: true,
-          base_url: 'https://acme.atlassian.net',
-          account_email: 'alice@example.com',
-          status: 'active',
-          last_synced_at: null,
-          jql: putBody.jql,
-          project_keys: putBody.project_keys,
-          poll_enabled: false,
-          last_sync: null,
-        }),
+        body: JSON.stringify(
+          withConfig({
+            name: 'Jira',
+            exists: true,
+            base_url: 'https://acme.atlassian.net',
+            account_email: 'alice@example.com',
+            status: 'active',
+            last_synced_at: null,
+            jql: putBody.jql as string,
+            project_keys: putBody.project_keys as string[],
+            poll_enabled: false,
+            last_sync: null,
+          }),
+        ),
       });
     });
     await page.goto('/me/settings/connected-accounts');

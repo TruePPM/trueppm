@@ -204,4 +204,37 @@ describe('ExternalSourceConnectDialog', () => {
       expect.any(Object),
     );
   });
+
+  it('pre-fills from `config` when the deprecated top-level keys are gone (#4292)', () => {
+    render(
+      <ExternalSourceConnectDialog
+        source={JIRA}
+        onDismiss={vi.fn()}
+        connection={{
+          name: 'jira',
+          exists: true,
+          base_url: 'https://acme.atlassian.net',
+          status: 'auth_failed',
+          last_synced_at: null,
+          poll_enabled: false,
+          last_pull: null,
+          config: {
+            deployment: 'cloud',
+            account_email: 'p.patel@acme.com',
+            jql: 'project in (RIV) AND labels = mine',
+            project_keys: ['RIV'],
+          },
+        } as never}
+      />,
+    );
+    expect(screen.getByLabelText(/Account email/i)).toHaveValue('p.patel@acme.com');
+    fireEvent.change(screen.getByLabelText(/API token/i), { target: { value: 'fresh_token' } });
+    fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+    expect(screen.getByDisplayValue('project in (RIV) AND labels = mine')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Start importing/i }));
+    expect(connectMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ jql: 'project in (RIV) AND labels = mine', project_keys: ['RIV'] }),
+      expect.any(Object),
+    );
+  });
 });

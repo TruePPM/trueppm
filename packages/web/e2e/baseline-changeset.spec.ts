@@ -116,6 +116,7 @@ function decision(kind: 'taken' | 'kept', body: Record<string, unknown>) {
     entry_ids: [],
     finish_at_decision: '2026-11-19',
     actor: 1,
+    actor_id: 1,
     actor_name: 'kelly',
     created_at: '2026-11-24T15:31:00Z',
   };

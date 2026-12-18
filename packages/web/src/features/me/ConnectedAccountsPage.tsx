@@ -696,7 +696,7 @@ function ConnectionDetailLine({ connection }: { connection: ExternalConnectionSu
   const count = pullCountLabel(connection.last_sync);
   return (
     <p className="mt-1 text-xs text-neutral-text-secondary">
-      Linked as {connection.account_email || 'your account'}
+      Linked as {connection.config?.account_email || connection.account_email || 'your account'}
       {connection.base_url ? <> · {connection.base_url}</> : null}
       {connection.last_synced_at ? (
         <> · synced {formatInstantDate(connection.last_synced_at, 'medium')}</>

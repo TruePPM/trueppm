@@ -63,7 +63,7 @@ export function DrawerRecentActivity({
       <ul className="m-0 flex list-none flex-col gap-1 px-3 pb-2">
         {recent.map((e, i) => {
           const iso = new Date(e.timestamp).toISOString();
-          const isSystem = e.actor === null;
+          const isSystem = (e.actor_id ?? e.actor ?? null) === null;
           return (
             <li
               key={e.id ?? `${e.event_type}-${e.timestamp}-${i}`}
@@ -79,7 +79,7 @@ export function DrawerRecentActivity({
                 {isSystem ? (
                   <span className="italic text-neutral-text-secondary">System</span>
                 ) : (
-                  <span className="font-semibold">{e.actor?.display_name}</span>
+                  <span className="font-semibold">{e.actor_name ?? e.actor?.display_name}</span>
                 )}{' '}
                 {summaryVerb(e)}
               </span>
