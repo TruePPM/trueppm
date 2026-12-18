@@ -188,6 +188,31 @@ export function useActivateBaseline(projectId: string | null | undefined) {
   });
 }
 
+/**
+ * Rename a baseline (PATCH `{ name }`, #1906). The name is the only editable
+ * field; activation and the snapshot are untouched, so only the list is
+ * invalidated (the detail key shares the `['baselines', projectId]` prefix).
+ */
+export function useRenameBaseline(projectId: string | null | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation<ApiBaseline, Error, { baselineId: string; name: string }>({
+    mutationFn: async ({ baselineId, name }) => {
+      const res = await apiClient.patch<ApiBaseline>(
+        `/projects/${projectId}/baselines/${baselineId}/`,
+        { name },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['baselines', projectId] });
+      // The name is echoed by the changeset (active_baseline_name) and the
+      // per-task baseline read (baseline_name); refresh both or they show the old name.
+      void queryClient.invalidateQueries({ queryKey: ['changeset', projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['task-baseline', projectId] });
+    },
+  });
+}
+
 /** Soft-delete a baseline. */
 export function useDeleteBaseline(projectId: string | null | undefined) {
   const queryClient = useQueryClient();

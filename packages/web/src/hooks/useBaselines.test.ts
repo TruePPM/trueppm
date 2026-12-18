@@ -9,6 +9,7 @@ import {
   useCreateBaseline,
   useActivateBaseline,
   useDeleteBaseline,
+  useRenameBaseline,
   useActiveBaselineDates,
 } from './useBaselines';
 import type { ApiBaseline, ApiBaselineDetail } from './useBaselines';
@@ -20,8 +21,11 @@ import type { ApiBaseline, ApiBaselineDetail } from './useBaselines';
 const getMock = vi.hoisted(() => vi.fn());
 const postMock = vi.hoisted(() => vi.fn());
 const deleteMock = vi.hoisted(() => vi.fn());
+const patchMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/api', () => ({ apiClient: { get: getMock, post: postMock, delete: deleteMock } }));
+vi.mock('@/api', () => ({
+  apiClient: { get: getMock, post: postMock, delete: deleteMock, patch: patchMock },
+}));
 
 const BASELINE: ApiBaseline = {
   id: 'bl-1',
@@ -349,5 +353,46 @@ describe('isUseBaselineDecision', () => {
     );
     expect(isUseBaselineDecision({ response: { status: 400 } })).toBe(false);
     expect(isUseBaselineDecision(null)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// useRenameBaseline (#1906)
+// ---------------------------------------------------------------------------
+
+describe('useRenameBaseline', () => {
+  let qc: QueryClient;
+
+  beforeEach(() => {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.clearAllMocks();
+  });
+
+  it('PATCHes only the name and invalidates the baselines list', async () => {
+    patchMock.mockResolvedValueOnce({ data: { ...BASELINE, name: 'Phase 1 commit' } });
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useRenameBaseline('proj-1'), { wrapper: makeWrapper(qc) });
+
+    result.current.mutate({ baselineId: 'bl-1', name: 'Phase 1 commit' });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(patchMock).toHaveBeenCalledWith('/projects/proj-1/baselines/bl-1/', {
+      name: 'Phase 1 commit',
+    });
+    expect(result.current.data?.name).toBe('Phase 1 commit');
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['baselines', 'proj-1'] });
+    // Name-carrying reads: the changeset's active_baseline_name and the task drawer's baseline_name.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['changeset', 'proj-1'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['task-baseline', 'proj-1'] });
+  });
+
+  it('surfaces a refusal and does not invalidate', async () => {
+    patchMock.mockRejectedValueOnce(new Error('400'));
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useRenameBaseline('proj-1'), { wrapper: makeWrapper(qc) });
+
+    result.current.mutate({ baselineId: 'bl-1', name: 'x' });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(invalidateSpy).not.toHaveBeenCalled();
   });
 });

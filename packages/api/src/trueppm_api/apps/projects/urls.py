@@ -265,7 +265,9 @@ urlpatterns = [
     ),
     path(
         "projects/<project_pk>/baselines/<pk>/",
-        BaselineViewSet.as_view({"get": "retrieve", "delete": "destroy"}),
+        BaselineViewSet.as_view(
+            {"get": "retrieve", "patch": "partial_update", "delete": "destroy"}
+        ),
         name="project-baselines-detail",
     ),
     path(

@@ -75,7 +75,7 @@ The split payload (`float_tasks` and `float_truncated`) ships in 0.5. In the cur
 
 ### Sprints and baselines
 
-Sprint lifecycle events (`sprint_created`, `sprint_updated`, `sprint_deleted`, `sprint_activated`, `sprint_closed`, `sprint_cancelled`, `sprint_scope_changed`) and baseline events (`baseline_created`, `baseline_activated`, `baseline_deleted`) follow the same minimal-payload convention.
+Sprint lifecycle events (`sprint_created`, `sprint_updated`, `sprint_deleted`, `sprint_activated`, `sprint_closed`, `sprint_cancelled`, `sprint_scope_changed`) and baseline events (`baseline_created`, `baseline_updated`, `baseline_activated`, `baseline_deleted`) follow the same minimal-payload convention.
 
 ### Members
 

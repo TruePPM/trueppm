@@ -235,6 +235,7 @@ from trueppm_api.apps.projects.serializers import (
     AppliedCalendarsSerializer,
     ApplyCalendarsSerializer,
     BaselineDetailSerializer,
+    BaselineRenameSerializer,
     BaselineSerializer,
     BoardColumnConfigSerializer,
     BoardSavedViewSerializer,
@@ -9910,6 +9911,7 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
     Permission matrix:
       list / retrieve — any project member (Viewer+)
       create          — Project Manager+ (IsProjectAdmin, role ≥ 3)
+      partial_update  — Project Manager+ (same gate as create); ``name`` only
       destroy         — Project Owner only (IsProjectOwner, role == Role.OWNER)
     """
 
@@ -9938,6 +9940,8 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
     def get_serializer_class(self) -> type:
         if self.action == "retrieve":
             return BaselineDetailSerializer
+        if self.action == "partial_update":
+            return BaselineRenameSerializer
         return BaselineSerializer
 
     def get_permissions(self) -> list[BasePermission]:
@@ -10010,6 +10014,54 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
             # Annotate task_count on the instance so the create response includes it
             # (get_queryset annotates for list/retrieve, not the created instance).
             baseline.task_count = task_count  # type: ignore[attr-defined]
+
+    @extend_schema(
+        summary="Rename a baseline",
+        # A raw schema, not ``BaselineRenameSerializer``: drf-spectacular rewrites any
+        # serializer on a PATCH into a ``Patched…`` component with every field
+        # optional, which would document ``name`` as omittable when the handler
+        # answers 400 without it. The serializer still does the validating.
+        request={
+            "application/json": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "description": "New label; unique among the project's baselines.",
+                    }
+                },
+                "required": ["name"],
+            }
+        },
+        responses={200: BaselineSerializer},
+    )
+    def partial_update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Rename a baseline: ``name`` is the only writable field.
+
+        Reads through the rename serializer (name only), answers with the full
+        list shape so the client can swap the row in place. The ``task_count``
+        annotation comes from ``get_queryset`` on the fetched instance. The
+        serializer is deliberately not ``partial``: ``name`` is the whole body, so
+        an empty PATCH is a 400 rather than a silent no-op.
+        """
+        instance = self.get_object()
+        serializer = BaselineRenameSerializer(instance, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            serializer.save()
+            self._broadcast_renamed(instance)
+        return Response(BaselineSerializer(instance).data)
+
+    def _broadcast_renamed(self, instance: Baseline) -> None:
+        from trueppm_api.apps.sync.broadcast import broadcast_board_event
+
+        project_id = str(instance.project_id)
+        baseline_id = str(instance.pk)
+        transaction.on_commit(
+            lambda: broadcast_board_event(project_id, "baseline_updated", {"id": baseline_id})
+        )
 
     @extend_schema(
         responses={

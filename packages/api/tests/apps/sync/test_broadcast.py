@@ -616,6 +616,7 @@ FROZEN_WS_EVENT_TYPES = frozenset(
         "changeset_updated",
         "baseline_created",
         "baseline_deleted",
+        "baseline_updated",
         "board_config_updated",
         "board_view_created",
         "board_view_deleted",

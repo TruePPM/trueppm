@@ -28,7 +28,7 @@
  *   dependency_accepted / dependency_rejected / dependency_bulk_created
  *                     (also the 0.4 alias dependencies_bulk_created, removed in 0.6, #5096)
  *                     → invalidate dependencies + tasks
- *   baseline_created / baseline_activated / baseline_deleted → invalidate baselines + tasks
+ *   baseline_created / baseline_activated / baseline_deleted / baseline_updated (rename) → invalidate baselines + tasks
  *   changeset_updated → invalidate changeset + baseline decisions + baselines + tasks
  *                  (counts only, ADR-1477; a peer's Take v2 moves the active baseline)
  *   risk_created / risk_updated / risk_deleted → invalidate risks
@@ -866,8 +866,13 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       void queryClient.invalidateQueries({ queryKey: ['sprint', sprintId, 'retro'] });
     }
   });
-  on(['baseline_created', 'baseline_activated', 'baseline_deleted'], (_payload, event_type) => {
+  on(['baseline_created', 'baseline_updated', 'baseline_activated', 'baseline_deleted'], (_payload, event_type) => {
     void queryClient.invalidateQueries({ queryKey: ['baselines', projectIdRef.current] });
+    // A rename changes the name echoed by the changeset and per-task baseline reads.
+    if (event_type === 'baseline_updated') {
+      void queryClient.invalidateQueries({ queryKey: ['changeset', projectIdRef.current] });
+      void queryClient.invalidateQueries({ queryKey: ['task-baseline', projectIdRef.current] });
+    }
     // Active baseline change affects the task overlay annotation.
     if (event_type === 'baseline_activated' || event_type === 'baseline_deleted') {
       scheduleInvalidate('tasks');
