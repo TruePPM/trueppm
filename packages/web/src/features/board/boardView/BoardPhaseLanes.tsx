@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import type { Task, TaskStatus } from '@/types';
 import { BoardIcon } from '@/components/Icons';
 import { Button } from '@/components/Button';
@@ -71,6 +72,13 @@ function EmptyLanes({ mineActive, onShowAllTasks, canCreate, onAddTask }: EmptyL
         role="status"
       >
         <p>No tasks assigned to you in this project yet.</p>
+        <Link
+          to="/me/work"
+          data-testid="my-tasks-empty-all-projects-link"
+          className="text-brand-primary underline hover:no-underline focus:ring-2 focus:ring-brand-primary focus:outline-none rounded-control"
+        >
+          See your work across all projects →
+        </Link>
         <button
           type="button"
           onClick={onShowAllTasks}

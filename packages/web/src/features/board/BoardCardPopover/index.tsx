@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import type { Task } from '@/types';
 import { useSprints } from '@/hooks/useSprints';
+import { useProject } from '@/hooks/useProject';
 import { CardPopoverShell } from './CardPopoverShell';
 import { CardPopoverBodyA } from './CardPopoverBodyA';
 import { CardPopoverFooter } from './CardPopoverFooter';
+import { CardPopoverLogTime } from './CardPopoverLogTime';
 
 export interface BoardCardPopoverProps {
   task: Task;
@@ -24,7 +26,7 @@ export interface BoardCardPopoverProps {
 
 /**
  * Card information popover (issue #304, ADR-0051). Variation A is the
- * production body — rows, footer with Open detail / Edit, no Move picker
+ * production body — rows, footer with Open detail / Log time / Edit, no Move picker
  * (Marcus's audit-trail concern is sidestepped by deferring B's Move).
  *
  * Body is swappable via a single import — variation B was deliberately not
@@ -41,6 +43,16 @@ export function BoardCardPopover({
   onClose,
 }: BoardCardPopoverProps) {
   const openDetailRef = useRef<HTMLButtonElement>(null);
+  const logTimeRef = useRef<HTMLButtonElement>(null);
+  const [logOpen, setLogOpen] = useState(false);
+  const { data: project } = useProject(projectId);
+  // Fails closed: rows that predate the field (undefined) never offer the action.
+  const canLogTime = task.canLogTime === true;
+  const collapseLog = useCallback(() => {
+    setLogOpen(false);
+    // The form's controls unmount; return focus to the trigger rather than <body>.
+    window.setTimeout(() => logTimeRef.current?.focus(), 0);
+  }, []);
   const titleId = `card-popover-title-${task.id}`;
 
   // Resolve sprint name when the task is sprint-committed. Loading state
@@ -76,7 +88,21 @@ export function BoardCardPopover({
   return (
     <CardPopoverShell anchor={anchor} isMobile={isMobile} titleId={titleId} onClose={onClose}>
       <CardPopoverBodyA task={task} sprintName={sprintName} />
+      {canLogTime && logOpen && (
+        <CardPopoverLogTime
+          taskId={task.id}
+          taskName={task.name}
+          taskShortId={task.shortId ?? ''}
+          projectId={projectId}
+          projectName={project?.name ?? ''}
+          onLogged={onClose}
+          onCancel={collapseLog}
+        />
+      )}
       <CardPopoverFooter
+        onLogTime={canLogTime ? () => setLogOpen(true) : undefined}
+        logTimeExpanded={logOpen}
+        logTimeRef={logTimeRef}
         onOpenDetail={onOpenDetail}
         onEdit={onEdit}
         openDetailRef={openDetailRef}

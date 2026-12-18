@@ -189,6 +189,11 @@ test.describe('Board My tasks filter (#198)', () => {
     // The "Filter: My tasks · Show all →" chip is rendered.
     await expect(page.getByText('Filter: My tasks')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show all →' })).toBeVisible();
+    // #611: the chip also points at the cross-project surface.
+    await expect(page.getByRole('link', { name: 'See work across all projects →' })).toHaveAttribute(
+      'href',
+      '/me/work',
+    );
 
     // Reload — preference persisted in localStorage; filter remains active.
     await page.reload();
@@ -257,6 +262,10 @@ test.describe('Board My tasks filter (#198)', () => {
     }
     await expect(page.getByText('No tasks assigned to you in this project yet.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show all tasks' })).toBeVisible();
+    // #611: the empty state routes to the cross-project view.
+    await expect(
+      page.getByRole('link', { name: 'See your work across all projects →' }),
+    ).toHaveAttribute('href', '/me/work');
   });
 
   test('read-only demo carve-out: a Member visitor does not default into the My tasks lens (#4052)', async ({

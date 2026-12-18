@@ -106,6 +106,8 @@ export interface ApiTask {
    *  `can_edit`: under `pm_only` a Member may edit the task but not its PERT
    *  fields. Optional for the same reason as the two above. */
   can_edit_estimates?: boolean;
+  /** Server-derived time-log verdict (ADR-0185 §3). */
+  can_log_time?: boolean;
   /** Agent-task fields (ADR-1485 child 14). Optional: absent on rows that predate them. */
   executor_kind?: 'human' | 'agent';
   /** Empty string unless `executor_kind` is `agent`. */
@@ -467,6 +469,7 @@ export function mapTask(t: ApiTask): Task {
     canEdit: t.can_edit,
     canDelete: t.can_delete,
     canEditEstimates: t.can_edit_estimates,
+    canLogTime: t.can_log_time,
     executorKind: t.executor_kind,
     agentState: t.agent_state,
     agentRefusalReason: t.agent_refusal_reason,

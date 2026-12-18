@@ -189,7 +189,13 @@ test.describe('Calendar assignee filters, sprint header and radiogroup', () => {
       }),
     );
     await page.goto(url('&calMine=1'));
-    await expect(page.getByText('Nothing assigned to you')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: 'Nothing assigned to you' })).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.getByRole('link', { name: /See your work across all projects/ })).toHaveAttribute(
+      'href',
+      '/me/work',
+    );
     await page.getByRole('button', { name: 'Show all tasks' }).click();
     await expect(page.getByRole('button', { name: /Frame Walls/ })).toBeVisible();
   });

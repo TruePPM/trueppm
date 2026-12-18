@@ -5,14 +5,25 @@ export interface CardPopoverFooterProps {
   onEdit: () => void;
   /** Receives focus on popover open. */
   openDetailRef: RefObject<HTMLButtonElement | null>;
+  /** Present only when the server says the user may log time on this task (#609). */
+  onLogTime?: () => void;
+  logTimeExpanded?: boolean;
+  logTimeRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /**
- * Footer with two actions: Open detail (primary path on focus open) and
- * Edit (brand-primary fill). Variation B's Move picker is deferred per the
+ * Footer with up to three actions: Open detail (primary path on focus open) and
+ * Log time (only when permitted), Edit (brand-primary fill). Variation B's Move picker is deferred per the
  * #304 ux-design spec — keeps the audit-trail concern out of scope.
  */
-export function CardPopoverFooter({ onOpenDetail, onEdit, openDetailRef }: CardPopoverFooterProps) {
+export function CardPopoverFooter({
+  onOpenDetail,
+  onEdit,
+  openDetailRef,
+  onLogTime,
+  logTimeExpanded = false,
+  logTimeRef,
+}: CardPopoverFooterProps) {
   return (
     <div className="flex gap-2 px-4 py-2.5 border-t border-neutral-border bg-neutral-surface-raised">
       <button
@@ -23,6 +34,17 @@ export function CardPopoverFooter({ onOpenDetail, onEdit, openDetailRef }: CardP
       >
         Open detail
       </button>
+      {onLogTime && (
+        <button
+          ref={logTimeRef}
+          type="button"
+          onClick={onLogTime}
+          aria-expanded={logTimeExpanded}
+          className="h-8 md:h-8 min-h-11 md:min-h-0 px-3 rounded-control border border-neutral-border bg-transparent text-[13px] text-neutral-text-primary hover:bg-neutral-surface-sunken focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none"
+        >
+          Log time
+        </button>
+      )}
       <button
         type="button"
         onClick={onEdit}
