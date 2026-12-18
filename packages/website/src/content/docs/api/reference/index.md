@@ -98,10 +98,18 @@ A decimal reaches you in one of two encodings, and the
 - **`type: number`** is a JSON number. Computed ratios and percentages such as
   `load_pct` use it.
 
-One field name ships both ways: `team_velocity_per_day` is a number on
-`GET /api/v1/projects/{id}/velocity/` and a decimal string on velocity suggestions.
-The seed document file format writes a resource's `max_units` as a number. Read each
-from the schema of the endpoint you call. The encodings converge at the 1.0
+A few field names ship both ways, so read each from the schema of the endpoint you call:
+
+- `percent_complete` is a number on `Task` and most reads, and a decimal string on
+  `GET /api/v1/projects/{id}/cost/`.
+- `hours` is a number on the utilization day rows and a decimal string on cost lines and
+  resource-rate project rows.
+- `team_velocity_per_day` is a number on `GET /api/v1/projects/{id}/velocity/` and on the
+  velocity summary inside a project forecast, and a decimal string on velocity suggestions.
+- `units` and `max_units` are decimal strings on the API and numbers in the seed document
+  file format.
+
+The encodings converge at the 1.0
 API freeze, through the [deprecation window](/api/stability/#deprecation-window--notice).
 
 ## Pagination

@@ -224,45 +224,71 @@ def test_derivation_choice_literals_match_the_engine_enums() -> None:
     assert sorted(SCHEDULE_DERIVATION_PASS_CHOICES) == sorted(p.value for p in DerivationPass)
 
 
-#: Property names the API publishes as decimals. Wherever one is a JSON string it must
-#: say ``format: decimal``, so a client knows to parse it as a number and not show text
-#: (#4612). A name that is a JSON number somewhere (``team_velocity_per_day`` on
-#: ``ProjectVelocity``) is that field's published encoding until the 1.0 freeze.
-_DECIMAL_PROPERTY_NAMES = frozenset(
-    {
-        "units",
-        "max_units",
-        "effective_max_units",
-        "units_override",
-        "cost_rate",
-        "amount",
-        "budget",
-        "team_velocity_per_day",
-    }
-)
+#: Names that carry ``format: decimal`` somewhere but are ordinary strings elsewhere, so
+#: the name alone cannot say a bare string is a defect. ``value`` is a decimal only on
+#: ``McCostEntry``; everywhere else it is free text.
+_DECIMAL_NAME_EXCLUSIONS = frozenset({"value"})
 
 
-def _component_properties() -> list[tuple[str, str, dict[str, Any]]]:
+def _component_properties(
+    schema: dict[str, Any] | None = None,
+) -> list[tuple[str, str, dict[str, Any]]]:
     rows = []
-    for name, component in _SCHEMA["components"]["schemas"].items():
+    for name, component in (schema or _SCHEMA)["components"]["schemas"].items():
         for prop, decl in (component.get("properties") or {}).items():
             if isinstance(decl, dict):
                 rows.append((name, prop, decl))
     return rows
 
 
-def test_every_string_decimal_declares_format_decimal() -> None:
-    formatless = [
+def _decimal_property_names(schema: dict[str, Any] | None = None) -> frozenset[str]:
+    """Every property name that declares ``format: decimal`` on some component.
+
+    Derived, not hand-listed: a hand list silently stopped covering ``cost``, ``hours``
+    and ``rate`` (#4612), so a bare-string ``cost`` passed. A name that is a JSON number
+    elsewhere (``percent_complete`` on ``Task``, ``team_velocity_per_day`` on
+    ``ProjectVelocity``) is that field's published encoding until the 1.0 freeze.
+    """
+    return (
+        frozenset(
+            prop
+            for _, prop, decl in _component_properties(schema)
+            if decl.get("format") == "decimal"
+        )
+        - _DECIMAL_NAME_EXCLUSIONS
+    )
+
+
+def _bare_string_decimals(schema: dict[str, Any] | None = None) -> list[str]:
+    names = _decimal_property_names(schema)
+    return [
         f"{name}.{prop}"
-        for name, prop, decl in _component_properties()
-        if prop in _DECIMAL_PROPERTY_NAMES
-        and decl.get("type") == "string"
-        and decl.get("format") != "decimal"
+        for name, prop, decl in _component_properties(schema)
+        if prop in names and decl.get("type") == "string" and decl.get("format") != "decimal"
     ]
+
+
+def test_every_string_decimal_declares_format_decimal() -> None:
+    formatless = _bare_string_decimals()
     assert not formatless, (
         f"{formatless} publish a decimal as a bare string. Declare it with "
         "core.schema_fields.DecimalStringField (or DECIMAL_STRING_SCHEMA on a method field)."
     )
+
+
+def test_decimal_name_check_catches_a_bare_string_cost_hours_rate() -> None:
+    """Negative control: the derived names must flag a bare string on a real decimal name."""
+    import copy
+
+    mutated = copy.deepcopy(_SCHEMA)
+    mutated["components"]["schemas"]["NewMoneyRow"] = {
+        "type": "object",
+        "properties": {name: {"type": "string"} for name in ("cost", "hours", "rate")},
+    }
+    assert {"NewMoneyRow.cost", "NewMoneyRow.hours", "NewMoneyRow.rate"} <= set(
+        _bare_string_decimals(mutated)
+    )
+    assert _bare_string_decimals() == [], "the committed schema must stay clean"
 
 
 def test_format_decimal_is_only_ever_a_string() -> None:
