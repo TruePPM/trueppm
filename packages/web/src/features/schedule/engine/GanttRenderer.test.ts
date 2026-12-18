@@ -30,6 +30,7 @@ import {
   SPRINT_BAND_FADE_MS,
   canvasFont,
   chipFont,
+  headerFont,
   refreshFontScale,
   getFontScale,
   setRendererRowModes,
@@ -65,6 +66,10 @@ function makeCtxSpy() {
     });
   let _strokeStyle = '';
   let _fillStyle = '';
+  let _font = '';
+  // The `font` in effect at each fillText: lets a draw-level test prove WHICH font
+  // a call site selected, not just what the font helper returns.
+  const textFonts: Array<{ text: unknown; font: string }> = [];
   const ctx = {
     save: record('save'),
     restore: record('restore'),
@@ -79,7 +84,10 @@ function makeCtxSpy() {
     fill: record('fill'),
     stroke: record('stroke'),
     fillRect: record('fillRect'),
-    fillText: record('fillText'),
+    fillText: vi.fn((...args: unknown[]) => {
+      calls.push({ name: 'fillText', args });
+      textFonts.push({ text: args[0], font: _font });
+    }),
     strokeText: record('strokeText'),
     measureText: vi.fn(() => ({ width: 20 })),
     setLineDash: record('setLineDash'),
@@ -105,10 +113,15 @@ function makeCtxSpy() {
     },
     set lineCap(_v: string) {},
     set textBaseline(_v: string) {},
-    set font(_v: string) {},
+    set font(v: string) {
+      _font = v;
+    },
+    get font() {
+      return _font;
+    },
     clip: record('clip'),
   } as unknown as CanvasRenderingContext2D;
-  return { ctx, calls };
+  return { ctx, calls, textFonts };
 }
 
 const SUMMARY_TASK: Task = {
@@ -409,7 +422,7 @@ describe('drawTimelineHeader — fiscal quarters (#755)', () => {
 // drawTaskBar — wave 3 bar render (#212)
 // ---------------------------------------------------------------------------
 
-import { drawTaskBar } from './GanttRenderer';
+import { drawTaskBar, barChipFont, barInitialsFont, cadenceRailFont } from './GanttRenderer';
 
 function makeBarTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -2422,6 +2435,35 @@ describe('canvas text-only zoom font scaling (#1758)', () => {
     stubRootFontSize('4px'); // 0.25× → clamp to 0.75
     refreshFontScale();
     expect(getFontScale()).toBe(0.75);
+  });
+
+  it('bar-internal fonts cap at what fits the fixed bar/chip interior (#2288)', () => {
+    stubRootFontSize('16px');
+    refreshFontScale();
+    // Scale 1: byte-identical to the uncapped fonts.
+    expect(barChipFont()).toBe(chipFont());
+    expect(barInitialsFont()).toBe(canvasFont());
+    stubRootFontSize('32px'); // scale 2: chip 22px / initials 24px would clip
+    refreshFontScale();
+    expect(chipFont()).toContain('22px');
+    expect(barChipFont()).toBe('11px "JetBrains Mono", monospace'); // CHIP_H 12 - 1
+    expect(barInitialsFont()).toBe('14px Inter, system-ui, sans-serif'); // BAR_HEIGHT 18 - 4
+    stubRootFontSize('12px'); // scale 0.75 shrinks, never capped upward
+    refreshFontScale();
+    expect(barChipFont()).toBe('8px "JetBrains Mono", monospace');
+    expect(barInitialsFont()).toBe('9px Inter, system-ui, sans-serif');
+  });
+
+  it('cadence-rail font caps at the rail band height (#2288)', () => {
+    stubRootFontSize('16px');
+    refreshFontScale();
+    expect(cadenceRailFont()).toBe(canvasFont());
+    stubRootFontSize('32px'); // scale 2: 24px would clip in the 16px band
+    refreshFontScale();
+    expect(cadenceRailFont()).toBe('14px Inter, system-ui, sans-serif');
+    stubRootFontSize('12px');
+    refreshFontScale();
+    expect(cadenceRailFont()).toBe('9px Inter, system-ui, sans-serif');
   });
 
   it('ignores an unparseable root font-size and keeps the prior scale', () => {
@@ -4463,5 +4505,102 @@ describe('drawTaskBarLabel — label collision suppression (#2434)', () => {
     drawTaskBarLabel(ctx, target, 1, scales, 0, 2000);
     drawTaskBarLabel(ctx, target, 1, scales, 0, 2000);
     expect(nameCalls(calls)).toHaveLength(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Draw-site font selection at 200% text zoom (#2288)
+//
+// The helper tests above only prove what barChipFont() & co. RETURN. These prove
+// each draw site actually assigns them: reverting `ctx.font = barChipFont()` to
+// the uncapped font at a call site fails here.
+// ---------------------------------------------------------------------------
+
+describe('draw sites use the capped fonts at scale 2 (#2288)', () => {
+  const realGetComputedStyle = globalThis.getComputedStyle;
+  const scales = buildScaleData('week', '2026-04-01', '2026-05-01');
+  const VIEWPORT_W = 800;
+  const base = { taskNamePlacement: 'next' as const, showProgressPills: true, showSprintBands: true };
+
+  beforeEach(() => {
+    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '32px' }) as unknown as CSSStyleDeclaration);
+    refreshFontScale();
+  });
+  afterEach(() => {
+    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '16px' }) as unknown as CSSStyleDeclaration);
+    refreshFontScale();
+    globalThis.getComputedStyle = realGetComputedStyle;
+    setRendererChartOptions(base);
+  });
+
+  it('is scale 2 (guards the premise of every test below)', () => {
+    expect(getFontScale()).toBe(2);
+  });
+
+  it('draws the % chip at 11px and the assignee initials at 14px on a wide bar', () => {
+    const { ctx, textFonts } = makeCtxSpy();
+    const task = makeBarTask({
+      progress: 50,
+      assignees: [{ name: 'Jane Doe' }] as unknown as Task['assignees'],
+    });
+    drawTaskBar(ctx, task, 0, scales, 0, false, VIEWPORT_W);
+    const chip = textFonts.find((t) => t.text === '50%');
+    const initials = textFonts.find((t) => t.text === 'JD');
+    expect(chip?.font).toBe('11px "JetBrains Mono", monospace');
+    expect(initials?.font).toBe('14px Inter, system-ui, sans-serif');
+  });
+
+  it('draws the near-critical diamond at 14px', () => {
+    setRendererChartOptions({ ...base, criticalAtRest: { nearCriticalDays: 5 } });
+    const { ctx, textFonts } = makeCtxSpy();
+    drawTaskBar(
+      ctx,
+      makeBarTask({ progress: 40, isCritical: false, totalFloat: 2 }),
+      0,
+      scales,
+      0,
+      false,
+      VIEWPORT_W,
+    );
+    const glyph = textFonts.find((t) => t.text === '\u25C6');
+    expect(glyph?.font).toBe('14px Inter, system-ui, sans-serif');
+  });
+
+  it('draws the cadence-rail label at 14px', () => {
+    const { ctx, textFonts } = makeCtxSpy();
+    drawCadenceRail(
+      ctx,
+      [
+        {
+          startDate: '2026-04-06',
+          finishDate: '2026-04-17',
+          label: 'Sprint 4',
+          sprintIds: ['sp1'],
+          active: false,
+        },
+      ],
+      scales,
+      0,
+      800,
+    );
+    const label = textFonts.find((t) => t.text === 'Sprint 4');
+    expect(label?.font).toBe('14px Inter, system-ui, sans-serif');
+  });
+
+  it('draws every timeline header label at the capped 12px, inside the 14px rows', () => {
+    const { ctx, textFonts } = makeCtxSpy();
+    drawTimelineHeader(ctx, scales, 0, 800);
+    expect(textFonts.length).toBeGreaterThan(0);
+    for (const t of textFonts) expect(t.font).toBe('12px Inter, system-ui, sans-serif');
+    expect(headerFont()).toBe('12px Inter, system-ui, sans-serif');
+  });
+
+  it('header font is 11px at scale 1 (byte-identical to the pre-cap draw) and shrinks below it', () => {
+    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '16px' }) as unknown as CSSStyleDeclaration);
+    refreshFontScale();
+    expect(headerFont()).toBe('11px Inter, system-ui, sans-serif');
+    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '12px' }) as unknown as CSSStyleDeclaration);
+    refreshFontScale();
+    expect(headerFont()).toBe('8px Inter, system-ui, sans-serif');
   });
 });

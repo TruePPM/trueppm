@@ -100,10 +100,12 @@ export const GHOST_BAR_HEIGHT = 6;
 // byte-identical strings to the previous hardcoded constants — a strict
 // no-regression guarantee.
 //
-// Scope is fonts-only (not bar/row heights), so bar-internal text (% chip,
-// assignee initials) still clips at high zoom, and the recompute currently hangs
-// off the container ResizeObserver. Scaling bar-internal regions and a
-// container-independent root-font trigger are tracked in TODO(#2288).
+// Row and bar heights do NOT scale (changing them reshapes layout everywhere).
+// Bar-internal text (% chip, assignee initials) therefore caps its scaled font at
+// what fits the fixed interior (`barChipFont()` / `barInitialsFont()`, #2288)
+// instead of being vertically clipped. The recompute runs off the container
+// ResizeObserver AND a rem-sized sentinel in the engine, so a text-only zoom on a
+// px-fixed container is also seen (#2288).
 let _fontScale = 1;
 
 /**
@@ -111,9 +113,9 @@ let _fontScale = 1;
  * sane band so an extreme user/browser setting can't yield degenerate or huge
  * canvas text. A no-op when the DOM or `getComputedStyle` is unavailable, which
  * keeps the factor-1 default under SSR and unit tests that don't stub it. Called
- * by the engine at init and on resize — text-only zoom and default-font changes
- * reflow the canvas container, so the existing ResizeObserver path is the natural
- * recompute trigger.
+ * by the engine at init, on container resize, and from the rem-sized root-font
+ * sentinel (which sees a text-only zoom or default-font change even when the
+ * container is px-fixed and never resizes).
  */
 export function refreshFontScale(): void {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return;
@@ -145,6 +147,59 @@ export function chipFont(): string {
   return `${scaledFontPx(11)}px "JetBrains Mono", monospace`;
 }
 
+/** Tallest font that fits inside the % chip pill (`CHIP_H`) without vertical clipping. */
+const CHIP_H = 12;
+const CHIP_FONT_MAX_PX = CHIP_H - 1;
+/** Tallest font that fits inside the bar interior (`BAR_HEIGHT`) with 2px headroom. */
+const INITIALS_FONT_MAX_PX = BAR_HEIGHT - 4;
+
+/**
+ * Chip font for bar-internal use: the text-only-zoom scaled size, capped to fit
+ * the fixed-height pill. WCAG 1.4.4 note: the capped content stays available —
+ * the % is redundant with the bar's progress fill and is in the task option's
+ * aria-label (ScheduleAriaOverlay `buildTaskAriaLabel`). The cap only ever
+ * lowers the size: at scale 1 the result is identical to `chipFont()` (11px),
+ * and below scale 1 it shrinks with the text (8px at scale 0.75).
+ */
+export function barChipFont(): string {
+  const px = Math.min(scaledFontPx(11), CHIP_FONT_MAX_PX);
+  return `${px}px "JetBrains Mono", monospace`;
+}
+
+/** Tallest font that fits the cadence rail band (`CADENCE_RAIL_HEIGHT`) with 1px headroom each side. */
+const CADENCE_FONT_MAX_PX = CADENCE_RAIL_HEIGHT - 2;
+
+/**
+ * Cadence-rail label font: the scaled body font capped to fit the fixed-height
+ * rail band. At scale 1 it is identical to `canvasFont()` (12px).
+ */
+export function cadenceRailFont(): string {
+  return `${Math.min(scaledFontPx(12), CADENCE_FONT_MAX_PX)}px Inter, system-ui, sans-serif`;
+}
+
+/**
+ * Assignee-initials font for bar-internal use, capped to fit the bar interior.
+ * The cap deliberately trades WCAG 1.4.4 growth for fit inside the fixed-height
+ * bar. Assignee initials are drawn only on the canvas and are NOT in the task's
+ * accessible label (`buildTaskAriaLabel`, ScheduleAriaOverlay.tsx), so at 200%
+ * text zoom they stay at ~14px rather than growing with the rest of the text.
+ *
+ * Residual: the near-critical ◆ also uses this font. It is the non-color carrier
+ * of the near-critical state (WCAG 1.4.1, #5106) and `buildTaskAriaLabel` does
+ * not mention near-critical, so at 200% the glyph stays 14px and a screen reader
+ * gets no equivalent. That gap is known and out of scope here.
+ *
+ * Invariant 50 corollary (a) says a size that cannot hold legible type should
+ * drop the glyphs and lean on an adjacent label, and that if nothing adjacent
+ * carries the meaning the container is the wrong one. This cap does not apply
+ * that corollary: it only stops growth and never shrinks below the scale-1 size,
+ * and dropping the initials or the ◆ would lose information that has no other
+ * carrier on the canvas. That is a judgment call, not a ruling of the invariant.
+ */
+export function barInitialsFont(): string {
+  return `${Math.min(scaledFontPx(12), INITIALS_FONT_MAX_PX)}px Inter, system-ui, sans-serif`;
+}
+
 /** Extract initials from a full name (e.g. "Jane Smith" → "JS"). */
 function getInitials(fullName: string): string {
   const parts = fullName.trim().split(/\s+/);
@@ -157,6 +212,28 @@ function getInitials(fullName: string): string {
 const HEADER_MAJOR_HEIGHT = 14;
 /** Height of the minor label row inside the HEADER_HEIGHT ruler band. */
 const HEADER_MINOR_HEIGHT = 14;
+
+/** Unscaled header label size; also the reference size `timescaleLabels.ts` rungs assume. */
+const HEADER_FONT_BASE_PX = 11;
+
+/** Tallest header font that fits a 14px label row with 1px headroom each side. */
+const HEADER_FONT_MAX_PX = HEADER_MINOR_HEIGHT - 2;
+
+/** Header label pixel size: text-only-zoom scaled, capped to the fixed-height row
+ *  (each header row is clipped to its own band, so an uncapped 22px label is cut). */
+function headerFontPx(): number {
+  return Math.min(scaledFontPx(HEADER_FONT_BASE_PX), HEADER_FONT_MAX_PX);
+}
+
+/**
+ * Timeline-header label font, capped to the fixed 14px header rows. At scale 1
+ * it is `11px Inter, system-ui, sans-serif`, identical to the pre-#2288 draw.
+ * Header text is redundant with the schedule's dates, which are in the task
+ * accessible labels, so the cap never removes information.
+ */
+export function headerFont(): string {
+  return `${headerFontPx()}px Inter, system-ui, sans-serif`;
+}
 
 // ---------------------------------------------------------------------------
 // Color palettes — light and dark surfaces.
@@ -1215,7 +1292,7 @@ function drawHeaderCell(
   ctx.rect(cellX + 4, cellY, Math.max(0, cellWidth - 4), cellHeight);
   ctx.clip();
   ctx.fillStyle = _palette.textSecondary;
-  ctx.font = `${scaledFontPx(11)}px Inter, system-ui, sans-serif`;
+  ctx.font = headerFont();
   ctx.textBaseline = 'middle';
   ctx.fillText(label, Math.max(cellX + 6, 4), cellY + cellHeight / 2);
   ctx.restore();
@@ -1330,7 +1407,7 @@ export function drawTimelineHeader(
         const canvasX = (ms - startMs) * scales.pxPerMs;
         const cellX = cellStartCanvasX - scrollLeft;
         const cellWidth = canvasX - scrollLeft - cellX;
-        const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal);
+        const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
         drawHeaderCell(ctx, label, cellX, 0, cellWidth, HEADER_MAJOR_HEIGHT);
 
         cellStartCanvasX = canvasX;
@@ -1350,7 +1427,7 @@ export function drawTimelineHeader(
     {
       const cellX = cellStartCanvasX - scrollLeft;
       const cellWidth = canvasWidth - cellX;
-      const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal);
+      const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
       drawHeaderCell(ctx, label, cellX, 0, cellWidth, HEADER_MAJOR_HEIGHT);
     }
   }
@@ -1371,7 +1448,7 @@ export function drawTimelineHeader(
         const canvasX = (ms - startMs) * scales.pxPerMs;
         const cellX = cellStartCanvasX - scrollLeft;
         const cellWidth = canvasX - scrollLeft - cellX;
-        const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal);
+        const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
         drawHeaderCell(ctx, label, cellX, HEADER_MAJOR_HEIGHT, cellWidth, HEADER_MINOR_HEIGHT);
 
         cellStartCanvasX = canvasX;
@@ -1388,7 +1465,7 @@ export function drawTimelineHeader(
     {
       const cellX = cellStartCanvasX - scrollLeft;
       const cellWidth = canvasWidth - cellX;
-      const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal);
+      const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
       drawHeaderCell(ctx, label, cellX, HEADER_MAJOR_HEIGHT, cellWidth, HEADER_MINOR_HEIGHT);
     }
   }
@@ -1461,7 +1538,7 @@ export function drawCadenceRail(
   ctx.fillStyle = _palette.surface;
   ctx.fillRect(0, top, canvasWidth, CADENCE_RAIL_HEIGHT);
 
-  ctx.font = canvasFont();
+  ctx.font = cadenceRailFont();
   ctx.textBaseline = 'middle';
 
   for (const segment of segments) {
@@ -1647,10 +1724,10 @@ function drawTaskBarChip(
       : modeLetter
     : `${Math.round(task.progress)}%`;
   const chipPadX = 4;
-  const chipH = 12;
+  const chipH = CHIP_H;
 
   ctx.save();
-  ctx.font = chipFont();
+  ctx.font = barChipFont();
   const textW = measureTextWidth(ctx, label);
   const chipW = Math.max(28, textW + chipPadX * 2);
   const chipX = barLeft + 4;
@@ -1877,10 +1954,11 @@ export function drawTaskBar(
     // the state does not ride on the dash pattern alone (WCAG 1.4.1, #5106). Drawn
     // only where the bar is wide enough to hold it without covering the fill.
     if (barWidth >= NEAR_CRITICAL_GLYPH_MIN_BAR) {
-      ctx.font = canvasFont();
+      ctx.font = barInitialsFont();
       ctx.fillStyle = _palette.barNearCritical;
       ctx.textBaseline = 'middle';
       ctx.fillText('\u25C6', barLeft + 5, barTop + BAR_HEIGHT / 2);
+      ctx.font = canvasFont(); // restore engine default (rule 71)
     }
   }
   if (criticalFrame) {
@@ -2213,8 +2291,8 @@ function drawAssigneeInitials(
   ctx.rect(barLeft, barTop, barWidth, BAR_HEIGHT);
   ctx.clip();
   const initials = getInitials(name);
-  // Initials font matches rule 50 floor when scaled for canvas (rule 71 reset below).
-  ctx.font = canvasFont();
+  // Capped to the bar interior so text-only zoom never clips it (#2288); rule 71 reset below.
+  ctx.font = barInitialsFont();
   ctx.fillStyle = _palette.chipTextOnSurface;
   ctx.textBaseline = 'middle';
   const textWidth = measureTextWidth(ctx, initials);

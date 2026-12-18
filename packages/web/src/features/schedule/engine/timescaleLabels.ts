@@ -144,6 +144,10 @@ export const LABEL_LADDERS: Record<HeaderUnit, readonly LabelRung[]> = {
 /**
  * The label a cell of `cellWidth` px is allowed to carry for `unit`.
  *
+ * `textScale` is the drawn header font size over the 11px the rung widths were
+ * written for (1 at scale 1, so thresholds are unchanged there); a bigger label
+ * needs a proportionally wider cell, otherwise it is cut sideways by the clip.
+ *
  * Returns `''` when no rung fits — the caller draws the cell's left rule and no
  * text. Pure, and the only place the step-down thresholds exist.
  *
@@ -157,10 +161,11 @@ export function timescaleLabel(
   date: Date,
   cellWidth: number,
   fiscal: FiscalConfig,
+  textScale = 1,
 ): string {
   if (!Number.isFinite(cellWidth) || cellWidth <= 0) return '';
   for (const rung of LABEL_LADDERS[unit]) {
-    if (cellWidth >= rung.minWidth) return rung.format(date, fiscal);
+    if (cellWidth >= rung.minWidth * textScale) return rung.format(date, fiscal);
   }
   return '';
 }

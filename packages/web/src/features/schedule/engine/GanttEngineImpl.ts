@@ -44,6 +44,7 @@ import {
   FILTER_DIM_ALPHA,
   canvasFont,
   refreshFontScale,
+  getFontScale,
   drawRowBands,
   drawHoverRowBand,
   drawLinkHandle,
@@ -332,6 +333,9 @@ export class GanttEngineImpl implements GanttEngine {
 
   // Resize
   private _resizeObserver: ResizeObserver;
+  /** Em-sized probe whose box tracks root font-size independent of container size (#2288). */
+  private _fontSentinel: HTMLElement | null = null;
+  private _fontSentinelObserver: ResizeObserver | null = null;
 
   // Event emitter
   private readonly _handlers = new Map<string, Set<(payload: unknown) => void>>();
@@ -429,6 +433,7 @@ export class GanttEngineImpl implements GanttEngine {
     // ResizeObserver
     this._resizeObserver = new ResizeObserver(this._onResize);
     this._resizeObserver.observe(container);
+    this._installFontSentinel();
 
     // Scroll listener
     this._container.addEventListener('scroll', this._onScroll, { passive: true });
@@ -1000,6 +1005,10 @@ export class GanttEngineImpl implements GanttEngine {
     }
 
     this._resizeObserver.disconnect();
+    this._fontSentinelObserver?.disconnect();
+    this._fontSentinelObserver = null;
+    this._fontSentinel?.remove();
+    this._fontSentinel = null;
     this._unsubscribeHeaderStack?.();
     this._unsubscribeHeaderStack = null;
 
@@ -1135,8 +1144,9 @@ export class GanttEngineImpl implements GanttEngine {
     this._ixCtx.scale(this._dpr, this._dpr);
 
     // Restore font after context re-acquisition, recomputing the text-only-zoom
-    // scale (#1758) — text-only zoom / a default-font change reflows the canvas
-    // container, so this ResizeObserver path is where the scale is refreshed.
+    // scale (#1758). This runs on a container resize; the root-font sentinel
+    // (`_installFontSentinel`) covers a text-only zoom that leaves the container
+    // size unchanged.
     refreshFontScale();
     this._bgCtx.font = canvasFont();
     this._barsCtx.font = canvasFont();
@@ -1148,6 +1158,38 @@ export class GanttEngineImpl implements GanttEngine {
     this._headerContentDirty = true;
     this._fullRepaintPending = true;
   }
+
+  /**
+   * Firefox "Zoom Text Only" changes the root font-size without resizing a
+   * px-fixed container, so the container ResizeObserver never fires. A 10rem-wide
+   * invisible sentinel resizes with the root font (rem, not em, so an ancestor
+   * px font-size cannot freeze it while the root changes), giving a container-independent
+   * trigger (#2288). Redraws only when the clamped scale actually changed.
+   */
+  private _installFontSentinel(): void {
+    if (typeof document === 'undefined' || typeof ResizeObserver === 'undefined') return;
+    const el = document.createElement('div');
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText =
+      'position:absolute;visibility:hidden;pointer-events:none;width:10rem;height:1px;left:0;top:0;';
+    this._container.appendChild(el);
+    this._fontSentinel = el;
+    this._fontSentinelObserver = new ResizeObserver(this._onFontSentinelResize);
+    this._fontSentinelObserver.observe(el);
+  }
+
+  private readonly _onFontSentinelResize: ResizeObserverCallback = () => {
+    if (this._isDestroyed) return;
+    const before = getFontScale();
+    refreshFontScale();
+    if (getFontScale() === before) return;
+    this._bgCtx.font = canvasFont();
+    this._barsCtx.font = canvasFont();
+    this._ixCtx.font = canvasFont();
+    this._headerContentDirty = true;
+    this._fullRepaintPending = true;
+    this._requestRepaint();
+  };
 
   private readonly _onResize: ResizeObserverCallback = (entries) => {
     for (const entry of entries) {
