@@ -530,9 +530,9 @@ same body.
 
 ### Task activity and duration-change `actor` (#4479)
 
-The acting user reaches you in three wire types across the API. From 0.5 the two task
-reads that shipped in 0.4 will use the one shape the rest converge on: an integer
-`actor_id` beside an `actor_name` display string, both `null` for a system event.
+The acting user reaches you in three wire types across the API, two of them on task
+reads. From 0.5 those two reads will also send the one shape the rest converge on: an
+integer `actor_id` beside an `actor_name` display string, both `null` for a system event.
 
 - `GET /api/v1/tasks/{id}/duration-events/` keeps `actor`, the same integer, as a
   deprecated alias of the new `actor_id`. `actor_name` is unchanged.
