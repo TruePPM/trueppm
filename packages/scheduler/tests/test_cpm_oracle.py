@@ -2746,6 +2746,169 @@ def test_rust_a_weekend_actual_start_links_from_the_start_of_its_run(
     _assert_weekend_actual_start_dates(rust_engine.run)
 
 
+#: Thursday 01-08 to Tuesday 01-13: the project start walked across the floors below.
+_PROJECT_START_DAYS = tuple(date(2026, 1, 8) + timedelta(days=k) for k in range(6))
+
+
+def _project_start_floor(kind: str) -> dict[str, Any]:
+    if kind == "actual-start":
+        return {
+            "progress": {"M": RefProgress(percent_complete=0.0, actual_start=date(2026, 1, 12))}
+        }
+    if kind == "snet-mon":
+        return {"planned_start": {"M": date(2026, 1, 12)}}
+    if kind == "snet-sat":
+        return {"planned_start": {"M": date(2026, 1, 10)}}
+    return {"status_date": date(2026, 1, 10)}
+
+
+def _project_start_network(
+    kind: str, link: str, lag: int, m_cal: str, succ: str, start: date
+) -> RefProject:
+    """``T1(1d) -<link><lag>-> M``, ``M -FS-> S``, ``M -FS+1d-> W``, ``M -SF-> X`` (#5055).
+
+    ``T1`` on a Monday-to-Friday week, ``M`` on ``m_cal`` and floored by ``kind``,
+    ``S``/``W``/``X`` on ``succ``; ``X`` is SF-linked, so it takes no project-start
+    floor (#4218) and reads ``M``'s link instant on its own.
+    """
+    return RefProject(
+        start=start,
+        durations={"T1": 1, "M": 0, "S": 0, "W": 1, "X": 1},
+        links=(
+            RefLink("T1", "M", link, lag),
+            RefLink("M", "S", "FS", 0),
+            RefLink("M", "W", "FS", 1),
+            RefLink("M", "X", "SF", 0),
+        ),
+        calendar=RefCalendar(working_mask=_SEVEN_DAY),
+        calendars={
+            "five": RefCalendar(working_mask=MON_TO_FRI),
+            "seven": RefCalendar(working_mask=_SEVEN_DAY),
+        },
+        task_calendar={"T1": "five", "M": m_cal, "S": succ, "W": succ, "X": succ},
+        **_project_start_floor(kind),
+    )
+
+
+def _project_start_sweep(
+    kinds: tuple[str, ...] = ("snet-sat", "snet-mon", "actual-start"),
+) -> list[tuple[str, list[tuple[date, RefProject]]]]:
+    """The project-start axis of the floored-milestone class (#5055): each floor the
+    link rule reads (an SNET on Saturday or Monday, a Monday ``actual_start``, and
+    separately a Saturday data date) x the four link types x lags -3..+1 x the
+    milestone's and the successors' calendars, with the project start walked
+    Thursday to Tuesday across the floor. The #4883 sweeps never moved the project
+    start, which is the one floor that bounds only where a milestone is shown
+    (#4225)."""
+    out = []
+    for kind in kinds:
+        for link in LINK_TYPES:
+            for lag in range(-3, 2):
+                for m_cal in ("five", "seven"):
+                    for succ in ("five", "seven"):
+                        family = [
+                            (day, _project_start_network(kind, link, lag, m_cal, succ, day))
+                            for day in _PROJECT_START_DAYS
+                        ]
+                        out.append((f"{kind}-{link}{lag:+d}-m{m_cal}-{succ}", family))
+    return out
+
+
+PROJECT_START_SWEEP = _project_start_sweep()
+
+#: The data-date families of the same sweep. A data date on or before the project
+#: start is no floor at all (#4635, the API passes today when none is set), so a
+#: project start moved onto it drops the floor from SF-linked work and from a
+#: milestone's link instant, and they move earlier. That is the data-date rule, not
+#: the project-start floor's.
+DATA_DATE_PROJECT_START_SWEEP = _project_start_sweep(("data-date",))
+
+_5055_OPEN = (
+    "#5055: a hard floor (SNET, actual_start) the project start reaches stops binding "
+    "the link instant, so a later project start moves the milestone's successors "
+    "earlier; the fix conflicts with #4690 on the project-start day (rule undecided)"
+)
+_DATA_DATE_OPEN = (
+    "a project start moved onto the data date drops it as a floor (#4635), so SF-linked "
+    "work and a milestone's link instant move earlier; follow-up to #5055"
+)
+
+
+def _later_project_start_problems(
+    sweep: list[tuple[str, list[tuple[date, RefProject]]]],
+    run: Callable[[RefProject], EngineRun],
+) -> list[str]:
+    return [
+        f"{name}: {problem}"
+        for name, family in sweep
+        for problem in work_moved_earlier_by_a_later_floor(family, run)
+    ]
+
+
+@pytest.mark.parametrize(
+    "family",
+    [f for _, f in PROJECT_START_SWEEP + DATA_DATE_PROJECT_START_SWEEP],
+    ids=[n for n, _ in PROJECT_START_SWEEP + DATA_DATE_PROJECT_START_SWEEP],
+)
+def test_project_start_sweep_matches_reference(family: list[tuple[date, RefProject]]) -> None:
+    """Python agrees with the reference on every project start of every family, so
+    the residuals pinned below are the rule, not a port defect (#5055)."""
+    for _, project in family:
+        assert_matches_reference(python_engine(project), project)
+
+
+@pytest.mark.xfail(strict=True, reason=_5055_OPEN)
+def test_python_a_later_project_start_moves_nothing_earlier() -> None:
+    """Strict: goes XPASS, and fails, once the SNET and ``actual_start`` families stop
+    moving work earlier. On ``origin/main`` 36 of these 240 families do."""
+    problems = _later_project_start_problems(PROJECT_START_SWEEP, python_run)
+    assert not problems, "\n".join(problems)
+
+
+@pytest.mark.xfail(strict=True, reason=_5055_OPEN)
+def test_rust_a_later_project_start_moves_nothing_earlier(rust_engine: RustRunner) -> None:
+    problems = _later_project_start_problems(PROJECT_START_SWEEP, rust_engine.run)
+    assert not problems, "\n".join(problems)
+
+
+@pytest.mark.xfail(strict=True, reason=_DATA_DATE_OPEN)
+def test_python_a_later_project_start_past_the_data_date_moves_nothing_earlier() -> None:
+    """Strict, like the SNET sweep: 50 of these 80 families move work earlier."""
+    problems = _later_project_start_problems(DATA_DATE_PROJECT_START_SWEEP, python_run)
+    assert not problems, "\n".join(problems)
+
+
+#: #5055's repro: ``T1(1d, five-day) -FS-3-> M``, ``M`` on seven days with a Monday
+#: 01-12 SNET, ``M -FS+1-> W`` and ``M -SF-> X`` on seven days. Moving the project
+#: start from Sunday 01-11 to Monday 01-12 drops the SNET (it reaches the start,
+#: #4635) and lets ``M`` link from its predecessor's Saturday 01-10 proposal: ``W``
+#: goes 01-13 -> 01-12 and ``X`` 01-11 -> 01-09. The expected rows are the
+#: monotone reading.
+_5055_EXPECTED = (
+    # (project start, M shown day, W day, X day)
+    (date(2026, 1, 11), date(2026, 1, 12), date(2026, 1, 13), date(2026, 1, 11)),
+    (date(2026, 1, 12), date(2026, 1, 12), date(2026, 1, 13), date(2026, 1, 11)),
+)
+
+
+def _assert_5055_expected_dates(run: Callable[[RefProject], EngineRun]) -> None:
+    got = []
+    for start, _, _, _ in _5055_EXPECTED:
+        tasks = run(_project_start_network("snet-mon", "FS", -3, "seven", "seven", start)).tasks
+        got.append((start, tasks["M"].early_start, tasks["W"].early_start, tasks["X"].early_start))
+    assert got == list(_5055_EXPECTED)
+
+
+@pytest.mark.xfail(strict=True, reason=_5055_OPEN)
+def test_the_5055_repro_keeps_its_successors() -> None:
+    _assert_5055_expected_dates(python_run)
+
+
+@pytest.mark.xfail(strict=True, reason=_5055_OPEN)
+def test_rust_the_5055_repro_keeps_its_successors(rust_engine: RustRunner) -> None:
+    _assert_5055_expected_dates(rust_engine.run)
+
+
 def test_the_floor_property_reports_an_engine_that_moves_work_earlier() -> None:
     """Negative control: an engine whose successor moves earlier on a later floor
     is reported."""
