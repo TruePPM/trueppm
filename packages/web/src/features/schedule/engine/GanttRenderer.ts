@@ -104,7 +104,7 @@ export const GHOST_BAR_HEIGHT = 6;
 // Bar-internal text (% chip, assignee initials) therefore caps its scaled font at
 // what fits the fixed interior (`barChipFont()` / `barInitialsFont()`, #2288)
 // instead of being vertically clipped. The recompute runs off the container
-// ResizeObserver AND an em-sized sentinel in the engine, so a text-only zoom on a
+// ResizeObserver AND a rem-sized sentinel in the engine, so a text-only zoom on a
 // px-fixed container is also seen (#2288).
 let _fontScale = 1;
 
@@ -113,9 +113,9 @@ let _fontScale = 1;
  * sane band so an extreme user/browser setting can't yield degenerate or huge
  * canvas text. A no-op when the DOM or `getComputedStyle` is unavailable, which
  * keeps the factor-1 default under SSR and unit tests that don't stub it. Called
- * by the engine at init and on resize — text-only zoom and default-font changes
- * reflow the canvas container, so the existing ResizeObserver path is the natural
- * recompute trigger.
+ * by the engine at init, on container resize, and from the rem-sized root-font
+ * sentinel (which sees a text-only zoom or default-font change even when the
+ * container is px-fixed and never resizes).
  */
 export function refreshFontScale(): void {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return;
@@ -183,6 +183,17 @@ export function cadenceRailFont(): string {
  * bar. Assignee initials are drawn only on the canvas and are NOT in the task's
  * accessible label (`buildTaskAriaLabel`, ScheduleAriaOverlay.tsx), so at 200%
  * text zoom they stay at ~14px rather than growing with the rest of the text.
+ *
+ * Residual: the near-critical ◆ also uses this font. It is the non-color carrier
+ * of the near-critical state (WCAG 1.4.1, #5106) and `buildTaskAriaLabel` does
+ * not mention near-critical, so at 200% the glyph stays 14px and a screen reader
+ * gets no equivalent. That gap is known and out of scope here.
+ *
+ * Invariant 50 corollary (a) says that when glyphs do not fit, drop them and rely
+ * on an adjacent label instead of shrinking them. These caps fall on the safe
+ * side of that rule: they never go below the scale-1 size (they only stop
+ * growing), and initials and ◆ have no adjacent label to defer to, so they are
+ * kept at the capped size rather than dropped.
  */
 export function barInitialsFont(): string {
   return `${Math.min(scaledFontPx(12), INITIALS_FONT_MAX_PX)}px Inter, system-ui, sans-serif`;
@@ -200,6 +211,28 @@ function getInitials(fullName: string): string {
 const HEADER_MAJOR_HEIGHT = 14;
 /** Height of the minor label row inside the HEADER_HEIGHT ruler band. */
 const HEADER_MINOR_HEIGHT = 14;
+
+/** Unscaled header label size; also the reference size `timescaleLabels.ts` rungs assume. */
+const HEADER_FONT_BASE_PX = 11;
+
+/** Tallest header font that fits a 14px label row with 1px headroom each side. */
+const HEADER_FONT_MAX_PX = HEADER_MINOR_HEIGHT - 2;
+
+/** Header label pixel size: text-only-zoom scaled, capped to the fixed-height row
+ *  (each header row is clipped to its own band, so an uncapped 22px label is cut). */
+function headerFontPx(): number {
+  return Math.min(scaledFontPx(HEADER_FONT_BASE_PX), HEADER_FONT_MAX_PX);
+}
+
+/**
+ * Timeline-header label font, capped to the fixed 14px header rows. At scale 1
+ * it is `11px Inter, system-ui, sans-serif`, identical to the pre-#2288 draw.
+ * Header text is redundant with the schedule's dates, which are in the task
+ * accessible labels, so the cap never removes information.
+ */
+export function headerFont(): string {
+  return `${headerFontPx()}px Inter, system-ui, sans-serif`;
+}
 
 // ---------------------------------------------------------------------------
 // Color palettes — light and dark surfaces.
@@ -1258,7 +1291,7 @@ function drawHeaderCell(
   ctx.rect(cellX + 4, cellY, Math.max(0, cellWidth - 4), cellHeight);
   ctx.clip();
   ctx.fillStyle = _palette.textSecondary;
-  ctx.font = `${scaledFontPx(11)}px Inter, system-ui, sans-serif`;
+  ctx.font = headerFont();
   ctx.textBaseline = 'middle';
   ctx.fillText(label, Math.max(cellX + 6, 4), cellY + cellHeight / 2);
   ctx.restore();
@@ -1373,7 +1406,7 @@ export function drawTimelineHeader(
         const canvasX = (ms - startMs) * scales.pxPerMs;
         const cellX = cellStartCanvasX - scrollLeft;
         const cellWidth = canvasX - scrollLeft - cellX;
-        const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal);
+        const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
         drawHeaderCell(ctx, label, cellX, 0, cellWidth, HEADER_MAJOR_HEIGHT);
 
         cellStartCanvasX = canvasX;
@@ -1393,7 +1426,7 @@ export function drawTimelineHeader(
     {
       const cellX = cellStartCanvasX - scrollLeft;
       const cellWidth = canvasWidth - cellX;
-      const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal);
+      const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
       drawHeaderCell(ctx, label, cellX, 0, cellWidth, HEADER_MAJOR_HEIGHT);
     }
   }
@@ -1414,7 +1447,7 @@ export function drawTimelineHeader(
         const canvasX = (ms - startMs) * scales.pxPerMs;
         const cellX = cellStartCanvasX - scrollLeft;
         const cellWidth = canvasX - scrollLeft - cellX;
-        const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal);
+        const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
         drawHeaderCell(ctx, label, cellX, HEADER_MAJOR_HEIGHT, cellWidth, HEADER_MINOR_HEIGHT);
 
         cellStartCanvasX = canvasX;
@@ -1431,7 +1464,7 @@ export function drawTimelineHeader(
     {
       const cellX = cellStartCanvasX - scrollLeft;
       const cellWidth = canvasWidth - cellX;
-      const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal);
+      const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
       drawHeaderCell(ctx, label, cellX, HEADER_MAJOR_HEIGHT, cellWidth, HEADER_MINOR_HEIGHT);
     }
   }

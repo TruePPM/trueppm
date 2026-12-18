@@ -97,3 +97,20 @@ describe('timescaleLabel step-down', () => {
     }
   });
 });
+
+describe('timescaleLabel textScale (#2288)', () => {
+  it('defaults to 1: the thresholds are unchanged', () => {
+    expect(timescaleLabel('month', SEPT, 30, CALENDAR_QUARTERS)).toBe('Sep');
+    expect(timescaleLabel('month', SEPT, 30, CALENDAR_QUARTERS, 1)).toBe('Sep');
+  });
+
+  it('demands a proportionally wider cell for a larger label font', () => {
+    // 30px fits "Sep" at 11px; at 12px (scale 12/11) the rung needs ~32.7px.
+    expect(timescaleLabel('month', SEPT, 30, CALENDAR_QUARTERS, 12 / 11)).toBe('S');
+    expect(timescaleLabel('month', SEPT, 33, CALENDAR_QUARTERS, 12 / 11)).toBe('Sep');
+  });
+
+  it('lets a smaller label font keep a longer form in a narrower cell', () => {
+    expect(timescaleLabel('month', SEPT, 25, CALENDAR_QUARTERS, 8 / 11)).toBe('Sep');
+  });
+});

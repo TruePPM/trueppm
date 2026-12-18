@@ -861,7 +861,7 @@ describe('GanttEngineImpl — root-font sentinel (#2288)', () => {
     const { engine, container, flushFrame, roDisconnect } = setup({ observers });
     const sentinel = container.querySelector('[aria-hidden="true"]') as HTMLElement;
     expect(sentinel).not.toBeNull();
-    expect(sentinel.style.width).toBe('10em');
+    expect(sentinel.style.width).toBe('10rem');
     const sentinelObs = observers.find((o) => o.target === sentinel)!;
 
     const real = globalThis.getComputedStyle;
@@ -879,8 +879,16 @@ describe('GanttEngineImpl — root-font sentinel (#2288)', () => {
     engine.destroy();
     expect(roDisconnect.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(container.contains(sentinel)).toBe(false);
-    // A late callback after destroy is a no-op.
-    expect(() => sentinelObs.cb([], {} as ResizeObserver)).not.toThrow();
+    // A late callback after destroy is a no-op: with the root at 24px it would
+    // move the scale to 1.5 if the `_isDestroyed` guard were gone.
+    const scaleAfterDestroy = getFontScale();
+    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '24px' }) as unknown as CSSStyleDeclaration);
+    try {
+      expect(() => sentinelObs.cb([], {} as ResizeObserver)).not.toThrow();
+      expect(getFontScale()).toBe(scaleAfterDestroy);
+    } finally {
+      globalThis.getComputedStyle = real;
+    }
   });
 });
 

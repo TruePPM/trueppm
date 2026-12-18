@@ -1144,8 +1144,9 @@ export class GanttEngineImpl implements GanttEngine {
     this._ixCtx.scale(this._dpr, this._dpr);
 
     // Restore font after context re-acquisition, recomputing the text-only-zoom
-    // scale (#1758) — text-only zoom / a default-font change reflows the canvas
-    // container, so this ResizeObserver path is where the scale is refreshed.
+    // scale (#1758). This runs on a container resize; the root-font sentinel
+    // (`_installFontSentinel`) covers a text-only zoom that leaves the container
+    // size unchanged.
     refreshFontScale();
     this._bgCtx.font = canvasFont();
     this._barsCtx.font = canvasFont();
@@ -1160,8 +1161,9 @@ export class GanttEngineImpl implements GanttEngine {
 
   /**
    * Firefox "Zoom Text Only" changes the root font-size without resizing a
-   * px-fixed container, so the container ResizeObserver never fires. A 1em-wide
-   * invisible sentinel resizes with the root font, giving a container-independent
+   * px-fixed container, so the container ResizeObserver never fires. A 10rem-wide
+   * invisible sentinel resizes with the root font (rem, not em, so an ancestor
+   * px font-size cannot freeze it while the root changes), giving a container-independent
    * trigger (#2288). Redraws only when the clamped scale actually changed.
    */
   private _installFontSentinel(): void {
@@ -1169,7 +1171,7 @@ export class GanttEngineImpl implements GanttEngine {
     const el = document.createElement('div');
     el.setAttribute('aria-hidden', 'true');
     el.style.cssText =
-      'position:absolute;visibility:hidden;pointer-events:none;width:10em;height:1px;left:0;top:0;';
+      'position:absolute;visibility:hidden;pointer-events:none;width:10rem;height:1px;left:0;top:0;';
     this._container.appendChild(el);
     this._fontSentinel = el;
     this._fontSentinelObserver = new ResizeObserver(this._onFontSentinelResize);
