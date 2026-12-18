@@ -44,6 +44,7 @@ from trueppm_api.apps.csvimport.template import CSV_TEMPLATE, TEMPLATE_FILENAME
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.ledger_undoability import IS_UNDOABLE_HELP
 from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
+from trueppm_api.core.schema_fields import open_object_field
 
 logger = logging.getLogger(__name__)
 
@@ -301,6 +302,30 @@ _IMPORT_REQUEST_SCHEMA = {
 }
 
 
+_STR_LIST = {"type": "array", "items": {"type": "string"}}
+_INT = {"type": "integer"}
+
+CsvImportSummaryField = open_object_field(
+    "CsvImportSummaryField",
+    {
+        "filename": {"type": "string"},
+        "rows_read": _INT,
+        "rows_skipped": _INT,
+        "tasks_created": _INT,
+        "plan_tasks_created": _INT,
+        "parked_row_count": _INT,
+        "review_branch_name": {"type": "string"},
+        "error_count": _INT,
+        "warning_count": _INT,
+        "row_error_count": _INT,
+        "row_errors": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+        "warnings": _STR_LIST,
+        "error": {"type": "string", "description": "Set when the job was marked dead."},
+    },
+    help_text="Importer counts plus the keys the CSV job adds; further importer keys stay open.",
+)
+
+
 class CsvImportStatusResponseSerializer(serializers.Serializer[Any]):
     """The 200 body of ``GET …/import/csv/{id}/`` — declared, not prose (#3353).
 
@@ -318,7 +343,7 @@ class CsvImportStatusResponseSerializer(serializers.Serializer[Any]):
         help_text="Outbox lifecycle: `pending` → `dispatched` → `done` | `dead`."
     )
     filename = serializers.CharField()
-    summary = serializers.DictField(
+    summary = CsvImportSummaryField(
         help_text=(
             "The importer's own result summary — counts, parked rows, row errors. "
             "**Empty (`{}`), never null**, until the job has run: `result_summary` is a "

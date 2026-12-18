@@ -80844,8 +80844,11 @@
                         "type": "boolean"
                     },
                     "_provenance": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AnswerProvenance"
+                            }
+                        ],
                         "title": " provenance"
                     }
                 },
@@ -81628,7 +81631,7 @@
                     },
                     "fields": {
                         "type": "object",
-                        "additionalProperties": {}
+                        "additionalProperties": true
                     }
                 },
                 "required": [
@@ -82384,8 +82387,11 @@
                         "format": "date-time"
                     },
                     "user": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HistoryUser"
+                            }
+                        ],
                         "nullable": true,
                         "readOnly": true
                     },
@@ -82622,8 +82628,11 @@
                         }
                     },
                     "_provenance": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AnswerProvenance"
+                            }
+                        ],
                         "title": " provenance"
                     }
                 },
@@ -83188,10 +83197,12 @@
                         "nullable": true
                     },
                     "upstream_task": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalTaskCard"
+                            }
+                        ],
                         "nullable": true,
-                        "description": "The cross-edge predecessor as the D5 ExternalTaskCard, or ``None`` if the\nedge was deleted (the conflict auto-resolves on the next pass).\n\nCarries the same bounded, non-sensitive scheduling facts as\n:class:`ExternalTaskCardSerializer` — title + project + program-true CPM\ndates — so the downstream SM sees *when* the upstream task finishes (the\ncause of the slip), never its description/assignee/status/points.",
                         "readOnly": true
                     },
                     "pushed_to": {
@@ -83668,7 +83679,56 @@
                     },
                     "summary": {
                         "type": "object",
-                        "additionalProperties": {},
+                        "properties": {
+                            "filename": {
+                                "type": "string"
+                            },
+                            "rows_read": {
+                                "type": "integer"
+                            },
+                            "rows_skipped": {
+                                "type": "integer"
+                            },
+                            "tasks_created": {
+                                "type": "integer"
+                            },
+                            "plan_tasks_created": {
+                                "type": "integer"
+                            },
+                            "parked_row_count": {
+                                "type": "integer"
+                            },
+                            "review_branch_name": {
+                                "type": "string"
+                            },
+                            "error_count": {
+                                "type": "integer"
+                            },
+                            "warning_count": {
+                                "type": "integer"
+                            },
+                            "row_error_count": {
+                                "type": "integer"
+                            },
+                            "row_errors": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            },
+                            "warnings": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "error": {
+                                "type": "string",
+                                "description": "Set when the job was marked dead."
+                            }
+                        },
+                        "additionalProperties": true,
                         "description": "The importer's own result summary — counts, parked rows, row errors. **Empty (`{}`), never null**, until the job has run: `result_summary` is a `JSONField(default=dict)` with `null=False` and nothing writes `None` to it. Branch on `status`, not on this being absent."
                     },
                     "requested_at": {
@@ -83807,13 +83867,19 @@
                         "readOnly": true
                     },
                     "task": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DecisionTaskContext"
+                            }
+                        ],
                         "readOnly": true
                     },
                     "sprint": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DecisionSprintContext"
+                            }
+                        ],
                         "nullable": true,
                         "readOnly": true
                     }
@@ -83828,6 +83894,52 @@
                     "pinned",
                     "sprint",
                     "task"
+                ]
+            },
+            "DecisionSprintContext": {
+                "type": "object",
+                "description": "Minimal sprint context for grouping a Decisions-view row (null = backlog).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "state"
+                ]
+            },
+            "DecisionTaskContext": {
+                "type": "object",
+                "description": "Minimal task context for a Decisions-view row — the click-through target.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
                 ]
             },
             "DecisionsPolicyRead": {
@@ -86128,8 +86240,11 @@
                         "nullable": true
                     },
                     "history_user": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HistoryUser"
+                            }
+                        ],
                         "nullable": true,
                         "readOnly": true
                     },
@@ -86147,6 +86262,23 @@
                     "history_date",
                     "history_type",
                     "history_user",
+                    "id"
+                ]
+            },
+            "HistoryUser": {
+                "type": "object",
+                "description": "Minimal user representation in a history record.",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "display_name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "display_name",
                     "id"
                 ]
             },
@@ -95152,6 +95284,22 @@
                 "description": "* `1` - 1\n* `2` - 2\n* `3` - 3\n* `5` - 5\n* `8` - 8\n* `13` - 13\n* `21` - 21",
                 "x-trueppm-enum": "open"
             },
+            "PokerMyVote": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "comment": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "comment",
+                    "value"
+                ]
+            },
             "PokerSession": {
                 "type": "object",
                 "description": "Privacy-filtered poker round (ADR-0179 §2).\n\nAlways returns the round's identity, the caller's own vote (``my_vote`` — survives a\nrefresh), and a ``vote_count``. The per-member ``votes`` list is returned ONLY once the\nround is revealed/committed; while ``open`` it is empty so no participant can read\nanother's value pre-reveal.",
@@ -95162,8 +95310,11 @@
                         "readOnly": true
                     },
                     "task": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PokerTask"
+                            }
+                        ],
                         "readOnly": true
                     },
                     "state": {
@@ -95187,8 +95338,11 @@
                         "format": "date-time"
                     },
                     "my_vote": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PokerMyVote"
+                            }
+                        ],
                         "nullable": true,
                         "readOnly": true
                     },
@@ -95232,6 +95386,24 @@
                 "type": "string",
                 "description": "* `open` - Open for voting\n* `revealed` - Revealed\n* `committed` - Committed\n* `cancelled` - Cancelled",
                 "x-trueppm-enum": "open"
+            },
+            "PokerTask": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
             },
             "PolicyAppliedEnum": {
                 "enum": [
@@ -100491,8 +100663,7 @@
                 "description": "Project forecast read response (ADR-0106 §5, #487/#860).\n\n``velocity`` is the full ``velocity_summary_unfiltered`` payload (avg ± 1σ + the\nper-sprint series). The ADR-0104 velocity privacy gate (#553/#981) suppresses\nthe series — and nulls ``remaining_committed_points`` + ``sprints_to_complete_*``\nand the milestone velocity band — for readers below the velocity audience, so\nthose fields are nullable. ``sprints_to_complete_*`` is the remaining committed\nbacklog re-paced by the velocity band into a sprint count range; ``milestones``\nis the latest snapshot per bound milestone.",
                 "properties": {
                     "velocity": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/VelocitySummary"
                     },
                     "remaining_committed_points": {
                         "type": "integer",
@@ -103489,7 +103660,31 @@
                 "properties": {
                     "changes": {
                         "type": "object",
-                        "additionalProperties": {},
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "created": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": true
+                                    }
+                                },
+                                "updated": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": true
+                                    }
+                                },
+                                "deleted": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        },
                         "description": "Per-collection WatermelonDB buckets keyed by collection name, each `{created: [row, ...], updated: [row, ...], deleted: [id, ...]}`. Intentionally open-ended: the collection names and each row's columns follow the synced model set (see the sync reference), so the schema declares only the envelope."
                     },
                     "timestamp": {
@@ -106724,13 +106919,16 @@
                     },
                     "engine_input": {
                         "type": "object",
-                        "additionalProperties": {},
+                        "additionalProperties": true,
                         "description": "trueppm_scheduler.Project JSON reduced to an allow-list of schedule inputs: names replaced, team velocity inputs and story points nulled."
                     },
                     "verdict": {
-                        "type": "object",
-                        "additionalProperties": {},
-                        "description": "Self-check result: engine_version, task_count, checks (name -> pass|fail|skipped|error), violations."
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ScheduleBugReportVerdict"
+                            }
+                        ],
+                        "description": "Self-check result for the exported input."
                     }
                 },
                 "required": [
@@ -106738,6 +106936,49 @@
                     "engine_version",
                     "format_version",
                     "verdict"
+                ]
+            },
+            "ScheduleBugReportVerdict": {
+                "type": "object",
+                "properties": {
+                    "engine_version": {
+                        "type": "string"
+                    },
+                    "task_count": {
+                        "type": "integer"
+                    },
+                    "checks": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "enum": [
+                                "pass",
+                                "fail",
+                                "skipped",
+                                "error"
+                            ],
+                            "type": "string",
+                            "description": "* `pass` - pass\n* `fail` - fail\n* `skipped` - skipped\n* `error` - error",
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Self-check name -> outcome."
+                    },
+                    "violations": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Failed check names (plus an error marker)."
+                    },
+                    "skipped_reason": {
+                        "type": "string",
+                        "description": "Present when every check was skipped."
+                    }
+                },
+                "required": [
+                    "checks",
+                    "engine_version",
+                    "task_count",
+                    "violations"
                 ]
             },
             "ScheduleCpmDerivation": {
@@ -107891,7 +108132,8 @@
                     },
                     "projected_impact": {
                         "type": "object",
-                        "maxProperties": 20
+                        "maxProperties": 20,
+                        "additionalProperties": true
                     },
                     "summary": {
                         "type": "string",
@@ -110858,6 +111100,30 @@
                     "wip_count"
                 ]
             },
+            "SprintActorAggregate": {
+                "type": "object",
+                "description": "Team totals across active actors; counts only, never durations.",
+                "properties": {
+                    "moved": {
+                        "type": "integer"
+                    },
+                    "completed": {
+                        "type": "integer"
+                    },
+                    "added": {
+                        "type": "integer"
+                    },
+                    "blocked": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "added",
+                    "blocked",
+                    "completed",
+                    "moved"
+                ]
+            },
             "SprintBlockedRollup": {
                 "type": "object",
                 "description": "Response for ``GET /api/v1/sprints/{id}/blocked/`` (#1134/#1157, #3652).\n\nMatches :func:`trueppm_api.apps.projects.blocker_services.sprint_blocked_rollup`.",
@@ -110888,6 +111154,22 @@
                     "count",
                     "sprint_id",
                     "truncated"
+                ]
+            },
+            "SprintBlockerSummary": {
+                "type": "object",
+                "description": "New-blocker counts split by kind (ADR-0124).",
+                "properties": {
+                    "impediment": {
+                        "type": "integer"
+                    },
+                    "paused": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "impediment",
+                    "paused"
                 ]
             },
             "SprintBurnSnapshot": {
@@ -111037,6 +111319,38 @@
                     "projected_finish_date",
                     "snapshots",
                     "trend_points"
+                ]
+            },
+            "SprintBurndownDelta": {
+                "type": "object",
+                "description": "Burndown swing between the two most recent daily snapshots (``_burndown_delta``).",
+                "properties": {
+                    "prior_date": {
+                        "type": "string"
+                    },
+                    "prior_remaining": {
+                        "type": "integer"
+                    },
+                    "current_date": {
+                        "type": "string"
+                    },
+                    "current_remaining": {
+                        "type": "integer"
+                    },
+                    "remaining_delta": {
+                        "type": "integer"
+                    },
+                    "completed_delta": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "completed_delta",
+                    "current_date",
+                    "current_remaining",
+                    "prior_date",
+                    "prior_remaining",
+                    "remaining_delta"
                 ]
             },
             "SprintCadenceEditRequest": {
@@ -111453,6 +111767,46 @@
                     "terminal"
                 ]
             },
+            "SprintCommitment": {
+                "type": "object",
+                "description": "Commitment aggregates of ``SprintOutcome.commitment`` (``_commitment_block``).",
+                "properties": {
+                    "committed_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "committed_task_count": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "completed_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "completed_task_count": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "completion_ratio_points": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "completion_ratio_tasks": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "committed_points",
+                    "committed_task_count",
+                    "completed_points",
+                    "completed_task_count",
+                    "completion_ratio_points",
+                    "completion_ratio_tasks"
+                ]
+            },
             "SprintCommitmentStatus": {
                 "type": "object",
                 "description": "The commitment-status envelope.",
@@ -111541,12 +111895,14 @@
                         }
                     },
                     "blocker_summary": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SprintBlockerSummary"
                     },
                     "burndown_delta": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SprintBurndownDelta"
+                            }
+                        ],
                         "nullable": true
                     },
                     "per_actor": {
@@ -111557,12 +111913,10 @@
                         }
                     },
                     "actor_aggregate": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SprintActorAggregate"
                     },
                     "sprint_load": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SprintLoad"
                     }
                 },
                 "required": [
@@ -111593,6 +111947,32 @@
                 },
                 "required": [
                     "outcome_ids"
+                ]
+            },
+            "SprintDidntShipSummary": {
+                "type": "object",
+                "description": "Carried/dropped counts and gated point totals (``_didnt_ship_summary``).",
+                "properties": {
+                    "carried_count": {
+                        "type": "integer"
+                    },
+                    "carried_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "dropped_count": {
+                        "type": "integer"
+                    },
+                    "dropped_points": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "carried_count",
+                    "carried_points",
+                    "dropped_count",
+                    "dropped_points"
                 ]
             },
             "SprintDurationChangeEvent": {
@@ -111867,6 +112247,35 @@
                 "description": "* `MET` - Met\n* `PARTIAL` - Partially met\n* `MISSED` - Missed",
                 "x-trueppm-enum": "open"
             },
+            "SprintLoad": {
+                "type": "object",
+                "description": "Committed vs current load (``_sprint_load``); points null below the velocity audience.",
+                "properties": {
+                    "committed_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "current_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "delta_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "pct_loaded": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "committed_points",
+                    "current_points",
+                    "delta_points",
+                    "pct_loaded"
+                ]
+            },
             "SprintOutcome": {
                 "type": "object",
                 "description": "Consolidated sprint-review read (#985, ADR-0176 §3) for\n``GET /api/sprints/{id}/outcome/``.\n\nThe single surface the #567 review UI and the MCP adapter bind to —\ncommitment aggregates, goal verdict (#983), velocity delta + burn status\n(#984, ADR-0104 gated, null when suppressed), the closing membership /\n\"didn't ship\" list (#982), and a retro summary. ``provisional`` is true for\nACTIVE/PLANNED (live, not snapshotted); ``outcome_recorded`` is false for\nsprints closed before the membership snapshot shipped.",
@@ -111908,12 +112317,14 @@
                         "nullable": true
                     },
                     "commitment": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SprintCommitment"
                     },
                     "velocity": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SprintOutcomeVelocity"
+                            }
+                        ],
                         "nullable": true
                     },
                     "didnt_ship": {
@@ -111923,17 +112334,18 @@
                         }
                     },
                     "didnt_ship_summary": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SprintDidntShipSummary"
                     },
                     "retro_summary": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SprintOutcomeRetroSummary"
+                            }
+                        ],
                         "nullable": true
                     },
                     "review": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SprintReview"
                     },
                     "milestone_slip": {
                         "allOf": [
@@ -111962,6 +112374,101 @@
                     "start_date",
                     "state",
                     "velocity"
+                ]
+            },
+            "SprintOutcomeRetroSummary": {
+                "type": "object",
+                "description": "Retro counts of ``SprintOutcome.retro_summary`` (``_retro_summary_block``).",
+                "properties": {
+                    "retro_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "action_item_count": {
+                        "type": "integer"
+                    },
+                    "has_notes": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "action_item_count",
+                    "has_notes",
+                    "retro_id"
+                ]
+            },
+            "SprintOutcomeVelocity": {
+                "type": "object",
+                "description": "Velocity delta + burn status of ``SprintOutcome.velocity`` (``_velocity_block``).",
+                "properties": {
+                    "completed_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "velocity_delta_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "rolling_avg_points": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "burn_status": {
+                        "type": "string"
+                    },
+                    "burn_status_reason": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "trend_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "projected_finish_date": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "definitions": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SprintOutcomeVelocityDefinitions"
+                            }
+                        ],
+                        "description": "One sentence per figure on this payload saying what it measures (ADR-1314). Render it verbatim; never substitute a client-written definition."
+                    }
+                },
+                "required": [
+                    "burn_status",
+                    "burn_status_reason",
+                    "completed_points",
+                    "definitions",
+                    "projected_finish_date",
+                    "rolling_avg_points",
+                    "trend_points",
+                    "velocity_delta_points"
+                ]
+            },
+            "SprintOutcomeVelocityDefinitions": {
+                "type": "object",
+                "properties": {
+                    "burn_status": {
+                        "type": "string",
+                        "description": "The sprint's burn pace: ahead or behind when the latest snapshot's remaining points are more than 10% of the committed points (at least 1 point) below or above the straight ideal line from the committed points to zero, on track otherwise, and no data when nothing was committed or no snapshot exists yet."
+                    },
+                    "trend_points": {
+                        "type": "string",
+                        "description": "The ideal line's remaining points for today minus the latest snapshot's remaining points; positive means ahead of the ideal line."
+                    },
+                    "projected_finish_date": {
+                        "type": "string",
+                        "description": "Today plus the remaining points divided by the points burned per elapsed sprint day so far; null when nothing has burned yet or nothing remains."
+                    }
+                },
+                "required": [
+                    "burn_status",
+                    "projected_finish_date",
+                    "trend_points"
                 ]
             },
             "SprintPulseMine": {
@@ -112335,6 +112842,168 @@
                         }
                     }
                 }
+            },
+            "SprintReview": {
+                "type": "object",
+                "description": "Accepted-vs-not breakdown and demo list (``_sprint_review_block``, ADR-0118).",
+                "properties": {
+                    "accepted_count": {
+                        "type": "integer"
+                    },
+                    "not_accepted_count": {
+                        "type": "integer"
+                    },
+                    "no_criteria_count": {
+                        "type": "integer"
+                    },
+                    "accepted_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "not_accepted_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "shipped": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SprintReviewShipped"
+                        }
+                    },
+                    "demo_list": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "commitment": {
+                        "$ref": "#/components/schemas/SprintReviewCommitment"
+                    }
+                },
+                "required": [
+                    "accepted_count",
+                    "accepted_points",
+                    "commitment",
+                    "demo_list",
+                    "no_criteria_count",
+                    "not_accepted_count",
+                    "not_accepted_points",
+                    "shipped"
+                ]
+            },
+            "SprintReviewAcceptance": {
+                "type": "object",
+                "description": "Met/total acceptance criteria of a shipped story.",
+                "properties": {
+                    "met": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "met",
+                    "total"
+                ]
+            },
+            "SprintReviewCommitment": {
+                "type": "object",
+                "description": "Committed-at-planning -> shipped count delta of the sprint review.",
+                "properties": {
+                    "committed_count": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "shipped_count": {
+                        "type": "integer"
+                    },
+                    "carried_count": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "carried_count",
+                    "committed_count",
+                    "shipped_count"
+                ]
+            },
+            "SprintReviewShipped": {
+                "type": "object",
+                "description": "One shipped/demo-candidate row of the sprint review (``_shipped_entry``).",
+                "properties": {
+                    "outcome_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "task_short_id": {
+                        "type": "string"
+                    },
+                    "task_qualified_id": {
+                        "type": "string"
+                    },
+                    "task_title": {
+                        "type": "string"
+                    },
+                    "story_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "acceptance": {
+                        "$ref": "#/components/schemas/SprintReviewAcceptance"
+                    },
+                    "unmet_criteria": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "description": "The unmet acceptance criteria (names only); empty when fully accepted."
+                    },
+                    "review_note": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "flagged_to_backlog": {
+                        "type": "boolean"
+                    },
+                    "demo_ready": {
+                        "type": "boolean"
+                    },
+                    "demo_order": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "presenter": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "acceptance",
+                    "demo_order",
+                    "demo_ready",
+                    "flagged_to_backlog",
+                    "outcome_id",
+                    "presenter",
+                    "review_note",
+                    "story_points",
+                    "task_id",
+                    "task_qualified_id",
+                    "task_short_id",
+                    "task_title",
+                    "unmet_criteria"
+                ]
             },
             "SprintScopeChange": {
                 "type": "object",
@@ -112909,6 +113578,26 @@
                     "provider_present"
                 ]
             },
+            "SsoDiscoveredEndpoints": {
+                "type": "object",
+                "description": "The IdP endpoints the probe discovered; ``jwks_uri`` is empty for GitHub.",
+                "properties": {
+                    "authorization_endpoint": {
+                        "type": "string"
+                    },
+                    "token_endpoint": {
+                        "type": "string"
+                    },
+                    "jwks_uri": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "authorization_endpoint",
+                    "jwks_uri",
+                    "token_endpoint"
+                ]
+            },
             "SsoProviderRead": {
                 "type": "object",
                 "description": "Read shape for one configured provider — secret reduced to a boolean.\n\n``redirect_uri`` is the value the operator must allow-list in their IdP; it is\nderived (never stored) and passed via serializer context by the view — the\ncallback path is **unchanged** for every provider (ADR-0517 §3.5).\n``allow_password_signin_enforced`` is **always False in OSS**.",
@@ -113096,8 +113785,7 @@
                         "type": "string"
                     },
                     "endpoints": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SsoDiscoveredEndpoints"
                     },
                     "error": {
                         "type": "string"
@@ -113389,7 +114077,7 @@
                     },
                     "live_diff": {
                         "type": "object",
-                        "additionalProperties": {},
+                        "additionalProperties": true,
                         "readOnly": true
                     }
                 },
@@ -113799,12 +114487,12 @@
                     },
                     "server_value": {
                         "type": "object",
-                        "additionalProperties": {},
+                        "additionalProperties": true,
                         "description": "Current server value for each conflicting field, as the caller may read it."
                     },
                     "client_value": {
                         "type": "object",
-                        "additionalProperties": {},
+                        "additionalProperties": true,
                         "description": "The value this request submitted for each conflicting field."
                     },
                     "server_version": {
@@ -113831,7 +114519,31 @@
                 "properties": {
                     "changes": {
                         "type": "object",
-                        "additionalProperties": {},
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "created": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": true
+                                    }
+                                },
+                                "updated": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": true
+                                    }
+                                },
+                                "deleted": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        },
                         "description": "Per-collection WatermelonDB buckets keyed by collection name, each `{created: [row, ...], updated: [row, ...], deleted: [id, ...]}`. Intentionally open-ended: the collection names and each row's columns follow the synced model set (see the sync reference), so the schema declares only the envelope."
                     },
                     "timestamp": {
@@ -114019,6 +114731,123 @@
                     "timestamp"
                 ]
             },
+            "SystemHealthBeat": {
+                "type": "object",
+                "properties": {
+                    "last_heartbeat": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "seconds_since": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "stale": {
+                        "type": "boolean"
+                    },
+                    "stale_threshold_seconds": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "last_heartbeat",
+                    "seconds_since",
+                    "stale",
+                    "stale_threshold_seconds"
+                ]
+            },
+            "SystemHealthBoardEvents": {
+                "type": "object",
+                "properties": {
+                    "table": {
+                        "type": "string"
+                    },
+                    "estimated_rows": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "total_bytes": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "estimated_rows",
+                    "table",
+                    "total_bytes"
+                ]
+            },
+            "SystemHealthClientAddress": {
+                "type": "object",
+                "description": "How the calling request's address resolved (``describe_client_address``).",
+                "properties": {
+                    "num_proxies": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "resolved": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "remote_addr": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "forwarded_for": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "forwarded_for_entries": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "detail",
+                    "forwarded_for",
+                    "forwarded_for_entries",
+                    "num_proxies",
+                    "remote_addr",
+                    "resolved",
+                    "status"
+                ]
+            },
+            "SystemHealthDeadLetter": {
+                "type": "object",
+                "properties": {
+                    "parked": {
+                        "type": "integer"
+                    },
+                    "oldest_age_seconds": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "top_cause": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "by_status": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "required": [
+                    "by_status",
+                    "oldest_age_seconds",
+                    "parked",
+                    "top_cause"
+                ]
+            },
             "SystemHealthResponse": {
                 "type": "object",
                 "properties": {
@@ -114034,8 +114863,7 @@
                         }
                     },
                     "beat": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SystemHealthBeat"
                     },
                     "scheduled_tasks": {
                         "type": "array",
@@ -114045,8 +114873,7 @@
                         }
                     },
                     "dead_letter": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SystemHealthDeadLetter"
                     },
                     "retention": {
                         "type": "array",
@@ -114056,16 +114883,13 @@
                         }
                     },
                     "telemetry": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SystemHealthTelemetry"
                     },
                     "security": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SystemHealthSecurity"
                     },
                     "board_events": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "$ref": "#/components/schemas/SystemHealthBoardEvents"
                     }
                 },
                 "required": [
@@ -114078,6 +114902,153 @@
                     "scheduled_tasks",
                     "security",
                     "telemetry"
+                ]
+            },
+            "SystemHealthSecurity": {
+                "type": "object",
+                "properties": {
+                    "rate_limiting_enabled": {
+                        "type": "boolean"
+                    },
+                    "client_address": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SystemHealthClientAddress"
+                            }
+                        ],
+                        "description": "How the calling request's address resolved (#4020)."
+                    }
+                },
+                "required": [
+                    "rate_limiting_enabled"
+                ]
+            },
+            "SystemHealthTelemetry": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "endpoint": {
+                        "type": "string"
+                    },
+                    "endpoint_configured": {
+                        "type": "boolean"
+                    },
+                    "protocol": {
+                        "type": "string"
+                    },
+                    "service_name": {
+                        "type": "string"
+                    },
+                    "service_version": {
+                        "type": "string"
+                    },
+                    "edition": {
+                        "type": "string"
+                    },
+                    "traces_enabled": {
+                        "type": "boolean"
+                    },
+                    "metrics_enabled": {
+                        "type": "boolean"
+                    },
+                    "sampler": {
+                        "type": "string"
+                    },
+                    "sampler_arg": {
+                        "type": "string"
+                    },
+                    "live": {
+                        "type": "object",
+                        "properties": {
+                            "available": {
+                                "type": "boolean"
+                            },
+                            "window_seconds": {
+                                "type": "integer"
+                            },
+                            "pods_reporting": {
+                                "type": "integer"
+                            },
+                            "traces": {
+                                "type": "object",
+                                "properties": {
+                                    "state": {
+                                        "type": "string"
+                                    },
+                                    "last_success_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "last_success_age_seconds": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "items_per_window": {
+                                        "type": "integer"
+                                    },
+                                    "last_error": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "last_error_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "pods_reporting": {
+                                        "type": "integer"
+                                    }
+                                }
+                            },
+                            "metrics": {
+                                "type": "object",
+                                "properties": {
+                                    "state": {
+                                        "type": "string"
+                                    },
+                                    "last_success_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "last_success_age_seconds": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "items_per_window": {
+                                        "type": "integer"
+                                    },
+                                    "last_error": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "last_error_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "pods_reporting": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        },
+                        "additionalProperties": true,
+                        "description": "Live OTLP export health; `{available: false}` when off."
+                    }
+                },
+                "required": [
+                    "edition",
+                    "enabled",
+                    "endpoint",
+                    "endpoint_configured",
+                    "live",
+                    "metrics_enabled",
+                    "protocol",
+                    "sampler",
+                    "sampler_arg",
+                    "service_name",
+                    "service_version",
+                    "traces_enabled"
                 ]
             },
             "Task": {
@@ -115433,7 +116404,7 @@
                     },
                     "data": {
                         "type": "object",
-                        "additionalProperties": {}
+                        "additionalProperties": true
                     }
                 },
                 "required": [
@@ -116654,7 +117625,7 @@
                     },
                     "detail": {
                         "type": "object",
-                        "additionalProperties": {}
+                        "additionalProperties": true
                     }
                 }
             },
@@ -120943,6 +121914,65 @@
                 "description": "* `1` - 1\n* `2` - 2\n* `3` - 3\n* `5` - 5\n* `8` - 8\n* `13` - 13\n* `21` - 21",
                 "x-trueppm-enum": "open"
             },
+            "VelocitySprintEntry": {
+                "type": "object",
+                "description": "One closed sprint of the velocity series (``_velocity_sprint_entries``).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string"
+                    },
+                    "finish_date": {
+                        "type": "string"
+                    },
+                    "committed_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "completed_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "committed_task_count": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "completed_task_count": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "delta_vs_prior_points": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "delta_vs_prior_tasks": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "exclude_from_velocity": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "committed_points",
+                    "committed_task_count",
+                    "completed_points",
+                    "completed_task_count",
+                    "delta_vs_prior_points",
+                    "delta_vs_prior_tasks",
+                    "exclude_from_velocity",
+                    "finish_date",
+                    "id",
+                    "name",
+                    "start_date"
+                ]
+            },
             "VelocitySuggestion": {
                 "type": "object",
                 "description": "Read serializer for a velocity-calibration suggestion (ADR-0065).\n\nSurfaces the sprint that triggered the suggestion (name + id) so the Task\nDetail Drawer can render \"Suggested from Sprint 12 close\" without a second\nfetch.  The accept/dismiss audit fields are exposed so the drawer can also\nrender a quiet history row once a decision is made.",
@@ -121054,6 +122084,65 @@
                 "type": "string",
                 "description": "* `phase_estimate_rollup_locked` - phase_estimate_rollup_locked",
                 "x-trueppm-enum": "open"
+            },
+            "VelocitySummary": {
+                "type": "object",
+                "description": "Rolling velocity stats + the series (``velocity_summary_unfiltered``).",
+                "properties": {
+                    "sprints": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/VelocitySprintEntry"
+                        }
+                    },
+                    "rolling_avg_points": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "rolling_stdev_points": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "forecast_range_low": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "forecast_range_high": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "rolling_avg_tasks": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "rolling_stdev_tasks": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "team_velocity_per_day": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "excluded_count": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "excluded_count",
+                    "forecast_range_high",
+                    "forecast_range_low",
+                    "rolling_avg_points",
+                    "rolling_avg_tasks",
+                    "rolling_stdev_points",
+                    "rolling_stdev_tasks",
+                    "sprints",
+                    "team_velocity_per_day"
+                ]
             },
             "VisibilityEnum": {
                 "enum": [
@@ -121823,8 +122912,11 @@
                         "readOnly": true
                     },
                     "current_step": {
-                        "type": "object",
-                        "additionalProperties": {},
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/WorkflowStep"
+                            }
+                        ],
                         "nullable": true,
                         "readOnly": true
                     },
@@ -121871,6 +122963,73 @@
                 "type": "string",
                 "description": "* `pending` - Pending\n* `running` - Running\n* `sleeping` - Sleeping\n* `completed` - Completed\n* `failed` - Failed\n* `canceled` - Canceled",
                 "x-trueppm-enum": "open"
+            },
+            "WorkflowOutboxFailureReasonEnum": {
+                "enum": [
+                    "error",
+                    "unfixable",
+                    "stalled"
+                ],
+                "type": "string",
+                "description": "* `error` - Step raised\n* `unfixable` - Step raised a non-retryable error\n* `stalled` - Worker never reported back",
+                "x-trueppm-enum": "open"
+            },
+            "WorkflowStep": {
+                "type": "object",
+                "description": "The latest step-dispatch row: where the workflow is and why it stopped.",
+                "properties": {
+                    "step_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ImportRequestProvenanceStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "attempt_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "next_attempt_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "failure_reason": {
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/WorkflowOutboxFailureReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "error_message": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempt_count",
+                    "created_at",
+                    "error_message",
+                    "failure_reason",
+                    "next_attempt_at",
+                    "status",
+                    "step_name"
+                ]
             },
             "WorkspaceCapabilities": {
                 "type": "object",

@@ -33,6 +33,7 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.projects.serializers import CalendarExceptionSerializer
 from trueppm_api.apps.timetracking.models import TimeEntry
+from trueppm_api.core.schema_fields import SyncChangesField
 
 
 def _is_uuid(value: object) -> bool:
@@ -538,7 +539,7 @@ class SyncPullResponseSerializer(serializers.Serializer):  # type: ignore[type-a
     then adopts ``timestamp`` as the next ``since``.
     """
 
-    changes = serializers.DictField(
+    changes = SyncChangesField(
         help_text=(
             "Per-collection WatermelonDB buckets keyed by collection name, each "
             "`{created: [row, ...], updated: [row, ...], deleted: [id, ...]}`. "

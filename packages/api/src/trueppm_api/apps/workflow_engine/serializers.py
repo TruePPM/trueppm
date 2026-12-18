@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from trueppm_api.apps.workflow_engine.models import (
     WorkflowInstance,
+    WorkflowOutboxFailureReason,
     WorkflowOutboxRow,
     WorkflowStatus,
 )
@@ -17,6 +19,13 @@ _TERMINAL = (WorkflowStatus.COMPLETED, WorkflowStatus.FAILED, WorkflowStatus.CAN
 
 class WorkflowStepSerializer(serializers.ModelSerializer[WorkflowOutboxRow]):
     """The latest step-dispatch row: where the workflow is and why it stopped."""
+
+    # Declared explicitly so the schema admits ``""``: the column is blank=True and every
+    # row that has not failed carries an empty reason, which a model-derived read-only
+    # field would omit from the enum.
+    failure_reason = serializers.ChoiceField(
+        choices=WorkflowOutboxFailureReason.choices, allow_blank=True, read_only=True
+    )
 
     class Meta:
         model = WorkflowOutboxRow
@@ -73,6 +82,7 @@ class WorkflowInstanceSerializer(serializers.ModelSerializer[WorkflowInstance]):
         row = self._latest_row(obj)
         return bool(row is not None and row.next_attempt_at is not None)
 
+    @extend_schema_field(WorkflowStepSerializer(allow_null=True))
     def get_current_step(self, obj: WorkflowInstance) -> dict[str, Any] | None:
         row = self._latest_row(obj)
         return None if row is None else dict(WorkflowStepSerializer(row).data)

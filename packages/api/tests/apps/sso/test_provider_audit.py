@@ -688,7 +688,12 @@ def test_a_successful_probe_writes_a_row_naming_the_admin(
     client = _create(admin)
     _probe_returning(
         monkeypatch,
-        {"ok": True, "issuer": ISSUER, "endpoints": {}, "client_auth": "unverified"},
+        {
+            "ok": True,
+            "issuer": ISSUER,
+            "endpoints": {"authorization_endpoint": "", "token_endpoint": "", "jwks_uri": ""},
+            "client_auth": "unverified",
+        },
     )
 
     assert client.post(TEST_CONN, {}, format="json").status_code == 200
@@ -778,7 +783,14 @@ def test_probe_rows_are_listed_and_filterable_beside_config_change_rows(
 ) -> None:
     """The audit trail endpoint accepts the new type and returns it with SSO config events."""
     client = _create(admin)
-    _probe_returning(monkeypatch, {"ok": True, "issuer": ISSUER, "endpoints": {}})
+    _probe_returning(
+        monkeypatch,
+        {
+            "ok": True,
+            "issuer": ISSUER,
+            "endpoints": {"authorization_endpoint": "", "token_endpoint": "", "jwks_uri": ""},
+        },
+    )
     client.post(TEST_CONN, {}, format="json")
 
     audit = "/api/v1/workspace/audit-events/"

@@ -11,7 +11,9 @@ from rest_framework import serializers
 class HistoryUserSerializer(serializers.Serializer[Any]):
     """Minimal user representation in a history record."""
 
-    id = serializers.UUIDField()
+    # The value is ``str(auth.User.pk)`` — a decimal integer PK, not a UUID — so the
+    # declaration is a plain string (the client compares it with ``isSameUser``).
+    id = serializers.CharField()
     display_name = serializers.SerializerMethodField()
 
     def get_display_name(self, obj: Any) -> str:
@@ -71,6 +73,7 @@ class HistoryRecordSerializer(serializers.Serializer[Any]):
     def get_id(self, obj: Any) -> str:
         return str(obj.history_id)
 
+    @extend_schema_field(HistoryUserSerializer(allow_null=True))
     def get_history_user(self, obj: Any) -> dict[str, Any] | None:
         if self.context.get("hide_user"):
             return None
@@ -114,6 +117,7 @@ class ChangelogEntrySerializer(serializers.Serializer[Any]):
     user = serializers.SerializerMethodField()
     changes = FieldDiffSerializer(many=True)
 
+    @extend_schema_field(HistoryUserSerializer(allow_null=True))
     def get_user(self, obj: dict[str, Any]) -> dict[str, Any] | None:
         if self.context.get("hide_user"):
             return None

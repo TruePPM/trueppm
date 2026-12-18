@@ -37,6 +37,7 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.scheduling.answer_stamp import stamp_answer
+from trueppm_api.apps.scheduling.serializers import AnswerProvenanceSerializer
 
 from . import amend, baselines
 from .models import (
@@ -172,7 +173,7 @@ _CHANGESET_RESPONSE = inline_serializer(
         "last_kept_at": serializers.DateTimeField(allow_null=True),
         "entries_since_kept": serializers.IntegerField(),
         "entries": ChangesetEntrySerializer(many=True),
-        "_provenance": serializers.DictField(),
+        "_provenance": AnswerProvenanceSerializer(),
     },
 )
 
@@ -185,7 +186,7 @@ _PREVIEW_RESPONSE = inline_serializer(
         "milestones_moved": serializers.ListField(child=serializers.DictField()),
         "tasks_with_new_dates": serializers.DictField(child=serializers.IntegerField()),
         "commitment_moves": serializers.BooleanField(),
-        "_provenance": serializers.DictField(),
+        "_provenance": AnswerProvenanceSerializer(),
     },
 )
 

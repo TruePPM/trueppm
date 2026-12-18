@@ -46,6 +46,7 @@ from rest_framework.views import APIView
 
 from trueppm_api.apps.access.permissions import IsProjectScheduler
 from trueppm_api.apps.projects.models import Project
+from trueppm_api.core.schema_fields import ArbitraryValueMapField
 
 logger = logging.getLogger(__name__)
 
@@ -226,18 +227,34 @@ class ScheduleBugReportExportView(APIView):
                 fields={
                     "format_version": serializers.IntegerField(),
                     "engine_version": serializers.CharField(),
-                    "engine_input": serializers.DictField(
+                    "engine_input": ArbitraryValueMapField(
                         help_text=(
                             "trueppm_scheduler.Project JSON reduced to an allow-list of "
                             "schedule inputs: names replaced, team velocity inputs and "
                             "story points nulled."
                         )
                     ),
-                    "verdict": serializers.DictField(
-                        help_text=(
-                            "Self-check result: engine_version, task_count, checks "
-                            "(name -> pass|fail|skipped|error), violations."
-                        )
+                    "verdict": inline_serializer(
+                        name="ScheduleBugReportVerdict",
+                        fields={
+                            "engine_version": serializers.CharField(),
+                            "task_count": serializers.IntegerField(),
+                            "checks": serializers.DictField(
+                                child=serializers.ChoiceField(
+                                    choices=["pass", "fail", "skipped", "error"]
+                                ),
+                                help_text="Self-check name -> outcome.",
+                            ),
+                            "violations": serializers.ListField(
+                                child=serializers.CharField(),
+                                help_text="Failed check names (plus an error marker).",
+                            ),
+                            "skipped_reason": serializers.CharField(
+                                required=False,
+                                help_text="Present when every check was skipped.",
+                            ),
+                        },
+                        help_text="Self-check result for the exported input.",
                     ),
                 },
             ),

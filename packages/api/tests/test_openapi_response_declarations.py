@@ -23,7 +23,7 @@ _SCHEMA = pathlib.Path(__file__).resolve().parents[2].parent / "docs" / "api" / 
 _METHODS = ("get", "post", "put", "patch", "delete")
 
 #: Lower these when the count falls; raising one needs the same review as a baseline bump.
-FREEFORM_PROPERTY_CEILING = 38
+FREEFORM_PROPERTY_CEILING = 0
 UNDESCRIBED_PARAMETER_CEILING = 35
 
 #: 2xx responses that legitimately carry no body (205 Reset Content has none by definition).

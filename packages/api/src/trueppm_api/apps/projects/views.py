@@ -419,6 +419,7 @@ from trueppm_api.core.openapi import (
 from trueppm_api.core.protect_conflict import describe_reference, protected_error_response
 from trueppm_api.core.query_params import require_known_value as _require_known_value
 from trueppm_api.core.request_body import object_body
+from trueppm_api.core.schema_fields import ArbitraryValueMapField
 from trueppm_api.core.throttling import resolve_client_ip
 from trueppm_api.core.url_redaction import redact_webhook_url
 
@@ -17542,7 +17543,7 @@ def _history_paginated_response(
                                 # Free-form: shape depends on `event_type` (a
                                 # field-diff entry's detail is `{diff: [...]}`;
                                 # every other source has its own detail shape).
-                                "detail": serializers.DictField(required=False),
+                                "detail": ArbitraryValueMapField(required=False),
                             },
                         ),
                         "count_truncated": serializers.BooleanField(),
