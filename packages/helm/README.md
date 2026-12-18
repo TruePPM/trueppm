@@ -167,7 +167,7 @@ The layout is concern first, then tier: a knob that more than one tier has lives
 | `probes.web.readiness*/liveness*Seconds` | 5/10, 10/30 | Initial-delay and period tuning for the web (nginx) tier's probes. Readiness checks `GET /asset-manifest.json` — build-specific, so it proves the html root holds THIS image's own build rather than just that nginx answered `GET /` (#4359; not a proxy-upstream check — a bad `proxy_pass` host already crash-loops the pod at nginx's own config load, before any probe could reach it); liveness stays on `GET /`, since a restart cannot fix a broken bundle and a wedged-process check belongs on a path no bad deploy can fail. No startup key — the container serves a pre-built static bundle with no boot-time dependency to cover. |
 | `logging.level` | `""` | Root Django log level (`DJANGO_LOG_LEVEL`) for api/worker/beat. Empty = app default. |
 | `observability.otlp.tracesSampler` / `tracesSamplerArg` | `""` | Trace sampling → `OTEL_TRACES_SAMPLER[_ARG]`. |
-| `podDisruptionBudget.enabled` | `false` | PDB for api + worker (meaningful at `replicaCount >= 2`). |
+| `podDisruptionBudget.enabled` | `false` | Master switch for the api, worker and web PDBs; each tier is also gated by `podDisruptionBudget.<tier>.enabled` (default `true`). Meaningful at `replicaCount >= 2`. |
 | `autoscaling.enabled` | `false` | Master switch for the optional HPAs: the API (`autoscaling.api.enabled`, default `true`) and the worker (`autoscaling.worker.enabled`). Needs metrics-server. |
 | `dashboards.enabled` | `false` | Ship the starter Grafana dashboard as a labeled ConfigMap. |
 | `alerts.enabled` | `false` | Ship async/outbox `PrometheusRule` alerts. Requires the Prometheus Operator CRDs. |

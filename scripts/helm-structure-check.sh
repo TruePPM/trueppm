@@ -1717,6 +1717,10 @@ api_hpa_replicas="$(helm template trueppm "$CHART" --set image.tag=latest --set 
 [ -z "$(tier_pdbs --set podDisruptionBudget.api.enabled=true --set podDisruptionBudget.worker.enabled=true --set podDisruptionBudget.web.enabled=true)" ] \
   || fail "a tier PDB rendered with podDisruptionBudget.enabled=false (#4389)"
 # ADR-1248: every concern map is keyed by tier, so each tier entry must carry the same switch.
+# The rule: each tier entry in the autoscaling and podDisruptionBudget concern maps carries a
+# boolean `enabled`. The key sets are NOT identical on purpose: `autoscaling` is exempt from a
+# `web` key (ADR-1248 rule 7), so a literal same-key-set assertion cannot hold; hence the
+# per-map tier lists below.
 yq eval -o=json '.' "$CHART/values.yaml" | jq -e '
   (.autoscaling | [.api.enabled, .worker.enabled] | all(type == "boolean"))
   and (.podDisruptionBudget | [.api.enabled, .worker.enabled, .web.enabled] | all(type == "boolean"))' >/dev/null \

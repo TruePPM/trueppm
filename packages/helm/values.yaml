@@ -1327,7 +1327,7 @@ probes:
 logging:
   level: ""
 
-# PodDisruptionBudgets for the API and worker tiers (#1904). OFF by default — a PDB
+# PodDisruptionBudgets for the API, worker and web tiers (#1904). OFF by default — a PDB
 # is only meaningful at replicaCount >= 2 (the production posture); on a
 # single-replica dev install it adds nothing. Expressed as maxUnavailable so it
 # never wedges a node drain. Beat is excluded (pinned singleton).
