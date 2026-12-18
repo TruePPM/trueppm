@@ -484,9 +484,12 @@ tier decides, and the message names it.
 {{- end -}}
 {{- if .Values.autoscaling.enabled -}}
 {{- /* The HPA owns the replica count, so replicaCount says nothing about how many pods mount the claim. */ -}}
-{{- $auto := list (printf "API (autoscaling.api.minReplicas=%d, maxReplicas=%d)" (int .Values.autoscaling.api.minReplicas) (int .Values.autoscaling.api.maxReplicas)) -}}
+{{- $auto := list -}}
+{{- if include "trueppm.apiHpaOn" . -}}{{- $auto = append $auto (printf "API (autoscaling.api.minReplicas=%d, maxReplicas=%d)" (int .Values.autoscaling.api.minReplicas) (int .Values.autoscaling.api.maxReplicas)) -}}{{- end -}}
 {{- if .Values.autoscaling.worker.enabled -}}{{- $auto = append $auto (printf "worker (autoscaling.worker.minReplicas=%d, maxReplicas=%d)" (int .Values.autoscaling.worker.minReplicas) (int .Values.autoscaling.worker.maxReplicas)) -}}{{- end -}}
+{{- if $auto -}}
 {{- fail (printf "persistence.media.accessMode is %q with autoscaling.enabled=true: the HPA owns the pod count of every autoscaled tier that mounts the media claim, so replicaCount does not bound it. Autoscaled tiers: %s. A ReadWriteOnce claim binds to one node, so an upload accepted by one pod is a 404 from every other one, and replicas on other nodes cannot mount it at all. Use accessMode: ReadWriteMany, or put attachments on object storage (TRUEPPM_DEFAULT_FILE_STORAGE + TRUEPPM_S3_BUCKET_NAME) and set persistence.media.enabled=false." $media.accessMode (join "; " $auto)) -}}
+{{- end -}}
 {{- end -}}
 {{- if gt $count 1 -}}
 {{- fail (printf "persistence.media.accessMode is %q with more than one pod mounting the media claim: the %s tier runs %d. A ReadWriteOnce claim binds to one node, so an upload accepted by one pod is a 404 from every other one, and replicas on other nodes cannot mount it at all. Use accessMode: ReadWriteMany, or put attachments on object storage (TRUEPPM_DEFAULT_FILE_STORAGE + TRUEPPM_S3_BUCKET_NAME) and set persistence.media.enabled=false." $media.accessMode $tier $count) -}}
@@ -2122,4 +2125,22 @@ cannot know that the edge is really HTTPS.
 !!
 !! includeSubDomains binds every subdomain of the host you serve from.
 {{- end }}
+{{- end }}
+
+{{- /*
+Per-tier enable switches (#4389, ADR-1248). `autoscaling.enabled` is the master
+switch only; `autoscaling.api.enabled` and `podDisruptionBudget.<tier>.enabled`
+default to true so every existing values file renders unchanged. "On unless
+explicitly false" (not plain truthiness) so the documented null-to-delete idiom
+leaves the tier on rather than silently switching it off.
+
+Usage: include "trueppm.tierOn" .Values.autoscaling.api.enabled  -> "true" or "".
+*/ -}}
+{{- define "trueppm.tierOn" -}}
+{{- if not (and (kindIs "bool" .) (not .)) -}}true{{- end -}}
+{{- end }}
+
+{{- /* The API HPA is rendered, and owns the API replica count. */ -}}
+{{- define "trueppm.apiHpaOn" -}}
+{{- if and .Values.autoscaling.enabled (include "trueppm.tierOn" .Values.autoscaling.api.enabled) -}}true{{- end -}}
 {{- end }}

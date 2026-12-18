@@ -7,7 +7,12 @@ default-on HPA would silently churn replicas on a cluster that may not have the
 metrics pipeline installed. When enabled it scales the API Deployment between
 minReplicas and maxReplicas on CPU (and optionally memory) utilization. The Celery
 worker can be scaled the same way by turning on autoscaling.worker.
+
+autoscaling.enabled is the master switch only (#4389, ADR-1248): each tier has
+its own switch under it. autoscaling.api.enabled (default true) gates the API
+HPA, so a worker-only install sets autoscaling.api.enabled=false.
 */}}
+{{- if include "trueppm.apiHpaOn" . }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -41,8 +46,11 @@ spec:
           type: Utilization
           averageUtilization: {{ . }}
     {{- end }}
+{{- end }}
 {{- if .Values.autoscaling.worker.enabled }}
+{{- if include "trueppm.apiHpaOn" . }}
 ---
+{{- end }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

@@ -1690,6 +1690,43 @@ case "$pdb_names" in
   *) fail "no PodDisruptionBudget for the web tier — the only tier a browser loads is the unprotected one (#3188)" ;;
 esac
 
+# N+4b. Per-tier enable switches (#4389, ADR-1248 rule 7). `autoscaling.enabled`
+#       and `podDisruptionBudget.enabled` are master switches only; each tier
+#       carries its own `enabled` (default true) so worker-only HPA (#2276) is an
+#       additive values change, not a break.
+tier_hpas() { helm template trueppm "$CHART" --set image.tag=latest "$@" \
+  | yq eval 'select(.kind == "HorizontalPodAutoscaler") | .metadata.name' - | grep -v '^---$' | grep -v '^$' | sort | tr '\n' ' '; }
+tier_pdbs() { helm template trueppm "$CHART" --set image.tag=latest "$@" \
+  | yq eval 'select(.kind == "PodDisruptionBudget") | .metadata.name' - | grep -v '^---$' | grep -v '^$' | grep -v 'postgresql\|valkey' | sort | tr '\n' ' '; }
+[ -z "$(tier_hpas --set autoscaling.api.enabled=true --set autoscaling.worker.enabled=true)" ] \
+  || fail "an HPA rendered with autoscaling.enabled=false — the master switch is not a master switch (#4389)"
+[ "$(tier_hpas --set autoscaling.enabled=true)" = "trueppm-api " ] \
+  || fail "autoscaling.enabled=true alone must render only the API HPA, as before (#4389): $(tier_hpas --set autoscaling.enabled=true)"
+[ "$(tier_hpas --set autoscaling.enabled=true --set autoscaling.api.enabled=false --set autoscaling.worker.enabled=true)" = "trueppm-celery-worker " ] \
+  || fail "master on + api.enabled=false + worker.enabled=true must render only the worker HPA (#4389)"
+[ -z "$(tier_hpas --set autoscaling.enabled=true --set autoscaling.api.enabled=false)" ] \
+  || fail "master on with both tiers off rendered an HPA (#4389)"
+api_hpa_replicas="$(helm template trueppm "$CHART" --set image.tag=latest --set autoscaling.enabled=true --set autoscaling.api.enabled=false \
+  | yq eval 'select(.kind == "Deployment" and .metadata.name == "trueppm-api") | .spec.replicas' - | grep -v '^---$' | grep -v '^$')"
+[ "$api_hpa_replicas" = "1" ] \
+  || fail "api.enabled=false must hand the API replica count back to replicaCount (got '$api_hpa_replicas'), not leave it ownerless (#4389)"
+[ "$(tier_pdbs --set podDisruptionBudget.enabled=true)" = "trueppm-api trueppm-celery-worker trueppm-web " ] \
+  || fail "podDisruptionBudget.enabled=true alone must render the api, worker and web PDBs, as before (#4389): $(tier_pdbs --set podDisruptionBudget.enabled=true)"
+[ "$(tier_pdbs --set podDisruptionBudget.enabled=true --set podDisruptionBudget.worker.enabled=false)" = "trueppm-api trueppm-web " ] \
+  || fail "podDisruptionBudget.worker.enabled=false must drop only the worker PDB (#4389)"
+[ -z "$(tier_pdbs --set podDisruptionBudget.api.enabled=true --set podDisruptionBudget.worker.enabled=true --set podDisruptionBudget.web.enabled=true)" ] \
+  || fail "a tier PDB rendered with podDisruptionBudget.enabled=false (#4389)"
+# ADR-1248: every concern map is keyed by tier, so each tier entry must carry the same switch.
+yq eval -o=json '.' "$CHART/values.yaml" | jq -e '
+  (.autoscaling | [.api.enabled, .worker.enabled] | all(type == "boolean"))
+  and (.podDisruptionBudget | [.api.enabled, .worker.enabled, .web.enabled] | all(type == "boolean"))' >/dev/null \
+  || fail "values.yaml: every autoscaling/podDisruptionBudget tier entry must carry a boolean enabled (#4389, ADR-1248 rule 7)"
+jq -e '
+  (.properties.autoscaling.properties | [.api.properties.enabled.type, .worker.properties.enabled.type] | all(. == "boolean"))
+  and (.properties.podDisruptionBudget.properties | [.api.properties.enabled.type, .worker.properties.enabled.type, .web.properties.enabled.type] | all(. == "boolean"))' \
+  "$CHART/values.schema.json" >/dev/null \
+  || fail "values.schema.json: every autoscaling/podDisruptionBudget tier entry must declare enabled as boolean (#4389)"
+
 # N+5. Celery liveness/readiness probes must be tunable APART, and the shipped
 #      defaults must stay derived from the worker's termination grace (#3230).
 #
@@ -3287,6 +3324,7 @@ echo "  - values.schema.json rejects an unknown top-level key and accepts every 
 echo "  - layout (ADR-1248): the 7 moved pre-0.4.0 component-first keys are refused by the schema, which names each one; a 0.3-shaped values file renders api=worker=web=2; replicas.web and service.web.* are wired"
 echo "  - explicit falsy overrides (#4351): replicas.web/podDisruptionBudget.*.maxUnavailable/demo.backoffLimit=0, observability.otlp.*=false, and alerts.thresholds.outbox*/probe initialDelaySeconds=0 all render 0/false, not the chart default (14 keys, demo.backoffLimit checked on both the seed Job and reset CronJob); the SAME 14 keys set to null still render the chart default, not empty/invalid output; podDisruptionBudget.*.maxUnavailable='' (this chart's other unset sentinel) also still renders the chart default; alerts.thresholds.volumeAvailablePercent=0 is honored as a legitimate per-rule disable (not clobbered to 15), and null still renders 15"
 echo "  - both api probes send Host: $noing_host with no Ingress, $ing_host with one (kubelet would otherwise send the pod IP and Django would 400 it)"
+echo "  - per-tier switches (#4389): autoscaling.enabled / podDisruptionBudget.enabled are master switches; autoscaling.api.enabled=false renders a worker-only HPA and returns the API replica count to replicaCount; podDisruptionBudget.<tier>.enabled drops one tier; defaults render the same as before"
 echo "  - collectstatic runs and shares STATIC_ROOT ($static_root) with the api container"
 echo "  - media claim: all $media_checked settings-importing containers agree on mount and TRUEPPM_MEDIA_ROOT; RWO above one replica is refused"
 echo "  - backup: no-destination render refused; all $backup_dest_checked documented destinations accepted; CronJob and scripts/backup.sh agree on all $manifest_fields_checked MANIFEST fields"

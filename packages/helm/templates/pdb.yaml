@@ -41,6 +41,11 @@ explicit value otherwise, including 0. This matches the `actorAttributes`
 pattern already used elsewhere in this chart, extended with the same
 empty-string check `replicas.web`'s own guard uses.
 */}}
+{{- /*
+podDisruptionBudget.enabled is the master switch; podDisruptionBudget.<tier>.enabled
+(default true) turns one tier off without touching the others (#4389, ADR-1248).
+*/ -}}
+{{- if include "trueppm.tierOn" .Values.podDisruptionBudget.api.enabled }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -59,6 +64,8 @@ spec:
     matchLabels:
       {{- include "trueppm.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: api
+{{- end }}
+{{- if include "trueppm.tierOn" .Values.podDisruptionBudget.worker.enabled }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -95,7 +102,8 @@ spec:
       {{- include "trueppm.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: celery-worker-heavy
 {{- end }}
-{{- if .Values.web.enabled }}
+{{- end }}
+{{- if and .Values.web.enabled (include "trueppm.tierOn" .Values.podDisruptionBudget.web.enabled) }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

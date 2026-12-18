@@ -168,7 +168,7 @@ The layout is concern first, then tier: a knob that more than one tier has lives
 | `logging.level` | `""` | Root Django log level (`DJANGO_LOG_LEVEL`) for api/worker/beat. Empty = app default. |
 | `observability.otlp.tracesSampler` / `tracesSamplerArg` | `""` | Trace sampling → `OTEL_TRACES_SAMPLER[_ARG]`. |
 | `podDisruptionBudget.enabled` | `false` | PDB for api + worker (meaningful at `replicaCount >= 2`). |
-| `autoscaling.enabled` | `false` | Optional HPA for the API (and `autoscaling.worker.enabled` for the worker). Needs metrics-server. |
+| `autoscaling.enabled` | `false` | Master switch for the optional HPAs: the API (`autoscaling.api.enabled`, default `true`) and the worker (`autoscaling.worker.enabled`). Needs metrics-server. |
 | `dashboards.enabled` | `false` | Ship the starter Grafana dashboard as a labeled ConfigMap. |
 | `alerts.enabled` | `false` | Ship async/outbox `PrometheusRule` alerts. Requires the Prometheus Operator CRDs. |
 | `env.DATABASE_URL` / `env.REDIS_URL` | unset (built by chart) | Required when the bundled datastores are disabled, and **rejected** while they are enabled. Either a `secretKeyRef` map (preferred) or a URL string — see [Production](#production-managed-datastores). `env.REDIS_URL` is not required when `valkey.sentinel.enabled` is true. |
