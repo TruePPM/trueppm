@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from '@/components/Toast';
 import { parseHoursToMinutes } from '@/lib/parseHours';
 import { addDaysIso } from '@/features/timesheet/weekModel';
@@ -43,6 +43,7 @@ export function CardPopoverLogTime({
 }: CardPopoverLogTimeProps) {
   const create = useCreateTimeEntry();
   const hoursRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [hours, setHours] = useState('');
   const [entryDate, setEntryDate] = useState(() => todayIso());
   const [note, setNote] = useState('');
@@ -84,21 +85,29 @@ export function CardPopoverLogTime({
     );
   }
 
-  function onKeyDown(e: KeyboardEvent) {
-    // Escape collapses the form first; a second Escape (form gone) closes the popover.
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      onCancel();
+  // A native listener, not a JSX handler: the form is not an interactive element, and
+  // native stopPropagation is what keeps the shell's document-level Escape from also
+  // closing the popover. Escape collapses the form first; a second Escape closes the popover.
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return undefined;
+    function onKeyDown(e: globalThis.KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCancel();
+      }
     }
-  }
+    form.addEventListener('keydown', onKeyDown);
+    return () => form.removeEventListener('keydown', onKeyDown);
+  }, [onCancel]);
 
   const fieldClass =
     'h-9 min-h-11 md:min-h-0 rounded-control border bg-neutral-surface px-2 text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit}
-      onKeyDown={onKeyDown}
       aria-label={`Log time on ${taskName}`}
       className="flex flex-col gap-2 px-4 py-2.5 border-t border-neutral-border bg-neutral-surface-raised"
     >
