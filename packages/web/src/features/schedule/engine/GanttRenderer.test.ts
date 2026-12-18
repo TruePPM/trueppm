@@ -409,7 +409,7 @@ describe('drawTimelineHeader — fiscal quarters (#755)', () => {
 // drawTaskBar — wave 3 bar render (#212)
 // ---------------------------------------------------------------------------
 
-import { drawTaskBar, barChipFont, barInitialsFont } from './GanttRenderer';
+import { drawTaskBar, barChipFont, barInitialsFont, cadenceRailFont } from './GanttRenderer';
 
 function makeBarTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -2439,6 +2439,18 @@ describe('canvas text-only zoom font scaling (#1758)', () => {
     refreshFontScale();
     expect(barChipFont()).toBe('8px "JetBrains Mono", monospace');
     expect(barInitialsFont()).toBe('9px Inter, system-ui, sans-serif');
+  });
+
+  it('cadence-rail font caps at the rail band height (#2288)', () => {
+    stubRootFontSize('16px');
+    refreshFontScale();
+    expect(cadenceRailFont()).toBe(canvasFont());
+    stubRootFontSize('32px'); // scale 2: 24px would clip in the 16px band
+    refreshFontScale();
+    expect(cadenceRailFont()).toBe('14px Inter, system-ui, sans-serif');
+    stubRootFontSize('12px');
+    refreshFontScale();
+    expect(cadenceRailFont()).toBe('9px Inter, system-ui, sans-serif');
   });
 
   it('ignores an unparseable root font-size and keeps the prior scale', () => {

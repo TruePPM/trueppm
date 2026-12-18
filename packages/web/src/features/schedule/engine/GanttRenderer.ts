@@ -157,18 +157,32 @@ const INITIALS_FONT_MAX_PX = BAR_HEIGHT - 4;
  * Chip font for bar-internal use: the text-only-zoom scaled size, capped to fit
  * the fixed-height pill. WCAG 1.4.4 note: the capped content stays available —
  * the % is redundant with the bar's progress fill and is in the task option's
- * aria-label (ScheduleAriaOverlay `buildTaskAriaLabel`). Never below the
- * unscaled-at-0.75 size, so scale 1 is byte-identical to `chipFont()`.
+ * aria-label (ScheduleAriaOverlay `buildTaskAriaLabel`). The cap only ever
+ * lowers the size: at scale 1 the result is identical to `chipFont()` (11px),
+ * and below scale 1 it shrinks with the text (8px at scale 0.75).
  */
 export function barChipFont(): string {
   const px = Math.min(scaledFontPx(11), CHIP_FONT_MAX_PX);
   return `${px}px "JetBrains Mono", monospace`;
 }
 
+/** Tallest font that fits the cadence rail band (`CADENCE_RAIL_HEIGHT`) with 1px headroom each side. */
+const CADENCE_FONT_MAX_PX = CADENCE_RAIL_HEIGHT - 2;
+
+/**
+ * Cadence-rail label font: the scaled body font capped to fit the fixed-height
+ * rail band. At scale 1 it is identical to `canvasFont()` (12px).
+ */
+export function cadenceRailFont(): string {
+  return `${Math.min(scaledFontPx(12), CADENCE_FONT_MAX_PX)}px Inter, system-ui, sans-serif`;
+}
+
 /**
  * Assignee-initials font for bar-internal use, capped to fit the bar interior.
- * Unlike the %, initials are NOT in the schedule option's aria-label (only the
- * canvas draws them); the assignee is available in the task detail panel.
+ * The cap deliberately trades WCAG 1.4.4 growth for fit inside the fixed-height
+ * bar. Assignee initials are drawn only on the canvas and are NOT in the task's
+ * accessible label (`buildTaskAriaLabel`, ScheduleAriaOverlay.tsx), so at 200%
+ * text zoom they stay at ~14px rather than growing with the rest of the text.
  */
 export function barInitialsFont(): string {
   return `${Math.min(scaledFontPx(12), INITIALS_FONT_MAX_PX)}px Inter, system-ui, sans-serif`;
@@ -1490,7 +1504,7 @@ export function drawCadenceRail(
   ctx.fillStyle = _palette.surface;
   ctx.fillRect(0, top, canvasWidth, CADENCE_RAIL_HEIGHT);
 
-  ctx.font = canvasFont();
+  ctx.font = cadenceRailFont();
   ctx.textBaseline = 'middle';
 
   for (const segment of segments) {
