@@ -530,7 +530,10 @@ def test_summary_does_not_echo_unknown_config_keys(
     # this test guards is unchanged: a key reaches a client only by being
     # projected explicitly in ``_summary``, never by ``config`` being echoed.
     assert body["poll_enabled"] is True
-    assert "config" not in body
+    # The response's ``config`` (#4292) is a projection of the four reviewed source
+    # keys, not the stored column: an unknown stored key must not reach it either.
+    assert set(body["config"]) == {"deployment", "account_email", "jql", "project_keys"}
+    assert "some_future_secret" not in body["config"]
     assert "secret" not in body
     assert "secret_ciphertext" not in body
 
