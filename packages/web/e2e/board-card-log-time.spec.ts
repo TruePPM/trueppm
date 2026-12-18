@@ -58,8 +58,9 @@ async function setup(
   opts: { canLogTime?: boolean; failPost?: boolean } = {},
 ) {
   const entries: StoredEntry[] = [];
-  if (opts.canLogTime === false) (TASK as Record<string, unknown>).can_log_time = false;
-  else (TASK as Record<string, unknown>).can_log_time = true;
+  // Per-test clone: the module-level TASK must stay immutable so the file is safe
+  // under --repeat-each and parallel workers.
+  const task = { ...structuredClone(TASK), can_log_time: opts.canLogTime !== false };
   const posts: Record<string, unknown>[] = [];
 
   await page.addInitScript(() => {
@@ -97,7 +98,7 @@ async function setup(
     }),
   );
 
-  const tasks = [PHASE_TASK, TASK];
+  const tasks = [PHASE_TASK, task];
 
   await page.route('**/api/v1/projects/', (route) =>
     route.fulfill({

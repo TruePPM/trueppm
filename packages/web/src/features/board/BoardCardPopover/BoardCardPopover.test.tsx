@@ -12,6 +12,13 @@ vi.mock('@/api/client', () => ({
     post: postMock,
   },
 }));
+const { offlineState } = vi.hoisted(() => ({ offlineState: { offline: false } }));
+// The outbox needs IndexedDB and a signed-in owner; stub only the queueing seam.
+vi.mock('@/lib/pwa/offlineWrites', async (orig) => ({
+  ...(await orig<typeof import('@/lib/pwa/offlineWrites')>()),
+  browserOffline: () => offlineState.offline,
+  queueLogTimeOffline: vi.fn().mockResolvedValue({ id: 'q1', createdAt: 1_700_000_000_000 }),
+}));
 vi.mock('@/components/Toast', () => ({
   toast: { success: toastSuccess, error: vi.fn(), action: vi.fn() },
 }));
@@ -285,6 +292,7 @@ describe('BoardCardPopover (issue #304)', () => {
 describe('BoardCardPopover — Log time (#609)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    offlineState.offline = false;
     postMock.mockResolvedValue({
       data: { id: 'e1', task: 't1', user: 1, minutes: 90, entry_date: '2026-05-04', note: '',
         source: 'manual', server_version: 1, created_at: '2026-05-04T00:00:00Z' },
@@ -353,5 +361,57 @@ describe('BoardCardPopover — Log time (#609)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't log time");
     expect(screen.getByLabelText('Hours')).toHaveValue('2');
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('blocks submit and shows a hint for a cleared or out-of-window date', () => {
+    renderPopover(baseTask({ canLogTime: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
+    const form = screen.getByRole('form', { name: /Log time on/ });
+    const submit = () => form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1' } });
+    expect(submit()).toBeEnabled();
+    const date = screen.getByLabelText('Date');
+    fireEvent.change(date, { target: { value: '' } });
+    expect(submit()).toBeDisabled();
+    expect(date).toHaveAttribute('aria-describedby', 'card-log-date-error');
+    expect(screen.getByText(/Pick a date within the last 60 days/)).toBeInTheDocument();
+    fireEvent.change(date, { target: { value: '2000-01-01' } });
+    expect(submit()).toBeDisabled();
+    fireEvent.change(date, { target: { value: '2999-01-01' } });
+    expect(submit()).toBeDisabled();
+    fireEvent.submit(form);
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it('still announces when the popover unmounts before the POST resolves', async () => {
+    let resolvePost: (v: unknown) => void = () => {};
+    postMock.mockReturnValue(new Promise((r) => { resolvePost = r; }));
+    const { unmount } = renderPopover(baseTask({ canLogTime: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1.5' } });
+    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
+    unmount();
+    resolvePost({
+      data: { id: 'e1', task: 't1', user: 1, minutes: 90, entry_date: '2026-05-04', note: '',
+        source: 'manual', server_version: 1, created_at: '2026-05-04T00:00:00Z' },
+    });
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith('1.5h logged on Design review with stakeholders'),
+    );
+  });
+
+  it('words an offline-queued entry as queued, not logged', async () => {
+    offlineState.offline = true;
+    const { props } = renderPopover(baseTask({ canLogTime: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '2' } });
+    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    offlineState.offline = false;
+    expect(postMock).not.toHaveBeenCalled();
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "2h queued on Design review with stakeholders — will sync when you're back online",
+    );
   });
 });

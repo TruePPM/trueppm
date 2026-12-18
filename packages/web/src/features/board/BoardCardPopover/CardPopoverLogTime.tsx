@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from '@/components/Toast';
+import { isOutboxPlaceholderId } from '@/lib/pwa/outbox';
 import { parseHoursToMinutes } from '@/lib/parseHours';
 import { addDaysIso } from '@/features/timesheet/weekModel';
 import { todayIso, useCreateTimeEntry } from '@/hooks/useTimeEntry';
 
-/** Mirrors the server default backdate window (`TIMETRACKING_BACKDATE_DAYS`). */
+/**
+ * Mirrors the server default backdate window (`TIMETRACKING_BACKDATE_DAYS`, 60) — the
+ * same literal the My Work form keeps; the server stays authoritative if an operator
+ * changes the setting.
+ */
 const BACKDATE_DAYS = 60;
 
 export interface CardPopoverLogTimeProps {
@@ -48,6 +53,14 @@ export function CardPopoverLogTime({
   const [entryDate, setEntryDate] = useState(() => todayIso());
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     hoursRef.current?.focus();
@@ -57,14 +70,19 @@ export function CardPopoverLogTime({
   const minDate = addDaysIso(today, -BACKDATE_DAYS);
   const minutes = parseHoursToMinutes(hours);
   const hoursInvalid = hours.trim() !== '' && (minutes === null || minutes === 0);
-  const canSubmit = minutes !== null && minutes > 0 && !create.isPending;
+  const dateInvalid = entryDate === '' || entryDate < minDate || entryDate > today;
+  const canSubmit = minutes !== null && minutes > 0 && !dateInvalid && !create.isPending;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!canSubmit || minutes === null) return;
     setError(null);
-    create.mutate(
-      {
+    // mutateAsync, not per-call mutate callbacks: TanStack drops those when this component
+    // unmounts mid-request (outside click / Escape closes the popover), and the entry is
+    // still logged — so the announcement must not depend on this component being alive.
+    const hoursLabel = formatHours(minutes);
+    create
+      .mutateAsync({
         taskId,
         taskShortId,
         taskName,
@@ -73,16 +91,21 @@ export function CardPopoverLogTime({
         minutes,
         entryDate,
         note: note.trim(),
-      },
-      {
-        onSuccess: () => {
-          toast.success(`${formatHours(minutes)}h logged on ${taskName}`);
-          onLogged();
+      })
+      .then(
+        (created) => {
+          toast.success(
+            isOutboxPlaceholderId(created.id)
+              ? `${hoursLabel}h queued on ${taskName} — will sync when you're back online`
+              : `${hoursLabel}h logged on ${taskName}`,
+          );
+          if (mountedRef.current) onLogged();
         },
         // Keep the form open with what the user typed so they can retry or adjust.
-        onError: () => setError("Couldn't log time — try again."),
-      },
-    );
+        () => {
+          if (mountedRef.current) setError("Couldn't log time — try again.");
+        },
+      );
   }
 
   // A native listener, not a JSX handler: the form is not an interactive element, and
@@ -134,13 +157,20 @@ export function CardPopoverLogTime({
             min={minDate}
             max={today}
             onChange={(e) => setEntryDate(e.target.value)}
-            className={`${fieldClass} border-neutral-border`}
+            aria-invalid={dateInvalid}
+            aria-describedby={dateInvalid ? 'card-log-date-error' : undefined}
+            className={`${fieldClass} ${dateInvalid ? 'border-semantic-critical' : 'border-neutral-border'}`}
           />
         </label>
       </div>
       {hoursInvalid && (
         <span id="card-log-hours-error" className="text-xs text-semantic-critical">
           Enter hours like 1.5 or 1:30.
+        </span>
+      )}
+      {dateInvalid && (
+        <span id="card-log-date-error" className="text-xs text-semantic-critical">
+          Pick a date within the last {BACKDATE_DAYS} days, no later than today.
         </span>
       )}
       <label className="flex flex-col gap-1 text-xs text-neutral-text-secondary">
