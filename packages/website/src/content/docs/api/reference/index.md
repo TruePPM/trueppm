@@ -100,7 +100,8 @@ A decimal reaches you in one of two encodings, and the
 
 One field name ships both ways: `team_velocity_per_day` is a number on
 `GET /api/v1/projects/{id}/velocity/` and a decimal string on velocity suggestions.
-Read each from the schema of the endpoint you call. The encodings converge at the 1.0
+The seed document file format writes a resource's `max_units` as a number. Read each
+from the schema of the endpoint you call. The encodings converge at the 1.0
 API freeze, through the [deprecation window](/api/stability/#deprecation-window--notice).
 
 ## Pagination
