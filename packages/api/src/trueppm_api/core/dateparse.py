@@ -28,3 +28,16 @@ def parse_datetime(value: str) -> datetime.datetime | None:
         return dateparse.parse_datetime(value)
     except ValueError:
         return None
+
+
+# ``date.fromisoformat`` accepts up to 9999-12-31, and handlers then add days or
+# weeks to the result (a week window, a per-day walk), which raises OverflowError
+# (a 500) at the top of the range. A request-derived date that feeds such
+# arithmetic is refused past this ceiling instead (#5389). It is far beyond any
+# schedule, so it only ever refuses an abusive value.
+LATEST_WINDOW_DATE = datetime.date(9998, 1, 1)
+
+
+def exceeds_window_ceiling(value: datetime.date) -> bool:
+    """True when ``value`` is too close to ``date.max`` to do window arithmetic on."""
+    return value > LATEST_WINDOW_DATE

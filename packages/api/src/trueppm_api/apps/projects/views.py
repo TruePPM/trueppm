@@ -352,12 +352,6 @@ from trueppm_api.apps.projects.serializers import (
     TaskWriteRefusal,
     TaskWriteResponseSerializer,
 )
-
-# Module-level on purpose, against the lazy-import convention the rest of this file
-# follows for `services`: `@extend_schema` is evaluated at class-creation time, so the
-# burn window bounds must be importable then for the OpenAPI parameter descriptions to
-# quote the same constants the view enforces (#3566). Safe because `services` imports
-# models lazily and never imports this module.
 from trueppm_api.apps.projects.services import (
     MAX_BURN_HORIZON_DAYS,
     MAX_BURN_WINDOW_DAYS,
@@ -407,6 +401,13 @@ from trueppm_api.apps.webhooks.models import (
 )
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
+
+# Module-level on purpose, against the lazy-import convention the rest of this file
+# follows for `services`: `@extend_schema` is evaluated at class-creation time, so the
+# burn window bounds must be importable then for the OpenAPI parameter descriptions to
+# quote the same constants the view enforces (#3566). Safe because `services` imports
+# models lazily and never imports this module.
+from trueppm_api.core.dateparse import exceeds_window_ceiling
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
 from trueppm_api.core.export_downloads import stream_export_job_or_error
 from trueppm_api.core.openapi import (
@@ -3595,6 +3596,9 @@ class ProjectViewSet(
 
         start = _parse("start")
         end = _parse("end")
+        for param, value in (("start", start), ("end", end)):
+            if exceeds_window_ceiling(value):
+                raise DRFValidationError({param: f"'{param}' is too far in the future."})
         if end < start:
             raise DRFValidationError({"end": "'end' must be on or after 'start'."})
         if (end - start).days + 1 > _MAX_PREVIEW_DAYS:
@@ -4002,9 +4006,12 @@ class ProjectViewSet(
 
         def _parse_date(s: str, param: str) -> datetime.date:
             try:
-                return datetime.date.fromisoformat(s)
+                parsed = datetime.date.fromisoformat(s)
             except ValueError:
                 raise ValueError(f"'{param}' must be a valid ISO 8601 date (YYYY-MM-DD).") from None
+            if exceeds_window_ceiling(parsed):
+                raise ValueError(f"'{param}' is too far in the future.")
+            return parsed
 
         try:
             if start_str and end_str:
@@ -4409,6 +4416,11 @@ class ProjectViewSet(
         try:
             if start_str:
                 start_date: datetime.date = datetime.date.fromisoformat(start_str)
+                if exceeds_window_ceiling(start_date):
+                    return Response(
+                        {"detail": "'start' is too far in the future."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
             else:
                 today = timezone.localdate()
                 start_date = today - datetime.timedelta(days=today.weekday())

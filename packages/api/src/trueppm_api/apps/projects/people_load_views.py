@@ -32,6 +32,7 @@ from trueppm_api.apps.projects.utilization import (
     PEOPLE_LOAD_REASON_CHOICES,
     compute_people_load,
 )
+from trueppm_api.core.dateparse import exceeds_window_ceiling
 
 #: Default and ceiling for the ``weeks`` parameter. The ceiling bounds the per-day
 #: engine walk (``O(assignments × days)``) the same way ``/utilization/``'s ±8-week
@@ -143,6 +144,10 @@ def _parse_params(request: Request) -> tuple[datetime.date, int, uuid.UUID | Non
             start = datetime.date.fromisoformat(raw_start)
         except ValueError:
             errors["week_start"] = ["Expected a date, YYYY-MM-DD."]
+        else:
+            if exceeds_window_ceiling(start):
+                errors["week_start"] = ["Date is too far in the future."]
+                start = today
     # Snap to the Monday of that week, so every caller sees the same week buckets.
     start -= datetime.timedelta(days=start.weekday())
 
