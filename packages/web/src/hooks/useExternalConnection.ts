@@ -43,13 +43,28 @@ export interface ExternalConnectionSummary {
   name: string;
   exists: boolean;
   base_url: string;
-  /** Jira deployment this connection targets: `cloud` (default) | `server`. */
+  /** @deprecated Read `config.deployment`; removed after one minor release (#4292). */
   deployment: string;
+  /** @deprecated Read `config.account_email`; removed after one minor release (#4292). */
   account_email: string;
   status: string;
   last_synced_at: string | null;
+  /** @deprecated Read `config.jql`; removed after one minor release (#4292). */
   jql: string;
+  /** @deprecated Read `config.project_keys`; removed after one minor release (#4292). */
   project_keys: string[];
+  /**
+   * The source's own settings (#4292). The listed keys are the Jira source's; another
+   * source carries its own. Optional only for the deprecation window, so fixtures
+   * written against the top-level keys still type-check; the server always sends it.
+   */
+  config?: {
+    /** Jira deployment this connection targets: `cloud` (default) | `server`. */
+    deployment?: string;
+    account_email?: string;
+    jql?: string;
+    project_keys?: string[];
+  };
   /**
    * Whether the background poll picks this connection up (#3104, ADR-0097 §4).
    * Server-owned state, never inferred client-side — a connection that was

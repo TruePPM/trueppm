@@ -85017,7 +85017,7 @@
             },
             "ExternalConnectionSummary": {
                 "type": "object",
-                "description": "Owner-facing summary of a connection — **never** the secret (ADR-0097 §3).\n\nThe ``source`` key is intentionally not echoed: the caller already has it from\nthe ``/me/connections/{source}/`` request path, and a serializer field literally\nnamed ``source`` collides with DRF's internal ``Field.source`` attribute.",
+                "description": "Owner-facing summary of a connection — **never** the secret (ADR-0097 §3).\n\nThe ``source`` key is intentionally not echoed: the caller already has it from\nthe ``/me/connections/{source}/`` request path, and a serializer field literally\nnamed ``source`` collides with DRF's internal ``Field.source`` attribute.\n\nThe top level holds what every source has; ``config`` holds what one source has.\nThe Jira keys also stay at the top level, deprecated, for one minor release\n(#4292): the path is a generic ``EXTERNAL_TASK_SOURCES`` key, so a top-level\n``jql`` would force every later source to send an empty one.",
                 "properties": {
                     "name": {
                         "type": "string"
@@ -85029,10 +85029,12 @@
                         "type": "string"
                     },
                     "deployment": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true
                     },
                     "account_email": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true
                     },
                     "status": {
                         "type": "string"
@@ -85043,13 +85045,15 @@
                         "nullable": true
                     },
                     "jql": {
-                        "type": "string"
+                        "type": "string",
+                        "deprecated": true
                     },
                     "project_keys": {
                         "type": "array",
                         "items": {
                             "type": "string"
-                        }
+                        },
+                        "deprecated": true
                     },
                     "poll_enabled": {
                         "type": "boolean"
@@ -85061,11 +85065,38 @@
                             }
                         ],
                         "nullable": true
+                    },
+                    "config": {
+                        "type": "object",
+                        "properties": {
+                            "deployment": {
+                                "type": "string",
+                                "description": "Jira: `cloud` or `server`."
+                            },
+                            "account_email": {
+                                "type": "string",
+                                "description": "Jira Cloud: the login email."
+                            },
+                            "jql": {
+                                "type": "string",
+                                "description": "Jira: the query the pull runs."
+                            },
+                            "project_keys": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "Jira: project keys ANDed onto the query."
+                            }
+                        },
+                        "additionalProperties": true,
+                        "description": "The source's own settings. Which keys appear depends on the source in the path; the listed keys are the Jira source's. Never carries the secret."
                     }
                 },
                 "required": [
                     "account_email",
                     "base_url",
+                    "config",
                     "deployment",
                     "exists",
                     "jql",

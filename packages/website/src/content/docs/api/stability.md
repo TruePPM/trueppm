@@ -550,6 +550,20 @@ The 0.3 shapes (`actor` on the API-token audit log, `actor_id` with `actor_label
 the workspace audit log, and the string `actor` and `actor_id` on the board activity
 feed) are unchanged until the 1.0 API freeze.
 
+### External connection settings move under `config` (#4292)
+
+`/api/v1/me/connections/{source}/` is keyed by any registered external task source, but
+its response carried the Jira source's settings at the top level. From 0.5 the response
+will also carry a `config` object holding the source's own settings, so a later source
+can add its keys there without reshaping the response.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | `deployment`, `account_email`, `jql` and `project_keys` are sent both at the top level and under `config`, with the same values; the top-level copies are `deprecated: true` in the schema |
+| Earliest removal | 0.6 |
+| Migration | read `config.deployment`, `config.account_email`, `config.jql` and `config.project_keys` |
+
 ### `from` / `to` on the weekly time-entry read (#4480)
 
 From 0.5, `GET /api/v1/me/time-entries/` will take its window as `start` and `end`, the

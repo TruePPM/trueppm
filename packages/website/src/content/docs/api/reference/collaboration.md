@@ -108,12 +108,20 @@ rules:
 | Method | Path | Description |
 |--------|------|-------------|
 | GET / POST / DELETE | `/api/v1/me/credentials/{provider}/` | Connect, read, or revoke your own credential for an external provider (ADR-0049) |
-| GET / PUT / PATCH / DELETE | `/api/v1/me/connections/{source}/` | Your personal, read-only external task-source connection (ADR-0097 §3 — the OSS carve-out: user-scoped and one-way). `PATCH` takes `poll_enabled` alone. Session/JWT only — a personal access token gets 403 |
+| GET / PUT / PATCH / DELETE | `/api/v1/me/connections/{source}/` | Your personal, read-only external task-source connection (ADR-0097 §3 — the OSS carve-out: user-scoped and one-way). `PATCH` takes `poll_enabled` alone. The response's `config` object holds the source's own settings (for Jira: `deployment`, `account_email`, `jql`, `project_keys`); the same keys at the top level are deprecated (see [Current deprecations](/api/stability/#external-connection-settings-move-under-config-4292)). Session/JWT only — a personal access token gets 403 |
 | POST | `/api/v1/me/connections/{source}/sync/` | Trigger a manual pull of your connection; returns `202 {"queued": true}` |
 | GET | `/api/v1/me/external-items/` | Your cached external work items, for the My Work external section |
 | GET / PUT | `/api/v1/integrations/projects/{project_id}/git-automation/` | A project's Git-event board-automation config (Project Manager+, ADR-0158) |
 | POST | `/api/v1/integrations/projects/{project_id}/git-automation/rotate-secret/` | Rotate the webhook signing secret |
 | POST | `/api/v1/integrations/projects/{project_id}/git-webhook/` | Inbound Git-event receiver (unauthenticated by session; verified by the rotatable secret). Every refusal before signature verification — no automation, disabled, no secret, unknown provider, an undecryptable secret, bad signature — returns the **same** `404`, so the endpoint cannot be used to discover which projects have automation configured; bodies over 1 MB get a `413` |
+
+**Connections and credentials are two resources.** A credential
+(`/me/credentials/{provider}/`) is a token you store so TruePPM can link tasks to an
+external system on your behalf, such as Git commit links. A connection
+(`/me/connections/{source}/`) is a read-only pull of your own assigned items into My
+Work. The path names differ (`provider` and `source`) because they key two registries,
+and so do the upsert verbs (`POST` and `PUT`). Connecting a Jira source creates no
+credential, and a credential does not create a connection.
 
 `PUT /api/v1/me/connections/{source}/` takes `jql` and `project_keys`, which
 compose rather than compete: `project_keys` is applied as an additional
