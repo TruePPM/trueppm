@@ -191,7 +191,7 @@ matches the pinned Playwright version. Set `TRUEPPM_SMOKE_USER` and
 `TRUEPPM_SMOKE_PASSWORD` to cover the schedule and board too, on the first project
 that user can see or on `TRUEPPM_SMOKE_PROJECT_ID`. Add
 `TRUEPPM_SMOKE_ATTACHMENTS=1` to also upload a small PDF to that project's first
-task, download it and delete it again. The delete is the same soft delete the
+task (skipped if the project has no tasks), download it and delete it again. The delete is the same soft delete the
 app does, so a deleted attachment record stays behind. This writes to your install,
 so it is off unless you set it. On filesystem attachment storage the download half is
 skipped, because a signed download URL needs a signing backend such as S3 or GCS. It

@@ -87,7 +87,7 @@ async function checkDocument(page, step, response) {
   else record(step, 'PASS');
 }
 
-async function visit(page, step, url, { signedIn = false } = {}) {
+async function visit(page, step, url, { signedIn = false, landmark = null } = {}) {
   const response = await page.goto(url, { waitUntil: 'networkidle' });
   // A full load restores the session from the refresh cookie. If that fails the
   // SPA shows the sign-in page or a signed-out dialog, and a header check alone
@@ -97,6 +97,24 @@ async function visit(page, step, url, { signedIn = false } = {}) {
     if (new URL(page.url()).pathname.startsWith('/login') || signedOut) {
       record(step, 'FAIL', `the session did not survive the page load (at ${new URL(page.url()).pathname})`);
       return;
+    }
+    // Staying signed in is not enough: an error boundary or the "project isn't
+    // available" state also leaves the session intact. Wait for a landmark only
+    // the real page renders (the page's own toolbar) before trusting the check.
+    if (landmark) {
+      try {
+        await page.getByRole('toolbar', { name: landmark }).first().waitFor({ timeout: 15000 });
+      } catch {
+        const gone = await page.getByRole('heading', { name: /project isn.t available/i }).count();
+        record(
+          step,
+          'FAIL',
+          gone
+            ? 'the page rendered "This project isn\'t available" instead of the page'
+            : `the "${landmark}" toolbar never appeared; the page did not render`,
+        );
+        return;
+      }
     }
   }
   await checkDocument(page, step, response);
@@ -120,7 +138,7 @@ async function attachmentRoundTrip(page, context, projectId, access) {
       if (!listed.ok) return { error: `task list returned ${listed.status}` };
       const body = await listed.json();
       const task = (Array.isArray(body) ? body : body.results || [])[0];
-      if (!task) return { error: 'the project has no tasks' };
+      if (!task) return { noTasks: true };
       const form = new FormData();
       // A PDF: the default attachment allowlist refuses text/plain. The server
       // sniffs the magic bytes, so the body must start like a real PDF.
@@ -148,21 +166,52 @@ async function attachmentRoundTrip(page, context, projectId, access) {
     },
     { projectId, access, payload },
   );
+  if (uploaded.noTasks) {
+    record('attachment upload / download', 'SKIP', 'the project has no tasks to attach to; add one or set TRUEPPM_SMOKE_PROJECT_ID');
+    return;
+  }
   if (uploaded.error) {
     record('attachment upload', 'FAIL', uploaded.error);
     return;
   }
   record('attachment upload', 'PASS');
+  try {
+    await downloadHalf(page, context, uploaded, payload);
+  } catch (err) {
+    record('attachment download', 'FAIL', `threw: ${String(err).slice(0, 200)}`);
+  }
+  // Say so when the cleanup fails: the run wrote to the install, and a stray
+  // smoke.pdf on a real task must not go unreported. Runs even if the download
+  // half threw.
+  let removed;
+  try {
+    removed = await page.evaluate(
+      async ({ remove, access }) =>
+        (await fetch(remove, { method: 'DELETE', headers: { Authorization: `Bearer ${access}` } })).status,
+      { remove: uploaded.remove, access },
+    );
+  } catch (err) {
+    record('attachment cleanup', 'FAIL', `DELETE ${uploaded.remove} threw (${String(err).slice(0, 120)}); remove it by hand`);
+    return;
+  }
+  if (removed >= 300) record('attachment cleanup', 'FAIL', `DELETE ${uploaded.remove} returned ${removed}; remove it by hand`);
+}
+
+async function downloadHalf(page, context, uploaded, payload) {
   if (uploaded.url) {
     const [popup] = await Promise.all([
       context.waitForEvent('page'),
       page.evaluate((url) => window.open(url, '_blank'), uploaded.url),
     ]);
-    const download = await popup
-      .waitForEvent('download', { timeout: 5000 })
-      .then(async (d) => fs.readFileSync(await d.path(), 'utf8'))
-      .catch(async () => (await popup.waitForLoadState().then(() => popup.textContent('body'))) ?? '');
-    await popup.close().catch(() => {});
+    let download;
+    try {
+      download = await popup
+        .waitForEvent('download', { timeout: 5000 })
+        .then(async (d) => fs.readFileSync(await d.path(), 'utf8'))
+        .catch(async () => (await popup.waitForLoadState().then(() => popup.textContent('body'))) ?? '');
+    } finally {
+      await popup.close().catch(() => {});
+    }
     if (download.includes(payload)) record('attachment download', 'PASS');
     else
       record(
@@ -179,14 +228,6 @@ async function attachmentRoundTrip(page, context, projectId, access) {
   } else {
     record('attachment download', 'FAIL', `signed-url returned ${uploaded.signedStatus}`);
   }
-  // Say so when the cleanup fails: the run wrote to the install, and a stray
-  // smoke.pdf on a real task must not go unreported.
-  const removed = await page.evaluate(
-    async ({ remove, access }) =>
-      (await fetch(remove, { method: 'DELETE', headers: { Authorization: `Bearer ${access}` } })).status,
-    { remove: uploaded.remove, access },
-  );
-  if (removed >= 300) record('attachment cleanup', 'FAIL', `DELETE ${uploaded.remove} returned ${removed}; remove it by hand`);
 }
 
 async function main() {
@@ -237,9 +278,11 @@ async function main() {
     if (projectId) {
       await visit(page, 'schedule', `${base}/projects/${projectId}/schedule`, {
         signedIn: true,
+        landmark: 'Schedule toolbar',
       });
       await visit(page, 'board', `${base}/projects/${projectId}/board`, {
         signedIn: true,
+        landmark: 'Board toolbar',
       });
       if (process.env.TRUEPPM_SMOKE_ATTACHMENTS !== '1') {
         record('attachment upload / download', 'SKIP', 'writes to the install; set TRUEPPM_SMOKE_ATTACHMENTS=1');
