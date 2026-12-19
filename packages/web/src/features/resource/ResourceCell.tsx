@@ -9,7 +9,7 @@
 import { OverallocBadge } from '@/components/Overalloc';
 import { useState } from 'react';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
-import { LOAD_BAR_CLASS, isWeekend } from './resourceUtils';
+import { LOAD_BAR_CLASS, isWeekend, loadColorFromHealth } from './resourceUtils';
 import { LoadTooltip } from './LoadTooltip';
 import type { UtilizationDayEntry } from './resourceUtils';
 import type { OverallocationTarget } from './ResourceOverallocationDrawer';
@@ -41,7 +41,7 @@ export function ResourceCell({
   // load%, band, and the overallocated verdict are server-owned (#989) — the grid
   // renders them rather than re-deriving from raw hours + capacity.
   const pct = entry?.load_pct ?? 0;
-  const color = entry?.load_band ?? 'on-track';
+  const color = entry ? loadColorFromHealth(entry.load_health) : 'on-track';
   const barHeight = Math.min(pct, 120); // cap visual bar at 120% to stay in bounds
 
   const isOverallocated = (entry?.overallocated ?? false) && !!onOpenDrawer && !!entry;
@@ -74,7 +74,7 @@ export function ResourceCell({
           hoursPerDay={hoursPerDay}
           maxUnits={maxUnits}
           loadPct={entry.load_pct}
-          loadBand={entry.load_band}
+          loadBand={color}
           onClose={() => setShowTooltip(false)}
         />
       )}

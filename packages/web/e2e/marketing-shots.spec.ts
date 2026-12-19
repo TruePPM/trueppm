@@ -183,8 +183,18 @@ const CAPACITY_HOURS = 8;
 
 function loadDay(hours: number, tasks: string[]) {
   const pct = Math.round((hours / CAPACITY_HOURS) * 100);
-  const band = pct > 100 ? 'critical' : pct >= 85 ? 'at-risk' : 'on-track';
-  return { hours, tasks, load_pct: pct, load_band: band, overallocated: pct > 100 };
+  // The server sends the band as `load_health` and, for its deprecation window, the
+  // hyphenated `load_band` alias beside it (#4478).
+  const health = pct > 100 ? 'critical' : pct >= 85 ? 'at_risk' : 'on_track';
+  const band = health.replace('_', '-');
+  return {
+    hours,
+    tasks,
+    load_pct: pct,
+    load_health: health,
+    load_band: band,
+    overallocated: pct > 100,
+  };
 }
 
 /** Build a sparse day map over the utilization window's weekdays. */

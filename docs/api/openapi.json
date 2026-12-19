@@ -36676,7 +36676,7 @@
                                 }
                             }
                         },
-                        "description": "Per-resource daily utilization: each resource row carries a sparse `days` map keyed by working day (YYYY-MM-DD) to {hours, tasks, load_pct, load_band, overallocated} for the requested window. load_band is on-track | at-risk | critical (>100% load); each resource also carries a top-level overallocated flag (true if any day exceeds 100%). Each resource row also carries {max_units, hours_per_day, calendar_id, calendar_differs_from_project}; per-day capacity is hours_per_day x max_units, the same denominator load_pct uses. Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units."
+                        "description": "Per-resource daily utilization: each resource row carries a sparse `days` map keyed by working day (YYYY-MM-DD) to {hours, tasks, load_pct, load_health, overallocated} for the requested window. load_health is on_track | at_risk | critical (>100% load), the same values as every health band; the deprecated load_band carries the same verdict in its 0.4 hyphenated spelling (on-track | at-risk | critical) until 0.6 at the earliest. Each resource also carries a top-level overallocated flag (true if any day exceeds 100%). Each resource row also carries {max_units, hours_per_day, calendar_id, calendar_differs_from_project}; per-day capacity is hours_per_day x max_units, the same denominator load_pct uses. Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units."
                     },
                     "409": {
                         "content": {
@@ -104214,7 +104214,7 @@
             },
             "ProjectUtilizationDay": {
                 "type": "object",
-                "description": "One day of one resource's load in :func:`utilization.compute_utilization` (#3679).",
+                "description": "One day of one resource's load in :func:`utilization.compute_utilization` (#3679).\n\n``load_health`` is the day's band in the API's one health vocabulary, the same\nthree values as every other band (``HEALTH_BAND_CHOICES``, so the schema resolves\nit to ``HealthBandEnum``). ``load_band`` is the 0.4 hyphenated spelling of the same\nverdict, kept for one minor release under ``api/stability.md``'s deprecation\nwindow rather than renamed in place (#4478).",
                 "properties": {
                     "hours": {
                         "type": "number",
@@ -104233,13 +104233,24 @@
                         "format": "double",
                         "readOnly": true
                     },
+                    "load_health": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HealthBandEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "The day's load verdict: `critical` above 100% load, `at_risk` from 85% to 100%, `on_track` below 85%.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical"
+                    },
                     "load_band": {
                         "allOf": [
                             {
                                 "$ref": "#/components/schemas/LoadBandEnum"
                             }
                         ],
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Deprecated hyphenated spelling of `load_health` (#4478); the same verdict. Removed no earlier than 0.6.\n\n* `on-track` - on-track\n* `at-risk` - at-risk\n* `critical` - critical",
+                        "deprecated": true
                     },
                     "overallocated": {
                         "type": "boolean",
@@ -104255,6 +104266,7 @@
                     "hours",
                     "includes_estimate",
                     "load_band",
+                    "load_health",
                     "load_pct",
                     "overallocated",
                     "tasks"

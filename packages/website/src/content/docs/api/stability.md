@@ -584,6 +584,31 @@ and both parameters will be `deprecated: true` in the schema.
 | Earliest removal | 0.6 |
 | Migration | send `start` and `end` |
 
+### Utilization `load_band` replaced by `load_health` (#4478)
+
+`GET /api/v1/projects/{id}/utilization/` gives each day a load band. The current release
+sends it as `load_band` with hyphenated values (`on-track`, `at-risk`, `critical`). Every
+other band in the API uses the snake_case `HealthBandEnum` values. From 0.5 each day
+also carries `load_health`, the same verdict as `on_track`, `at_risk` or `critical`, in
+the same `HealthBandEnum` component. `load_band` stays as a deprecated alias.
+The value is renamed under a new field name, not in place, so that a client
+that matches the hyphenated strings keeps working through the window. Renaming the
+values of an existing field would remove enum values, which is **Breaking** by the
+table above.
+
+| | |
+|---|---|
+| Announced | 0.5 |
+| Behavior during the window | both fields are sent and carry the same verdict; `load_band` is `deprecated: true` in the schema |
+| Earliest removal | 0.6 |
+| Migration | read `load_health` and compare against `on_track`, `at_risk` and `critical` |
+
+Two band spellings remain, and both are held for the 1.0 API freeze (#1356) rather than
+renamed under a window. `Project.health` and `Program.health` use the stored upper-case
+`HealthEnum` (`AUTO`, `ON_TRACK`, `AT_RISK`, `CRITICAL`). The sprint capacity `totals.label`
+field uses the snake_case values `on_track`, `at_risk` and `over_capacity`; only its field
+name differs from the other bands.
+
 ### WebSocket `?token=` fallback removed (#4989)
 
 The WebSocket handshake will accept only `?ticket=` from 0.5. The `?token=<access_token>`

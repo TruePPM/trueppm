@@ -16,6 +16,7 @@ import {
   capacityHours,
   loadPercent,
   loadColor,
+  loadColorFromHealth,
   formatWeekHeader,
   formatDayCell,
   isWeekend,
@@ -220,7 +221,7 @@ describe('fitToProjectWindow', () => {
           days: Object.fromEntries(
             days.map((d) => [
               d,
-              { hours: 8, tasks: ['t1'], load_pct: 100, load_band: 'at-risk' as const, overallocated: false },
+              { hours: 8, tasks: ['t1'], load_pct: 100, load_health: 'at_risk' as const, overallocated: false },
             ]),
           ),
         },
@@ -281,6 +282,25 @@ describe('loadPercent', () => {
 
   it('returns values above 100 when hours exceeds capacity', () => {
     expect(loadPercent(10, 8)).toBeCloseTo(125);
+  });
+});
+
+describe('loadColorFromHealth', () => {
+  // The wire speaks the API's snake_case health vocabulary (#4478); the
+  // hyphenated LoadColor token is a client presentation detail.
+  it.each([
+    ['on_track', 'on-track'],
+    ['at_risk', 'at-risk'],
+    ['critical', 'critical'],
+  ] as const)('maps %s to %s', (health, color) => {
+    expect(loadColorFromHealth(health)).toBe(color);
+  });
+
+  it('agrees with loadColor on every band edge', () => {
+    const health = (pct: number) => (pct > 100 ? 'critical' : pct >= 85 ? 'at_risk' : 'on_track');
+    for (const pct of [0, 84.9, 85, 100, 100.5, 200]) {
+      expect(loadColorFromHealth(health(pct))).toBe(loadColor(pct));
+    }
   });
 });
 

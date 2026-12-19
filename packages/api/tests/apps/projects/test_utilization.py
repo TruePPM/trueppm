@@ -34,6 +34,7 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.projects.utilization import (
     _AVATAR_COLORS,
     _DEFAULT_WORKING_DAYS,
+    _LEGACY_LOAD_BAND,
     Allocation,
     _accumulate_days,
     _count_working_days_in_range,
@@ -643,7 +644,7 @@ class TestUtilizationComputation:
         resp = self._client().get(_url(self.project))
         day = resp.data["resources"][0]["days"]["2026-03-02"]
         assert day["load_pct"] == 100.5
-        assert day["load_band"] == "critical"
+        assert day["load_health"] == "critical"
         assert day["overallocated"] is True
         assert resp.data["resources"][0]["overallocated"] is True
 
@@ -994,10 +995,40 @@ class TestLoadBandBoundaries:
         assert _load_band(100.5) == "critical"
 
     def test_exactly_85_is_at_risk_not_on_track(self) -> None:
-        assert _load_band(85.0) == "at-risk"
+        assert _load_band(85.0) == "at_risk"
 
     def test_just_under_85_is_on_track(self) -> None:
-        assert _load_band(84.9) == "on-track"
+        assert _load_band(84.9) == "on_track"
+
+
+class TestLoadHealthVocabulary:
+    """``load_health`` speaks the API's one health vocabulary (#4478).
+
+    The 0.4 ``load_band`` hyphenated the values to match a web presentation token;
+    it stays for one minor release as a deprecated alias of the same verdict.
+    """
+
+    @pytest.mark.parametrize("pct", [0.0, 84.9, 85.0, 100.0, 100.5, 250.0])
+    def test_legacy_alias_is_the_same_verdict_hyphenated(self, pct: float) -> None:
+        band = _load_band(pct)
+        assert band in {"on_track", "at_risk", "critical"}
+        assert _LEGACY_LOAD_BAND[band] == band.replace("_", "-")
+
+    def test_schema_publishes_load_health_as_the_shared_health_band_enum(self) -> None:
+        import json
+        from pathlib import Path
+
+        schema = json.loads(
+            (Path(__file__).resolve().parents[5] / "docs" / "api" / "openapi.json").read_text()
+        )
+        day = schema["components"]["schemas"]["ProjectUtilizationDay"]["properties"]
+        assert day["load_health"]["allOf"] == [{"$ref": "#/components/schemas/HealthBandEnum"}]
+        assert day["load_band"]["deprecated"] is True
+        assert schema["components"]["schemas"]["LoadBandEnum"]["enum"] == [
+            "on-track",
+            "at-risk",
+            "critical",
+        ]
 
 
 class TestFirstWorkingDayInBoundaries:
@@ -1419,7 +1450,8 @@ class TestUtilizationLoadVerdict:
         res = self._day(units="0.5")
         day = res["days"]["2026-03-02"]
         assert day["load_pct"] == pytest.approx(50.0)
-        assert day["load_band"] == "on-track"
+        assert day["load_health"] == "on_track"
+        assert day["load_band"] == "on-track"  # deprecated 0.4 alias (#4478)
         assert day["overallocated"] is False
         assert res["overallocated"] is False
 
@@ -1428,7 +1460,8 @@ class TestUtilizationLoadVerdict:
         res = self._day(units="1.0")
         day = res["days"]["2026-03-02"]
         assert day["load_pct"] == pytest.approx(100.0)
-        assert day["load_band"] == "at-risk"
+        assert day["load_health"] == "at_risk"
+        assert day["load_band"] == "at-risk"  # deprecated 0.4 alias (#4478)
         assert day["overallocated"] is False
         assert res["overallocated"] is False
 
@@ -1438,7 +1471,8 @@ class TestUtilizationLoadVerdict:
         res = self._day(units="1.0", n_tasks=2)
         day = res["days"]["2026-03-02"]
         assert day["load_pct"] == pytest.approx(200.0)
-        assert day["load_band"] == "critical"
+        assert day["load_health"] == "critical"
+        assert day["load_band"] == "critical"  # deprecated 0.4 alias (#4478)
         assert day["overallocated"] is True
         assert res["overallocated"] is True
 
@@ -1792,7 +1826,7 @@ class TestDailyEngineHonorsUnitsOverride:
         self._one_day(project, resource, "0.5")
         out = self._day(project)
         assert out["day"]["load_pct"] == 100.0
-        assert out["day"]["load_band"] == "at-risk"
+        assert out["day"]["load_health"] == "at_risk"
         assert out["day"]["overallocated"] is False
         # The published capacity is the per-project one, so the client's own bar
         # (hours / (hours_per_day x max_units)) cannot disagree with load_pct.
@@ -1805,7 +1839,7 @@ class TestDailyEngineHonorsUnitsOverride:
         self._one_day(project, resource, "0.6")
         out = self._day(project)
         assert out["day"]["load_pct"] == 120.0
-        assert out["day"]["load_band"] == "critical"
+        assert out["day"]["load_health"] == "critical"
         assert out["day"]["overallocated"] is True
         assert out["row"]["overallocated"] is True
 

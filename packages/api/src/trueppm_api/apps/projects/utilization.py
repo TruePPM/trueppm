@@ -68,14 +68,26 @@ def _load_band(load_pct: float) -> str:
 
     Mirrors ``resourceUtils.loadColor`` (web rule 91) and the weekly heatmap's
     ``u > 100`` overallocation check exactly, so a headless/MCP client reads the
-    same verdict the board renders: ``>100`` critical, ``85–100`` at-risk, else
-    on-track. Hyphenated to match the web ``LoadColor`` literals verbatim.
+    same verdict the board renders: ``>100`` critical, ``85–100`` at_risk, else
+    on_track. The values are the API's one health vocabulary (``HealthBandEnum``,
+    ADR-0126), published as ``load_health``; the web maps them to its own
+    ``LoadColor`` presentation tokens (#4478).
     """
     if load_pct > 100:
         return "critical"
     if load_pct >= 85:
-        return "at-risk"
-    return "on-track"
+        return "at_risk"
+    return "on_track"
+
+
+#: The 0.4 hyphenated spelling of each band, still sent as the deprecated
+#: ``load_band`` for one minor release (``api/stability.md`` § Current deprecations,
+#: #4478). It was the web's presentation token leaking into the wire contract.
+_LEGACY_LOAD_BAND: dict[str, str] = {
+    "on_track": "on-track",
+    "at_risk": "at-risk",
+    "critical": "critical",
+}
 
 
 def _raw_calendar(
@@ -349,7 +361,8 @@ def compute_utilization(
               "hours": 6.4,
               "tasks": ["uuid", ...],
               "load_pct": 80.0,            # hours / (hours_per_day × max_units) × 100
-              "load_band": "on-track",     # on-track | at-risk | critical (web rule 91)
+              "load_health": "on_track",   # on_track | at_risk | critical (web rule 91)
+              "load_band": "on-track",     # deprecated 0.4 spelling of load_health (#4478)
               "overallocated": false,      # load_pct > 100
               "includes_estimate": false   # a bare-assignee estimate is part of the hours
             },
@@ -398,7 +411,7 @@ def compute_utilization(
     # Build the public response — strip internal _mask/_exc_ranges/_days fields.
     # Per-day capacity = hours_per_day × max_units (web rule 92), where max_units is
     # already the project-effective figure the engine resolved (#3574). The server now
-    # emits load_pct / load_band / overallocated per day so the client renders the
+    # emits load_pct / load_health / overallocated per day so the client renders the
     # verdict rather than re-deriving it from raw hours (#989) — and a resource-
     # level ``overallocated`` flag (any day over 100%) for the overallocation
     # drawer, so it needn't re-scan every day client-side.
@@ -412,13 +425,15 @@ def compute_utilization(
         for key, day in row["_days"].items():
             load_pct = round(100.0 * day["hours"] / capacity, 1) if capacity > 0 else 0.0
             day_over = load_pct > 100
+            band = _load_band(load_pct)
             resource_overallocated = resource_overallocated or day_over
             resource_estimated = resource_estimated or day["estimated"]
             days_out[key] = {
                 "hours": day["hours"],
                 "tasks": day["tasks"],
                 "load_pct": load_pct,
-                "load_band": _load_band(load_pct),
+                "load_health": band,
+                "load_band": _LEGACY_LOAD_BAND[band],
                 "overallocated": day_over,
                 "includes_estimate": day["estimated"],
             }
@@ -920,7 +935,7 @@ def _init_resource_row(
         "resource_name": resource.name,
         "job_role": resource.job_role or "",
         # The row's single capacity figure, already override-resolved. Every
-        # consumer (load_pct, load_band, overallocated, the weekly heat map, the
+        # consumer (load_pct, load_health, overallocated, the weekly heat map, the
         # Overview KPI, the client's % bar) divides by this one value, which is what
         # keeps them from disagreeing (#3574).
         "max_units": str(effective_units if effective_units is not None else resource.max_units),
