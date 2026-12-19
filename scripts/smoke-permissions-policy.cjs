@@ -20,6 +20,9 @@
  *   TRUEPPM_SMOKE_USER          sign-in username; omit to skip the signed-in flows
  *   TRUEPPM_SMOKE_PASSWORD
  *   TRUEPPM_SMOKE_PROJECT_ID    project for schedule/board; default: first listed
+ *   TRUEPPM_SMOKE_ATTACHMENTS   1 = upload a small PDF to that project's first
+ *                               task, download it, then delete it (a write to the
+ *                               install, so off unless asked for)
  *   TRUEPPM_SMOKE_SHARE_PATHS   comma-separated public share paths, e.g.
  *                               /share/schedule/<token>; default: one with a
  *                               dummy token (renders the share page's error state)
@@ -30,6 +33,7 @@
  */
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 
@@ -83,9 +87,106 @@ async function checkDocument(page, step, response) {
   else record(step, 'PASS');
 }
 
-async function visit(page, step, url) {
+async function visit(page, step, url, { signedIn = false } = {}) {
   const response = await page.goto(url, { waitUntil: 'networkidle' });
+  // A full load restores the session from the refresh cookie. If that fails the
+  // SPA shows the sign-in page or a signed-out dialog, and a header check alone
+  // would pass on a page that never rendered.
+  if (signedIn) {
+    const signedOut = await page.getByRole('dialog', { name: /signed out/i }).count();
+    if (new URL(page.url()).pathname.startsWith('/login') || signedOut) {
+      record(step, 'FAIL', `the session did not survive the page load (at ${new URL(page.url()).pathname})`);
+      return;
+    }
+  }
   await checkDocument(page, step, response);
+}
+
+// Upload a file to the project's first task from inside the page (multipart
+// fetch, as useCreateAttachment does), then download it the way
+// AttachmentSection does: fetch a signed URL and open it in a new window. The
+// requests run in the document under test, so a policy that blocked them would
+// fail here. The attachment is deleted afterwards. On the filesystem storage
+// backend the signed-url endpoint answers 501 by design (signed URLs need an
+// S3/GCS backend), so the download half is recorded as skipped there.
+async function attachmentRoundTrip(page, context, projectId, access) {
+  const payload = `trueppm-smoke-${Date.now()}`;
+  const uploaded = await page.evaluate(
+    async ({ projectId, access, payload }) => {
+      const auth = { Authorization: `Bearer ${access}` };
+      const listed = await fetch(`/api/v1/tasks/?project=${projectId}`, {
+        headers: auth,
+      });
+      if (!listed.ok) return { error: `task list returned ${listed.status}` };
+      const body = await listed.json();
+      const task = (Array.isArray(body) ? body : body.results || [])[0];
+      if (!task) return { error: 'the project has no tasks' };
+      const form = new FormData();
+      // A PDF: the default attachment allowlist refuses text/plain. The server
+      // sniffs the magic bytes, so the body must start like a real PDF.
+      const pdf = `%PDF-1.4\n% ${payload}\n%%EOF\n`;
+      form.append('file', new Blob([pdf], { type: 'application/pdf' }), 'smoke.pdf');
+      const base = `/api/v1/projects/${projectId}/tasks/${task.id}/attachments/`;
+      const created = await fetch(base, {
+        method: 'POST',
+        headers: auth,
+        body: form,
+      });
+      if (!created.ok)
+        return {
+          error: `upload returned ${created.status}: ${(await created.text()).slice(0, 200)}`,
+        };
+      const attachment = await created.json();
+      const signed = await fetch(`${base}${attachment.id}/signed-url/`, {
+        headers: auth,
+      });
+      return {
+        remove: `${base}${attachment.id}/`,
+        signedStatus: signed.status,
+        url: signed.ok ? (await signed.json()).url : '',
+      };
+    },
+    { projectId, access, payload },
+  );
+  if (uploaded.error) {
+    record('attachment upload', 'FAIL', uploaded.error);
+    return;
+  }
+  record('attachment upload', 'PASS');
+  if (uploaded.url) {
+    const [popup] = await Promise.all([
+      context.waitForEvent('page'),
+      page.evaluate((url) => window.open(url, '_blank'), uploaded.url),
+    ]);
+    const download = await popup
+      .waitForEvent('download', { timeout: 5000 })
+      .then(async (d) => fs.readFileSync(await d.path(), 'utf8'))
+      .catch(async () => (await popup.waitForLoadState().then(() => popup.textContent('body'))) ?? '');
+    await popup.close().catch(() => {});
+    if (download.includes(payload)) record('attachment download', 'PASS');
+    else
+      record(
+        'attachment download',
+        'FAIL',
+        `the file did not carry the uploaded bytes: ${JSON.stringify(download.slice(0, 120))}`,
+      );
+  } else if (uploaded.signedStatus === 501) {
+    record(
+      'attachment download',
+      'SKIP',
+      'signed-url answered 501: this storage backend cannot sign URLs (S3/GCS can)',
+    );
+  } else {
+    record('attachment download', 'FAIL', `signed-url returned ${uploaded.signedStatus}`);
+  }
+  // Say so when the cleanup fails: the run wrote to the install, and a stray
+  // smoke.pdf on a real task must not go unreported.
+  const removed = await page.evaluate(
+    async ({ remove, access }) =>
+      (await fetch(remove, { method: 'DELETE', headers: { Authorization: `Bearer ${access}` } })).status,
+    { remove: uploaded.remove, access },
+  );
+  if (removed >= 300) record('attachment cleanup', 'FAIL', `DELETE ${uploaded.remove} returned ${removed}; remove it by hand`);
 }
 
 async function main() {
@@ -113,20 +214,45 @@ async function main() {
   if (user && password) {
     await page.getByLabel('Email').fill(user);
     await page.getByLabel('Password', { exact: true }).fill(password);
+    // The SPA keeps its access token in memory. Read it off the sign-in form's own
+    // token response rather than signing in a second time: the token endpoint is
+    // throttled, and a repeated run would trip it.
+    const tokenResponse = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/auth/token/',
+    );
     await page.getByRole('button', { name: /sign in/i }).click();
+    const signIn = await tokenResponse;
     await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 });
     record('sign in', 'PASS');
+    const access = signIn.ok() ? (await signIn.json()).access || '' : '';
     let projectId = process.env.TRUEPPM_SMOKE_PROJECT_ID || '';
-    if (!projectId) {
-      await page.goto(`${base}/projects`, { waitUntil: 'networkidle' });
-      const href = await page.locator('a[href^="/projects/"]').first().getAttribute('href').catch(() => null);
-      projectId = href ? href.split('/')[2] : '';
+    if (!projectId && access) {
+      const listed = await page.request.get(`${base}/api/v1/projects/`, {
+        headers: { Authorization: `Bearer ${access}` },
+      });
+      const body = listed.ok() ? await listed.json() : [];
+      const rows = Array.isArray(body) ? body : body.results || [];
+      projectId = rows.length ? rows[0].id : '';
     }
     if (projectId) {
-      await visit(page, 'schedule', `${base}/projects/${projectId}/schedule`);
-      await visit(page, 'board', `${base}/projects/${projectId}/board`);
+      await visit(page, 'schedule', `${base}/projects/${projectId}/schedule`, {
+        signedIn: true,
+      });
+      await visit(page, 'board', `${base}/projects/${projectId}/board`, {
+        signedIn: true,
+      });
+      if (process.env.TRUEPPM_SMOKE_ATTACHMENTS !== '1') {
+        record('attachment upload / download', 'SKIP', 'writes to the install; set TRUEPPM_SMOKE_ATTACHMENTS=1');
+      } else if (access) await attachmentRoundTrip(page, context, projectId, access);
+      else
+        record(
+          'attachment upload / download',
+          'FAIL',
+          `the sign-in token response carried no access token (${signIn.status()})`,
+        );
     } else {
-      record('schedule / board', 'SKIP', 'no project found; set TRUEPPM_SMOKE_PROJECT_ID');
+      const why = access ? 'no project listed for this user' : `sign-in returned no access token (${signIn.status()})`;
+      record('schedule / board / attachments', 'SKIP', `${why}; set TRUEPPM_SMOKE_PROJECT_ID`);
     }
   } else {
     record('sign in, schedule, board', 'SKIP', 'TRUEPPM_SMOKE_USER / TRUEPPM_SMOKE_PASSWORD not set');
@@ -150,8 +276,6 @@ async function main() {
   record('fullscreen allowed', fs === 'ok' ? 'PASS' : 'FAIL', fs === 'ok' ? '' : fs);
 
   for (const p of sharePaths) await visit(page, `public share page ${p}`, `${base}${p}`);
-
-  record('attachment upload / download', 'SKIP', 'not driven; uses fetch and Blob download, which no listed feature gates');
 
   if (consoleHits.length) record('console', 'FAIL', consoleHits.join(' | '));
   else record('console', 'PASS', 'no Permissions-Policy / Feature-Policy messages');
