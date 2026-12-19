@@ -6,6 +6,14 @@ export interface TaskHistoryDiff {
   field: string;
   old: string | null;
   new: string | null;
+  /**
+   * `"Hidden"` when an account relation's value (assignee, blocked_by,
+   * on_behalf_of) on that side is withheld from a reader below Admin; the raw
+   * side is then `null`. Absent otherwise, so a bare `null` still means unset.
+   * Same vocabulary as the project changelog's diff entries.
+   */
+  old_display?: string;
+  new_display?: string;
 }
 
 /** Actor shape shared by every merged-feed event (`null` for system/authorless). */
