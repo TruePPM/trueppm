@@ -1,6 +1,6 @@
 ---
 title: Change History
-description: Every change to a task, project, or dependency is recorded with a field-level diff, so you can see what changed, when, and (as an admin) who changed it.
+description: Every change to a task, project, or dependency is recorded with a field-level diff, so you can see what changed, when, and who changed it.
 documentedFor: "0.5"
 ---
 
@@ -80,7 +80,7 @@ empty.
 The per-task endpoint will apply the same rule to the fields that point at an account
 (`assignee`, `blocked_by`, `on_behalf_of`): below Admin their `old` and `new` will be
 `null`, with `old_display` / `new_display` reading `Hidden` for a side that held a
-value. Its other relation fields (`sprint`, `parent_epic`, `blocking_task`) keep their
+value. Its other relation fields (`sprint`, `parent_epic`, `blocking_task`, `recurrence_rule`) keep their
 resolved names for every member. In 0.4 the per-task endpoint returns the person's
 name to every member.
 
@@ -101,6 +101,8 @@ that merges non-diff activity into the same feed:
 | `attachments` | `attachment_uploaded` |
 | `schedule` | `cpm_recalculated`, `baseline_drift_detected` (system events, `actor_id` and `actor_name` are `null`) |
 | `risks` | `risk_linked`, `risk_unlinked` |
+| `resources` | `assignee_added`, `assignee_removed`, `assignee_units_changed`; below Admin the assigned person's name reads `Hidden` and the resource id is omitted |
+| `dependencies` | `dependency_added`, `dependency_removed` |
 | `all` | all of the above |
 
 Without `?include`, the response is unchanged. With it, every entry — including

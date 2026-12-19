@@ -1801,6 +1801,46 @@ class TestResourceActivityStream:
         assert added["detail"]["resource_name"] == "Ada"
         assert added["actor"]["display_name"] == "Owen"
 
+    @pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.SCHEDULER, Role.ADMIN])
+    def test_resource_names_are_withheld_below_admin(
+        self,
+        project: Project,
+        task: Task,
+        owner: object,
+        owner_membership: ProjectMembership,
+        role: int,
+    ) -> None:
+        """The assigned person's name and id follow the diff policy: below Admin the
+        name is "Hidden" and the id is dropped; Admin keeps both; actor stays."""
+        from trueppm_api.apps.projects.models import TaskActivityEvent
+
+        for event_type in ("assignee_added", "assignee_removed", "assignee_units_changed"):
+            TaskActivityEvent.objects.create(
+                task=task,
+                actor=owner,
+                event_type=event_type,
+                detail={"resource_id": "r1", "resource_name": "Ada", "units": "1.00"},
+            )
+        reader = User.objects.create_user(username=f"res-reader-{role}", password="pw")
+        ProjectMembership.objects.create(project=project, user=reader, role=role)
+        client = APIClient()
+        client.force_authenticate(user=reader)
+        r = client.get(f"/api/v1/projects/{project.pk}/tasks/{task.pk}/history/?include=resources")
+        assert r.status_code == 200
+        events = [e for e in r.data["results"] if e["event_type"].startswith("assignee_")]
+        assert len(events) == 3
+        for e in events:
+            assert e["actor"] is not None
+            if role >= Role.ADMIN:
+                assert e["detail"]["resource_name"] == "Ada"
+                assert e["detail"]["resource_id"] == "r1"
+            else:
+                assert e["detail"]["resource_name"] == "Hidden"
+                assert "resource_id" not in e["detail"]
+                assert "Ada" not in str(e) and "r1" not in str(e["detail"])
+        # The stored row is untouched (a copy was redacted, not the data).
+        assert TaskActivityEvent.objects.filter(detail__resource_name="Ada").count() == 3
+
     def test_resources_token_excludes_other_event_types(
         self,
         owner_client: APIClient,
