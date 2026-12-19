@@ -283,6 +283,127 @@ test.describe('Left-rail 3-tier restructure (#1642)', () => {
     await expect(pinnedBand.getByRole('button', { name: 'Unpin Atlas Program' })).toBeVisible();
   });
 
+  // Browse type-to-filter (#2060). Programs read GET /programs/, projects read the
+  // setupApiMocks project list; both are mocked with real shapes.
+  const ATLAS_ID = 'e2e-prog-00000000-0000-0000-0000-000000002060';
+  const BOREALIS_ID = 'e2e-prog-00000000-0000-0000-0000-000000002061';
+  const browseProject = (n: number, name: string, program: string | null): ProjectFixture => ({
+    id: `e2e-bf-00000000-0000-0000-0000-${String(n).padStart(12, '0')}`,
+    name,
+    description: '',
+    start_date: '2026-01-01',
+    calendar: 'default',
+    program,
+    program_detail: null,
+    health: 'ON_TRACK',
+    methodology: 'HYBRID',
+    effective_methodology: 'HYBRID',
+  });
+  async function setupBrowse(page: Page, projects: ProjectFixture[], programNames: string[]) {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, { projects, projectId: projects[0].id });
+    const ids = [ATLAS_ID, BOREALIS_ID];
+    await page.route('**/api/v1/programs/', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: programNames.length,
+          next: null,
+          previous: null,
+          results: programNames.map((name, i) => ({
+            id: ids[i],
+            name,
+            code: name.slice(0, 3).toUpperCase(),
+            color: null,
+            health: 'ON_TRACK',
+            methodology: 'HYBRID',
+            project_count: 1,
+            member_count: 1,
+            is_pinned: false,
+          })),
+        }),
+      }),
+    );
+    await page.route('**/api/v1/me/work/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: [],
+          next: null,
+          previous: null,
+          active_sprints: [],
+          due_today_count: 0,
+          retro_action_items: [],
+        }),
+      }),
+    );
+  }
+  const MANY = [
+    browseProject(1, 'Atlas Launch', ATLAS_ID),
+    browseProject(2, 'Borealis Dock', BOREALIS_ID),
+    browseProject(3, 'Cedar Alpha', null),
+    browseProject(4, 'Cedar Beta', null),
+    browseProject(5, 'Delta One', null),
+    browseProject(6, 'Delta Two', null),
+    browseProject(7, 'Echo Seven', null),
+    browseProject(8, 'Foxtrot Eight', null),
+  ];
+
+  test('the Browse filter box is absent below 8 programs + projects (#2060)', async ({ page }) => {
+    await setupBrowse(page, MANY.slice(0, 3), ['Atlas Program']);
+    await page.goto('/me/work');
+    const rail = railOf(page);
+    await expect(rail).toBeVisible({ timeout: 10_000 });
+    await rail.getByRole('button', { name: 'Browse projects and programs' }).click();
+    await expect(rail.getByRole('link', { name: /Resources catalog/i })).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Atlas Program', exact: true })).toBeVisible();
+    await expect(rail.getByRole('searchbox', { name: 'Filter programs and projects' })).toHaveCount(
+      0,
+    );
+  });
+
+  test('the Browse filter opens the matching program, hides the rest, and resets on reopen (#2060)', async ({
+    page,
+  }) => {
+    await setupBrowse(page, MANY, ['Atlas Program', 'Borealis Program']);
+    await page.goto('/me/work');
+    const rail = railOf(page);
+    await expect(rail).toBeVisible({ timeout: 10_000 });
+    const trigger = rail.getByRole('button', { name: 'Browse projects and programs' });
+    await trigger.click();
+    const filter = rail.getByRole('searchbox', { name: 'Filter programs and projects' });
+    await expect(filter).toBeVisible();
+
+    // Program groups start collapsed; a project-name hit expands only its program.
+    await expect(rail.getByRole('button', { name: 'Expand Atlas Program' })).toBeVisible();
+    await filter.fill('borealis dock');
+    await expect(rail.getByRole('button', { name: 'Collapse Borealis Program' })).toBeVisible();
+    await expect(rail.getByRole('button', { name: /^Borealis Dock/ }).first()).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Atlas Program', exact: true })).toHaveCount(0);
+    await expect(rail.getByRole('button', { name: /^Cedar Alpha/ })).toHaveCount(0);
+
+    // A query that matches nothing shows no program or project rows.
+    await filter.fill('zzz-no-such-thing');
+    await expect(rail.getByRole('button', { name: 'Borealis Program', exact: true })).toHaveCount(
+      0,
+    );
+    await expect(rail.getByRole('button', { name: /^Cedar Alpha/ })).toHaveCount(0);
+    await expect(rail.getByRole('heading', { name: 'Projects' })).toHaveCount(0);
+
+    // Close and reopen: the filter is cleared and the full tree is back.
+    await filter.fill('cedar');
+    await page.keyboard.press('Escape');
+    await expect(rail.getByRole('link', { name: /Resources catalog/i })).toHaveCount(0);
+    await trigger.click();
+    const reopened = rail.getByRole('searchbox', { name: 'Filter programs and projects' });
+    await expect(reopened).toHaveValue('');
+    await expect(rail.getByRole('button', { name: 'Atlas Program', exact: true })).toBeVisible();
+    await expect(rail.getByRole('button', { name: /^Foxtrot Eight/ })).toBeVisible();
+  });
+
   test('selecting a project from the Browse switcher navigates AND closes the popover (#1964)', async ({
     page,
   }) => {

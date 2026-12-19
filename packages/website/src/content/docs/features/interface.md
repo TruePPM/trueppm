@@ -261,6 +261,8 @@ Two things do not appear at icon width: the **Customize views** control and the
 **Browse projects and programs** switcher, both of which need more room than the rail
 has. ⌘K reaches everything the switcher does, and expanding is one keystroke.
 
+Once you have eight or more programs and projects, the Browse switcher gains a filter box at the top. Typing narrows the tree by name and opens any program that holds a match. While a filter is active the program groups stay expanded, and closing the switcher clears the filter.
+
 The rail never disappears entirely. If you want the maximum canvas for a wide
 Schedule, that is a separate need and is not what collapse does. See
 [View focus](/features/view-focus/) for the role-based lens that re-orders and

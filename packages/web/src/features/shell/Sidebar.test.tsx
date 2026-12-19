@@ -1924,3 +1924,37 @@ describe('Sidebar collapse motion (#2209)', () => {
     );
   });
 });
+
+describe('Sidebar Browse switcher type-to-filter (#2060)', () => {
+  const openBrowse = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Browse projects and programs' }));
+
+  it('hides the filter box on a small tree', () => {
+    renderRail();
+    openBrowse();
+    expect(screen.queryByRole('searchbox', { name: 'Filter programs and projects' })).toBeNull();
+  });
+
+  it('filters programs and projects by name once the tree is long, opening matching programs', () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({
+      id: `x${i}`,
+      name: `Filler ${i}`,
+      programId: null,
+      healthState: 'unknown',
+      openTaskCount: 0,
+      colorDot: '#000000',
+    }));
+    mockUseProjects.mockReturnValue({ data: [...DEFAULT_PROJECTS, ...many], count: undefined });
+    renderRail();
+    openBrowse();
+    const box = screen.getByRole('searchbox', { name: 'Filter programs and projects' });
+    fireEvent.change(box, { target: { value: 'beta' } });
+    // The collapsed program opens to reveal its matching child; non-matches vanish.
+    expect(screen.getByText('Beta Migration')).toBeInTheDocument();
+    expect(screen.queryByText('Alpha Platform')).toBeNull();
+    expect(screen.queryByText('Filler 0')).toBeNull();
+    fireEvent.change(box, { target: { value: 'filler 3' } });
+    expect(screen.getByText('Filler 3')).toBeInTheDocument();
+    expect(screen.queryByText('Artemis')).toBeNull();
+  });
+});

@@ -1,4 +1,5 @@
 import {
+  useId,
   useMemo,
   useRef,
   useState,
@@ -249,6 +250,9 @@ function useDrawerEscape(isDrawer: boolean, onClose?: () => void) {
 // Desktop "Browse" switcher: Esc closes + returns focus to the trigger, and an
 // outside click closes it. On open, focus moves into the panel (rule: a
 // disclosure that opens a focus context re-seats focus).
+// The listener is on the document, so Escape closes the popover even from inside the
+// non-empty type=search filter (the browser's clear-on-Escape is only a default action;
+// verified in Chromium by e2e/shell-rail.spec.ts). One Escape, one close (rule 489).
 function useBrowseSwitcherDismiss(
   switchOpen: boolean,
   setSwitchOpen: (open: boolean) => void,
@@ -1457,6 +1461,9 @@ function SidebarModals({
   );
 }
 
+/** Programs + projects at which the Browse popover grows a type-to-filter box. */
+const BROWSE_FILTER_MIN_ITEMS = 8;
+
 /** The Organization + Programs tree + standalone Projects for the Tier-3 Browse
  *  switcher. Rendered inline in the drawer and inside the desktop popover. A plain
  *  <div> (not a <nav> landmark): the links live inside the rail's complementary
@@ -1491,8 +1498,47 @@ function BrowseContent({
   setShowNewProject: Dispatch<SetStateAction<boolean>>;
   setShowImport: Dispatch<SetStateAction<boolean>>;
 }) {
+  // Type-to-filter (#2060): a 40-project / 8-program tree is a two-level scan. A plain
+  // search input, not the rule-124 combobox — this tree is links with expand/collapse,
+  // not a single-select listbox, so there is no active-descendant to manage. Shown only
+  // once the tree is long enough to need it, so a small account's popover is unchanged.
+  const [filter, setFilter] = useState('');
+  const filterId = useId();
+  const needle = filter.trim().toLowerCase();
+  const filtering = needle.length > 0;
+  const showFilter =
+    filtering || (programs?.length ?? 0) + (projects?.length ?? 0) >= BROWSE_FILTER_MIN_ITEMS;
+  const matches = (name: string) => name.toLowerCase().includes(needle);
+  const visiblePrograms = (programs ?? []).filter(
+    (prog) =>
+      !filtering ||
+      matches(prog.name) ||
+      (projects ?? []).some((p) => p.programId === prog.id && matches(p.name)),
+  );
+  const visibleOrphans = filtering ? orphanProjects.filter((p) => matches(p.name)) : orphanProjects;
   return (
     <div className="px-1 pb-2">
+      {showFilter && (
+        <div className="px-2 pt-1 pb-2">
+          <label htmlFor={filterId} className="sr-only">
+            Filter programs and projects
+          </label>
+          <input
+            id={filterId}
+            type="search"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter programs and projects"
+            autoComplete="off"
+            className="w-full rounded-control border border-chrome-border/15 bg-transparent px-2 py-1.5 text-xs text-chrome-text-primary placeholder:text-chrome-text-secondary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+          />
+          <p role="status" className="sr-only">
+            {filtering
+              ? `${visiblePrograms.length} programs, ${visibleOrphans.length} standalone projects match`
+              : ''}
+          </p>
+        </div>
+      )}
       {/* Organization — org-level destinations. Resources catalog is OSS and
           always present; the cross-program Portfolio rollup is Enterprise: the
           rail is the OSS daily path, so per rule 231 (ADR-0266) the community
@@ -1559,9 +1605,13 @@ function BrowseContent({
           <PlusIcon className="h-3 w-3" />
         </button>
       </div>
-      {(programs ?? []).map((prog) => {
-        const isExpanded = expanded.includes(prog.id);
-        const kids = (projects ?? []).filter((p) => p.programId === prog.id);
+      {visiblePrograms.map((prog) => {
+        // While filtering, every matching program opens so its hits are visible.
+        const isExpanded = filtering || expanded.includes(prog.id);
+        const programMatches = !filtering || matches(prog.name);
+        const kids = (projects ?? []).filter(
+          (p) => p.programId === prog.id && (programMatches || matches(p.name)),
+        );
         return (
           <div key={prog.id}>
             <div className={rowClass(false)}>
@@ -1629,10 +1679,10 @@ function BrowseContent({
       })}
 
       {/* Standalone projects (no program) */}
-      {orphanProjects.length > 0 && (
+      {visibleOrphans.length > 0 && (
         <>
           <h2 className={GROUP_LABEL}>Projects</h2>
-          {orphanProjects.map((p) => (
+          {visibleOrphans.map((p) => (
             <ProjectRow
               key={p.id}
               id={p.id}

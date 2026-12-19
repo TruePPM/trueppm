@@ -281,6 +281,7 @@ These rules are enforced at review time. Violations block merge.
 487. **A control or dialog inside a `role="button"` row stops propagation of its Enter/Space keydown (portals included), or the row swallows the activation; never stop Escape or Tab.** → [rule](../../docs/design/invariants/487-a-control-or-dialog-inside-a-clickable-row-keeps-its-activation-keys.md)
 488. **The four Schedule hint strips share one slot, and no overlay opens unasked over the work surface.** → [rule](../../docs/design/invariants/488-one-dismissible-hint-per-band.md)
 489. **An inline form in a popover collapses on Escape (focus back to the trigger) before the popover closes; success is announced via the toast host, not a region the close unmounts.** → [rule](../../docs/design/invariants/489-an-inline-form-in-a-popover-collapses-on-escape-before-the-popover-closes.md)
+490. **Menus move real DOM focus into their items (roving tabindex) and stop their keystrokes at the menu root; Tab dismisses.** → [rule](../../docs/design/invariants/490-menus-move-real-focus-and-contain-their-keystrokes.md)
 
 ## Canvas
 
