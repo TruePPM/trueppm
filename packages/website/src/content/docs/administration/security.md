@@ -672,7 +672,9 @@ step: a **password reset** and **deactivating or removing a member** each revoke
 that account's personal tokens in the same transaction, and both are audited.
 Both also revoke any board share link *that account personally minted* and clear
 any git-automation webhook secret *they configured* — the project's other admins
-keep their own. For outgoing webhooks the rule is wider: both deactivate any
+keep their own. Removing someone from a single project's roster does not
+revoke their links: a link is a project asset, and an Admin revokes it
+individually. For outgoing webhooks the rule is wider: both deactivate any
 webhook that account **registered, or has ever set the URL or secret on** —
 not only webhooks they created. Any project Admin may edit any project webhook,
 so an admin's own containment must still reach a webhook someone else created
