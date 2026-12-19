@@ -42,6 +42,20 @@ class BoardActivityChangeSerializer(serializers.Serializer[Any]):
     field = serializers.CharField()
     old = serializers.CharField(allow_null=True)
     new = serializers.CharField(allow_null=True)
+    old_display = serializers.CharField(
+        required=False,
+        help_text=(
+            '"Hidden" when an account relation value (assignee) is withheld from a '
+            "reader below Admin; absent otherwise."
+        ),
+    )
+    new_display = serializers.CharField(
+        required=False,
+        help_text=(
+            '"Hidden" when an account relation value (assignee) is withheld from a '
+            "reader below Admin; absent otherwise."
+        ),
+    )
 
 
 class BoardActivityEventSerializer(serializers.Serializer[Any]):

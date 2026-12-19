@@ -32,6 +32,9 @@ export interface BoardActivityChange {
   field: string;
   old: string | null;
   new: string | null;
+  /** "Hidden" when the server withheld that side (assignee below Admin). */
+  old_display?: string;
+  new_display?: string;
 }
 
 export interface BoardActivityEvent {

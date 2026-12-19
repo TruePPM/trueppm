@@ -20,6 +20,26 @@ function event(over: Partial<BoardActivityEvent> = {}): BoardActivityEvent {
 }
 
 describe('BoardActivityRow', () => {
+  it('shows a withheld assignee side as Hidden, not as unset', () => {
+    render(
+      <BoardActivityRow
+        event={event({
+          changes: [
+            {
+              field: 'assignee',
+              old: null,
+              new: null,
+              old_display: 'Hidden',
+              new_display: 'Hidden',
+            },
+          ],
+        })}
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('assignee: Hidden → Hidden')).toBeInTheDocument();
+  });
+
   it('shows actor, verb, task name, and a single-change summary', () => {
     render(<BoardActivityRow event={event()} onOpen={vi.fn()} />);
     expect(screen.getByText('Priya')).toBeInTheDocument();

@@ -25,7 +25,7 @@ function summarize(changes: BoardActivityChange[]): string {
   if (changes.length === 0) return '';
   const [first, ...rest] = changes;
   const label = FIELD_LABEL[first.field] ?? first.field;
-  const summary = `${label}: ${first.old ?? '—'} → ${first.new ?? '—'}`;
+  const summary = `${label}: ${first.old ?? first.old_display ?? '—'} → ${first.new ?? first.new_display ?? '—'}`;
   return rest.length ? `${summary} · +${rest.length} more` : summary;
 }
 

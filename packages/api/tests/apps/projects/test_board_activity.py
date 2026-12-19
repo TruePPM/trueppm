@@ -215,6 +215,60 @@ def test_assignee_change_resolves_to_username(project: Project, pm: Any, dev: An
     change = next(c for c in updated["changes"] if c["field"] == "assignee")
     assert change["old"] is None
     assert change["new"] == "dev"
+    assert "old_display" not in change
+    assert "new_display" not in change
+
+
+def _assignee_changes(project: Project, pm: Any, dev: Any) -> None:
+    """A task assigned to ``dev`` then cleared: one set-side and one cleared-side change."""
+    task = Task.objects.create(project=project, name="Card", duration=5)
+    task.assignee = dev
+    _save(task, pm)
+    task.assignee = None
+    _save(task, pm)
+
+
+@pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.SCHEDULER])
+def test_assignee_values_are_hidden_below_admin(
+    project: Project, pm: Any, dev: Any, role: int
+) -> None:
+    """Below Admin the assignee side that held a value reads "Hidden" (project-history policy)."""
+    _assignee_changes(project, pm, dev)
+    reader = _member(project, f"reader{role}", role)
+
+    body = _client(reader).get(_url(project)).data
+    changes = [
+        c
+        for e in body["results"]
+        if e["event_type"] == "task_updated"
+        for c in e["changes"]
+        if c["field"] == "assignee"
+    ]
+    assert len(changes) == 2
+    # Newest first: the clear (old held a value, new unset), then the set.
+    cleared, assigned = changes
+    assert cleared == {"field": "assignee", "old": None, "new": None, "old_display": "Hidden"}
+    assert assigned == {"field": "assignee", "old": None, "new": None, "new_display": "Hidden"}
+    # No account name anywhere in the payload, but the actor of the change stays visible.
+    assert "dev" not in str([c for e in body["results"] for c in e["changes"]])
+    assert all(e["actor"] == "pm" for e in body["results"] if e["event_type"] == "task_updated")
+
+
+def test_assignee_values_are_visible_to_admin(project: Project, pm: Any, dev: Any) -> None:
+    _assignee_changes(project, pm, dev)
+
+    body = _client(pm).get(_url(project)).data
+    changes = [
+        c
+        for e in body["results"]
+        if e["event_type"] == "task_updated"
+        for c in e["changes"]
+        if c["field"] == "assignee"
+    ]
+    assert changes == [
+        {"field": "assignee", "old": "dev", "new": None},
+        {"field": "assignee", "old": None, "new": "dev"},
+    ]
 
 
 # --------------------------------------------------------------------------- #

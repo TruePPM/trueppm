@@ -68,6 +68,7 @@ author to the whole team.
 Withholding relation values below Admin ships in 0.5. In 0.4 the project history
 and changelog endpoints return the related record's id to every member, and the
 per-task history returns the name of a person a change points at to every member.
+The board activity feed returns the assignee's name to every member.
 :::
 
 From 0.5, the same role gate will cover the values of fields that point at another
@@ -83,6 +84,11 @@ The per-task endpoint will apply the same rule to the fields that point at an ac
 value. Its other relation fields (`sprint`, `parent_epic`, `blocking_task`) keep their
 resolved names for every member. In 0.4 the per-task endpoint returns the person's
 name to every member.
+
+The board activity feed (`GET /projects/{id}/board/activity/`) will follow the same
+rule for the assignee: below Admin, an `assignee` change has `old` and `new` set to
+`null`, with `old_display` / `new_display` reading `Hidden` for a side that held a
+value. The member who made the change stays visible to every reader.
 
 The project-level endpoint materializes at most a fixed number of records before
 paginating. When that cap is reached it sets `count_truncated: true` alongside the

@@ -32,6 +32,9 @@ from django.utils import timezone
 
 from trueppm_api.apps.access.models import Role
 
+# layering-ok: one shared vocabulary constant so every history surface withholds in the same word
+from trueppm_api.apps.history.diff_policy import HIDDEN_RELATION_DISPLAY
+
 if TYPE_CHECKING:
     from trueppm_api.apps.projects.models import Project
 
@@ -89,7 +92,8 @@ def build_board_activity(
         actor_id: optional filter to one actor (user id).
         event_types: optional set of ``EVENT_TYPES`` to include (default all).
         limit: page size (clamped to ``[1, MAX_LIMIT]``).
-        role: the requester's project ``Role`` ordinal — drives cost-field gating.
+        role: the requester's project ``Role`` ordinal — drives cost-field gating
+            and account-relation (assignee) withholding below Admin.
         sprint_id: optional sprint scope (ADR-0412, #1946) — narrow to events whose
             task is currently in this sprint OR that reference this sprint directly
             (an entered/exited/moved event whose old-or-new sprint is this one), so a
@@ -208,8 +212,13 @@ def _history_events(
         by_task[row.id].append(row)
 
     # Resolve the user + sprint references that appear, in two bulk queries.
+    # Account relation values (the assignee) follow the project-history policy (#5083):
+    # resolved only for Admin+, and never loaded below it. The ACTOR of a change stays
+    # visible to every member (ADR-0394), so ``history_user_id`` is always resolved.
+    show_people = role is not None and role >= Role.ADMIN
     user_ids = {r.history_user_id for r in rows if r.history_user_id is not None}
-    user_ids |= {r.assignee_id for r in rows if r.assignee_id is not None}
+    if show_people:
+        user_ids |= {r.assignee_id for r in rows if r.assignee_id is not None}
     sprint_ids = {r.sprint_id for r in rows if r.sprint_id is not None}
     user_names = _user_name_map(user_ids)
     sprint_names = _sprint_name_map(sprint_ids)
@@ -220,7 +229,9 @@ def _history_events(
         for i, rec in enumerate(group):
             older = group[i + 1] if i + 1 < len(group) else None
             events.extend(
-                _events_from_record(rec, older, wanted, user_names, sprint_names, hide_cost)
+                _events_from_record(
+                    rec, older, wanted, user_names, sprint_names, hide_cost, show_people
+                )
             )
     _attach_scope_change_status(events)
     return events
@@ -282,6 +293,7 @@ def _events_from_record(
     user_names: dict[Any, str],
     sprint_names: dict[Any, str],
     hide_cost: bool,
+    show_people: bool,
 ) -> list[dict[str, Any]]:
     """Derive the 0..2 board events a single HistoricalTask row contributes."""
     out: list[dict[str, Any]] = []
@@ -330,7 +342,7 @@ def _events_from_record(
             out.append(sprint_event)
 
     if "task_updated" in wanted:
-        changes = _field_changes(rec, older, user_names, hide_cost)
+        changes = _field_changes(rec, older, user_names, hide_cost, show_people)
         if changes:
             out.append(
                 {
@@ -344,9 +356,16 @@ def _events_from_record(
 
 
 def _field_changes(
-    rec: Any, older: Any, user_names: dict[Any, str], hide_cost: bool
+    rec: Any, older: Any, user_names: dict[Any, str], hide_cost: bool, show_people: bool
 ) -> list[dict[str, Any]]:
-    """Board-allowlist field deltas between two HistoricalTask rows."""
+    """Board-allowlist field deltas between two HistoricalTask rows.
+
+    The assignee is an account relation, so below Admin it follows the project-history
+    policy (#5083): a side that held a value is ``null`` with ``old_display`` /
+    ``new_display`` set to :data:`HIDDEN_RELATION_DISPLAY`, an unset side is a bare
+    ``null`` — "cleared" and "hidden" stay distinguishable, and the row is kept so the
+    reader still learns the field changed.
+    """
     changes: list[dict[str, Any]] = []
     for field in _BOARD_DIFF_FIELDS:
         if hide_cost and field in _COST_FIELDS:
@@ -355,7 +374,14 @@ def _field_changes(
         old_val = getattr(older, field, None)
         if new_val == old_val:
             continue
-        if field == "assignee_id":
+        if field == "assignee_id" and not show_people:
+            hidden: dict[str, Any] = {"field": "assignee", "old": None, "new": None}
+            if old_val is not None:
+                hidden["old_display"] = HIDDEN_RELATION_DISPLAY
+            if new_val is not None:
+                hidden["new_display"] = HIDDEN_RELATION_DISPLAY
+            changes.append(hidden)
+        elif field == "assignee_id":
             changes.append(
                 {
                     "field": "assignee",

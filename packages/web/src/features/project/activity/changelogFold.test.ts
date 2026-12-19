@@ -84,6 +84,18 @@ describe('foldChangelog', () => {
 });
 
 describe('changeDisplay', () => {
+  it('renders a withheld reference field as "<Field> changed", never a value side', () => {
+    expect(
+      changeDisplay({
+        field: 'assignee',
+        old: null,
+        new: null,
+        old_display: 'Hidden',
+        new_display: 'Hidden',
+      }),
+    ).toEqual({ kind: 'label', label: 'Assignee', text: 'Assignee changed' });
+  });
+
   it('renders a scalar change as old → new through the shared formatter', () => {
     expect(changeDisplay({ field: 'status', old: 'NOT_STARTED', new: 'IN_PROGRESS' })).toEqual({
       kind: 'value',
@@ -106,6 +118,21 @@ describe('changeDisplay', () => {
       old: null,
       new: 'hello',
     });
+  });
+
+  it('shows a withheld old side as Hidden instead of dropping it', () => {
+    expect(
+      changeDisplay({
+        field: 'on_behalf_of',
+        old: null,
+        new: null,
+        old_display: 'Hidden',
+        new_display: 'Hidden',
+      }),
+    ).toMatchObject({ old: 'Hidden', new: 'Hidden' });
+    expect(
+      changeDisplay({ field: 'on_behalf_of', old: null, new: 'Dev', old_display: 'Hidden' }),
+    ).toMatchObject({ old: 'Hidden', new: 'Dev' });
   });
 
   it('reads a soft-delete flag as the event, not a boolean', () => {
