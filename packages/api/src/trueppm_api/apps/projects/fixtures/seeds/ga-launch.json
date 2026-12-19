@@ -664,7 +664,12 @@
               "resource": "janus",
               "units": 0.5
             }
-          ]
+          ],
+          "estimate": {
+            "optimistic": 4,
+            "most_likely": 6,
+            "pessimistic": 15
+          }
         },
         {
           "wbs_path": "4",
@@ -680,13 +685,17 @@
               "resource": "bob",
               "units": 1.0
             }
-          ]
+          ],
+          "estimate": {
+            "optimistic": 2,
+            "most_likely": 3,
+            "pessimistic": 8
+          }
         },
         {
           "wbs_path": "5",
           "name": "Audit-ready",
           "status": "NOT_STARTED",
-          "planned_start": "A+23",
           "assignee": "bob",
           "governance_class": "gated",
           "is_milestone": true,
@@ -921,7 +930,12 @@
               "skill": "Auth systems",
               "min_proficiency": "expert"
             }
-          ]
+          ],
+          "estimate": {
+            "optimistic": 5,
+            "most_likely": 7,
+            "pessimistic": 17
+          }
         },
         {
           "wbs_path": "4",
@@ -937,13 +951,17 @@
               "resource": "janus",
               "units": 1.0
             }
-          ]
+          ],
+          "estimate": {
+            "optimistic": 2,
+            "most_likely": 3,
+            "pessimistic": 8
+          }
         },
         {
           "wbs_path": "5",
           "name": "Security sign-off",
           "status": "NOT_STARTED",
-          "planned_start": "A+9",
           "assignee": "janus",
           "governance_class": "gated",
           "is_milestone": true,

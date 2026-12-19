@@ -3302,6 +3302,18 @@ def _collab_layer():
     return module
 
 
+def _forecast_spread(seed: dict, file_key: str) -> dict:
+    """Apply the Monte Carlo spread table (#5394); see ``forecast_spread.py``."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent / "forecast_spread.py"
+    spec = importlib.util.spec_from_file_location("_seed_forecast_spread", path)
+    assert spec is not None and spec.loader is not None, f"cannot load {path}"
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.apply_forecast_spread(seed, file_key)
+
+
 def build_aurora() -> dict:
     """The Aurora fixture: the program above plus its v2.1 collaboration layer (#3603)."""
     return _collab_layer().apply_aurora(_build_aurora_v20())
@@ -3309,7 +3321,9 @@ def build_aurora() -> dict:
 
 def build_bayside() -> dict:
     """The Bayside fixture: the program above plus its v2.1 collaboration layer (#3603)."""
-    return _collab_layer().apply_bayside(_build_bayside_v20())
+    return _forecast_spread(
+        _collab_layer().apply_bayside(_build_bayside_v20()), "bayside-civic-center"
+    )
 
 
 def build_helios() -> dict:
