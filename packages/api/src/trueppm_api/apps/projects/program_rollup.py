@@ -555,8 +555,9 @@ def program_project_rows(
     Sorted by slip: the largest ``p80_delta_vs_commitment_days`` first, then the rows
     with no delta, then by name. ``slip_ordered=False`` sorts by name
     alone: for a caller who may not read Baselines the order itself would encode the
-    withheld commitment delta (#5201). Cost: one forecast cache round trip and at most one
-    DISTINCT ON run query, one SPI query, one DISTINCT ON status-update query, plus
+    withheld commitment delta (#5201). Cost: at most one
+    DISTINCT ON run query (the forecast cache is not read, #5196), one SPI query, one
+    DISTINCT ON status-update query, plus
     the commitment read per accessible project (its active baseline, and its calendar
     only when a delta is measured).
     """

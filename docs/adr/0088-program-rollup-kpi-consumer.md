@@ -4,7 +4,7 @@
 Accepted (decisions ratified by Kelly, 2026-05-25)
 
 Amended by ADR-1314 (#4779): `p80_completion` now computes from the persisted
-Monte Carlo runs plus the cache (it is no longer unavailable with
+Monte Carlo runs plus the cache (superseded by Amendment 2026-12-19: the program forecast reads persisted runs only) (it is no longer unavailable with
 `no_montecarlo_store`), and the payload gained `as_of`, a `definitions` map and
 rule-119 `reason`s. `program_health` is unchanged. The text below records the
 original decision and is not rewritten.
@@ -14,7 +14,7 @@ never had, the P50/P95 range beside the P80, and the partial-coverage and stalen
 policy for `p80_completion`. See
 [Amendment 2026-11-27](#amendment-2026-11-27-the-date-reducer-and-forecast-staleness)
 below. The Context table's "cache-only, no DB store" row for `p80_completion`
-(and the #753 follow-up's "today it is a 24h cache entry") are superseded in part:
+(and the #753 follow-up's "today it is a 24h cache entry") are superseded in part (the cache is also no longer read, see Amendment 2026-12-19):
 the persisted `MonteCarloRun` store (ADR-0175) landed on 2026-06-06, and
 `status_summary` has returned the latest result's P80 since #4760.
 
@@ -82,7 +82,7 @@ lands:
 
 - `p80_completion` → blocked on a **persistent Monte Carlo result store** (today P80
   is a 24h cache entry only; `status_summary` already returns `monte_carlo_p80:
-  None`). New issue filed.
+  None`). New issue filed. (Historical; the store shipped and the program forecast now reads it alone, see Amendment 2026-12-19.)
 - `cost_variance`, `budget_utilization` → blocked on a **cost/EVM data model**.
   Decision: *actual cost = time entries × labor rates* (requires a rate model).
   Also unblocks the `weighted_by_budget` policy. New issue filed.
@@ -147,7 +147,7 @@ display. (Persisting the dot is out of scope — computed on read.)
   unblocks `cost_variance`, `budget_utilization`, and the `weighted_by_budget` policy.
 - **#753** — *Persistent Monte Carlo result store* → unblocks `p80_completion`
   (today it is a 24h cache entry; `status_summary` already returns
-  `monte_carlo_p80: None`).
+  `monte_carlo_p80: None`). (Historical; superseded by Amendment 2026-12-19.)
 
 ## Alternatives Considered
 | Option | Pros | Cons |
@@ -252,8 +252,9 @@ simulation would be new engine work (one Monte Carlo run over the union of the
 projects' networks). It is not wiring, so it is out of scope.
 
 **Source.** Each project's P80 is the latest result `monte-carlo/latest/` serves:
-the cache entry first, then the newest persisted `MonteCarloRun`. It is read in
-one batched pass (one cache `get_many` and one `DISTINCT ON` query), and the
+the cache entry first, then the newest persisted `MonteCarloRun` (superseded by
+Amendment 2026-12-19: the cache entry is no longer read for the program forecast). It is read in
+one batched pass (one cache `get_many` and one `DISTINCT ON` query; the `get_many` is gone), and the
 staleness inputs come from one more project-row query. That is a fixed number of
 queries whatever the project count, inside the 200 ms budget.
 
@@ -313,5 +314,7 @@ stable. This supersedes the 2026-11-27 amendment's statement that the rollup rea
 cache first.
 
 **Scope.** `latest_forecast_by_project(..., persisted_only=True)` is used by the
-rollup and overview rows. My Work keeps the default (cache first) because it echoes
+rollup and overview rows, and `latest_forecast_result(..., persisted_only=True)` by the
+project status update (the frozen snapshot and the live diff against it, so a what-if
+never becomes a permanent record). My Work keeps the default (cache first) because it echoes
 the owner's per-project forecast to the user's own projects.

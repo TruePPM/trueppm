@@ -358,6 +358,32 @@ def test_snapshot_is_frozen_and_live_diff_reports_the_move(
 
 
 @pytest.mark.django_db
+def test_cache_only_forecast_is_neither_frozen_nor_diffed(
+    project: Project, pm_client: APIClient
+) -> None:
+    """#5196: a Member's unsaved what-if sits in the cache; the snapshot and live diff skip it."""
+    from trueppm_api.apps.scheduling.models import MonteCarloRun
+    from trueppm_api.apps.scheduling.views import mc_latest_cache_key
+
+    cache.set(
+        mc_latest_cache_key(project.pk),
+        {"p80": "2027-09-09", "last_run_at": timezone.now().isoformat()},
+        timeout=60,
+    )
+    created = _post(pm_client, project).json()
+    assert created["snapshot"]["forecast"]["p80"]["value"] is None
+    assert created["live_diff"] == {}
+
+    MonteCarloRun.objects.create(project=project, p80=date(2027, 1, 1), n_simulations=1000)
+    body = pm_client.get(f"{_url(project)}{created['id']}/").json()
+    assert body["snapshot"]["forecast"]["p80"]["value"] is None
+    assert body["live_diff"]["forecast.p80"]["value"] == "2027-01-01"
+
+    second = _post(pm_client, project).json()
+    assert second["snapshot"]["forecast"]["p80"]["value"] == "2027-01-01"
+
+
+@pytest.mark.django_db
 def test_live_diff_is_empty_when_nothing_moved(project: Project, pm_client: APIClient) -> None:
     _milestone(project, "Gate A", date(2026, 3, 2))
     created = _post(pm_client, project).json()

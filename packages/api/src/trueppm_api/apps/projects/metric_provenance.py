@@ -426,7 +426,7 @@ def definitions_field_by_field(name: str, fields: dict[str, str]) -> Any:
 
 
 def latest_forecast_result(
-    project_id: Any, runs: QuerySet[Any] | None = None
+    project_id: Any, runs: QuerySet[Any] | None = None, *, persisted_only: bool = False
 ) -> tuple[dict[str, Any] | None, Any | None]:
     """A project's latest Monte Carlo result: ``(cache_entry, None)`` or ``(None, run)``.
 
@@ -443,6 +443,11 @@ def latest_forecast_result(
     few columns; the run is the newest by ``taken_at`` whatever its P80. The run is
     ``None`` when there is a cache entry (not queried) or no run at all. Batched
     over many projects, :func:`latest_forecast_p80_by_project` applies the same order.
+
+    ``persisted_only`` skips the cache entry and reads the newest persisted run alone
+    (#5196), for a caller that freezes or compares an official figure: the cache entry
+    may be a Member's or Viewer's unsaved what-if. The interactive owner and its
+    echoes keep the default.
     """
     from django.core.cache import cache
 
@@ -451,7 +456,7 @@ def latest_forecast_result(
     # Lazy: scheduling.views imports this module at load time.
     from trueppm_api.apps.scheduling.views import mc_latest_cache_key, mc_latest_read_floor
 
-    entry = cache.get(mc_latest_cache_key(project_id))
+    entry = None if persisted_only else cache.get(mc_latest_cache_key(project_id))
     if entry is not None:
         return entry, None
     qs = runs if runs is not None else MonteCarloRun.objects.all()
