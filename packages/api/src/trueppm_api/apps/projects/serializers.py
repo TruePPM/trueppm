@@ -16002,10 +16002,11 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
     """One day of one resource's load in :func:`utilization.compute_utilization` (#3679).
 
     ``load_health`` is the day's band in the API's one health vocabulary, the same
-    three values as every other band (``HEALTH_BAND_CHOICES``, so the schema resolves
-    it to ``HealthBandEnum``). ``load_band`` is the 0.4 hyphenated spelling of the same
-    verdict, kept for one minor release under ``api/stability.md``'s deprecation
-    window rather than renamed in place (#4478).
+    three values as every other band. The literal list below must match
+    ``HEALTH_BAND_CHOICES`` in ``views`` (not imported: ``views`` imports this module) so
+    the schema resolves it to ``HealthBandEnum``. ``load_band`` is the 0.4 hyphenated
+    spelling of the same verdict, kept for one minor release under
+    ``api/stability.md``'s deprecation window rather than renamed in place (#4478).
     """
 
     hours = serializers.FloatField(read_only=True)

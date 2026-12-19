@@ -96,7 +96,7 @@ export interface UtilizationDayEntry {
    * deprecated hyphenated `load_band` (#4478), which the client does not read.
    */
   load_pct: number;
-  load_health: LoadHealth;
+  load_health?: LoadHealth;
   overallocated: boolean;
   /** The day's hours include a full-time estimate for an open task whose assignee has no resource assignment of theirs (#4936). */
   includes_estimate?: boolean;
@@ -249,8 +249,10 @@ const LOAD_COLOR_BY_HEALTH: Record<LoadHealth, LoadColor> = {
  * styles with. The wire speaks snake_case like every other health band; the
  * hyphenated spelling is a client presentation detail and stays here (#4478).
  */
-export function loadColorFromHealth(health: LoadHealth): LoadColor {
-  return LOAD_COLOR_BY_HEALTH[health];
+export function loadColorFromHealth(health: LoadHealth | undefined, loadPct = 0): LoadColor {
+  // HealthBandEnum is an open enum, and an older API pod mid-rolling-upgrade sends only
+  // the deprecated `load_band`; fall back to the same rule the server applies.
+  return (health && LOAD_COLOR_BY_HEALTH[health]) || loadColor(loadPct);
 }
 
 /**

@@ -589,7 +589,7 @@ and both parameters will be `deprecated: true` in the schema.
 `GET /api/v1/projects/{id}/utilization/` gives each day a load band. The current release
 sends it as `load_band` with hyphenated values (`on-track`, `at-risk`, `critical`). Every
 other band in the API uses the snake_case `HealthBandEnum` values. From 0.5 each day
-also carries `load_health`, the same verdict as `on_track`, `at_risk` or `critical`, in
+will also carry `load_health`, the same verdict as `on_track`, `at_risk` or `critical`, in
 the same `HealthBandEnum` component. `load_band` stays as a deprecated alias.
 The value is renamed under a new field name, not in place, so that a client
 that matches the hyphenated strings keeps working through the window. Renaming the

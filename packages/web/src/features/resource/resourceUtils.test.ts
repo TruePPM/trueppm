@@ -302,6 +302,13 @@ describe('loadColorFromHealth', () => {
       expect(loadColorFromHealth(health(pct))).toBe(loadColor(pct));
     }
   });
+
+  it('falls back to the pct rule for a missing or unrecognized value', () => {
+    expect(loadColorFromHealth(undefined, 120)).toBe('critical');
+    expect(loadColorFromHealth(undefined, 90)).toBe('at-risk');
+    expect(loadColorFromHealth('mystery' as never, 50)).toBe('on-track');
+    expect(loadColorFromHealth(undefined)).toBe('on-track');
+  });
 });
 
 describe('loadColor', () => {

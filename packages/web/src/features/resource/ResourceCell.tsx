@@ -41,7 +41,7 @@ export function ResourceCell({
   // load%, band, and the overallocated verdict are server-owned (#989) — the grid
   // renders them rather than re-deriving from raw hours + capacity.
   const pct = entry?.load_pct ?? 0;
-  const color = entry ? loadColorFromHealth(entry.load_health) : 'on-track';
+  const color = entry ? loadColorFromHealth(entry.load_health, entry.load_pct) : 'on-track';
   const barHeight = Math.min(pct, 120); // cap visual bar at 120% to stay in bounds
 
   const isOverallocated = (entry?.overallocated ?? false) && !!onOpenDrawer && !!entry;
