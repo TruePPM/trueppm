@@ -423,6 +423,84 @@ class TestTaskHistoryAPI:
         assert assignee_diffs[0]["new"] == expected
         assert assignee_diffs[0]["new"] != str(owner.pk)  # type: ignore[attr-defined]
 
+    @pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.SCHEDULER])
+    def test_account_relation_values_are_withheld_below_admin(
+        self,
+        project: Project,
+        task: Task,
+        owner: object,
+        owner_membership: ProjectMembership,
+        role: int,
+    ) -> None:
+        """Below Admin the per-task feed follows the project history policy: an
+        account relation's value is null with ``*_display`` "Hidden" (set side) or
+        bare null (unset side), while the actor of the change stays visible."""
+        named = User.objects.create_user(
+            username="named-assignee", password="pw", first_name="Grace", last_name="Hopper"
+        )
+        reader = User.objects.create_user(username=f"reader-{role}", password="pw")
+        ProjectMembership.objects.create(project=project, user=reader, role=role)
+        owner.first_name, owner.last_name = "Ada", "Lovelace"  # type: ignore[attr-defined]
+        owner.save()  # type: ignore[attr-defined]
+
+        task.assignee = named  # type: ignore[assignment]
+        task._history_user = owner  # type: ignore[attr-defined]
+        task.save()
+        task.assignee = None  # type: ignore[assignment]
+        task._history_user = owner  # type: ignore[attr-defined]
+        task.save()
+
+        client = APIClient()
+        client.force_authenticate(user=reader)
+        base = f"/api/v1/projects/{project.pk}/tasks/{task.pk}/history/"
+        for url, key in ((base, None), (f"{base}?include=comments", "detail")):
+            r = client.get(url)
+            assert r.status_code == 200
+            assert "Grace" not in str(r.data) and "Hopper" not in str(r.data)
+            assert str(named.pk) not in {  # the raw id is withheld too
+                str(v) for rec in r.data["results"] for d in rec["diff"] for v in d.values()
+            }
+            records = [rec for rec in r.data["results"] if rec.get("history_type") == "~"]
+            diffs = [
+                d
+                for rec in records
+                for d in (rec[key]["diff"] if key else rec["diff"])
+                if d["field"] == "assignee"
+            ]
+            set_row, cleared_row = sorted(diffs, key=lambda d: "old_display" in d)
+            assert set_row == {
+                "field": "assignee",
+                "old": None,
+                "new": None,
+                "new_display": "Hidden",
+            }
+            assert cleared_row == {
+                "field": "assignee",
+                "old": None,
+                "new": None,
+                "old_display": "Hidden",
+            }
+            # The actor of the change is a separate fact and stays visible (ADR-0394).
+            assert {rec["history_user_display"] for rec in records} == {"Ada Lovelace"}
+
+    def test_admin_still_reads_account_relation_names(
+        self, project: Project, task: Task, owner_membership: ProjectMembership
+    ) -> None:
+        """Owner/Admin keep the resolved full name, with no ``*_display`` marker."""
+        named = User.objects.create_user(
+            username="named-assignee", password="pw", first_name="Grace", last_name="Hopper"
+        )
+        admin = User.objects.create_user(username="proj-admin", password="pw")
+        ProjectMembership.objects.create(project=project, user=admin, role=Role.ADMIN)
+        task.assignee = named  # type: ignore[assignment]
+        task.save()
+
+        client = APIClient()
+        client.force_authenticate(user=admin)
+        r = client.get(f"/api/v1/projects/{project.pk}/tasks/{task.pk}/history/")
+        diffs = [d for rec in r.data["results"] for d in rec["diff"] if d["field"] == "assignee"]
+        assert diffs == [{"field": "assignee", "old": None, "new": "Grace Hopper"}]
+
     def test_empty_change_record_is_stripped(
         self,
         owner_client: APIClient,
@@ -1722,6 +1800,46 @@ class TestResourceActivityStream:
         added = next(e for e in r.data["results"] if e["event_type"] == "assignee_added")
         assert added["detail"]["resource_name"] == "Ada"
         assert added["actor"]["display_name"] == "Owen"
+
+    @pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.SCHEDULER, Role.ADMIN])
+    def test_resource_names_are_withheld_below_admin(
+        self,
+        project: Project,
+        task: Task,
+        owner: object,
+        owner_membership: ProjectMembership,
+        role: int,
+    ) -> None:
+        """The assigned person's name and id follow the diff policy: below Admin the
+        name is "Hidden" and the id is dropped; Admin keeps both; actor stays."""
+        from trueppm_api.apps.projects.models import TaskActivityEvent
+
+        for event_type in ("assignee_added", "assignee_removed", "assignee_units_changed"):
+            TaskActivityEvent.objects.create(
+                task=task,
+                actor=owner,
+                event_type=event_type,
+                detail={"resource_id": "r1", "resource_name": "Ada", "units": "1.00"},
+            )
+        reader = User.objects.create_user(username=f"res-reader-{role}", password="pw")
+        ProjectMembership.objects.create(project=project, user=reader, role=role)
+        client = APIClient()
+        client.force_authenticate(user=reader)
+        r = client.get(f"/api/v1/projects/{project.pk}/tasks/{task.pk}/history/?include=resources")
+        assert r.status_code == 200
+        events = [e for e in r.data["results"] if e["event_type"].startswith("assignee_")]
+        assert len(events) == 3
+        for e in events:
+            assert e["actor"] is not None
+            if role >= Role.ADMIN:
+                assert e["detail"]["resource_name"] == "Ada"
+                assert e["detail"]["resource_id"] == "r1"
+            else:
+                assert e["detail"]["resource_name"] == "Hidden"
+                assert "resource_id" not in e["detail"]
+                assert "Ada" not in str(e) and "r1" not in str(e["detail"])
+        # The stored row is untouched (a copy was redacted, not the data).
+        assert TaskActivityEvent.objects.filter(detail__resource_name="Ada").count() == 3
 
     def test_resources_token_excludes_other_event_types(
         self,

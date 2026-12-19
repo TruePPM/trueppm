@@ -466,10 +466,10 @@ function DiffRows({ entry }: { entry: TaskActivityEntry }) {
             {fieldLabel(d.field)}
           </dt>
           <dd className="flex min-w-0 items-baseline gap-1 text-neutral-text-primary tppm-mono">
-            {d.old != null && (
+            {(d.old != null || d.old_display != null) && (
               <>
                 <span className="max-w-[90px] truncate text-neutral-text-secondary line-through">
-                  {formatDiffValue(d.field, d.old)}
+                  {d.old_display ?? formatDiffValue(d.field, d.old)}
                 </span>
                 <span className="text-neutral-text-secondary" aria-hidden="true">
                   →
@@ -477,7 +477,7 @@ function DiffRows({ entry }: { entry: TaskActivityEntry }) {
               </>
             )}
             <span className="max-w-[120px] truncate font-medium">
-              {formatDiffValue(d.field, d.new)}
+              {d.new_display ?? formatDiffValue(d.field, d.new)}
             </span>
           </dd>
         </div>

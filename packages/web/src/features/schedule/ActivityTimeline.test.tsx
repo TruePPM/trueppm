@@ -915,6 +915,29 @@ describe('ActivityTimeline — value formatting and detail edges', () => {
     expect(screen.getByText('—')).toBeInTheDocument();
   });
 
+  it('renders a withheld account relation as "Hidden", the same word the project changelog uses', () => {
+    const rec = field(
+      [
+        { field: 'assignee', old: null, new: null, new_display: 'Hidden' },
+        { field: 'blocked_by', old: null, new: null, old_display: 'Hidden' },
+      ],
+      {
+        id: 44,
+        actor: { id: 'u-bob', display_name: 'Bob' },
+        timestamp: '2026-05-02T10:00:00Z',
+      },
+    );
+    historySpy.mockReturnValue(makeHistory([rec]));
+    renderWithProviders(<ActivityTimeline projectId="p1" taskId="t1" />);
+    fireEvent.click(screen.getByRole('button', { name: /Show changes/i }));
+    // The set side reads "Hidden"; a withheld old side keeps its struck-through slot
+    // instead of disappearing as if the field had been unset.
+    expect(screen.getAllByText('Hidden')).toHaveLength(2);
+    expect(screen.getByText('Hidden', { selector: '.line-through' })).toBeInTheDocument();
+    // The actor stays visible.
+    expect(screen.getByText('Bob')).toBeInTheDocument();
+  });
+
   it('falls back to the raw status token for an unknown status value', () => {
     const rec = field([{ field: 'status', old: 'NOT_STARTED', new: 'ARCHIVED' }], {
       id: 43,

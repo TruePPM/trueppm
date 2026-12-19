@@ -103,6 +103,7 @@ from trueppm_api.apps.access.services import (
     transfer_project_ownership,
 )
 from trueppm_api.apps.history.diff_policy import (
+    HIDDEN_RELATION_DISPLAY,
     HISTORY_DIFF_NOISE,
     HISTORY_DIFF_PROMOTED_WHEN_ALONE,
     is_compared,
@@ -17005,11 +17006,28 @@ def _attachment_activity_events(
     return events, truncated
 
 
+_PERSON_NAMING_EVENT_TYPES = frozenset(
+    {"assignee_added", "assignee_removed", "assignee_units_changed"}
+)
+
+
+def _without_person(detail: Any) -> Any:
+    """Copy of a stored assignment ``detail`` with the person's name and id withheld."""
+    if not isinstance(detail, dict):
+        return detail
+    hidden = {k: v for k, v in detail.items() if k != "resource_id"}
+    if "resource_name" in hidden:
+        hidden["resource_name"] = HIDDEN_RELATION_DISPLAY
+    return hidden
+
+
 def _stored_activity_events(
     task: Any,
     event_types: list[str],
     cap: int,
     until: datetime.datetime | None,
+    *,
+    show_people: bool = True,
 ) -> tuple[list[tuple[Any, dict[str, Any]]], bool]:
     """Events read verbatim from ``TaskActivityEvent`` for the given ``event_types``.
 
@@ -17022,6 +17040,11 @@ def _stored_activity_events(
     assignment units cannot be reconstructed at read time) and surfaced as-is;
     ``actor`` is null for the system events (``cpm_recalculated``,
     ``baseline_drift_detected``).
+
+    The assignment events name the assigned person's resource, an account relation:
+    below Admin (``show_people`` false) the name becomes
+    :data:`HIDDEN_RELATION_DISPLAY` and the resource id is dropped, matching the diff
+    rows. The stored ``detail`` is copied, never mutated. The actor stays visible.
     """
     created_before = {"created_at__lt": until} if until is not None else {}
     rows = list(
@@ -17037,7 +17060,11 @@ def _stored_activity_events(
                 "event_type": ev.event_type,
                 "actor": _activity_actor(ev.actor),
                 "timestamp": ev.created_at.isoformat(),
-                "detail": ev.detail,
+                "detail": (
+                    ev.detail
+                    if show_people or ev.event_type not in _PERSON_NAMING_EVENT_TYPES
+                    else _without_person(ev.detail)
+                ),
             },
         )
         for ev in rows[:cap]
@@ -17051,6 +17078,8 @@ def _build_activity_events(
     request: Request,
     cap: int,
     until: datetime.datetime | None = None,
+    *,
+    show_people: bool = True,
 ) -> tuple[list[tuple[Any, dict[str, Any]]], bool]:
     """Build the opt-in activity streams merged into the task history feed.
 
@@ -17091,6 +17120,7 @@ def _build_activity_events(
                 ["assignee_added", "assignee_removed", "assignee_units_changed"],
                 cap,
                 until,
+                show_people=show_people,
             )
         )
     if "dependencies" in include:
@@ -17297,16 +17327,32 @@ def _collect_fk_ids(
         bucket.add(new_val)
 
 
+def _names_a_person(field: Any) -> bool:
+    """Whether a diffed relation points at an account (``assignee``, ``blocked_by``, ...).
+
+    Decided by the related model rather than a list of field names, so a user FK
+    added to ``Task`` later is withheld the day it is added.
+    """
+    from django.contrib.auth import get_user_model
+
+    return bool(field.is_relation and field.related_model is get_user_model())
+
+
 def _resolve_fk_labels(
-    diff_fields: tuple[Any, ...], fk_ids: dict[str, set[Any]]
+    diff_fields: tuple[Any, ...], fk_ids: dict[str, set[Any]], *, show_people: bool
 ) -> dict[str, dict[Any, str]]:
     """Batch-resolve collected FK ids to human-readable labels.
 
     Returns ``{field_name: {pk: label}}`` with a single query per related model.
+    Account relations are not resolved at all when ``show_people`` is false: the
+    names are never loaded, so no later render path can emit one (see
+    ``_render_diff_row``).
     """
     fields_by_name = {field.name: field for field in diff_fields}
     fk_labels: dict[str, dict[Any, str]] = {}
     for field_name, ids in fk_ids.items():
+        if not show_people and _names_a_person(fields_by_name[field_name]):
+            continue
         related_model = fields_by_name[field_name].related_model
         fk_labels[field_name] = {
             obj.pk: _history_fk_label(obj)
@@ -17316,9 +17362,31 @@ def _resolve_fk_labels(
 
 
 def _render_diff_row(
-    field: Any, old_val: Any, new_val: Any, fk_labels: dict[str, dict[Any, str]]
+    field: Any,
+    old_val: Any,
+    new_val: Any,
+    fk_labels: dict[str, dict[Any, str]],
+    *,
+    show_people: bool,
 ) -> dict[str, Any]:
-    """Render one diff row, resolving FK values to labels and scalars to strings."""
+    """Render one diff row, resolving FK values to labels and scalars to strings.
+
+    The values of account relations follow the project history policy: readers
+    below project Admin get them withheld, in the same shape the project history
+    and changelog use — a side that held a value is ``null`` with ``*_display`` set
+    to :data:`HIDDEN_RELATION_DISPLAY`, an unset side is a bare ``null``, so
+    "cleared" and "hidden" stay distinguishable. The row itself is kept, so the
+    reader still learns that the field changed. The actor of the change
+    (``history_user``) is a separate fact and stays visible to every member
+    (ADR-0394).
+    """
+    if not show_people and _names_a_person(field):
+        hidden: dict[str, Any] = {"field": field.name, "old": None, "new": None}
+        if old_val is not None:
+            hidden["old_display"] = HIDDEN_RELATION_DISPLAY
+        if new_val is not None:
+            hidden["new_display"] = HIDDEN_RELATION_DISPLAY
+        return hidden
     if field.is_relation:
         labels = fk_labels.get(field.name, {})
         old_repr = labels.get(old_val) if old_val is not None else None
@@ -17334,6 +17402,8 @@ def _render_history_items(
     raw_changes: list[list[tuple[Any, Any, Any]]],
     fk_labels: dict[str, dict[Any, str]],
     include: frozenset[str],
+    *,
+    show_people: bool,
 ) -> tuple[list[dict[str, Any]], list[tuple[Any, dict[str, Any]]]]:
     """Pass 2: render response items, dropping bare-"Updated" change records.
 
@@ -17351,7 +17421,7 @@ def _render_history_items(
     merged: list[tuple[Any, dict[str, Any]]] = []
     for record, changes in zip(records, raw_changes, strict=True):
         diff = [
-            _render_diff_row(field, old_val, new_val, fk_labels)
+            _render_diff_row(field, old_val, new_val, fk_labels, show_people=show_people)
             for field, old_val, new_val in visible_changes(changes, lambda c: str(c[0].name))
         ]
 
@@ -17394,6 +17464,8 @@ def _merge_activity_feed(
     result: list[dict[str, Any]],
     merged: list[tuple[Any, dict[str, Any]]],
     count_truncated: bool,
+    *,
+    show_people: bool = True,
 ) -> tuple[list[Any], bool]:
     """Merge non-diff activity sources into the feed (unified newest-first order).
 
@@ -17404,7 +17476,7 @@ def _merge_activity_feed(
     if not include:
         return result, count_truncated
     extra_events, extra_truncated = _build_activity_events(
-        task, include, request, _MAX_HISTORY_ROWS, until=until
+        task, include, request, _MAX_HISTORY_ROWS, until=until, show_people=show_people
     )
     merged.extend(extra_events)
     count_truncated = count_truncated or extra_truncated
@@ -17560,6 +17632,24 @@ def _history_paginated_response(
                                             "field": serializers.CharField(),
                                             "old": serializers.CharField(allow_null=True),
                                             "new": serializers.CharField(allow_null=True),
+                                            "old_display": serializers.CharField(
+                                                required=False,
+                                                help_text=(
+                                                    '"Hidden" when an account relation '
+                                                    "value (assignee, blocked_by, "
+                                                    "on_behalf_of) is withheld from a "
+                                                    "reader below Admin; absent otherwise."
+                                                ),
+                                            ),
+                                            "new_display": serializers.CharField(
+                                                required=False,
+                                                help_text=(
+                                                    '"Hidden" when an account relation '
+                                                    "value (assignee, blocked_by, "
+                                                    "on_behalf_of) is withheld from a "
+                                                    "reader below Admin; absent otherwise."
+                                                ),
+                                            ),
                                         },
                                     ),
                                     # Unified activity keys — present only when `include`
@@ -17646,7 +17736,10 @@ class TaskHistoryView(APIView):
     the user who made the change; history_user_display is their full name with a
     username fallback (both null for programmatic writes). FK values
     (assignee, sprint, …) are resolved to human-readable labels via a single
-    batched query per related model (no N+1 over the history).
+    batched query per related model (no N+1 over the history). The values of
+    account relations (``assignee``, ``blocked_by``, ``on_behalf_of``) are resolved
+    only for Owner/Admin, as on the project history and changelog; below Admin they
+    are ``null`` with ``old_display``/``new_display`` set to ``"Hidden"``.
     """
 
     # IsProjectNotArchived is deliberately omitted: history/activity is a read-only
@@ -17678,10 +17771,18 @@ class TaskHistoryView(APIView):
         # is not known until the routine rows for that record exist (#3306).
         diff_fields = _history_diff_fields() + _history_promoted_diff_fields()
         raw_changes, fk_ids = _compute_raw_changes(records, diff_seed, diff_fields)
-        fk_labels = _resolve_fk_labels(diff_fields, fk_ids)
-        result, merged = _render_history_items(records, raw_changes, fk_labels, include)
+        # Account relations in the diff are Admin+ only, like the project history and
+        # changelog; the actor stays visible to every member (ADR-0394).
+        from trueppm_api.apps.access.permissions import _membership_role
+
+        role = _membership_role(request, project.pk)
+        show_people = role is not None and role >= Role.ADMIN
+        fk_labels = _resolve_fk_labels(diff_fields, fk_ids, show_people=show_people)
+        result, merged = _render_history_items(
+            records, raw_changes, fk_labels, include, show_people=show_people
+        )
         feed, count_truncated = _merge_activity_feed(
-            task, include, request, until, result, merged, count_truncated
+            task, include, request, until, result, merged, count_truncated, show_people=show_people
         )
 
         if until is not None:
