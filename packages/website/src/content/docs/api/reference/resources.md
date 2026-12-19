@@ -226,7 +226,7 @@ In 0.5 these fields will be stored and echoed back only; they will not constrain
 schedule, and nothing will warn when an assignment falls outside the window.
 
 Since 0.4 `effective_max_units` is the denominator behind
-`GET /projects/{id}/utilization/` (`max_units`, `load_pct`, `load_band`,
+`GET /projects/{id}/utilization/` (`max_units`, `load_pct`, `load_band` and, from 0.5, `load_health`,
 `overallocated`), `/resources/heatmap/`, `/resources/summary/`,
 `/resource-allocation/` (`max_units`), the `overallocation` items on
 `/projects/{id}/attention/`, `Task.assignee_is_overallocated`, the

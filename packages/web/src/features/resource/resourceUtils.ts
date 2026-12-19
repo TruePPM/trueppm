@@ -91,9 +91,12 @@ export interface UtilizationDayEntry {
    * per-day load% (hours / capacity × 100), the on-track/at-risk/critical band, and
    * the overallocated flag (load_pct > 100). The grid renders these instead of
    * re-deriving them from raw hours, so a headless/MCP client reads the same verdict.
+   * `load_health` is that band in the API's health vocabulary (`on_track`…); map it to
+   * a presentation token with `loadColorFromHealth`. The server also still sends the
+   * deprecated hyphenated `load_band` (#4478), which the client does not read.
    */
   load_pct: number;
-  load_band: LoadColor;
+  load_health?: LoadHealth;
   overallocated: boolean;
   /** The day's hours include a full-time estimate for an open task whose assignee has no resource assignment of theirs (#4936). */
   includes_estimate?: boolean;
@@ -229,7 +232,28 @@ export function fitToProjectWindow(
 // Load % and color
 // ---------------------------------------------------------------------------
 
+/** Presentation token keyed to the `semantic-*` color classes below. */
 export type LoadColor = 'on-track' | 'at-risk' | 'critical';
+
+/** The server's per-day load band, in the API's one health vocabulary (`HealthBandEnum`). */
+export type LoadHealth = 'on_track' | 'at_risk' | 'critical';
+
+const LOAD_COLOR_BY_HEALTH: Record<LoadHealth, LoadColor> = {
+  on_track: 'on-track',
+  at_risk: 'at-risk',
+  critical: 'critical',
+};
+
+/**
+ * Map the server's `load_health` wire value to the `LoadColor` token the grid
+ * styles with. The wire speaks snake_case like every other health band; the
+ * hyphenated spelling is a client presentation detail and stays here (#4478).
+ */
+export function loadColorFromHealth(health: LoadHealth | undefined, loadPct = 0): LoadColor {
+  // HealthBandEnum is an open enum, and an older API pod mid-rolling-upgrade sends only
+  // the deprecated `load_band`; fall back to the same rule the server applies.
+  return (health && LOAD_COLOR_BY_HEALTH[health]) || loadColor(loadPct);
+}
 
 /**
  * Capacity in hours/day = hours_per_day × max_units (rule 92).

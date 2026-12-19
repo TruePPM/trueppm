@@ -19,7 +19,7 @@ const baseEntry: UtilizationDayEntry = {
   hours: 9,
   tasks: ['task-1', 'task-2'],
   load_pct: 112.5,
-  load_band: 'critical',
+  load_health: 'critical',
   overallocated: true,
 };
 
@@ -91,7 +91,7 @@ describe('ResourceCell — non-overallocated', () => {
   // is whether the DOM node is a native <button> wired to onOpenDrawer, not
   // whether an accessibility role is present. Assert on tagName, not role.
   it('renders a div, not a native button, even with onOpenDrawer wired', () => {
-    const entry: UtilizationDayEntry = { ...baseEntry, load_pct: 60, load_band: 'on-track', overallocated: false };
+    const entry: UtilizationDayEntry = { ...baseEntry, load_pct: 60, load_health: 'on_track', overallocated: false };
     const { container } = render(
       <ResourceCell {...defaultProps} entry={entry} onOpenDrawer={vi.fn()} />
     );
@@ -101,7 +101,7 @@ describe('ResourceCell — non-overallocated', () => {
 
   it('does not call onOpenDrawer when clicked', async () => {
     const onOpenDrawer = vi.fn();
-    const entry: UtilizationDayEntry = { ...baseEntry, load_pct: 60, load_band: 'on-track', overallocated: false };
+    const entry: UtilizationDayEntry = { ...baseEntry, load_pct: 60, load_health: 'on_track', overallocated: false };
     render(<ResourceCell {...defaultProps} entry={entry} onOpenDrawer={onOpenDrawer} />);
     await userEvent.click(screen.getByRole('button'));
     expect(onOpenDrawer).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ const loadedEntry: UtilizationDayEntry = {
   hours: 4.8,
   tasks: ['task-1'],
   load_pct: 60,
-  load_band: 'on-track',
+  load_health: 'on_track',
   overallocated: false,
 };
 
@@ -158,7 +158,7 @@ const emptyEntry: UtilizationDayEntry = {
   hours: 0,
   tasks: [],
   load_pct: 0,
-  load_band: 'on-track',
+  load_health: 'on_track',
   overallocated: false,
 };
 
@@ -185,7 +185,7 @@ describe('ResourceCell — load bar', () => {
   });
 
   it('colors the bar from the server-owned load band', () => {
-    const atRisk: UtilizationDayEntry = { ...loadedEntry, load_pct: 92, load_band: 'at-risk' };
+    const atRisk: UtilizationDayEntry = { ...loadedEntry, load_pct: 92, load_health: 'at_risk' };
     const { container } = render(<ResourceCell {...defaultProps} entry={atRisk} />);
     expect(bar(container)?.className).toContain('bg-semantic-at-risk');
   });

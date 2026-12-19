@@ -83,6 +83,7 @@ const FIXTURE_UTILIZATION = {
           hours: 10,
           tasks: [TASK_A_ID, TASK_B_ID],
           load_pct: 125,
+          load_health: 'critical',
           load_band: 'critical',
           overallocated: true,
         },

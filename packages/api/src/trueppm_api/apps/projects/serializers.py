@@ -15997,13 +15997,37 @@ class ProjectBlockedRollupSerializer(serializers.Serializer[dict[str, Any]]):
     truncated = serializers.BooleanField(read_only=True)
 
 
+@extend_schema_serializer(deprecate_fields=["load_band"])
 class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
-    """One day of one resource's load in :func:`utilization.compute_utilization` (#3679)."""
+    """One day of one resource's load in :func:`utilization.compute_utilization` (#3679).
+
+    ``load_health`` is the day's band in the API's one health vocabulary, the same
+    three values as every other band. The literal list below must match
+    ``HEALTH_BAND_CHOICES`` in ``views`` (not imported: ``views`` imports this module) so
+    the schema resolves it to ``HealthBandEnum``. ``load_band`` is the 0.4 hyphenated
+    spelling of the same verdict, kept for one minor release under
+    ``api/stability.md``'s deprecation window rather than renamed in place (#4478).
+    """
 
     hours = serializers.FloatField(read_only=True)
     tasks = serializers.ListField(child=serializers.CharField(), read_only=True)
     load_pct = serializers.FloatField(read_only=True)
-    load_band = serializers.ChoiceField(choices=["on-track", "at-risk", "critical"], read_only=True)
+    load_health = serializers.ChoiceField(
+        choices=["on_track", "at_risk", "critical"],
+        read_only=True,
+        help_text=(
+            "The day's load verdict: `critical` above 100% load, `at_risk` from 85% to "
+            "100%, `on_track` below 85%."
+        ),
+    )
+    load_band = serializers.ChoiceField(
+        choices=["on-track", "at-risk", "critical"],
+        read_only=True,
+        help_text=(
+            "Deprecated hyphenated spelling of `load_health` (#4478); the same verdict. "
+            "Removed no earlier than 0.6."
+        ),
+    )
     overallocated = serializers.BooleanField(read_only=True)
     includes_estimate = serializers.BooleanField(
         read_only=True,

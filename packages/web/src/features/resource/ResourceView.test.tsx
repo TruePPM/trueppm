@@ -105,7 +105,7 @@ function utilDay(overrides: Partial<UtilizationDayEntry> = {}): UtilizationDayEn
     hours: 8,
     tasks: ['task-1'],
     load_pct: 100,
-    load_band: 'on-track',
+    load_health: 'on_track',
     overallocated: false,
     ...overrides,
   };
