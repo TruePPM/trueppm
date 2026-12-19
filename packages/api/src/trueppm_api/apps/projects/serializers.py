@@ -12661,6 +12661,20 @@ class RetroActionItemPromotedTaskSerializer(serializers.Serializer[dict[str, Any
     task = TaskSerializer(read_only=True)
 
 
+class RetroActionItemPulledTaskSerializer(RetroActionItemPromotedTaskSerializer):
+    """The pull-to-sprint 200: the task, plus the optional ADR-0101 ``warnings``.
+
+    ``warnings`` carries the warn-level guardrail rules the assignment tripped, in
+    the same ``{rule, detail}`` shape as a task update. Absent on a clean pull.
+    """
+
+    warnings = serializers.ListField(
+        child=TaskWriteWarningSerializer(),
+        required=False,
+        help_text="Warn-level sprint-composition guardrails the pull tripped.",
+    )
+
+
 class DidntShipItemSerializer(serializers.Serializer[dict[str, Any]]):
     """One task that was in the sprint at close but didn't complete (#985).
 

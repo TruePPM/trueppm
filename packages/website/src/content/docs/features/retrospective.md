@@ -1,6 +1,7 @@
 ---
 title: Retrospective panel
 description: Notes + action items with explicit per-item promotion into the project backlog, a team-visibility gate, and prior-retro context.
+documentedFor: "0.5"
 ---
 
 This is for a Scrum Master and team wrapping up a sprint together. It's the retrospective surface where the team reflects on how the sprint went: a notes area for the discussion, plus a list of action items with optional **story points** — the team's own size estimate for a piece of work, distinct from the schedule's duration estimate. Each saved action item carries an explicit **Promote to backlog** button — promoting creates a real task in the project backlog, and the resulting task surfaces back as a task link chip on the action item so you can see it was followed through on.
@@ -85,7 +86,11 @@ The retro panel keeps the item ids it gets back from each save. Items a teammate
 Promotion is **explicit, per item** — saving the retro never creates tasks (sprint sovereignty per ADR-0071).
 
 - **Promote** creates a task with name = the action item text, the item's story points, and unconditionally `status = BACKLOG` with **no sprint** — the request body cannot smuggle a `sprint_id`. The created task's UUID is recorded on the item's `promoted_task_id`, so subsequent reads render the link chip. Promoting an already-promoted item returns 409 with the existing `task_id` (safe to retry).
-- **Pull to sprint** is the only path that puts a retro action item directly into a sprint: it atomically promotes the item and assigns the task to a target sprint in the same project. The target must be in the **Planned** state, and the caller needs the Resource Manager role or above.
+- **Pull to sprint** is the only path that puts a retro action item directly into a sprint: it atomically promotes the item and assigns the task to a target sprint in the same project. The target must be in the **Planned** state, and the caller needs the Resource Manager role or above. The pull applies the same Owner block, warn and phase checks as editing a task's sprint: a rule the project Owner escalated to block refuses the pull (`guardrail_blocked`), a phase is always refused (`phase_in_sprint_forbidden`), and a rule left at warn assigns the task and returns it in a `warnings` array.
+
+  :::note[Ships in 0.5]
+  The guardrail checks on the pull ship in 0.5. In the current release the pull assigns the task to the target sprint without evaluating the project's sprint-composition guardrails, so an Owner-escalated block or a phase is not refused and no `warnings` array is returned.
+  :::
 
 ## Related ADRs
 

@@ -23,7 +23,10 @@ from rest_framework.test import APIClient
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import (
     Calendar,
+    GuardrailLevel,
+    GuardrailPolicySource,
     Project,
+    ProjectGuardrailPolicy,
     RetroActionItem,
     Sprint,
     SprintRetro,
@@ -903,3 +906,130 @@ def test_promotion_and_carryover_task_frames_carry_id_without_task_id_alias(
         assert "task_id" not in payload
     assert frames["task_updated"]["sprint_id"] == str(target.pk)
     assert frames["task_updated"]["source"] == "retro_carryover"
+
+
+# ---------------------------------------------------------------------------
+# Pull-to-sprint — ADR-0101 guardrails (#5398)
+#
+# A freshly promoted task has no dates, no children and is not recurring, so the
+# evaluator cannot trip in the promote-in-this-call branch. These tests use the
+# ALREADY-PROMOTED path with a task that does trip, mirroring the task PATCH path.
+# ---------------------------------------------------------------------------
+
+
+def _planned_sprint(project: Project) -> Sprint:
+    return Sprint.objects.create(
+        project=project,
+        name="Next",
+        start_date=date(2026, 4, 15),
+        finish_date=date(2026, 4, 28),
+        state=SprintState.PLANNED,
+    )
+
+
+def _pull(user: object, sprint: Sprint, item: RetroActionItem, target: Sprint) -> Any:
+    return _client(user).post(
+        f"/api/v1/sprints/{sprint.pk}/retrospective/action-items/{item.pk}/pull-to-sprint/",
+        {"target_sprint_id": str(target.pk)},
+        format="json",
+    )
+
+
+def _promoted_item(project: Project, **task_fields: Any) -> tuple[Sprint, RetroActionItem, Task]:
+    sprint, _, item = _retro_with_item(project)
+    task = Task.objects.create(
+        project=project, name="Carry", duration=1, status=TaskStatus.BACKLOG, **task_fields
+    )
+    item.promoted_task_id = task.pk
+    item.save(update_fields=["promoted_task_id"])
+    return sprint, item, task
+
+
+def _owner(project: Project) -> object:
+    u = User.objects.create_user(username="owner", password="pw")
+    ProjectMembership.objects.create(project=project, user=u, role=Role.OWNER)
+    return u
+
+
+def _block(project: Project, rule: str) -> None:
+    ProjectGuardrailPolicy.objects.create(
+        project=project,
+        levels={rule: GuardrailLevel.BLOCK},
+        source=GuardrailPolicySource.OWNER,
+    )
+
+
+@pytest.mark.django_db
+def test_pull_owner_block_matches_task_patch_body_and_writes_nothing(
+    project: Project,
+    scheduler_user: object,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
+    sprint, item, task = _promoted_item(project, is_recurring=True)
+    target = _planned_sprint(project)
+    _block(project, "recurring_in_sprint")
+
+    patch_resp = _client(_owner(project)).patch(
+        f"/api/v1/tasks/{task.pk}/", {"sprint": str(target.pk)}, format="json"
+    )
+    assert patch_resp.status_code == 400
+    assert patch_resp.data["code"] == "guardrail_blocked"
+
+    with django_capture_on_commit_callbacks(execute=False) as callbacks:
+        resp = _pull(scheduler_user, sprint, item, target)
+
+    assert resp.status_code == 400
+    assert resp.json() == patch_resp.json()
+    task.refresh_from_db()
+    assert task.sprint_id is None
+    assert callbacks == []
+
+
+@pytest.mark.django_db
+def test_pull_warn_rule_returns_warnings_and_assigns(
+    project: Project, scheduler_user: object
+) -> None:
+    sprint, item, task = _promoted_item(project, is_recurring=True)
+    target = _planned_sprint(project)
+
+    resp = _pull(scheduler_user, sprint, item, target)
+
+    assert resp.status_code == 200
+    rules = [w["rule"] for w in resp.data["warnings"]]
+    assert "recurring_in_sprint" in rules
+    assert all(w["detail"] for w in resp.data["warnings"])
+    task.refresh_from_db()
+    assert task.sprint_id == target.pk
+
+
+@pytest.mark.django_db
+def test_pull_clean_task_has_no_warnings_key(project: Project, scheduler_user: object) -> None:
+    sprint, item, task = _promoted_item(project)
+    target = _planned_sprint(project)
+
+    resp = _pull(scheduler_user, sprint, item, target)
+
+    assert resp.status_code == 200
+    assert "warnings" not in resp.data
+    task.refresh_from_db()
+    assert task.sprint_id == target.pk
+
+
+@pytest.mark.django_db
+def test_pull_phase_matches_task_patch_body(project: Project, scheduler_user: object) -> None:
+    sprint, item, task = _promoted_item(project, wbs_path="1")
+    Task.objects.create(project=project, name="Child", wbs_path="1.1", duration=1)
+    target = _planned_sprint(project)
+
+    patch_resp = _client(_owner(project)).patch(
+        f"/api/v1/tasks/{task.pk}/", {"sprint": str(target.pk)}, format="json"
+    )
+    assert patch_resp.status_code == 400
+    assert patch_resp.json()["code"] == "phase_in_sprint_forbidden"
+
+    resp = _pull(scheduler_user, sprint, item, target)
+
+    assert resp.status_code == 400
+    assert resp.json() == patch_resp.json()
+    task.refresh_from_db()
+    assert task.sprint_id is None

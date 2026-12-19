@@ -253,9 +253,9 @@ The task-write refusals — `progress_requires_anchor`, `milestone_rollup_locked
 `zero_duration_not_milestone`, `guardrail_blocked` and (from 0.5)
 `sprint_committed_dates_locked` — come from the task
 serializer itself, so they arrive with the **same body** from every endpoint that
-writes a task through it: `POST /api/v1/tasks/`, `PATCH /api/v1/tasks/{id}/`, and the offline
+writes a task through it: `POST /api/v1/tasks/`, `PATCH /api/v1/tasks/{id}/` and the offline
 [sync upload](/features/offline-sync/#upload-endpoint), where one refused row
-refuses the whole batch with this `400`. The exception is `sprint_committed_dates_locked`,
+refuses the whole batch with this `400`. The retro [pull-to-sprint](/features/retrospective/) action (`POST /api/v1/sprints/{id}/retrospective/action-items/{item_id}/pull-to-sprint/`, from 0.5) does not go through the serializer: it runs only the sprint guardrail evaluator, so it can return just `guardrail_blocked` and `phase_in_sprint_forbidden`, with the same body as the task update path. The other exception is `sprint_committed_dates_locked`,
 which applies to **updates** only (`PATCH`, bulk update and create-as-edit, sync update):
 creating a task with a sprint, `BACKLOG` status and a date is not refused. On the bulk endpoint
 (`POST .../tasks/bulk/`) a refused row is instead reported per row in `rejected[]`

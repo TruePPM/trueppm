@@ -259,7 +259,14 @@ def pull_carryover_item_to_sprint(
         the ``task_created`` broadcast from promotion, if the promote happened
         in this call) — clients can dedupe by ``id``.
 
-    Returns the Task in its post-assign state (sprint set).
+    Raises:
+        GuardrailBlockedError: the assignment trips a rule the project Owner
+            escalated to BLOCK (ADR-0101); nothing is promoted or assigned.
+        rest_framework.exceptions.ValidationError: the item is a phase
+            (``phase_in_sprint_forbidden``, ADR-0293); likewise nothing persists.
+
+    Returns the Task in its post-assign state (sprint set). Tripped WARN-level
+    guardrail rule keys are on ``task.tripped_guardrails``.
     """
     from trueppm_api.apps.projects.models import (
         RetroActionItem,
@@ -300,8 +307,19 @@ def pull_carryover_item_to_sprint(
         else:
             task = Task.objects.select_for_update().get(pk=locked.promoted_task_id)
 
+        # ADR-0101 guardrails, via the evaluator TaskSerializer runs on the REST
+        # update path, so this assignment cannot bypass an Owner-escalated BLOCK
+        # (#5398). Evaluated AFTER the promote above and still inside this atomic
+        # block: a refusal propagates out and unwinds the promotion with it, so a
+        # refused pull never leaves a half-promoted task. WARN rules do not refuse;
+        # they ride back on ``task.tripped_guardrails`` for the view's ``warnings``.
+        from trueppm_api.apps.projects.serializers import TaskSerializer
+
+        tripped = TaskSerializer()._evaluate_task_guardrails(task, target_locked)
+
         task.sprint = target_locked
         task.save(update_fields=["sprint", "server_version"])
+        task.tripped_guardrails = tripped  # type: ignore[attr-defined]
 
         sprint_id = str(target_locked.pk)
 
