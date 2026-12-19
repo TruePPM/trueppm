@@ -91,6 +91,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "commitment_slip_reason_required",
         "delivery_not_replayable",
         "invalid_three_point_estimate",
+        "legacy_status",
         "mention_resolution_failed",
         "milestone_signal_conflict",
         "milestone_targeted_by_sprint",

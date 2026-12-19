@@ -437,6 +437,7 @@ When one request trips several of these, `code` names the first.
 | `unschedulable_change` | `400` | On a task create or `PATCH`: the write would leave a schedule that cannot be recalculated |
 | `summary_rollup_locked` | `400` | A summary task's percent complete is computed |
 | `phase_status_rollup_locked` | `400` | A phase's status is computed |
+| `legacy_status` | `400` | On a task create or `PATCH`: `ON_HOLD` is a legacy status and cannot be set (re-sending it on a row that already holds it is allowed) |
 | `phase_estimate_rollup_locked` | `400` | A phase has no three-point estimate of its own (clearing a leftover one is allowed from 0.5) |
 | `assignee_on_phase` | `400` | A phase cannot be assigned (clearing a leftover assignee is allowed from 0.5) |
 | `phase_in_sprint_forbidden` | `400` | A phase cannot be placed in a sprint |

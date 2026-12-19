@@ -334,3 +334,14 @@ await synchronize({
 | `TaskLink` | `task_links` | — |
 | `TaskRecurrenceRule` | `task_recurrence_rules` | — |
 | `TimeEntry` | `time_entries` | — |
+
+### A task's `percent_complete` is the rolled-up value
+
+From 0.5, a task row's `percent_complete` in the pull will be the value the REST task
+API serves: a summary task's weighted rollup of its children, and a milestone's
+sprint-driven rollup (ADR-0074), instead of the stored column,
+which nothing writes for a summary row. Until then an offline client can show a phase at
+0% that reads 60% online. The rollup is computed when the row is pulled. A child's edit
+moves the child's `sync_seq`, not the parent's, so a delta pull refreshes a parent's
+rollup only when the parent itself changes; a client that needs it current between
+parent edits can recompute it from the child rows it already holds.

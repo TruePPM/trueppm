@@ -128,8 +128,39 @@ class SyncProjectSerializer(serializers.ModelSerializer[Project]):
         ]
 
 
+class _SyncTaskListSerializer(serializers.ListSerializer[Any]):
+    """Batch the milestone rollups of one sync page before serializing it (#1781).
+
+    ``SyncTaskSerializer.to_representation`` serves a milestone's sprint-driven
+    percent the way the REST task list does. Computing it per row would be a query
+    burst per milestone in the page; this attaches every payload in the page with
+    ``batch_compute_milestone_rollups`` (a constant query count) as
+    ``_milestone_rollup``, the same attribute ``TaskViewSet.list`` sets.
+    """
+
+    def to_representation(self, data: Any) -> Any:
+        rows = list(data.all() if hasattr(data, "all") else data)
+        milestones = [t for t in rows if getattr(t, "is_milestone", False)]
+        if milestones:
+            from trueppm_api.apps.projects.services import batch_compute_milestone_rollups
+
+            rollups = batch_compute_milestone_rollups(milestones)
+            for task in milestones:
+                task._milestone_rollup = rollups.get(task.pk)
+        return super().to_representation(rows)
+
+
 class SyncTaskSerializer(serializers.ModelSerializer[Task]):
-    """Sync payload for Task — full CPM and baseline fields for offline scheduling previews."""
+    """Sync payload for Task — full CPM and baseline fields for offline scheduling previews.
+
+    ``percent_complete`` is the value the REST task API serves, not the stored column
+    (#1781): a summary row's stored percent is never written by its rollup, so serving
+    it raw showed an offline client a phase at 0% that reads 60% online. The override
+    in ``to_representation`` mirrors ``TaskSerializer.to_representation``. The value
+    is computed when the row is pulled; a child's edit bumps the child's
+    ``sync_seq``, not the parent's, so a delta pull refreshes a parent's rollup only
+    when the parent itself changes.
+    """
 
     # Computed (ADR-0293): a non-subtask task with >=1 structural (non-subtask)
     # child is a phase. Its status and percent roll up from its children; its three-point
@@ -159,8 +190,24 @@ class SyncTaskSerializer(serializers.ModelSerializer[Task]):
 
         return build_custom_fields_map(obj)
 
+    def to_representation(self, instance: Task) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        # Summary rollup: the ``percent_complete_rollup`` annotation the sync pull
+        # view adds (the same expression the REST list annotates). Absent on a bare
+        # instance, which then serves the stored value as before.
+        rollup = getattr(instance, "percent_complete_rollup", None)
+        if rollup is not None:
+            data["percent_complete"] = round(float(rollup), 2)
+        # Milestone rollup (ADR-0074) wins over the stored value, as it does online.
+        if instance.is_milestone:
+            payload = getattr(instance, "_milestone_rollup", None)
+            if payload and payload.get("percent_complete") is not None:
+                data["percent_complete"] = payload["percent_complete"]
+        return data
+
     class Meta:
         model = Task
+        list_serializer_class = _SyncTaskListSerializer
         fields = [
             "id",
             "server_version",

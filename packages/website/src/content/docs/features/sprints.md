@@ -1,6 +1,7 @@
 ---
 title: Sprints workspace
 description: Sprint header, goal, milestone link, and the cadence timeline strip.
+documentedFor: "0.5"
 ---
 
 The Sprints workspace is where an agile or hybrid team runs its **sprints** — fixed-length iterations of work — day to day: a Scrum Master planning and closing them, and the team tracking progress against them. One page brings together five pieces: the sprint header, its goal, a link to the schedule milestone it advances, a timeline of past and upcoming sprints, and the sprint's task list.
@@ -148,16 +149,25 @@ A read-only sidebar lists the unfinished tasks from the **previous closed sprint
 ![The Close Sprint dialog: remaining task/point count, three carry-over-incomplete-work options (next planned sprint, project backlog, or leave on this sprint), and Cancel / Close sprint buttons](../../../assets/screenshots/sprint-close-dialog.webp)
 
 The close body's `carry_over_to` takes `"none"`, `"backlog"`, or a sprint id. Only
-tasks in a carry-eligible status move — `BACKLOG`, `NOT_STARTED`, `IN_PROGRESS` and
-`REVIEW`. Anything `COMPLETE` stays in the sprint it completed in, because that is the
-set the committed/completed metrics were snapshotted from.
+tasks in a carry-eligible status move — `BACKLOG`, `NOT_STARTED`, `IN_PROGRESS`,
+`REVIEW` and the legacy `ON_HOLD`. Anything `COMPLETE` stays in the sprint it completed
+in, because that is the set the committed/completed metrics were snapshotted from.
+
+:::note[Ships in 0.5]
+Carrying a legacy `ON_HOLD` task over ships in 0.5. In the current release an
+`ON_HOLD` task stays in the closed sprint under every policy and the sprint review
+lists it as dropped. From 0.5 it will move like the backlog item the board shows it
+as, and the `"backlog"` policy will rewrite it to `BACKLOG`. An epic in a sprint will
+also stop counting toward the sprint's committed points, completed velocity and burndown, matching the
+schedule and capacity views, which already leave epics out.
+:::
 
 The two moving policies are deliberately **not** symmetric:
 
 | `carry_over_to` | Sprint | Status |
 |---|---|---|
 | a sprint id | moves to that sprint | **unchanged** — a re-commitment moves nothing else |
-| `"backlog"` | cleared | `NOT_STARTED` → `BACKLOG`; `IN_PROGRESS` and `REVIEW` **preserved** |
+| `"backlog"` | cleared | `NOT_STARTED` and `ON_HOLD` → `BACKLOG`; `IN_PROGRESS` and `REVIEW` **preserved** |
 | `"none"` | unchanged | unchanged — incomplete tasks stay in the closed sprint |
 
 `NOT_STARTED` means "committed to this sprint, not begun" — no longer true once the

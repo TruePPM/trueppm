@@ -1483,13 +1483,21 @@ def burn_series(
 # ---------------------------------------------------------------------------
 
 
-_CARRY_OVER_INCOMPLETE_STATUSES = ("BACKLOG", "NOT_STARTED", "IN_PROGRESS", "REVIEW")
+# ON_HOLD is the legacy status (ADR-0039): the API no longer accepts it on a write,
+# but rows that still carry it are real incomplete work the board already shows in
+# the Backlog column. Leaving them out of this tuple stranded them in the closed
+# sprint under every policy, FK'd to a sprint nobody will reopen (#1781). They carry
+# over exactly like the BACKLOG cards they render as.
+_CARRY_OVER_INCOMPLETE_STATUSES = ("BACKLOG", "NOT_STARTED", "IN_PROGRESS", "REVIEW", "ON_HOLD")
 
 # Statuses that mean "committed to this sprint but not begun", and therefore stop being
 # true the moment ``carry_over_to="backlog"`` takes the task out of every sprint. Only
 # these are rewritten to BACKLOG; IN_PROGRESS and REVIEW describe what a person is
-# actually doing and survive the move (#2913 — see ``apply_carry_over``).
-_DECOMMITTED_ON_CARRY_OVER_TO_BACKLOG = ("NOT_STARTED",)
+# actually doing and survive the move (#2913 — see ``apply_carry_over``). ON_HOLD is
+# rewritten for the same reason NOT_STARTED is: a sprint-less row only reaches the
+# product-backlog grooming list as ``status=BACKLOG``, and ON_HOLD already folds into
+# BACKLOG everywhere it is displayed, so the rewrite loses nothing a user could see.
+_DECOMMITTED_ON_CARRY_OVER_TO_BACKLOG = ("NOT_STARTED", "ON_HOLD")
 
 
 def apply_carry_over(sprint: Any, carry_over_to: str) -> list[str]:
@@ -1518,6 +1526,8 @@ def apply_carry_over(sprint: Any, carry_over_to: str) -> list[str]:
       (``useScheduleTasks`` fetches every live task, unfiltered), so a sprint-less
       IN_PROGRESS task still renders in its real column.
     * ``BACKLOG`` is already BACKLOG and is untouched either way.
+    * Legacy ``ON_HOLD`` (#1781) carries over under either policy and becomes
+      ``BACKLOG`` under the backlog policy, the column it already renders in.
 
     Nothing is lost in either direction regardless: ``snapshot_sprint_task_outcomes``
     runs *before* this and records every task's pre-close ``final_status``.
@@ -1598,10 +1608,10 @@ def snapshot_sprint_task_outcomes(sprint: Any, *, carry_over_to: str) -> None:
             disposition = SprintTaskDisposition.COMPLETED
             row_next_sprint_id = None
         elif carries_to_sprint and task.status in _CARRY_OVER_INCOMPLETE_STATUSES:
-            # Only tasks apply_carry_over actually moves count as carried. A status
-            # outside the carry-over filter (e.g. ON_HOLD) is left in the closed
-            # sprint even under a sprint-target policy, so it is "dropped" (not
-            # carried forward), not "carried".
+            # Only tasks apply_carry_over actually moves count as carried. Every
+            # non-COMPLETE status is in the carry-over filter now (legacy ON_HOLD
+            # joined it in #1781), but the check stays keyed on the shared tuple so
+            # the two functions cannot disagree if a status is ever added.
             disposition = SprintTaskDisposition.CARRIED
             row_next_sprint_id = next_sprint_id
         else:
@@ -3254,11 +3264,14 @@ def snapshot_completed_metrics(sprint: Any) -> None:
     is the count of tasks that completed within the sprint window; subsequent
     carry-over reassignment never inflates these values.
     """
-    from trueppm_api.apps.projects.models import SprintGoalOutcome, Task, TaskStatus
+    from trueppm_api.apps.projects.models import SprintGoalOutcome, Task, TaskStatus, TaskType
 
+    # Epics are left out for the reason committed_sprint_tasks() leaves them out
+    # (#1781): an epic's points are its stories' points, so a completed epic in the
+    # sprint would count the same work twice and push velocity past the commitment.
     completed_qs = Task.objects.filter(
         sprint_id=sprint.pk, status=TaskStatus.COMPLETE, is_deleted=False
-    )
+    ).exclude(type=TaskType.EPIC)
     completed_points = sum(
         p for p in completed_qs.values_list("story_points", flat=True) if p is not None
     )
@@ -4233,11 +4246,11 @@ def detect_commitment_slip(
     ``sprint_pending``) past that sprint's ``finish_date``, and later than the
     finish it had. Pulling an already-late task earlier is not a slip.
     """
-    from trueppm_api.apps.projects.models import SprintState
+    from trueppm_api.apps.projects.models import SprintState, TaskType
 
     if task is None or task.pk is None or not task.sprint_id:
         return None
-    if task.sprint_pending or task.is_deleted:
+    if task.sprint_pending or task.is_deleted or task.type == TaskType.EPIC:
         return None
     if new_start is None and new_duration is None:
         return None
@@ -5248,17 +5261,18 @@ def _sprint_rollup_aggregates(
     """
     from django.db.models import Count, Q, Sum
 
-    from trueppm_api.apps.projects.models import SprintState, Task, TaskStatus
+    from trueppm_api.apps.projects.models import SprintState, Task, TaskStatus, TaskType
 
     sprint_ids = [s.pk for s in sprints if s.state != SprintState.CANCELLED]
     if not sprint_ids:
         return {}, {}
 
-    # Mirrors committed_sprint_tasks() (sprint_pending=False) — inlined because that
-    # helper is single-sprint; the sprint_pending=False filter is the load-bearing
-    # ADR-0102 commitment invariant and must stay identical here.
+    # Mirrors committed_sprint_tasks() (sprint_pending=False, no epics) — inlined
+    # because that helper is single-sprint; the sprint_pending=False filter is the
+    # load-bearing ADR-0102 commitment invariant and must stay identical here.
     rows = (
         Task.objects.filter(sprint_id__in=sprint_ids, is_deleted=False, sprint_pending=False)
+        .exclude(type=TaskType.EPIC)
         .values("sprint_id")
         .annotate(
             committed_points=Sum("story_points"),
@@ -6903,6 +6917,7 @@ def project_forecast(project_id: str | uuid.UUID) -> dict[str, Any]:
         SprintState,
         Task,
         TaskStatus,
+        TaskType,
     )
 
     # velocity-unfiltered-ok: raw band feeds the forecast; every view of it gates (#981).
@@ -6916,7 +6931,8 @@ def project_forecast(project_id: str | uuid.UUID) -> dict[str, Any]:
     #
     # One aggregate over all not-closed sprints, replacing the former
     # committed_sprint_tasks() round-trip per sprint (#1012). The Task filter mirrors
-    # committed_sprint_tasks() exactly (is_deleted=False, sprint_pending=False) scoped
+    # committed_sprint_tasks() exactly (is_deleted=False, sprint_pending=False, no
+    # epics) scoped
     # to the not-CANCELLED/COMPLETED sprints; Sum ignores NULL story_points — matching
     # the former ``if p is not None`` guard — and None (no matching rows) coalesces to 0.
     active_sprints = Sprint.objects.filter(project_id=project_id, is_deleted=False).exclude(
@@ -6929,6 +6945,7 @@ def project_forecast(project_id: str | uuid.UUID) -> dict[str, Any]:
             sprint_pending=False,
         )
         .exclude(status=TaskStatus.COMPLETE)
+        .exclude(type=TaskType.EPIC)
         .aggregate(total=Sum("story_points"))["total"]
         or 0
     )

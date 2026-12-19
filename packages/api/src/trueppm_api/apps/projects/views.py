@@ -8091,20 +8091,32 @@ class TaskViewSet(
         ),
     )
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        # Of the structured refusals only the progress-anchor gate can fire on a
-        # create today (the zero-duration, rollup-lock and guardrail checks all key on
-        # an existing instance). Mapped here, as `_handle_task_write` does for
-        # update, so a create refusal is the same returned 400 as an update refusal.
+        # Two structured refusals can fire on a create: the progress-anchor gate and,
+        # since #1781, an Owner-escalated BLOCK guardrail on a create carrying a
+        # sprint (the zero-duration and rollup-lock checks key on an existing
+        # instance). Mapped here, as `_handle_task_write` does for update, so a create
+        # refusal is the same returned 400 as an update refusal.
         try:
             response: Response = super().create(request, *args, **kwargs)
         except TaskWriteRefusal as exc:
             return _task_write_refusal_response(exc)
+        # Warn-level guardrails tripped by a create-into-sprint ride out exactly as
+        # they do on update (ADR-0101); perform_create stashed the bound serializer.
+        serializer = getattr(self, "_last_task_serializer", None)
+        tripped = getattr(serializer, "_tripped_guardrails", None) if serializer else None
+        if tripped and isinstance(response.data, dict):
+            from trueppm_api.apps.projects.serializers import GUARDRAIL_WARNING_COPY
+
+            response.data["warnings"] = [
+                {"rule": rule, "detail": GUARDRAIL_WARNING_COPY.get(rule, "")} for rule in tripped
+            ]
         _attach_dropped_field_warnings(
             request, response, _task_serializer_field_names(self.get_serializer()), created=True
         )
         return response
 
     def perform_create(self, serializer: BaseSerializer[Task]) -> None:
+        self._last_task_serializer = serializer
         # H1 fix: DRF does not call has_object_permission on create actions,
         # so we must enforce project membership explicitly before saving.
         project = serializer.validated_data.get("project")

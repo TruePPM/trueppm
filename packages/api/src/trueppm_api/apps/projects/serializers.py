@@ -6752,6 +6752,25 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         if after is not None and after.state in _SPRINT_STATES_LOCKING_DATES:
             raise SprintCommittedDatesLockedError()
 
+    def validate_status(self, value: str) -> str:
+        """Refuse the legacy ``ON_HOLD`` status on a write (ADR-0039, #1781).
+
+        ON_HOLD is kept in ``TaskStatus`` only so rows written before the five-column
+        board still load. Nothing treats it consistently: the board folds it into
+        Backlog, while ``CommittedTaskManager`` and the CPM feed still schedule it.
+        Accepting new writes kept minting rows in that state, so they are refused
+        with a stable code. Re-sending the value a legacy row already holds (a full
+        PUT, a sync update echoing the row) is not a change and still succeeds, so a
+        client can edit another field of such a row without first moving it.
+        """
+        if value == TaskStatus.ON_HOLD and getattr(self.instance, "status", None) != value:
+            raise serializers.ValidationError(
+                "ON_HOLD is a legacy status and can no longer be set. Use BACKLOG to park "
+                "a task, or flag it blocked to record why it is stuck.",
+                code="legacy_status",
+            )
+        return value
+
     def _evaluate_sprint_guardrails(self, attrs: dict[str, Any]) -> None:
         """Sprint/Phase/WBS guardrails (ADR-0101), evaluated on sprint assignment.
 
@@ -6759,12 +6778,83 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         non-null value). Tripped rules at WARN are advisory — they ride out as
         ``warnings`` on the response and never reject; only a rule the project Owner
         escalated to BLOCK raises (inside ``_evaluate_task_guardrails``).
+
+        A create carrying a sprint is an assignment too (#1781): without this branch
+        an Owner-escalated BLOCK could be skipped by creating the task straight into
+        the sprint, over REST or through a sync-upload create, both of which run this
+        serializer.
         """
         sprint = attrs.get("sprint")
-        if "sprint" in attrs and sprint is not None and self.instance is not None:
+        if "sprint" not in attrs or sprint is None:
+            self._tripped_guardrails = []
+        elif self.instance is not None:
             self._tripped_guardrails = self._evaluate_task_guardrails(self.instance, sprint)
         else:
-            self._tripped_guardrails = []
+            self._tripped_guardrails = self._evaluate_create_guardrails(attrs, sprint)
+
+    def _evaluate_create_guardrails(self, attrs: dict[str, Any], sprint: Any) -> list[str]:
+        """The ADR-0101 rules a not-yet-saved task can trip when created into ``sprint``.
+
+        Only what the row's own body decides is evaluated; nothing is guessed:
+
+        - ``summary_in_sprint`` / ``phase_in_sprint`` cannot trip. A new row has no
+          WBS descendants, and its ``wbs_path`` is assigned after validation
+          (ADR-0743), so there is nothing to probe. The update path's L1-root
+          heuristic is deliberately not reproduced: a brand-new leaf is not a phase
+          in the ADR-0293 sense (a phase has a structural child).
+        - ``recurring_in_sprint`` reads ``is_recurring`` from the body.
+        - ``task_outside_sprint_window`` fires only when ``planned_start`` falls after
+          the sprint's finish. The update path compares the CPM ``early_finish``,
+          which a new row does not have yet; but CPM never schedules a task before
+          its ``planned_start``, so a start after the sprint ends puts the whole task
+          outside it. The other half (finishing before the sprint starts) needs the
+          computed finish and is left to the next assignment write.
+        """
+        project = attrs.get("project") or getattr(sprint, "project", None)
+        tripped = evaluate_sprint_guardrails(
+            has_children=False,
+            is_phase=False,
+            is_recurring=bool(attrs.get("is_recurring", False)),
+            task_start=None,
+            task_finish=None,
+            sprint_start=getattr(sprint, "start_date", None),
+            sprint_finish=getattr(sprint, "finish_date", None),
+        )
+        planned_start = attrs.get("planned_start")
+        sprint_finish = getattr(sprint, "finish_date", None)
+        starts_after_sprint = (
+            planned_start is not None
+            and sprint_finish is not None
+            and planned_start > sprint_finish
+        )
+        if starts_after_sprint and "task_outside_sprint_window" not in tripped:
+            tripped.append("task_outside_sprint_window")
+        if not tripped or project is None:
+            return tripped
+        self._raise_if_guardrail_blocked(project.pk, tripped)
+        return tripped
+
+    def _raise_if_guardrail_blocked(self, project_id: Any, tripped: list[str]) -> None:
+        """Raise :class:`GuardrailBlockedError` for the first rule escalated to BLOCK."""
+        from trueppm_api.apps.projects.models import (
+            COMPOSITION_GUARDRAIL_RULES,
+            GuardrailLevel,
+            ProjectGuardrailPolicy,
+        )
+
+        policy = ProjectGuardrailPolicy.objects.filter(project_id=project_id).first()
+        if policy is None:
+            return
+        for rule in tripped:
+            if (
+                rule in COMPOSITION_GUARDRAIL_RULES
+                and policy.effective_level(rule) == GuardrailLevel.BLOCK
+            ):
+                raise GuardrailBlockedError(
+                    rule=rule,
+                    detail=GUARDRAIL_WARNING_COPY.get(rule, "This assignment is blocked."),
+                    suggested_action=GUARDRAIL_SUGGESTED_ACTION.get(rule, "remove_from_sprint"),
+                )
 
     def _merged_value(self, attrs: dict[str, Any], field: str) -> Any:
         """Effective value of ``field`` after applying a partial update.
@@ -7251,11 +7341,6 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         by ``recurring_in_sprint``.
         """
         from trueppm_api.apps.projects.models import (
-            COMPOSITION_GUARDRAIL_RULES,
-            GuardrailLevel,
-            ProjectGuardrailPolicy,
-        )
-        from trueppm_api.apps.projects.models import (
             Task as TaskModel,
         )
 
@@ -7322,18 +7407,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         if not tripped:
             return []
 
-        policy = ProjectGuardrailPolicy.objects.filter(project_id=task.project_id).first()
-        if policy is not None:
-            for rule in tripped:
-                if (
-                    rule in COMPOSITION_GUARDRAIL_RULES
-                    and policy.effective_level(rule) == GuardrailLevel.BLOCK
-                ):
-                    raise GuardrailBlockedError(
-                        rule=rule,
-                        detail=GUARDRAIL_WARNING_COPY.get(rule, "This assignment is blocked."),
-                        suggested_action=GUARDRAIL_SUGGESTED_ACTION.get(rule, "remove_from_sprint"),
-                    )
+        self._raise_if_guardrail_blocked(task.project_id, tripped)
         return tripped
 
     def _active_prioritization_model(self, obj: Task) -> str:
@@ -14557,7 +14631,9 @@ class ProjectApiTokenCreateSerializer(
     def validate_status_map(self, value: dict[str, str]) -> dict[str, str]:
         if not isinstance(value, dict):
             raise serializers.ValidationError("status_map must be an object.")
-        valid_statuses = set(TaskStatus.values)
+        # ON_HOLD is legacy and refused on every task write (#1781), so a new token
+        # may not map an external status to it either.
+        valid_statuses = set(TaskStatus.values) - {TaskStatus.ON_HOLD.value}
         for ext_status, internal in value.items():
             if not isinstance(ext_status, str) or not isinstance(internal, str):
                 raise serializers.ValidationError("status_map keys and values must be strings.")
