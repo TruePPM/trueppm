@@ -442,6 +442,31 @@ def test_public_link_with_no_creator_still_serves(project):
     assert APIClient().get(_public_url(raw)).status_code == 200
 
 
+@pytest.mark.django_db
+def test_link_survives_its_minter_being_removed_from_the_project(project):
+    """A share link is a project asset: removing the minter's membership leaves it serving.
+
+    Pins the recorded decision at ``revoke_share_link``. Goes through the roster
+    DELETE endpoint (not a row delete) so a future revoke-on-removal hook would
+    turn this red, and asserts the anonymous public read rather than the row.
+    """
+    owner = _member(project, "roster_owner", Role.OWNER)
+    minter = _member(project, "departing_admin", Role.ADMIN)
+    link, raw = share_services.mint_share_link(project, minter)
+    assert APIClient().get(_public_url(raw)).status_code == 200
+
+    membership = ProjectMembership.objects.get(project=project, user=minter)
+    resp = _client(owner).delete(f"/api/v1/projects/{project.pk}/members/{membership.pk}/")
+    assert resp.status_code == 204
+    assert not ProjectMembership.objects.filter(
+        project=project, user=minter, is_deleted=False
+    ).exists()
+
+    assert APIClient().get(_public_url(raw)).status_code == 200
+    link.refresh_from_db()
+    assert link.revoked_at is None
+
+
 # --------------------------------------------------------------------------- #
 # Instance kill switch
 # --------------------------------------------------------------------------- #

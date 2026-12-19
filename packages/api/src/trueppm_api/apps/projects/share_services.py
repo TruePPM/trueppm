@@ -125,6 +125,15 @@ def mint_share_link(
     return link, raw
 
 
+# A share link is a project asset, not its minter's. Removing the minter from the
+# project (``ProjectMembershipViewSet.destroy``) deliberately leaves their links
+# serving: recipients were never members, so revoking every link a departing
+# member minted would turn a roster change into an outage for readers who did
+# nothing. Credential-level containment is separate and does revoke: workspace
+# off-boarding (``_revoke_offboarded_credentials``), a password reset and
+# ``revoke_api_tokens`` all call ``revoke_personal_durable_grants``, and the public
+# read 410s a link whose creator is deactivated. A single link is revoked by any
+# project Admin through ``ProjectShareLinkRevokeView`` (``IsProjectAdmin``).
 def revoke_share_link(link: ShareLink, user: Any) -> None:
     """Soft-revoke a link. Idempotent — re-revoking an already-revoked link is a no-op.
 
