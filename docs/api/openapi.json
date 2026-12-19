@@ -81411,6 +81411,14 @@
                     "new": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "old_display": {
+                        "type": "string",
+                        "description": "\"Hidden\" when an account relation value (assignee) is withheld from a reader below Admin; absent otherwise."
+                    },
+                    "new_display": {
+                        "type": "string",
+                        "description": "\"Hidden\" when an account relation value (assignee) is withheld from a reader below Admin; absent otherwise."
                     }
                 },
                 "required": [

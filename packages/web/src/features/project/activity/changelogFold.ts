@@ -137,8 +137,12 @@ export function changeDisplay(change: ChangelogChange): ChangeDisplay {
     kind: 'value',
     label,
     old:
+      // A side the server withheld is `old: null` with `old_display: "Hidden"` (#5083):
+      // show the marker, as the task drawer does, instead of reading it as "no old value".
       change.old == null
-        ? null
+        ? change.old_display != null
+          ? clip(change.old_display)
+          : null
         : clip(change.old_display ?? formatDiffValue(change.field, change.old)),
     new: clip(change.new_display ?? formatDiffValue(change.field, change.new)),
   };

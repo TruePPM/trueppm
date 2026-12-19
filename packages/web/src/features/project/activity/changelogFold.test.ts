@@ -108,6 +108,21 @@ describe('changeDisplay', () => {
     });
   });
 
+  it('shows a withheld old side as Hidden instead of dropping it', () => {
+    expect(
+      changeDisplay({
+        field: 'on_behalf_of',
+        old: null,
+        new: null,
+        old_display: 'Hidden',
+        new_display: 'Hidden',
+      }),
+    ).toMatchObject({ old: 'Hidden', new: 'Hidden' });
+    expect(
+      changeDisplay({ field: 'on_behalf_of', old: null, new: 'Dev', old_display: 'Hidden' }),
+    ).toMatchObject({ old: 'Hidden', new: 'Dev' });
+  });
+
   it('reads a soft-delete flag as the event, not a boolean', () => {
     expect(changeDisplay({ field: 'is_deleted', old: false, new: true })).toMatchObject({
       kind: 'label',
