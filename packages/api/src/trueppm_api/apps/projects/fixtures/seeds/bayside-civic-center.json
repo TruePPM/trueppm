@@ -287,13 +287,13 @@
         "days": 60,
         "commitment_finish": "A+40",
         "cpm_start": "A+55",
-        "cpm_end": "A+46",
+        "cpm_end": "A+35",
         "p50_start": "A+58",
-        "p50_end": "A+50",
+        "p50_end": "A+37",
         "p80_start": "A+62",
-        "p80_end": "A+54",
+        "p80_end": "A+40",
         "p95_start": "A+68",
-        "p95_end": "A+60",
+        "p95_end": "A+44",
         "mc_iterations": 2500,
         "completion_ratio": 0.6
       },
@@ -579,7 +579,7 @@
           "estimate": {
             "optimistic": 1,
             "most_likely": 2,
-            "pessimistic": 4
+            "pessimistic": 12
           }
         },
         {
@@ -588,7 +588,6 @@
           "is_milestone": true,
           "delivery_mode": "milestone",
           "governance_class": "gated",
-          "planned_start": "A+37",
           "labels": [
             "critical-path"
           ]
@@ -1134,7 +1133,7 @@
           "estimate": {
             "optimistic": 2,
             "most_likely": 3,
-            "pessimistic": 6
+            "pessimistic": 12
           }
         },
         {
@@ -1143,7 +1142,6 @@
           "is_milestone": true,
           "delivery_mode": "milestone",
           "governance_class": "gated",
-          "planned_start": "A+141",
           "labels": [
             "critical-path"
           ]

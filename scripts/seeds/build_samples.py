@@ -2155,20 +2155,22 @@ def _build_bayside_v20() -> dict:
         # Forecast-trend + Monte Carlo run history (#3494, ADR-0211): the
         # window opens already past the mezzanine change order (the CPM
         # finish has crossed the fixed contract date) and drifts BACK toward
-        # it — never fully recovering — through the rebaseline. cpm/p50/p80/p95
+        # it through the rebaseline, ending where the live schedule and Monte
+        # Carlo run land on import day (#5394): the CPM finish back inside the
+        # contract date, the P80 still on it, the P95 past it. cpm/p50/p80/p95
         # keep the same start->end ordering throughout so the MC band stays
         # ordered at every point in the window.
         "forecast_history": {
             "days": 60,
             "commitment_finish": "A+40",
             "cpm_start": "A+55",
-            "cpm_end": "A+46",
+            "cpm_end": "A+35",
             "p50_start": "A+58",
-            "p50_end": "A+50",
+            "p50_end": "A+37",
             "p80_start": "A+62",
-            "p80_end": "A+54",
+            "p80_end": "A+40",
             "p95_start": "A+68",
-            "p95_end": "A+60",
+            "p95_end": "A+44",
             "mc_iterations": 2500,
             "completion_ratio": 0.6,
         },
@@ -2611,7 +2613,7 @@ def _build_helios_v20() -> dict:
     )
     deps.append({"predecessor": "1.6", "successor": "3", "dep_type": "FS", "lag": 0})
 
-    # Build phase (agile) — 3 sprints, 1 closed / 1 active / 1 planned.
+    # Build phase (agile) — 4 sprints, 2 closed / 1 active / 1 planned.
     tasks.append(
         {
             "wbs_path": "2",
@@ -2645,8 +2647,29 @@ def _build_helios_v20() -> dict:
         # which is the part a PM actually needs to see, because mitigation
         # always costs somebody else's scope.
         "Migration dry-run harness",
+        # Build Sprint 0 (#5394): the foundation work the build started with. A
+        # second closed sprint gives the velocity forecast two observations, so
+        # Monte Carlo has throughput variance to sample instead of one flat date.
+        "Sandbox org provisioning",
+        "Config-as-code pipeline",
+        "Test data fixtures",
     ]
     sprints = [
+        {
+            # The team's first build sprint (#5394): ramp-up work at a lower pace
+            # than Sprint 1, which is what gives the velocity history its spread.
+            "slug": "he-sprint-0",
+            "name": "Build Sprint 0",
+            "goal": "Stand the build up: a sandbox org, a pipeline that deploys CRM "
+            "configuration from version control, and test data the stories can use.",
+            "state": "COMPLETED",
+            "start_date": D(46),
+            "finish_date": D(59),
+            # 13 completed (== the member COMPLETE sum), all of it committed.
+            "committed_points": 13,
+            "completed_points": 13,
+            "capacity_points": 24,
+        },
         {
             "slug": "he-sprint-1",
             "name": "Build Sprint 1",
@@ -2736,6 +2759,25 @@ def _build_helios_v20() -> dict:
             "percent_complete": 0.0,
             "sprint": "he-sprint-3",
         },
+        # Build Sprint 0 (COMPLETED, sum 13).
+        "2.20": {
+            "story_points": 5,
+            "status": "COMPLETE",
+            "percent_complete": 100.0,
+            "sprint": "he-sprint-0",
+        },
+        "2.21": {
+            "story_points": 5,
+            "status": "COMPLETE",
+            "percent_complete": 100.0,
+            "sprint": "he-sprint-0",
+        },
+        "2.22": {
+            "story_points": 3,
+            "status": "COMPLETE",
+            "percent_complete": 100.0,
+            "sprint": "he-sprint-0",
+        },
     }
     for i, name in enumerate(stories, start=1):
         sidx = i % 3
@@ -2794,6 +2836,56 @@ def _build_helios_v20() -> dict:
         }
     )
     deps.append({"predecessor": "2.18", "successor": "4", "dep_type": "FS", "lag": 0})
+
+    # Cutover phase (#5394): the waterfall work between the last build sprint and
+    # go-live. Monte Carlo forecasts committed work only (ADR-0057), so Sprint 3's
+    # BACKLOG stories never reach the finish; this phase is what does. Its
+    # right-skewed estimates are the honest shape of a production cutover (slips
+    # late, rarely lands early), and they put the forecast a few days past the
+    # A+35 commitment, which is the drift the forecast_history below records.
+    tasks.append(
+        {
+            "wbs_path": "6",
+            "name": "Cutover",
+            "governance_class": "gated",
+            "delivery_mode": "waterfall",
+        }
+    )
+    cutover = [
+        # (name, duration, optimistic, pessimistic)
+        ("Production data migration", 4, 3, 12),
+        ("User acceptance testing", 5, 4, 15),
+        ("Go-live readiness review", 2, 1, 6),
+    ]
+    for i, (name, ml, opt, pess) in enumerate(cutover, start=1):
+        wbs = f"6.{i}"
+        row: dict[str, object] = {
+            "wbs_path": wbs,
+            "name": name,
+            "status": "NOT_STARTED",
+            "duration": ml,
+            "estimate": {"optimistic": opt, "most_likely": ml, "pessimistic": pess},
+            "governance_class": "gated",
+            "delivery_mode": "waterfall",
+            "assignee": "ivan",
+        }
+        if i == 1:
+            # Opens after Build Sprint 3 closes (D(101)).
+            row["planned_start"] = D(102)
+        tasks.append(row)
+        if i > 1:
+            deps.append(
+                {
+                    "predecessor": f"6.{i - 1}",
+                    "successor": wbs,
+                    "dep_type": "FS",
+                    "lag": 0,
+                }
+            )
+    # The production run executes the migration the build rehearsed.
+    deps.append({"predecessor": "2.17", "successor": "6.1", "dep_type": "FS", "lag": 0})
+    deps.append({"predecessor": "2.19", "successor": "6.1", "dep_type": "FS", "lag": 0})
+    deps.append({"predecessor": "6.3", "successor": "4", "dep_type": "FS", "lag": 0})
 
     # --- event timeline ----------------------------------------------------
     # Hybrid history: the finished waterfall plan hands off to the agile build, a
@@ -2868,6 +2960,29 @@ def _build_helios_v20() -> dict:
             "risk:migration-risk",
             "mei",
             to="MITIGATING",
+        ),
+        # Build Sprint 0 — the ramp-up sprint: foundation work, closed MET.
+        _ev(T(46, 9, 0), "sprint.activate", sprint("he-sprint-0"), "jordan"),
+        _ev(T(47, 10, 0), "task.status", task("2.20"), "nadia", to="IN_PROGRESS"),
+        _ev(T(48, 10, 0), "task.status", task("2.21"), "mei", to="IN_PROGRESS"),
+        _ev(T(51, 16, 0), "task.status", task("2.20"), "nadia", to="COMPLETE"),
+        _ev(T(52, 10, 0), "task.status", task("2.22"), "nadia", to="IN_PROGRESS"),
+        _ev(
+            T(55, 14, 0),
+            "task.comment",
+            task("2.21"),
+            "mei",
+            body="Config pipeline deploys to the sandbox on every merge now. Slower "
+            "going than planned — the vendor's metadata API needs a retry wrapper.",
+        ),
+        _ev(T(56, 16, 0), "task.status", task("2.21"), "mei", to="COMPLETE"),
+        _ev(T(57, 15, 0), "task.status", task("2.22"), "nadia", to="COMPLETE"),
+        _ev(
+            T(59, 17, 0),
+            "sprint.close",
+            sprint("he-sprint-0"),
+            "jordan",
+            goal_outcome="MET",
         ),
         # Build Sprint 1 — activate, a hero story with a real review bounce, close.
         _ev(T(60, 9, 0), "sprint.activate", sprint("he-sprint-1"), "jordan"),
@@ -3302,6 +3417,18 @@ def _collab_layer():
     return module
 
 
+def _forecast_spread(seed: dict, file_key: str) -> dict:
+    """Apply the Monte Carlo spread table (#5394); see ``forecast_spread.py``."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent / "forecast_spread.py"
+    spec = importlib.util.spec_from_file_location("_seed_forecast_spread", path)
+    assert spec is not None and spec.loader is not None, f"cannot load {path}"
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.apply_forecast_spread(seed, file_key)
+
+
 def build_aurora() -> dict:
     """The Aurora fixture: the program above plus its v2.1 collaboration layer (#3603)."""
     return _collab_layer().apply_aurora(_build_aurora_v20())
@@ -3309,7 +3436,9 @@ def build_aurora() -> dict:
 
 def build_bayside() -> dict:
     """The Bayside fixture: the program above plus its v2.1 collaboration layer (#3603)."""
-    return _collab_layer().apply_bayside(_build_bayside_v20())
+    return _forecast_spread(
+        _collab_layer().apply_bayside(_build_bayside_v20()), "bayside-civic-center"
+    )
 
 
 def build_helios() -> dict:

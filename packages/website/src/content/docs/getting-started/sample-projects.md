@@ -191,7 +191,7 @@ what moves when a task slips — and how a structure slip cascades into fit-out.
 
 Four workstreams shipping one outcome: *Platform Hardening & Scale* (waterfall),
 *SOC 2 Type II Readiness* (waterfall), *Security Pen-Test & Remediation*
-(hybrid), and *GA Marketing & Launch* (agile) — 20 tasks, four gate milestones,
+(hybrid), and *GA Marketing & Launch* (agile) — 26 tasks, four gate milestones,
 a **9-risk register**, and three **cross-project dependencies**, two of which
 land on the GA announcement itself. Where the other samples each demonstrate a methodology,
 this one demonstrates *coordination*: no single project's plan contains the
@@ -222,8 +222,9 @@ is the 60% part-timer split across two streams.
 #### Helios CRM Replacement — hybrid-small
 
 A completed waterfall planning phase feeding an agile build phase, joined by a
-cross-phase dependency, with a **5-risk register** that includes one realized
-risk with a captured impact.
+cross-phase dependency, then a waterfall cutover phase with three-point estimates
+that drives the go-live forecast, with a **5-risk register** that includes one
+realized risk with a captured impact.
 
 **Look at first:** how the finished plan hands off to the live build sprints.
 

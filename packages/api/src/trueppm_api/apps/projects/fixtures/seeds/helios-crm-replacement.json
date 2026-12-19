@@ -744,6 +744,48 @@
           "governance_class": "flow"
         },
         {
+          "wbs_path": "2.20",
+          "name": "Sandbox org provisioning",
+          "type": "story",
+          "status": "COMPLETE",
+          "percent_complete": 100.0,
+          "story_points": 5,
+          "duration": 3,
+          "assignee": "mei",
+          "sprint": "he-sprint-0",
+          "delivery_mode": "scrum",
+          "governance_class": "flow",
+          "dor": "ready"
+        },
+        {
+          "wbs_path": "2.21",
+          "name": "Config-as-code pipeline",
+          "type": "story",
+          "status": "COMPLETE",
+          "percent_complete": 100.0,
+          "story_points": 5,
+          "duration": 3,
+          "assignee": "nadia",
+          "sprint": "he-sprint-0",
+          "delivery_mode": "scrum",
+          "governance_class": "flow",
+          "dor": "ready"
+        },
+        {
+          "wbs_path": "2.22",
+          "name": "Test data fixtures",
+          "type": "story",
+          "status": "COMPLETE",
+          "percent_complete": 100.0,
+          "story_points": 3,
+          "duration": 2,
+          "assignee": "mei",
+          "sprint": "he-sprint-0",
+          "delivery_mode": "scrum",
+          "governance_class": "flow",
+          "dor": "ready"
+        },
+        {
           "wbs_path": "4",
           "name": "CRM go-live",
           "is_milestone": true,
@@ -752,7 +794,56 @@
           "delivery_mode": "milestone"
         },
         {
-          "wbs_path": "5",
+          "wbs_path": "6",
+          "name": "Cutover",
+          "governance_class": "gated",
+          "delivery_mode": "waterfall"
+        },
+        {
+          "wbs_path": "6.1",
+          "name": "Production data migration",
+          "status": "NOT_STARTED",
+          "duration": 4,
+          "estimate": {
+            "optimistic": 3,
+            "most_likely": 4,
+            "pessimistic": 12
+          },
+          "governance_class": "gated",
+          "delivery_mode": "waterfall",
+          "assignee": "ivan",
+          "planned_start": "A+21"
+        },
+        {
+          "wbs_path": "6.2",
+          "name": "User acceptance testing",
+          "status": "NOT_STARTED",
+          "duration": 5,
+          "estimate": {
+            "optimistic": 4,
+            "most_likely": 5,
+            "pessimistic": 15
+          },
+          "governance_class": "gated",
+          "delivery_mode": "waterfall",
+          "assignee": "ivan"
+        },
+        {
+          "wbs_path": "6.3",
+          "name": "Go-live readiness review",
+          "status": "NOT_STARTED",
+          "duration": 2,
+          "estimate": {
+            "optimistic": 1,
+            "most_likely": 2,
+            "pessimistic": 6
+          },
+          "governance_class": "gated",
+          "delivery_mode": "waterfall",
+          "assignee": "ivan"
+        },
+        {
+          "wbs_path": "7",
           "name": "Build standup",
           "status": "NOT_STARTED",
           "duration": 1,
@@ -837,9 +928,50 @@
           "successor": "4",
           "dep_type": "FS",
           "lag": 0
+        },
+        {
+          "predecessor": "6.1",
+          "successor": "6.2",
+          "dep_type": "FS",
+          "lag": 0
+        },
+        {
+          "predecessor": "6.2",
+          "successor": "6.3",
+          "dep_type": "FS",
+          "lag": 0
+        },
+        {
+          "predecessor": "2.17",
+          "successor": "6.1",
+          "dep_type": "FS",
+          "lag": 0
+        },
+        {
+          "predecessor": "2.19",
+          "successor": "6.1",
+          "dep_type": "FS",
+          "lag": 0
+        },
+        {
+          "predecessor": "6.3",
+          "successor": "4",
+          "dep_type": "FS",
+          "lag": 0
         }
       ],
       "sprints": [
+        {
+          "slug": "he-sprint-0",
+          "name": "Build Sprint 0",
+          "goal": "Stand the build up: a sandbox org, a pipeline that deploys CRM configuration from version control, and test data the stories can use.",
+          "state": "COMPLETED",
+          "start_date": "A-35",
+          "finish_date": "A-22",
+          "committed_points": 13,
+          "completed_points": 13,
+          "capacity_points": 24
+        },
         {
           "slug": "he-sprint-1",
           "name": "Build Sprint 1",
@@ -1052,6 +1184,68 @@
       "target": "risk:migration-risk",
       "actor": "mei",
       "to": "MITIGATING"
+    },
+    {
+      "at": "A-35T09:00",
+      "action": "sprint.activate",
+      "target": "sprint:helios:he-sprint-0",
+      "actor": "jordan"
+    },
+    {
+      "at": "A-34T10:00",
+      "action": "task.status",
+      "target": "task:helios:2.20",
+      "actor": "nadia",
+      "to": "IN_PROGRESS"
+    },
+    {
+      "at": "A-33T10:00",
+      "action": "task.status",
+      "target": "task:helios:2.21",
+      "actor": "mei",
+      "to": "IN_PROGRESS"
+    },
+    {
+      "at": "A-30T16:00",
+      "action": "task.status",
+      "target": "task:helios:2.20",
+      "actor": "nadia",
+      "to": "COMPLETE"
+    },
+    {
+      "at": "A-29T10:00",
+      "action": "task.status",
+      "target": "task:helios:2.22",
+      "actor": "nadia",
+      "to": "IN_PROGRESS"
+    },
+    {
+      "at": "A-26T14:00",
+      "action": "task.comment",
+      "target": "task:helios:2.21",
+      "actor": "mei",
+      "body": "Config pipeline deploys to the sandbox on every merge now. Slower going than planned — the vendor's metadata API needs a retry wrapper."
+    },
+    {
+      "at": "A-25T16:00",
+      "action": "task.status",
+      "target": "task:helios:2.21",
+      "actor": "mei",
+      "to": "COMPLETE"
+    },
+    {
+      "at": "A-24T15:00",
+      "action": "task.status",
+      "target": "task:helios:2.22",
+      "actor": "nadia",
+      "to": "COMPLETE"
+    },
+    {
+      "at": "A-22T17:00",
+      "action": "sprint.close",
+      "target": "sprint:helios:he-sprint-0",
+      "actor": "jordan",
+      "goal_outcome": "MET"
     },
     {
       "at": "A-21T09:00",
