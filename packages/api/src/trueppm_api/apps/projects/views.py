@@ -17006,11 +17006,28 @@ def _attachment_activity_events(
     return events, truncated
 
 
+_PERSON_NAMING_EVENT_TYPES = frozenset(
+    {"assignee_added", "assignee_removed", "assignee_units_changed"}
+)
+
+
+def _without_person(detail: Any) -> Any:
+    """Copy of a stored assignment ``detail`` with the person's name and id withheld."""
+    if not isinstance(detail, dict):
+        return detail
+    hidden = {k: v for k, v in detail.items() if k != "resource_id"}
+    if "resource_name" in hidden:
+        hidden["resource_name"] = HIDDEN_RELATION_DISPLAY
+    return hidden
+
+
 def _stored_activity_events(
     task: Any,
     event_types: list[str],
     cap: int,
     until: datetime.datetime | None,
+    *,
+    show_people: bool = True,
 ) -> tuple[list[tuple[Any, dict[str, Any]]], bool]:
     """Events read verbatim from ``TaskActivityEvent`` for the given ``event_types``.
 
@@ -17023,6 +17040,11 @@ def _stored_activity_events(
     assignment units cannot be reconstructed at read time) and surfaced as-is;
     ``actor`` is null for the system events (``cpm_recalculated``,
     ``baseline_drift_detected``).
+
+    The assignment events name the assigned person's resource, an account relation:
+    below Admin (``show_people`` false) the name becomes
+    :data:`HIDDEN_RELATION_DISPLAY` and the resource id is dropped, matching the diff
+    rows. The stored ``detail`` is copied, never mutated. The actor stays visible.
     """
     created_before = {"created_at__lt": until} if until is not None else {}
     rows = list(
@@ -17038,7 +17060,11 @@ def _stored_activity_events(
                 "event_type": ev.event_type,
                 "actor": _activity_actor(ev.actor),
                 "timestamp": ev.created_at.isoformat(),
-                "detail": ev.detail,
+                "detail": (
+                    ev.detail
+                    if show_people or ev.event_type not in _PERSON_NAMING_EVENT_TYPES
+                    else _without_person(ev.detail)
+                ),
             },
         )
         for ev in rows[:cap]
@@ -17052,6 +17078,8 @@ def _build_activity_events(
     request: Request,
     cap: int,
     until: datetime.datetime | None = None,
+    *,
+    show_people: bool = True,
 ) -> tuple[list[tuple[Any, dict[str, Any]]], bool]:
     """Build the opt-in activity streams merged into the task history feed.
 
@@ -17092,6 +17120,7 @@ def _build_activity_events(
                 ["assignee_added", "assignee_removed", "assignee_units_changed"],
                 cap,
                 until,
+                show_people=show_people,
             )
         )
     if "dependencies" in include:
@@ -17435,6 +17464,8 @@ def _merge_activity_feed(
     result: list[dict[str, Any]],
     merged: list[tuple[Any, dict[str, Any]]],
     count_truncated: bool,
+    *,
+    show_people: bool = True,
 ) -> tuple[list[Any], bool]:
     """Merge non-diff activity sources into the feed (unified newest-first order).
 
@@ -17445,7 +17476,7 @@ def _merge_activity_feed(
     if not include:
         return result, count_truncated
     extra_events, extra_truncated = _build_activity_events(
-        task, include, request, _MAX_HISTORY_ROWS, until=until
+        task, include, request, _MAX_HISTORY_ROWS, until=until, show_people=show_people
     )
     merged.extend(extra_events)
     count_truncated = count_truncated or extra_truncated
@@ -17751,7 +17782,7 @@ class TaskHistoryView(APIView):
             records, raw_changes, fk_labels, include, show_people=show_people
         )
         feed, count_truncated = _merge_activity_feed(
-            task, include, request, until, result, merged, count_truncated
+            task, include, request, until, result, merged, count_truncated, show_people=show_people
         )
 
         if until is not None:
