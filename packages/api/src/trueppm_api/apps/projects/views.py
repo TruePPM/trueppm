@@ -20736,9 +20736,6 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         actor = cast(_User, request.user)
         try:
             task = pull_carryover_item_to_sprint(action_item, target_sprint, actor)
-            amend.record_from_request(
-                request, task.project, "add", [task.pk]
-            )  # ADR-1477 §2: an add to a committed plan
         except DjangoValidationError as exc:
             return Response(
                 {"detail": "; ".join(exc.messages)},
@@ -20750,8 +20747,19 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
             # the service's own atomic block already unwound the promotion.
             return _task_write_refusal_response(exc)
         except DRFValidationError as exc:
-            # Phase in sprint (ADR-0293): the update path's 400 body, unchanged.
-            return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
+            # Phase in sprint (ADR-0293): same body as the task update path, which
+            # wraps the field error in a list (as_serializer_error) and the DRF
+            # exception handler then appends the wire ``code``. Returned, not
+            # re-raised, for the same rollback reason as above.
+            from trueppm_api.core.exception_handlers import _attach_code
+
+            refusal = Response(
+                serializers.as_serializer_error(exc), status=status.HTTP_400_BAD_REQUEST
+            )
+            return cast(Response, _attach_code(refusal, exc))
+        amend.record_from_request(
+            request, task.project, "add", [task.pk]
+        )  # ADR-1477 §2: an add to a committed plan
         annotated = annotate_tasks_queryset(
             Task.objects.filter(pk=task.pk), request, str(task.project_id)
         ).get()
