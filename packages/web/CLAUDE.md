@@ -385,3 +385,4 @@ the surfaces they govern; they are simply not part of the set indexed above.
 - A row-3 control that removes itself when used (Apply suggestions…, Show all) must leave focus on a stable target. The diff confirm seats focus on its own action.
 
 484. **Text on `bg-brand-primary-light` is `text-brand-primary`, never `text-brand-primary-dark` (4.1:1 in dark).** → [rule](../../docs/design/invariants/484-text-on-bg-brand-primary-light-is-text-brand-primary.md)
+490. **Menus move real DOM focus into their items (roving tabindex) and stop their keystrokes at the menu root; Tab dismisses.** → [rule](../../docs/design/invariants/490-menus-move-real-focus-and-contain-their-keystrokes.md)

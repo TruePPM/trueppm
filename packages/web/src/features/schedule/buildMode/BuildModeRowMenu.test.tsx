@@ -181,3 +181,51 @@ describe('BuildModeRowMenu — viewport overflow', () => {
     expect(menu.style.left).toBe('0px');
   });
 });
+
+describe('BuildModeRowMenu — focus management (#1621)', () => {
+  it('moves DOM focus into the first enabled item and follows the arrow keys', () => {
+    render(<BuildModeRowMenu anchor={ANCHOR} items={makeItems([{ disabled: true }])} onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Indent/ }));
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Outdent/ }));
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Indent/ }));
+  });
+
+  it('uses a roving tabindex (only the active item is tabbable)', () => {
+    render(<BuildModeRowMenu anchor={ANCHOR} items={makeItems()} onClose={vi.fn()} />);
+    const tabbable = screen.getAllByRole('menuitem').filter((el) => el.tabIndex === 0);
+    expect(tabbable).toHaveLength(1);
+  });
+
+  it('closes on Tab', () => {
+    const onClose = vi.fn();
+    render(<BuildModeRowMenu anchor={ANCHOR} items={makeItems()} onClose={onClose} />);
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('restores focus to the opener when the menu closes', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const { rerender } = render(
+      <BuildModeRowMenu anchor={ANCHOR} items={makeItems()} onClose={vi.fn()} />,
+    );
+    expect(document.activeElement).not.toBe(opener);
+    rerender(<BuildModeRowMenu anchor={null} items={makeItems()} onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('does not leak menu keystrokes to the row that owns the portal', () => {
+    const rowKeyDown = vi.fn();
+    render(
+      <div role="presentation" onKeyDown={rowKeyDown}>
+        <BuildModeRowMenu anchor={ANCHOR} items={makeItems()} onClose={vi.fn()} />
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: /Edit/ }), { key: 'ArrowDown' });
+    expect(rowKeyDown).not.toHaveBeenCalled();
+  });
+});

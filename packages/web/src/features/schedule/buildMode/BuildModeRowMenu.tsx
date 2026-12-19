@@ -52,7 +52,8 @@ const ITEM_HEIGHT = 32;
  *
  * Anchored at the cursor; auto-flips to stay inside the viewport.
  * Closes on Escape, on click-outside, on selecting an item, and on scroll.
- * Keyboard navigation: Arrow keys cycle items, Enter activates, Esc closes.
+ * Keyboard navigation: Arrow keys cycle items (DOM focus follows), Enter activates,
+ * Esc or Tab closes.
  *
  * Built without Radix to avoid a dependency add for a single surface;
  * the primitive is small enough that re-implementation is cheaper than the
@@ -61,6 +62,28 @@ const ITEM_HEIGHT = 32;
 export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const menuRef = useRef<HTMLUListElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  // Real DOM focus moves into the menu (WAI-ARIA menu pattern, same as
+  // ToolbarOverflowMenu) so a screen reader announces each item as the user
+  // arrows through it — a background highlight alone is silent (#1621). The
+  // opener's focus is restored on close unless the chosen action already moved
+  // focus somewhere deliberate.
+  useEffect(() => {
+    if (!anchor) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      const current = document.activeElement;
+      // The menu's DOM is already gone here, so a focused item reads as <body>.
+      const stranded = !current || current === document.body;
+      if (stranded && opener?.isConnected) opener.focus();
+    };
+  }, [anchor]);
+
+  useEffect(() => {
+    if (!anchor) return;
+    itemRefs.current[activeIndex]?.focus();
+  }, [anchor, activeIndex, items]);
 
   // Reset focus to first non-disabled item whenever the menu opens.
   useEffect(() => {
@@ -76,6 +99,11 @@ export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuPro
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        // Tab leaves a menu: dismiss rather than trap or strand focus inside it.
         onClose();
         return;
       }
@@ -108,11 +136,13 @@ export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuPro
 
     const handleScroll = () => onClose();
 
-    window.addEventListener('keydown', handleKey);
+    // Capture phase: the menu's own React onKeyDown below stops bubbling, which
+    // would otherwise starve a bubble-phase window listener.
+    window.addEventListener('keydown', handleKey, true);
     window.addEventListener('mousedown', handlePointer);
     window.addEventListener('scroll', handleScroll, true);
     return () => {
-      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('keydown', handleKey, true);
       window.removeEventListener('mousedown', handlePointer);
       window.removeEventListener('scroll', handleScroll, true);
     };
@@ -145,6 +175,11 @@ export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuPro
       ref={menuRef}
       role="menu"
       aria-label="Row actions"
+      // The portal is a React child of the row, so with focus now inside the menu its
+      // keystrokes would bubble through the React tree into the row's hotkey handler
+      // (Delete, Enter, arrows) and act on the task. The window capture listener has
+      // already handled the key by the time it gets here.
+      onKeyDown={(e) => e.stopPropagation()}
       className="fixed z-50 overflow-y-auto bg-neutral-surface border border-neutral-border rounded-card py-1 text-[13px]"
       style={{ top, left, width: MENU_WIDTH, maxHeight }}
     >
@@ -167,6 +202,10 @@ export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuPro
                 : undefined
             }
             disabled={item.disabled}
+            ref={(el) => {
+              itemRefs.current[idx] = el;
+            }}
+            tabIndex={idx === activeIndex ? 0 : -1}
             onMouseEnter={() => !item.disabled && setActiveIndex(idx)}
             onClick={(e) => {
               // Stop propagation: portal clicks bubble through the React tree,

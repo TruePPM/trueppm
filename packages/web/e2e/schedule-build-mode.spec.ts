@@ -125,6 +125,19 @@ test.describe('Schedule build-mode — default on desktop (#2682)', () => {
     await expect(heading('Help')).toBeVisible();
   });
 
+  test('row menu moves real focus into the items and closes on Tab (#1621)', async ({ page }) => {
+    await page.goto(BASE_URL);
+    await page.getByText('Foundation').click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Row actions' });
+    await expect(menu).toBeVisible();
+    // DOM focus (not a background highlight) is what a screen reader announces.
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(menu).toBeHidden();
+  });
+
   test('right-click on a row opens the row menu with expected items', async ({ page }) => {
     await page.goto(BASE_URL);
     const row = page.getByText('Foundation');
