@@ -121,7 +121,7 @@ parameters the operation declares rather than assuming one convention.
 | Dialect | Query parameters | Response envelope | Used by |
 |---------|------------------|-------------------|---------|
 | Page number | `page` | `{count, next, previous, results}` | Most list endpoints (default page size 50) |
-| Page number with size | `page`, `page_size` | `{count, next, previous, results}` | Endpoints that let you choose the page size, such as `/admin/failed-tasks/` |
+| Page number with size | `page`, `page_size` | `{count, next, previous, results}` | Endpoints that let you choose the page size, such as `/admin/failed-tasks/`, `GET /resources/` and `GET /programs/{id}/backlog-items/` (`page_size` defaults to 50, maximum 200) |
 | Cursor (DRF `CursorPagination`) | `cursor`, `page_size` (default 50, maximum 200) | `{next, previous, results}`, no `count` | Only the [audit log](/administration/audit-log/#reading-the-log), the workspace member list, and a webhook's delivery history |
 | Keyset (task list, opt-in) | `pagination=keyset`, `cursor`, `page_size` (maximum 500) | `{next, previous, results}`, no `count` | `GET /tasks/`; ships in 0.5 |
 | Limit and offset | `limit`, `offset` | `{count, next, previous, results}` | `/me/work/`, `/me/external-items/`, the product backlog and the API token audit lists |

@@ -1178,3 +1178,18 @@ def test_pull_refuses_the_resource_management_band(
     assert resp.status_code == 403
     item.refresh_from_db()
     assert item.status == BacklogItemStatus.PROPOSED
+
+
+def test_backlog_list_honors_page_size_up_to_200(program: Program, owner: object) -> None:
+    """#5397: the web asks for page_size=200; the global paginator ignored it."""
+    BacklogItem.objects.bulk_create(
+        [
+            BacklogItem(program=program, title=f"Item {i}", item_type=BacklogItemType.FEATURE)
+            for i in range(205)
+        ]
+    )
+    url = f"/api/v1/programs/{program.pk}/backlog-items/"
+    client = _client(owner)
+    assert len(client.get(url).data["results"]) == 50
+    assert len(client.get(url + "?page_size=200").data["results"]) == 200
+    assert len(client.get(url + "?page_size=9999").data["results"]) == 200
