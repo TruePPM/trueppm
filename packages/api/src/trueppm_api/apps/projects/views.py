@@ -300,6 +300,7 @@ from trueppm_api.apps.projects.serializers import (
     QueueReorderBodySerializer,
     ReforecastPreviewSerializer,
     RetroActionItemPromotedTaskSerializer,
+    RetroActionItemPulledTaskSerializer,
     RetroActionItemSerializer,
     RetroBoardItemCreateBodySerializer,
     RetroBoardItemSerializer,
@@ -20659,8 +20660,13 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         summary="Pull a retro action item into a planned sprint",
         request=PullActionItemToSprintBodySerializer,
         responses={
-            200: RetroActionItemPromotedTaskSerializer,
-            400: OpenApiResponse(description="Missing target_sprint_id or invalid pull."),
+            200: RetroActionItemPulledTaskSerializer,
+            400: OpenApiResponse(
+                description=(
+                    "Missing target_sprint_id, invalid pull, or a sprint-composition "
+                    "guardrail refusal (`guardrail_blocked`, `phase_in_sprint_forbidden`)."
+                )
+            ),
             404: OpenApiResponse(description="Action item or target sprint not found."),
         },
     )
@@ -20738,13 +20744,28 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 {"detail": "; ".join(exc.messages)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except TaskWriteRefusal as exc:
+            # ADR-0101 BLOCK (guardrail_blocked): same body as the task update path.
+            # Returned, not re-raised, so ATOMIC_REQUESTS is not marked for rollback;
+            # the service's own atomic block already unwound the promotion.
+            return _task_write_refusal_response(exc)
+        except DRFValidationError as exc:
+            # Phase in sprint (ADR-0293): the update path's 400 body, unchanged.
+            return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
         annotated = annotate_tasks_queryset(
             Task.objects.filter(pk=task.pk), request, str(task.project_id)
         ).get()
-        return Response(
-            {"task": TaskSerializer(annotated, context={"request": request}).data},
-            status=status.HTTP_200_OK,
-        )
+        body: dict[str, Any] = {
+            "task": TaskSerializer(annotated, context={"request": request}).data
+        }
+        tripped = getattr(task, "tripped_guardrails", None)
+        if tripped:
+            from trueppm_api.apps.projects.serializers import GUARDRAIL_WARNING_COPY
+
+            body["warnings"] = [
+                {"rule": rule, "detail": GUARDRAIL_WARNING_COPY.get(rule, "")} for rule in tripped
+            ]
+        return Response(body, status=status.HTTP_200_OK)
 
 
 class SprintScopeChangeViewSet(IdempotencyMixin, viewsets.GenericViewSet[Any]):

@@ -65306,7 +65306,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/RetroActionItemPromotedTask"
+                                    "$ref": "#/components/schemas/RetroActionItemPulledTask"
                                 }
                             }
                         },
@@ -65322,7 +65322,7 @@
                         }
                     },
                     "400": {
-                        "description": "Missing target_sprint_id or invalid pull."
+                        "description": "Missing target_sprint_id, invalid pull, or a sprint-composition guardrail refusal (`guardrail_blocked`, `phase_in_sprint_forbidden`)."
                     },
                     "404": {
                         "description": "Action item or target sprint not found."
@@ -106306,6 +106306,30 @@
                             }
                         ],
                         "readOnly": true
+                    }
+                },
+                "required": [
+                    "task"
+                ]
+            },
+            "RetroActionItemPulledTask": {
+                "type": "object",
+                "description": "The pull-to-sprint 200: the task, plus the optional ADR-0101 ``warnings``.\n\n``warnings`` carries the warn-level guardrail rules the assignment tripped, in\nthe same ``{rule, detail}`` shape as a task update. Absent on a clean pull.",
+                "properties": {
+                    "task": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Task"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskWriteWarning"
+                        },
+                        "description": "Warn-level sprint-composition guardrails the pull tripped."
                     }
                 },
                 "required": [
