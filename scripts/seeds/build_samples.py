@@ -2613,7 +2613,7 @@ def _build_helios_v20() -> dict:
     )
     deps.append({"predecessor": "1.6", "successor": "3", "dep_type": "FS", "lag": 0})
 
-    # Build phase (agile) — 3 sprints, 1 closed / 1 active / 1 planned.
+    # Build phase (agile) — 4 sprints, 2 closed / 1 active / 1 planned.
     tasks.append(
         {
             "wbs_path": "2",

@@ -47,9 +47,10 @@ COMPLETE_PROJECTS = {("ga-launch", "Platform Hardening & Scale")}
 #: P50 < P80 <= P95 (and P50 < P95) is asserted for them.
 UPPER_TAIL_ATOM = {("aurora-mobile-app", "Aurora App")}
 
-#: Criterion 3 tolerance: on import day the live P50 must sit within the last seeded
-#: snapshot's own P50..P95 band, widened by this many days on each side. The snapshots
-#: carry a +/-1 day jitter and the live run varies a few days with the anchor's weekday.
+#: Criterion 3 tolerance: on each pinned day the live P50 must sit within this many days
+#: of the last seeded snapshot's own P50. The snapshots carry a +/-1 day jitter and the
+#: live run varies a few days with the anchor's weekday; a history two or three weeks off
+#: the live forecast must fail.
 HISTORY_TOLERANCE_DAYS = 7
 
 N_SIMULATIONS = 1000
@@ -117,38 +118,45 @@ def test_sample_projects_forecast_a_strict_spread(
     assert not bad, f"{key} @ {day}: forecast is not a P50 < P80 < P95 spread: {bad}"
 
 
+@pytest.mark.parametrize("day", PINNED_DAYS, ids=str)
 @pytest.mark.parametrize("key", sorted(SAMPLES))
 def test_seeded_forecast_history_ends_near_the_live_forecast(
-    monkeypatch: pytest.MonkeyPatch, key: str
+    monkeypatch: pytest.MonkeyPatch, key: str, day: dt.date
 ) -> None:
     """Criterion 3: the seeded trend ends where the live Monte Carlo run lands.
 
-    For every project that seeds a ``forecast_history`` and still has work left, the
-    live P50 on import day falls inside the newest snapshot's P50..P95 band widened by
-    :data:`HISTORY_TOLERANCE_DAYS` on each side. A finished project is excluded: its
-    forecast is its actual finish, which no drifting trend describes.
+    For every project that seeds a ``forecast_history``, the live P50 on each pinned
+    day is within :data:`HISTORY_TOLERANCE_DAYS` of the newest snapshot's P50. A
+    finished project must not seed one at all: a trend ending after its actual finish
+    would chart a forecast for work that is already done.
     """
     document = json.loads(SAMPLES[key].path.read_text(encoding="utf-8"))
     with_history = {p["name"] for p in document["projects"] if p.get("forecast_history")}
     user = User.objects.create_user(username=f"mc-history-{key}", password="x")
-    with _pinned_today(monkeypatch, PINNED_DAYS[0]):
+    with _pinned_today(monkeypatch, day):
         program = load_sample(key, owner=user, create_users=True)
         bad: list[str] = []
-        for project in Project.objects.filter(program=program, name__in=with_history):
+        for project in Project.objects.filter(program=program):
             if not _has_open_work(project):
+                assert project.name not in with_history, (
+                    f"{key}/{project.name} is complete but seeds a forecast_history"
+                )
+                continue
+            if project.name not in with_history:
                 continue
             last = (
                 ProjectForecastSnapshot.objects.filter(project=project)
                 .order_by("-captured_at")
                 .first()
             )
-            assert last is not None and last.mc_p50_finish and last.mc_p95_finish, project.name
+            assert last is not None and last.mc_p50_finish, project.name
             p50, _p80, _p95 = _forecast(project, user)
-            slack = dt.timedelta(days=HISTORY_TOLERANCE_DAYS)
-            low, high = last.mc_p50_finish - slack, last.mc_p95_finish + slack
-            if not low <= p50 <= high:
-                bad.append(f"{project.name}: live P50 {p50} outside [{low}, {high}]")
-    assert not bad, f"{key}: {bad}"
+            gap = abs((p50 - last.mc_p50_finish).days)
+            if gap > HISTORY_TOLERANCE_DAYS:
+                bad.append(
+                    f"{project.name}: live P50 {p50} is {gap}d from history {last.mc_p50_finish}"
+                )
+    assert not bad, f"{key} @ {day}: {bad}"
 
 
 def test_named_projects_exist() -> None:
