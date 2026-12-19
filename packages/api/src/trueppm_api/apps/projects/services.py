@@ -3530,6 +3530,11 @@ def maybe_record_scope_injection(task: Any, old_sprint_id: Any, by: Any) -> Any 
     changed to an ACTIVE sprint enters pending-acceptance; subtasks, unchanged
     links, already-pending tasks, and PLANNED/COMPLETED targets are skipped.
 
+    Epics are skipped too (#1781). ``committed_sprint_tasks`` leaves an epic out of
+    the commitment (its points are its stories' points), so accepting one changes no
+    committed figure, and the ADR-0102 gate would ask a lead to approve a zero-point
+    change. ADR-0102 gates *commitment* changes; an epic never is one.
+
     Args:
         task: the just-saved Task (its ``sprint_id`` is the new value).
         old_sprint_id: the task's ``sprint_id`` before the save (str or None).
@@ -3537,7 +3542,7 @@ def maybe_record_scope_injection(task: Any, old_sprint_id: Any, by: Any) -> Any 
 
     Returns the created SprintScopeChange, or ``None`` if no injection applied.
     """
-    from trueppm_api.apps.projects.models import Sprint, SprintState
+    from trueppm_api.apps.projects.models import Sprint, SprintState, TaskType
 
     new_sprint_id = str(task.sprint_id) if task.sprint_id else None
     if (
@@ -3545,6 +3550,7 @@ def maybe_record_scope_injection(task: Any, old_sprint_id: Any, by: Any) -> Any 
         or new_sprint_id == (str(old_sprint_id) if old_sprint_id else None)
         or task.is_subtask
         or task.sprint_pending
+        or task.type == TaskType.EPIC
     ):
         return None
     # Prefer the relation the caller already has in hand. Every route into here
@@ -3691,16 +3697,22 @@ def maybe_record_scope_removal(task: Any, old_sprint_id: Any, by: Any) -> bool:
       REMOVAL row and no notice, and the task stops being pending: it is no longer
       in the sprint whose acceptance it was waiting for.
     - Subtasks, unchanged links, and PLANNED/COMPLETED/CANCELLED sprints record nothing.
+    - A committed epic records nothing either (#1781): it was never part of the
+      commitment (see :func:`maybe_record_scope_injection`), so it removes nothing.
+      A pending epic, injected before epics stopped entering the gate, still has its
+      injection reverted.
 
     Returns True when the task left an ACTIVE sprint (either branch ran), so the
     REST path can drop the leave half of its ADR-0412 membership notice instead of
     sending it twice.
     """
-    from trueppm_api.apps.projects.models import Sprint, SprintState
+    from trueppm_api.apps.projects.models import Sprint, SprintState, TaskType
 
     old_id = str(old_sprint_id) if old_sprint_id else None
     new_id = str(task.sprint_id) if task.sprint_id else None
     if old_id is None or old_id == new_id or task.is_subtask:
+        return False
+    if task.type == TaskType.EPIC and not task.sprint_pending:
         return False
     sprint = Sprint.objects.filter(pk=old_id, state=SprintState.ACTIVE).first()
     if sprint is None:
@@ -3736,11 +3748,15 @@ def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]
         ScopeChangeKind,
         SprintState,
         Task,
+        TaskType,
     )
 
     match = Q(pk=task.pk)
     if task.wbs_path:
         match |= Q(wbs_path__descendant=str(task.wbs_path))
+    # A committed epic is not in the commitment (``committed_sprint_tasks``, #1781),
+    # so deleting it removes no points and writes no REMOVAL row; a pending one
+    # (injected before epics stopped entering the gate) still gets reverted.
     affected = list(
         Task.objects.filter(match)
         .filter(
@@ -3749,6 +3765,7 @@ def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]
             is_subtask=False,
             sprint__state=SprintState.ACTIVE,
         )
+        .exclude(type=TaskType.EPIC, sprint_pending=False)
         .select_related("sprint")
         .order_by("wbs_path")
     )
@@ -3762,6 +3779,9 @@ def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]
     for tasks in by_sprint.values():
         sprint = tasks[0].sprint
         before = current_committed_points(sprint.pk)
+        # Same row set ``current_committed_points`` sums: committed and non-epic (a
+        # committed epic was excluded from ``affected`` above), so ``after`` cannot
+        # drop below what the sprint really loses (#1781).
         removed = sum(t.story_points or 0 for t in tasks if not t.sprint_pending)
         after = before - removed
         for t in tasks:
@@ -3915,7 +3935,7 @@ def record_scope_injections_for_restore(task: Any, by: Any) -> list[Any]:
     """
     from django.db.models import Q
 
-    from trueppm_api.apps.projects.models import SprintState, Task
+    from trueppm_api.apps.projects.models import SprintState, Task, TaskType
 
     match = Q(pk=task.pk)
     if task.wbs_path:
@@ -3934,7 +3954,8 @@ def record_scope_injections_for_restore(task: Any, by: Any) -> list[Any]:
     return [
         record_sprint_scope_change(task=t, sprint=t.sprint, by=by)
         for t in restored
-        if t.pk not in undone
+        # An epic never enters the ADR-0102 gate (#1781, maybe_record_scope_injection).
+        if t.pk not in undone and t.type != TaskType.EPIC
     ]
 
 

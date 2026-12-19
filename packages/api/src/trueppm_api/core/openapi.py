@@ -428,6 +428,7 @@ def postprocess_openapi(
     _publish_role_ordinal(result)
     _mark_enum_openness(result)
     _unrequire_role_omitted_fields(result)
+    _mark_legacy_enum_values(result)
 
     # Document-level default so a client knows the baseline auth scheme.
     result["security"] = list(GLOBAL_SECURITY)
@@ -503,6 +504,41 @@ def _rewrite_time_format(node: Any) -> None:
 #: convention takes an *array* of values and *replaces* ``enum``, so a tool that
 #: knows it would misread a string flag sitting beside ``enum``. See ADR-1291 for
 #: why ``enum`` is kept instead of replaced.
+#: Choice descriptions drf-spectacular generates for a value the API still serves but
+#: no longer accepts on a write, mapped to the description to publish instead. The
+#: value stays in the enum because legacy rows still carry it and a read must be
+#: able to describe them; a split read/write enum was judged not worth the churn to
+#: every generated client. ``TaskStatus.ON_HOLD``: refused with ``legacy_status`` on
+#: a task write since #1781 (re-sending the value a legacy row already holds is
+#: allowed), and folded to ``BACKLOG`` everywhere it is displayed.
+LEGACY_ENUM_DESCRIPTIONS: dict[str, str] = {
+    "* `ON_HOLD` - On hold": (
+        "* `ON_HOLD` - On hold (legacy: served on rows that still carry it, refused on"
+        " write with `legacy_status`; displayed as `BACKLOG`)"
+    ),
+}
+
+
+def _mark_legacy_enum_values(node: Any) -> None:
+    """Rewrite each generated choice line in :data:`LEGACY_ENUM_DESCRIPTIONS` in place.
+
+    Runs over every ``description`` string in the document, so the enum component
+    and every field that repeats its choices inline say the same thing.
+    """
+    if isinstance(node, dict):
+        desc = node.get("description")
+        if isinstance(desc, str):
+            for generated, legacy in LEGACY_ENUM_DESCRIPTIONS.items():
+                if generated in desc and legacy not in desc:
+                    desc = desc.replace(generated, legacy)
+            node["description"] = desc
+        for value in node.values():
+            _mark_legacy_enum_values(value)
+    elif isinstance(node, list):
+        for item in node:
+            _mark_legacy_enum_values(item)
+
+
 ENUM_OPENNESS_KEY = "x-trueppm-enum"
 ENUM_OPEN = "open"
 ENUM_EXHAUSTIVE = "exhaustive"

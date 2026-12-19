@@ -128,13 +128,15 @@ type SprintScope = (typeof SCOPE_ORDER)[number];
 
 // The task statuses close-time carry-over actually moves — mirrors the backend
 // `_CARRY_OVER_INCOMPLETE_STATUSES` (projects/services.py). Used to estimate the
-// carried count for the close-success toast (#1470, ADR-0232); ON_HOLD and
-// COMPLETE are deliberately excluded because apply_carry_over leaves them behind.
+// carried count for the close-success toast (#1470, ADR-0232). Legacy ON_HOLD
+// carries over like the BACKLOG card it renders as (#1781); only COMPLETE is
+// excluded, because apply_carry_over leaves it in the sprint it completed in.
 const CARRY_OVER_STATUSES: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
   'BACKLOG',
   'NOT_STARTED',
   'IN_PROGRESS',
   'REVIEW',
+  'ON_HOLD',
 ]);
 
 // ---------------------------------------------------------------------------

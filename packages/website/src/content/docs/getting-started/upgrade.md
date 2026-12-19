@@ -240,6 +240,26 @@ image returns `500` for a manager's week detail, approve, or return on a week th
 entry, and for an author's edit or delete of one. Retry the request: it succeeds on a 0.5 pod.
 With two or more API replicas this lasts only until the rollout finishes.
 
+### Sprints active during the upgrade that hold an epic
+
+:::note[Ships in 0.5]
+This describes the 0.5 upgrade. On 0.4 an epic in a sprint counts toward its committed points
+and nothing below applies.
+:::
+
+From 0.5 an epic in a sprint will no longer count toward the sprint's committed points,
+burndown or velocity: its points are its stories' points. A sprint's committed points are
+recorded once, when it is activated, and that record does not say which tasks it summed. So a
+sprint that is **active during the upgrade** and holds an epic keeps a commitment that includes
+the epic's points, while its live scope from 0.5 on leaves them out. Until that sprint closes,
+its burndown will show a scope decrease of the epic's points on the first day after the
+upgrade, and its scope-change and drift figures will read lower by the same amount. Nothing is
+lost and no row is rewritten; the next sprint you activate records its commitment without
+epics. The same applies to a sprint bound to a milestone before the upgrade: its binding
+snapshot includes the epic's points, so the milestone will report that sprint's commitment as
+drifted. To avoid the dip, close the active sprint before upgrading, or move the epic out of it
+first (the epic's stories stay in the sprint).
+
 ### Workers must consume the `heavy` queue
 
 :::note[Ships in 0.5]

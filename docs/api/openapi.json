@@ -115220,7 +115220,7 @@
                     "own_status": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Status this task had before it became a container. Parked, not used, while it has children; restored when it loses the last one.\n\n* `BACKLOG` - Backlog\n* `NOT_STARTED` - Not started\n* `IN_PROGRESS` - In progress\n* `REVIEW` - Review\n* `ON_HOLD` - On hold\n* `COMPLETE` - Complete",
+                        "description": "Status this task had before it became a container. Parked, not used, while it has children; restored when it loses the last one.\n\n* `BACKLOG` - Backlog\n* `NOT_STARTED` - Not started\n* `IN_PROGRESS` - In progress\n* `REVIEW` - Review\n* `ON_HOLD` - On hold (legacy: served on rows that still carry it, refused on write with `legacy_status`; displayed as `BACKLOG`)\n* `COMPLETE` - Complete",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/TaskStatusEnum"
@@ -119044,7 +119044,7 @@
                     "own_status": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Status this task had before it became a container. Parked, not used, while it has children; restored when it loses the last one.\n\n* `BACKLOG` - Backlog\n* `NOT_STARTED` - Not started\n* `IN_PROGRESS` - In progress\n* `REVIEW` - Review\n* `ON_HOLD` - On hold\n* `COMPLETE` - Complete",
+                        "description": "Status this task had before it became a container. Parked, not used, while it has children; restored when it loses the last one.\n\n* `BACKLOG` - Backlog\n* `NOT_STARTED` - Not started\n* `IN_PROGRESS` - In progress\n* `REVIEW` - Review\n* `ON_HOLD` - On hold (legacy: served on rows that still carry it, refused on write with `legacy_status`; displayed as `BACKLOG`)\n* `COMPLETE` - Complete",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/TaskStatusEnum"
@@ -119436,7 +119436,7 @@
                     "COMPLETE"
                 ],
                 "type": "string",
-                "description": "* `BACKLOG` - Backlog\n* `NOT_STARTED` - Not started\n* `IN_PROGRESS` - In progress\n* `REVIEW` - Review\n* `ON_HOLD` - On hold\n* `COMPLETE` - Complete",
+                "description": "* `BACKLOG` - Backlog\n* `NOT_STARTED` - Not started\n* `IN_PROGRESS` - In progress\n* `REVIEW` - Review\n* `ON_HOLD` - On hold (legacy: served on rows that still carry it, refused on write with `legacy_status`; displayed as `BACKLOG`)\n* `COMPLETE` - Complete",
                 "x-trueppm-enum": "open"
             },
             "TaskSuggestionAcceptResponse": {
@@ -119760,7 +119760,7 @@
                     "own_status": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Status this task had before it became a container. Parked, not used, while it has children; restored when it loses the last one.\n\n* `BACKLOG` - Backlog\n* `NOT_STARTED` - Not started\n* `IN_PROGRESS` - In progress\n* `REVIEW` - Review\n* `ON_HOLD` - On hold\n* `COMPLETE` - Complete",
+                        "description": "Status this task had before it became a container. Parked, not used, while it has children; restored when it loses the last one.\n\n* `BACKLOG` - Backlog\n* `NOT_STARTED` - Not started\n* `IN_PROGRESS` - In progress\n* `REVIEW` - Review\n* `ON_HOLD` - On hold (legacy: served on rows that still carry it, refused on write with `legacy_status`; displayed as `BACKLOG`)\n* `COMPLETE` - Complete",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/TaskStatusEnum"

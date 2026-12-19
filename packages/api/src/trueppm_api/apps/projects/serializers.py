@@ -6916,6 +6916,12 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         manual write would be silently discarded on the next serialize, so reject
         it. Mirrors the milestone lock; leaf tasks stay writable. The has-children
         probe reuses the ``is_summary`` ltree shape.
+
+        Subtask children count as children here on purpose: the documented contract
+        is that a parent's percent complete is the weighted average of its subtasks'
+        progress (``packages/website/src/content/docs/features/subtasks.md:41``), so a
+        parent with subtasks is a rollup parent and its manual percent is locked
+        (#1781 item 6, kept as documented).
         """
         if (
             "percent_complete" in attrs

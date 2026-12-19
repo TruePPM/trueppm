@@ -20,6 +20,8 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -30,7 +32,9 @@ from trueppm_api.apps.projects.models import (
     GuardrailPolicySource,
     Project,
     ProjectGuardrailPolicy,
+    ScopeChangeKind,
     Sprint,
+    SprintScopeChange,
     SprintState,
     Task,
     TaskStatus,
@@ -40,6 +44,12 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.projects.services import (
     _sprint_rollup_aggregates,
     apply_carry_over,
+    compute_milestone_rollup_payload,
+    detect_commitment_slip,
+    maybe_record_scope_injection,
+    maybe_record_scope_removal,
+    project_forecast,
+    record_scope_removals_for_delete,
     snapshot_completed_metrics,
     snapshot_sprint_task_outcomes,
 )
@@ -217,6 +227,100 @@ def test_completed_epic_does_not_count_toward_velocity(project: Project, sprint:
     assert sprint.completed_task_count == 1
 
 
+def test_forecast_remaining_points_exclude_epics(project: Project, sprint: Sprint) -> None:
+    Task.objects.create(project=project, name="Story", wbs_path="1", sprint=sprint, story_points=3)
+    Task.objects.create(
+        project=project,
+        name="Epic",
+        wbs_path="2",
+        sprint=sprint,
+        story_points=8,
+        type=TaskType.EPIC,
+    )
+    assert project_forecast(project.pk)["remaining_committed_points"] == 3
+
+
+@pytest.mark.parametrize(("task_type", "slips"), [(TaskType.TASK, True), (TaskType.EPIC, False)])
+def test_commitment_slip_ignores_epics(
+    project: Project, sprint: Sprint, task_type: str, slips: bool
+) -> None:
+    task = Task.objects.create(
+        project=project,
+        name="Work",
+        wbs_path="1",
+        sprint=sprint,
+        story_points=3,
+        type=task_type,
+        planned_start=date(2026, 1, 12),
+        duration=1,
+    )
+    task.refresh_from_db()
+    proposal = detect_commitment_slip(task, new_start=date(2026, 1, 12), new_duration=20)
+    assert (proposal is not None) is slips
+
+
+def test_epic_linked_to_active_sprint_skips_the_accept_gate(
+    project: Project, sprint: Sprint, owner: Any
+) -> None:
+    story = Task.objects.create(project=project, name="Story", wbs_path="1", story_points=3)
+    epic = Task.objects.create(
+        project=project, name="Epic", wbs_path="2", story_points=8, type=TaskType.EPIC
+    )
+    for t in (story, epic):
+        t.sprint = sprint
+        t.save()
+    # The control: a story entering an ACTIVE sprint waits for acceptance (ADR-0102).
+    assert maybe_record_scope_injection(story, None, owner) is not None
+    # An epic contributes no committed points, so there is nothing to accept.
+    assert maybe_record_scope_injection(epic, None, owner) is None
+    epic.refresh_from_db()
+    assert epic.sprint_pending is False
+    assert not SprintScopeChange.objects.filter(task=epic).exists()
+
+
+def test_epic_leaving_active_sprint_records_no_removal(
+    project: Project, sprint: Sprint, owner: Any
+) -> None:
+    epic = Task.objects.create(
+        project=project,
+        name="Epic",
+        wbs_path="1",
+        sprint=sprint,
+        story_points=8,
+        type=TaskType.EPIC,
+    )
+    epic.sprint = None
+    epic.save()
+    assert maybe_record_scope_removal(epic, sprint.pk, owner) is False
+    assert not SprintScopeChange.objects.filter(task=epic).exists()
+
+
+def test_deleting_an_epic_subtree_counts_only_committed_story_points(
+    project: Project, sprint: Sprint, owner: Any
+) -> None:
+    epic = Task.objects.create(
+        project=project,
+        name="Epic",
+        wbs_path="1",
+        sprint=sprint,
+        story_points=8,
+        type=TaskType.EPIC,
+    )
+    child = Task.objects.create(
+        project=project, name="Child", wbs_path="1.1", sprint=sprint, story_points=3
+    )
+    Task.objects.create(project=project, name="Other", wbs_path="2", sprint=sprint, story_points=5)
+
+    impact = record_scope_removals_for_delete(epic, owner)
+
+    # before = 3 + 5 (the epic is not committed scope); only the child's 3 leave.
+    assert [(e["task"], e["points_before"], e["points_after"]) for e in impact] == [
+        (str(child.pk), 8, 5)
+    ]
+    assert not SprintScopeChange.objects.filter(task=epic).exists()
+    assert SprintScopeChange.objects.filter(task=child, kind=ScopeChangeKind.REMOVAL).exists()
+
+
 # --------------------------------------------------------------------------- #
 # 3. Guardrails on create-with-sprint
 # --------------------------------------------------------------------------- #
@@ -342,3 +446,86 @@ def test_sync_pull_serves_summary_rollup_percent(client: APIClient, project: Pro
     # A leaf still serves its own stored value.
     leaf = next(r for r in rows.values() if r["name"] == "B")
     assert float(leaf["percent_complete"]) == pytest.approx(20.0)
+
+
+def _milestone_with_sprint(project: Project, wbs: str) -> Task:
+    milestone = Task.objects.create(
+        project=project,
+        name=f"M{wbs}",
+        wbs_path=wbs,
+        duration=0,
+        is_milestone=True,
+        percent_complete=0,
+    )
+    sp = Sprint.objects.create(
+        project=project,
+        name=f"S-{wbs}",
+        start_date=date(2026, 1, 5),
+        finish_date=date(2026, 1, 16),
+        state=SprintState.ACTIVE,
+        target_milestone=milestone,
+        committed_points=4,
+        committed_task_count=2,
+    )
+    Task.objects.create(
+        project=project,
+        name=f"Done {wbs}",
+        wbs_path=f"{wbs}9",
+        sprint=sp,
+        story_points=3,
+        status=TaskStatus.COMPLETE,
+    )
+    Task.objects.create(
+        project=project, name=f"Open {wbs}", wbs_path=f"{wbs}8", sprint=sp, story_points=1
+    )
+    return milestone
+
+
+def test_sync_pull_serves_milestone_rollup_percent(client: APIClient, project: Project) -> None:
+    milestone = _milestone_with_sprint(project, "5")
+    payload = compute_milestone_rollup_payload(milestone)
+    assert payload is not None
+    expected = payload["percent_complete"]
+    assert expected  # a real, non-zero rollup, unlike the stored 0
+
+    resp = client.get(f"/api/v1/projects/{project.pk}/sync/", {"since": "0"})
+    assert resp.status_code == 200
+    rows = {r["id"]: r for r in resp.data["changes"]["tasks"]["updated"]}
+    assert float(rows[str(milestone.pk)]["percent_complete"]) == pytest.approx(float(expected))
+
+
+def _sync_query_count(client: APIClient, project: Project) -> int:
+    with CaptureQueriesContext(connection) as ctx:
+        resp = client.get(f"/api/v1/projects/{project.pk}/sync/", {"since": "0"})
+    assert resp.status_code == 200
+    return len(ctx.captured_queries)
+
+
+def test_sync_milestone_rollup_query_count_is_constant(
+    client: APIClient, project: Project, django_assert_max_num_queries: Any
+) -> None:
+    _milestone_with_sprint(project, "1")
+    _sync_query_count(client, project)  # warm per-request caches
+    baseline = _sync_query_count(client, project)
+    for i in range(2, 12):
+        _milestone_with_sprint(project, str(i))
+    # Ten more milestones, each with its own targeting sprint, add no queries: the
+    # page's rollups are batched (#1781, ``_SyncTaskListSerializer``).
+    with django_assert_max_num_queries(baseline):
+        resp = client.get(f"/api/v1/projects/{project.pk}/sync/", {"since": "0"})
+    assert resp.status_code == 200
+
+
+def test_openapi_marks_on_hold_as_legacy() -> None:
+    from trueppm_api.core.openapi import _mark_legacy_enum_values
+
+    doc: dict[str, Any] = {
+        "TaskStatusEnum": {"description": "* `REVIEW` - Review\n* `ON_HOLD` - On hold"},
+        "Other": {"description": "unrelated"},
+    }
+    _mark_legacy_enum_values(doc)
+    _mark_legacy_enum_values(doc)  # idempotent
+    desc = doc["TaskStatusEnum"]["description"]
+    assert desc.count("refused on write") == 1
+    assert "`REVIEW` - Review" in desc
+    assert doc["Other"]["description"] == "unrelated"
