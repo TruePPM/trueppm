@@ -88,7 +88,7 @@ def test_row_spi_band_matches_the_project_overview_at_the_rounding_edge(
 
 
 def test_overview_row_ignores_a_cache_only_forecast() -> None:
-    """#5196: the overview row's P80 is the persisted run's, never a cache-only what-if."""
+    """#5196: the overview row's P80 is the persisted run's, never a cache-only value."""
     from django.core.cache import cache
 
     from trueppm_api.apps.scheduling.models import MonteCarloRun

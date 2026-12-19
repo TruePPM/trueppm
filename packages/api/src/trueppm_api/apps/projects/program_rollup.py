@@ -344,12 +344,13 @@ def _variance_entry(
 def p80_completion_entry(project_ids: list[Any]) -> dict[str, Any]:
     """The ``p80_completion`` KPI: the latest project P80 across the program.
 
-    Each project's P80 is its newest persisted ``MonteCarloRun`` (Scheduler and above).
-    A Member's or Viewer's run refreshes only the 24h ``mc_latest`` cache entry, which
-    ``GET /projects/{id}/monte-carlo/latest/`` shows to that viewer but the program
-    figure does not count (ADR-0088 amendment 2026-12-19, #5196): a what-if must not
-    move the official forecast, and a cache entry would drop the project out of the
-    figure when it expires.
+    Each project's P80 is its newest persisted ``MonteCarloRun``, never the 24h
+    ``mc_latest`` cache entry (ADR-0088 amendment 2026-12-19, #5196). A Member's or
+    Viewer's run does not reach that entry (``run_monte_carlo`` stores it only for a
+    Scheduler+ run, #5181), so this is defense in depth: it matters when a Scheduler
+    run's cache write and its ``MonteCarloRun`` row part ways (recording failed and was
+    swallowed). The official program figure then reads the saved record, one source
+    of truth, rather than a cache-only value with no row behind it.
 
     The latest of the per-project P80s, not a joint simulation: the program finishes
     no earlier than its latest project, so a joint P80 would be this date or later.

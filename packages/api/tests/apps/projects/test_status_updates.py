@@ -361,7 +361,7 @@ def test_snapshot_is_frozen_and_live_diff_reports_the_move(
 def test_cache_only_forecast_is_neither_frozen_nor_diffed(
     project: Project, pm_client: APIClient
 ) -> None:
-    """#5196: a Member's unsaved what-if sits in the cache; the snapshot and live diff skip it."""
+    """#5196: a cache entry with no saved run is neither frozen nor diffed (defense in depth)."""
     from trueppm_api.apps.scheduling.models import MonteCarloRun
     from trueppm_api.apps.scheduling.views import mc_latest_cache_key
 

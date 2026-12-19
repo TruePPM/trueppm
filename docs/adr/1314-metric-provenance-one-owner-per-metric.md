@@ -408,7 +408,7 @@ for exists: the persisted `MonteCarloRun` (ADR-0175) plus the cache entry. The
 figure is the latest P80 among the contributing projects. Each project's P80 is
 the latest result `monte-carlo/latest/` serves: the cache entry first, then the
 newest persisted run. That way it cannot disagree with the project forecast it
-names. The read is `metric_provenance.latest_forecast_p80_by_project`, the batched
+names. (Superseded by ADR-0088 Amendment 2026-12-19: the program forecast reads the newest persisted run only, not the cache.) The read is `metric_provenance.latest_forecast_p80_by_project`, the batched
 reader the #4778 amendment above added for the My Work ship date, so the two
 echoes share one copy of the owner's order rather than each holding its own.
 

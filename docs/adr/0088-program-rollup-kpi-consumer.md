@@ -4,7 +4,7 @@
 Accepted (decisions ratified by Kelly, 2026-05-25)
 
 Amended by ADR-1314 (#4779): `p80_completion` now computes from the persisted
-Monte Carlo runs plus the cache (superseded by Amendment 2026-12-19: the program forecast reads persisted runs only) (it is no longer unavailable with
+Monte Carlo runs plus the cache (superseded by Amendment 2026-12-19: the program forecast reads persisted runs only; it is no longer unavailable with
 `no_montecarlo_store`), and the payload gained `as_of`, a `definitions` map and
 rule-119 `reason`s. `program_health` is unchanged. The text below records the
 original decision and is not rewritten.
@@ -290,31 +290,33 @@ use them name the projects to rerun. This differs on purpose from `program_summa
 count over a redacted project's band or risks would let the caller recover that
 figure by subtraction; "this project's forecast is stale" carries no such figure.
 
-**Known coverage gap, not closed here.** A forecast run by a Member or Viewer
+**Known coverage gap, not closed here.** (Note: #5181 had already closed this: a Member or Viewer run no longer writes the cache entry, so the gap described below did not occur on main; see Amendment 2026-12-19.) A forecast run by a Member or Viewer
 refreshes only the 24-hour cache entry and persists no row (by design under
 #1502, which is closed: the run is not attributed). The rollup reads the cache,
 so the run counts while the entry lives. After that, the project reads as "without a forecast". It is
 named, not hidden. Persisting non-Scheduler runs is a permission design question,
 tracked in #5196, not part of this amendment.
 
-## Amendment 2026-12-19: only persisted runs count toward the program forecast
+## Amendment 2026-12-19: the program forecast counts the saved record only
 
-Status: Accepted. Issue #5196. Resolves the "Known coverage gap" above.
+Status: Accepted. Issue #5196. Defense in depth over #5181.
 
 **Decision.** The program rollup, the program overview rows and everything derived
-from them count a project's **persisted** `MonteCarloRun` only (Scheduler and above).
-The 24h `mc_latest:{pk}` cache entry is not read for them. Member and Viewer runs stay
-unpersisted and are still shown to the project's own forecast views.
+from them count a project's **persisted** `MonteCarloRun` only. The 24h
+`mc_latest:{pk}` cache entry is not read for them.
 
-**Why.** Persisting would let a read-level role write forecast rows, and a what-if run
-must not move the official forecast. Counting the cache entry gave a figure that
-changed on a what-if and then silently lost the project after 24h. A project with
-only a cache-only run now reads as "without a forecast" at all times, so the status is
-stable. This supersedes the 2026-11-27 amendment's statement that the rollup reads the
-cache first.
+**Why.** #5181 (already on main) stops a Member's or Viewer's run from writing the
+`mc_latest` cache, so the 24h drop-out in the "Known coverage gap" above cannot
+happen through a Member run. What this amendment adds is a single-record guarantee:
+the cache is not the record. If a Scheduler run's cache write and its
+`MonteCarloRun` row part ways (recording failed and the error was swallowed), the
+cache holds a value with no row behind it, and an official figure must not read it.
+Program figures and status updates therefore agree with the saved record. This
+supersedes the 2026-11-27 amendment's statement that the rollup reads the cache first.
 
 **Scope.** `latest_forecast_by_project(..., persisted_only=True)` is used by the
 rollup and overview rows, and `latest_forecast_result(..., persisted_only=True)` by the
-project status update (the frozen snapshot and the live diff against it, so a what-if
-never becomes a permanent record). My Work keeps the default (cache first) because it echoes
-the owner's per-project forecast to the user's own projects.
+project status update (the frozen snapshot and the live diff against it). The echo
+surfaces (`monte-carlo/latest/`, `status-summary`, the overview card, My Work) stay
+cache-first, because they show the interactive forecast. No user-visible behavior
+changes on main as a result of this amendment.

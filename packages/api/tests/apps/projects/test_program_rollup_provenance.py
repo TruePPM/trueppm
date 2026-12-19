@@ -397,10 +397,10 @@ def test_p80_completion_is_the_latest_project_p80_dated_by_its_oldest_input(
 def test_p80_completion_ignores_a_cache_only_member_run(
     member: Any, program: Program, calendar: Calendar
 ) -> None:
-    """#5196: a Member's what-if run (cache only, #1502) never moves the program forecast.
+    """#5196: a cache entry with no persisted run behind it never moves the program forecast.
 
-    Counting it would show a date that vanishes when the 24h entry expires, and a
-    read-level role must not move the official forecast.
+    Defense in depth: Member runs no longer reach the cache (#5181), but if a cache
+    write and its row part ways the rollup reads the saved record alone.
     """
     a = _project(program, calendar, "A")
     persisted_at = timezone.now() - datetime.timedelta(days=2)

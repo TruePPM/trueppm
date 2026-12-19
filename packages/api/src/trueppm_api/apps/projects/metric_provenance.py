@@ -445,9 +445,12 @@ def latest_forecast_result(
     over many projects, :func:`latest_forecast_p80_by_project` applies the same order.
 
     ``persisted_only`` skips the cache entry and reads the newest persisted run alone
-    (#5196), for a caller that freezes or compares an official figure: the cache entry
-    may be a Member's or Viewer's unsaved what-if. The interactive owner and its
-    echoes keep the default.
+    (#5196), for a caller that freezes or compares an official figure. Member and
+    Viewer runs already never write the cache entry (#5181); this is defense in depth
+    for the case where a Scheduler run cached a result but its row was not recorded
+    (a swallowed ``record_monte_carlo_run`` failure), so the figure reads the saved
+    record, not a cache-only value. The interactive owner and its echoes keep the
+    default.
     """
     from django.core.cache import cache
 
@@ -493,12 +496,13 @@ def latest_forecast_by_project(
     must count it as missing (the program rollup names such projects, #2408).
 
     ``persisted_only`` skips the cache entry and reads the newest persisted run alone
-    (#5196). The cache entry is written by every Monte Carlo run, including a Member's
-    or Viewer's what-if that is never persisted, and it expires after 24h. A program
-    figure that counted it would move on a what-if and then silently drop the project
-    out of the forecast a day later; the program rollup and overview rows therefore
-    count persisted (Scheduler and above) runs only. My Work keeps the default,
-    because it echoes the project's own interactive forecast.
+    (#5196). Member and Viewer runs already never write the cache entry (#5181), so
+    this is defense in depth: it matters only when the cache write and the
+    ``MonteCarloRun`` row part ways (recording failed and the error was swallowed),
+    where the cache holds a value with no record behind it. The program rollup and
+    overview rows read the saved record so official figures share one source of
+    truth. My Work keeps the default, because it echoes the project's own
+    interactive forecast.
 
     Returns ``{str(project_id): {"p50": date|None, "p80": date, "p95": date|None,
     "last_run_at": iso, "p80_at_day_start": bool|None, "plan_version": int|None,

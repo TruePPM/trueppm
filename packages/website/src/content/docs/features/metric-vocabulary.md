@@ -128,7 +128,7 @@ with open work. A program built from those bands would read Critical almost
 always. A health report filed on the program does not change this figure.
 
 **P80 completion** is the latest of the projects' own P80 finish dates. Each
-project's P80 is the one `GET /projects/{id}/monte-carlo/latest/` returns for it.
+project's P80 is its newest saved (Scheduler+) run.
 The aggregation policy does not apply: a program finishes when its last project
 does, and an average of finish dates is not a date. The entry also carries:
 

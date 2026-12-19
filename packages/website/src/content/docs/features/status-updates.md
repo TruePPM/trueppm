@@ -119,7 +119,7 @@ definition from the [metric vocabulary](/features/metric-vocabulary/). A figure
 that cannot be computed is returned as null with a reason, such as `no_forecast`
 or `no_baseline`, rather than left out.
 
-- **Forecast**: the P50 and P80 finish from the latest saved Monte Carlo run (a Scheduler or above run; a Member's or Viewer's what-if is never frozen into an update), the
+- **Forecast**: the P50 and P80 finish from the latest saved Monte Carlo run (a Scheduler or above run), the
   CPM finish, and the CPM finish's variance against the active baseline.
 - **Milestones**: each milestone's CPM finish, baseline finish and variance, up to
   50 rows, earliest first. `milestones_truncated` is true when the project has more.

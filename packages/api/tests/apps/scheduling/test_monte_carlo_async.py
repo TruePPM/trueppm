@@ -19,7 +19,8 @@ from rest_framework.test import APIClient
 from rest_framework.throttling import ScopedRateThrottle
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Project, Task
+from trueppm_api.apps.access.services import create_program
+from trueppm_api.apps.projects.models import Calendar, Methodology, Project, RollupKpi, Task
 from trueppm_api.apps.scheduling.models import MonteCarloRun
 from trueppm_api.apps.scheduling.tasks import execute_monte_carlo_task_run
 from trueppm_api.apps.scheduling.views import (
@@ -479,3 +480,68 @@ class TestWorkerRechecks:
         latest = member.get(f"{_url(project)}latest/").data
         assert latest["n_simulations"] == 100
         assert latest["from_history"] is True
+
+
+@pytest.mark.django_db
+class TestProgramRollupReadsTheSavedRecord:
+    """#5196: the program forecast counts the saved record only, whatever the cache holds."""
+
+    @staticmethod
+    def _program_rollup(project: Project) -> dict[str, Any]:
+        if project.program_id is None:
+            owner = User.objects.create_user(username="prog_owner", password="pw")
+            program = create_program(
+                name="P", description="", methodology=Methodology.HYBRID, created_by=owner
+            )
+            program.rollup_enabled_kpis = [RollupKpi.P80_COMPLETION.value]
+            program.save(update_fields=["rollup_enabled_kpis"])
+            project.program = program
+            project.save(update_fields=["program"])
+        program = project.program
+        owner = User.objects.get(username="prog_owner")
+        c = APIClient()
+        c.force_authenticate(user=owner)
+        resp = c.get(f"/api/v1/programs/{program.pk}/rollup/")
+        assert resp.status_code == 200
+        entry: dict[str, Any] = resp.data["kpis"]["p80_completion"]
+        return entry
+
+    def _queue(self, project: Project, client: APIClient, body: dict[str, Any]) -> TaskRun:
+        with mock.patch(_APPLY_ASYNC):
+            resp = client.post(_url(project), body, format="json")
+        assert resp.status_code == 202
+        return TaskRun.objects.get(pk=resp.data["task_run_id"])
+
+    def test_a_member_post_leaves_the_program_forecast_unchanged(
+        self, mc_async: None, project: Project
+    ) -> None:
+        # Documents the #5181 guarantee end to end: a Member's POST reaches neither
+        # the cache nor a row, so the program figure does not move.
+        before = self._program_rollup(project)
+        client, user = _client(project, "mc_member", Role.MEMBER)
+        run = self._queue(project, client, {})
+        _run_queued(run, project, user_id=user.pk, persist=False, n_explicit=False)
+        run.refresh_from_db()
+        assert run.status == TaskRunStatus.SUCCESS
+        after = self._program_rollup(project)
+        assert after["value"] == before["value"]
+        assert after["projects_without_forecast_ids"] == before["projects_without_forecast_ids"]
+        assert after["projects_without_forecast_ids"] == [str(project.pk)]
+
+    def test_a_cache_value_with_no_saved_row_is_ignored(
+        self, mc_async: None, project: Project
+    ) -> None:
+        # Defense in depth: the Scheduler run cached its result but the row's write
+        # failed (and was swallowed by record_monte_carlo_run), so the cache is not
+        # the record and the official figure must not read it.
+        client, user = _client(project, "mc_sched", Role.SCHEDULER)
+        run = self._queue(project, client, {"n_simulations": 100})
+        with mock.patch.object(MonteCarloRun.objects, "create", side_effect=RuntimeError("db")):
+            _run_queued(run, project, user_id=user.pk, persist=True)
+        run.refresh_from_db()
+        assert run.status == TaskRunStatus.SUCCESS
+        assert cache.get(mc_latest_cache_key(project.pk)) is not None
+        assert not MonteCarloRun.objects.filter(project=project).exists()
+        entry = self._program_rollup(project)
+        assert entry["value"] is None
+        assert entry["projects_without_forecast_ids"] == [str(project.pk)]
