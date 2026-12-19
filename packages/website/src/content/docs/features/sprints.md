@@ -158,8 +158,10 @@ Carrying a legacy `ON_HOLD` task over ships in 0.5. In the current release an
 `ON_HOLD` task stays in the closed sprint under every policy and the sprint review
 lists it as dropped. From 0.5 it will move like the backlog item the board shows it
 as, and the `"backlog"` policy will rewrite it to `BACKLOG`. An epic in a sprint will
-also stop counting toward the sprint's committed points, completed velocity and burndown, matching the
-schedule and capacity views, which already leave epics out. Because an epic then adds or removes
+also stop counting toward the sprint's committed points, completed velocity and burndown, the sprint
+review's carried, dropped and accepted point totals, and the sprint backlog and close-dialog point
+totals, matching the schedule and capacity views, which already leave epics out. The review still
+lists the epic. Because an epic then adds or removes
 no committed points, linking one to an active sprint will not wait for scope acceptance, and
 moving or deleting one will not record a scope removal. A sprint already active when you upgrade
 keeps the epic's points in its activation commitment; see the

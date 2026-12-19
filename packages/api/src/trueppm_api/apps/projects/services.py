@@ -2185,7 +2185,7 @@ def sprint_outcome_payload(sprint: Any, request: Any) -> dict[str, Any]:
     is_closed = sprint.state == SprintState.COMPLETED
     velocity_readable = can_read_signal(request, sprint.project_id, "velocity")
 
-    outcome_recorded, didnt_ship = _didnt_ship_rows(
+    outcome_recorded, didnt_ship, epic_task_ids = _didnt_ship_rows(
         sprint, is_closed=is_closed, velocity_readable=velocity_readable
     )
 
@@ -2204,7 +2204,9 @@ def sprint_outcome_payload(sprint: Any, request: Any) -> dict[str, Any]:
         # velocity-unfiltered-ok: emitted only when velocity_readable (next line).
         "velocity": _velocity_block(sprint) if velocity_readable else None,
         "didnt_ship": didnt_ship,
-        "didnt_ship_summary": _didnt_ship_summary(didnt_ship, velocity_readable=velocity_readable),
+        "didnt_ship_summary": _didnt_ship_summary(
+            didnt_ship, epic_task_ids=epic_task_ids, velocity_readable=velocity_readable
+        ),
         "retro_summary": _retro_summary_block(sprint, request),
         "review": _sprint_review_block(
             sprint, is_closed=is_closed, velocity_readable=velocity_readable
@@ -2217,8 +2219,8 @@ def sprint_outcome_payload(sprint: Any, request: Any) -> dict[str, Any]:
 
 def _didnt_ship_rows(
     sprint: Any, *, is_closed: bool, velocity_readable: bool
-) -> tuple[bool, list[dict[str, Any]]]:
-    """The "what didn't ship" list (#982), plus whether outcomes were recorded.
+) -> tuple[bool, list[dict[str, Any]], set[str]]:
+    """The "what didn't ship" list (#982), whether outcomes were recorded, and epic ids.
 
     A CLOSED sprint reads its snapshotted ``SprintTaskOutcome`` rows; ACTIVE/PLANNED
     derive a *provisional* list from the currently-incomplete tasks, whose disposition
@@ -2229,12 +2231,21 @@ def _didnt_ship_rows(
 
     Privacy (ADR-0104): when the requester may not read velocity, each row's
     ``story_points`` is nulled — titles, counts, and dispositions stay.
+
+    The third value is the ids of the listed rows that are epics. An epic stays in
+    the list (it was in the sprint and did not ship, which is what the list says),
+    but its points are its stories' points, so ``_didnt_ship_summary`` leaves it out
+    of the carried/dropped point totals the way ``committed_sprint_tasks`` leaves it
+    out of the commitment (#1781). Without that, completed + carried + dropped
+    points exceed the committed figure. An outcome row whose task was hard-deleted
+    has no type to read and counts as a non-epic.
     """
     from trueppm_api.apps.projects.models import (
         SprintTaskDisposition,
         SprintTaskOutcome,
         Task,
         TaskStatus,
+        TaskType,
         format_qualified_ref,
         format_short_id_display,
         format_stored_task_display,
@@ -2246,6 +2257,11 @@ def _didnt_ship_rows(
     code = sprint.project.code
     if not is_closed:
         # Provisional: current incomplete tasks; disposition is decided at close.
+        live = list(
+            Task.objects.filter(sprint_id=sprint.pk, is_deleted=False).exclude(
+                status=TaskStatus.COMPLETE
+            )
+        )
         provisional_rows = [
             {
                 "task_id": str(t.pk),
@@ -2261,13 +2277,13 @@ def _didnt_ship_rows(
                 "next_sprint_name": None,
                 "was_pending": t.sprint_pending,
             }
-            for t in Task.objects.filter(sprint_id=sprint.pk, is_deleted=False).exclude(
-                status=TaskStatus.COMPLETE
-            )
+            for t in live
         ]
-        return False, provisional_rows
+        return False, provisional_rows, {str(t.pk) for t in live if t.type == TaskType.EPIC}
 
-    rows = list(SprintTaskOutcome.objects.filter(sprint=sprint).select_related("next_sprint"))
+    rows = list(
+        SprintTaskOutcome.objects.filter(sprint=sprint).select_related("next_sprint", "task")
+    )
     didnt_ship = [
         {
             "task_id": str(r.task_id) if r.task_id else None,
@@ -2286,16 +2302,19 @@ def _didnt_ship_rows(
         for r in rows
         if r.disposition != SprintTaskDisposition.COMPLETED
     ]
-    return len(rows) > 0, didnt_ship
+    epic_ids = {str(r.task_id) for r in rows if r.task is not None and r.task.type == TaskType.EPIC}
+    return len(rows) > 0, didnt_ship, epic_ids
 
 
 def _didnt_ship_summary(
-    didnt_ship: list[dict[str, Any]], *, velocity_readable: bool
+    didnt_ship: list[dict[str, Any]], *, epic_task_ids: set[str], velocity_readable: bool
 ) -> dict[str, Any]:
     """Carried/dropped counts and point totals.
 
     Counts always render; the point totals are nulled when velocity is gated, so the
     suppressed total can't be reconstructed by summing the line items (ADR-0104).
+    Counts are of the listed rows, epics included; the point totals skip epics so
+    they add up against the committed figure, which never held an epic (#1781).
     """
     from trueppm_api.apps.projects.models import SprintTaskDisposition
 
@@ -2305,7 +2324,11 @@ def _didnt_ship_summary(
     def _points(disposition: str) -> int | None:
         if not velocity_readable:
             return None
-        return sum(d["story_points"] or 0 for d in didnt_ship if d["disposition"] == disposition)
+        return sum(
+            d["story_points"] or 0
+            for d in didnt_ship
+            if d["disposition"] == disposition and d["task_id"] not in epic_task_ids
+        )
 
     return {
         "carried_count": _count(SprintTaskDisposition.CARRIED),
@@ -2436,11 +2459,16 @@ def _sprint_review_block(
     # the ADR-0104 velocity/points gate (only points stay gated). Disposition isn't
     # decided until close, so the live incomplete set of a provisional sprint isn't yet
     # "carried" vs "dropped" — carried is omitted gracefully (null) there.
+    # committed_count never held an epic (committed_sprint_tasks, #1781), so the
+    # two counts set against it leave epics out too, or a completed epic reads as
+    # shipping more than was committed.
     commitment_block = {
         "committed_count": sprint.committed_task_count,
-        "shipped_count": sum(1 for e in entries if e["shipped"]),
+        "shipped_count": sum(1 for e in entries if e["shipped"] and not e["is_epic"]),
         "carried_count": sum(
-            1 for e in entries if e["disposition"] == SprintTaskDisposition.CARRIED
+            1
+            for e in entries
+            if e["disposition"] == SprintTaskDisposition.CARRIED and not e["is_epic"]
         )
         if is_closed
         else None,
@@ -2481,7 +2509,9 @@ def _tally_review_entries(
     for e in entries:
         a = accept.get(e["task_id"]) if e["task_id"] else None
         met, total = (a["met"], a["total"]) if a else (0, 0)
-        pts = e["points"] or 0
+        # An epic is listed (and can be demoed) but its points are its stories'
+        # points, so it adds nothing to the accepted/not-accepted totals (#1781).
+        pts = 0 if e["is_epic"] else (e["points"] or 0)
         if total == 0:
             tally["no_criteria"] += 1
         elif met == total:
@@ -2508,13 +2538,16 @@ def _review_entries(sprint: Any, *, is_closed: bool) -> list[dict[str, Any]]:
     A closed sprint reads its ``SprintTaskOutcome`` rows; a provisional one reads the
     live committed task set. ``outcome_id`` is the toggle-demo endpoint key and is
     ``None`` for provisional entries — there is no row yet, so demo curation is
-    closed-only.
+    closed-only. ``is_epic`` is internal (never emitted): epics stay listed but out
+    of every point and commitment-count sum (#1781); a hard-deleted task's row reads
+    as a non-epic.
     """
     from trueppm_api.apps.projects.models import (
         SprintTaskDisposition,
         SprintTaskOutcome,
         Task,
         TaskStatus,
+        TaskType,
         format_qualified_ref,
         format_short_id_display,
         format_stored_task_display,
@@ -2539,8 +2572,9 @@ def _review_entries(sprint: Any, *, is_closed: bool) -> list[dict[str, Any]]:
                 "flagged_to_backlog": r.flagged_to_backlog_task_id is not None,
                 "disposition": r.disposition,
                 "shipped": r.disposition == SprintTaskDisposition.COMPLETED,
+                "is_epic": r.task is not None and r.task.type == TaskType.EPIC,
             }
-            for r in SprintTaskOutcome.objects.filter(sprint=sprint)
+            for r in SprintTaskOutcome.objects.filter(sprint=sprint).select_related("task")
         ]
     return [
         {
@@ -2557,6 +2591,7 @@ def _review_entries(sprint: Any, *, is_closed: bool) -> list[dict[str, Any]]:
             "flagged_to_backlog": False,
             "disposition": None,
             "shipped": t.status == TaskStatus.COMPLETE,
+            "is_epic": t.type == TaskType.EPIC,
         }
         for t in Task.objects.filter(sprint_id=sprint.pk, is_deleted=False)
     ]

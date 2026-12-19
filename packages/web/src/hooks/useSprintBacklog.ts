@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { TaskStatus } from '@/types';
+import type { TaskStatus, TaskType } from '@/types';
 import type { PaginatedResponse } from '@/api/types';
 
 export interface SprintBacklogAssignee {
@@ -17,6 +17,8 @@ export interface SprintBacklogTask {
   name: string;
   wbs_path: string | null;
   status: TaskStatus;
+  /** Work-item type; an epic's points are its stories' points (see `sprintPoints`). */
+  type?: TaskType;
   story_points: number | null;
   is_critical: boolean;
   assignments: SprintBacklogAssignee[];
@@ -33,6 +35,7 @@ interface ApiSprintTask {
   name: string;
   wbs_path: string | null;
   status: TaskStatus;
+  type?: TaskType;
   story_points: number | null;
   is_critical: boolean | null;
   assignments?: ApiSprintAssignee[];
@@ -64,6 +67,7 @@ export function useSprintBacklog(
         name: t.name,
         wbs_path: t.wbs_path,
         status: t.status,
+        type: t.type,
         story_points: t.story_points,
         is_critical: t.is_critical ?? false,
         assignments: (t.assignments ?? []).map((a) => ({ ...a, units: Number(a.units) })),

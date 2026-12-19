@@ -4,6 +4,7 @@ import type { TaskStatus } from '@/types';
 import type { SprintBacklogTask } from '@/hooks/useSprintBacklog';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { CarryoverLane } from './CarryoverLane';
+import { sprintPoints } from './sprintMath';
 import { ExternalLinkIcon } from '@/components/Icons';
 
 interface Props {
@@ -96,7 +97,7 @@ export function SprintBacklogTable({
     }));
   }, [tasks]);
 
-  const totalPts = useMemo(() => tasks.reduce((sum, t) => sum + (t.story_points ?? 0), 0), [tasks]);
+  const totalPts = useMemo(() => tasks.reduce((sum, t) => sum + sprintPoints(t), 0), [tasks]);
 
   return (
     <section
@@ -273,7 +274,7 @@ function BacklogGroup({ sprintId, group, onRemoveTask, onOpenTask, iterationLowe
     });
   }
 
-  const subtotalPts = group.rows.reduce((sum, t) => sum + (t.story_points ?? 0), 0);
+  const subtotalPts = group.rows.reduce((sum, t) => sum + sprintPoints(t), 0);
 
   // Single, unique id for the collapsible region the disclosure button controls.
   // Previously every data <tr> repeated `id="backlog-group-{status}"`, so the

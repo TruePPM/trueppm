@@ -253,7 +253,10 @@ recorded once, when it is activated, and that record does not say which tasks it
 sprint that is **active during the upgrade** and holds an epic keeps a commitment that includes
 the epic's points, while its live scope from 0.5 on leaves them out. Until that sprint closes,
 its burndown will show a scope decrease of the epic's points on the first day after the
-upgrade, and its scope-change and drift figures will read lower by the same amount. Nothing is
+upgrade, and its scope-change and drift figures will read lower by the same amount. If that
+sprint holds a completed epic, it will close with an activation commitment that includes the
+epic's points but `completed_points` that leave them out, so its completion ratio and velocity
+will read low for that one sprint. Nothing is
 lost and no row is rewritten; the next sprint you activate records its commitment without
 epics. The same applies to a sprint bound to a milestone before the upgrade: its binding
 snapshot includes the epic's points, so the milestone will report that sprint's commitment as

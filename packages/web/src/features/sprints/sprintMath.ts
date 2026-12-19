@@ -150,3 +150,27 @@ export function predecessorsInSprint(
   const inSprint = preds.reduce((n, id) => (inSprintSet.has(id) ? n + 1 : n), 0);
   return { inSprint, total: preds.length };
 }
+
+/**
+ * The points a sprint row adds to a sprint total.
+ *
+ * An epic is a grouping node whose points are the sum of its stories, so an epic
+ * sitting in a sprint next to its own stories would count the same work twice. The
+ * server leaves epics out of every commitment, velocity and review point total
+ * (`committed_sprint_tasks`, #1781); every client-side sprint point sum goes through
+ * this helper so the two agree.
+ */
+export function sprintPoints(task: { type?: string | null; story_points: number | null }): number {
+  return task.type === 'epic' ? 0 : (task.story_points ?? 0);
+}
+
+/** Draft points load (#864, ADR-0094 §3): story points over *assigned* tasks, epics excluded. */
+export function sumAssignedStoryPoints(
+  tasks: ReadonlyArray<{
+    type?: string | null;
+    story_points: number | null;
+    assignments: ReadonlyArray<unknown>;
+  }>,
+): number {
+  return tasks.reduce((sum, t) => (t.assignments.length > 0 ? sum + sprintPoints(t) : sum), 0);
+}

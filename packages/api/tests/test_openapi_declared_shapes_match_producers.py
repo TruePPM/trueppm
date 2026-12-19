@@ -64,7 +64,7 @@ def test_commitment_block_keys_are_declared() -> None:
 
 
 def test_didnt_ship_summary_keys_are_declared() -> None:
-    payload = services._didnt_ship_summary([], velocity_readable=False)
+    payload = services._didnt_ship_summary([], epic_task_ids=set(), velocity_readable=False)
     assert set(payload) == _declared(SprintDidntShipSummarySerializer)
 
 

@@ -159,7 +159,8 @@ class SyncTaskSerializer(serializers.ModelSerializer[Task]):
     in ``to_representation`` mirrors ``TaskSerializer.to_representation``. The value
     is computed when the row is pulled; a child's edit bumps the child's
     ``sync_seq``, not the parent's, so a delta pull refreshes a parent's rollup only
-    when the parent itself changes.
+    when the parent itself changes: this fixes full pulls only, and the delta
+    protocol is deliberately unchanged.
     """
 
     # Computed (ADR-0293): a non-subtask task with >=1 structural (non-subtask)

@@ -49,7 +49,9 @@ from trueppm_api.apps.projects.services import (
     maybe_record_scope_injection,
     maybe_record_scope_removal,
     project_forecast,
+    record_scope_injections_for_restore,
     record_scope_removals_for_delete,
+    snapshot_committed_metrics,
     snapshot_completed_metrics,
     snapshot_sprint_task_outcomes,
 )
@@ -74,6 +76,16 @@ def project(owner: Any) -> Project:
 def client(owner: Any) -> APIClient:
     c = APIClient()
     c.force_authenticate(user=owner)
+    return c
+
+
+@pytest.fixture
+def member_client(project: Project) -> APIClient:
+    """A team member: velocity points are team-only by default (ADR-0104)."""
+    user = User.objects.create_user(username="member1781", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+    c = APIClient()
+    c.force_authenticate(user=user)
     return c
 
 
@@ -321,6 +333,198 @@ def test_deleting_an_epic_subtree_counts_only_committed_story_points(
     assert SprintScopeChange.objects.filter(task=child, kind=ScopeChangeKind.REMOVAL).exists()
 
 
+def _pending_epic(project: Project, sprint: Sprint, owner: Any, *, wbs: str) -> Task:
+    """An epic injected before epics stopped entering the ADR-0102 gate."""
+    from trueppm_api.apps.projects.services import record_sprint_scope_change
+
+    epic = Task.objects.create(
+        project=project, name="Epic", wbs_path=wbs, story_points=8, type=TaskType.EPIC
+    )
+    epic.sprint = sprint
+    epic.save()
+    record_sprint_scope_change(task=epic, sprint=sprint, by=owner)
+    epic.refresh_from_db()
+    assert epic.sprint_pending is True
+    return epic
+
+
+def _pending_injection_status(task: Task) -> str:
+    return SprintScopeChange.objects.get(task=task, kind=ScopeChangeKind.INJECTION).status
+
+
+def test_pending_epic_leaving_active_sprint_still_reverts_its_injection(
+    project: Project, sprint: Sprint, owner: Any
+) -> None:
+    epic = _pending_epic(project, sprint, owner, wbs="1")
+    epic.sprint = None
+    epic.save()
+    assert maybe_record_scope_removal(epic, sprint.pk, owner) is True
+    assert _pending_injection_status(epic) == "reverted"
+    assert not SprintScopeChange.objects.filter(task=epic, kind=ScopeChangeKind.REMOVAL).exists()
+
+
+def test_deleting_a_pending_epic_still_reverts_its_injection(
+    project: Project, sprint: Sprint, owner: Any
+) -> None:
+    epic = _pending_epic(project, sprint, owner, wbs="1")
+    impact = record_scope_removals_for_delete(epic, owner)
+    assert [e["task"] for e in impact] == [str(epic.pk)]
+    assert _pending_injection_status(epic) == "reverted"
+
+
+def test_restoring_an_epic_into_active_sprint_skips_the_accept_gate(
+    project: Project, sprint: Sprint, owner: Any
+) -> None:
+    epic = Task.objects.create(
+        project=project,
+        name="Epic",
+        wbs_path="1",
+        sprint=sprint,
+        story_points=8,
+        type=TaskType.EPIC,
+    )
+    story = Task.objects.create(
+        project=project, name="Story", wbs_path="1.1", sprint=sprint, story_points=3
+    )
+    created = record_scope_injections_for_restore(epic, owner)
+    # The story (the control) re-enters through the gate; the epic does not.
+    assert [row.task_id for row in created] == [story.pk]
+    epic.refresh_from_db()
+    assert epic.sprint_pending is False
+    assert not SprintScopeChange.objects.filter(task=epic).exists()
+
+
+def _close_with_epic(project: Project, sprint: Sprint, next_sprint: Sprint) -> None:
+    """A sprint holding an epic and its stories, closed with carry-over to S2.
+
+    Committed: done story 3 + open story 5 = 8 (the epic's 8 is its stories').
+    """
+    Task.objects.create(
+        project=project,
+        name="Epic",
+        wbs_path="1",
+        sprint=sprint,
+        story_points=8,
+        type=TaskType.EPIC,
+    )
+    Task.objects.create(
+        project=project,
+        name="Done",
+        wbs_path="1.1",
+        sprint=sprint,
+        story_points=3,
+        status=TaskStatus.COMPLETE,
+    )
+    Task.objects.create(project=project, name="Open", wbs_path="1.2", sprint=sprint, story_points=5)
+    snapshot_committed_metrics(sprint)
+    snapshot_completed_metrics(sprint)
+    snapshot_sprint_task_outcomes(sprint, carry_over_to=str(next_sprint.pk))
+    apply_carry_over(sprint, str(next_sprint.pk))
+    sprint.state = SprintState.COMPLETED
+    sprint.save()
+
+
+def test_sprint_review_points_add_up_with_an_epic_carried(
+    member_client: APIClient, project: Project, sprint: Sprint, next_sprint: Sprint
+) -> None:
+    _close_with_epic(project, sprint, next_sprint)
+    resp = member_client.get(f"/api/v1/sprints/{sprint.pk}/outcome/")
+    assert resp.status_code == 200, resp.data
+    body = resp.json()
+    # The epic stays listed: it was in the sprint and did not ship.
+    assert sorted(d["task_title"] for d in body["didnt_ship"]) == ["Epic", "Open"]
+    assert body["didnt_ship_summary"]["carried_count"] == 2
+    # ...but its points are its stories', so completed + carried == committed.
+    assert body["didnt_ship_summary"]["carried_points"] == 5
+    assert sprint.committed_points == 8
+    assert sprint.completed_points + body["didnt_ship_summary"]["carried_points"] == 8
+    review = body["review"]
+    assert review["commitment"]["committed_count"] == 2
+    assert review["commitment"]["shipped_count"] == 1
+    assert review["commitment"]["carried_count"] == 1
+
+
+def test_sprint_review_completed_epic_adds_no_points(
+    member_client: APIClient, project: Project, sprint: Sprint
+) -> None:
+    Task.objects.create(
+        project=project,
+        name="Epic",
+        wbs_path="1",
+        sprint=sprint,
+        story_points=8,
+        type=TaskType.EPIC,
+        status=TaskStatus.COMPLETE,
+    )
+    Task.objects.create(
+        project=project,
+        name="Done",
+        wbs_path="1.1",
+        sprint=sprint,
+        story_points=3,
+        status=TaskStatus.COMPLETE,
+    )
+    # Provisional (ACTIVE): live derivation.
+    review = member_client.get(f"/api/v1/sprints/{sprint.pk}/outcome/").json()["review"]
+    assert review["commitment"]["shipped_count"] == 1
+    assert review["no_criteria_count"] == 2  # both still listed for the review
+    assert sorted(s["task_title"] for s in review["shipped"]) == ["Done", "Epic"]
+    # Closed: snapshot rows.
+    snapshot_sprint_task_outcomes(sprint, carry_over_to="none")
+    sprint.state = SprintState.COMPLETED
+    sprint.save()
+    review = member_client.get(f"/api/v1/sprints/{sprint.pk}/outcome/").json()["review"]
+    assert review["commitment"]["shipped_count"] == 1
+
+
+def test_sprint_review_accepted_points_skip_epics(
+    member_client: APIClient, project: Project, sprint: Sprint
+) -> None:
+    from trueppm_api.apps.projects.models import AcceptanceCriterion
+
+    epic = Task.objects.create(
+        project=project,
+        name="Epic",
+        wbs_path="1",
+        sprint=sprint,
+        story_points=8,
+        type=TaskType.EPIC,
+        status=TaskStatus.COMPLETE,
+    )
+    story = Task.objects.create(
+        project=project,
+        name="Done",
+        wbs_path="1.1",
+        sprint=sprint,
+        story_points=3,
+        status=TaskStatus.COMPLETE,
+    )
+    for t in (epic, story):
+        AcceptanceCriterion.objects.create(task=t, text="ok", met=True, position=0)
+    review = member_client.get(f"/api/v1/sprints/{sprint.pk}/outcome/").json()["review"]
+    assert review["accepted_count"] == 2
+    assert review["accepted_points"] == 3
+
+
+def test_provisional_didnt_ship_still_lists_epics(
+    member_client: APIClient, project: Project, sprint: Sprint
+) -> None:
+    Task.objects.create(
+        project=project,
+        name="Epic",
+        wbs_path="1",
+        sprint=sprint,
+        story_points=8,
+        type=TaskType.EPIC,
+    )
+    Task.objects.create(project=project, name="Open", wbs_path="1.1", sprint=sprint, story_points=5)
+    body = member_client.get(f"/api/v1/sprints/{sprint.pk}/outcome/").json()
+    # Before close the epic is still listed with the open story; disposition (and so
+    # every per-disposition point total) is not decided until the sprint closes.
+    assert sorted(d["task_title"] for d in body["didnt_ship"]) == ["Epic", "Open"]
+    assert body["didnt_ship_summary"]["carried_points"] == 0
+
+
 # --------------------------------------------------------------------------- #
 # 3. Guardrails on create-with-sprint
 # --------------------------------------------------------------------------- #
@@ -391,6 +595,20 @@ def test_create_inside_sprint_window_is_clean(
     )
     assert resp.status_code == 201, resp.data
     assert [w for w in resp.data.get("warnings", []) if w["rule"] != "dropped_fields"] == []
+
+
+def test_create_guardrails_trip_recurring_rule(project: Project, sprint: Sprint) -> None:
+    # TaskSerializer does not accept ``is_recurring`` on a REST write (it comes back
+    # under ``dropped_fields``), so the rule is exercised at the evaluator: a create
+    # whose validated attrs say recurring trips it, and one that does not stays clean.
+    from trueppm_api.apps.projects.serializers import TaskSerializer
+
+    ser = TaskSerializer()
+    base = {"project": project, "planned_start": date(2026, 1, 6)}
+    assert ser._evaluate_create_guardrails({**base, "is_recurring": True}, sprint) == [
+        "recurring_in_sprint"
+    ]
+    assert ser._evaluate_create_guardrails(base, sprint) == []
 
 
 def test_sync_create_into_sprint_blocked_by_escalated_guardrail(

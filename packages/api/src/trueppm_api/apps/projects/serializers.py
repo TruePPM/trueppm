@@ -6802,7 +6802,10 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
           (ADR-0743), so there is nothing to probe. The update path's L1-root
           heuristic is deliberately not reproduced: a brand-new leaf is not a phase
           in the ADR-0293 sense (a phase has a structural child).
-        - ``recurring_in_sprint`` reads ``is_recurring`` from the body.
+        - ``recurring_in_sprint`` reads ``is_recurring`` from the validated attrs.
+          This serializer does not accept that field on a write (it is reported in
+          ``dropped_fields``), so over REST it never trips here; the check is kept
+          for a caller whose attrs carry it.
         - ``task_outside_sprint_window`` fires only when ``planned_start`` falls after
           the sprint's finish. The update path compares the CPM ``early_finish``,
           which a new row does not have yet; but CPM never schedules a task before

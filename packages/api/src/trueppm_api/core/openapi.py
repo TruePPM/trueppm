@@ -495,15 +495,6 @@ def _rewrite_time_format(node: Any) -> None:
             _rewrite_time_format(item)
 
 
-# ---------------------------------------------------------------------------
-# Enum openness (ADR-1291, #4593)
-# ---------------------------------------------------------------------------
-
-#: Vendor extension carried by every ``enum`` node in the published document.
-#: Namespaced rather than reusing Zalando's ``x-extensible-enum`` on purpose: that
-#: convention takes an *array* of values and *replaces* ``enum``, so a tool that
-#: knows it would misread a string flag sitting beside ``enum``. See ADR-1291 for
-#: why ``enum`` is kept instead of replaced.
 #: Choice descriptions drf-spectacular generates for a value the API still serves but
 #: no longer accepts on a write, mapped to the description to publish instead. The
 #: value stays in the enum because legacy rows still carry it and a read must be
@@ -539,6 +530,15 @@ def _mark_legacy_enum_values(node: Any) -> None:
             _mark_legacy_enum_values(item)
 
 
+# ---------------------------------------------------------------------------
+# Enum openness (ADR-1291, #4593)
+# ---------------------------------------------------------------------------
+
+#: Vendor extension carried by every ``enum`` node in the published document.
+#: Namespaced rather than reusing Zalando's ``x-extensible-enum`` on purpose: that
+#: convention takes an *array* of values and *replaces* ``enum``, so a tool that
+#: knows it would misread a string flag sitting beside ``enum``. See ADR-1291 for
+#: why ``enum`` is kept instead of replaced.
 ENUM_OPENNESS_KEY = "x-trueppm-enum"
 ENUM_OPEN = "open"
 ENUM_EXHAUSTIVE = "exhaustive"

@@ -73,7 +73,7 @@ import { RetroPanel } from './RetroPanel';
 import { useSprintBacklog, type SprintBacklogTask } from '@/hooks/useSprintBacklog';
 import { useMyActiveSprints } from '@/hooks/useMyActiveSprints';
 import { useCurrentUserResourceId } from '@/hooks/useCurrentUserResourceId';
-import { daysBetween } from './sprintMath';
+import { daysBetween, sumAssignedStoryPoints } from './sprintMath';
 import { TaskFormModal } from '@/features/board/TaskFormModal';
 import { TaskDetailDrawer } from '@/features/schedule/TaskDetailDrawer';
 import type { ApiSprint, Methodology, Task, TaskStatus } from '@/types';
@@ -164,14 +164,6 @@ function indexTasksById(tasks: Task[] | undefined): Map<string, Task> {
   const map = new Map<string, Task>();
   for (const t of tasks ?? []) map.set(t.id, t);
   return map;
-}
-
-/** Draft points load (#864, ADR-0094 §3): story points over *assigned* tasks. */
-function sumAssignedStoryPoints(tasks: SprintBacklogTask[]): number {
-  return tasks.reduce(
-    (sum, t) => (t.assignments.length > 0 ? sum + (t.story_points ?? 0) : sum),
-    0,
-  );
 }
 
 // ---------------------------------------------------------------------------
