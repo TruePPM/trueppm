@@ -891,3 +891,59 @@ def test_vocabulary_page_states_every_definition_once() -> None:
         f"metric-vocabulary.md must state each METRIC_DEFINITIONS sentence verbatim, "
         f"exactly once; out of step: {missing}"
     )
+
+
+@pytest.mark.django_db
+class TestPersistedOnly:
+    """#5196: ``persisted_only`` skips the cache entry on both readers."""
+
+    @staticmethod
+    def _seed(project: Project, *, persisted: datetime.date | None) -> None:
+        from trueppm_api.apps.scheduling.views import mc_latest_cache_key
+
+        cache.set(
+            mc_latest_cache_key(project.pk),
+            {"p80": "2027-06-01", "last_run_at": timezone.now().isoformat()},
+            timeout=60,
+        )
+        if persisted is not None:
+            MonteCarloRun.objects.create(project=project, p80=persisted, n_simulations=1000)
+
+    def test_by_project_default_honors_the_cache(self, project: Project) -> None:
+        from trueppm_api.apps.projects.metric_provenance import latest_forecast_by_project
+
+        self._seed(project, persisted=datetime.date(2027, 1, 1))
+        assert latest_forecast_by_project([project.pk])[str(project.pk)]["p80"] == (
+            datetime.date(2027, 6, 1)
+        )
+
+    def test_by_project_persisted_only_ignores_the_cache(self, project: Project) -> None:
+        from trueppm_api.apps.projects.metric_provenance import latest_forecast_by_project
+
+        self._seed(project, persisted=datetime.date(2027, 1, 1))
+        got = latest_forecast_by_project([project.pk], persisted_only=True)
+        assert got[str(project.pk)]["p80"] == datetime.date(2027, 1, 1)
+
+    def test_by_project_persisted_only_with_cache_alone_is_empty(self, project: Project) -> None:
+        from trueppm_api.apps.projects.metric_provenance import latest_forecast_by_project
+
+        self._seed(project, persisted=None)
+        assert latest_forecast_by_project([project.pk], persisted_only=True) == {}
+        assert str(project.pk) in latest_forecast_by_project([project.pk])
+
+    def test_result_default_honors_the_cache(self, project: Project) -> None:
+        from trueppm_api.apps.projects.metric_provenance import latest_forecast_result
+
+        self._seed(project, persisted=datetime.date(2027, 1, 1))
+        entry, run = latest_forecast_result(project.pk)
+        assert entry is not None and entry["p80"] == "2027-06-01" and run is None
+
+    def test_result_persisted_only_ignores_the_cache(self, project: Project) -> None:
+        from trueppm_api.apps.projects.metric_provenance import latest_forecast_result
+
+        self._seed(project, persisted=datetime.date(2027, 1, 1))
+        entry, run = latest_forecast_result(project.pk, persisted_only=True)
+        assert entry is None and run is not None and run.p80 == datetime.date(2027, 1, 1)
+
+        MonteCarloRun.objects.all().delete()
+        assert latest_forecast_result(project.pk, persisted_only=True) == (None, None)

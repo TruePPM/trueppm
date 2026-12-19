@@ -4,7 +4,7 @@
 Accepted (decisions ratified by Kelly, 2026-05-25)
 
 Amended by ADR-1314 (#4779): `p80_completion` now computes from the persisted
-Monte Carlo runs plus the cache (it is no longer unavailable with
+Monte Carlo runs plus the cache (superseded by Amendment 2026-12-19: the program forecast reads persisted runs only; it is no longer unavailable with
 `no_montecarlo_store`), and the payload gained `as_of`, a `definitions` map and
 rule-119 `reason`s. `program_health` is unchanged. The text below records the
 original decision and is not rewritten.
@@ -14,7 +14,7 @@ never had, the P50/P95 range beside the P80, and the partial-coverage and stalen
 policy for `p80_completion`. See
 [Amendment 2026-11-27](#amendment-2026-11-27-the-date-reducer-and-forecast-staleness)
 below. The Context table's "cache-only, no DB store" row for `p80_completion`
-(and the #753 follow-up's "today it is a 24h cache entry") are superseded in part:
+(and the #753 follow-up's "today it is a 24h cache entry") are superseded in part (the cache is also no longer read, see Amendment 2026-12-19):
 the persisted `MonteCarloRun` store (ADR-0175) landed on 2026-06-06, and
 `status_summary` has returned the latest result's P80 since #4760.
 
@@ -82,7 +82,7 @@ lands:
 
 - `p80_completion` → blocked on a **persistent Monte Carlo result store** (today P80
   is a 24h cache entry only; `status_summary` already returns `monte_carlo_p80:
-  None`). New issue filed.
+  None`). New issue filed. (Historical; the store shipped and the program forecast now reads it alone, see Amendment 2026-12-19.)
 - `cost_variance`, `budget_utilization` → blocked on a **cost/EVM data model**.
   Decision: *actual cost = time entries × labor rates* (requires a rate model).
   Also unblocks the `weighted_by_budget` policy. New issue filed.
@@ -147,7 +147,7 @@ display. (Persisting the dot is out of scope — computed on read.)
   unblocks `cost_variance`, `budget_utilization`, and the `weighted_by_budget` policy.
 - **#753** — *Persistent Monte Carlo result store* → unblocks `p80_completion`
   (today it is a 24h cache entry; `status_summary` already returns
-  `monte_carlo_p80: None`).
+  `monte_carlo_p80: None`). (Historical; superseded by Amendment 2026-12-19.)
 
 ## Alternatives Considered
 | Option | Pros | Cons |
@@ -252,8 +252,9 @@ simulation would be new engine work (one Monte Carlo run over the union of the
 projects' networks). It is not wiring, so it is out of scope.
 
 **Source.** Each project's P80 is the latest result `monte-carlo/latest/` serves:
-the cache entry first, then the newest persisted `MonteCarloRun`. It is read in
-one batched pass (one cache `get_many` and one `DISTINCT ON` query), and the
+the cache entry first, then the newest persisted `MonteCarloRun` (superseded by
+Amendment 2026-12-19: the cache entry is no longer read for the program forecast). It is read in
+one batched pass (one cache `get_many` and one `DISTINCT ON` query; the `get_many` is gone), and the
 staleness inputs come from one more project-row query. That is a fixed number of
 queries whatever the project count, inside the 200 ms budget.
 
@@ -289,9 +290,33 @@ use them name the projects to rerun. This differs on purpose from `program_summa
 count over a redacted project's band or risks would let the caller recover that
 figure by subtraction; "this project's forecast is stale" carries no such figure.
 
-**Known coverage gap, not closed here.** A forecast run by a Member or Viewer
+**Known coverage gap, not closed here.** (Note: #5181 had already closed this: a Member or Viewer run no longer writes the cache entry, so the gap described below did not occur on main; see Amendment 2026-12-19.) A forecast run by a Member or Viewer
 refreshes only the 24-hour cache entry and persists no row (by design under
 #1502, which is closed: the run is not attributed). The rollup reads the cache,
 so the run counts while the entry lives. After that, the project reads as "without a forecast". It is
 named, not hidden. Persisting non-Scheduler runs is a permission design question,
 tracked in #5196, not part of this amendment.
+
+## Amendment 2026-12-19: the program forecast counts the saved record only
+
+Status: Accepted. Issue #5196. Defense in depth over #5181.
+
+**Decision.** The program rollup, the program overview rows and everything derived
+from them count a project's **persisted** `MonteCarloRun` only. The 24h
+`mc_latest:{pk}` cache entry is not read for them.
+
+**Why.** #5181 (already on main) stops a Member's or Viewer's run from writing the
+`mc_latest` cache, so the 24h drop-out in the "Known coverage gap" above cannot
+happen through a Member run. What this amendment adds is a single-record guarantee:
+the cache is not the record. If a Scheduler run's cache write and its
+`MonteCarloRun` row part ways (recording failed and the error was swallowed), the
+cache holds a value with no row behind it, and an official figure must not read it.
+Program figures and status updates therefore agree with the saved record. This
+supersedes the 2026-11-27 amendment's statement that the rollup reads the cache first.
+
+**Scope.** `latest_forecast_by_project(..., persisted_only=True)` is used by the
+rollup and overview rows, and `latest_forecast_result(..., persisted_only=True)` by the
+project status update (the frozen snapshot and the live diff against it). The echo
+surfaces (`monte-carlo/latest/`, `status-summary`, the overview card, My Work) stay
+cache-first, because they show the interactive forecast. No user-visible behavior
+changes on main as a result of this amendment.

@@ -85,3 +85,35 @@ def test_row_spi_band_matches_the_project_overview_at_the_rounding_edge(
 
     assert row["spi"] == overview["spi"] == 0.95
     assert row["schedule_health"] == overview["schedule_health"] == "on_track"
+
+
+def test_overview_row_ignores_a_cache_only_forecast() -> None:
+    """#5196: the overview row's P80 is the persisted run's, never a cache-only value."""
+    from django.core.cache import cache
+
+    from trueppm_api.apps.scheduling.models import MonteCarloRun
+    from trueppm_api.apps.scheduling.views import mc_latest_cache_key
+
+    calendar = Calendar.objects.create(name="Standard")
+    program = Program.objects.create(name="P")
+    kw: dict[str, object] = {"calendar": calendar, "program": program}
+    saved = Project.objects.create(
+        name="saved", code="SAV", start_date=datetime.date(2026, 1, 5), **kw
+    )
+    whatif = Project.objects.create(
+        name="whatif", code="WIF", start_date=datetime.date(2026, 1, 5), **kw
+    )
+    MonteCarloRun.objects.create(project=saved, p80=datetime.date(2027, 1, 1), n_simulations=1000)
+    for p in (saved, whatif):
+        cache.set(
+            mc_latest_cache_key(p.pk),
+            {"p80": "2027-09-09", "last_run_at": timezone.now().isoformat()},
+            timeout=60,
+        )
+    rows = {
+        r["name"]: r
+        for r in program_project_rows(program, accessible_project_ids={saved.id, whatif.id})
+    }
+    cache.clear()
+    assert rows["saved"]["p80"] == "2027-01-01"
+    assert rows["whatif"]["p80"] is None

@@ -21,8 +21,8 @@ Design (ADR-0088, amended by ADR-1314 for #4779):
   ``Program.health`` (the manager's filed report) does not feed this payload, as
   before #4779.
 - **``p80_completion``** is the latest P80 among the contributing projects' own
-  forecasts, read from the same latest result ``monte-carlo/latest/`` serves (the
-  cache entry, else the newest persisted run). Policy-independent: a program
+  newest persisted forecasts (never the 24h cache entry a Member's run leaves,
+  #5196). Policy-independent: a program
   finishes when its last project does, and a mean of finish dates is no date. It
   counts the projects it leaves out (no forecast) and the forecasts it read that are
   stale against their plan, and carries the P50 and P95 beside it by the same
@@ -344,11 +344,13 @@ def _variance_entry(
 def p80_completion_entry(project_ids: list[Any]) -> dict[str, Any]:
     """The ``p80_completion`` KPI: the latest project P80 across the program.
 
-    Each project's P80 is the latest result ``GET /projects/{id}/monte-carlo/latest/``
-    serves — the cache entry first, the newest persisted ``MonteCarloRun`` after its
-    TTL — so the program figure cannot disagree with the project forecast it names
-    (ADR-1314). The cache is read first because it is the owner's order, and a
-    persisted-only reader would lag a fresh run until it is recorded.
+    Each project's P80 is its newest persisted ``MonteCarloRun``, never the 24h
+    ``mc_latest`` cache entry (ADR-0088 amendment 2026-12-19, #5196). A Member's or
+    Viewer's run does not reach that entry (``run_monte_carlo`` stores it only for a
+    Scheduler+ run, #5181), so this is defense in depth: it matters when a Scheduler
+    run's cache write and its ``MonteCarloRun`` row part ways (recording failed and was
+    swallowed). The official program figure then reads the saved record, one source
+    of truth, rather than a cache-only value with no row behind it.
 
     The latest of the per-project P80s, not a joint simulation: the program finishes
     no earlier than its latest project, so a joint P80 would be this date or later.
@@ -401,7 +403,7 @@ def p80_completion_entry(project_ids: list[Any]) -> dict[str, Any]:
         entry["reason"] = REASON_NO_PROJECTS
         return entry
 
-    latest = latest_forecast_by_project(project_ids)
+    latest = latest_forecast_by_project(project_ids, persisted_only=True)
     # Every entry the helper returns has a P80 and a last_run_at: the only cache
     # writer, ``scheduling.views.run_monte_carlo``, always sets it, and a persisted
     # run has ``taken_at``. Parsed, because the cache and the row serialize the
@@ -554,8 +556,9 @@ def program_project_rows(
     Sorted by slip: the largest ``p80_delta_vs_commitment_days`` first, then the rows
     with no delta, then by name. ``slip_ordered=False`` sorts by name
     alone: for a caller who may not read Baselines the order itself would encode the
-    withheld commitment delta (#5201). Cost: one forecast cache round trip and at most one
-    DISTINCT ON run query, one SPI query, one DISTINCT ON status-update query, plus
+    withheld commitment delta (#5201). Cost: at most one
+    DISTINCT ON run query (the forecast cache is not read, #5196), one SPI query, one
+    DISTINCT ON status-update query, plus
     the commitment read per accessible project (its active baseline, and its calendar
     only when a delta is measured).
     """
@@ -575,7 +578,7 @@ def program_project_rows(
     readable_ids = [p.id for p in projects if p.id in accessible_project_ids]
     readable_set = set(readable_ids)
 
-    forecasts = latest_forecast_by_project(readable_ids)
+    forecasts = latest_forecast_by_project(readable_ids, persisted_only=True)
     # Reuse the rollup's own bands and ratios when the caller has both (same project set).
     if (
         schedule_bands is not None

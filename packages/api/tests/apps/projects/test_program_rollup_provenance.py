@@ -394,22 +394,34 @@ def test_p80_completion_is_the_latest_project_p80_dated_by_its_oldest_input(
 
 
 @pytest.mark.django_db
-def test_p80_completion_reads_the_cache_first_like_monte_carlo_latest(
+def test_p80_completion_ignores_a_cache_only_member_run(
     member: Any, program: Program, calendar: Calendar
 ) -> None:
-    """A Member-triggered run refreshes only the cache (#1502); the rollup sees it."""
+    """#5196: a cache entry with no persisted run behind it never moves the program forecast.
+
+    Defense in depth: Member runs no longer reach the cache (#5181), but if a cache
+    write and its row part ways the rollup reads the saved record alone.
+    """
     a = _project(program, calendar, "A")
-    _run(a, datetime.date(2027, 1, 1), timezone.now() - datetime.timedelta(days=2))
-    run_at = timezone.now()
+    persisted_at = timezone.now() - datetime.timedelta(days=2)
+    _run(a, datetime.date(2027, 1, 1), persisted_at)
+    b = _project(program, calendar, "B")  # only ever run by a Member: cache entry alone
     cache.set(
         mc_latest_cache_key(a.pk),
-        {"p80": "2027-02-15", "last_run_at": run_at.isoformat()},
+        {"p80": "2027-02-15", "last_run_at": timezone.now().isoformat()},
+        timeout=60,
+    )
+    cache.set(
+        mc_latest_cache_key(b.pk),
+        {"p80": "2027-06-01", "last_run_at": timezone.now().isoformat()},
         timeout=60,
     )
     _configure(program, [RollupKpi.P80_COMPLETION.value])
     entry = _get(member, program)["kpis"]["p80_completion"]
-    assert entry["value"] == "2027-02-15"
-    assert datetime.datetime.fromisoformat(str(entry["as_of"])) == run_at
+    assert entry["value"] == "2027-01-01"
+    assert datetime.datetime.fromisoformat(str(entry["as_of"])) == persisted_at
+    assert entry["projects_without_forecast"] == 1
+    assert entry["projects_without_forecast_ids"] == [str(b.pk)]
 
 
 @pytest.mark.django_db
@@ -451,20 +463,17 @@ def test_p80_completion_counts_stale_forecasts_and_keeps_them_in_the_value(
 
 
 @pytest.mark.django_db
-def test_p80_completion_reads_staleness_inputs_from_the_cache_entry(
+def test_p80_completion_reads_staleness_inputs_from_the_persisted_run(
     member: Any, program: Program, calendar: Calendar
 ) -> None:
-    """A Member-triggered run exists only in the cache (#1502); its plan version does too."""
+    """A run recorded against an older plan version counts as stale."""
     a = _project(program, calendar, "A")
     a.refresh_from_db()
-    cache.set(
-        mc_latest_cache_key(a.pk),
-        {
-            "p80": "2027-02-15",
-            "last_run_at": timezone.now().isoformat(),
-            "plan_version": a.last_sync_version - 1,
-        },
-        timeout=60,
+    MonteCarloRun.objects.create(
+        project=a,
+        n_simulations=100,
+        p80=datetime.date(2027, 2, 15),
+        plan_version=a.last_sync_version - 1,
     )
     _configure(program, [RollupKpi.P80_COMPLETION.value])
     entry = _get(member, program)["kpis"]["p80_completion"]
@@ -472,45 +481,22 @@ def test_p80_completion_reads_staleness_inputs_from_the_cache_entry(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("source", ["persisted", "cache"])
 def test_p80_completion_counts_a_superseded_engine_run_as_stale(
-    member: Any, program: Program, calendar: Calendar, source: str
+    member: Any, program: Program, calendar: Calendar
 ) -> None:
     """#5064: the plan has not moved, but the run predates a forecast correctness fix."""
     a = _project(program, calendar, "A")
     a.refresh_from_db()
-    inputs = {"plan_version": a.last_sync_version, "engine_epoch": MC_ENGINE_EPOCH - 1}
-    if source == "persisted":
-        MonteCarloRun.objects.create(
-            project=a, n_simulations=100, p80=datetime.date(2027, 3, 1), **inputs
-        )
-    else:
-        cache.set(
-            mc_latest_cache_key(a.pk),
-            {"p80": "2027-03-01", "last_run_at": timezone.now().isoformat(), **inputs},
-            timeout=60,
-        )
-    _configure(program, [RollupKpi.P80_COMPLETION.value])
-    entry = _get(member, program)["kpis"]["p80_completion"]
-    assert entry["projects_with_stale_forecast_ids"] == [str(a.pk)]
-
-
-@pytest.mark.django_db
-def test_p80_completion_ignores_a_malformed_cached_plan_version(
-    member: Any, program: Program, calendar: Calendar
-) -> None:
-    """``True`` is an int to Python; the payload parser reads it as unknown, as
-    ``monte-carlo/latest/`` does, so the two pages cannot disagree about it."""
-    a = _project(program, calendar, "A")
-    cache.set(
-        mc_latest_cache_key(a.pk),
-        {"p80": "2027-02-15", "last_run_at": timezone.now().isoformat(), "plan_version": True},
-        timeout=60,
+    MonteCarloRun.objects.create(
+        project=a,
+        n_simulations=100,
+        p80=datetime.date(2027, 3, 1),
+        plan_version=a.last_sync_version,
+        engine_epoch=MC_ENGINE_EPOCH - 1,
     )
     _configure(program, [RollupKpi.P80_COMPLETION.value])
     entry = _get(member, program)["kpis"]["p80_completion"]
-    assert entry["value"] == "2027-02-15"
-    assert entry["projects_with_stale_forecast_ids"] == []
+    assert entry["projects_with_stale_forecast_ids"] == [str(a.pk)]
 
 
 @pytest.mark.django_db
@@ -570,17 +556,15 @@ def test_p80_completion_carries_the_p50_p95_range_with_drivers_per_percentile(
 
 
 @pytest.mark.django_db
-def test_p95_from_a_cache_entry_without_the_key_is_named_not_invented(
+def test_p95_from_a_run_without_the_column_is_named_not_invented(
     member: Any, program: Program, calendar: Calendar
 ) -> None:
-    """An entry lacking p95 leaves the project out of the P95; no older run fills it."""
+    """A run lacking p95 leaves the project out of the P95; no older run fills it."""
     a = _project(program, calendar, "A")
     _run(a, datetime.date(2027, 1, 1), timezone.now() - datetime.timedelta(days=2))
     MonteCarloRun.objects.filter(project=a).update(p95=datetime.date(2027, 12, 1))
-    cache.set(
-        mc_latest_cache_key(a.pk),
-        {"p50": "2027-02-01", "p80": "2027-02-15", "last_run_at": timezone.now().isoformat()},
-        timeout=60,
+    MonteCarloRun.objects.create(
+        project=a, n_simulations=100, p50=datetime.date(2027, 2, 1), p80=datetime.date(2027, 2, 15)
     )
     _configure(program, [RollupKpi.P80_COMPLETION.value])
     pct = _get(member, program)["kpis"]["p80_completion"]["percentiles"]

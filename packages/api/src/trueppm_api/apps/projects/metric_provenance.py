@@ -426,7 +426,7 @@ def definitions_field_by_field(name: str, fields: dict[str, str]) -> Any:
 
 
 def latest_forecast_result(
-    project_id: Any, runs: QuerySet[Any] | None = None
+    project_id: Any, runs: QuerySet[Any] | None = None, *, persisted_only: bool = False
 ) -> tuple[dict[str, Any] | None, Any | None]:
     """A project's latest Monte Carlo result: ``(cache_entry, None)`` or ``(None, run)``.
 
@@ -443,6 +443,14 @@ def latest_forecast_result(
     few columns; the run is the newest by ``taken_at`` whatever its P80. The run is
     ``None`` when there is a cache entry (not queried) or no run at all. Batched
     over many projects, :func:`latest_forecast_p80_by_project` applies the same order.
+
+    ``persisted_only`` skips the cache entry and reads the newest persisted run alone
+    (#5196), for a caller that freezes or compares an official figure. Member and
+    Viewer runs already never write the cache entry (#5181); this is defense in depth
+    for the case where a Scheduler run cached a result but its row was not recorded
+    (a swallowed ``record_monte_carlo_run`` failure), so the figure reads the saved
+    record, not a cache-only value. The interactive owner and its echoes keep the
+    default.
     """
     from django.core.cache import cache
 
@@ -451,7 +459,7 @@ def latest_forecast_result(
     # Lazy: scheduling.views imports this module at load time.
     from trueppm_api.apps.scheduling.views import mc_latest_cache_key, mc_latest_read_floor
 
-    entry = cache.get(mc_latest_cache_key(project_id))
+    entry = None if persisted_only else cache.get(mc_latest_cache_key(project_id))
     if entry is not None:
         return entry, None
     qs = runs if runs is not None else MonteCarloRun.objects.all()
@@ -461,7 +469,9 @@ def latest_forecast_result(
     return None, qs.filter(project_id=project_id).order_by("-taken_at").first()
 
 
-def latest_forecast_by_project(project_ids: Iterable[Any]) -> dict[str, dict[str, Any]]:
+def latest_forecast_by_project(
+    project_ids: Iterable[Any], *, persisted_only: bool = False
+) -> dict[str, dict[str, Any]]:
     """Each project's P50, P80, P95 and ``last_run_at`` from the forecast owner's latest result.
 
     The batched form of :func:`latest_forecast_result`, for the My Work signal
@@ -485,6 +495,15 @@ def latest_forecast_by_project(project_ids: Iterable[Any]) -> dict[str, dict[str
     ``None`` rather than borrowed from an older run, so a caller reducing over them
     must count it as missing (the program rollup names such projects, #2408).
 
+    ``persisted_only`` skips the cache entry and reads the newest persisted run alone
+    (#5196). Member and Viewer runs already never write the cache entry (#5181), so
+    this is defense in depth: it matters only when the cache write and the
+    ``MonteCarloRun`` row part ways (recording failed and the error was swallowed),
+    where the cache holds a value with no record behind it. The program rollup and
+    overview rows read the saved record so official figures share one source of
+    truth. My Work keeps the default, because it echoes the project's own
+    interactive forecast.
+
     Returns ``{str(project_id): {"p50": date|None, "p80": date, "p95": date|None,
     "last_run_at": iso, "p80_at_day_start": bool|None, "plan_version": int|None,
     "engine_epoch": int|None}}`` for the projects that have a P80.
@@ -503,7 +522,7 @@ def latest_forecast_by_project(project_ids: Iterable[Any]) -> dict[str, dict[str
     if not ids:
         return {}
     keys = {mc_latest_cache_key(pid): pid for pid in ids}
-    cached = cache.get_many(list(keys))
+    cached = {} if persisted_only else cache.get_many(list(keys))
     out: dict[str, dict[str, Any]] = {}
     uncached: list[str] = []
     for key, pid in keys.items():

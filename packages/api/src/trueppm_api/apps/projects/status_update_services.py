@@ -3,8 +3,8 @@
 A status update is the PM's call (RAG plus narrative) beside a snapshot of the plan
 the server takes at ``posted_at``. The snapshot is built here and nowhere else, and
 every figure in it is read from the figure's existing owner (ADR-1314): the Monte
-Carlo forecast through :func:`latest_forecast_result`, the commitment through
-:func:`forecast_commitment_facts`, finish comparisons through ``finish_reading``.
+Carlo forecast through :func:`latest_forecast_result` (the saved record, not the cache, #5196), the
+commitment through :func:`forecast_commitment_facts`, finish comparisons through ``finish_reading``.
 Nothing in this module samples, schedules or measures time on its own.
 
 Every scalar figure carries the #4760 provenance shape ``{value, as_of, definition}``;
@@ -212,7 +212,10 @@ def _forecast(project: Project, calendar_for: Callable[[], Any]) -> dict[str, An
         task_finish_at_day_start,
     )
 
-    cached, run = latest_forecast_result(project.pk)
+    # Saved record only (#5196): the snapshot is frozen forever and the live diff
+    # compares against it. Member/Viewer runs never reach the cache (#5181); this guards
+    # the case where a cache entry has no persisted row behind it.
+    cached, run = latest_forecast_result(project.pk, persisted_only=True)
     if cached is not None:
         p50, p80, run_at = cached.get("p50"), cached.get("p80"), cached.get("last_run_at")
     elif run is not None:
