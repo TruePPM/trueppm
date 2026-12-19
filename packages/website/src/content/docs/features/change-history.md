@@ -31,9 +31,14 @@ chronological list of changes, each tagged with its type:
   new value.
 - **`−` Deleted** — the object was removed.
 
-Each entry shows how long ago the change happened. **Project admins** also see *who* made
-the change; Members and Viewers see the change itself but not the user, by design. Long
-histories paginate with a **Load more** control.
+Each entry shows how long ago the change happened and who made it; every project member
+sees the author of a change on the task's own timeline. Long histories paginate with a
+**Load more** control.
+
+From 0.5, when a change points at a person — a new assignee, or who flagged the task as
+blocked — only project **Owners and Admins** will see that person's name in the diff, as
+on the project-level history. Members and Viewers will see that the field changed, with
+the value shown as **Hidden**. In 0.4 every member sees the name.
 
 ## What is and isn't tracked
 
@@ -52,13 +57,17 @@ notes — under recalculation noise.
 | `GET /api/v1/projects/{id}/tasks/{taskId}/history/` | Paginated field-level diffs for one task |
 | `GET /api/v1/projects/{id}/history/` | Paginated project-level field changes, plus a `count_truncated` flag |
 
-Any project Viewer or above can read history. The identity of the editing user
-(`history_user`) is included only for Admins — for everyone else the field is
-present but `null`, so a client should treat it as optional rather than absent.
+Any project Viewer or above can read history. On the project-level endpoint the
+identity of the editing user (`history_user`) is included only for Admins — for
+everyone else the field is present but `null`, so a client should treat it as
+optional rather than absent. The per-task endpoint returns `history_user` and
+`history_user_display` to every member, since the task drawer shows each change's
+author to the whole team.
 
 :::note[Ships in 0.5]
 Withholding relation values below Admin ships in 0.5. In 0.4 the project history
-and changelog endpoints return the related record's id to every member.
+and changelog endpoints return the related record's id to every member, and the
+per-task history returns the name of a person a change points at to every member.
 :::
 
 From 0.5, the same role gate will cover the values of fields that point at another
@@ -67,6 +76,13 @@ relation) on the project history and project changelog endpoints. Below Admin,
 `old` and `new` will be `null` for these fields, and `old_display` / `new_display`
 will read `Hidden` for a side that held a value. A side with no `*_display` was
 empty.
+
+The per-task endpoint will apply the same rule to the fields that point at an account
+(`assignee`, `blocked_by`, `on_behalf_of`): below Admin their `old` and `new` will be
+`null`, with `old_display` / `new_display` reading `Hidden` for a side that held a
+value. Its other relation fields (`sprint`, `parent_epic`, `blocking_task`) keep their
+resolved names for every member. In 0.4 the per-task endpoint returns the person's
+name to every member.
 
 The project-level endpoint materializes at most a fixed number of records before
 paginating. When that cap is reached it sets `count_truncated: true` alongside the

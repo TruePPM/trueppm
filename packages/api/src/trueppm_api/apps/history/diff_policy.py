@@ -149,6 +149,12 @@ HISTORY_DIFF_PRIVACY_GATED: frozenset[str] = frozenset({"blocked_reason", "budge
 # already read — while guaranteeing that no write is invisible.
 HISTORY_DIFF_PROMOTED_WHEN_ALONE: frozenset[str] = frozenset({"parent_governance_inherited"})
 
+#: What a diff row's ``old_display``/``new_display`` reads when the relation value on
+#: that side is withheld from a reader below project Admin. One word for both the
+#: project feeds and the task drawer, so a client renders a withheld value the same
+#: way wherever it meets one.
+HIDDEN_RELATION_DISPLAY = "Hidden"
+
 # Everything a diff never compares, on any surface. Privacy-gated names are excluded
 # here at *compute* time, not at render time, so no pipeline ever holds the value in a
 # structure a later refactor could accidentally serialize.

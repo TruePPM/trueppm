@@ -31,6 +31,7 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.history import changelog
 from trueppm_api.apps.history.diff_policy import (
+    HIDDEN_RELATION_DISPLAY,
     HISTORY_DIFF_NOISE,
     is_compared,
     visible_changes,
@@ -86,10 +87,6 @@ def _compared_fields(model: Any, *, object_scoped: bool) -> tuple[Any, ...]:
     The set of historical models is small and static for the process lifetime.
     """
     return tuple(f for f in model._meta.fields if is_compared(f.name, object_scoped=object_scoped))
-
-
-#: What ``old_display``/``new_display`` read when a relation's id is withheld.
-HIDDEN_RELATION_DISPLAY = "Hidden"
 
 
 def _change_entry(f: Any, old: Any, new: Any, *, show_relations: bool) -> dict[str, Any]:
