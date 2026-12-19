@@ -124,6 +124,12 @@ def _table_specs() -> list[tuple[str, QuerySet[Any], tuple[str, ...]]]:
         WorkspaceMembership,
     )
 
+    # Every table below is deliberately unfloored: this list feeds the
+    # whole-workspace backup archive (``build_and_store_archive``, ADR-0174), which
+    # captures the full tables, not a per-user or per-role view. That includes
+    # ``group_memberships.json``. No restore importer reads these files back today,
+    # so nothing consumes the archive but the operator who downloads it; a future
+    # restore must floor or remap rows itself rather than assume the export did.
     return [
         # Workspace organisation
         ("workspace/members.json", WorkspaceMembership.objects.all(), ()),
