@@ -88,6 +88,7 @@ from trueppm_api.apps.scheduling.services import recalc_lock_order
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict, is_workspace_admin
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
+from trueppm_api.core.pagination import CatalogPagination
 from trueppm_api.core.protect_conflict import protected_error_response
 
 # Shared 404 detail — matches DRF's default NotFound detail so a missing or
@@ -1145,6 +1146,7 @@ class ResourceViewSet(
         .order_by("name")
     )
     serializer_class = ResourceSerializer
+    pagination_class = CatalogPagination
     # Email search is gated on the stored workspace ADMIN role via the custom backend
     # (#892, raised from org-admin in #3569): everyone else searches by name only, so
     # they cannot probe email existence with ?search=.

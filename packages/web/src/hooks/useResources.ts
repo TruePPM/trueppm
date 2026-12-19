@@ -118,8 +118,8 @@ export function useResources({ search = '', includeDeleted = false }: UseResourc
       return { resources: res.data.results.map(mapResource), count: res.data.count };
     },
   });
-  // `count` is the server's total; the page returned can be shorter (the catalog
-  // paginator ignores `page_size`), so callers surface "N of M" when they differ.
+  // `count` is the server's total; the page returned can be shorter (the server caps
+  // `page_size` at 200), so callers surface "N of M" when they differ.
   return { ...query, data: query.data?.resources, count: query.data?.count };
 }
 

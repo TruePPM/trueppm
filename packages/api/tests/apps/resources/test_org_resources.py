@@ -1122,3 +1122,37 @@ class TestEmployeeIdExposure:
             if r["id"] == str(resource.pk)
         )
         assert row["employee_id"] == "W-1042"
+
+
+class TestResourceCatalogPagination:
+    """The catalog honors a client ``page_size`` up to 200 (#5397); default stays 50."""
+
+    @pytest.fixture
+    def many(self, db: object) -> None:
+        Resource.objects.bulk_create(
+            [Resource(name=f"Person {i:03d}", max_units=1.0) for i in range(205)]
+        )
+
+    def test_default_page_is_unchanged(self, admin_client: APIClient, many: None) -> None:
+        res = admin_client.get("/api/v1/resources/")
+        assert res.data["count"] == 205
+        assert len(res.data["results"]) == 50
+
+    def test_page_size_is_honored(self, admin_client: APIClient, many: None) -> None:
+        res = admin_client.get("/api/v1/resources/?page_size=120")
+        assert len(res.data["results"]) == 120
+        assert res.data["count"] == 205
+
+    def test_page_size_capped_at_200(self, admin_client: APIClient, many: None) -> None:
+        res = admin_client.get("/api/v1/resources/?page_size=5000")
+        assert len(res.data["results"]) == 200
+        assert res.data["next"] is not None
+
+    def test_full_page_query_count_is_flat(
+        self, admin_client: APIClient, many: None, django_assert_max_num_queries: Callable
+    ) -> None:
+        # Skills are prefetched and the calendar is select_related, so 200 rows
+        # must not add per-row queries.
+        with django_assert_max_num_queries(15):
+            res = admin_client.get("/api/v1/resources/?page_size=200")
+        assert len(res.data["results"]) == 200

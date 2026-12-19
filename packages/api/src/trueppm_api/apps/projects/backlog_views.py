@@ -59,6 +59,7 @@ from trueppm_api.apps.projects.models import (
     Task,
 )
 from trueppm_api.apps.projects.serializers import BacklogItemSerializer, TaskSerializer
+from trueppm_api.core.pagination import CatalogPagination
 from trueppm_api.core.query_params import require_known_value
 from trueppm_api.core.request_body import object_body
 
@@ -133,6 +134,7 @@ class BacklogItemViewSet(
     mcp_scope = McpScope.AGGREGATE
 
     serializer_class = BacklogItemSerializer
+    pagination_class = CatalogPagination
 
     def get_permissions(self) -> list[BasePermission]:
         # ADR-0186 §E: append the read-only MCP token guards around the
