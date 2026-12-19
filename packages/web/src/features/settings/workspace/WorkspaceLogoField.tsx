@@ -127,7 +127,7 @@ export function WorkspaceLogoField({ logoUrl, name }: Props) {
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={busy}
-            className="px-3 py-1.5 rounded-control border border-neutral-border text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-60 disabled:cursor-not-allowed"
+            className="px-3 py-1.5 rounded-control border border-neutral-border text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
           >
             {hasLogo ? 'Replace' : 'Upload'}
           </button>
@@ -140,7 +140,7 @@ export function WorkspaceLogoField({ logoUrl, name }: Props) {
                   type="button"
                   onClick={() => void handleRemove()}
                   disabled={busy}
-                  className="px-2 py-1 rounded-control text-semantic-critical font-medium hover:bg-semantic-critical-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical disabled:opacity-60"
+                  className="px-2 py-1 rounded-control text-semantic-critical font-medium hover:bg-semantic-critical-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical disabled:text-neutral-text-secondary disabled:cursor-not-allowed"
                 >
                   Yes, remove
                 </button>
@@ -157,7 +157,7 @@ export function WorkspaceLogoField({ logoUrl, name }: Props) {
                 type="button"
                 onClick={() => setConfirmRemove(true)}
                 disabled={busy}
-                className="px-3 py-1.5 rounded-control text-[13px] font-medium text-neutral-text-secondary hover:text-semantic-critical hover:bg-semantic-critical-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical disabled:opacity-60 disabled:cursor-not-allowed"
+                className="px-3 py-1.5 rounded-control text-[13px] font-medium text-neutral-text-secondary hover:text-semantic-critical hover:bg-semantic-critical-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical disabled:text-neutral-text-secondary disabled:cursor-not-allowed"
               >
                 Remove
               </button>

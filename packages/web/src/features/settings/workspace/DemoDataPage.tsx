@@ -40,7 +40,7 @@ const ACTION_CLASS = [
   'text-[12px] font-semibold text-neutral-text-primary',
   'hover:bg-neutral-surface-sunken focus:outline-none focus:ring-2',
   'focus:ring-brand-primary focus:ring-offset-1',
-  'disabled:opacity-50 disabled:pointer-events-none',
+  'disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed disabled:cursor-not-allowed',
 ].join(' ');
 
 /** Bytes → "77.7 KB". Fixtures are KB-scale, so one decimal is the useful precision. */

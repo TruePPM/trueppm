@@ -490,7 +490,7 @@ function MemberTableRow({
                         setLinkError(msg);
                       });
                     }}
-                    className="text-brand-primary font-semibold hover:underline disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+                    className="text-brand-primary font-semibold hover:underline disabled:text-neutral-text-secondary disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
                   >
                     {sendingLink ? 'Sending…' : 'Send'}
                   </button>

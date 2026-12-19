@@ -141,7 +141,7 @@ function PolicyRow({
               disabled={!edit.enabled}
               aria-describedby={lowered ? warnId : undefined}
               onChange={(e) => onValueChange(Math.max(1, Number(e.target.value) || 1))}
-              className="w-[72px] h-8 px-2 rounded-control border border-neutral-border bg-neutral-surface-raised text-[13px] text-neutral-text-primary tppm-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:border-brand-primary disabled:opacity-40"
+              className="w-[72px] h-8 px-2 rounded-control border border-neutral-border bg-neutral-surface-raised text-[13px] text-neutral-text-primary tppm-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:border-brand-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
             />
             <span className="text-[12px] text-neutral-text-secondary">{meta.unit}</span>
           </span>
@@ -473,7 +473,7 @@ export function RetentionPurgePage() {
               type="button"
               onClick={() => void triggerRun(true)}
               disabled={runPurge.isPending}
-              className="px-3 py-1.5 rounded-control border border-neutral-border text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-60"
+              className="px-3 py-1.5 rounded-control border border-neutral-border text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
             >
               Dry run
             </button>
@@ -481,7 +481,7 @@ export function RetentionPurgePage() {
               type="button"
               onClick={() => setConfirmOpen(true)}
               disabled={runPurge.isPending}
-              className="px-3 py-1.5 rounded-control border border-semantic-critical text-[13px] font-semibold text-semantic-critical hover:bg-semantic-critical-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical focus-visible:ring-offset-1 disabled:opacity-60"
+              className="px-3 py-1.5 rounded-control border border-semantic-critical text-[13px] font-semibold text-semantic-critical hover:bg-semantic-critical-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-critical focus-visible:ring-offset-1 disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
             >
               Run purge now
             </button>

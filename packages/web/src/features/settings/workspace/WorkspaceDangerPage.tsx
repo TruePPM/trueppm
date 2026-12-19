@@ -72,7 +72,7 @@ function ExportActionButton({
         onClick={() => void onDownload()}
         disabled={downloading || ownerBlocked}
         title={ownerTitle}
-        className="shrink-0 px-3 py-1.5 rounded-control border border-brand-primary text-[13px] font-medium text-brand-primary hover:bg-brand-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-60"
+        className="shrink-0 px-3 py-1.5 rounded-control border border-brand-primary text-[13px] font-medium text-brand-primary hover:bg-brand-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
       >
         {downloading ? 'Downloading…' : 'Download archive'}
       </button>
@@ -318,7 +318,7 @@ export function WorkspaceDangerPage() {
               value={newOwnerId}
               onChange={(e) => setNewOwnerId(e.target.value)}
               disabled={transfer.isPending || transferCandidates.length === 0 || ownerBlocked}
-              className="h-8 px-2 rounded-control border border-neutral-border bg-neutral-surface-raised text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-60"
+              className="h-8 px-2 rounded-control border border-neutral-border bg-neutral-surface-raised text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
             >
               <option value="">
                 {transferCandidates.length === 0 ? 'No eligible members' : 'Select a member…'}

@@ -124,7 +124,7 @@ export function WorkspaceFeedbackPage() {
             placeholder={DEFAULT_FEEDBACK_URL}
             aria-label="Tracker URL"
             className="h-9 w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm
-              text-neutral-text-primary disabled:opacity-50
+              text-neutral-text-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed
               focus:outline-none focus:ring-2 focus:ring-brand-primary"
           />
         </FieldRow>

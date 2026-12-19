@@ -170,7 +170,7 @@ export function InviteAcceptPage() {
               placeholder:text-neutral-text-secondary
               focus-visible:outline-none focus-visible:border-brand-primary
               focus-visible:ring-[3px] focus-visible:ring-brand-primary/20
-              disabled:opacity-50 disabled:cursor-not-allowed
+              disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed
             "
           />
           {usernameError !== null && (
@@ -204,7 +204,7 @@ export function InviteAcceptPage() {
                 bg-neutral-surface text-neutral-text-primary text-sm font-mono
                 focus-visible:outline-none focus-visible:border-brand-primary
                 focus-visible:ring-[3px] focus-visible:ring-brand-primary/20
-                disabled:opacity-50 disabled:cursor-not-allowed
+                disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed
               "
             />
             <PasswordVisibilityToggle
@@ -253,7 +253,7 @@ export function InviteAcceptPage() {
           type="button"
           onClick={() => void handleExistingAccount()}
           disabled={isSubmitting}
-          className="text-sm font-medium text-brand-primary hover:text-brand-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+          className="text-sm font-medium text-brand-primary hover:text-brand-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded disabled:text-neutral-text-secondary disabled:cursor-not-allowed"
         >
           Accept with your existing account
         </button>
