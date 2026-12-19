@@ -295,3 +295,23 @@ refreshes only the 24-hour cache entry and persists no row (by design under
 so the run counts while the entry lives. After that, the project reads as "without a forecast". It is
 named, not hidden. Persisting non-Scheduler runs is a permission design question,
 tracked in #5196, not part of this amendment.
+
+## Amendment 2026-12-19: only persisted runs count toward the program forecast
+
+Status: Accepted. Issue #5196. Resolves the "Known coverage gap" above.
+
+**Decision.** The program rollup, the program overview rows and everything derived
+from them count a project's **persisted** `MonteCarloRun` only (Scheduler and above).
+The 24h `mc_latest:{pk}` cache entry is not read for them. Member and Viewer runs stay
+unpersisted and are still shown to the project's own forecast views.
+
+**Why.** Persisting would let a read-level role write forecast rows, and a what-if run
+must not move the official forecast. Counting the cache entry gave a figure that
+changed on a what-if and then silently lost the project after 24h. A project with
+only a cache-only run now reads as "without a forecast" at all times, so the status is
+stable. This supersedes the 2026-11-27 amendment's statement that the rollup reads the
+cache first.
+
+**Scope.** `latest_forecast_by_project(..., persisted_only=True)` is used by the
+rollup and overview rows. My Work keeps the default (cache first) because it echoes
+the owner's per-project forecast to the user's own projects.

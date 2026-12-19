@@ -461,7 +461,9 @@ def latest_forecast_result(
     return None, qs.filter(project_id=project_id).order_by("-taken_at").first()
 
 
-def latest_forecast_by_project(project_ids: Iterable[Any]) -> dict[str, dict[str, Any]]:
+def latest_forecast_by_project(
+    project_ids: Iterable[Any], *, persisted_only: bool = False
+) -> dict[str, dict[str, Any]]:
     """Each project's P50, P80, P95 and ``last_run_at`` from the forecast owner's latest result.
 
     The batched form of :func:`latest_forecast_result`, for the My Work signal
@@ -485,6 +487,14 @@ def latest_forecast_by_project(project_ids: Iterable[Any]) -> dict[str, dict[str
     ``None`` rather than borrowed from an older run, so a caller reducing over them
     must count it as missing (the program rollup names such projects, #2408).
 
+    ``persisted_only`` skips the cache entry and reads the newest persisted run alone
+    (#5196). The cache entry is written by every Monte Carlo run, including a Member's
+    or Viewer's what-if that is never persisted, and it expires after 24h. A program
+    figure that counted it would move on a what-if and then silently drop the project
+    out of the forecast a day later; the program rollup and overview rows therefore
+    count persisted (Scheduler and above) runs only. My Work keeps the default,
+    because it echoes the project's own interactive forecast.
+
     Returns ``{str(project_id): {"p50": date|None, "p80": date, "p95": date|None,
     "last_run_at": iso, "p80_at_day_start": bool|None, "plan_version": int|None,
     "engine_epoch": int|None}}`` for the projects that have a P80.
@@ -503,7 +513,7 @@ def latest_forecast_by_project(project_ids: Iterable[Any]) -> dict[str, dict[str
     if not ids:
         return {}
     keys = {mc_latest_cache_key(pid): pid for pid in ids}
-    cached = cache.get_many(list(keys))
+    cached = {} if persisted_only else cache.get_many(list(keys))
     out: dict[str, dict[str, Any]] = {}
     uncached: list[str] = []
     for key, pid in keys.items():
