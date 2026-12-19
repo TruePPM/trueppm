@@ -84,6 +84,18 @@ describe('foldChangelog', () => {
 });
 
 describe('changeDisplay', () => {
+  it('renders a withheld reference field as "<Field> changed", never a value side', () => {
+    expect(
+      changeDisplay({
+        field: 'assignee',
+        old: null,
+        new: null,
+        old_display: 'Hidden',
+        new_display: 'Hidden',
+      }),
+    ).toEqual({ kind: 'label', label: 'Assignee', text: 'Assignee changed' });
+  });
+
   it('renders a scalar change as old → new through the shared formatter', () => {
     expect(changeDisplay({ field: 'status', old: 'NOT_STARTED', new: 'IN_PROGRESS' })).toEqual({
       kind: 'value',

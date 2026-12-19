@@ -130,6 +130,9 @@ export function changeDisplay(change: ChangelogChange): ChangeDisplay {
   if (change.field === 'is_deleted') {
     return { kind: 'label', label, text: change.new === false ? 'Restored' : 'Deleted' };
   }
+  // By design this precedes the Hidden handling below: a reference field never shows a
+  // value side, so a withheld (`Hidden`) assignee/lead/owner/*_by renders the same
+  // "<Field> changed" label as a visible one and leaks nothing (as the task drawer does).
   if (isReference(change.field, change.new) || isReference(change.field, change.old)) {
     return { kind: 'label', label, text: `${label} changed` };
   }

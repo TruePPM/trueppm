@@ -68,6 +68,7 @@ author to the whole team.
 Withholding relation values below Admin ships in 0.5. In 0.4 the project history
 and changelog endpoints return the related record's id to every member, and the
 per-task history returns the name of a person a change points at to every member.
+The board activity feed returns the assignee's name to every member.
 :::
 
 From 0.5, the same role gate will cover the values of fields that point at another
