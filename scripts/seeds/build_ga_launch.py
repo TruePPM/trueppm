@@ -15,7 +15,7 @@ pressure a standalone project cannot show.
 - **A — Platform Hardening & Scale** (waterfall)
 - **B — SOC 2 Type II Readiness** (waterfall, gated governance)
 - **C — Security Pen-Test & Remediation** (hybrid; remediation Kanban with WIP limits)
-- **D — GA Marketing & Launch** (agile; two sprints)
+- **D — GA Marketing & Launch** (agile; four sprints)
 
 Three **cross-project** edges form a program-true critical path: ``C5 → B3``,
 ``A5 → D5``, ``C5 → D5``. Seeded ``Dependency`` rows land at
@@ -140,8 +140,18 @@ LABELS = [
 
 # Agile overlay for the marketing workstream, keyed by wbs_path. Module-level so
 # the row builder below is a plain function rather than a closure.
-_STORY_POINTS = {"1": 5, "2": 8, "3": 5, "4": 5}
-_SPRINT_OF = {"1": "ga-s1", "2": "ga-s1", "3": "ga-s2", "4": "ga-s2", "5": "ga-s2"}
+_STORY_POINTS = {"1": 5, "2": 8, "3": 5, "4": 5, "6": 5, "7": 3, "8": 2, "9": 2}
+_SPRINT_OF = {
+    "1": "ga-s1",
+    "2": "ga-s1",
+    "3": "ga-s2",
+    "4": "ga-s2",
+    "5": "ga-s2",
+    "6": "ga-content",
+    "7": "ga-content",
+    "8": "ga-enable",
+    "9": "ga-enable",
+}
 _REMAINING = {"3": 2}
 
 
@@ -192,6 +202,42 @@ def _task_row(row: tuple, *, agile: bool) -> dict:
 
 def _tasks(rows: list, *, agile: bool = False) -> list[dict]:
     return [_task_row(row, agile=agile) for row in rows]
+
+
+def _post_launch_tasks() -> list[dict]:
+    """The launch follow-through after the go-live (#5394).
+
+    The go-live milestone keeps its fixed start: it stands in for the platform and
+    security gates, which a per-project Monte Carlo run cannot see (cross-project
+    edges are dropped from its graph). The follow-through is the marketing team's own
+    work past that date, and its right-skewed estimates (follow-ups slip, they rarely
+    land early) give the project's forecast a real spread. No story points, so these
+    take the three-point path rather than velocity; there is no sprint after Launch
+    Week to hold them.
+    """
+    rows = [
+        # (wbs, name, duration, optimistic, pessimistic, assignee)
+        ("11", "Post-launch press & analyst follow-ups", 3, 2, 12, "jane"),
+        ("12", "Launch results readout", 2, 1, 8, "lena"),
+    ]
+    return [
+        {
+            "wbs_path": wbs,
+            "name": name,
+            "status": "NOT_STARTED",
+            "assignee": assignee,
+            "governance_class": "flow",
+            "duration": duration,
+            "delivery_mode": "scrum",
+            "type": "task",
+            "estimate": {
+                "optimistic": opt,
+                "most_likely": duration,
+                "pessimistic": pess,
+            },
+        }
+        for wbs, name, duration, opt, pess, assignee in rows
+    ]
 
 
 def _build_ga_launch_v20() -> dict:
@@ -406,6 +452,54 @@ def _build_ga_launch_v20() -> dict:
             ["gate", "critical-path", "cross-workstream"],
             "jane",
             [],
+        ),
+        # The two sprints between Launch Readiness and Launch Week (#5394): content
+        # that did not wait on the security gate. Their closed totals (8 and 4) give
+        # the velocity forecast three observations instead of one, so Monte Carlo
+        # has real throughput variance to sample.
+        (
+            "6",
+            "Launch demo video",
+            14,
+            5,
+            "COMPLETE",
+            None,
+            [],
+            "jane",
+            [("jane", 1.0)],
+        ),
+        (
+            "7",
+            "Customer reference stories",
+            16,
+            4,
+            "COMPLETE",
+            None,
+            [],
+            "lena",
+            [("lena", 0.5)],
+        ),
+        (
+            "8",
+            "Pricing page copy",
+            26,
+            2,
+            "COMPLETE",
+            None,
+            [],
+            "jane",
+            [("jane", 1.0)],
+        ),
+        (
+            "9",
+            "Sales enablement kit",
+            29,
+            3,
+            "COMPLETE",
+            None,
+            [],
+            "jane",
+            [("jane", 1.0)],
         ),
     ]
 
@@ -700,7 +794,7 @@ def _build_ga_launch_v20() -> dict:
         "lead": "jane",
         "default_view": "BOARD",
         "labels": LABELS,
-        "tasks": _tasks(marketing, agile=True),
+        "tasks": _tasks(marketing, agile=True) + _post_launch_tasks(),
         # GA go-live gates on BOTH the platform milestone and the security
         # sign-off — the convergence the whole program is organized around.
         "dependencies": _deps(
@@ -709,6 +803,10 @@ def _build_ga_launch_v20() -> dict:
                 ("1", "4", "FS"),
                 ("ga-platform:5", "5", "FS"),
                 ("ga-security:5", "5", "FS"),
+                ("3", "5", "FS"),
+                ("4", "5", "FS"),
+                ("5", "11", "FS"),
+                ("11", "12", "FS"),
             ]
         ),
         "board_columns": board_columns(),
@@ -750,6 +848,32 @@ def _build_ga_launch_v20() -> dict:
                 "capacity_points": 18,
                 "committed_points": 18,
                 "completed_points": 13,
+            },
+            {
+                "slug": "ga-content",
+                "name": "Launch Content",
+                "goal": "Produce the launch assets that do not depend on the security "
+                "sign-off: the demo video and the customer reference stories.",
+                "state": "COMPLETED",
+                "start_date": d(14),
+                "finish_date": d(25),
+                # Sized at Lena's real availability, per the Sprint 1 retro.
+                "capacity_points": 10,
+                "committed_points": 8,
+                "completed_points": 8,
+            },
+            {
+                "slug": "ga-enable",
+                "name": "Sales Enablement",
+                "goal": "Give sales what they need to sell GA: pricing copy and an "
+                "enablement kit.",
+                "state": "COMPLETED",
+                "start_date": d(26),
+                "finish_date": d(37),
+                # Lena was on SOC 2 policy narratives all sprint, so a small one.
+                "capacity_points": 6,
+                "committed_points": 4,
+                "completed_points": 4,
             },
             {
                 "slug": "ga-s2",
@@ -981,10 +1105,45 @@ def _build_ga_launch_v20() -> dict:
             "sized at full points despite her being split across policy "
             "authoring and launch content, and the blog draft was "
             "serialized behind final site copy instead of running in "
-            "parallel against the messaging doc. Both go into how Sprint 2 "
-            "is planned.",
+            "parallel against the messaging doc. Both go into how the next "
+            "sprint is planned.",
             body="Draft the launch blog against the messaging doc before the site copy is "
             "final, so the two are not serialized.",
+        ),
+        # Launch Content and Sales Enablement (#5394): the work that did not wait
+        # on the security gate, at the reduced pace the Sprint 1 retro asked for.
+        _ev(ts(14, 9, 0), "sprint.activate", "sprint:ga-marketing:ga-content", "jane"),
+        _ev(ts(14, 10, 0), "task.status", m("6"), "jane", to="IN_PROGRESS"),
+        _ev(ts(16, 10, 0), "task.status", m("7"), "lena", to="IN_PROGRESS"),
+        _ev(
+            ts(17, 11, 0),
+            "task.comment",
+            m("3"),
+            "lena",
+            body="Keeping the blog parked until the security sign-off date is real — "
+            "the docs have to describe what the pen test found, and I'd rather not "
+            "write them twice.",
+        ),
+        _ev(ts(20, 16, 0), "task.status", m("6"), "jane", to="COMPLETE"),
+        _ev(ts(23, 16, 0), "task.status", m("7"), "lena", to="COMPLETE"),
+        _ev(
+            ts(25, 17, 0),
+            "sprint.close",
+            "sprint:ga-marketing:ga-content",
+            "jane",
+            goal_outcome="MET",
+        ),
+        _ev(ts(26, 9, 0), "sprint.activate", "sprint:ga-marketing:ga-enable", "jane"),
+        _ev(ts(26, 10, 0), "task.status", m("8"), "jane", to="IN_PROGRESS"),
+        _ev(ts(28, 16, 0), "task.status", m("8"), "jane", to="COMPLETE"),
+        _ev(ts(29, 10, 0), "task.status", m("9"), "jane", to="IN_PROGRESS"),
+        _ev(ts(33, 16, 0), "task.status", m("9"), "jane", to="COMPLETE"),
+        _ev(
+            ts(37, 17, 0),
+            "sprint.close",
+            "sprint:ga-marketing:ga-enable",
+            "jane",
+            goal_outcome="MET",
         ),
         _ev(ts(40, 9, 0), "sprint.activate", "sprint:ga-marketing:ga-s2", "jane"),
         _ev(ts(40, 9, 30), "task.status", m("3"), "lena", to="IN_PROGRESS"),

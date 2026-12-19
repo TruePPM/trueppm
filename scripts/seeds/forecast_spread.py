@@ -15,8 +15,10 @@ skewed: the pessimistic case is far longer than the optimistic one is shorter), 
 planned starts to drop or move, and any dependency that ties remaining work to the
 finish milestone. ``test_sample_monte_carlo_spread`` pins the outcome.
 
-Not covered, on purpose: Aurora, Helios and the GA Marketing project forecast from
-sprint velocity, whose history is a single closed sprint (no variance to sample).
+Helios and GA Marketing are not in this table: their builders author the work past
+the finish-driving gate (Helios's cutover phase, GA Marketing's launch follow-through)
+with estimates inline, and author two or more closed sprints of different throughput
+so their velocity history has variance to sample.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ _Est = dict[str, tuple[int | None, int | None, int | None] | None]
 
 _PLAN: dict[tuple[str, str], dict[str, Any]] = {
     ("bayside-civic-center", "bayside-sitework"): {
-        "estimates": {"3.4": (2, 1, 9)},
+        "estimates": {"3.4": (2, 1, 12)},
         "drop_start": ["4"],
     },
     ("bayside-civic-center", "bayside-building"): {

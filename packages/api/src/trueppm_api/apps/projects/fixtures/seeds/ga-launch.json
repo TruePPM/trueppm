@@ -1288,6 +1288,120 @@
         },
         {
           "wbs_path": "6",
+          "name": "Launch demo video",
+          "status": "COMPLETE",
+          "planned_start": "A-31",
+          "assignee": "jane",
+          "governance_class": "flow",
+          "duration": 5,
+          "delivery_mode": "scrum",
+          "type": "story",
+          "story_points": 5,
+          "sprint": "ga-content",
+          "percent_complete": 100.0,
+          "assignments": [
+            {
+              "resource": "jane",
+              "units": 1.0
+            }
+          ],
+          "dor": "ready"
+        },
+        {
+          "wbs_path": "7",
+          "name": "Customer reference stories",
+          "status": "COMPLETE",
+          "planned_start": "A-29",
+          "assignee": "lena",
+          "governance_class": "flow",
+          "duration": 4,
+          "delivery_mode": "scrum",
+          "type": "story",
+          "story_points": 3,
+          "sprint": "ga-content",
+          "percent_complete": 100.0,
+          "assignments": [
+            {
+              "resource": "lena",
+              "units": 0.5
+            }
+          ],
+          "dor": "ready"
+        },
+        {
+          "wbs_path": "8",
+          "name": "Pricing page copy",
+          "status": "COMPLETE",
+          "planned_start": "A-19",
+          "assignee": "jane",
+          "governance_class": "flow",
+          "duration": 2,
+          "delivery_mode": "scrum",
+          "type": "story",
+          "story_points": 2,
+          "sprint": "ga-enable",
+          "percent_complete": 100.0,
+          "assignments": [
+            {
+              "resource": "jane",
+              "units": 1.0
+            }
+          ],
+          "dor": "ready"
+        },
+        {
+          "wbs_path": "9",
+          "name": "Sales enablement kit",
+          "status": "COMPLETE",
+          "planned_start": "A-16",
+          "assignee": "jane",
+          "governance_class": "flow",
+          "duration": 3,
+          "delivery_mode": "scrum",
+          "type": "story",
+          "story_points": 2,
+          "sprint": "ga-enable",
+          "percent_complete": 100.0,
+          "assignments": [
+            {
+              "resource": "jane",
+              "units": 1.0
+            }
+          ],
+          "dor": "ready"
+        },
+        {
+          "wbs_path": "11",
+          "name": "Post-launch press & analyst follow-ups",
+          "status": "NOT_STARTED",
+          "assignee": "jane",
+          "governance_class": "flow",
+          "duration": 3,
+          "delivery_mode": "scrum",
+          "type": "task",
+          "estimate": {
+            "optimistic": 2,
+            "most_likely": 3,
+            "pessimistic": 12
+          }
+        },
+        {
+          "wbs_path": "12",
+          "name": "Launch results readout",
+          "status": "NOT_STARTED",
+          "assignee": "lena",
+          "governance_class": "flow",
+          "duration": 2,
+          "delivery_mode": "scrum",
+          "type": "task",
+          "estimate": {
+            "optimistic": 1,
+            "most_likely": 2,
+            "pessimistic": 8
+          }
+        },
+        {
+          "wbs_path": "13",
           "name": "Marketing standup",
           "status": "NOT_STARTED",
           "duration": 1,
@@ -1343,6 +1457,30 @@
         {
           "predecessor": "ga-security:5",
           "successor": "5",
+          "dep_type": "FS",
+          "lag": 0
+        },
+        {
+          "predecessor": "3",
+          "successor": "5",
+          "dep_type": "FS",
+          "lag": 0
+        },
+        {
+          "predecessor": "4",
+          "successor": "5",
+          "dep_type": "FS",
+          "lag": 0
+        },
+        {
+          "predecessor": "5",
+          "successor": "11",
+          "dep_type": "FS",
+          "lag": 0
+        },
+        {
+          "predecessor": "11",
+          "successor": "12",
           "dep_type": "FS",
           "lag": 0
         }
@@ -1436,6 +1574,28 @@
           "capacity_points": 18,
           "committed_points": 18,
           "completed_points": 13
+        },
+        {
+          "slug": "ga-content",
+          "name": "Launch Content",
+          "goal": "Produce the launch assets that do not depend on the security sign-off: the demo video and the customer reference stories.",
+          "state": "COMPLETED",
+          "start_date": "A-31",
+          "finish_date": "A-20",
+          "capacity_points": 10,
+          "committed_points": 8,
+          "completed_points": 8
+        },
+        {
+          "slug": "ga-enable",
+          "name": "Sales Enablement",
+          "goal": "Give sales what they need to sell GA: pricing copy and an enablement kit.",
+          "state": "COMPLETED",
+          "start_date": "A-19",
+          "finish_date": "A-8",
+          "capacity_points": 6,
+          "committed_points": 4,
+          "completed_points": 4
         },
         {
           "slug": "ga-s2",
@@ -1737,8 +1897,97 @@
       "actor": "lena",
       "assignee": "lena",
       "points": 2,
-      "notes": "Sprint 1 closed MET, but only just — Lena's stories were sized at full points despite her being split across policy authoring and launch content, and the blog draft was serialized behind final site copy instead of running in parallel against the messaging doc. Both go into how Sprint 2 is planned.",
+      "notes": "Sprint 1 closed MET, but only just — Lena's stories were sized at full points despite her being split across policy authoring and launch content, and the blog draft was serialized behind final site copy instead of running in parallel against the messaging doc. Both go into how the next sprint is planned.",
       "body": "Draft the launch blog against the messaging doc before the site copy is final, so the two are not serialized."
+    },
+    {
+      "at": "A-31T09:00",
+      "action": "sprint.activate",
+      "target": "sprint:ga-marketing:ga-content",
+      "actor": "jane"
+    },
+    {
+      "at": "A-31T10:00",
+      "action": "task.status",
+      "target": "task:ga-marketing:6",
+      "actor": "jane",
+      "to": "IN_PROGRESS"
+    },
+    {
+      "at": "A-29T10:00",
+      "action": "task.status",
+      "target": "task:ga-marketing:7",
+      "actor": "lena",
+      "to": "IN_PROGRESS"
+    },
+    {
+      "at": "A-28T11:00",
+      "action": "task.comment",
+      "target": "task:ga-marketing:3",
+      "actor": "lena",
+      "body": "Keeping the blog parked until the security sign-off date is real — the docs have to describe what the pen test found, and I'd rather not write them twice."
+    },
+    {
+      "at": "A-25T16:00",
+      "action": "task.status",
+      "target": "task:ga-marketing:6",
+      "actor": "jane",
+      "to": "COMPLETE"
+    },
+    {
+      "at": "A-22T16:00",
+      "action": "task.status",
+      "target": "task:ga-marketing:7",
+      "actor": "lena",
+      "to": "COMPLETE"
+    },
+    {
+      "at": "A-20T17:00",
+      "action": "sprint.close",
+      "target": "sprint:ga-marketing:ga-content",
+      "actor": "jane",
+      "goal_outcome": "MET"
+    },
+    {
+      "at": "A-19T09:00",
+      "action": "sprint.activate",
+      "target": "sprint:ga-marketing:ga-enable",
+      "actor": "jane"
+    },
+    {
+      "at": "A-19T10:00",
+      "action": "task.status",
+      "target": "task:ga-marketing:8",
+      "actor": "jane",
+      "to": "IN_PROGRESS"
+    },
+    {
+      "at": "A-17T16:00",
+      "action": "task.status",
+      "target": "task:ga-marketing:8",
+      "actor": "jane",
+      "to": "COMPLETE"
+    },
+    {
+      "at": "A-16T10:00",
+      "action": "task.status",
+      "target": "task:ga-marketing:9",
+      "actor": "jane",
+      "to": "IN_PROGRESS"
+    },
+    {
+      "at": "A-12T16:00",
+      "action": "task.status",
+      "target": "task:ga-marketing:9",
+      "actor": "jane",
+      "to": "COMPLETE"
+    },
+    {
+      "at": "A-8T17:00",
+      "action": "sprint.close",
+      "target": "sprint:ga-marketing:ga-enable",
+      "actor": "jane",
+      "goal_outcome": "MET"
     },
     {
       "at": "A-5T09:00",

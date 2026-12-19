@@ -1,72 +1,157 @@
-"""Every PERT-driven sample project forecasts a real P50 < P80 < P95 spread (#5394).
+"""Every bundled sample project with work left forecasts a real P50 < P80 < P95 (#5394).
 
 The engine only samples tasks that carry an optimistic / most-likely / pessimistic
-triple (ADR-0093); every other task is held at its scheduled duration. A seed with no
-(or too few) estimates on the tasks that drive its finish therefore reads P50 = P80 =
-P95, which looks like a broken simulation. This pins the bundled seeds so a future edit
-cannot flatten the forecast again.
+triple (ADR-0093) or story points against a closed-sprint velocity history with
+variance (ADR-1412); every other task is held at its scheduled duration. A seed whose
+finish-driving work has neither reads P50 = P80 = P95, which looks like a broken
+simulation. This pins the bundled seeds so a future edit cannot flatten them again.
+
+Determinism: a sample is anchored on its import day and the engine's random stream is
+seeded from its inputs (#4307), so the forecast depends on the calendar day the test
+runs. Each assertion is therefore made at several pinned days (a weekend, a midweek
+day, a day months later), so the test proves the spread holds across anchors and
+cannot pass today and fail on some later day.
 """
 
 from __future__ import annotations
 
+import datetime as dt
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone as django_timezone
 
 from trueppm_api.apps.projects.models import Project, Task
+from trueppm_api.apps.projects.seed import importer as seed_importer
 from trueppm_api.apps.projects.seed.samples import SAMPLES, load_sample
+from trueppm_api.apps.scheduling.models import ProjectForecastSnapshot
 from trueppm_api.apps.scheduling.views import simulate_and_record_monte_carlo
 
 pytestmark = pytest.mark.django_db
 
 User = get_user_model()
 
-#: Forecast from sprint velocity, not the CPM + PERT path, so a three-point spread does not
-#: apply: Aurora is the pure-scrum tour (no CPM, no estimates by design), and Helios and
-#: GA Marketing carry a single closed sprint, i.e. one velocity observation and so no
-#: variance for the simulation to sample. Each is excluded by name, not as a blanket
-#: key, so a new project in the same file is still checked.
-VELOCITY_DRIVEN: set[tuple[str, str | None]] = {
-    ("aurora-mobile-app", None),
-    ("helios-crm-replacement", "Helios CRM"),
-    ("ga-launch", "GA Marketing & Launch"),
-}
+#: The days each sample is loaded on (its anchor) and forecast from (its data date).
+PINNED_DAYS = (dt.date(2026, 12, 19), dt.date(2027, 1, 6), dt.date(2027, 3, 15))
+
+#: Finished projects: nothing left to sample, so the forecast is the one actual finish.
+#: Named, so a project that goes flat for any other reason fails instead of passing.
+COMPLETE_PROJECTS = {("ga-launch", "Platform Hardening & Scale")}
+
+#: Velocity-only projects whose upper tail is an atom: the shared-capacity draw
+#: (ADR-1412) puts the 80th and 95th percentile runs on the same day, so only
+#: P50 < P80 <= P95 (and P50 < P95) is asserted for them.
+UPPER_TAIL_ATOM = {("aurora-mobile-app", "Aurora App")}
+
+#: Criterion 3 tolerance: on import day the live P50 must sit within the last seeded
+#: snapshot's own P50..P95 band, widened by this many days on each side. The snapshots
+#: carry a +/-1 day jitter and the live run varies a few days with the anchor's weekday.
+HISTORY_TOLERANCE_DAYS = 7
 
 N_SIMULATIONS = 1000
 
 
-@pytest.mark.parametrize(
-    "key", sorted(set(SAMPLES) - {k for k, name in VELOCITY_DRIVEN if name is None})
-)
-def test_sample_projects_forecast_a_strict_spread(key: str) -> None:
+@contextmanager
+def _pinned_today(monkeypatch: pytest.MonkeyPatch, day: dt.date) -> Iterator[None]:
+    """Make ``day`` both the seed anchor (import day) and every project's "today"."""
+
+    class _Date(dt.date):
+        @classmethod
+        def today(cls) -> _Date:  # type: ignore[override]
+            return cls(day.year, day.month, day.day)
+
+    # Midday UTC is the same calendar day in every zone the samples use.
+    now = dt.datetime(day.year, day.month, day.day, 15, 0, tzinfo=dt.UTC)
+    with monkeypatch.context() as patch:
+        patch.setattr(seed_importer, "date", _Date)
+        patch.setattr(django_timezone, "now", lambda: now)
+        yield
+
+
+def _forecast(project: Project, user: Any) -> tuple[dt.date, dt.date, dt.date]:
+    result = simulate_and_record_monte_carlo(
+        str(project.id), n_simulations=N_SIMULATIONS, n_explicit=True, user=user, persist=False
+    )
+    assert isinstance(result, dict), f"{project.name}: refused: {result!r}"
+    return tuple(  # type: ignore[return-value]
+        dt.date.fromisoformat(str(result[p])[:10]) for p in ("p50", "p80", "p95")
+    )
+
+
+def _has_open_work(project: Project) -> bool:
+    return (
+        Task.objects.filter(project=project, is_deleted=False).exclude(status="COMPLETE").exists()
+    )
+
+
+@pytest.mark.parametrize("day", PINNED_DAYS, ids=str)
+@pytest.mark.parametrize("key", sorted(SAMPLES))
+def test_sample_projects_forecast_a_strict_spread(
+    monkeypatch: pytest.MonkeyPatch, key: str, day: dt.date
+) -> None:
     user = User.objects.create_user(username=f"mc-{key}", password="x")
-    program = load_sample(key, owner=user, create_users=True)
-    projects = list(Project.objects.filter(program=program))
-    assert projects
-    flat: list[str] = []
-    for project in projects:
-        if (key, project.name) in VELOCITY_DRIVEN:
-            continue
-        result = simulate_and_record_monte_carlo(
-            str(project.id),
-            n_simulations=N_SIMULATIONS,
-            n_explicit=True,
-            user=user,
-            persist=False,
-        )
-        assert isinstance(result, dict), f"{key}/{project.name}: refused: {result!r}"
-        p50, p80, p95 = result["p50"], result["p80"], result["p95"]
-        if (
-            not Task.objects.filter(project=project, is_deleted=False)
-            .exclude(status="COMPLETE")
-            .exists()
-        ):
-            # Nothing left to vary: a finished project forecasts its one actual finish.
-            assert p50 == p80 == p95, f"{key}/{project.name}: {p50} / {p80} / {p95}"
-            continue
-        if not p50 < p80 < p95:
-            flat.append(f"{project.name}: {p50} / {p80} / {p95}")
-    assert not flat, f"{key}: forecast is not a strict P50 < P80 < P95 spread: {flat}"
+    with _pinned_today(monkeypatch, day):
+        program = load_sample(key, owner=user, create_users=True)
+        projects = list(Project.objects.filter(program=program).order_by("name"))
+        assert projects
+        bad: list[str] = []
+        for project in projects:
+            p50, p80, p95 = _forecast(project, user)
+            label = f"{project.name}: {p50} / {p80} / {p95}"
+            if (key, project.name) in COMPLETE_PROJECTS:
+                # Flat because it is finished, not merely flat.
+                assert not _has_open_work(project), f"{key}/{project.name} has open work"
+                if not p50 == p80 == p95:
+                    bad.append(f"{label} (complete, expected one date)")
+                continue
+            assert _has_open_work(project), f"{key}/{project.name} is complete: name it"
+            if (key, project.name) in UPPER_TAIL_ATOM:
+                if not (p50 < p80 <= p95 and p50 < p95):
+                    bad.append(f"{label} (expected P50 < P80 <= P95)")
+            elif not p50 < p80 < p95:
+                bad.append(label)
+    assert not bad, f"{key} @ {day}: forecast is not a P50 < P80 < P95 spread: {bad}"
 
 
-def test_velocity_exclusions_name_real_samples() -> None:
-    assert {key for key, _ in VELOCITY_DRIVEN} <= set(SAMPLES)
+@pytest.mark.parametrize("key", sorted(SAMPLES))
+def test_seeded_forecast_history_ends_near_the_live_forecast(
+    monkeypatch: pytest.MonkeyPatch, key: str
+) -> None:
+    """Criterion 3: the seeded trend ends where the live Monte Carlo run lands.
+
+    For every project that seeds a ``forecast_history`` and still has work left, the
+    live P50 on import day falls inside the newest snapshot's P50..P95 band widened by
+    :data:`HISTORY_TOLERANCE_DAYS` on each side. A finished project is excluded: its
+    forecast is its actual finish, which no drifting trend describes.
+    """
+    document = json.loads(SAMPLES[key].path.read_text(encoding="utf-8"))
+    with_history = {p["name"] for p in document["projects"] if p.get("forecast_history")}
+    user = User.objects.create_user(username=f"mc-history-{key}", password="x")
+    with _pinned_today(monkeypatch, PINNED_DAYS[0]):
+        program = load_sample(key, owner=user, create_users=True)
+        bad: list[str] = []
+        for project in Project.objects.filter(program=program, name__in=with_history):
+            if not _has_open_work(project):
+                continue
+            last = (
+                ProjectForecastSnapshot.objects.filter(project=project)
+                .order_by("-captured_at")
+                .first()
+            )
+            assert last is not None and last.mc_p50_finish and last.mc_p95_finish, project.name
+            p50, _p80, _p95 = _forecast(project, user)
+            slack = dt.timedelta(days=HISTORY_TOLERANCE_DAYS)
+            low, high = last.mc_p50_finish - slack, last.mc_p95_finish + slack
+            if not low <= p50 <= high:
+                bad.append(f"{project.name}: live P50 {p50} outside [{low}, {high}]")
+    assert not bad, f"{key}: {bad}"
+
+
+def test_named_projects_exist() -> None:
+    for key, name in COMPLETE_PROJECTS | UPPER_TAIL_ATOM:
+        document = json.loads(SAMPLES[key].path.read_text(encoding="utf-8"))
+        assert name in {p["name"] for p in document["projects"]}, (key, name)
