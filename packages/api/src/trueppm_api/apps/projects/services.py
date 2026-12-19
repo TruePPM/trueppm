@@ -1483,13 +1483,21 @@ def burn_series(
 # ---------------------------------------------------------------------------
 
 
-_CARRY_OVER_INCOMPLETE_STATUSES = ("BACKLOG", "NOT_STARTED", "IN_PROGRESS", "REVIEW")
+# ON_HOLD is the legacy status (ADR-0039): the API no longer accepts it on a write,
+# but rows that still carry it are real incomplete work the board already shows in
+# the Backlog column. Leaving them out of this tuple stranded them in the closed
+# sprint under every policy, FK'd to a sprint nobody will reopen (#1781). They carry
+# over exactly like the BACKLOG cards they render as.
+_CARRY_OVER_INCOMPLETE_STATUSES = ("BACKLOG", "NOT_STARTED", "IN_PROGRESS", "REVIEW", "ON_HOLD")
 
 # Statuses that mean "committed to this sprint but not begun", and therefore stop being
 # true the moment ``carry_over_to="backlog"`` takes the task out of every sprint. Only
 # these are rewritten to BACKLOG; IN_PROGRESS and REVIEW describe what a person is
-# actually doing and survive the move (#2913 — see ``apply_carry_over``).
-_DECOMMITTED_ON_CARRY_OVER_TO_BACKLOG = ("NOT_STARTED",)
+# actually doing and survive the move (#2913 — see ``apply_carry_over``). ON_HOLD is
+# rewritten for the same reason NOT_STARTED is: a sprint-less row only reaches the
+# product-backlog grooming list as ``status=BACKLOG``, and ON_HOLD already folds into
+# BACKLOG everywhere it is displayed, so the rewrite loses nothing a user could see.
+_DECOMMITTED_ON_CARRY_OVER_TO_BACKLOG = ("NOT_STARTED", "ON_HOLD")
 
 
 def apply_carry_over(sprint: Any, carry_over_to: str) -> list[str]:
@@ -1518,6 +1526,8 @@ def apply_carry_over(sprint: Any, carry_over_to: str) -> list[str]:
       (``useScheduleTasks`` fetches every live task, unfiltered), so a sprint-less
       IN_PROGRESS task still renders in its real column.
     * ``BACKLOG`` is already BACKLOG and is untouched either way.
+    * Legacy ``ON_HOLD`` (#1781) carries over under either policy and becomes
+      ``BACKLOG`` under the backlog policy, the column it already renders in.
 
     Nothing is lost in either direction regardless: ``snapshot_sprint_task_outcomes``
     runs *before* this and records every task's pre-close ``final_status``.
@@ -1598,10 +1608,10 @@ def snapshot_sprint_task_outcomes(sprint: Any, *, carry_over_to: str) -> None:
             disposition = SprintTaskDisposition.COMPLETED
             row_next_sprint_id = None
         elif carries_to_sprint and task.status in _CARRY_OVER_INCOMPLETE_STATUSES:
-            # Only tasks apply_carry_over actually moves count as carried. A status
-            # outside the carry-over filter (e.g. ON_HOLD) is left in the closed
-            # sprint even under a sprint-target policy, so it is "dropped" (not
-            # carried forward), not "carried".
+            # Only tasks apply_carry_over actually moves count as carried. Every
+            # non-COMPLETE status is in the carry-over filter now (legacy ON_HOLD
+            # joined it in #1781), but the check stays keyed on the shared tuple so
+            # the two functions cannot disagree if a status is ever added.
             disposition = SprintTaskDisposition.CARRIED
             row_next_sprint_id = next_sprint_id
         else:
@@ -2175,7 +2185,7 @@ def sprint_outcome_payload(sprint: Any, request: Any) -> dict[str, Any]:
     is_closed = sprint.state == SprintState.COMPLETED
     velocity_readable = can_read_signal(request, sprint.project_id, "velocity")
 
-    outcome_recorded, didnt_ship = _didnt_ship_rows(
+    outcome_recorded, didnt_ship, epic_task_ids = _didnt_ship_rows(
         sprint, is_closed=is_closed, velocity_readable=velocity_readable
     )
 
@@ -2194,7 +2204,9 @@ def sprint_outcome_payload(sprint: Any, request: Any) -> dict[str, Any]:
         # velocity-unfiltered-ok: emitted only when velocity_readable (next line).
         "velocity": _velocity_block(sprint) if velocity_readable else None,
         "didnt_ship": didnt_ship,
-        "didnt_ship_summary": _didnt_ship_summary(didnt_ship, velocity_readable=velocity_readable),
+        "didnt_ship_summary": _didnt_ship_summary(
+            didnt_ship, epic_task_ids=epic_task_ids, velocity_readable=velocity_readable
+        ),
         "retro_summary": _retro_summary_block(sprint, request),
         "review": _sprint_review_block(
             sprint, is_closed=is_closed, velocity_readable=velocity_readable
@@ -2207,8 +2219,8 @@ def sprint_outcome_payload(sprint: Any, request: Any) -> dict[str, Any]:
 
 def _didnt_ship_rows(
     sprint: Any, *, is_closed: bool, velocity_readable: bool
-) -> tuple[bool, list[dict[str, Any]]]:
-    """The "what didn't ship" list (#982), plus whether outcomes were recorded.
+) -> tuple[bool, list[dict[str, Any]], set[str]]:
+    """The "what didn't ship" list (#982), whether outcomes were recorded, and epic ids.
 
     A CLOSED sprint reads its snapshotted ``SprintTaskOutcome`` rows; ACTIVE/PLANNED
     derive a *provisional* list from the currently-incomplete tasks, whose disposition
@@ -2219,12 +2231,21 @@ def _didnt_ship_rows(
 
     Privacy (ADR-0104): when the requester may not read velocity, each row's
     ``story_points`` is nulled — titles, counts, and dispositions stay.
+
+    The third value is the ids of the listed rows that are epics. An epic stays in
+    the list (it was in the sprint and did not ship, which is what the list says),
+    but its points are its stories' points, so ``_didnt_ship_summary`` leaves it out
+    of the carried/dropped point totals the way ``committed_sprint_tasks`` leaves it
+    out of the commitment (#1781). Without that, completed + carried + dropped
+    points exceed the committed figure. An outcome row whose task was hard-deleted
+    has no type to read and counts as a non-epic.
     """
     from trueppm_api.apps.projects.models import (
         SprintTaskDisposition,
         SprintTaskOutcome,
         Task,
         TaskStatus,
+        TaskType,
         format_qualified_ref,
         format_short_id_display,
         format_stored_task_display,
@@ -2236,6 +2257,11 @@ def _didnt_ship_rows(
     code = sprint.project.code
     if not is_closed:
         # Provisional: current incomplete tasks; disposition is decided at close.
+        live = list(
+            Task.objects.filter(sprint_id=sprint.pk, is_deleted=False).exclude(
+                status=TaskStatus.COMPLETE
+            )
+        )
         provisional_rows = [
             {
                 "task_id": str(t.pk),
@@ -2251,13 +2277,13 @@ def _didnt_ship_rows(
                 "next_sprint_name": None,
                 "was_pending": t.sprint_pending,
             }
-            for t in Task.objects.filter(sprint_id=sprint.pk, is_deleted=False).exclude(
-                status=TaskStatus.COMPLETE
-            )
+            for t in live
         ]
-        return False, provisional_rows
+        return False, provisional_rows, {str(t.pk) for t in live if t.type == TaskType.EPIC}
 
-    rows = list(SprintTaskOutcome.objects.filter(sprint=sprint).select_related("next_sprint"))
+    rows = list(
+        SprintTaskOutcome.objects.filter(sprint=sprint).select_related("next_sprint", "task")
+    )
     didnt_ship = [
         {
             "task_id": str(r.task_id) if r.task_id else None,
@@ -2276,16 +2302,19 @@ def _didnt_ship_rows(
         for r in rows
         if r.disposition != SprintTaskDisposition.COMPLETED
     ]
-    return len(rows) > 0, didnt_ship
+    epic_ids = {str(r.task_id) for r in rows if r.task is not None and r.task.type == TaskType.EPIC}
+    return len(rows) > 0, didnt_ship, epic_ids
 
 
 def _didnt_ship_summary(
-    didnt_ship: list[dict[str, Any]], *, velocity_readable: bool
+    didnt_ship: list[dict[str, Any]], *, epic_task_ids: set[str], velocity_readable: bool
 ) -> dict[str, Any]:
     """Carried/dropped counts and point totals.
 
     Counts always render; the point totals are nulled when velocity is gated, so the
     suppressed total can't be reconstructed by summing the line items (ADR-0104).
+    Counts are of the listed rows, epics included; the point totals skip epics so
+    they add up against the committed figure, which never held an epic (#1781).
     """
     from trueppm_api.apps.projects.models import SprintTaskDisposition
 
@@ -2295,7 +2324,11 @@ def _didnt_ship_summary(
     def _points(disposition: str) -> int | None:
         if not velocity_readable:
             return None
-        return sum(d["story_points"] or 0 for d in didnt_ship if d["disposition"] == disposition)
+        return sum(
+            d["story_points"] or 0
+            for d in didnt_ship
+            if d["disposition"] == disposition and d["task_id"] not in epic_task_ids
+        )
 
     return {
         "carried_count": _count(SprintTaskDisposition.CARRIED),
@@ -2426,11 +2459,16 @@ def _sprint_review_block(
     # the ADR-0104 velocity/points gate (only points stay gated). Disposition isn't
     # decided until close, so the live incomplete set of a provisional sprint isn't yet
     # "carried" vs "dropped" — carried is omitted gracefully (null) there.
+    # committed_count never held an epic (committed_sprint_tasks, #1781), so the
+    # two counts set against it leave epics out too, or a completed epic reads as
+    # shipping more than was committed.
     commitment_block = {
         "committed_count": sprint.committed_task_count,
-        "shipped_count": sum(1 for e in entries if e["shipped"]),
+        "shipped_count": sum(1 for e in entries if e["shipped"] and not e["is_epic"]),
         "carried_count": sum(
-            1 for e in entries if e["disposition"] == SprintTaskDisposition.CARRIED
+            1
+            for e in entries
+            if e["disposition"] == SprintTaskDisposition.CARRIED and not e["is_epic"]
         )
         if is_closed
         else None,
@@ -2471,7 +2509,9 @@ def _tally_review_entries(
     for e in entries:
         a = accept.get(e["task_id"]) if e["task_id"] else None
         met, total = (a["met"], a["total"]) if a else (0, 0)
-        pts = e["points"] or 0
+        # An epic is listed (and can be demoed) but its points are its stories'
+        # points, so it adds nothing to the accepted/not-accepted totals (#1781).
+        pts = 0 if e["is_epic"] else (e["points"] or 0)
         if total == 0:
             tally["no_criteria"] += 1
         elif met == total:
@@ -2498,13 +2538,16 @@ def _review_entries(sprint: Any, *, is_closed: bool) -> list[dict[str, Any]]:
     A closed sprint reads its ``SprintTaskOutcome`` rows; a provisional one reads the
     live committed task set. ``outcome_id`` is the toggle-demo endpoint key and is
     ``None`` for provisional entries — there is no row yet, so demo curation is
-    closed-only.
+    closed-only. ``is_epic`` is internal (never emitted): epics stay listed but out
+    of every point and commitment-count sum (#1781); a hard-deleted task's row reads
+    as a non-epic.
     """
     from trueppm_api.apps.projects.models import (
         SprintTaskDisposition,
         SprintTaskOutcome,
         Task,
         TaskStatus,
+        TaskType,
         format_qualified_ref,
         format_short_id_display,
         format_stored_task_display,
@@ -2529,8 +2572,9 @@ def _review_entries(sprint: Any, *, is_closed: bool) -> list[dict[str, Any]]:
                 "flagged_to_backlog": r.flagged_to_backlog_task_id is not None,
                 "disposition": r.disposition,
                 "shipped": r.disposition == SprintTaskDisposition.COMPLETED,
+                "is_epic": r.task is not None and r.task.type == TaskType.EPIC,
             }
-            for r in SprintTaskOutcome.objects.filter(sprint=sprint)
+            for r in SprintTaskOutcome.objects.filter(sprint=sprint).select_related("task")
         ]
     return [
         {
@@ -2547,6 +2591,7 @@ def _review_entries(sprint: Any, *, is_closed: bool) -> list[dict[str, Any]]:
             "flagged_to_backlog": False,
             "disposition": None,
             "shipped": t.status == TaskStatus.COMPLETE,
+            "is_epic": t.type == TaskType.EPIC,
         }
         for t in Task.objects.filter(sprint_id=sprint.pk, is_deleted=False)
     ]
@@ -3254,11 +3299,14 @@ def snapshot_completed_metrics(sprint: Any) -> None:
     is the count of tasks that completed within the sprint window; subsequent
     carry-over reassignment never inflates these values.
     """
-    from trueppm_api.apps.projects.models import SprintGoalOutcome, Task, TaskStatus
+    from trueppm_api.apps.projects.models import SprintGoalOutcome, Task, TaskStatus, TaskType
 
+    # Epics are left out for the reason committed_sprint_tasks() leaves them out
+    # (#1781): an epic's points are its stories' points, so a completed epic in the
+    # sprint would count the same work twice and push velocity past the commitment.
     completed_qs = Task.objects.filter(
         sprint_id=sprint.pk, status=TaskStatus.COMPLETE, is_deleted=False
-    )
+    ).exclude(type=TaskType.EPIC)
     completed_points = sum(
         p for p in completed_qs.values_list("story_points", flat=True) if p is not None
     )
@@ -3517,6 +3565,11 @@ def maybe_record_scope_injection(task: Any, old_sprint_id: Any, by: Any) -> Any 
     changed to an ACTIVE sprint enters pending-acceptance; subtasks, unchanged
     links, already-pending tasks, and PLANNED/COMPLETED targets are skipped.
 
+    Epics are skipped too (#1781). ``committed_sprint_tasks`` leaves an epic out of
+    the commitment (its points are its stories' points), so accepting one changes no
+    committed figure, and the ADR-0102 gate would ask a lead to approve a zero-point
+    change. ADR-0102 gates *commitment* changes; an epic never is one.
+
     Args:
         task: the just-saved Task (its ``sprint_id`` is the new value).
         old_sprint_id: the task's ``sprint_id`` before the save (str or None).
@@ -3524,7 +3577,7 @@ def maybe_record_scope_injection(task: Any, old_sprint_id: Any, by: Any) -> Any 
 
     Returns the created SprintScopeChange, or ``None`` if no injection applied.
     """
-    from trueppm_api.apps.projects.models import Sprint, SprintState
+    from trueppm_api.apps.projects.models import Sprint, SprintState, TaskType
 
     new_sprint_id = str(task.sprint_id) if task.sprint_id else None
     if (
@@ -3532,6 +3585,7 @@ def maybe_record_scope_injection(task: Any, old_sprint_id: Any, by: Any) -> Any 
         or new_sprint_id == (str(old_sprint_id) if old_sprint_id else None)
         or task.is_subtask
         or task.sprint_pending
+        or task.type == TaskType.EPIC
     ):
         return None
     # Prefer the relation the caller already has in hand. Every route into here
@@ -3678,16 +3732,22 @@ def maybe_record_scope_removal(task: Any, old_sprint_id: Any, by: Any) -> bool:
       REMOVAL row and no notice, and the task stops being pending: it is no longer
       in the sprint whose acceptance it was waiting for.
     - Subtasks, unchanged links, and PLANNED/COMPLETED/CANCELLED sprints record nothing.
+    - A committed epic records nothing either (#1781): it was never part of the
+      commitment (see :func:`maybe_record_scope_injection`), so it removes nothing.
+      A pending epic, injected before epics stopped entering the gate, still has its
+      injection reverted.
 
     Returns True when the task left an ACTIVE sprint (either branch ran), so the
     REST path can drop the leave half of its ADR-0412 membership notice instead of
     sending it twice.
     """
-    from trueppm_api.apps.projects.models import Sprint, SprintState
+    from trueppm_api.apps.projects.models import Sprint, SprintState, TaskType
 
     old_id = str(old_sprint_id) if old_sprint_id else None
     new_id = str(task.sprint_id) if task.sprint_id else None
     if old_id is None or old_id == new_id or task.is_subtask:
+        return False
+    if task.type == TaskType.EPIC and not task.sprint_pending:
         return False
     sprint = Sprint.objects.filter(pk=old_id, state=SprintState.ACTIVE).first()
     if sprint is None:
@@ -3723,11 +3783,15 @@ def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]
         ScopeChangeKind,
         SprintState,
         Task,
+        TaskType,
     )
 
     match = Q(pk=task.pk)
     if task.wbs_path:
         match |= Q(wbs_path__descendant=str(task.wbs_path))
+    # A committed epic is not in the commitment (``committed_sprint_tasks``, #1781),
+    # so deleting it removes no points and writes no REMOVAL row; a pending one
+    # (injected before epics stopped entering the gate) still gets reverted.
     affected = list(
         Task.objects.filter(match)
         .filter(
@@ -3736,6 +3800,7 @@ def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]
             is_subtask=False,
             sprint__state=SprintState.ACTIVE,
         )
+        .exclude(type=TaskType.EPIC, sprint_pending=False)
         .select_related("sprint")
         .order_by("wbs_path")
     )
@@ -3749,6 +3814,9 @@ def record_scope_removals_for_delete(task: Any, by: Any) -> list[dict[str, Any]]
     for tasks in by_sprint.values():
         sprint = tasks[0].sprint
         before = current_committed_points(sprint.pk)
+        # Same row set ``current_committed_points`` sums: committed and non-epic (a
+        # committed epic was excluded from ``affected`` above), so ``after`` cannot
+        # drop below what the sprint really loses (#1781).
         removed = sum(t.story_points or 0 for t in tasks if not t.sprint_pending)
         after = before - removed
         for t in tasks:
@@ -3902,7 +3970,7 @@ def record_scope_injections_for_restore(task: Any, by: Any) -> list[Any]:
     """
     from django.db.models import Q
 
-    from trueppm_api.apps.projects.models import SprintState, Task
+    from trueppm_api.apps.projects.models import SprintState, Task, TaskType
 
     match = Q(pk=task.pk)
     if task.wbs_path:
@@ -3921,7 +3989,8 @@ def record_scope_injections_for_restore(task: Any, by: Any) -> list[Any]:
     return [
         record_sprint_scope_change(task=t, sprint=t.sprint, by=by)
         for t in restored
-        if t.pk not in undone
+        # An epic never enters the ADR-0102 gate (#1781, maybe_record_scope_injection).
+        if t.pk not in undone and t.type != TaskType.EPIC
     ]
 
 
@@ -4233,11 +4302,11 @@ def detect_commitment_slip(
     ``sprint_pending``) past that sprint's ``finish_date``, and later than the
     finish it had. Pulling an already-late task earlier is not a slip.
     """
-    from trueppm_api.apps.projects.models import SprintState
+    from trueppm_api.apps.projects.models import SprintState, TaskType
 
     if task is None or task.pk is None or not task.sprint_id:
         return None
-    if task.sprint_pending or task.is_deleted:
+    if task.sprint_pending or task.is_deleted or task.type == TaskType.EPIC:
         return None
     if new_start is None and new_duration is None:
         return None
@@ -5248,17 +5317,18 @@ def _sprint_rollup_aggregates(
     """
     from django.db.models import Count, Q, Sum
 
-    from trueppm_api.apps.projects.models import SprintState, Task, TaskStatus
+    from trueppm_api.apps.projects.models import SprintState, Task, TaskStatus, TaskType
 
     sprint_ids = [s.pk for s in sprints if s.state != SprintState.CANCELLED]
     if not sprint_ids:
         return {}, {}
 
-    # Mirrors committed_sprint_tasks() (sprint_pending=False) — inlined because that
-    # helper is single-sprint; the sprint_pending=False filter is the load-bearing
-    # ADR-0102 commitment invariant and must stay identical here.
+    # Mirrors committed_sprint_tasks() (sprint_pending=False, no epics) — inlined
+    # because that helper is single-sprint; the sprint_pending=False filter is the
+    # load-bearing ADR-0102 commitment invariant and must stay identical here.
     rows = (
         Task.objects.filter(sprint_id__in=sprint_ids, is_deleted=False, sprint_pending=False)
+        .exclude(type=TaskType.EPIC)
         .values("sprint_id")
         .annotate(
             committed_points=Sum("story_points"),
@@ -6903,6 +6973,7 @@ def project_forecast(project_id: str | uuid.UUID) -> dict[str, Any]:
         SprintState,
         Task,
         TaskStatus,
+        TaskType,
     )
 
     # velocity-unfiltered-ok: raw band feeds the forecast; every view of it gates (#981).
@@ -6916,7 +6987,8 @@ def project_forecast(project_id: str | uuid.UUID) -> dict[str, Any]:
     #
     # One aggregate over all not-closed sprints, replacing the former
     # committed_sprint_tasks() round-trip per sprint (#1012). The Task filter mirrors
-    # committed_sprint_tasks() exactly (is_deleted=False, sprint_pending=False) scoped
+    # committed_sprint_tasks() exactly (is_deleted=False, sprint_pending=False, no
+    # epics) scoped
     # to the not-CANCELLED/COMPLETED sprints; Sum ignores NULL story_points — matching
     # the former ``if p is not None`` guard — and None (no matching rows) coalesces to 0.
     active_sprints = Sprint.objects.filter(project_id=project_id, is_deleted=False).exclude(
@@ -6929,6 +7001,7 @@ def project_forecast(project_id: str | uuid.UUID) -> dict[str, Any]:
             sprint_pending=False,
         )
         .exclude(status=TaskStatus.COMPLETE)
+        .exclude(type=TaskType.EPIC)
         .aggregate(total=Sum("story_points"))["total"]
         or 0
     )

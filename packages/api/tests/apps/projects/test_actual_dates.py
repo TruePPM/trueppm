@@ -140,8 +140,11 @@ def test_actual_finish_cleared_on_reopen(
 def test_on_hold_does_not_set_actual_dates(
     client: APIClient, task: Task, membership: ProjectMembership
 ) -> None:
+    # ON_HOLD is a legacy status the API refuses on a write (#1781), so the
+    # transition never happens and stamps nothing.
     r = _patch(client, task, {"status": "ON_HOLD"})
-    assert r.status_code == 200
+    assert r.status_code == 400
+    assert r.json()["code"] == "legacy_status"
     task.refresh_from_db()
     assert task.actual_start is None
     assert task.actual_finish is None

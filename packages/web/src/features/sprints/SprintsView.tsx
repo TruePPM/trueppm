@@ -73,7 +73,7 @@ import { RetroPanel } from './RetroPanel';
 import { useSprintBacklog, type SprintBacklogTask } from '@/hooks/useSprintBacklog';
 import { useMyActiveSprints } from '@/hooks/useMyActiveSprints';
 import { useCurrentUserResourceId } from '@/hooks/useCurrentUserResourceId';
-import { daysBetween } from './sprintMath';
+import { daysBetween, sumAssignedStoryPoints } from './sprintMath';
 import { TaskFormModal } from '@/features/board/TaskFormModal';
 import { TaskDetailDrawer } from '@/features/schedule/TaskDetailDrawer';
 import type { ApiSprint, Methodology, Task, TaskStatus } from '@/types';
@@ -128,13 +128,15 @@ type SprintScope = (typeof SCOPE_ORDER)[number];
 
 // The task statuses close-time carry-over actually moves — mirrors the backend
 // `_CARRY_OVER_INCOMPLETE_STATUSES` (projects/services.py). Used to estimate the
-// carried count for the close-success toast (#1470, ADR-0232); ON_HOLD and
-// COMPLETE are deliberately excluded because apply_carry_over leaves them behind.
+// carried count for the close-success toast (#1470, ADR-0232). Legacy ON_HOLD
+// carries over like the BACKLOG card it renders as (#1781); only COMPLETE is
+// excluded, because apply_carry_over leaves it in the sprint it completed in.
 const CARRY_OVER_STATUSES: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
   'BACKLOG',
   'NOT_STARTED',
   'IN_PROGRESS',
   'REVIEW',
+  'ON_HOLD',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -162,14 +164,6 @@ function indexTasksById(tasks: Task[] | undefined): Map<string, Task> {
   const map = new Map<string, Task>();
   for (const t of tasks ?? []) map.set(t.id, t);
   return map;
-}
-
-/** Draft points load (#864, ADR-0094 §3): story points over *assigned* tasks. */
-function sumAssignedStoryPoints(tasks: SprintBacklogTask[]): number {
-  return tasks.reduce(
-    (sum, t) => (t.assignments.length > 0 ? sum + (t.story_points ?? 0) : sum),
-    0,
-  );
 }
 
 // ---------------------------------------------------------------------------

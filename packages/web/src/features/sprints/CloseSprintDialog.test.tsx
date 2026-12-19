@@ -56,6 +56,26 @@ describe('CloseSprintDialog', () => {
     expect(screen.getByText(/7/)).toBeInTheDocument();
   });
 
+  it('leaves an epic out of the remaining points (#1781)', () => {
+    render(
+      <CloseSprintDialog
+        sprint={makeSprint({ state: 'ACTIVE' })}
+        nextPlannedSprintId={null}
+        nextPlannedSprintName={null}
+        backlogTasks={[
+          { ...task({ id: 'e', status: 'IN_PROGRESS', story_points: 8 }), type: 'epic' },
+          task({ id: 't2', status: 'IN_PROGRESS', story_points: 5 }),
+        ]}
+        isClosing={false}
+        onCancel={() => {}}
+        onConfirm={() => {}}
+      />,
+    );
+    // Both rows are remaining tasks; only the story's 5 points are remaining work.
+    expect(screen.getByText('5')).toBeInTheDocument();
+    expect(screen.queryByText('13')).not.toBeInTheDocument();
+  });
+
   it('preselects "next planned" when one is provided', () => {
     render(
       <CloseSprintDialog

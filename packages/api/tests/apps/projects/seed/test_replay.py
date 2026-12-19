@@ -830,7 +830,7 @@ def test_sprint_close_carries_incomplete_tasks_to_the_next_running_sprint() -> N
         sprint=closing,
         sprint_pending=True,
     )
-    dropped_on_hold = Task.objects.create(
+    carried_on_hold = Task.objects.create(
         project=project,
         name="On hold",
         duration=1,
@@ -883,20 +883,22 @@ def test_sprint_close_carries_incomplete_tasks_to_the_next_running_sprint() -> N
     assert outcomes[carried_in_progress.pk].was_pending is True
     assert outcomes[carried_not_started.pk].was_pending is False
 
-    # ON_HOLD is outside apply_carry_over's move set — dropped, not carried.
-    assert str(outcomes[dropped_on_hold.pk].disposition) == str(SprintTaskDisposition.DROPPED)
-    assert outcomes[dropped_on_hold.pk].next_sprint_id is None
+    # Legacy ON_HOLD carries like the BACKLOG card it renders as (#1781); it used to
+    # be left behind in the closed sprint and recorded as dropped.
+    assert str(outcomes[carried_on_hold.pk].disposition) == str(SprintTaskDisposition.CARRIED)
+    assert outcomes[carried_on_hold.pk].next_sprint_id == next_sprint.pk
 
     # apply_carry_over physically moved the two carried tasks; a sprint-target
     # carry (unlike carry-to-backlog) reassigns the FK only, never the status.
     carried_not_started.refresh_from_db()
     carried_in_progress.refresh_from_db()
-    dropped_on_hold.refresh_from_db()
+    carried_on_hold.refresh_from_db()
     assert carried_not_started.sprint_id == next_sprint.pk
     assert carried_not_started.status == TaskStatus.NOT_STARTED
     assert carried_in_progress.sprint_id == next_sprint.pk
     assert carried_in_progress.status == TaskStatus.IN_PROGRESS
-    assert dropped_on_hold.sprint_id == closing.pk  # never moved
+    assert carried_on_hold.sprint_id == next_sprint.pk
+    assert carried_on_hold.status == TaskStatus.ON_HOLD  # a sprint target moves the FK only
 
 
 def test_sprint_close_authored_goal_outcome_overrides_the_derived_default() -> None:

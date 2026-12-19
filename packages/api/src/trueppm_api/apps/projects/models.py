@@ -3650,8 +3650,18 @@ def committed_sprint_tasks(sprint_id: Any) -> models.QuerySet[Task]:
 
     Pending tasks remain queryable for the board/My-Work surfaces via the plain
     ``Task.objects.filter(sprint_id=...)`` — only the *math* excludes them.
+
+    Epics are excluded too (ADR-0105): an epic is a grouping node whose points are
+    the sum of its stories, so counting an epic that sits in a sprint next to its
+    own stories double-counts committed points and burndown. ``CommittedTaskManager``
+    already leaves epics out of schedule and capacity aggregates; this keeps the two
+    definitions of "committed" from disagreeing about the same row. The inlined
+    multi-sprint mirrors in ``services`` (``_sprint_rollup_aggregates`` and the
+    reforecast remaining-points query) apply the same exclusion.
     """
-    return Task.objects.filter(sprint_id=sprint_id, is_deleted=False, sprint_pending=False)
+    return Task.objects.filter(sprint_id=sprint_id, is_deleted=False, sprint_pending=False).exclude(
+        type=TaskType.EPIC
+    )
 
 
 def task_is_phase(task: Task) -> bool:

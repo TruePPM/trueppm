@@ -40,6 +40,27 @@ describe('SprintBacklogTable', () => {
     expect(subheading).toHaveTextContent(/13.*pts committed/i);
   });
 
+  it('leaves an epic out of the total and the group subtotal (#1781)', () => {
+    renderWithRouter(
+      <SprintBacklogTable
+        projectId="proj-1"
+        sprintId="sp-1"
+        tasks={[
+          {
+            ...task({ id: 'e', status: 'IN_PROGRESS', story_points: 8, name: 'Epic' }),
+            type: 'epic',
+          },
+          task({ id: '1', status: 'IN_PROGRESS', story_points: 5, name: 'Story' }),
+        ]}
+      />,
+    );
+    const subheading = screen.getByText(/grouped by board status/i);
+    expect(subheading).toHaveTextContent(/2 tasks/);
+    expect(subheading).toHaveTextContent(/\b5\b.*pts committed/i);
+    const inProgress = screen.getByRole('button', { name: /In Progress/i });
+    expect(within(inProgress).getByText('5 pts')).toBeInTheDocument();
+  });
+
   it('groups rows by board status and shows per-group point subtotals', () => {
     renderWithRouter(
       <SprintBacklogTable

@@ -3,7 +3,7 @@ import type { ApiSprint } from '@/types';
 import type { SprintBacklogTask } from '@/hooks/useSprintBacklog';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { sprintDayOf } from './sprintMath';
+import { sprintDayOf, sprintPoints } from './sprintMath';
 import { RadioDotIcon } from '@/components/Icons';
 
 export type CarryOverChoice = 'next' | 'backlog' | 'none';
@@ -69,10 +69,7 @@ export function CloseSprintDialog({
 
   const { day, total } = sprintDayOf(sprint.start_date, sprint.finish_date);
   const remainingTasks = backlogTasks.filter((t) => t.status !== 'COMPLETE');
-  const remainingPoints = remainingTasks.reduce(
-    (sum, t) => sum + (t.story_points ?? 0),
-    0,
-  );
+  const remainingPoints = remainingTasks.reduce((sum, t) => sum + sprintPoints(t), 0);
 
   function handleConfirm() {
     const carryOverTo =

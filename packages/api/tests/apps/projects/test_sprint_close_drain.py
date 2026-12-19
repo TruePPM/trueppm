@@ -439,9 +439,11 @@ def test_outcome_carried_to_next_sprint_records_next_sprint(
 
 
 @patch("trueppm_api.apps.sync.broadcast.broadcast_board_event")
-def test_outcome_on_hold_is_dropped_not_carried(_broadcast: object, project: Project) -> None:
-    """ON_HOLD is outside the carry-over filter, so it stays in the sprint and is
-    recorded as dropped even under a sprint-target policy (faithful to apply_carry_over)."""
+def test_outcome_on_hold_is_carried_like_backlog(_broadcast: object, project: Project) -> None:
+    """Legacy ON_HOLD carries over like the BACKLOG card the board renders it as (#1781).
+
+    It used to sit outside the carry-over filter, so it stayed linked to the closed
+    sprint and was recorded as dropped even under a sprint-target policy."""
     s = _make_active_sprint(project)
     target = Sprint.objects.create(
         project=project,
@@ -461,10 +463,12 @@ def test_outcome_on_hold_is_dropped_not_carried(_broadcast: object, project: Pro
     close_sprint.run(str(req.id))
 
     row = SprintTaskOutcome.objects.get(sprint=s, task_title="Held")
-    assert row.disposition == SprintTaskDisposition.DROPPED
-    assert row.next_sprint_id is None
-    # And apply_carry_over left it in the closed sprint.
-    assert Task.objects.get(name="Held").sprint_id == s.pk
+    assert row.disposition == SprintTaskDisposition.CARRIED
+    assert row.next_sprint_id == target.pk
+    # And apply_carry_over moved it; a sprint target moves the FK only.
+    held = Task.objects.get(name="Held")
+    assert held.sprint_id == target.pk
+    assert held.status == TaskStatus.ON_HOLD
 
 
 @patch("trueppm_api.apps.sync.broadcast.broadcast_board_event")

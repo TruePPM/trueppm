@@ -52,7 +52,9 @@ has no place yet, and those are answers it does not have.
 
 An old **On Hold** status still exists so projects created before TruePPM 0.1
 keep working correctly, but it does not appear as its own column; on the board a
-task in that state is treated like a backlog item.
+task in that state is treated like a backlog item. From 0.5 the API will refuse to set
+it (`400`, code `legacy_status`) and a sprint close will carry an On Hold task over like
+the backlog item it renders as; until then a closed sprint keeps it.
 
 ## The board grid
 

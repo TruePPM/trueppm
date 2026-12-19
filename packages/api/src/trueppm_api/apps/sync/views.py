@@ -50,6 +50,7 @@ from trueppm_api.apps.projects.models import (
     TaskRelation,
     TaskSuggestedAssignee,
 )
+from trueppm_api.apps.projects.program_rollup import task_percent_complete_rollup_expr
 from trueppm_api.apps.sync.pagination import (
     MAX_SYNC_CURSOR_VALUE,
     SyncCursor,
@@ -481,7 +482,10 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                         ")",
                         [],
                         output_field=BooleanField(),
-                    )
+                    ),
+                    # The rollup percent SyncTaskSerializer serves for a summary row
+                    # (#1781) — the one expression the REST task list annotates.
+                    percent_complete_rollup=task_percent_complete_rollup_expr(),
                 )
                 .prefetch_related(
                     # label_ids array (ADR-0400) — filter tombstoned labels so a

@@ -1326,7 +1326,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             project_id: The project's UUID (required).
             status: Filter by workflow status — exact match, one of ``BACKLOG``,
                 ``NOT_STARTED``, ``IN_PROGRESS``, ``REVIEW``, ``ON_HOLD``,
-                ``COMPLETE``.
+                ``COMPLETE``. ``ON_HOLD`` is legacy: it matches only older rows
+                that still carry it, since the API refuses it on write.
             sprint: Filter by sprint UUID.
             is_critical: Only critical-path tasks when true.
             type: Filter by task type — exact match, lowercase, one of ``epic``,

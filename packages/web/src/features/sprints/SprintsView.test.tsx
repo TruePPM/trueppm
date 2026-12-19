@@ -1710,6 +1710,37 @@ describe('SprintsView — guards, gates, and overlay dismissal', () => {
     );
   });
 
+  it('counts a legacy ON_HOLD task as carried and a COMPLETE one as not (#1781)', async () => {
+    const userEvent = (await import('@testing-library/user-event')).default;
+    const closeMutate = vi.fn((_vars: unknown, opts: { onSuccess?: () => void }) =>
+      opts.onSuccess?.(),
+    );
+    useSprintMutationsMock.mockReturnValue({
+      closeSprint: { mutate: closeMutate, isPending: false },
+      createSprint: { mutate: vi.fn() },
+      activateSprint: { mutate: vi.fn() },
+      updateSprint: { mutate: vi.fn(), isPending: false },
+    });
+    const rows: SprintBacklogTask[] = [
+      makeBacklogTask({ id: 'held', short_id: 'T-0010', name: 'Held task', status: 'ON_HOLD' }),
+      makeBacklogTask({ id: 'done', short_id: 'T-0011', name: 'Done task', status: 'COMPLETE' }),
+    ];
+    useSprintBacklogMock.mockImplementation((_projectId, sprintId) => ({
+      data: sprintId === 'sp-active' ? rows : undefined,
+    }));
+    setSprints([ACTIVE, PLANNED], { active: ACTIVE, planned: [PLANNED] });
+    renderWithRouter(<SprintsView />, { initialEntries: ['/projects/proj-1/sprints'] });
+
+    await userEvent.click(screen.getByRole('button', { name: /Close active sprint/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^Close sprint$/i }));
+
+    // apply_carry_over moves ON_HOLD with the other incomplete statuses and leaves
+    // COMPLETE behind, so the estimate is exactly one.
+    expect(toastMocks.success).toHaveBeenCalledWith(
+      'Telemetry & FAT prep closed — 1 task carried to Next up.',
+    );
+  });
+
   it('passes the pending-scope disposition through when the closer rejects them', async () => {
     const userEvent = (await import('@testing-library/user-event')).default;
     const closeMutate = vi.fn((_vars: unknown, opts: { onSuccess?: () => void }) =>

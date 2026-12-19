@@ -499,6 +499,11 @@ def _resolve_status(payload_status: str | None, token: ProjectApiToken) -> str:
             candidate,
         )
         return str(TaskStatus.BACKLOG.value)
+    if candidate == TaskStatus.ON_HOLD.value:
+        # Legacy status (#1781): TaskSerializer refuses it on a write, and a token
+        # minted before that refusal may still map to it (status_map is immutable).
+        # Fold it into BACKLOG, the column the board already renders it in.
+        return str(TaskStatus.BACKLOG.value)
     return str(candidate)
 
 
