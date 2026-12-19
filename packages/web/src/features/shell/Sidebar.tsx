@@ -250,6 +250,9 @@ function useDrawerEscape(isDrawer: boolean, onClose?: () => void) {
 // Desktop "Browse" switcher: Esc closes + returns focus to the trigger, and an
 // outside click closes it. On open, focus moves into the panel (rule: a
 // disclosure that opens a focus context re-seats focus).
+// The listener is on the document, so Escape closes the popover even from inside the
+// non-empty type=search filter (the browser's clear-on-Escape is only a default action;
+// verified in Chromium by e2e/shell-rail.spec.ts). One Escape, one close (rule 489).
 function useBrowseSwitcherDismiss(
   switchOpen: boolean,
   setSwitchOpen: (open: boolean) => void,
