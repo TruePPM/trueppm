@@ -31,6 +31,8 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from trueppm_api.apps.access.models import Role
+
+# layering-ok: one shared vocabulary constant so every history surface withholds in the same word
 from trueppm_api.apps.history.diff_policy import HIDDEN_RELATION_DISPLAY
 
 if TYPE_CHECKING:
