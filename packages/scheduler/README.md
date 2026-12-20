@@ -1150,9 +1150,6 @@ release it is scheduled for:
 new scheduling features; the following are `release::committed` for 0.5 —
 they will ship with 0.5 or that release will slip:
 
-- **Correctness hardening** — mutation-testing
-  phase 2 brings the engine itself into scope
-  ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468)).
 - **Scheduling semantics** — the calendar-day-vs-working-day lag question will be
   decided ([#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535));
   deadline-driven negative float will surface "behind committed date" in CPM
