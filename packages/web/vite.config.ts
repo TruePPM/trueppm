@@ -175,7 +175,12 @@ const pwa = VitePWA({
     // Precache must be complete: a chunk silently skipped for size would be the one
     // route that blank-screens offline. 6 MiB covers the largest chunk with headroom;
     // a bigger one fails the build instead of shipping an incomplete shell.
-    maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+    //
+    // The istanbul-instrumented e2e build (VITE_COVERAGE, #2117) inflates the index
+    // chunk past 6 MiB, so it gets a much larger ceiling (#5411). It is a throwaway
+    // bundle that is never deployed, so completeness of its precache is not at stake;
+    // the production limit above is unchanged.
+    maximumFileSizeToCacheInBytes: (coverage ? 64 : 6) * 1024 * 1024,
     navigateFallback: '/index.html',
     navigateFallbackDenylist: PWA_NAVIGATE_FALLBACK_DENYLIST,
     cleanupOutdatedCaches: true,
