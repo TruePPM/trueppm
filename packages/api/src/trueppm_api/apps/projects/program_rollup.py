@@ -657,7 +657,7 @@ def program_project_rows(
                             "seq": update.seq,
                             "rag": update.rag,
                             "computed_health": update.computed_health,
-                            "first_line": update.narrative.split("\n", 1)[0].strip(),
+                            "first_line": (update.narrative.splitlines() or [""])[0].strip(),
                             "author_name": (
                                 display_name_for(
                                     update.author.first_name,

@@ -40,32 +40,10 @@ export function useResourceSkills(resourceId: string) {
 export function useAddResourceSkill(resourceId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      skillId,
-      proficiency,
-    }: {
-      skillId: string;
-      proficiency: Proficiency;
-    }) => {
+    mutationFn: async ({ skillId, proficiency }: { skillId: string; proficiency: Proficiency }) => {
       const res = await apiClient.post<ApiResourceSkill>('/resource-skills/', {
         resource: resourceId,
         skill: skillId,
-        proficiency,
-      });
-      return mapResourceSkill(res.data);
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['resource-skills', resourceId] });
-    },
-  });
-}
-
-/** PATCH /api/v1/resource-skills/{id}/ */
-export function useUpdateResourceSkillProficiency(resourceId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, proficiency }: { id: string; proficiency: Proficiency }) => {
-      const res = await apiClient.patch<ApiResourceSkill>(`/resource-skills/${id}/`, {
         proficiency,
       });
       return mapResourceSkill(res.data);

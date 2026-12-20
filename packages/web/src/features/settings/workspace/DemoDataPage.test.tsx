@@ -150,6 +150,31 @@ describe('DemoDataPage', () => {
     expect(screen.getByRole('button', { name: 'Load' })).toBeDisabled();
   });
 
+  it('renders the missing-file placeholder with rule 122 recipe classes (not opacity)', () => {
+    catalogState = {
+      samples: [sample({ available: false, sha256: null, size_bytes: null })],
+      status: 'ready',
+      retry,
+    };
+    renderPage();
+
+    const btn = screen.getByRole('button', { name: 'Download' });
+    const cls = btn.className;
+    expect(btn).toHaveAttribute('title', 'Sample file is missing from this instance');
+    // pointer-events-none would stop the not-allowed cursor and the title tooltip rendering
+    expect(cls).not.toContain('pointer-events-none');
+    for (const c of [
+      'disabled:bg-neutral-surface-sunken',
+      'disabled:text-neutral-text-secondary',
+      'disabled:border-neutral-border/55',
+      'disabled:cursor-not-allowed',
+    ]) {
+      expect(cls).toContain(c);
+    }
+    expect(cls).not.toMatch(/disabled:opacity-/);
+    expect(cls.match(/disabled:cursor-not-allowed/g)).toHaveLength(1);
+  });
+
   it('treats a response missing the count keys as unsummarized, not as "undefined"', () => {
     // An older cached catalog payload (pre-#2490) omits the keys entirely.
     const legacy = sample();
@@ -210,12 +235,12 @@ describe('DemoDataPage', () => {
     loadMutate.mockImplementation((_key: string, opts: { onError: (e: unknown) => void }) => {
       opts.onError(
         new AxiosError('throttled', 'ERR_BAD_REQUEST', undefined, undefined, {
-    status: 429,
-    statusText: 'Too Many Requests',
-    data: {},
-    headers: new AxiosHeaders({ 'retry-after': '17' }),
-    config: { headers: new AxiosHeaders() },
-  }),
+          status: 429,
+          statusText: 'Too Many Requests',
+          data: {},
+          headers: new AxiosHeaders({ 'retry-after': '17' }),
+          config: { headers: new AxiosHeaders() },
+        }),
       );
     });
     renderPage();

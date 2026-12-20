@@ -442,6 +442,7 @@ function BaseCalendarRow({
           className={[
             'px-3 py-1 rounded-control border text-[12px] font-medium transition-colors',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             'disabled:cursor-not-allowed disabled:opacity-60',
             inherited
               ? 'bg-brand-primary-light text-brand-primary border-brand-primary/40'
@@ -630,6 +631,7 @@ function PagerButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
+      // not a placeholder (rule 122 scope): boundary (first/last row)
       className="flex h-11 w-11 items-center justify-center rounded-control text-neutral-text-secondary hover:bg-neutral-surface-sunken hover:text-neutral-text-primary disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 md:h-8 md:w-8"
     >
       <span className={dir === 'prev' ? 'rotate-180' : ''}>

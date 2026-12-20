@@ -114,7 +114,10 @@ export function summarizeCalendar(calendar: Calendar, role: CalendarRole): strin
   if (n === 0) return 'No dates';
   if (n === 1) {
     const e = calendar.exceptions[0];
-    const range = e.exc_start === e.exc_end ? formatShort(e.exc_start) : `${formatShort(e.exc_start)} – ${formatShort(e.exc_end)}`;
+    const range =
+      e.exc_start === e.exc_end
+        ? formatShort(e.exc_start)
+        : `${formatShort(e.exc_start)} – ${formatShort(e.exc_end)}`;
     return `1 ${noun} · ${range}`;
   }
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -191,8 +194,18 @@ export interface MonthGrid {
 }
 
 const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 /** Sunday-first weekday header, matching the grid's leading-pad convention. */
@@ -285,15 +298,6 @@ export function dayTypeFillStyle(type: DayType): CSSProperties {
     default:
       return {};
   }
-}
-
-/** The default preview window: first of the current month through +3 months. */
-export function defaultPreviewWindow(today: Date = new Date()): { start: string; end: string } {
-  const y = today.getUTCFullYear();
-  const m = today.getUTCMonth();
-  const start = new Date(Date.UTC(y, m, 1));
-  const end = new Date(Date.UTC(y, m + 3, 0)); // last day of the 3rd month
-  return { start: iso(start), end: iso(end) };
 }
 
 /** One-month window starting at the first of the given month. */

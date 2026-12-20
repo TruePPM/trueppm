@@ -7,7 +7,11 @@ member-scoped querysets, the 404-vs-403 existence oracle — is enforced once, a
 the API layer, identically for this client and the web client. This module holds
 no privileged path and is not the security boundary.
 
-The bearer token is set as a request header and is never logged.
+The bearer token is set as a request header and is never logged. On the
+per-client network transports (#3464) the token is not the server's own: each
+tool call runs under the connecting client's token, bound for the duration of
+the call by :func:`caller_token`, and a call with no token bound is refused
+rather than falling back to anything.
 """
 
 from __future__ import annotations
@@ -15,7 +19,9 @@ from __future__ import annotations
 import email.utils
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Generator, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import TracebackType
@@ -321,6 +327,49 @@ def _refusal_suffix(refusal: Refusal | None) -> str:
     return f" — {refusal.describe()}" if refusal is not None else ""
 
 
+#: The bearer token of the MCP client the current tool call is serving (#3464).
+#: Unset on stdio, where the server's own configured token is the caller's.
+_CALLER_TOKEN: ContextVar[str | None] = ContextVar("trueppm_mcp_caller_token", default=None)
+
+
+@contextmanager
+def caller_token(token: str) -> Iterator[None]:
+    """Run the enclosed API calls under ``token`` instead of the configured one.
+
+    Used by the per-client network transports: the token is the one the
+    connecting MCP client presented, so the API sees that client's own identity
+    and applies its own role and agent scope. Scoped with a context variable so
+    concurrent calls from different clients never see each other's token.
+    """
+    reset = _CALLER_TOKEN.set(token)
+    try:
+        yield
+    finally:
+        _CALLER_TOKEN.reset(reset)
+
+
+class _BearerAuth(httpx.Auth):
+    """Attach ``Authorization: Bearer`` from the caller's token, else the configured one.
+
+    An empty fallback means the server holds no credential of its own (the
+    per-client mode): a request with no caller token bound is refused here,
+    before it leaves the process, instead of going out unauthenticated.
+    """
+
+    def __init__(self, fallback: str) -> None:
+        self._fallback = fallback
+
+    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
+        token = _CALLER_TOKEN.get() or self._fallback
+        if not token:
+            raise AuthError(
+                "No client credential is bound to this request: in per-client mode every "
+                "call must carry the connecting client's own token."
+            )
+        request.headers["Authorization"] = f"Bearer {token}"
+        yield request
+
+
 class TruePPMClient:
     """Thin async wrapper over ``httpx.AsyncClient`` carrying the bearer token.
 
@@ -343,13 +392,14 @@ class TruePPMClient:
         # "auth/me/" resolves to ".../api/v1/auth/me/".
         self._client = httpx.AsyncClient(
             base_url=f"{settings.api_base_url}/",
-            headers={
-                "Authorization": f"Bearer {settings.token}",
-                "Accept": "application/json",
-            },
+            headers={"Accept": "application/json"},
+            auth=_BearerAuth(settings.token),
             timeout=timeout,
             transport=transport,
         )
+        #: Whether the server holds a credential of its own. ``False`` in the
+        #: per-client network mode (#3464), where only callers' tokens are used.
+        self.has_server_token = bool(settings.token)
         #: Set by :meth:`check_server_version`; tool results carry it when present.
         self.version_warning: str | None = None
 
@@ -363,8 +413,8 @@ class TruePPMClient:
         self.version_warning = None
         try:
             request = self._client.build_request("GET", EDITION_PATH)
-            del request.headers["Authorization"]
-            response = await self._client.send(request)
+            # ``auth=None`` overrides the client's bearer auth for this request.
+            response = await self._client.send(request, auth=None)
             response.raise_for_status()
             body = response.json()
         except (httpx.HTTPError, ValueError) as exc:
@@ -376,8 +426,13 @@ class TruePPMClient:
             logger.warning("%s", self.version_warning)
         return self.version_warning
 
-    async def verify_auth(self) -> dict[str, Any]:
+    async def verify_auth(self, token: str | None = None) -> dict[str, Any]:
         """Confirm the token authenticates by calling ``GET /auth/me/``.
+
+        Args:
+            token: A client's token to check instead of the configured one (the
+                per-client network transports verify each connecting client's
+                token this way, #3464). ``None`` checks the configured token.
 
         Returns:
             The identity payload (the token owner's user record) on HTTP 200.
@@ -388,7 +443,11 @@ class TruePPMClient:
             NonAgentTokenError: The token authenticates but is not an agent
                 credential (#2938) — see that class's docstring.
         """
-        response = await self._client.get(AUTH_VERIFY_PATH)
+        if token is None:
+            response = await self._client.get(AUTH_VERIFY_PATH)
+        else:
+            with caller_token(token):
+                response = await self._client.get(AUTH_VERIFY_PATH)
         if response.status_code == httpx.codes.UNAUTHORIZED:
             # No token material in the message — only the fact of rejection, plus
             # whatever reason the API chose to disclose.

@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchAllPages } from '@/api/pagination';
-import type { WorkspaceMember, WorkspaceInvite, PendingInvite } from '@/api/types';
+import type { WorkspaceMember, PendingInvite } from '@/api/types';
 
 // Re-export types so existing call sites that import from this module keep
 // working without changing their import path.
-export type { WorkspaceMember, PendingInvite };
+export type { WorkspaceMember };
 
 /** snake_case shape of a member row from GET /workspace/members/ */
 interface WorkspaceMemberRaw {
@@ -68,24 +68,6 @@ function mapMember(raw: WorkspaceMemberRaw): WorkspaceMember {
   };
 }
 
-function mapInviteToWorkspaceInvite(raw: WorkspaceInviteRaw): WorkspaceInvite {
-  return {
-    id: raw.id,
-    email: raw.email,
-    role: raw.role,
-    roleValue: raw.role_value,
-    status: raw.status,
-    invitedBy: raw.invited_by,
-    createdAt: raw.created_at,
-    expiresAt: raw.expires_at,
-    // `?? null` rather than a bare read: the fields were added in #2911, so a
-    // client talking to an older API sees them absent rather than null, and
-    // `undefined` would leak through a `string | null` field.
-    acceptedAt: raw.accepted_at ?? null,
-    acceptedBy: raw.accepted_by ?? null,
-  };
-}
-
 /** Maps an invite to the legacy PendingInvite shape the MembersPage renders. */
 function mapInviteToPending(raw: WorkspaceInviteRaw): PendingInvite {
   return {
@@ -130,7 +112,3 @@ export function useWorkspaceMembers() {
 
   return { members, pendingInvites, isLoading, isError };
 }
-
-/** Exported so useWorkspaceInvites can reuse the raw → typed mapping. */
-export { mapInviteToWorkspaceInvite };
-export type { WorkspaceInviteRaw };

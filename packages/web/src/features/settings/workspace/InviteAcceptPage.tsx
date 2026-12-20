@@ -164,6 +164,7 @@ export function InviteAcceptPage() {
             aria-invalid={usernameError !== null}
             aria-describedby={usernameError !== null ? usernameErrorId : undefined}
             placeholder="anna_khoury"
+            // not a placeholder (rule 122 scope): disabled while the request is pending
             className="
               h-10 px-3 rounded border border-neutral-border
               bg-neutral-surface text-neutral-text-primary text-sm
@@ -199,6 +200,7 @@ export function InviteAcceptPage() {
               disabled={isSubmitting}
               aria-invalid={passwordError !== null}
               aria-describedby={passwordError !== null ? passwordErrorId : undefined}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="
                 h-10 w-full pl-3 pr-10 rounded border border-neutral-border
                 bg-neutral-surface text-neutral-text-primary text-sm font-mono
@@ -253,6 +255,7 @@ export function InviteAcceptPage() {
           type="button"
           onClick={() => void handleExistingAccount()}
           disabled={isSubmitting}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="text-sm font-medium text-brand-primary hover:text-brand-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Accept with your existing account

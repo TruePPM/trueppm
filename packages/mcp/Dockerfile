@@ -9,15 +9,17 @@
 #   docker build -t trueppm-mcp packages/mcp/
 # Run (stdio):
 #   docker run --rm -i -e TRUEPPM_API_URL=... -e TRUEPPM_API_TOKEN=... trueppm-mcp
-# Run (HTTP, port 8000):
+# Run (HTTP, port 8000) — per-client auth, the network default (ADR-1656):
 #   docker run --rm -p 127.0.0.1:8000:8000 -e TRUEPPM_API_URL=... \
-#     -e TRUEPPM_API_TOKEN=... trueppm-mcp --transport http --host 0.0.0.0 --port 8000
-#   WARNING: the HTTP/SSE transport has no client-side auth — anyone who can reach
-#   the published port acts as the token owner. Publish on the host loopback only
-#   (`127.0.0.1:` prefix; a bare `-p 8000:8000` binds every host interface), or put
-#   it behind an authenticated, TLS-terminating ingress and name that hostname with
-#   `--allowed-host`. Host/Origin validation (DNS-rebinding protection) is always
-#   on, even when binding 0.0.0.0. See administration/mcp-server.md.
+#     trueppm-mcp --transport http --host 0.0.0.0 --port 8000
+#   The container holds no token: each MCP client sends its own mcp:read token as
+#   `Authorization: Bearer`, and every call reaches TruePPM as that client.
+#   `--auth shared` (one TRUEPPM_API_TOKEN for every caller) is refused on a
+#   non-loopback --host. Publish on the host loopback (`127.0.0.1:` prefix) or put
+#   it behind a TLS-terminating ingress — tokens travel in a request header — and
+#   name that hostname with `--allowed-host`. Host/Origin validation
+#   (DNS-rebinding protection) is always on, even when binding 0.0.0.0. See
+#   administration/mcp-server.md.
 
 # ---------------------------------------------------------------------------
 # Stage 1: builder — install the package into an isolated virtualenv

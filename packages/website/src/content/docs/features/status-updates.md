@@ -112,6 +112,13 @@ that is unknown, revoked or expired shows the same "This link isn't available" p
 The page makes no request to the signed-in API. It reads the public share endpoint
 and the anonymous edition check (`/api/v1/edition/`).
 
+## In the weekly digest
+
+The weekly program-health digest names the project driving an at-risk program. When
+you are a member of that project and it has a posted update, the digest also prints
+the call and the first line of the narrative, so the email says why, in the project
+manager's words. See [Notifications](/features/notifications/).
+
 ## What the snapshot holds
 
 Each figure carries its value, the time it was true (`as_of`) and its one-sentence

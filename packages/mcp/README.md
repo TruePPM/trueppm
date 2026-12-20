@@ -77,11 +77,19 @@ TRUEPPM_API_TOKEN=tppm_your_token_here \
   trueppm-mcp            # stdio (default)
 ```
 
-Or expose the HTTP/SSE transport for a web-based assistant:
+Or expose the HTTP/SSE transport for a web-based assistant or a team:
 
 ```bash
-trueppm-mcp --transport http --host 127.0.0.1 --port 8000
+TRUEPPM_API_URL=https://ppm.example.com \
+  trueppm-mcp --transport http --host 127.0.0.1 --port 8000
 ```
+
+The network transports authenticate each client with its own token
+(`--auth per-client`, the default for http/sse): the server holds no token, every
+MCP client sends its own `mcp:read` token as `Authorization: Bearer tppm_…`, and
+each call reaches TruePPM as that client, under that person's role and agent
+scope. A request without a valid `mcp:read` token gets `401`. `--auth shared`
+(every call uses `TRUEPPM_API_TOKEN`) is accepted only on a loopback `--host`.
 
 Host/Origin validation (DNS-rebinding protection) is always on, even when bound to
 `0.0.0.0`. Behind a reverse proxy or any non-loopback hostname, name it with
