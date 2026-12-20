@@ -58,7 +58,8 @@ export function RiskTaskPicker({ projectId, selectedIds, onChange, max = 10 }: R
           q === '' ||
           t.name.toLowerCase().includes(q) ||
           (t.wbs ?? '').toLowerCase().includes(q) ||
-          (t.shortId ?? '').toLowerCase().includes(q),
+          (t.shortId ?? '').toLowerCase().includes(q) ||
+          (t.qualifiedId ?? '').toLowerCase().includes(q),
       )
       .slice(0, MAX_RESULTS);
   }, [tasks, selectedIds, search]);
@@ -231,8 +232,8 @@ export function RiskTaskPicker({ projectId, selectedIds, onChange, max = 10 }: R
                     i === activeIdx ? 'bg-neutral-row-hover' : '',
                   ].join(' ')}
                 >
-                  <span className="tppm-mono text-xs text-neutral-text-disabled w-12 shrink-0 truncate">
-                    {t.shortId || t.wbs || '—'}
+                  <span className="tppm-mono text-xs text-neutral-text-disabled w-24 shrink-0 truncate">
+                    {t.qualifiedId || t.shortId || t.wbs || '—'}
                   </span>
                   <span className="flex-1 min-w-0 truncate text-neutral-text-primary">{t.name}</span>
                   <span className="text-xs text-neutral-text-secondary shrink-0">

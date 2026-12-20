@@ -18,8 +18,6 @@ export const INHERIT_SOURCE = {
   parentTask: 'the parent task',
 } as const;
 
-export type InheritSource = (typeof INHERIT_SOURCE)[keyof typeof INHERIT_SOURCE];
-
 /** "Inherited from the program default" — optionally with the resolved value. */
 export function inheritedFrom(source: string, value?: string): string {
   return value ? `Inherited from ${source} (${value})` : `Inherited from ${source}`;

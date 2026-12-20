@@ -639,9 +639,7 @@ export function isNonWorkingDay(date: Date, workingTime: WorkingTimeConfig): boo
 const _exceptionDayCache = new WeakMap<object, ReadonlySet<string>>();
 const MAX_EXCEPTION_RANGE_DAYS = 3660;
 
-function expandedExceptionDays(
-  exceptions: WorkingTimeConfig['exceptions'],
-): ReadonlySet<string> {
+function expandedExceptionDays(exceptions: WorkingTimeConfig['exceptions']): ReadonlySet<string> {
   const cached = _exceptionDayCache.get(exceptions);
   if (cached) return cached;
   const days = new Set<string>();
@@ -1407,7 +1405,13 @@ export function drawTimelineHeader(
         const canvasX = (ms - startMs) * scales.pxPerMs;
         const cellX = cellStartCanvasX - scrollLeft;
         const cellWidth = canvasX - scrollLeft - cellX;
-        const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
+        const label = timescaleLabel(
+          majorUnit,
+          cellStartDate,
+          cellWidth,
+          fiscal,
+          headerFontPx() / HEADER_FONT_BASE_PX,
+        );
         drawHeaderCell(ctx, label, cellX, 0, cellWidth, HEADER_MAJOR_HEIGHT);
 
         cellStartCanvasX = canvasX;
@@ -1427,7 +1431,13 @@ export function drawTimelineHeader(
     {
       const cellX = cellStartCanvasX - scrollLeft;
       const cellWidth = canvasWidth - cellX;
-      const label = timescaleLabel(majorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
+      const label = timescaleLabel(
+        majorUnit,
+        cellStartDate,
+        cellWidth,
+        fiscal,
+        headerFontPx() / HEADER_FONT_BASE_PX,
+      );
       drawHeaderCell(ctx, label, cellX, 0, cellWidth, HEADER_MAJOR_HEIGHT);
     }
   }
@@ -1448,7 +1458,13 @@ export function drawTimelineHeader(
         const canvasX = (ms - startMs) * scales.pxPerMs;
         const cellX = cellStartCanvasX - scrollLeft;
         const cellWidth = canvasX - scrollLeft - cellX;
-        const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
+        const label = timescaleLabel(
+          minorUnit,
+          cellStartDate,
+          cellWidth,
+          fiscal,
+          headerFontPx() / HEADER_FONT_BASE_PX,
+        );
         drawHeaderCell(ctx, label, cellX, HEADER_MAJOR_HEIGHT, cellWidth, HEADER_MINOR_HEIGHT);
 
         cellStartCanvasX = canvasX;
@@ -1465,7 +1481,13 @@ export function drawTimelineHeader(
     {
       const cellX = cellStartCanvasX - scrollLeft;
       const cellWidth = canvasWidth - cellX;
-      const label = timescaleLabel(minorUnit, cellStartDate, cellWidth, fiscal, headerFontPx() / HEADER_FONT_BASE_PX);
+      const label = timescaleLabel(
+        minorUnit,
+        cellStartDate,
+        cellWidth,
+        fiscal,
+        headerFontPx() / HEADER_FONT_BASE_PX,
+      );
       drawHeaderCell(ctx, label, cellX, HEADER_MAJOR_HEIGHT, cellWidth, HEADER_MINOR_HEIGHT);
     }
   }
@@ -2552,10 +2574,7 @@ export function baselineSlipDays(
  * nothing to anchor to.
  */
 export function baselineMarkDrawable(
-  task: Pick<
-    Task,
-    'start' | 'finish' | 'isSummary' | 'isMilestone' | 'plannedStart' | 'sprintId'
-  >,
+  task: Pick<Task, 'start' | 'finish' | 'isSummary' | 'isMilestone' | 'plannedStart' | 'sprintId'>,
   baseline: BaselineDates | undefined,
   minDays: number = BASELINE_MARK_MIN_DAYS,
 ): boolean {
@@ -2914,11 +2933,6 @@ export const EXIT_STUB = 5;
 
 /** Mandatory horizontal approach-stub length into the target's left edge (px). */
 export const APPROACH_STUB = 8;
-
-/** Distance from target entry flank to the merge-junction center (px).
- *  = APPROACH_STUB (8) + arrowSize (9) so the trunk shaft into the arrowhead
- *  base is exactly APPROACH_STUB long. */
-export const MERGE_JUNCTION_OFFSET = 17;
 
 /** Outer halo radius of a merge junction dot (px). */
 export const MERGE_HALO_RADIUS = 6;

@@ -164,6 +164,7 @@ function ExportProgramBundle({ programId, code }: { programId: string; code?: st
           type="button"
           onClick={ready ? onDownload : onStart}
           disabled={busy || (!ready && blocked)}
+          // not a placeholder (rule 122 scope): disabled while the request is pending
           className="h-9 rounded-control border border-neutral-border px-4 text-[13px] font-medium text-neutral-text-primary
           hover:bg-neutral-surface-raised
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
@@ -1218,6 +1219,7 @@ export function ProgramGeneralPage() {
               type="button"
               onClick={() => programId && exportSeed.mutate({ programId, code: program?.code })}
               disabled={!programId || exportSeed.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="h-9 rounded-control border border-neutral-border px-4 text-[13px] font-medium text-neutral-text-primary
               hover:bg-neutral-surface-raised
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
