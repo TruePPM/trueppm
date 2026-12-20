@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import type { AgentAction, AgentActionRefusalReason, AgentActionVerdict } from '@/api/types';
+import type { AgentAction, AgentActionVerdict } from '@/api/types';
 import { BanIcon, HalfCircleIcon, RadioDotIcon } from '@/components/Icons';
 
 /**
@@ -41,12 +41,6 @@ export const VERDICT_DISPLAY: Record<AgentActionVerdict, VerdictDisplay> = {
     symbol: <HalfCircleIcon className={MARK_CLASS} />,
     textClass: 'text-semantic-at-risk',
   },
-};
-
-/** The coarse refusal-reason axis (identity | policy). */
-export const REASON_LABEL: Record<Exclude<AgentActionRefusalReason, ''>, string> = {
-  identity: 'Identity',
-  policy: 'Policy',
 };
 
 /** Distribution-bucket labels, including the forward-looking `commitment` bucket. */

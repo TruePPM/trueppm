@@ -9,12 +9,7 @@
  */
 
 import { useMemo } from 'react';
-import {
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-  type UseQueryResult,
-} from '@tanstack/react-query';
+import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { useProgramProjects } from '@/hooks/useProgramProjects';
 import { optimisticListUpdate } from '@/lib/optimisticCache';
@@ -88,8 +83,4 @@ export function readBacklogCache(
   programId: string | undefined,
 ): BacklogItem[] | undefined {
   return queryClient.getQueryData<BacklogItem[]>(backlogKeys.items(programId));
-}
-
-export function useBacklogQueryClient(): QueryClient {
-  return useQueryClient();
 }

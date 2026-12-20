@@ -9,7 +9,6 @@ export type { ExternalLinkStatus };
 
 export type HealthState = 'on-track' | 'at-risk' | 'critical' | 'unknown';
 
-export type BarType = 'normal' | 'critical' | 'complete' | 'summary' | 'milestone' | 'baseline';
 export type LinkType = 'FS' | 'SS' | 'FF' | 'SF';
 // 5-column board model (issues #177/#178). BACKLOG and REVIEW are new values;
 // ON_HOLD is kept for migration compatibility and maps to BACKLOG in the default config.
@@ -1246,14 +1245,6 @@ export interface ProjectResource {
   unitsOverride: number | null;
   effectiveMaxUnits: number;
   notes: string;
-}
-
-export interface TaskSkillRequirement {
-  id: string;
-  taskId: string;
-  skillId: string;
-  skill: Skill;
-  minProficiency: Proficiency;
 }
 
 /** Skill fit annotation returned when ?task= is passed to /resources/ */

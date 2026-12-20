@@ -9,13 +9,7 @@ import { CardShell } from './card/CardShell';
 import { useBoardCardView } from './card/useBoardCardView';
 import type { BoardCardProps } from './card/types';
 
-export type {
-  BoardDensity,
-  BoardCardScopeActions,
-  EvmMode,
-  BoardCardColumn,
-  BoardCardProps,
-} from './card/types';
+export type { BoardDensity, BoardCardScopeActions, EvmMode, BoardCardProps } from './card/types';
 
 /**
  * Pull DOM focus to this card when it becomes the keyboard-focused one.

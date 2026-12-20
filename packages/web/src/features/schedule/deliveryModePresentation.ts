@@ -125,14 +125,6 @@ const SINGLE_DESCRIPTION: Record<SingleModeKind, string> = {
   kanban: 'Kanban — progress rolls up from item throughput',
 };
 
-/** Human label for one delivery mode value, for popover copy and receipts. */
-export const DELIVERY_MODE_LABEL: Record<DeliveryMode, string> = {
-  waterfall: 'waterfall',
-  scrum: 'scrum',
-  kanban: 'kanban',
-  milestone: 'milestone',
-};
-
 /**
  * Whether a row draws a gutter and a chip at all.
  *
