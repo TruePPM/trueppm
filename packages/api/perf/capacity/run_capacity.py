@@ -619,6 +619,24 @@ def _bootstrap_read(pid: str, client: Client, start: float) -> Sample:
 
 def dimension_full_load(steps: Iterable[int]) -> DimensionResult:
     """The whole-project read the Schedule actually performs (#2277)."""
+    # What each mode's number means for the Schedule. Since #3382 the first bar comes
+    # from the bootstrap read; the full-row walk runs after it, so it is not what the
+    # first bar waits for (the first bar also waits for the dependency walk, which
+    # this harness does not time).
+    _FULL_LOAD_MEANING = {
+        "bootstrap": (
+            "This is a lower bound on the server cost of the first bar, which also "
+            "waits for every dependency."
+        ),
+        "keyset": (
+            "This is the full-row read the Schedule issues after the bootstrap, so it "
+            "is not what the first bar waits for."
+        ),
+        "offset": (
+            "This is the full-row read the Schedule issues after the bootstrap, so it "
+            "is not what the first bar waits for."
+        ),
+    }
     if FULL_LOAD_PAGINATION not in FULL_LOAD_MODES:
         # A typo used to fall through to the page-number walk and publish it under
         # the wrong label; refuse instead.
@@ -629,9 +647,8 @@ def dimension_full_load(steps: Iterable[int]) -> DimensionResult:
     result = DimensionResult(
         dimension="full_project_load",
         description=(
-            "Every page of the task list for one project, fetched serially. This is "
-            "the server-side total, a lower bound on what the Schedule view waits for "
-            "before it can draw a bar (it also reads every dependency). Measures "
+            "Every page of the task list for one project, fetched serially. "
+            f"{_FULL_LOAD_MEANING[FULL_LOAD_PAGINATION]} Measures "
             f"the {FULL_LOAD_PAGINATION} read ({FULL_LOAD_PAGINATION_ENV}); "
             "`bootstrap` is one unpaginated request, not a walk."
         ),

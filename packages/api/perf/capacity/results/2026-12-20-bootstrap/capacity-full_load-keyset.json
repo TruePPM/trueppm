@@ -28,7 +28,7 @@
   "dimensions": [
     {
       "dimension": "full_project_load",
-      "description": "Every page of the task list for one project, fetched serially. This is the server-side total, a lower bound on what the Schedule view waits for before it can draw a bar (it also reads every dependency). Measures the keyset read (CAPACITY_FULL_LOAD_PAGINATION); `bootstrap` is one unpaginated request, not a walk.",
+      "description": "Every page of the task list for one project, fetched serially. This is the full-row read the Schedule issues after the bootstrap, so it is not what the first bar waits for. Measures the keyset read (CAPACITY_FULL_LOAD_PAGINATION); `bootstrap` is one unpaginated request, not a walk.",
       "steps": [
         {
           "step": 100,
