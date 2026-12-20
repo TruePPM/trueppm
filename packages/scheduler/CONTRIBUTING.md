@@ -132,17 +132,19 @@ network it returns is scheduled against the reference (Python only, #4684).
 `live_day_end_on` is generated on every task the documented contract says does not
 read it, and must change nothing (#4684). An FF or SF link between tasks on different
 calendars is drawn and compared like any other (ADR-1574, #4639: the predecessor's
-calendar reads the anchor, the successor's places the finish). One input the
-reference refuses rather than answer, so the progress generator does not draw it: a
-completed milestone with recorded actuals, the one task that reads `live_day_end_on`
-(the generator drops the actuals — its day edge is a display rule, #4433/#4525).
-That refusal is a decision, not a gap waiting
-for work (#5052): where such a milestone sits replays the caller's previous run
-(`live_day_end_on`, `live_link_on`) or, with no hand-back, reads its completed
-predecessors (#4690), so modeling it would mean feeding the reference hand-backs taken
-from an engine run — the engine checked against itself — or transcribing three history
-rules no other shape reads. The close-or-start properties check what that shape must
-guarantee: closing a milestone on its forecast moves nothing (#4740).
+calendar reads the anchor, the successor's places the finish). A completed
+milestone with recorded actuals, the one task that reads `live_day_end_on` and
+`live_link_on`, is drawn with both hand-backs, the way the API passes them, and
+compared against the sign-off pin (ADR-0136, #5017, #5089, #4684): the hand-backs are
+drawn, not taken from an engine run, so the engine is not checked against itself.
+Two corners of it the reference refuses, so the generator does not draw them. A
+start-of-day sign-off after non-working time with no `live_link_on` links from an
+instant read off its completed predecessors (#4690), a history rule no other shape
+reads; that refusal is a decision (#5052), and the close-or-start properties check
+what the shape must guarantee: closing a milestone on its forecast moves nothing
+(#4740). An end-of-day pin on a day the milestone's own calendar does not work is
+never handed back by a live run, and the edge a zero-lag successor takes from it is
+undocumented.
 Every link shape is otherwise generated, and none is excluded: when the engines
 disagree with the reference on one, fix the engine (or, with a concrete reason,
 the documented rule and the reference together) — do not carve the shape out of
@@ -159,9 +161,9 @@ later. A successor moved *earlier* delays nothing, so it does not spend free
 float (#4882); a separate live property, "slipping a predecessor never moves
 work earlier", polices that instead. It cannot
 see a bug that moves early dates while keeping floats consistent. The reference
-properties above cover that class, except for a completed milestone with
-recorded actuals — #4433's shape, which the reference refuses and which stays
-pinned by a metamorphic closed-versus-live test. It runs on Rust only where `cargo` (or
+properties above cover that class, #4433's shape (a completed milestone with
+recorded actuals) included; its corners the reference refuses stay pinned by a
+metamorphic closed-versus-live test. It runs on Rust only where `cargo` (or
 `TRUEPPM_ORACLE_RUST_RUNNER`) is available.
 
 No reference property carves a shape out by a named filter. The last one, #4631

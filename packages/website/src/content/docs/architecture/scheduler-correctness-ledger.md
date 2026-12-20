@@ -71,7 +71,8 @@ has no defect.
 | Completed work pinned to recorded dates and never re-sampled | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py) | 0.5 (changed since 0.4.0) |
 | A data date or SNET on or before the project start moves nothing | Verified | [`tests/test_sub_start_floor.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_sub_start_floor.py) | 0.5 (changed since 0.4.0) |
 | A data date after the project start floors work, even on the start's own working day | Verified | [`tests/test_data_date_on_start_day.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_data_date_on_start_day.py) | 0.5 |
-| Replaying a completed milestone's day edge from the previous run (`live_day_end_on`) | Not independently verified | [#4684](https://gitlab.com/trueppm/trueppm/-/issues/4684), [#5052](https://gitlab.com/trueppm/trueppm/-/issues/5052) | 0.5 |
+| Replaying a completed milestone's day edge and link instant from the previous run (`live_day_end_on`, `live_link_on`) | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py) | 0.5 |
+| Where a milestone closed at the start of a day after non-working time links from when no `live_link_on` is handed back | Not independently verified | [#5052](https://gitlab.com/trueppm/trueppm/-/issues/5052) | 0.5 |
 | Percent-only progress gives SS and SF successors no credit | Deliberate limitation | [#5208](https://gitlab.com/trueppm/trueppm/-/issues/5208) | 0.4, 0.5 |
 | Closing a milestone ahead of an open predecessor moves its lagged successors for a caller that hands nothing back | Known defect | [#4740](https://gitlab.com/trueppm/trueppm/-/issues/4740) | 0.5 |
 

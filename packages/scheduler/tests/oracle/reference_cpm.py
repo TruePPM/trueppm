@@ -157,19 +157,29 @@ Progress rules modeled (ADR-0132, ADR-0136; #4633)
   a lead counts back from that zero-lag finish. The same two functions serve a
   link on one calendar, where both calendars are the same.
 
+* **The sign-off pin (ADR-0136 as amended by #5017 and #5089; #4684).** A completed
+  milestone with recorded actuals sits on its recorded day (``actual_finish``, else
+  ``actual_start``) verbatim, at the end of it exactly when the caller's
+  ``live_day_end_on`` names that day and at the start otherwise; no predecessor is
+  read for the edge. At the end, its successors measure from the day's close; at the
+  start, from the caller's ``live_link_on`` clamped into the recorded day and the
+  non-working run before it, and not clamped below on the project start's day
+  (:func:`_signed_off_milestone`). The hand-backs are inputs: the generators draw
+  them, they are not taken from an engine run.
+
 Not modeled, and refused by :func:`reference_schedule` rather than answered:
 
-* a completed milestone with recorded actuals, which keeps the day edge it had
-  live (#4433, #4525) through the caller's ``live_day_end_on`` hand-back. Refused
-  by decision (#5052), not pending: the shape has no rule of its own to derive.
-  Where it sits replays the caller's previous run (``live_day_end_on`` picks the
-  edge, ``live_link_on`` the midnight it links from, clamped, #5089) or, with no
-  hand-back, the earliest equivalent midnight read off its completed predecessors
-  (#4690). Modeling it means either feeding the oracle hand-backs taken from an
-  engine run, which checks the engine against itself, or transcribing three
-  history rules no other shape reads. What the shape must guarantee, that closing
-  a milestone on its forecast moves nothing, is checked engine against engine by
-  the close-or-start properties in ``tests/test_cpm_oracle.py`` (#4740).
+* a completed milestone signed off at the start of a day that follows non-working
+  time, with no ``live_link_on``: its successors then measure from the earliest
+  equivalent midnight read off its completed predecessors (#4690), a history rule
+  no other shape reads. Refused by decision (#5052). What the shape must guarantee,
+  that closing a milestone on its forecast moves nothing, is checked engine against
+  engine by the close-or-start properties in ``tests/test_cpm_oracle.py`` (#4740).
+* an end-of-day pin on a day the milestone's own calendar does not work. No live run
+  shows a milestone at the end of a non-working day, so the API never hands one
+  back, and the edge a zero-lag successor on a calendar that works that day takes
+  from it is undocumented (the Python engine shows the successor at the start of the
+  next day; the zero-lag milestone rule would keep the end of the pinned one).
 
 * **Non-working actuals are read in working time (#4631, #4702).** A link out of
   work whose recorded ``actual_finish`` falls on a non-working day measures from
@@ -179,9 +189,9 @@ Not modeled, and refused by :func:`reference_schedule` rather than answered:
 
 Summary tasks are expanded to their leaf network by :func:`expand_summaries` and
 scheduled like any other network (#4684). ``live_day_end_on`` and ``live_link_on``
-are read only on the refused completed milestone with actuals, so this module never
-reads them: the generators draw ``live_day_end_on`` everywhere else and expect it to
-change nothing (#4684). Out of scope: Monte Carlo.
+are read only on a completed milestone with recorded actuals: the generators also
+draw ``live_day_end_on`` on every other task and expect it to change nothing
+(#4684). Out of scope: Monte Carlo.
 
 Late dates and float are read from where a milestone is *shown* (Scheduler
 Conventions, the float rows; #4079, #4173, #4183), and since #4275 the oracle
@@ -266,13 +276,12 @@ class RefProject:
     progress: dict[str, RefProgress] = field(default_factory=dict)
     calendars: dict[str, RefCalendar] = field(default_factory=dict)  # per-task registry
     task_calendar: dict[str, str] = field(default_factory=dict)  # task id -> registry id
-    # The previous run's end-of-day hand-back (``Task.live_day_end_on``), engine input
-    # only: the reference refuses a completed milestone with actuals, the one task
-    # that reads it. The close-or-start property supplies it the way the API does.
+    # The previous run's end-of-day hand-back (``Task.live_day_end_on``), read only on a
+    # completed milestone with recorded actuals (the sign-off pin, #5017).
     live_day_end_on: dict[str, date] = field(default_factory=dict)
-    # The previous run's link-instant hand-back (``Task.live_link_on``, #5089), engine
-    # input only, for the same reason: only a completed milestone with actuals reads
-    # it. The close-or-start property supplies it the way the API does (#4740).
+    # The previous run's link-instant hand-back (``Task.live_link_on``, #5089), read
+    # only there too: the instant a milestone signed off at the start of its day links
+    # from, clamped (:func:`_signed_off_milestone`).
     live_link_on: dict[str, date] = field(default_factory=dict)
 
     def calendar_of(self, tid: str) -> RefCalendar:
@@ -666,10 +675,8 @@ def _pinned(project: RefProject, tid: str) -> tuple[Span, date]:
     snet = project.planned_start.get(tid)
     if n == 0:
         if recorded.actual_start is not None or recorded.actual_finish is not None:
-            raise NotImplementedError(
-                "reference CPM: a completed milestone with recorded actuals keeps the "
-                "day edge it had live (#4433, #4525), which this oracle does not model"
-            )
+            instant, link = _signed_off_milestone(project, tid)
+            return (instant, instant), link
         # An SNET at or before the start is no floor (#4635): link from the shown day.
         shown = base if snet is None else max(base, start_at_or_after(snet, cal))
         if project.status_date is not None and project.status_date > project.start:
@@ -699,6 +706,67 @@ def _pinned(project: RefProject, tid: str) -> tuple[Span, date]:
         finish = cap
         start = start_from_finish(finish, n, cal)
     return (start, finish), start
+
+
+def _recorded_day(project: RefProject, tid: str) -> date | None:
+    """A completed milestone's recorded day: its ``actual_finish``, else its
+    ``actual_start``; ``None`` for any other task and without actuals."""
+    if project.durations[tid] or not is_complete(project, tid):
+        return None
+    recorded = _progress(project, tid)
+    return recorded.actual_finish or recorded.actual_start
+
+
+def _signed_off_at_day_end(project: RefProject, tid: str) -> bool:
+    """Is completed milestone ``tid`` signed off at the end of its recorded day (#5017)?"""
+    day = _recorded_day(project, tid)
+    return day is not None and project.live_day_end_on.get(tid) == day
+
+
+def _signed_off_milestone(project: RefProject, tid: str) -> tuple[date, date]:
+    """A completed milestone with recorded actuals: its instant and its link instant.
+
+    The sign-off pin (ADR-0136 as amended by #5017 and #5089; README, "Progress and
+    actuals"; the Scheduler Conventions completed-task row). Its recorded day ``R`` is
+    its ``actual_finish``, else its ``actual_start``, kept verbatim. It sits at the end
+    of ``R`` exactly when the caller's ``live_day_end_on`` names ``R``, else at the start
+    of ``R``; no predecessor is read for that edge. At the end of the day its
+    successors measure from the midnight closing ``R``. At the start they measure from
+    the caller's ``live_link_on`` hand-back, clamped into the midnights that are the
+    same working-time point as the start of ``R`` — from the close of the last working
+    day before ``R`` up to ``R`` itself — except that on the project start's day it is
+    not clamped below at all, even past working time (ADR-0136, #5089 review round,
+    #4225). Elsewhere, when there is no earlier such midnight (the day before ``R``
+    works), the start of ``R`` is the only choice and the hand-back is moot.
+
+    Refused: a start-of-day sign-off with no ``live_link_on`` whose recorded day follows
+    non-working time. Its link instant is then the earliest equivalent midnight read
+    off its completed predecessors (#4690), a history rule no other shape reads (#5052).
+    """
+    cal = project.calendar_of(tid)
+    day = _recorded_day(project, tid)
+    assert day is not None
+    if _signed_off_at_day_end(project, tid):
+        if not cal.is_working(day):
+            raise NotImplementedError(
+                "reference CPM: an end-of-day sign-off pin on a day its own calendar does "
+                "not work — no live run shows a milestone there, and the edge a zero-lag "
+                "successor on a calendar that works that day takes from it is undocumented"
+            )
+        return day + ONE_DAY, day + ONE_DAY
+    hand_back = project.live_link_on.get(tid)
+    if hand_back is not None and day == start_at_or_after(project.start, cal):
+        return day, min(hand_back, day)  # not clamped below on the project start's day
+    lowest = close_of_previous_working_day(day, cal)
+    if lowest >= day:
+        return day, day
+    if hand_back is None:
+        raise NotImplementedError(
+            "reference CPM: a milestone signed off at the start of a day that follows "
+            "non-working time, with no live_link_on, links from an instant read off its "
+            "completed predecessors (#4690), which this oracle does not model (#5052)"
+        )
+    return day, max(min(hand_back, day), lowest)
 
 
 # ---------------------------------------------------------------------------
@@ -1230,6 +1298,8 @@ def _shown_verbatim(project: RefProject, tid: str, instant: date, shown_at: date
     sets is that day's opening (Scheduler Conventions, the milestone and float
     rows, #5221) — not the next working day's, which is the same working-time point
     shown on a later day."""
+    if _recorded_day(project, tid) is not None:
+        return True  # signed off: shown on its recorded day, with its pinned edge (#5017)
     return _progress(project, tid).actual_start == instant == shown_at
 
 
@@ -1258,6 +1328,8 @@ def _display_readings(
     link of its own lifts that floor (#4218). Its late start keeps that edge."""
     out = dict(reads_start)
     for tid, instant in shown.items():
+        if _recorded_day(project, tid) is not None:
+            continue  # the sign-off pin is its own edge, kept verbatim (#5017)
         cal = project.calendar_of(tid)
         first = start_at_or_after(project.start, cal)
         floored = not _sf_linked(project, tid) and shown_day(instant, reads_start[tid], cal) < first
@@ -1353,7 +1425,8 @@ def reference_schedule(project: RefProject) -> RefResult:
             links_from[tid] = (start, early[tid][1] if project.durations[tid] else start)
             if project.durations[tid] == 0:
                 shown[tid] = early[tid][0]
-                reads_start[tid] = True  # the start of its pinned day
+                # The start of its pinned day, unless signed off at the end (#5017).
+                reads_start[tid] = not _signed_off_at_day_end(project, tid)
             continue
         if is_instant(project, tid):
             instant, link, reads_start[tid] = _place_live_milestone(
@@ -1376,7 +1449,8 @@ def reference_schedule(project: RefProject) -> RefResult:
 
     def shown_on(t: str) -> date:
         if _shown_verbatim(project, t, early[t][0], shown[t]):
-            return shown[t]
+            # Its recorded day: at the end of it, the instant is that day's close.
+            return shown[t] - ONE_DAY if _signed_off_at_day_end(project, t) else shown[t]
         return shown_day(shown[t], display[t], project.calendar_of(t))
 
     finish_day = max(
