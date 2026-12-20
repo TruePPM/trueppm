@@ -144,7 +144,7 @@ reads; that refusal is a decision (#5052), and the close-or-start properties che
 what the shape must guarantee: closing a milestone on its forecast moves nothing
 (#4740). An end-of-day pin on a day the milestone's own calendar does not work is
 never handed back by a live run, and the edge a zero-lag successor takes from it is
-undocumented.
+undocumented; deciding it is #5406.
 Every link shape is otherwise generated, and none is excluded: when the engines
 disagree with the reference on one, fix the engine (or, with a concrete reason,
 the documented rule and the reference together) — do not carve the shape out of
@@ -188,7 +188,13 @@ generated networks; without a toolchain they skip. In CI, `wasm:test` runs
 `packages/wasm-scheduler/tests/oracle_conformance.rs` against
 `packages/wasm-scheduler/fixtures/oracle/corpus.json`, a seeded corpus generated
 **by the reference** (160 planning networks, 80 progress networks, and the named shapes in `NAMED_CORPUS_CASES`), and `scheduler:test` fails if that corpus no longer matches
-the reference. After changing the reference, regenerate it with:
+the reference. The Rust engine is not held to the FF/SF cross-calendar rule (ADR-1574
+section 6): the crate is retiring after the 0.5 tag and takes no new semantics
+(ADR-1573). Its disagreement on a zero-lag or lead FF/SF link between two calendars is
+a reviewed known divergence (#4639) in `tests/oracle_conformance.rs`, and the local Rust
+properties can fail on that shape in a deep Hypothesis run; the Python engine is the one
+held to the rule. After
+changing the reference, regenerate it with:
 
 ```bash
 REGEN_ORACLE_CORPUS=1 pytest tests/test_cpm_oracle.py -k corpus

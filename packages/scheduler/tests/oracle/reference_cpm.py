@@ -155,7 +155,9 @@ Progress rules modeled (ADR-0132, ADR-0136; #4633)
   the finish (:func:`finish_meeting`): a lag snaps forward from the anchor plus
   the lag, no lag reaches the anchor in working time on the successor's week, and
   a lead counts back from that zero-lag finish. The same two functions serve a
-  link on one calendar, where both calendars are the same.
+  link on one calendar, where both calendars are the same. The Rust engine is not
+  held to this rule: the retiring crate takes no new semantics (ADR-1574 section 6,
+  ADR-1573), and its disagreement here is a known divergence (#4639).
 
 * **The sign-off pin (ADR-0136 as amended by #5017 and #5089; #4684).** A completed
   milestone with recorded actuals sits on its recorded day (``actual_finish``, else
@@ -163,9 +165,10 @@ Progress rules modeled (ADR-0132, ADR-0136; #4633)
   ``live_day_end_on`` names that day and at the start otherwise; no predecessor is
   read for the edge. At the end, its successors measure from the day's close; at the
   start, from the caller's ``live_link_on`` clamped into the recorded day and the
-  non-working run before it, and not clamped below on the project start's day
-  (:func:`_signed_off_milestone`). The hand-backs are inputs: the generators draw
-  them, they are not taken from an engine run.
+  non-working run before it, and not clamped below on the project start's day unless
+  the milestone has an SF link, which takes no project-start reading (#4218, #4220;
+  ADR-0136's #4684 note) (:func:`_signed_off_milestone`). The hand-backs are inputs:
+  the generators draw them, they are not taken from an engine run.
 
 Not modeled, and refused by :func:`reference_schedule` rather than answered:
 
@@ -180,6 +183,7 @@ Not modeled, and refused by :func:`reference_schedule` rather than answered:
   back, and the edge a zero-lag successor on a calendar that works that day takes
   from it is undocumented (the Python engine shows the successor at the start of the
   next day; the zero-lag milestone rule would keep the end of the pinned one).
+  Deciding it is #5406.
 
 * **Non-working actuals are read in working time (#4631, #4702).** A link out of
   work whose recorded ``actual_finish`` falls on a non-working day measures from
@@ -743,6 +747,11 @@ def _signed_off_milestone(project: RefProject, tid: str) -> tuple[date, date]:
     Refused: a start-of-day sign-off with no ``live_link_on`` whose recorded day follows
     non-working time. Its link instant is then the earliest equivalent midnight read
     off its completed predecessors (#4690), a history rule no other shape reads (#5052).
+    Also refused: an end-of-day pin on a day the milestone's own calendar does not work,
+    whose edge for a zero-lag successor is undecided (#5406).
+
+    The SF exception to the project-start day is ADR-0136's #4684 note, which applies
+    #4218/#4220 (an SF-linked milestone takes no project-start reading) to the clamp.
     """
     cal = project.calendar_of(tid)
     day = _recorded_day(project, tid)
@@ -752,7 +761,8 @@ def _signed_off_milestone(project: RefProject, tid: str) -> tuple[date, date]:
             raise NotImplementedError(
                 "reference CPM: an end-of-day sign-off pin on a day its own calendar does "
                 "not work — no live run shows a milestone there, and the edge a zero-lag "
-                "successor on a calendar that works that day takes from it is undocumented"
+                "successor on a calendar that works that day takes from it is undocumented "
+                "(#5406)"
             )
         return day + ONE_DAY, day + ONE_DAY
     hand_back = project.live_link_on.get(tid)

@@ -30,29 +30,32 @@ What is compared, exactly
   Rust engine does not implement.
 * Completed work (ADR-0136) is compared like any task with work; the reference
   states it pinned, with zero float, and never critical.
-* Generated for the reference comparison: every link shape with leads and lags,
-  any working-day calendar, milestones, and — in the ``*_with_progress``
-  properties (#4633) — percent complete, actual starts and finishes (on
-  non-working days and before the project start), a data date, SNETs, four-,
-  five- and seven-day per-task calendars with exceptions, and ``live_day_end_on``
-  hand-backs on every kind of task the documented contract says does not read one
-  (``_inert_hand_backs``, #4684), which must leave the schedule unchanged. An
-  FF/SF link across two calendars is generated and compared like any other link
-  (ADR-1574, #4639: the predecessor's calendar reads the anchor, the successor's
-  places the finish). A completed milestone with recorded actuals, the one task
+* Generated for the reference comparison: every link shape with leads and lags, any
+  working-day calendar, milestones, and — in the ``*_with_progress`` properties
+  (#4633) — percent complete, actual starts and finishes (on non-working days and
+  before the project start), a data date, SNETs, four-, five- and seven-day per-task
+  calendars with exceptions, and ``live_day_end_on`` hand-backs on every kind of
+  task the documented contract says does not read one (``_inert_hand_backs``,
+  #4684), which must leave the schedule unchanged. An FF/SF link across two
+  calendars is generated and compared like any other link (ADR-1574, #4639: the
+  predecessor's calendar reads the anchor, the successor's places the finish). The
+  Rust engine is not held to that rule: the retiring crate takes no new semantics
+  (ADR-1574 section 6, ADR-1573), so its zero-lag and lead FF/SF links across two
+  calendars are a known divergence (#4639) and its local properties can fail on that
+  shape in a deep run. A completed milestone with recorded actuals, the one task
   that reads the hand-backs, is generated with the ``live_day_end_on`` and
   ``live_link_on`` the API gives it — drawn, not taken from an engine run — and
   compared against the sign-off pin (#5017, #5089, #4684; ``_sign_off_hand_backs``,
   and the hand-worked ``SIGN_OFF_CASES``). Two corners of it are not generated,
-  because the reference refuses them: a start-of-day sign-off after non-working
-  time with no ``live_link_on``, whose link instant is the #4690 history read off
-  its completed predecessors (refused by decision, #5052); and an end-of-day pin on
-  a day the milestone's own calendar does not work, which no live run hands back
-  and whose edge for a zero-lag successor is undocumented. A link out of a
+  because the reference refuses them: a start-of-day sign-off after non-working time
+  with no ``live_link_on``, whose link instant is the #4690 history read off its
+  completed predecessors (refused by decision, #5052); and an end-of-day pin on a
+  day the milestone's own calendar does not work, which no live run hands back and
+  whose edge for a zero-lag successor is undocumented (#5406). A link out of a
   non-working actual is read in working time by all three (#4631, #4702) and
   compared like any other input. The last planning-network shapes the engines
-  disagreed with the reference on — a lagged FF/SF link into a milestone (#4272)
-  and an FF link out of one (#4273) — were fixed in the engines, not excluded here.
+  disagreed with the reference on — a lagged FF/SF link into a milestone (#4272) and
+  an FF link out of one (#4273) — were fixed in the engines, not excluded here.
 * Summary tasks (#4684): a summary tree over a planning network, with links at a
   summary end of every type, is expanded by ``expand_summary_dependencies`` and
   scheduled, against :func:`tests.oracle.reference_cpm.expand_summaries` — the same
@@ -134,6 +137,7 @@ from hypothesis import strategies as st
 from tests.oracle.reference_cpm import (
     LINK_TYPES,
     MON_TO_FRI,
+    ONE_DAY,
     RefCalendar,
     RefLink,
     RefProgress,
@@ -147,6 +151,7 @@ from tests.oracle.reference_cpm import (
     milestone_shown_position,
     position_of,
     reference_schedule,
+    start_at_or_after,
     summary_leaves,
     working_days_between,
 )
@@ -1720,7 +1725,7 @@ def progress_projects(
     if modeled:
         own = {t: calendars.get(task_calendar.get(t, ""), calendar) for t in durations}
         live_day_end_on, live_link_on = draw(
-            _modeled_hand_backs(start, durations, tuple(links), progress, own)
+            _modeled_hand_backs(start, durations, links, progress, own)
         )
     return RefProject(
         start=start,
@@ -1742,35 +1747,121 @@ def _modeled_hand_backs(
     draw: st.DrawFn,
     start: date,
     durations: dict[str, int],
-    links: tuple[RefLink, ...],
+    links: list[RefLink],
     progress: dict[str, RefProgress],
     own: dict[str, RefCalendar],
 ) -> tuple[dict[str, date], dict[str, date]]:
     """``(live_day_end_on, live_link_on)`` for a ``modeled`` draw; signs off milestones.
 
     The per-task progress draw closes few milestones with actuals that anything links
-    out of (7 in 300 draws), so one in four other milestones with a successor is
-    signed off here — ``progress`` is updated in place — on a day around the start,
-    weekends and the start itself included. Those read the hand-backs
+    out of (7 in 300 draws), so seven in eight other milestones are signed off here
+    (``progress`` is updated in place) on the project start's day, on it with an SF
+    link in, on the first day after a non-working run, or on any day around the start,
+    weekends included. ``links`` is updated in place too: a milestone with no successor
+    gets a link out to a later task, as most generated milestones have none, and one
+    placed with an SF link in has an incoming link turned SF, else a new one, as
+    generated SF links into a milestone are rare. Each place leads to a reading the
+    reference gives a sign-off (:func:`_count_sign_off_readings`); when one in four
+    milestones with a successor was signed off, on a day drawn the last two ways
+    only, some readings fell below the non-vacuity floor (#4684). Those read the hand-backs
     (:func:`_sign_off_hand_backs`); every other task gets an inert one
     (:func:`_inert_hand_backs`). An end-of-day pin is kept only on a day the
     milestone's own calendar works: no live run shows a milestone at the end of a
-    non-working day, so the API never hands one back, and the reference refuses it.
+    non-working day, so the API never hands one back, and the reference refuses it
+    until its edge is decided (#5406).
     """
-    for tid, dur in durations.items():
-        if dur or not any(link.pred == tid for link in links):
+    # The place is picked by a drawn seed salted with the network and the milestone,
+    # not by ``sampled_from``: Hypothesis draws a choice's first entry, and an
+    # integer's zero, far more often than the rest, which starved one place or
+    # another on every seed. Still replayable, and fixed under ``derandomize``.
+    shape = repr((start, sorted(durations.items()), links))
+    leaning: dict[str, tuple[str, ...]] = {}
+    for index, (tid, dur) in enumerate(durations.items()):
+        if dur or _sign_off_day(0, progress.get(tid)) is not None:
             continue
-        if _sign_off_day(0, progress.get(tid)) is None and draw(st.integers(0, 3)) == 0:
-            signed = start + timedelta(days=draw(st.integers(-5, 14)))
-            progress[tid] = RefProgress(percent_complete=100.0, actual_finish=signed)
+        has_successor = any(link.pred == tid for link in links)
+        if not has_successor and index == len(durations) - 1:
+            continue  # nothing comes after the last task to link to
+        rng = random.Random(f"{draw(st.integers(0, 2**32 - 1))}:{shape}:{tid}")
+        if rng.randrange(8) == 0:
+            continue  # left open: a live milestone stays in the draw
+        if not has_successor:
+            # A sign-off nothing links out of reads no hand-back, and most generated
+            # milestones have no successor, so link this one to a later task.
+            succ = f"T{rng.randrange(index + 1, len(durations))}"
+            kind = rng.choice(LINK_TYPES)
+            links.append(RefLink(pred=tid, succ=succ, kind=kind, lag=rng.randint(-3, 5)))
+        place = rng.choice(_SIGN_OFF_PLACES)
+        if tid == "T0" and place == "start, SF link in":
+            place = "start"  # nothing runs into T0 (links go from lower to higher)
+        leaning[tid] = _SIGN_OFF_LEANING.get(place, ())
+        if place.startswith("start"):
+            signed = start_at_or_after(start, own[tid])
+            if place == "start, SF link in":
+                _give_an_sf_link_in(links, tid, rng)
+        else:
+            signed = start + timedelta(days=rng.choice(_SIGN_OFF_OFFSETS))
+            if place == "after non-working":
+                # The only recorded day whose start-of-day link hand-back can be
+                # clamped up to an earlier midnight — but not the project start's
+                # day, which the two places above already reach.
+                signed = _after_non_working_time(signed, own[tid])
+                if signed == start_at_or_after(start, own[tid]):
+                    signed = _after_non_working_time(signed + ONE_DAY, own[tid])
+        progress[tid] = RefProgress(percent_complete=100.0, actual_finish=signed)
     signed_off = {t: d for t in durations if (d := _sign_off_day(durations[t], progress.get(t)))}
     others = [t for t in durations if t not in signed_off]
     day_end = draw(_inert_hand_backs(start, others, progress))
-    read_end, link = draw(_sign_off_hand_backs(signed_off))
+    network = repr((start, sorted(durations.items()), links, sorted(progress.items())))
+    read_end, link = draw(_sign_off_hand_backs(signed_off, own, network, leaning))
     day_end.update(
         (t, d) for t, d in read_end.items() if d != signed_off[t] or own[t].is_working(d)
     )
     return day_end, link
+
+
+def _give_an_sf_link_in(links: list[RefLink], tid: str, rng: random.Random) -> None:
+    """Make one of ``tid``'s incoming links SF, else add an SF link into it from an
+    earlier task (links run from lower to higher index, so the network stays a DAG and
+    keeps one link per pair). ``T0`` has no earlier task and is left as it is."""
+    for k, link in enumerate(links):
+        if link.succ == tid:
+            if link.kind != "SF":
+                links[k] = replace(link, kind="SF")
+            return
+    index = int(tid[1:])
+    if index:
+        pred = f"T{rng.randrange(index)}"
+        links.append(RefLink(pred=pred, succ=tid, kind="SF", lag=rng.randint(-3, 5)))
+
+
+#: Where :func:`_modeled_hand_backs` signs a milestone off. The day after a
+#: non-working run comes twice, as on a calendar with no such day near it is moot,
+#: and the SF place three times: ``T0``, the milestone most often signed off, has
+#: nothing to link into it and takes the plain project-start place instead.
+_SIGN_OFF_PLACES = (
+    "start",
+    "start, SF link in",
+    "start, SF link in",
+    "start, SF link in",
+    "after non-working",
+    "after non-working",
+    "any",
+)
+
+#: The extra hand-back readings a place leans to: on the project start's day only a
+#: hand-back below the window tells the exemption from the clamp; after a non-working
+#: run, below and inside the window are the clamp-up and the in-window readings. The
+#: pin and the clamp-down come up from every place.
+_SIGN_OFF_LEANING = {
+    "start": ("below", "below"),
+    "start, SF link in": ("below", "below", "below"),
+    "after non-working": ("below", "inside"),
+}
+
+#: Days from the project start a generated sign-off falls on, -5..14, rotated so the
+#: entry Hypothesis favors is a mid-range day rather than the project start.
+_SIGN_OFF_OFFSETS = (*range(4, 15), *range(-5, 4))
 
 
 def _sign_off_day(duration: int, recorded: RefProgress | None) -> date | None:
@@ -1780,31 +1871,64 @@ def _sign_off_day(duration: int, recorded: RefProgress | None) -> date | None:
     return recorded.actual_finish or recorded.actual_start
 
 
+def _after_non_working_time(day: date, cal: RefCalendar) -> date:
+    """The first working day on or after ``day`` that directly follows a non-working
+    day on ``cal`` (so an end-of-day pin on it is one a live run can show), or ``day``
+    itself when none does within four weeks (a seven-day week with no exception)."""
+    for offset in range(28):
+        candidate = day + timedelta(days=offset)
+        if cal.is_working(candidate) and not cal.is_working(candidate - ONE_DAY):
+            return candidate
+    return day
+
+
 @st.composite
 def _sign_off_hand_backs(
-    draw: st.DrawFn, signed_off: dict[str, date]
+    draw: st.DrawFn,
+    signed_off: dict[str, date],
+    own: dict[str, RefCalendar],
+    network: str = "",
+    leaning: dict[str, tuple[str, ...]] | None = None,
 ) -> tuple[dict[str, date], dict[str, date]]:
     """The hand-backs a completed milestone with actuals reads (#5017, #5089).
 
-    ``live_day_end_on`` is its recorded day half the time (the end-of-day pin) and
-    otherwise absent or a nearby day, which leaves it at the start of that day.
-    ``live_link_on`` is always handed back, as the API does for a closed milestone,
-    and drawn a week either side of the recorded day so the clamp into the recorded
-    day and the non-working run before it binds from below and above. The values are
+    ``live_day_end_on`` is its recorded day a third of the time (the end-of-day pin)
+    and otherwise absent or a nearby day, which leaves it at the start of that day.
+    ``live_link_on`` is always handed back, as the API does for a closed milestone. It
+    is drawn relative to the clamp window — the close of the last working day before
+    the recorded day up to the start of that day — below it, inside it, or above it
+    in equal shares, so both clamp directions bind on every seed rather than only when
+    a day offset happens to clear the window. ``leaning`` adds readings per milestone
+    (``_SIGN_OFF_LEANING``), weighting the ones its day makes count. The values are
     drawn, not taken from an engine run, so the reference is not checking the engine
     against itself (#5052).
     """
     day_end: dict[str, date] = {}
     link: dict[str, date] = {}
     for tid, day in signed_off.items():
-        # ``sampled_from``, not ``integers``: Hypothesis biases integers toward zero,
-        # which drew the end-of-day pin and an unclamped hand-back nearly every time.
-        edge = draw(st.sampled_from(("end", "absent", "other")))
-        if edge == "end":
+        # One draw picks the reading, so no reading hides behind another. Not a plain
+        # ``sampled_from``: Hypothesis draws a choice's first entry (its simplest) on
+        # most examples, which masked one reading or another on every ordering tried.
+        # A drawn seed salted with the network, the milestone and its day spreads the
+        # four readings evenly even when Hypothesis draws the seed's zero (``network`` is
+        # the rest of the draw, which differs between examples), and stays replayable.
+        salt = f"{draw(st.integers(0, 2**32 - 1))}:{network}:{tid}:{day.isoformat()}"
+        # ``leaning`` adds the readings a milestone's place makes count (see
+        # ``_SIGN_OFF_LEANING``) to the four, so they come up more often.
+        readings = ("below", "above", "end", "inside", *(leaning or {}).get(tid, ()))
+        reading = random.Random(salt).choice(readings)
+        if reading == "end":
             day_end[tid] = day
-        elif edge == "other":
+        elif draw(st.booleans()):
             day_end[tid] = day + timedelta(days=draw(st.sampled_from((-3, -2, -1, 1))))
-        link[tid] = day + timedelta(days=draw(st.sampled_from(range(-6, 3))))
+        lowest = close_of_previous_working_day(day, own[tid])
+        side = draw(st.sampled_from(("below", "inside", "above"))) if reading == "end" else reading
+        if side == "below":
+            link[tid] = lowest - timedelta(days=draw(st.sampled_from((1, 2, 3))))
+        elif side == "above":
+            link[tid] = day + timedelta(days=draw(st.sampled_from((1, 2, 3))))
+        else:
+            link[tid] = lowest + timedelta(days=draw(st.integers(0, (day - lowest).days)))
     return day_end, link
 
 
@@ -4173,28 +4297,73 @@ def test_the_progress_generator_reaches_every_sign_off_reading() -> None:
     recorded actuals in each reading the reference models for it — pinned at the end
     of its day, at the start with its link hand-back clamped up into the recorded day
     and the non-working run before it, and at the start with a later hand-back
-    clamped down to the recorded day — each with a successor that reads it."""
+    clamped down to the recorded day — each with a successor that reads it.
+
+    On the project start's day it also reaches both sides of the exemption: a
+    hand-back below the window kept as it is (no SF link) and clamped up (an SF link
+    in, #4218, #4220) — and, off it, a hand-back inside the window.
+
+    A clamp-up is counted only where there is a window to clamp into: the day before
+    the recorded day does not work, so the close of the last working day is an earlier
+    midnight than the recorded day's start. After a working day that window is the
+    recorded day alone and the hand-back is moot, which is not counted. Each reading
+    is held to the floor over twice the usual draws: signed-off milestones with a
+    successor come to about one in three draws and spread over six readings, so at
+    the usual count a reading dipped under the floor on some seeds (#4684 measured
+    eight); at twice it every reading cleared it on all eight, so a reading falling
+    under it here is the generator losing it, not bad luck."""
     seen: Counter[str] = Counter()
 
-    @settings(max_examples=_ACCEPTANCE_DRAWS, derandomize=True, database=None)
+    @settings(max_examples=2 * _ACCEPTANCE_DRAWS, derandomize=True, database=None)
     @given(project=progress_projects(modeled=True))
     def draw_projects(project: RefProject) -> None:
-        for tid in project.durations:
-            day = _sign_off_day(project.durations[tid], project.progress.get(tid))
-            if day is None or not any(link.pred == tid for link in project.links):
-                continue
-            hand_back = project.live_link_on[tid]
-            if project.live_day_end_on.get(tid) == day:
-                seen["day end"] += 1
-            elif hand_back > day:
-                seen["clamped down"] += 1
-            elif hand_back < close_of_previous_working_day(day, project.calendar_of(tid)):
-                seen["clamped up or unclamped"] += 1
+        _count_sign_off_readings(project, seen)
 
     draw_projects()
     floor = _ACCEPTANCE_DRAWS // 50
-    for reading in ("day end", "clamped down", "clamped up or unclamped"):
+    for reading in _SIGN_OFF_READINGS:
         assert seen[reading] >= floor, seen
+
+
+#: Every reading the reference gives a signed-off milestone with a successor (see
+#: :func:`_count_sign_off_readings`); "moot" is not one.
+_SIGN_OFF_READINGS = (
+    "day end",
+    "clamped down",
+    "clamped up",
+    "inside the window",
+    "project-start day, unclamped",
+    "project-start day, SF link, clamped",
+)
+
+
+def _count_sign_off_readings(project: RefProject, seen: Counter[str]) -> None:
+    """Tally each signed-off milestone of ``project`` with a successor by the reading
+    the reference gives it (see the sign-off non-vacuity test above)."""
+    for tid in project.durations:
+        day = _sign_off_day(project.durations[tid], project.progress.get(tid))
+        if day is None or not any(link.pred == tid for link in project.links):
+            continue
+        cal = project.calendar_of(tid)
+        hand_back = project.live_link_on[tid]
+        lowest = close_of_previous_working_day(day, cal)
+        sf_linked = any(link.succ == tid and link.kind == "SF" for link in project.links)
+        if project.live_day_end_on.get(tid) == day:
+            seen["day end"] += 1
+        elif hand_back > day:
+            seen["clamped down"] += 1
+        elif day == start_at_or_after(project.start, cal) and hand_back < lowest:
+            # Only a hand-back below the window tells the exemption from the clamp.
+            if sf_linked:
+                seen["project-start day, SF link, clamped"] += 1
+            else:
+                seen["project-start day, unclamped"] += 1
+        elif lowest < day and hand_back < lowest:
+            seen["clamped up"] += 1
+        elif lowest < day:
+            seen["inside the window"] += 1
+        else:
+            seen["moot"] += 1
 
 
 def _signed_off(day: date, *, day_end: bool = False, link: date | None = None) -> dict[str, Any]:
@@ -4283,6 +4452,14 @@ def test_sign_off_without_a_link_hand_back_after_non_working_time_is_refused() -
     the one sign-off shape the reference still refuses."""
     with pytest.raises(NotImplementedError, match="4690"):
         reference_schedule(_sign_off_case(_EPOCH, date(2026, 1, 12), 2))
+
+
+def test_end_of_day_pin_on_a_non_working_day_is_refused() -> None:
+    """#5406: an end-of-day pin on a day the milestone's own calendar does not work
+    (Sat 01-10 on Monday to Friday) is refused, not answered, until its edge is
+    decided; the generator does not draw it."""
+    with pytest.raises(NotImplementedError, match=r"end-of-day.*#5406"):
+        reference_schedule(_sign_off_case(_EPOCH, date(2026, 1, 10), 0, day_end=True))
 
 
 #: A 25-task sparse network is ~4x the cost of a 6-task one per example, so every

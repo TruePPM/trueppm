@@ -394,7 +394,7 @@ def static_block() -> str:
         "the sign-off pin (#4684). Two corners are not generated, because the reference "
         "refuses them: a start-of-day sign-off after non-working time with no "
         "`live_link_on` (#5052), and an end-of-day pin on a day the milestone's own "
-        "calendar does not work.",
+        "calendar does not work (#5406).",
         "",
         "**What the reference refuses, verbatim from the oracle's own documentation:**",
         "",
@@ -427,8 +427,7 @@ def static_block() -> str:
         f"- **MS Project known-answer fixtures**: {cp['msproject-fixtures']} files, "
         f"{cp['msproject-saved-rows']} saved task rows that `test_known_answer_parity` "
         "asserts at day level against `schedule()`.",
-        f"- **Cross-version result-stability corpora**: {cp['stability-corpora']} frozen "
-        "versions.",
+        f"- **Cross-version result-stability corpora**: {cp['stability-corpora']} frozen versions.",
         "",
         "### Mutation testing scope",
         "",

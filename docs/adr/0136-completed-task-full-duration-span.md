@@ -74,6 +74,17 @@ Accepted — refines ADR-0132 (Data-Date-Aware Forecasting) and amends ADR-0023
 > signed-off milestone up to two working days from the server's date until the
 > server reconciles — the preview/offline stand-in ADR-0599 permits.*
 >
+> *Note, 2026-12-20 (#4684): the project-start-day exception follows the SF rule of
+> #4218 and #4220.* A hand-back is not clamped below on the project-start day because
+> the project start only bounds where a milestone is shown (#4225). A milestone with an
+> SF link of its own takes no project-start reading at all: the project start neither
+> floors it nor bounds where it is shown (#4218, #4220; the Scheduler Conventions SF
+> and milestone rows). So on the project start's day an SF-linked milestone's hand-back
+> is clamped into the recorded day and the non-working run before it, as on any other
+> day. This states what the Python engine already does (`engine/milestones.py` passes
+> no project-start floor for an SF-linked milestone); it changes no engine. The
+> reference oracle models it (#4684).
+>
 > *Note, 2026-12-09 (#4740): the same hand-back closes the open-predecessor case.* A
 > milestone closed ahead of an open predecessor reads the hand-back too, since the
 > engine reads it before looking at any predecessor, so closing it on the day it is
