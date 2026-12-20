@@ -6464,7 +6464,18 @@ security:semgrep:
   # impossible, so a rule that genuinely hangs would stall the job instead of
   # being named. Do not lower --timeout back toward the default without
   # re-checking those four files.
+  #
+  # Runner pin (#3671). Duration swung 57s-218s across 10 sampled main pipelines,
+  # tracking which runner the job landed on: nuc-runner-2 (no tags, noisy) vs
+  # gitlab-runner-3-new (128-131s, tight). `fast` is carried only by
+  # gitlab-runner-3-new (checked with `glab api runners/<id>`, 2026-12-20), so this
+  # pins ONE ~2 min job to it. Do not copy this to many jobs: a single-runner tag
+  # serializes them. If that runner goes offline this job stays pending, which is
+  # the failure to look for first. Other CPU-bound jobs (web:test shards, api:fuzz)
+  # are deliberately not pinned here.
   stage: security
+  tags:
+    - fast
   image:
     name: semgrep/semgrep:1.166.0@sha256:c180f0c93a17b420c0af5006214a29d3c747c5459c732b740191adf657dd0068
     entrypoint: [""]
