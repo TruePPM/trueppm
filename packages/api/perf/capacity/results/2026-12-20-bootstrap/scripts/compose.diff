@@ -1,0 +1,49 @@
+diff --git a/packages/api/perf/capacity/docker-compose.capacity.yml b/packages/api/perf/capacity/docker-compose.capacity.yml
+index 01e40a6a0..f4a7ea1f2 100644
+--- a/packages/api/perf/capacity/docker-compose.capacity.yml
++++ b/packages/api/perf/capacity/docker-compose.capacity.yml
+@@ -37,7 +37,7 @@ services:
+     volumes:
+       - capacity_pgdata:/var/lib/postgresql/data
+     ports:
+-      - "127.0.0.1:25432:5432"
++      - "127.0.0.1:35432:5432"
+     healthcheck:
+       test: ["CMD-SHELL", "pg_isready -U trueppm"]
+       interval: 5s
+@@ -53,7 +53,7 @@ services:
+       retries: 10
+ 
+   api-init:
+-    image: trueppm-api:local
++    image: cap-3382
+     command: >
+       sh -c "python manage.py migrate --noinput &&
+              python manage.py create_admin"
+@@ -102,7 +102,7 @@ services:
+         condition: service_healthy
+ 
+   api:
+-    image: trueppm-api:local
++    image: cap-3382
+     # No command override: this is the image's shipped CMD — one uvicorn
+     # process. That single process is itself a headline constraint of the
+     # envelope, so overriding it here would measure a stack nobody runs.
+@@ -132,7 +132,7 @@ services:
+   # has NO source mount, so every number in the envelope comes from the packaged
+   # code exactly as shipped.
+   seeder:
+-    image: trueppm-api:local
++    image: cap-3382
+     profiles: ["tools"]
+     environment:
+       <<: *api_env
+@@ -144,7 +144,7 @@ services:
+         condition: service_healthy
+ 
+   celery:
+-    image: trueppm-api:local
++    image: cap-3382
+     command:
+       ["celery", "-A", "trueppm_api.celery", "worker", "--loglevel=warning", "--concurrency=2", "-Q", "celery,heavy"]
+     environment: *api_env
