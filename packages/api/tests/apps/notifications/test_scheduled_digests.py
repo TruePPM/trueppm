@@ -769,6 +769,35 @@ def test_reason_names_the_p80_slip_past_commitment(
 
 
 @pytest.mark.django_db
+def test_reason_carries_the_pms_call_and_first_line_for_a_member(
+    janet: Any, program: Program, late_project: Project
+):
+    """#2920: the digest says why in the PM's words; only for a project member."""
+    from trueppm_api.apps.projects.status_update_services import post_status_update
+
+    post_status_update(
+        late_project, janet, rag="red", narrative="Vendor slipped the engine delivery.\nMore."
+    )
+    contributor = {"id": late_project.id, "name": "Lander"}
+
+    assert digests._reason_text(janet, program, contributor) == ""
+
+    ProjectMembership.objects.create(project=late_project, user=janet, role=Role.MEMBER)
+    text = digests._reason_text(janet, program, contributor)
+    assert "PM's call: Red — Vendor slipped the engine delivery." in text
+    assert "More." not in text
+
+
+@pytest.mark.django_db
+def test_status_call_is_capped_and_absent_without_an_update():
+    assert digests._status_call_text(None) == ""
+    text = digests._status_call_text({"rag": "amber", "first_line": "x" * 300})
+    assert text.startswith("PM's call: Amber — ") and text.endswith("…")
+    assert len(text) < 170
+    assert digests._status_call_text({"rag": "green", "first_line": ""}) == "PM's call: Green"
+
+
+@pytest.mark.django_db
 def test_p80_line_carries_the_forecast_caveats(program: Program):
     entry = _p80_entry(projects_without_forecast=2, projects_with_stale_forecast=1)
 
