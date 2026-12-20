@@ -403,6 +403,7 @@ function MemberTableRow({
               roleEditable ? undefined : 'You can only change members with a role lower than yours.'
             }
             onChange={(e) => onRoleChange(m.id, Number(e.target.value))}
+            // pending state, not a placeholder (rule 122 scope): keeps its own disabled style
             className="h-7 pl-1.5 pr-5 rounded-control border border-neutral-border text-[11px] bg-neutral-surface-raised appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:cursor-not-allowed"
           >
             {renderRoleOptions(m.roleValue, m.role, roleEditable ? grantable : [])}
@@ -490,7 +491,7 @@ function MemberTableRow({
                         setLinkError(msg);
                       });
                     }}
-                    className="text-brand-primary font-semibold hover:underline disabled:text-neutral-text-secondary disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+                    className="text-brand-primary font-semibold hover:underline disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
                   >
                     {sendingLink ? 'Sending…' : 'Send'}
                   </button>

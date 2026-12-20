@@ -1211,6 +1211,16 @@ describe('<SettingsShell> in-flight save state', () => {
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
   });
 
+  it('keeps pending save-bar buttons out of rule 122 placeholder grey', () => {
+    // Saving is a pending state, not an inert placeholder: the recipe's
+    // sunken-surface recolor would read as "this control is unavailable".
+    renderShell();
+    startSaving();
+    const cls = screen.getByRole('button', { name: 'Saving…' }).className;
+    expect(cls).not.toContain('disabled:bg-neutral-surface-sunken');
+    expect(cls).not.toContain('disabled:border-neutral-border/55');
+  });
+
   it('navigates straight through the dirty guard while a save is in flight', () => {
     // The edits are already on their way to the server, so there is nothing to
     // lose — prompting here would strand the user mid-save.

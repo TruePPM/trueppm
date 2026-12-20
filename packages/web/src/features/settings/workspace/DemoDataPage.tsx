@@ -34,13 +34,14 @@ import {
 // consolidated page. Fed from the shared builder so it cannot drift (#2013).
 const NAV_GROUPS = buildWorkspaceNavGroups({ linked: true });
 
+// Rule 122 recipe: the only disabled state here is the inert "file missing" placeholder button.
 const ACTION_CLASS = [
   'inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-control',
   'border border-neutral-border bg-neutral-surface-raised',
   'text-[12px] font-semibold text-neutral-text-primary',
   'hover:bg-neutral-surface-sunken focus:outline-none focus:ring-2',
   'focus:ring-brand-primary focus:ring-offset-1',
-  'disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed disabled:cursor-not-allowed',
+  'disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed disabled:pointer-events-none disabled:hover:bg-neutral-surface-sunken',
 ].join(' ');
 
 /** Bytes → "77.7 KB". Fixtures are KB-scale, so one decimal is the useful precision. */

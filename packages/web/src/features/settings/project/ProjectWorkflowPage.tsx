@@ -1124,7 +1124,7 @@ function LaneEditor({
                   maxLength={24}
                   aria-label={`Rename lane ${lane.label} in ${column.label}`}
                   onChange={(e) => renameLane(lane.key, e.target.value)}
-                  className="text-[12px] w-40 border border-neutral-border/55 rounded-control px-1.5 py-0.5 bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
+                  className="text-[12px] w-40 border border-neutral-border/55 rounded-control px-1.5 py-0.5 bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-60"
                 />
                 <span className="tppm-mono text-[10px] text-neutral-text-disabled">{lane.key}</span>
                 {canEdit && (
@@ -1479,7 +1479,7 @@ function CustomFieldModal({
                 if (!isSelectType(next)) setOptions([]);
               }}
               disabled={mode === 'edit'}
-              className="w-full text-[13px] bg-neutral-surface-sunken border border-neutral-border rounded-control px-2 py-1 disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+              className="w-full text-[13px] bg-neutral-surface-sunken border border-neutral-border rounded-control px-2 py-1 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
             >
               {CUSTOM_FIELD_TYPE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>

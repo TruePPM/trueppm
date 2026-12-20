@@ -150,6 +150,27 @@ describe('DemoDataPage', () => {
     expect(screen.getByRole('button', { name: 'Load' })).toBeDisabled();
   });
 
+  it('renders the missing-file placeholder with rule 122 recipe classes (not opacity)', () => {
+    catalogState = {
+      samples: [sample({ available: false, sha256: null, size_bytes: null })],
+      status: 'ready',
+      retry,
+    };
+    renderPage();
+
+    const cls = screen.getByRole('button', { name: 'Download' }).className;
+    for (const c of [
+      'disabled:bg-neutral-surface-sunken',
+      'disabled:text-neutral-text-secondary',
+      'disabled:border-neutral-border/55',
+      'disabled:cursor-not-allowed',
+    ]) {
+      expect(cls).toContain(c);
+    }
+    expect(cls).not.toMatch(/disabled:opacity-/);
+    expect(cls.match(/disabled:cursor-not-allowed/g)).toHaveLength(1);
+  });
+
   it('treats a response missing the count keys as unsummarized, not as "undefined"', () => {
     // An older cached catalog payload (pre-#2490) omits the keys entirely.
     const legacy = sample();

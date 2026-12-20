@@ -991,7 +991,8 @@ export function SettingsShell({
               type="button"
               onClick={triggerDiscard}
               disabled={isSaving}
-              className={`h-9 px-3 rounded-control text-[13px] text-p1-text-2 hover:text-p1-text-1 [@media(pointer:coarse)]:h-11 max-md:h-11 disabled:cursor-not-allowed disabled:text-neutral-text-secondary ${FOCUS_RING}`}
+              // pending state, not a placeholder (rule 122 scope): keeps its own disabled style
+              className={`h-9 px-3 rounded-control text-[13px] text-p1-text-2 hover:text-p1-text-1 [@media(pointer:coarse)]:h-11 max-md:h-11 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
             >
               Discard
             </button>
@@ -1000,7 +1001,7 @@ export function SettingsShell({
               onClick={() => void triggerSave()}
               disabled={isSaving}
               aria-keyshortcuts="Meta+S Control+S"
-              className={`h-9 px-3.5 rounded-control bg-p1-brand text-p1-on-brand text-[13px] font-semibold hover:bg-p1-brand-hover disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed ${PAGE_BUTTON} ${FOCUS_RING}`}
+              className={`h-9 px-3.5 rounded-control bg-p1-brand text-p1-on-brand text-[13px] font-semibold hover:bg-p1-brand-hover disabled:opacity-60 ${PAGE_BUTTON} ${FOCUS_RING}`}
             >
               {isSaving ? 'Saving…' : 'Save changes'}
             </button>
@@ -1046,7 +1047,7 @@ export function SettingsShell({
               onClick={() => void triggerSave()}
               disabled={isSaving}
               aria-keyshortcuts="Meta+S Control+S"
-              className="px-3.5 py-1.5 rounded-control bg-neutral-text-inverse text-brand-primary text-[13px] font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-neutral-text-inverse focus:ring-offset-2 focus:ring-offset-brand-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
+              className="px-3.5 py-1.5 rounded-control bg-neutral-text-inverse text-brand-primary text-[13px] font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-neutral-text-inverse focus:ring-offset-2 focus:ring-offset-brand-primary disabled:opacity-60"
             >
               {isSaving ? 'Saving…' : 'Save changes'}
             </button>

@@ -317,7 +317,7 @@ export function ProgramRiskPolicyPage() {
                     const n = Number(e.target.value);
                     setDays(Number.isFinite(n) ? n : 0);
                   }}
-                  className="w-20 h-8 px-2.5 rounded-control border border-neutral-border bg-neutral-surface-raised tppm-mono text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
+                  className="w-20 h-8 px-2.5 rounded-control border border-neutral-border bg-neutral-surface-raised tppm-mono text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-60"
                 />
                 <span className="text-[13px] text-neutral-text-secondary">days</span>
                 {!daysValid && (

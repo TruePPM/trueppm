@@ -167,7 +167,7 @@ function ExportProgramBundle({ programId, code }: { programId: string; code?: st
           className="h-9 rounded-control border border-neutral-border px-4 text-[13px] font-medium text-neutral-text-primary
           hover:bg-neutral-surface-raised
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
-          disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
+          disabled:opacity-60"
         >
           {bundleButtonLabel(busy, ready, 'Export program bundle…')}
         </button>
@@ -1221,7 +1221,7 @@ export function ProgramGeneralPage() {
               className="h-9 rounded-control border border-neutral-border px-4 text-[13px] font-medium text-neutral-text-primary
               hover:bg-neutral-surface-raised
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
-              disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
+              disabled:opacity-60"
             >
               {exportSeed.isPending ? 'Exporting…' : 'Export to JSON'}
             </button>

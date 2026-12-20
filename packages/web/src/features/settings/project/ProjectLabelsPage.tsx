@@ -247,7 +247,7 @@ function LabelRow({
           onClick={onMoveUp}
           disabled={isFirst}
           aria-label={`Move ${label.name} up`}
-          className="h-7 w-7 rounded-control text-neutral-text-secondary hover:bg-neutral-surface-raised disabled:text-neutral-text-secondary disabled:cursor-not-allowed"
+          className="h-7 w-7 rounded-control text-neutral-text-secondary hover:bg-neutral-surface-raised disabled:opacity-40"
         >
           ↑
         </button>
@@ -256,7 +256,7 @@ function LabelRow({
           onClick={onMoveDown}
           disabled={isLast}
           aria-label={`Move ${label.name} down`}
-          className="h-7 w-7 rounded-control text-neutral-text-secondary hover:bg-neutral-surface-raised disabled:text-neutral-text-secondary disabled:cursor-not-allowed"
+          className="h-7 w-7 rounded-control text-neutral-text-secondary hover:bg-neutral-surface-raised disabled:opacity-40"
         >
           ↓
         </button>
