@@ -407,6 +407,11 @@ def run(argv, cwd="."):
 
 def self_test():
     fails = []
+    # A hook exports GIT_DIR; the `ls-files` below would then read that repo, not this checkout.
+    for k in subprocess.check_output(
+        ["git", "rev-parse", "--local-env-vars"], text=True
+    ).split():
+        os.environ.pop(k, None)
 
     def expect(name, ok):
         if not ok:
