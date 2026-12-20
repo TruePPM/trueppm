@@ -137,8 +137,9 @@ and a **20-risk register**.
 
 **Look at first:** the cross-project critical path — Platform Core gates
 Migration, which gates the public-launch milestone — and the **Monte Carlo**
-modal: several risks are schedule-driving, so toggling a high
-probability × impact risk visibly shifts the P80.
+modal: several tasks carry wide three-point estimates, which is what moves the
+P80. The risk register is a separate system and does not feed the forecast (see
+[Known issues](/overview/known-issues/#the-risk-register-does-not-affect-the-forecast--planned-for-06)).
 
 **Personas:** the program-level story — Alex Rivera (Owner, program manager)
 running related agile, waterfall, and hybrid projects at once, with Jordan Blake
