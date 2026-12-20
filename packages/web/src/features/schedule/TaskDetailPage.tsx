@@ -11,7 +11,7 @@ import { isUuid } from '@/lib/refPath';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useUpdateTask } from '@/hooks/useTaskMutations';
 import { canEditTask } from '@/lib/roles';
-import { registry, type DrawerSectionRegistration } from '@/lib/widget-registry';
+import { registry } from '@/lib/widget-registry';
 import { registerOssDrawerSections } from './sections';
 // Importing SectionList loads the drawer module, whose init registers the OSS
 // sections; the explicit call below is a defensive idempotent guarantee.
@@ -140,7 +140,7 @@ export function TaskDetailPage() {
     const hasStructuralChildren = (tasks ?? []).some(
       (t) => t.parentId === task.id && t.isSubtask !== true,
     );
-    return (registry.get('task_detail.section') as DrawerSectionRegistration[]).filter(
+    return registry.get('task_detail.section').filter(
       // `user` gates Enterprise-only sections; OSS canRender predicates read only
       // `task`. The full page has no separate section-context user (matches the
       // drawer's `sectionContext?.user` being undefined).

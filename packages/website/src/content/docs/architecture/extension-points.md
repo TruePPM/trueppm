@@ -1,6 +1,7 @@
 ---
 title: Extension points
 description: The catalog of every seam the community edition exposes to Enterprise and other extensions — extension signals, registration hooks, provider registries, frontend slots — and the backend settings and URL composition contract they sit beside.
+documentedFor: "0.5"
 ---
 
 TruePPM is open-core. The community edition (Apache 2.0) never imports the
@@ -156,6 +157,21 @@ frozen but no OSS render point exists yet.
 The overlay loader that would let an Enterprise bundle call `register()` at
 startup is not built yet, so nothing can register against any slot today, live
 or reserved.
+
+:::note[Ships in 0.5]
+Per-slot typing of registrations ships in 0.5. Until then `register()` accepts one
+loosely typed registration shape for every slot.
+:::
+
+`register()` and `get()` are typed per slot. `SlotPropsMap` declares the props the OSS
+host passes to a slot's component, `SlotContextMap` the context it passes to
+`canRender` and `isPopulated`, and `SlotRegistrationFor<S>` the registration shape
+that results. Slot-specific options (`title`, `tab`, `isPopulated` on
+`task_detail.section`) exist only on that slot's shape. An Enterprise registration
+that needs a prop the host does not pass, or still uses a prop OSS renamed, fails
+`tsc` in the Enterprise repo instead of failing at render. Changing an entry in
+either map is a breaking extension-point change. A new slot must add an entry to
+both maps; the build fails without one.
 
 <!-- slot-table:start -->
 | Slot | Status |

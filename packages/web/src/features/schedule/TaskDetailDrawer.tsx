@@ -871,7 +871,7 @@ export function TaskDetailDrawer({
       (t) => t.parentId === task.id && t.isSubtask !== true,
     );
     const ctx = { user: sectionContext?.user, task, hasStructuralChildren };
-    return (registry.get('task_detail.section') as DrawerSectionRegistration[]).filter(
+    return registry.get('task_detail.section').filter(
       (s) => !s.canRender || s.canRender(ctx),
     );
   }, [task, sectionContext?.user, allTasks]);
