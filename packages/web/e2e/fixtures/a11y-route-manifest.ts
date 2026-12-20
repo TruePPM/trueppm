@@ -136,41 +136,41 @@ export const A11Y_ROUTE_MANIFEST: readonly ManifestEntry[] = [
   {
     route: '/me/settings/api-tokens',
     waiver:
-      'axe-finding: link-in-text-block (serious): inline link in a `mt-1 text-sm text-neutral-text-secondary` paragraph is distinguished from its text by color alone. Issue: TBD',
+      'axe-finding: link-in-text-block (serious): inline link in a `mt-1 text-sm text-neutral-text-secondary` paragraph is distinguished from its text by color alone. Issue: #5414',
   },
   {
     route: '/settings/integrations',
     waiver:
-      'axe-finding: link-in-text-block (serious): inline link in a `mt-1 text-sm text-neutral-text-secondary` paragraph is distinguished from its text by color alone. Issue: TBD',
+      'axe-finding: link-in-text-block (serious): inline link in a `mt-1 text-sm text-neutral-text-secondary` paragraph is distinguished from its text by color alone. Issue: #5414',
   },
   {
     route: '/settings/webhooks',
     waiver:
-      'axe-finding: link-in-text-block (serious): inline link in a `mt-1 text-sm text-neutral-text-secondary` paragraph is distinguished from its text by color alone. Issue: TBD',
+      'axe-finding: link-in-text-block (serious): inline link in a `mt-1 text-sm text-neutral-text-secondary` paragraph is distinguished from its text by color alone. Issue: #5414',
   },
   {
     route: '/me/notifications',
     waiver:
-      'axe-finding: color-contrast (serious): 4.48:1 (#316f57 on #dfe1d7, 12px) on the selected `role="radio"` segmented-control button, needs 4.5:1. Issue: TBD',
+      'axe-finding: color-contrast (serious): 4.48:1 (#316f57 on #dfe1d7, 12px) on the selected `role="radio"` segmented-control button, needs 4.5:1. Issue: #5415',
   },
   {
     route: '/projects/:projectId/resources/heatmap',
     waiver:
-      'axe-finding: color-contrast (serious): 4.48:1 (#316f57 on #dfe1d7, 12px) on the selected `role="radio"` segmented-control button, needs 4.5:1. Issue: TBD',
+      'axe-finding: color-contrast (serious): 4.48:1 (#316f57 on #dfe1d7, 12px) on the selected `role="radio"` segmented-control button, needs 4.5:1. Issue: #5415',
   },
   {
     route: '/resources',
     waiver:
-      'axe-finding: listitem (serious): `<li>` rows rendered outside a `<ul>`/`<ol>` parent. Issue: TBD',
+      'axe-finding: listitem (serious): `<li>` rows rendered outside a `<ul>`/`<ol>` parent. Issue: #5416',
   },
   {
     route: '/people',
     waiver:
-      'axe-finding: listitem (serious): `<li>` rows rendered outside a `<ul>`/`<ol>` parent. Issue: TBD',
+      'axe-finding: listitem (serious): `<li>` rows rendered outside a `<ul>`/`<ol>` parent. Issue: #5416',
   },
   {
     route: '/projects/:projectId/resources/allocation',
     waiver:
-      'axe-finding: aria-hidden-focus, aria-required-parent, color-contrast (all serious): focusable "Close overallocation" button inside aria-hidden content; `role="tab"` button without a tablist parent; 3.14:1 grey 12px text on white. Issue: TBD',
+      'axe-finding: aria-hidden-focus, aria-required-parent, color-contrast (all serious): focusable "Close overallocation" button inside aria-hidden content; `role="tab"` button without a tablist parent; 3.14:1 grey 12px text on white. Issue: #5417',
   },
 ];

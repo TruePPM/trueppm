@@ -78,13 +78,38 @@ describe('a11y route manifest (#4396)', () => {
     }
   });
 
-  it('points every hand-written scan at a test that exists in the spec', () => {
+  it('points every hand-written scan at a test that visits that route', () => {
+    // A title match alone is not enough: retarget the test's goto and the route stays credited
+    // but unscanned. Each test body (title up to the next `test(`) must goto a URL that is the
+    // route, or a path-segment ancestor/descendant of it (an index that redirects, or a sub-tab).
+    const segments = SPEC_SOURCE.split(/\btest\(/).slice(1);
+    const toSegments = (p: string) =>
+      p
+        .split('?')[0]
+        .replace(/\$\{[^}]+\}/g, ':p')
+        .split('/')
+        .filter(Boolean)
+        .map((s) => (s.startsWith(':') ? ':p' : s));
+    const related = (a: string[], b: string[]) => {
+      const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+      return short.every((seg, i) => seg === long[i]);
+    };
+    let checked = 0;
     for (const entry of A11Y_ROUTE_MANIFEST) {
       if (isWaiver(entry) || entry.scan === 'table') continue;
-      expect(SPEC_SOURCE, `${entry.route}: no test title contains "${entry.scan}"`).toContain(
-        entry.scan,
+      const bodies = segments.filter((seg) => seg.slice(0, seg.indexOf('async')).includes(entry.scan));
+      expect(bodies.length, `${entry.route}: no test title contains "${entry.scan}"`).toBeGreaterThan(0);
+      const routeSegs = toSegments(entry.route);
+      const visited = bodies.flatMap((body) =>
+        [...body.matchAll(/\.goto\(\s*([`'"])(.*?)\1/g)].map((m) => m[2]),
       );
+      expect(
+        visited.some((u) => related(toSegments(u), routeSegs)),
+        `${entry.route}: test "${entry.scan}" never goto()s that route (saw: ${visited.join(', ') || 'none'})`,
+      ).toBe(true);
+      checked++;
     }
+    expect(checked).toBe(16);
   });
 
   it('reports the coverage denominator', () => {
