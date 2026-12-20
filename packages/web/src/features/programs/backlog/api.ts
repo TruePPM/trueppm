@@ -72,14 +72,6 @@ export function fromApiItem(raw: ApiBacklogItem): BacklogItem {
   };
 }
 
-export interface CreateItemPayload {
-  title: string;
-  item_type: BacklogItemType;
-  description?: string;
-  tags: string[];
-  story_points?: number | null;
-}
-
 /** PATCH body — only the writable fields the UI can edit, in API shape. */
 export function toPatchPayload(patch: Partial<BacklogItem>): Record<string, unknown> {
   const body: Record<string, unknown> = {};

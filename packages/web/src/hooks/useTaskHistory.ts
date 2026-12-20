@@ -63,9 +63,6 @@ export interface TaskActivityEntry {
   diff?: TaskHistoryDiff[];
 }
 
-/** Back-compat alias — the field-diff shape callers historically imported. */
-export type TaskHistoryRecord = TaskActivityEntry;
-
 /** Page envelope adds `count_truncated` (row cap hit) on top of the DRF shape. */
 type ActivityPage = PaginatedResponse<TaskActivityEntry> & {
   count_truncated?: boolean;

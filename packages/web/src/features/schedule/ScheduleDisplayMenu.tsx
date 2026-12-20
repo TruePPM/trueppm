@@ -54,13 +54,6 @@ export interface DisplayMenuRow {
   onChange: (next: boolean) => void;
 }
 
-/** A labeled group of rows (rendered with a heading + separator). */
-export interface DisplayMenuSection {
-  id: string;
-  label: string;
-  rows: DisplayMenuRow[];
-}
-
 /** Wiring for the "Chart" section (#2097) — what the canvas paints. */
 export interface ChartMenuConfig {
   dependencyLinesVisible: boolean;
