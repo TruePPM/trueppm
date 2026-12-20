@@ -159,7 +159,7 @@ def _canonical_cycle(g: _DiGraph) -> list[str]:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class CycleCheck:
     """Result of a dependency-graph cycle check (see :func:`find_cycle`).
 

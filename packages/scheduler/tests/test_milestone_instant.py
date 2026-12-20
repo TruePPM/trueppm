@@ -46,7 +46,9 @@ def _task(tid: str, days: int) -> Task:
 def _dep(
     pred: str, succ: str, dep_type: DependencyType = DependencyType.FS, lag: int = 0
 ) -> Dependency:
-    return Dependency(pred, succ, dep_type=dep_type, lag=timedelta(days=lag))
+    return Dependency(
+        predecessor_id=pred, successor_id=succ, dep_type=dep_type, lag=timedelta(days=lag)
+    )
 
 
 def _project(
@@ -111,7 +113,9 @@ def _networks_with_an_fs_link(
     lag_out = draw(st.sampled_from([-2, -1, 0, 0, 0, 1, 2, 3, 7]))
     if lag_out < 0 and lag_in != 0:
         lag_out = 0
-    exceptions = [DateRange(date(2026, 1, 14), date(2026, 1, 15))] if draw(st.booleans()) else []
+    exceptions = (
+        [DateRange(start=date(2026, 1, 14), end=date(2026, 1, 15))] if draw(st.booleans()) else []
+    )
     return tasks, deps, (f"T{a}", f"T{b}"), lag_in, lag_out, Calendar(exceptions=exceptions)
 
 
@@ -215,7 +219,7 @@ def _float_agrees(t: Task, u: Task) -> bool:
         ("T2", "T3"),
         -2,
         2,
-        Calendar(exceptions=[DateRange(date(2026, 1, 14), date(2026, 1, 15))]),
+        Calendar(exceptions=[DateRange(start=date(2026, 1, 14), end=date(2026, 1, 15))]),
     )
 )
 @example(
@@ -279,7 +283,7 @@ def _float_agrees(t: Task, u: Task) -> bool:
         ("T1", "T2"),
         -1,
         1,
-        Calendar(exceptions=[DateRange(date(2026, 1, 14), date(2026, 1, 15))]),
+        Calendar(exceptions=[DateRange(start=date(2026, 1, 14), end=date(2026, 1, 15))]),
     )
 )
 @given(_networks_with_an_fs_link())
@@ -782,8 +786,13 @@ class TestMilestoneAtDayEnd:
                     Task(id="B", name="B", duration=timedelta(days=2)),
                 ],
                 dependencies=[
-                    Dependency("A", "M", DependencyType.FS, timedelta(days=1)),
-                    Dependency("M", "B"),
+                    Dependency(
+                        predecessor_id="A",
+                        successor_id="M",
+                        dep_type=DependencyType.FS,
+                        lag=timedelta(days=1),
+                    ),
+                    Dependency(predecessor_id="M", successor_id="B"),
                 ],
             )
             r = schedule(p)
@@ -839,9 +848,14 @@ class TestMilestoneAtDayEnd:
                     Task(id="B", name="B", duration=timedelta(days=10)),
                 ],
                 dependencies=[
-                    Dependency("P", "A"),
-                    Dependency("A", "M", dep_type, timedelta(days=0 if ss else 1)),
-                    Dependency("M", "B"),
+                    Dependency(predecessor_id="P", successor_id="A"),
+                    Dependency(
+                        predecessor_id="A",
+                        successor_id="M",
+                        dep_type=dep_type,
+                        lag=timedelta(days=0 if ss else 1),
+                    ),
+                    Dependency(predecessor_id="M", successor_id="B"),
                 ],
             )
 
@@ -905,7 +919,10 @@ class TestMilestoneAtDayEnd:
                     name="p",
                     start_date=date(2027, 3, 1),
                     tasks=[a, m, Task(id="B", name="B", duration=timedelta(days=2))],
-                    dependencies=[Dependency("A", "M"), Dependency("M", "B")],
+                    dependencies=[
+                        Dependency(predecessor_id="A", successor_id="M"),
+                        Dependency(predecessor_id="M", successor_id="B"),
+                    ],
                 )
             )
             return {t.id: t for t in r.tasks}["M"].milestone_at_day_end, r.project_finish
@@ -963,8 +980,8 @@ class TestMilestoneAtDayEnd:
                     calendars={"five": Calendar(working_days=0b0011111)},
                     tasks=[a, m, Task(id="S", name="S", duration=timedelta(days=1))],
                     dependencies=[
-                        Dependency("A", "M", lag=timedelta(days=4)),
-                        Dependency("M", "S", dep_type=kind),
+                        Dependency(predecessor_id="A", successor_id="M", lag=timedelta(days=4)),
+                        Dependency(predecessor_id="M", successor_id="S", dep_type=kind),
                     ],
                 )
             )
@@ -1024,7 +1041,10 @@ class TestMilestoneAtDayEnd:
                 ),
                 Task(id="B", name="B", duration=timedelta(days=1)),
             ],
-            dependencies=[Dependency("A", "M"), Dependency("M", "B")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="M"),
+                Dependency(predecessor_id="M", successor_id="B"),
+            ],
         )
         by_id = {t.id: t for t in schedule(p).tasks}
         assert by_id["M"].milestone_at_day_end is False
@@ -1056,9 +1076,9 @@ class TestMilestoneAtDayEnd:
             percent_complete=100.0,
             live_day_end_on=wed,
         )
-        deps = [Dependency("S", "U")]
+        deps = [Dependency(predecessor_id="S", successor_id="U")]
         if change == "corrected_actual":
-            deps.append(Dependency("T", "S"))
+            deps.append(Dependency(predecessor_id="T", successor_id="S"))
         p = Project(
             id="p",
             name="p",
@@ -1787,7 +1807,7 @@ class TestLagAfterNonWorkingTime:
     def test_fs_lag_onto_a_holiday_shows_the_next_working_start(self) -> None:
         # A(2d) Mon-Tue; FS+1 is Wednesday's end, and Wednesday is a holiday.
         wed = date(2026, 1, 7)
-        cal = Calendar(exceptions=[DateRange(wed, wed)])
+        cal = Calendar(exceptions=[DateRange(start=wed, end=wed)])
         by_id = _by_id(_project([_task("A", 2), _task("M", 0)], [_dep("A", "M", lag=1)], cal))
         assert by_id["M"].early_start == date(2026, 1, 8)
         assert by_id["M"].milestone_at_day_end is False
@@ -1910,7 +1930,9 @@ def _fs_ss_networks_with_a_bump(
     ]
     holidays = draw(
         st.lists(st.integers(min_value=0, max_value=20), max_size=2, unique=True).map(
-            lambda offs: [DateRange(MON + timedelta(days=o), MON + timedelta(days=o)) for o in offs]
+            lambda offs: [
+                DateRange(start=MON + timedelta(days=o), end=MON + timedelta(days=o)) for o in offs
+            ]
         )
     )
     return (
@@ -2188,15 +2210,17 @@ def _saturday_started_successor(
     ``actual_start`` holds its early start on Saturday 03-14 — the same
     working-time position as Monday 03-16 (#4332).
     """
-    s = Task("S", "S", timedelta(days=1), percent_complete=10.0, actual_start=s_actual)
-    p = Task("P", "P", timedelta(days=1), planned_start=p_start)
+    s = Task(
+        id="S", name="S", duration=timedelta(days=1), percent_complete=10.0, actual_start=s_actual
+    )
+    p = Task(id="P", name="P", duration=timedelta(days=1), planned_start=p_start)
     return Project(
-        "p",
-        "p",
-        date(2026, 3, 2),
-        [p, Task("M", "M", timedelta(0)), s],
-        [_dep("P", "M", DependencyType.SS, lag=5), _dep("M", "S", lag=6)],
-        Calendar(),
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[p, Task(id="M", name="M", duration=timedelta(0)), s],
+        dependencies=[_dep("P", "M", DependencyType.SS, lag=5), _dep("M", "S", lag=6)],
+        calendar=Calendar(),
     )
 
 

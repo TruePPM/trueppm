@@ -82,7 +82,14 @@ def _fwd(dep_type: DependencyType, lag_days: int = 2) -> Project:
             Task(id="P", name="Pred", duration=timedelta(days=3)),
             Task(id="S", name="Succ", duration=timedelta(days=2)),
         ],
-        dependencies=[Dependency("P", "S", dep_type=dep_type, lag=timedelta(days=lag_days))],
+        dependencies=[
+            Dependency(
+                predecessor_id="P",
+                successor_id="S",
+                dep_type=dep_type,
+                lag=timedelta(days=lag_days),
+            )
+        ],
         calendar=Calendar(),
     )
 
@@ -101,7 +108,14 @@ def _bwd(dep_type: DependencyType, lag_days: int = 2) -> Project:
             Task(id="T", name="Targ", duration=timedelta(days=2)),
             Task(id="S", name="Succ", duration=timedelta(days=3)),
         ],
-        dependencies=[Dependency("T", "S", dep_type=dep_type, lag=timedelta(days=lag_days))],
+        dependencies=[
+            Dependency(
+                predecessor_id="T",
+                successor_id="S",
+                dep_type=dep_type,
+                lag=timedelta(days=lag_days),
+            )
+        ],
         calendar=Calendar(),
     )
 
@@ -254,7 +268,11 @@ def test_forward_flag_binding_prefers_driver_over_anchor_on_tie() -> None:
             Task(id="P", name="Pred", duration=timedelta(0)),
             Task(id="S", name="Succ", duration=timedelta(days=2)),
         ],
-        dependencies=[Dependency("P", "S", dep_type=DependencyType.SS, lag=timedelta(0))],
+        dependencies=[
+            Dependency(
+                predecessor_id="P", successor_id="S", dep_type=DependencyType.SS, lag=timedelta(0)
+            )
+        ],
         calendar=Calendar(),
     )
     assert _contribs(p, "S", Quantity.EARLY_START) == [
@@ -398,7 +416,7 @@ def test_backward_skips_completed_successor() -> None:
                 percent_complete=100,
             ),
         ],
-        dependencies=[Dependency("T", "Sd")],
+        dependencies=[Dependency(predecessor_id="T", successor_id="Sd")],
         calendar=Calendar(),
     )
     assert _contribs(p, "T", Quantity.LATE_FINISH) == [
@@ -422,7 +440,7 @@ def _completed(**task_over: object) -> Project:
             ),
             Task(id="B", name="Next", duration=timedelta(days=2)),
         ],
-        dependencies=[Dependency("A", "B")],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         calendar=Calendar(),
     )
 
@@ -542,7 +560,10 @@ def test_completed_bare_100_percent_never_cites_its_predecessor() -> None:
             Task(id="B", name="B", duration=timedelta(days=3), percent_complete=100),
             Task(id="C", name="C", duration=timedelta(days=2)),
         ],
-        dependencies=[Dependency("A", "B"), Dependency("B", "C")],
+        dependencies=[
+            Dependency(predecessor_id="A", successor_id="B"),
+            Dependency(predecessor_id="B", successor_id="C"),
+        ],
         calendar=Calendar(),
     )
     d = derive_value(p, "B", Quantity.EARLY_START)
@@ -577,7 +598,10 @@ def _parallel() -> Project:
             Task(id="B", name="Beta", duration=timedelta(days=1)),
             Task(id="C", name="Gamma", duration=timedelta(days=1)),
         ],
-        dependencies=[Dependency("A", "C"), Dependency("B", "C")],
+        dependencies=[
+            Dependency(predecessor_id="A", successor_id="C"),
+            Dependency(predecessor_id="B", successor_id="C"),
+        ],
         calendar=Calendar(),
     )
 
@@ -619,7 +643,7 @@ def test_free_float_falls_back_to_total_float_without_successors() -> None:
             Task(id="A", name="Alpha", duration=timedelta(days=2)),
             Task(id="B", name="Beta", duration=timedelta(days=2)),
         ],
-        dependencies=[Dependency("A", "B")],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         calendar=Calendar(),
     )
     d = derive_value(p, "B", Quantity.FREE_FLOAT)
@@ -651,7 +675,7 @@ def _completed_then_open() -> Project:
             ),
             Task(id="B", name="Beta", duration=timedelta(days=2)),
         ],
-        dependencies=[Dependency("A", "B")],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         calendar=Calendar(),
     )
 

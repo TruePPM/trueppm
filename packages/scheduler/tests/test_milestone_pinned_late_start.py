@@ -59,24 +59,29 @@ def _join(
     pin: date | None = None,
 ) -> Project:
     """The issue's shape: ``t0 -FS-> join``, ``t1 -SS+1d-> join``, ``join`` on a narrower week."""
-    t0 = Task("t0", "t0", timedelta(days=35))
+    t0 = Task(id="t0", name="t0", duration=timedelta(days=35))
     if t0_complete:
         t0.percent_complete = 100.0
     return Project(
-        "p",
-        "p",
-        _START,
-        [
+        id="p",
+        name="p",
+        start_date=_START,
+        tasks=[
             t0,
-            Task("t1", "t1", timedelta(0), planned_start=pin),
-            Task("t2", "t2", timedelta(0)),
-            Task("join", "join", timedelta(0), calendar_id=join_calendar),
+            Task(id="t1", name="t1", duration=timedelta(0), planned_start=pin),
+            Task(id="t2", name="t2", duration=timedelta(0)),
+            Task(id="join", name="join", duration=timedelta(0), calendar_id=join_calendar),
         ],
-        [
-            Dependency("t0", "join", t0_link),
-            Dependency("t1", "join", t1_link, timedelta(days=t1_lag)),
+        dependencies=[
+            Dependency(predecessor_id="t0", successor_id="join", dep_type=t0_link),
+            Dependency(
+                predecessor_id="t1",
+                successor_id="join",
+                dep_type=t1_link,
+                lag=timedelta(days=t1_lag),
+            ),
         ],
-        Calendar(),
+        calendar=Calendar(),
         calendars=dict(_CALS),
     )
 
@@ -132,19 +137,25 @@ def test_zero_lag_counterexample_on_a_wider_successor_calendar() -> None:
 
     def build(pin: date | None = None) -> Project:
         return Project(
-            "p",
-            "p",
-            _START,
-            [
-                Task("t0", "t0", timedelta(0), calendar_id="fourday", planned_start=pin),
-                Task("t1", "t1", timedelta(days=12), calendar_id="mondays"),
-                Task("t2", "t2", timedelta(days=12)),
+            id="p",
+            name="p",
+            start_date=_START,
+            tasks=[
+                Task(
+                    id="t0",
+                    name="t0",
+                    duration=timedelta(0),
+                    calendar_id="fourday",
+                    planned_start=pin,
+                ),
+                Task(id="t1", name="t1", duration=timedelta(days=12), calendar_id="mondays"),
+                Task(id="t2", name="t2", duration=timedelta(days=12)),
             ],
-            [
-                Dependency("t0", "t1", DependencyType.FF),
-                Dependency("t0", "t2", DependencyType.FS),
+            dependencies=[
+                Dependency(predecessor_id="t0", successor_id="t1", dep_type=DependencyType.FF),
+                Dependency(predecessor_id="t0", successor_id="t2", dep_type=DependencyType.FS),
             ],
-            Calendar(),
+            calendar=Calendar(),
             calendars=dict(_CALS),
         )
 
@@ -177,14 +188,31 @@ def test_a_non_binding_predecessor_does_not_move_a_floored_milestones_successors
     def build(with_pred: bool) -> Project:
         tasks = [
             # Completed, so a data date does not carry it up to the floor.
-            Task("P", "P", timedelta(days=2), percent_complete=100.0),
-            Task("M", "M", timedelta(0), **floor_kw),  # type: ignore[arg-type]
-            Task("B", "B", timedelta(days=1)),
+            Task(id="P", name="P", duration=timedelta(days=2), percent_complete=100.0),
+            Task(id="M", name="M", duration=timedelta(0), **floor_kw),  # type: ignore[arg-type]
+            Task(id="B", name="B", duration=timedelta(days=1)),
         ]
-        deps = [Dependency("M", "B", DependencyType.FS, timedelta(days=lag))]
+        deps = [
+            Dependency(
+                predecessor_id="M",
+                successor_id="B",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=lag),
+            )
+        ]
         if with_pred:
-            deps.append(Dependency("P", "M", DependencyType.FS))
-        return Project("p", "p", _START, tasks, deps, Calendar(), **project_kw)  # type: ignore[arg-type]
+            deps.append(
+                Dependency(predecessor_id="P", successor_id="M", dep_type=DependencyType.FS)
+            )
+        return Project(
+            id="p",
+            name="p",
+            start_date=_START,
+            tasks=tasks,
+            dependencies=deps,
+            calendar=Calendar(),
+            **project_kw,
+        )  # type: ignore[arg-type]
 
     alone = schedule(build(False))
     linked = schedule(build(True))
@@ -198,20 +226,30 @@ def _fuzz_network(rng: random.Random, pin: tuple[str, date] | None = None) -> Pr
     tasks = []
     for i in range(n):
         duration = rng.choice([0, 0, rng.randint(1, 15)])
-        task = Task(f"t{i}", f"t{i}", timedelta(days=duration))
+        task = Task(id=f"t{i}", name=f"t{i}", duration=timedelta(days=duration))
         task.calendar_id = rng.choice([None, *_CALS])
         if rng.random() < 0.15:
             task.percent_complete = 100.0
         tasks.append(task)
     deps = [
-        Dependency(f"t{a}", f"t{b}", rng.choice(list(DependencyType)))
+        Dependency(
+            predecessor_id=f"t{a}", successor_id=f"t{b}", dep_type=rng.choice(list(DependencyType))
+        )
         for b in range(1, n)
         for a in range(b)
         if rng.random() < 0.4
     ]
     if pin is not None:
         next(t for t in tasks if t.id == pin[0]).planned_start = pin[1]
-    return Project("p", "p", _START, tasks, deps, Calendar(), calendars=dict(_CALS))
+    return Project(
+        id="p",
+        name="p",
+        start_date=_START,
+        tasks=tasks,
+        dependencies=deps,
+        calendar=Calendar(),
+        calendars=dict(_CALS),
+    )
 
 
 def test_slip_oracle_on_zero_lag_networks_with_per_task_calendars() -> None:
@@ -252,7 +290,7 @@ def _wide_network(
     tasks = []
     for i in range(n):
         duration = rng.choice([0, 0, rng.randint(1, 15)])
-        task = Task(f"t{i}", f"t{i}", timedelta(days=duration))
+        task = Task(id=f"t{i}", name=f"t{i}", duration=timedelta(days=duration))
         task.calendar_id = rng.choice([None, *_CALS])
         roll = rng.random()
         if roll < 0.15:
@@ -262,10 +300,10 @@ def _wide_network(
         tasks.append(task)
     deps = [
         Dependency(
-            f"t{a}",
-            f"t{b}",
-            rng.choice(list(DependencyType)),
-            timedelta(days=rng.choice([-2, -1, 0, 1, 2, 3])),
+            predecessor_id=f"t{a}",
+            successor_id=f"t{b}",
+            dep_type=rng.choice(list(DependencyType)),
+            lag=timedelta(days=rng.choice([-2, -1, 0, 1, 2, 3])),
         )
         for b in range(1, n)
         for a in range(b)
@@ -278,7 +316,14 @@ def _wide_network(
         by_id[complete].percent_complete = 100.0
     status = date(2026, 3, 9) if with_status else None
     return Project(
-        "p", "p", _START, tasks, deps, Calendar(), calendars=dict(_CALS), status_date=status
+        id="p",
+        name="p",
+        start_date=_START,
+        tasks=tasks,
+        dependencies=deps,
+        calendar=Calendar(),
+        calendars=dict(_CALS),
+        status_date=status,
     )
 
 
@@ -350,15 +395,22 @@ def test_the_project_start_floor_is_not_given_an_earlier_link(
     carries it itself; an earlier link would measure lags from before the plan opened.
     """
     project = Project(
-        "p",
-        "p",
-        _START,
-        [
-            Task("M", "M", timedelta(0), **floor_kw),  # type: ignore[arg-type]
-            Task("B", "B", timedelta(days=1)),
+        id="p",
+        name="p",
+        start_date=_START,
+        tasks=[
+            Task(id="M", name="M", duration=timedelta(0), **floor_kw),  # type: ignore[arg-type]
+            Task(id="B", name="B", duration=timedelta(days=1)),
         ],
-        [Dependency("M", "B", DependencyType.FS, timedelta(days=1))],
-        Calendar(),
+        dependencies=[
+            Dependency(
+                predecessor_id="M",
+                successor_id="B",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=1),
+            )
+        ],
+        calendar=Calendar(),
     )
     assert _task(schedule(project), "B").early_start == date(2026, 3, 3)
 
@@ -377,16 +429,23 @@ def test_marking_a_floor_held_milestone_complete_without_actuals_moves_nothing(
     """
 
     def build(complete: bool) -> Project:
-        milestone = Task("M", "M", timedelta(0), planned_start=date(2026, 3, 16))
+        milestone = Task(id="M", name="M", duration=timedelta(0), planned_start=date(2026, 3, 16))
         if complete:
             milestone.percent_complete = 100.0
         return Project(
-            "p",
-            "p",
-            _START,
-            [milestone, Task("B", "B", timedelta(days=1))],
-            [Dependency("M", "B", DependencyType.FS, timedelta(days=lag))],
-            Calendar(),
+            id="p",
+            name="p",
+            start_date=_START,
+            tasks=[milestone, Task(id="B", name="B", duration=timedelta(days=1))],
+            dependencies=[
+                Dependency(
+                    predecessor_id="M",
+                    successor_id="B",
+                    dep_type=DependencyType.FS,
+                    lag=timedelta(days=lag),
+                )
+            ],
+            calendar=Calendar(),
         )
 
     live = schedule(build(False))

@@ -98,7 +98,7 @@ _DEP_FIELDS = [f.name for f in dataclasses.fields(Dependency)]
 _PROJECT_FIELDS = [f.name for f in dataclasses.fields(Project)]
 _CALENDAR_FIELDS = ["working_days", "hours_per_day", "timezone"]
 _EXCEPTION_VALUES: list[Any] = [
-    [DateRange(date(2026, 1, 7), date(2026, 1, 8))],
+    [DateRange(start=date(2026, 1, 7), end=date(2026, 1, 8))],
     ["ab"],
     [None],
     [_raw_date_range(datetime(2026, 1, 7), datetime(2026, 1, 8))],
@@ -133,8 +133,8 @@ def _base_projects(draw: st.DrawFn) -> Project:
         )
     deps = [
         Dependency(
-            f"t{i}",
-            f"t{i + 1}",
+            predecessor_id=f"t{i}",
+            successor_id=f"t{i + 1}",
             dep_type=draw(st.sampled_from(list(DependencyType))),
             lag=timedelta(days=draw(st.integers(-1, 2))),
         )
@@ -147,7 +147,9 @@ def _base_projects(draw: st.DrawFn) -> Project:
         tasks=tasks,
         dependencies=deps,
         calendar=Calendar(
-            exceptions=draw(st.sampled_from([(), (DateRange(date(2026, 1, 9), date(2026, 1, 9)),)]))
+            exceptions=draw(
+                st.sampled_from([(), (DateRange(start=date(2026, 1, 9), end=date(2026, 1, 9)),)])
+            )
         ),
         velocity_samples=draw(st.none() | st.just([5.0, 8.0, None])),
         sprint_length_days=draw(st.none() | st.just(10)),
@@ -232,7 +234,9 @@ def _none_percent_case() -> tuple[Project, list[str]]:
         name="P",
         start_date=_START,
         tasks=tasks,
-        dependencies=[Dependency("t0", "t1", dep_type=DependencyType.FS)],
+        dependencies=[
+            Dependency(predecessor_id="t0", successor_id="t1", dep_type=DependencyType.FS)
+        ],
         calendar=Calendar(working_days=31),
     )
     return project, ["task.percent_complete=None"]
@@ -286,7 +290,7 @@ def _project() -> Project:
             Task(id="a", name="A", duration=timedelta(days=2)),
             Task(id="b", name="B", duration=timedelta(days=1)),
         ],
-        dependencies=[Dependency("a", "b")],
+        dependencies=[Dependency(predecessor_id="a", successor_id="b")],
     )
 
 

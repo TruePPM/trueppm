@@ -70,7 +70,7 @@ def _calendars(draw: st.DrawFn) -> Calendar:
     return Calendar(
         working_days=draw(st.sampled_from(_WEEKS)),
         exceptions=[
-            DateRange(_START + timedelta(days=at), _START + timedelta(days=at + extra))
+            DateRange(start=_START + timedelta(days=at), end=_START + timedelta(days=at + extra))
             for at, extra in holidays
         ],
     )

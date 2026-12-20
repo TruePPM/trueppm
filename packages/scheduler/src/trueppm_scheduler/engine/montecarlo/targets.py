@@ -127,7 +127,7 @@ class _TargetCollector:
         for j, tid in enumerate(self.ids):
             pinned = completed.get(tid)
             if pinned is not None:
-                reading = Percentile(pinned[0], pinned[1])
+                reading = Percentile(date=pinned[0], at_day_start=pinned[1])
                 out[tid] = TargetForecast(
                     task_id=tid,
                     percentiles={50: reading, 80: reading, 95: reading},
@@ -145,7 +145,8 @@ class _TargetCollector:
             out[tid] = TargetForecast(
                 task_id=tid,
                 percentiles={
-                    q: Percentile(d, s) for q, (d, s) in zip((50, 80, 95), levels, strict=True)
+                    q: Percentile(date=d, at_day_start=s)
+                    for q, (d, s) in zip((50, 80, 95), levels, strict=True)
                 },
                 distribution=distribution(self.shown[:, j], floor),
             )

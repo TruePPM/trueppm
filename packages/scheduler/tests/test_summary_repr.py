@@ -31,7 +31,12 @@ _BOUND = 500  # characters; a one-line summary, however large the project
 
 def _project(n: int) -> Project:
     tasks = [Task(id=f"task-{i}", name=f"Task {i}", duration=timedelta(days=2)) for i in range(n)]
-    deps = [Dependency(f"task-{i}", f"task-{i + 1}", DependencyType.FS) for i in range(n - 1)]
+    deps = [
+        Dependency(
+            predecessor_id=f"task-{i}", successor_id=f"task-{i + 1}", dep_type=DependencyType.FS
+        )
+        for i in range(n - 1)
+    ]
     return Project(
         id="big", name="Big project", start_date=date(2026, 3, 2), tasks=tasks, dependencies=deps
     )
@@ -105,7 +110,7 @@ def test_monte_carlo_result_repr_is_bounded_in_run_count() -> None:
 
 def test_monte_carlo_result_repr_with_nothing_to_show() -> None:
     d = date(2026, 3, 2)
-    text = repr(MonteCarloResult("p", 0, d, d, d))
+    text = repr(MonteCarloResult(project_id="p", runs=0, p50=d, p80=d, p95=d))
     assert "distribution=<0 dates: none>" in text
     assert "sensitivity=<0>" in text
 
@@ -113,13 +118,13 @@ def test_monte_carlo_result_repr_with_nothing_to_show() -> None:
 def test_monte_carlo_result_repr_orders_extra_levels() -> None:
     d1, d2, d3, d4 = (date(2026, 3, 2) + timedelta(days=i) for i in range(4))
     mc = MonteCarloResult(
-        "p",
-        1,
+        project_id="p",
+        runs=1,
         percentiles={
-            95: Percentile(d3),
-            50: Percentile(d1),
-            80: Percentile(d2),
-            99: Percentile(d4),
+            95: Percentile(date=d3),
+            50: Percentile(date=d1),
+            80: Percentile(date=d2),
+            99: Percentile(date=d4),
         },
     )
     levels = (
@@ -132,10 +137,12 @@ def test_monte_carlo_result_repr_orders_extra_levels() -> None:
     "value",
     [
         Task(id="A", name="A", duration=timedelta(days=3)),
-        Dependency("A", "B", DependencyType.SS, lag=timedelta(days=1)),
+        Dependency(
+            predecessor_id="A", successor_id="B", dep_type=DependencyType.SS, lag=timedelta(days=1)
+        ),
         Calendar(),
-        Percentile(date(2026, 3, 2), True),
-        DrivingEdge("A", "B", "FS"),
+        Percentile(date=date(2026, 3, 2), at_day_start=True),
+        DrivingEdge(predecessor_id="A", successor_id="B", dep_type="FS"),
     ],
 )
 def test_small_value_types_keep_the_dataclass_default_repr(value: object) -> None:

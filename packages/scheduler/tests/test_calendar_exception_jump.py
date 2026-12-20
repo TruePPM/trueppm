@@ -160,7 +160,7 @@ def _random_calendar(rng: random.Random, base: date) -> Calendar:
     ranges = []
     for _ in range(rng.randint(0, 8)):
         s = base + timedelta(days=rng.randint(-60, 60))
-        ranges.append(DateRange(s, s + timedelta(days=rng.randint(0, 20))))
+        ranges.append(DateRange(start=s, end=s + timedelta(days=rng.randint(0, 20))))
     return Calendar(working_days=rng.randint(1, 0b1111111), exceptions=ranges)
 
 
@@ -178,7 +178,7 @@ def _random_dense_calendar(rng: random.Random, base: date) -> Calendar:
     for _ in range(rng.randint(20, 60)):
         cursor += timedelta(days=rng.randint(0, 6))
         length = rng.randint(0, 6)
-        ranges.append(DateRange(cursor, cursor + timedelta(days=length)))
+        ranges.append(DateRange(start=cursor, end=cursor + timedelta(days=length)))
         cursor += timedelta(days=length)
     return Calendar(working_days=rng.randint(1, 0b1111111), exceptions=ranges)
 
@@ -243,7 +243,7 @@ def test_scan_budget_boundary_matches_the_day_walk(extra: int) -> None:
     gap = MAX_CALENDAR_SCAN_DAYS + extra
     fwd = Calendar(
         working_days=mask_all,
-        exceptions=[DateRange(start, start + timedelta(days=gap - 1))],
+        exceptions=[DateRange(start=start, end=start + timedelta(days=gap - 1))],
     )
     assert _outcome(_next_working_day, start, fwd) == _outcome(_ref_snap, start, fwd, 1)
     before = start - timedelta(days=1)
@@ -258,12 +258,12 @@ def test_scan_budget_boundary_matches_the_day_walk(extra: int) -> None:
 def test_date_range_edges_raise_the_same_guard_as_the_day_walk() -> None:
     """An exception running into ``date.max``/``date.min`` hits the overflow guard when
     the edge is nearer than the budget, and the scan guard when it is farther."""
-    near = Calendar(exceptions=[DateRange(date.max - timedelta(days=30), date.max)])
+    near = Calendar(exceptions=[DateRange(start=date.max - timedelta(days=30), end=date.max)])
     d = date.max - timedelta(days=10)
     assert _outcome(_next_working_day, d, near) == "overflow"
     assert _outcome(_ref_snap, d, near, 1) == "overflow"
 
-    near_min = Calendar(exceptions=[DateRange(date.min, date.min + timedelta(days=30))])
+    near_min = Calendar(exceptions=[DateRange(start=date.min, end=date.min + timedelta(days=30))])
     d = date.min + timedelta(days=10)
     assert _outcome(_prev_working_day, d, near_min) == "overflow"
     assert _outcome(_ref_snap, d, near_min, -1) == "overflow"
@@ -271,14 +271,14 @@ def test_date_range_edges_raise_the_same_guard_as_the_day_walk() -> None:
     # The tie: the budget and the date range run out on the same day.
     for back in (MAX_CALENDAR_SCAN_DAYS - 1, MAX_CALENDAR_SCAN_DAYS, MAX_CALENDAR_SCAN_DAYS + 1):
         hi = date.max - timedelta(days=back)
-        tie_hi = Calendar(exceptions=[DateRange(hi, date.max)])
+        tie_hi = Calendar(exceptions=[DateRange(start=hi, end=date.max)])
         assert _outcome(_next_working_day, hi, tie_hi) == _outcome(_ref_snap, hi, tie_hi, 1)
         lo = date.min + timedelta(days=back)
-        tie_lo = Calendar(exceptions=[DateRange(date.min, lo)])
+        tie_lo = Calendar(exceptions=[DateRange(start=date.min, end=lo)])
         assert _outcome(_prev_working_day, lo, tie_lo) == _outcome(_ref_snap, lo, tie_lo, -1)
 
     far_start = date.max - timedelta(days=MAX_CALENDAR_SCAN_DAYS + 5)
-    far = Calendar(exceptions=[DateRange(far_start, date.max)])
+    far = Calendar(exceptions=[DateRange(start=far_start, end=date.max)])
     assert _outcome(_next_working_day, far_start, far) == "scan"
     assert _outcome(_ref_snap, far_start, far, 1) == "scan"
 
@@ -288,7 +288,7 @@ def test_date_range_edges_raise_the_same_guard_as_the_day_walk() -> None:
 # ---------------------------------------------------------------------------
 
 # One working Monday, then an exception to 2126-01-01 (a Friday follows it).
-_BLANKET = Calendar(exceptions=[DateRange(date(2026, 1, 6), date(2126, 1, 1))])
+_BLANKET = Calendar(exceptions=[DateRange(start=date(2026, 1, 6), end=date(2126, 1, 1))])
 _START = date(2026, 1, 5)
 _EDGES = 200
 # Measured before the fix: ~32 ms/edge, so 200 edges took ~6 s. After: ~12 ms total.
@@ -304,11 +304,11 @@ def _weekly_blanket_ranges() -> list[DateRange]:
     calendar from ``_BLANKET`` — :meth:`Calendar._exception_intervals` must
     coalesce it back down to the same one run.
     """
-    ranges = [DateRange(date(2026, 1, 6), date(2026, 1, 9))]  # partial first week
+    ranges = [DateRange(start=date(2026, 1, 6), end=date(2026, 1, 9))]  # partial first week
     d = date(2026, 1, 12)
     end = date(2126, 1, 1)
     while d < end:
-        ranges.append(DateRange(d, min(d + timedelta(days=4), end)))
+        ranges.append(DateRange(start=d, end=min(d + timedelta(days=4), end)))
         d += timedelta(days=7)
     return ranges
 

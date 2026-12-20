@@ -90,7 +90,9 @@ class _SampleCollector:
 
     def result(self) -> MonteCarloSamples:
         """The filled matrices, in the public shape."""
-        return MonteCarloSamples(self._task_ids, self.durations, self.early_finish)
+        return MonteCarloSamples(
+            task_ids=self._task_ids, durations=self.durations, early_finish=self.early_finish
+        )
 
 
 def _sample_collector(

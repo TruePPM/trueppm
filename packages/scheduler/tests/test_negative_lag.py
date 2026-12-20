@@ -40,7 +40,12 @@ def _chain(
             Task(id="B", name="B", duration=timedelta(days=2)),
         ],
         dependencies=[
-            Dependency("A", "B", dep_type=dep_type, lag=timedelta(days=lag_days)),
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=dep_type,
+                lag=timedelta(days=lag_days),
+            ),
         ],
     )
     return {t.id: t for t in schedule(project).tasks}

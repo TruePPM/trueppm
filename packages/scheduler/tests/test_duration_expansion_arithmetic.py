@@ -139,12 +139,16 @@ def test_arithmetic_layout_equals_the_walk(cal: Calendar, offset: int, duration:
 # A short run touching each end, with the anchor just inside it: the landing is
 # pushed over the run and off the representable range, where the walk raises.
 @example(
-    cal=Calendar(working_days=127, exceptions=[DateRange(date.min, date.min + timedelta(days=1))]),
+    cal=Calendar(
+        working_days=127, exceptions=[DateRange(start=date.min, end=date.min + timedelta(days=1))]
+    ),
     anchor=date.min + timedelta(days=3),
     duration=3,
 )
 @example(
-    cal=Calendar(working_days=127, exceptions=[DateRange(date.max - timedelta(days=1), date.max)]),
+    cal=Calendar(
+        working_days=127, exceptions=[DateRange(start=date.max - timedelta(days=1), end=date.max)]
+    ),
     anchor=date.max - timedelta(days=3),
     duration=3,
 )

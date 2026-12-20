@@ -116,7 +116,7 @@ class DeliveryMode(enum.Enum):
 
 
 @pickle_as_field_dict
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DateRange:
     """A contiguous range of dates (inclusive on both ends).
 
@@ -187,7 +187,7 @@ class DateRange:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class Task:
     """A schedulable unit of work.
 
@@ -425,14 +425,6 @@ class Task:
     # ends when the task ends), so a second stored/computed date would just be
     # a copy; callers that want it read ``early_finish`` under that name.
     #
-    # Declared LAST, out of its thematic group, on purpose (#2836). Field order
-    # in an exported, non-``kw_only`` dataclass is a positional contract for
-    # every PyPI consumer that constructs a ``Task`` positionally, and this field
-    # was originally inserted between ``late_finish`` and ``total_float`` — which
-    # silently re-bound the twelve fields after it with no ``TypeError``, because
-    # dataclasses do no runtime type validation. New fields append; they never
-    # slot in mid-sequence. ``tests/test_public_surface.py`` pins the order so the
-    # next insertion fails at test time rather than in a consumer's schedule.
     scheduled_start: date | None = None
 
     # Where a zero-duration milestone sits within the day it is shown on (#4079).
@@ -730,7 +722,7 @@ def _coerce_delivery_mode(d: dict[str, Any]) -> None:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class Dependency:
     """A precedence relationship between two tasks.
 
@@ -852,7 +844,7 @@ def _mask_days_between(lo: int, hi: int, mask: int) -> int:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class Calendar:
     """Defines working time for scheduling calculations.
 
@@ -1261,7 +1253,7 @@ class Calendar:
 # weakref_slot: schedule() keeps a weak reference to the Project for derive_value's
 # milestone replay cache (#4524); slots=True would otherwise drop __weakref__.
 @pickle_as_field_dict
-@dataclass(slots=True, weakref_slot=True)
+@dataclass(slots=True, weakref_slot=True, kw_only=True)
 class Project:
     """Top-level container for a scheduled project.
 

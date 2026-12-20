@@ -216,7 +216,7 @@ def _calendars(draw: st.DrawFn) -> Calendar:
         # sorting two full-range dates still spans up to millennia (probes the
         # engine's MAX_CALENDAR_SCAN_DAYS / MAX_PROJECT_SPAN_DAYS guards).
         lo, hi = sorted((draw(st.dates()), draw(st.dates())))
-        exceptions.append(DateRange(lo, hi))
+        exceptions.append(DateRange(start=lo, end=hi))
     return Calendar(
         working_days=draw(st.integers(min_value=-5, max_value=300)),  # valid is 0..127
         exceptions=exceptions,
@@ -522,7 +522,8 @@ def _plausible_projects(draw: st.DrawFn, per_task_calendars: bool = False) -> Pr
         calendar=Calendar(
             working_days=0b0011111,
             exceptions=[
-                DateRange(d, d) for d in draw(st.lists(_plausible_date, max_size=4, unique=True))
+                DateRange(start=d, end=d)
+                for d in draw(st.lists(_plausible_date, max_size=4, unique=True))
             ],
         ),
         calendars=_PLAUSIBLE_TASK_CALENDARS if per_task_calendars else None,
@@ -552,8 +553,12 @@ _SS_FS_JOIN_4173 = Project(
         Task(id="M", name="t", duration=timedelta(0)),
     ],
     dependencies=[
-        Dependency("A", "M", dep_type=DependencyType.SS, lag=timedelta(days=6)),
-        Dependency("B", "M", dep_type=DependencyType.FS, lag=timedelta(days=3)),
+        Dependency(
+            predecessor_id="A", successor_id="M", dep_type=DependencyType.SS, lag=timedelta(days=6)
+        ),
+        Dependency(
+            predecessor_id="B", successor_id="M", dep_type=DependencyType.FS, lag=timedelta(days=3)
+        ),
     ],
     calendar=Calendar(working_days=0b0011111),
 )
@@ -587,7 +592,14 @@ def _fourday_gap_4691(pess_days: int, lag_days: int, dep_type: DependencyType) -
             ),
             Task(id="M", name="M", duration=timedelta(0), calendar_id="fourday"),
         ],
-        dependencies=[Dependency("A", "M", dep_type=dep_type, lag=timedelta(days=lag_days))],
+        dependencies=[
+            Dependency(
+                predecessor_id="A",
+                successor_id="M",
+                dep_type=dep_type,
+                lag=timedelta(days=lag_days),
+            )
+        ],
     )
 
 
@@ -620,9 +632,9 @@ def _sf_prestart_weekend_milestone_5261() -> Project:
             Task(id="t5", name="t", duration=timedelta(0)),
         ],
         dependencies=[
-            Dependency("t0", "t1", dep_type=DependencyType.FS),
-            Dependency("t1", "t3", dep_type=DependencyType.FS),
-            Dependency("t1", "t2", dep_type=DependencyType.SF),
+            Dependency(predecessor_id="t0", successor_id="t1", dep_type=DependencyType.FS),
+            Dependency(predecessor_id="t1", successor_id="t3", dep_type=DependencyType.FS),
+            Dependency(predecessor_id="t1", successor_id="t2", dep_type=DependencyType.SF),
         ],
         calendar=Calendar(working_days=0b0011111),
         calendars={
@@ -735,7 +747,11 @@ def _per_task_calendar_projects(draw: st.DrawFn, estimates: bool = False) -> Pro
         "fourday": Calendar(working_days=0b0001111),  # Mon-Thu
         "mondays": Calendar(working_days=0b0000001),  # Monday only
         "plant": Calendar(
-            exceptions=[DateRange(shutdown_from, shutdown_from + timedelta(days=shutdown_days - 1))]
+            exceptions=[
+                DateRange(
+                    start=shutdown_from, end=shutdown_from + timedelta(days=shutdown_days - 1)
+                )
+            ]
         ),
         "seven": Calendar(working_days=0b1111111),
     }
@@ -879,7 +895,7 @@ def _sparse_feeds_dense(sparse: Calendar, days: int) -> Project:
             Task(id="A", name="A", duration=timedelta(days=days), calendar_id="sparse"),
             Task(id="B", name="B", duration=timedelta(days=30)),
         ],
-        dependencies=[Dependency("A", "B")],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         calendar=Calendar(working_days=0b0011111),
         calendars={"sparse": sparse},
     )
@@ -896,7 +912,8 @@ def _cross_calendar_finish_link_4639(kind: DependencyType) -> Project:
     anchor forward on ``T2``'s calendar (01-12 both times) while ``schedule()`` did not.
     """
     five_off = Calendar(
-        working_days=0b0011111, exceptions=(DateRange(date(2026, 1, 8), date(2026, 1, 9)),)
+        working_days=0b0011111,
+        exceptions=(DateRange(start=date(2026, 1, 8), end=date(2026, 1, 9)),),
     )
     if kind == DependencyType.SF:
         head = Task(id="T0", name="T0", duration=timedelta(days=1), planned_start=date(2026, 1, 12))
@@ -913,7 +930,10 @@ def _cross_calendar_finish_link_4639(kind: DependencyType) -> Project:
             Task(id="T2", name="T2", duration=timedelta(days=1), calendar_id=succ_cal),
             Task(id="T3", name="T3", duration=timedelta(days=10)),
         ],
-        dependencies=[Dependency("T0", "T2", dep_type=kind), Dependency("T2", "T3")],
+        dependencies=[
+            Dependency(predecessor_id="T0", successor_id="T2", dep_type=kind),
+            Dependency(predecessor_id="T2", successor_id="T3"),
+        ],
         calendar=Calendar(working_days=0b0011111),
         calendars={"five_off": five_off, "seven": Calendar(working_days=0b1111111)},
     )
@@ -925,7 +945,7 @@ def _cross_calendar_finish_link_4639(kind: DependencyType) -> Project:
 @example(project=_sparse_feeds_dense(Calendar(working_days=0b0001111), 180))  # #4429 Mon-Thu
 @example(
     project=_sparse_feeds_dense(  # #4429 plant calendar with a 16-week shutdown
-        Calendar(exceptions=[DateRange(date(2026, 3, 9), date(2026, 6, 26))]), 20
+        Calendar(exceptions=[DateRange(start=date(2026, 3, 9), end=date(2026, 6, 26))]), 20
     )
 )
 @example(
@@ -941,13 +961,21 @@ def _cross_calendar_finish_link_4639(kind: DependencyType) -> Project:
             Task(id="t1", name="t", duration=timedelta(days=12)),
             Task(id="t2", name="t", duration=timedelta(0)),
         ],
-        dependencies=[Dependency("t0", "t1", dep_type=DependencyType.SF, lag=timedelta(days=18))],
+        dependencies=[
+            Dependency(
+                predecessor_id="t0",
+                successor_id="t1",
+                dep_type=DependencyType.SF,
+                lag=timedelta(days=18),
+            )
+        ],
         calendar=Calendar(working_days=31),
         calendars={
             "fourday": Calendar(working_days=15),
             "mondays": Calendar(working_days=1),
             "plant": Calendar(
-                working_days=31, exceptions=[DateRange(date(2026, 3, 2), date(2026, 3, 2))]
+                working_days=31,
+                exceptions=[DateRange(start=date(2026, 3, 2), end=date(2026, 3, 2))],
             ),
             "seven": Calendar(working_days=127),
         },
@@ -1030,8 +1058,8 @@ def _gap_day_projects(draw: st.DrawFn) -> Project:
         ],
         dependencies=[
             Dependency(
-                "A",
-                "M",
+                predecessor_id="A",
+                successor_id="M",
                 dep_type=draw(st.sampled_from([DependencyType.FS, DependencyType.SS])),
                 lag=timedelta(days=draw(st.integers(min_value=-2, max_value=9))),
             )

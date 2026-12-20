@@ -106,7 +106,7 @@ def _agile_project(n: int, *, layers: int, sprint_length_days: int, seed: int = 
         layer = i // width
         prev = range((layer - 1) * width, layer * width)
         for p in rng.sample(prev, min(len(prev), rng.randint(1, 2))):
-            deps.append(Dependency(f"s{p:05d}", f"s{i:05d}"))
+            deps.append(Dependency(predecessor_id=f"s{p:05d}", successor_id=f"s{i:05d}"))
     return Project(
         id="p",
         name="agile",
@@ -220,7 +220,7 @@ def test_horizon_clears_every_run_on_mixed_inputs(seed: int) -> None:
     rng = random.Random(seed)
     sparse = Calendar(
         working_days=0b0001011,
-        exceptions=[DateRange(_START + timedelta(days=30), _START + timedelta(days=90))],
+        exceptions=[DateRange(start=_START + timedelta(days=30), end=_START + timedelta(days=90))],
     )
     calendars = {"dense": Calendar(working_days=0b1111111), "sparse": sparse}
     n = 30
@@ -261,8 +261,8 @@ def test_horizon_clears_every_run_on_mixed_inputs(seed: int) -> None:
         for p in rng.sample(range(i), min(i, rng.randint(0, 2))):
             deps.append(
                 Dependency(
-                    f"t{p:02d}",
-                    f"t{i:02d}",
+                    predecessor_id=f"t{p:02d}",
+                    successor_id=f"t{i:02d}",
                     dep_type=rng.choice(list(DependencyType)),
                     lag=timedelta(days=rng.randint(-10, 20)),
                 )
@@ -306,7 +306,7 @@ def test_nth_working_day_matches_the_day_walk(seed: int) -> None:
     for _ in range(rng.randint(0, 8)):
         cursor += timedelta(days=rng.randint(1, 40))
         end = cursor + timedelta(days=rng.randint(0, 20))
-        exceptions.append(DateRange(cursor, end))
+        exceptions.append(DateRange(start=cursor, end=end))
         cursor = end
     cal = Calendar(working_days=rng.randint(1, 127), exceptions=exceptions)
     for _ in range(40):
@@ -405,7 +405,7 @@ def _two_sprint_story(calendar_id: str | None, *, successor: bool = False) -> Pr
     deps = []
     if successor:
         tasks.append(Task(id="n", name="next", duration=timedelta(days=1)))
-        deps.append(Dependency("s", "n", DependencyType.FS))
+        deps.append(Dependency(predecessor_id="s", successor_id="n", dep_type=DependencyType.FS))
     return Project(
         id="p",
         name="p",
@@ -447,7 +447,7 @@ def test_velocity_days_on_calendar_is_monotone() -> None:
     # The index sizing converts the worst case and relies on it bounding every draw.
     project = replace(
         _two_sprint_story(None),
-        calendar=Calendar(exceptions=[DateRange(date(2026, 2, 2), date(2026, 2, 20))]),
+        calendar=Calendar(exceptions=[DateRange(start=date(2026, 2, 2), end=date(2026, 2, 20))]),
     )
     mwf = Calendar(working_days=_MWF)
     converted = [engine._velocity_days_on_calendar(project, mwf, d) for d in range(0, 120)]

@@ -42,7 +42,10 @@ def _fs_chain_file(tmp_path: Path) -> str:
             Task(id="B", name="Build", duration=timedelta(days=4)),
             Task(id="C", name="Verify", duration=timedelta(days=2)),
         ],
-        dependencies=[Dependency("A", "B"), Dependency("B", "C")],
+        dependencies=[
+            Dependency(predecessor_id="A", successor_id="B"),
+            Dependency(predecessor_id="B", successor_id="C"),
+        ],
         calendar=Calendar(),
     )
     path = tmp_path / "chain.json"
@@ -65,7 +68,10 @@ def _parallel_file(tmp_path: Path) -> str:
             Task(id="B", name="Beta", duration=timedelta(days=1)),
             Task(id="C", name="Gamma", duration=timedelta(days=1)),
         ],
-        dependencies=[Dependency("A", "C"), Dependency("B", "C")],
+        dependencies=[
+            Dependency(predecessor_id="A", successor_id="C"),
+            Dependency(predecessor_id="B", successor_id="C"),
+        ],
         calendar=Calendar(),
     )
     path = tmp_path / "para.json"
@@ -101,7 +107,7 @@ def _estimated_file(tmp_path: Path) -> str:
                 pessimistic_duration=timedelta(days=30),
             ),
         ],
-        dependencies=[Dependency("A", "B")],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         calendar=Calendar(),
     )
     path = tmp_path / "est.json"
@@ -119,7 +125,10 @@ def _cycle_file(tmp_path: Path) -> str:
             Task(id="A", name="A", duration=timedelta(days=1)),
             Task(id="B", name="B", duration=timedelta(days=1)),
         ],
-        dependencies=[Dependency("A", "B"), Dependency("B", "A")],
+        dependencies=[
+            Dependency(predecessor_id="A", successor_id="B"),
+            Dependency(predecessor_id="B", successor_id="A"),
+        ],
         calendar=Calendar(),
     )
     path = tmp_path / "cycle.json"
@@ -452,7 +461,7 @@ def _evil_file(tmp_path: Path) -> str:
             Task(id="T1" + _EVIL, name=_EVIL, duration=timedelta(days=2)),
             Task(id="T2", name="ok", duration=timedelta(days=1)),
         ],
-        dependencies=[Dependency("T1" + _EVIL, "T2")],
+        dependencies=[Dependency(predecessor_id="T1" + _EVIL, successor_id="T2")],
         calendar=Calendar(),
     )
     path = tmp_path / "evil.json"

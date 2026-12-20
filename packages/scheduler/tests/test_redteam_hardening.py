@@ -134,7 +134,7 @@ def test_bisect_is_working_day_matches_linear_scan(seed: int) -> None:
     for _ in range(r.randint(0, 40)):
         start = base + timedelta(days=r.randint(0, 800))
         end = start + timedelta(days=r.randint(0, 20))
-        exceptions.append(DateRange(start, end))
+        exceptions.append(DateRange(start=start, end=end))
     cal = Calendar(working_days=r.randint(1, 127), exceptions=exceptions)
     for _ in range(200):
         d = base + timedelta(days=r.randint(-50, 900))
@@ -148,14 +148,14 @@ def test_exception_index_rebuilds_when_exceptions_are_replaced() -> None:
     ``cal.exceptions.append(...)`` spelling is no longer expressible, which is the
     point: an in-place mutation could not be detected and served a stale index.
     """
-    cal = Calendar(exceptions=[DateRange(date(2026, 3, 2), date(2026, 3, 2))])
+    cal = Calendar(exceptions=[DateRange(start=date(2026, 3, 2), end=date(2026, 3, 2))])
     assert cal.is_working_day(date(2026, 3, 3)) is True  # Tuesday, not excepted
-    cal.exceptions = [*cal.exceptions, DateRange(date(2026, 3, 3), date(2026, 3, 3))]
+    cal.exceptions = [*cal.exceptions, DateRange(start=date(2026, 3, 3), end=date(2026, 3, 3))]
     assert cal.is_working_day(date(2026, 3, 3)) is False  # now excepted
 
 
 def test_too_many_calendar_exceptions_rejected() -> None:
-    exc = [DateRange(date(2027, 1, 1), date(2027, 1, 1)) for _ in range(100_001)]
+    exc = [DateRange(start=date(2027, 1, 1), end=date(2027, 1, 1)) for _ in range(100_001)]
     project = Project(
         id="p",
         name="p",
@@ -640,7 +640,9 @@ def test_forward_pass_snap_memoized_over_blanket_calendar() -> None:
 
     cal = Calendar(
         working_days=0b0011111,
-        exceptions=[DateRange(date(2026, 1, 7), date(2026, 1, 7) + timedelta(days=36000))],
+        exceptions=[
+            DateRange(start=date(2026, 1, 7), end=date(2026, 1, 7) + timedelta(days=36000))
+        ],
     )
     tasks = [Task(id=f"t{i}", name=f"t{i}", duration=timedelta(days=1)) for i in range(200)]
     project = Project(
@@ -883,7 +885,8 @@ _ROBUST_CALENDARS = [
     (
         "mon_fri_vacation_week",
         Calendar(
-            working_days=0b0011111, exceptions=[DateRange(date(2026, 3, 16), date(2026, 3, 20))]
+            working_days=0b0011111,
+            exceptions=[DateRange(start=date(2026, 3, 16), end=date(2026, 3, 20))],
         ),
         date(2026, 3, 2),  # a whole Mon-Fri work week off two weeks out
     ),
@@ -932,7 +935,7 @@ def test_free_float_absorbs_whole_vacation_week() -> None:
         ],
         calendar=Calendar(
             working_days=0b0011111,
-            exceptions=[DateRange(date(2026, 6, 15), date(2026, 6, 19))],
+            exceptions=[DateRange(start=date(2026, 6, 15), end=date(2026, 6, 19))],
         ),
     )
     result = {t.id: t for t in schedule(project).tasks}

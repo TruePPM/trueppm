@@ -64,8 +64,18 @@ def _run(
         start_date=START,
         tasks=[a, m, b],
         dependencies=[
-            Dependency("A", "M", dep_type=DependencyType.FS, lag=timedelta(days=lag)),
-            Dependency("M", "B", dep_type=DependencyType.FS, lag=timedelta(days=2)),
+            Dependency(
+                predecessor_id="A",
+                successor_id="M",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=lag),
+            ),
+            Dependency(
+                predecessor_id="M",
+                successor_id="B",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            ),
         ],
         calendar=Calendar(),
     )
@@ -165,8 +175,15 @@ def _run_project_start_day(
         start_date=start,
         tasks=[p0, m, b],
         dependencies=[
-            Dependency("P0", "M", dep_type=DependencyType.FF, lag=timedelta(days=lag)),
-            Dependency("M", "B", dep_type=DependencyType.SF, lag=timedelta(0)),
+            Dependency(
+                predecessor_id="P0",
+                successor_id="M",
+                dep_type=DependencyType.FF,
+                lag=timedelta(days=lag),
+            ),
+            Dependency(
+                predecessor_id="M", successor_id="B", dep_type=DependencyType.SF, lag=timedelta(0)
+            ),
         ],
         calendar=Calendar(),
     )
@@ -260,8 +277,13 @@ def _run_closed_ahead_of_open_work(live_link_on: date | None) -> dict[str, Task]
         start_date=START,
         tasks=[a, m, b],
         dependencies=[
-            Dependency("A", "M", dep_type=DependencyType.FS),
-            Dependency("M", "B", dep_type=DependencyType.FS, lag=timedelta(days=2)),
+            Dependency(predecessor_id="A", successor_id="M", dep_type=DependencyType.FS),
+            Dependency(
+                predecessor_id="M",
+                successor_id="B",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            ),
         ],
         calendar=Calendar(),
     )
@@ -315,9 +337,13 @@ def _closed_ahead_sweep_failures(
             a.actual_start = start
 
         deps = [
-            Dependency("A", "M", dep_type=in_type, lag=timedelta(days=lag_in)),
-            Dependency("M", "B", dep_type=out_type, lag=timedelta(days=lag_out)),
-            Dependency("M", "C", dep_type=DependencyType.FS),
+            Dependency(
+                predecessor_id="A", successor_id="M", dep_type=in_type, lag=timedelta(days=lag_in)
+            ),
+            Dependency(
+                predecessor_id="M", successor_id="B", dep_type=out_type, lag=timedelta(days=lag_out)
+            ),
+            Dependency(predecessor_id="M", successor_id="C", dep_type=DependencyType.FS),
         ]
 
         def run(

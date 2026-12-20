@@ -38,7 +38,7 @@ def _calendar(seed: int) -> Calendar:
     exceptions = []
     for _ in range(rng.randint(0, 5)):
         lo = _BASE + timedelta(days=rng.randint(0, 150))
-        exceptions.append(DateRange(lo, lo + timedelta(days=rng.randint(0, 15))))
+        exceptions.append(DateRange(start=lo, end=lo + timedelta(days=rng.randint(0, 15))))
     return Calendar(working_days=rng.randint(1, 127), exceptions=exceptions)
 
 
@@ -218,7 +218,9 @@ def _old_standup_day(mask: int, ranges: list[tuple[date, date]], today: date) ->
 
 def _first_working_at(offset: int) -> Calendar:
     """Every weekday works, but a holiday blacks out the first ``offset`` days."""
-    exceptions = [DateRange(_BASE, _BASE + timedelta(days=offset - 1))] if offset > 0 else []
+    exceptions = (
+        [DateRange(start=_BASE, end=_BASE + timedelta(days=offset - 1))] if offset > 0 else []
+    )
     return Calendar(working_days=127, exceptions=exceptions)
 
 
@@ -242,7 +244,7 @@ def test_next_working_day_keeps_its_pre_library_reach(offset: int) -> None:
 def test_window_from_start_keeps_its_pre_library_reach(offset: int) -> None:
     # Day one is _BASE; the second working day is ``offset`` days later.
     holiday = (
-        [DateRange(_BASE + timedelta(days=1), _BASE + timedelta(days=offset - 1))]
+        [DateRange(start=_BASE + timedelta(days=1), end=_BASE + timedelta(days=offset - 1))]
         if offset > 1
         else []
     )

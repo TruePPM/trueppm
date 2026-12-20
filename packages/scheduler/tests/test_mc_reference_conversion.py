@@ -30,7 +30,7 @@ def _mixed_project() -> Project:
         "seven": Calendar(working_days=0b111_1111),
         "tue_sat": Calendar(
             working_days=0b101_1110 << 0,
-            exceptions=(DateRange(date(2026, 4, 7), date(2026, 4, 9)),),
+            exceptions=(DateRange(start=date(2026, 4, 7), end=date(2026, 4, 9)),),
         ),
     }
     keys: list[str | None] = [None, "seven", "tue_sat"]
@@ -53,14 +53,14 @@ def _mixed_project() -> Project:
         if i >= 3:
             deps.append(
                 Dependency(
-                    f"t{i - 3}",
-                    f"t{i}",
-                    kinds[i % 4] if i % 5 else DependencyType.FS,
-                    timedelta(days=i % 3),
+                    predecessor_id=f"t{i - 3}",
+                    successor_id=f"t{i}",
+                    dep_type=kinds[i % 4] if i % 5 else DependencyType.FS,
+                    lag=timedelta(days=i % 3),
                 )
             )
     tasks.append(Task(id="m", name="m", duration=timedelta(0), calendar_id="seven"))
-    deps.append(Dependency("t29", "m"))
+    deps.append(Dependency(predecessor_id="t29", successor_id="m"))
     return Project(
         id="p", name="p", start_date=START, tasks=tasks, dependencies=deps, calendars=cals
     )
@@ -144,7 +144,9 @@ def test_conversion_adds_an_index_sized_table_not_a_matrix(
         name="p",
         start_date=START,
         tasks=tasks,
-        dependencies=[Dependency(f"t{i - 1}", f"t{i}") for i in range(1, n)],
+        dependencies=[
+            Dependency(predecessor_id=f"t{i - 1}", successor_id=f"t{i}") for i in range(1, n)
+        ],
         calendars={"seven": Calendar(working_days=0b111_1111)},
     )
     added: list[int] = []

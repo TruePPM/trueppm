@@ -316,8 +316,18 @@ def test_milestone_held_at_project_start_by_a_lead_ends_critical_path_early(
             Task(id="join", name="t", duration=timedelta(0)),
         ],
         dependencies=[
-            Dependency("t0", "t1", DependencyType.FS, timedelta(days=lead_days)),
-            Dependency("t1", "join", DependencyType.FS, timedelta(days=2)),
+            Dependency(
+                predecessor_id="t0",
+                successor_id="t1",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=lead_days),
+            ),
+            Dependency(
+                predecessor_id="t1",
+                successor_id="join",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            ),
         ],
         calendar=Calendar(working_days=0b0011111),
     )
@@ -353,13 +363,23 @@ def test_calendar_day_lag_across_a_weekend_ends_critical_path_early() -> None:
             Task(id="join", name="t", duration=timedelta(0)),
         ],
         dependencies=[
-            Dependency("t0", "t1", DependencyType.FS),
-            Dependency("t0", "t2", DependencyType.FS),
-            Dependency("t0", "t3", DependencyType.FS),
-            Dependency("t1", "t2", DependencyType.FS),
-            Dependency("t1", "t3", DependencyType.FS, timedelta(days=2)),
-            Dependency("t0", "join", DependencyType.SS),
-            Dependency("t3", "join", DependencyType.FS, timedelta(days=2)),
+            Dependency(predecessor_id="t0", successor_id="t1", dep_type=DependencyType.FS),
+            Dependency(predecessor_id="t0", successor_id="t2", dep_type=DependencyType.FS),
+            Dependency(predecessor_id="t0", successor_id="t3", dep_type=DependencyType.FS),
+            Dependency(predecessor_id="t1", successor_id="t2", dep_type=DependencyType.FS),
+            Dependency(
+                predecessor_id="t1",
+                successor_id="t3",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            ),
+            Dependency(predecessor_id="t0", successor_id="join", dep_type=DependencyType.SS),
+            Dependency(
+                predecessor_id="t3",
+                successor_id="join",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            ),
         ],
         calendar=Calendar(working_days=0b0011111),
     )
@@ -391,10 +411,20 @@ def test_critical_sink_reaches_a_start_of_day_milestone_finish_in_working_time()
             Task(id="join", name="t", duration=timedelta(0)),
         ],
         dependencies=[
-            Dependency("t0", "t1", DependencyType.FS),
-            Dependency("t0", "t2", DependencyType.FS, timedelta(days=5)),
-            Dependency("t0", "join", DependencyType.SS, timedelta(days=8)),
-            Dependency("t1", "join", DependencyType.FS),
+            Dependency(predecessor_id="t0", successor_id="t1", dep_type=DependencyType.FS),
+            Dependency(
+                predecessor_id="t0",
+                successor_id="t2",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=5),
+            ),
+            Dependency(
+                predecessor_id="t0",
+                successor_id="join",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=8),
+            ),
+            Dependency(predecessor_id="t1", successor_id="join", dep_type=DependencyType.FS),
         ],
         calendar=Calendar(working_days=0b0011111),
     )
@@ -580,7 +610,9 @@ def test_calendar_day_lag_driving_edge_can_carry_more_float_upstream() -> None:
     result = schedule(_join_repro())
     tasks = {t.id: t for t in result.tasks}
 
-    assert DrivingEdge("t1", "join", "FS") in result.driving_edges
+    assert (
+        DrivingEdge(predecessor_id="t1", successor_id="join", dep_type="FS") in result.driving_edges
+    )
     assert result.project_finish == date(2026, 3, 9)
     assert tasks["t1"].total_float == timedelta(days=5)
     assert tasks["join"].total_float == timedelta(days=4)
@@ -643,7 +675,7 @@ def test_milestone_float_cap_driving_edge_can_carry_more_float_upstream() -> Non
     result = schedule(project)
     tasks = {t.id: t for t in result.tasks}
 
-    assert DrivingEdge("A", "M", "FS") in result.driving_edges
+    assert DrivingEdge(predecessor_id="A", successor_id="M", dep_type="FS") in result.driving_edges
     assert not tasks["M"].milestone_at_day_end
     assert tasks["A"].total_float == timedelta(days=4)
     assert tasks["M"].total_float == timedelta(days=3)
@@ -702,7 +734,7 @@ def test_per_task_calendar_driving_edge_can_carry_more_float_upstream() -> None:
     result = schedule(project)
     tasks = {t.id: t for t in result.tasks}
 
-    assert DrivingEdge("A", "B", "FS") in result.driving_edges
+    assert DrivingEdge(predecessor_id="A", successor_id="B", dep_type="FS") in result.driving_edges
     assert tasks["A"].total_float == timedelta(days=10)
     assert tasks["B"].total_float == timedelta(days=8)
 
@@ -730,7 +762,10 @@ def test_per_task_calendar_driving_edge_can_carry_more_float_upstream() -> None:
     # planted inversion there is still caught.
     same = _two_calendar_project("five", "five")
     same_result = schedule(same)
-    assert DrivingEdge("A", "B", "FS") in same_result.driving_edges
+    assert (
+        DrivingEdge(predecessor_id="A", successor_id="B", dep_type="FS")
+        in same_result.driving_edges
+    )
     assert _float_inversions(same, same_result) == []
     planted = dataclasses.replace(
         same_result,
@@ -763,7 +798,7 @@ def test_float_inversion_check_flags_a_zero_lag_work_successor() -> None:
         calendar=Calendar(working_days=0b0011111),
     )
     result = schedule(project)
-    assert DrivingEdge("A", "B", "FS") in result.driving_edges
+    assert DrivingEdge(predecessor_id="A", successor_id="B", dep_type="FS") in result.driving_edges
     assert _float_inversions(project, result) == []
 
     broken = dataclasses.replace(
@@ -830,10 +865,13 @@ def test_ss_link_into_a_saturday_actual_start_is_not_driving() -> None:
     assert tasks["t2"].early_start == date(2027, 1, 30)  # verbatim Saturday actual
     assert tasks["t0"].total_float == timedelta(days=1)
     assert tasks["t2"].total_float == timedelta(0)
-    assert DrivingEdge("t0", "t2", "SS") not in result.driving_edges
+    assert (
+        DrivingEdge(predecessor_id="t0", successor_id="t2", dep_type="SS")
+        not in result.driving_edges
+    )
     assert result.driving_edges == [
-        DrivingEdge("t0", "t1", "FS"),
-        DrivingEdge("t2", "t3", "FS"),
+        DrivingEdge(predecessor_id="t0", successor_id="t1", dep_type="FS"),
+        DrivingEdge(predecessor_id="t2", successor_id="t3", dep_type="FS"),
     ]
     assert _float_inversions(project, result) == []
 
@@ -859,7 +897,9 @@ def test_ss_link_still_drives_a_work_successor_it_places() -> None:
     result = schedule(_saturday_actual_start_project(actual_start=None))
     tasks = {t.id: t for t in result.tasks}
     assert tasks["t2"].early_start == tasks["t0"].early_start
-    assert DrivingEdge("t0", "t2", "SS") in result.driving_edges
+    assert (
+        DrivingEdge(predecessor_id="t0", successor_id="t2", dep_type="SS") in result.driving_edges
+    )
 
 
 def _recorded_start_predecessor_project(actual_start: date | None = date(2026, 4, 1)) -> Project:
@@ -903,7 +943,9 @@ def test_recorded_start_driving_edge_can_carry_more_float_upstream() -> None:
     result = schedule(project)
     tasks = {t.id: t for t in result.tasks}
 
-    assert DrivingEdge("t0", "t1", "SS") in result.driving_edges
+    assert (
+        DrivingEdge(predecessor_id="t0", successor_id="t1", dep_type="SS") in result.driving_edges
+    )
     assert result.project_finish == tasks["t1"].early_finish
     assert tasks["t0"].total_float == timedelta(days=2)
     assert tasks["t1"].total_float == timedelta(0)
@@ -1018,8 +1060,12 @@ _SUNDAY_INSTANT_MILESTONE = Project(
         Task(id="B", name="B", duration=timedelta(days=3)),
     ],
     dependencies=[
-        Dependency("A", "M", DependencyType.FS, timedelta(days=1)),
-        Dependency("M", "B", DependencyType.FS, timedelta(days=2)),
+        Dependency(
+            predecessor_id="A", successor_id="M", dep_type=DependencyType.FS, lag=timedelta(days=1)
+        ),
+        Dependency(
+            predecessor_id="M", successor_id="B", dep_type=DependencyType.FS, lag=timedelta(days=2)
+        ),
     ],
 )
 
@@ -1153,7 +1199,9 @@ def test_zero_lag_link_across_calendars_that_places_its_successor_drives() -> No
     assert tasks["Y"].early_start == date(2027, 3, 8)
     # Float stays a separate output: X can still slip over its weekend.
     assert tasks["X"].free_float == timedelta(days=2)
-    assert result.driving_edges == [DrivingEdge("X", "Y", "FS")]
+    assert result.driving_edges == [
+        DrivingEdge(predecessor_id="X", successor_id="Y", dep_type="FS")
+    ]
     assert _undriven_placing_links(_SEVEN_INTO_FIVE) == []
 
 
@@ -1172,14 +1220,23 @@ def test_calendar_day_lag_onto_a_weekend_that_places_its_successor_drives() -> N
             Task(id="A", name="A", duration=timedelta(days=3)),
             Task(id="B", name="B", duration=timedelta(days=2)),
         ],
-        dependencies=[Dependency("A", "B", DependencyType.FS, timedelta(days=2))],
+        dependencies=[
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            )
+        ],
         calendar=Calendar(working_days=0b0011111),
     )
     result = schedule(project)
     tasks = {t.id: t for t in result.tasks}
     assert tasks["B"].early_start == date(2026, 3, 9)
     assert tasks["A"].free_float == timedelta(days=2)
-    assert result.driving_edges == [DrivingEdge("A", "B", "FS")]
+    assert result.driving_edges == [
+        DrivingEdge(predecessor_id="A", successor_id="B", dep_type="FS")
+    ]
     assert _undriven_placing_links(project) == []
 
 

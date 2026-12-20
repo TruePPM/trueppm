@@ -47,7 +47,7 @@ def _lattice(depth: int) -> Project:
         cur = [f"A{i}", f"B{i}"]
         tasks.append(Task(id=cur[0], name=cur[0], duration=timedelta(0)))
         tasks.append(Task(id=cur[1], name=cur[1], duration=timedelta(0), calendar_id="four"))
-        deps += [Dependency(p, c) for p in prev for c in cur]
+        deps += [Dependency(predecessor_id=p, successor_id=c) for p in prev for c in cur]
         prev = cur
     return Project(
         id="p",
@@ -70,7 +70,7 @@ def _chain(length: int) -> Project:
         tasks.append(
             Task(id=tid, name=tid, duration=timedelta(0), calendar_id="four" if i % 2 else None)
         )
-        deps.append(Dependency(prev, tid))
+        deps.append(Dependency(predecessor_id=prev, successor_id=tid))
         prev = tid
     return Project(
         id="p",
@@ -96,9 +96,11 @@ def _distinct_calendar_chain(length: int) -> Project:
     for i in range(length):
         tid = f"M{i}"
         day = date(2030, 1, 1) + timedelta(days=i)
-        calendars[f"c{i}"] = Calendar(working_days=0b0011111, exceptions=(DateRange(day, day),))
+        calendars[f"c{i}"] = Calendar(
+            working_days=0b0011111, exceptions=(DateRange(start=day, end=day),)
+        )
         tasks.append(Task(id=tid, name=tid, duration=timedelta(0), calendar_id=f"c{i}"))
-        deps.append(Dependency(prev, tid))
+        deps.append(Dependency(predecessor_id=prev, successor_id=tid))
         prev = tid
     return Project(
         id="p",

@@ -70,7 +70,14 @@ def _project(
         name="p",
         start_date=START,
         tasks=[pred, succ],
-        dependencies=[Dependency("A", "B", dep_type, timedelta(days=lag_days))],
+        dependencies=[
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=dep_type,
+                lag=timedelta(days=lag_days),
+            )
+        ],
         calendar=Calendar(working_days=WEEKDAYS),
         calendars=calendars,
         status_date=status,
@@ -222,8 +229,13 @@ def test_started_predecessor_held_past_its_actual_by_a_predecessor() -> None:
         start_date=START,
         tasks=[p, a, b],
         dependencies=[
-            Dependency("P", "A"),
-            Dependency("A", "B", DependencyType.SS, timedelta(days=3)),
+            Dependency(predecessor_id="P", successor_id="A"),
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=3),
+            ),
         ],
         calendar=Calendar(working_days=WEEKDAYS),
     )
@@ -247,7 +259,14 @@ def test_ss_link_out_of_a_started_task_imposes_no_late_bound_on_it() -> None:
         name="p",
         start_date=START,
         tasks=[a, b],
-        dependencies=[Dependency("A", "B", DependencyType.SS, timedelta(days=2))],
+        dependencies=[
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=2),
+            )
+        ],
         calendar=Calendar(working_days=WEEKDAYS),
         status_date=date(2026, 3, 9),
     )
@@ -269,7 +288,14 @@ def test_ss_link_out_of_a_started_task_is_reported_as_driving() -> None:
         name="p",
         start_date=START,
         tasks=[a, b],
-        dependencies=[Dependency("A", "B", DependencyType.SS, timedelta(days=10))],
+        dependencies=[
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=10),
+            )
+        ],
         calendar=Calendar(working_days=WEEKDAYS),
         status_date=date(2026, 3, 4),
     )
@@ -288,7 +314,14 @@ def test_milestone_successor_measures_from_the_recorded_start() -> None:
             name="p",
             start_date=START,
             tasks=[a, ms],
-            dependencies=[Dependency("A", "M", DependencyType.SS, timedelta(days=10))],
+            dependencies=[
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="M",
+                    dep_type=DependencyType.SS,
+                    lag=timedelta(days=10),
+                )
+            ],
             calendar=Calendar(working_days=WEEKDAYS),
             status_date=status,
         )
@@ -316,7 +349,11 @@ def test_monte_carlo_matches_schedule_on_a_zero_variance_project(
         name="p",
         start_date=START,
         tasks=[pred, b],
-        dependencies=[Dependency("A", "B", dep_type, timedelta(days=lag))],
+        dependencies=[
+            Dependency(
+                predecessor_id="A", successor_id="B", dep_type=dep_type, lag=timedelta(days=lag)
+            )
+        ],
         calendar=Calendar(working_days=WEEKDAYS),
         status_date=status,
     )
@@ -339,7 +376,14 @@ def test_per_task_calendar_holiday_on_the_bound() -> None:
             name="p",
             start_date=START,
             tasks=[pred, b],
-            dependencies=[Dependency("A", "B", DependencyType.SS, timedelta(days=10))],
+            dependencies=[
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="B",
+                    dep_type=DependencyType.SS,
+                    lag=timedelta(days=10),
+                )
+            ],
             calendar=Calendar(working_days=WEEKDAYS),
             calendars={"hol": hol},
             status_date=status,
@@ -425,7 +469,14 @@ def test_no_actual_start_link_keeps_its_late_date_bound() -> None:
         name="p",
         start_date=START,
         tasks=[a, b],
-        dependencies=[Dependency("A", "B", DependencyType.SS, timedelta(days=16))],
+        dependencies=[
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=16),
+            )
+        ],
         calendar=Calendar(working_days=WEEKDAYS),
         status_date=date(2026, 3, 9),
     )
@@ -481,8 +532,18 @@ def test_monte_carlo_pad_reaches_a_span_start_before_the_project_start(
         start_date=START,
         tasks=[a, b, c],
         dependencies=[
-            Dependency("A", "B", DependencyType.SF, timedelta(days=sf_lag)),
-            Dependency("B", "C", DependencyType.SS, timedelta(days=ss_lag)),
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.SF,
+                lag=timedelta(days=sf_lag),
+            ),
+            Dependency(
+                predecessor_id="B",
+                successor_id="C",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=ss_lag),
+            ),
         ],
         calendar=Calendar(working_days=WEEKDAYS),
     )
@@ -512,8 +573,18 @@ def test_monte_carlo_pad_auditor_shape() -> None:
         start_date=START,
         tasks=[a, b, c],
         dependencies=[
-            Dependency("A", "B", DependencyType.SF, timedelta(days=-5)),
-            Dependency("B", "C", DependencyType.SS, timedelta(days=40)),
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.SF,
+                lag=timedelta(days=-5),
+            ),
+            Dependency(
+                predecessor_id="B",
+                successor_id="C",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=40),
+            ),
         ],
         calendar=Calendar(working_days=WEEKDAYS),
     )
@@ -549,7 +620,10 @@ def _floor_search_network(seed: int) -> Project:
         tasks.append(task)
     deps = [
         Dependency(
-            f"T{i}", f"T{j}", r.choice(list(DependencyType)), timedelta(days=r.randint(-3, 5))
+            predecessor_id=f"T{i}",
+            successor_id=f"T{j}",
+            dep_type=r.choice(list(DependencyType)),
+            lag=timedelta(days=r.randint(-3, 5)),
         )
         for j in range(1, n)
         for i in range(j)
@@ -630,7 +704,11 @@ def _snet_project(*, snet: date | None, actual: date | None) -> Project:
         name="p",
         start_date=START,
         tasks=[a, b],
-        dependencies=[Dependency("A", "B", DependencyType.FS, timedelta(0))],
+        dependencies=[
+            Dependency(
+                predecessor_id="A", successor_id="B", dep_type=DependencyType.FS, lag=timedelta(0)
+            )
+        ],
         calendar=Calendar(working_days=WEEKDAYS),
         status_date=_DATA_DATE,
     )

@@ -209,7 +209,7 @@ class TestRoundTrip:
         assert [f.name for f in dataclasses.fields(DrivingEdge)] == [
             "predecessor_id", "successor_id", "dep_type",
         ]  # fmt: skip
-        edge = DrivingEdge("A", "B", "FS")
+        edge = DrivingEdge(predecessor_id="A", successor_id="B", dep_type="FS")
         assert set(edge.to_dict()) == {"predecessor_id", "successor_id", "dep_type"}
         with pytest.raises(dataclasses.FrozenInstanceError):
             edge.dep_type = "SS"  # type: ignore[misc]

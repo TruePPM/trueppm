@@ -39,7 +39,10 @@ def _project_file(tmp_path: Path) -> str:
             ),
             Task(id="C", name="Verify", duration=timedelta(days=2)),
         ],
-        dependencies=[Dependency("A", "B"), Dependency("B", "C")],
+        dependencies=[
+            Dependency(predecessor_id="A", successor_id="B"),
+            Dependency(predecessor_id="B", successor_id="C"),
+        ],
         calendar=Calendar(),
     )
     path = tmp_path / "project.json"

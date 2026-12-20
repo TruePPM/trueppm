@@ -529,29 +529,29 @@ def test_a_completed_milestone_with_actuals_reads_as_the_engine_places_it(
 
     day = date(2026, 3, 4)
     project = Project(
-        "p",
-        "p",
-        date(2026, 3, 2),
-        [
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[
             Task(
-                "A",
-                "A",
-                timedelta(days=3),
+                id="A",
+                name="A",
+                duration=timedelta(days=3),
                 percent_complete=100.0,
                 actual_start=date(2026, 3, 2),
                 actual_finish=day,
             ),
             Task(
-                "M",
-                "M",
-                timedelta(0),
+                id="M",
+                name="M",
+                duration=timedelta(0),
                 percent_complete=100.0,
                 live_day_end_on=day if after_work else None,
                 **actuals,  # type: ignore[arg-type]
             ),
         ],
-        [Dependency("A", "M")] if after_work else [],
-        SchedCalendar(),
+        dependencies=[Dependency(predecessor_id="A", successor_id="M")] if after_work else [],
+        calendar=SchedCalendar(),
     )
     m = next(t for t in schedule(project).tasks if t.id == "M")
     assert m.early_finish == day
@@ -573,15 +573,15 @@ def test_a_completed_milestone_without_actuals_reads_as_the_engine_places_it() -
     from trueppm_scheduler.engine import _milestone_instants
 
     project = Project(
-        "p",
-        "p",
-        date(2026, 3, 2),
-        [
-            Task("A", "A", timedelta(days=3)),
-            Task("M", "M", timedelta(0), percent_complete=100.0),
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[
+            Task(id="A", name="A", duration=timedelta(days=3)),
+            Task(id="M", name="M", duration=timedelta(0), percent_complete=100.0),
         ],
-        [Dependency("A", "M")],
-        SchedCalendar(),
+        dependencies=[Dependency(predecessor_id="A", successor_id="M")],
+        calendar=SchedCalendar(),
     )
     m = next(t for t in schedule(project).tasks if t.id == "M")
     assert m.early_finish == date(2026, 3, 2)

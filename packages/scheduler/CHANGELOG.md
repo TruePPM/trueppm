@@ -18,6 +18,17 @@ change between releases. Pin an exact version (e.g.
 
 ### Changed
 
+- **Breaking: every exported dataclass is now constructed by keyword only**
+  ([#3788](https://gitlab.com/trueppm/trueppm/-/issues/3788)). `Task`, `Project`,
+  `Calendar`, `Dependency`, `DateRange`, `MonteCarloResult` and the other 14
+  dataclasses in `__all__` (the three cost types already were) are
+  `kw_only=True`, and `MonteCarloResult.__init__` takes a leading `*`. `Task("t1",
+  "Build", timedelta(days=5))` now raises `TypeError` instead of binding by
+  position; write `Task(id="t1", name="Build", duration=timedelta(days=5))`.
+  Positional order is therefore no longer part of the public contract, so fields
+  can be added anywhere without re-binding a consumer's arguments. This lands
+  before 1.0 because it cannot be made after it.
+
 - An FF or SF link between tasks on two different calendars is now drawn
   (ADR-1574, #4639): the predecessor's calendar reads the anchor and the
   successor's calendar places the finish. A zero-lag link reaches the anchor in

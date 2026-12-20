@@ -274,7 +274,7 @@ def test_a_closed_milestone_finish_is_read_on_its_cpm_edge(
         name="p",
         start_date=date(2026, 3, 16),
         tasks=tasks,
-        dependencies=[Dependency(u, v) for u, v in links],
+        dependencies=[Dependency(predecessor_id=u, successor_id=v) for u, v in links],
         calendars={"four": _FOUR_DAY} if any(t.calendar_id for t in tasks) else None,
     )
     assert _cpm_reading(project) == expected
@@ -403,7 +403,7 @@ def _recorded_edge_projects(draw: st.DrawFn) -> Project:
         if draw(st.booleans()):
             pred = Task(id=f"{t.id}_open", name="t", duration=timedelta(days=1))
             project.tasks.append(pred)
-            project.dependencies.append(Dependency(pred.id, t.id))
+            project.dependencies.append(Dependency(predecessor_id=pred.id, successor_id=t.id))
     return project
 
 
@@ -427,7 +427,7 @@ def _recorded_edge_projects(draw: st.DrawFn) -> Project:
             Task(id="A", name="A", duration=timedelta(days=1)),
             _closed("M", actual_finish=_SAT, live_day_end_on=_SAT),
         ],
-        dependencies=[Dependency("A", "M")],
+        dependencies=[Dependency(predecessor_id="A", successor_id="M")],
     )
 )
 @given(project=_recorded_edge_projects())
@@ -576,7 +576,7 @@ def _outranked_start_of_day_project() -> Project:
     )
 
     def link(p: str, s: str, kind: DependencyType = DependencyType.FS, lag: int = 0) -> Dependency:
-        return Dependency(p, s, dep_type=kind, lag=timedelta(days=lag))
+        return Dependency(predecessor_id=p, successor_id=s, dep_type=kind, lag=timedelta(days=lag))
 
     return Project(
         id="p",
@@ -855,7 +855,7 @@ def _chain(**b_fields: object) -> Project:
             Task(id="A", name="A", duration=timedelta(days=5)),
             Task(id="B", name="B", duration=timedelta(days=5), **b_fields),  # type: ignore[arg-type]
         ],
-        dependencies=[Dependency("A", "B", dep_type=dep_type, lag=lag)],  # type: ignore[arg-type]
+        dependencies=[Dependency(predecessor_id="A", successor_id="B", dep_type=dep_type, lag=lag)],  # type: ignore[arg-type]
         status_date=status_date,  # type: ignore[arg-type]
     )
 
@@ -991,7 +991,14 @@ class TestPercentileOnAReferenceGapDay:
                 ),
                 Task(id="M", name="M", duration=timedelta(0), calendar_id="fourday"),
             ],
-            dependencies=[Dependency("A", "M", dep_type=DependencyType.SS, lag=timedelta(days=5))],
+            dependencies=[
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="M",
+                    dep_type=DependencyType.SS,
+                    lag=timedelta(days=5),
+                )
+            ],
         )
 
     def test_p95_is_not_before_p50_or_any_run(self) -> None:

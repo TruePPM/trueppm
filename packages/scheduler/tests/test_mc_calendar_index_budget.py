@@ -45,7 +45,9 @@ def _project(
     deps = [Dependency(predecessor_id=f"s{i - 1}", successor_id=f"s{i}") for i in range(1, chain)]
     calendars: dict[str, Calendar] = {}
     for k in range(n_calendars):
-        exc = (DateRange(START + timedelta(days=400 + k), START + timedelta(days=400 + k)),)
+        exc = (
+            DateRange(start=START + timedelta(days=400 + k), end=START + timedelta(days=400 + k)),
+        )
         calendars[f"c{k}"] = Calendar(working_days=127, exceptions=exc if distinct else ())
         tasks.append(
             Task(id=f"k{k}", name=f"k{k}", duration=timedelta(days=1), calendar_id=f"c{k}")

@@ -35,8 +35,8 @@ def _calendar() -> Calendar:
     return Calendar(
         working_days=0b0011111,
         exceptions=[
-            DateRange(date(2026, 1, 19), date(2026, 1, 19)),
-            DateRange(date(2026, 2, 2), date(2026, 2, 4)),
+            DateRange(start=date(2026, 1, 19), end=date(2026, 1, 19)),
+            DateRange(start=date(2026, 2, 2), end=date(2026, 2, 4)),
         ],
     )
 
@@ -61,10 +61,15 @@ def _project() -> Project:
             Task(id="M", name="M", duration=timedelta(0)),
         ],
         dependencies=[
-            Dependency("A", "B", DependencyType.FS, lag=timedelta(days=1)),
-            Dependency("A", "C", DependencyType.SS),
-            Dependency("B", "M", DependencyType.FS),
-            Dependency("C", "M", DependencyType.FF),
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=1),
+            ),
+            Dependency(predecessor_id="A", successor_id="C", dep_type=DependencyType.SS),
+            Dependency(predecessor_id="B", successor_id="M", dep_type=DependencyType.FS),
+            Dependency(predecessor_id="C", successor_id="M", dep_type=DependencyType.FF),
         ],
     )
 
@@ -89,7 +94,7 @@ class TestRoundTrip:
         assert _roundtrip(dep, protocol) == dep
 
     def test_date_range(self, protocol: int) -> None:
-        rng = DateRange(date(2026, 1, 1), date(2026, 1, 3))
+        rng = DateRange(start=date(2026, 1, 1), end=date(2026, 1, 3))
         assert _roundtrip(rng, protocol) == rng
 
     def test_calendar_with_exceptions(self, protocol: int) -> None:
@@ -111,7 +116,7 @@ class TestRoundTrip:
 
     def test_calendar_unpickled_is_still_normalized_and_cached(self, protocol: int) -> None:
         copy = _roundtrip(_calendar(), protocol)
-        copy.exceptions = [DateRange(date(2026, 3, 2), date(2026, 3, 2))]  # type: ignore[assignment]
+        copy.exceptions = [DateRange(start=date(2026, 3, 2), end=date(2026, 3, 2))]  # type: ignore[assignment]
         assert isinstance(copy.exceptions, tuple)
         assert copy.is_working_day(date(2026, 3, 2)) is False
         assert copy.is_working_day(date(2026, 1, 19)) is True  # old exception is gone
@@ -341,7 +346,7 @@ def test_calendar_and_frozen_daterange_subclasses_survive() -> None:
         assert type(c) is _Cal
         assert c.extra == "kept"  # type: ignore[attr-defined]
         assert c.working_days == 0b0011111
-    dr = _DR(date(2026, 1, 1), date(2026, 1, 2))
+    dr = _DR(start=date(2026, 1, 1), end=date(2026, 1, 2))
     object.__setattr__(dr, "extra", "kept")
     for c in _roundtrips(dr):
         assert type(c) is _DR

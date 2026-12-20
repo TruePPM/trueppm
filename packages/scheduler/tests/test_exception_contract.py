@@ -180,8 +180,8 @@ def _entry_points() -> dict[str, Any]:
         "derive_value(result)": lambda a: derive_value(p, tid, "early_start", a),
         "Calendar.compose(calendars)": lambda a: Calendar.compose(a),
         "Calendar.compose([element])": lambda a: Calendar.compose([a]),
-        "DateRange(start)": lambda a: DateRange(a, date(2026, 1, 2)),
-        "DateRange(end)": lambda a: DateRange(date(2026, 1, 1), a),
+        "DateRange(start)": lambda a: DateRange(start=a, end=date(2026, 1, 2)),
+        "DateRange(end)": lambda a: DateRange(start=date(2026, 1, 1), end=a),
         "to_graph(result)": lambda a: to_graph(a, p),
         "to_graph(project)": lambda a: to_graph(schedule(p), a),
     }
@@ -244,9 +244,9 @@ def test_date_range_refuses_datetime() -> None:
     from datetime import datetime
 
     with pytest.raises(SchedulerError):
-        DateRange(datetime(2026, 1, 1), date(2026, 1, 2))
+        DateRange(start=datetime(2026, 1, 1), end=date(2026, 1, 2))
     with pytest.raises(SchedulerError):
-        DateRange(date(2026, 1, 1), datetime(2026, 1, 2))
+        DateRange(start=date(2026, 1, 1), end=datetime(2026, 1, 2))
 
 
 def test_monte_carlo_runs_ceiling_and_cap_types() -> None:
@@ -298,7 +298,7 @@ def test_perturb_rejects_bool_overflow_and_float(delta: Any) -> None:
 
 def test_string_date_range_refused_at_construction() -> None:
     with pytest.raises(SchedulerError):
-        DateRange("2026-01-01", "2026-01-02")  # type: ignore[arg-type]
+        DateRange(start="2026-01-01", end="2026-01-02")  # type: ignore[arg-type]
 
 
 # --- Sibling parser hardening (#4522) ----------------------------------------

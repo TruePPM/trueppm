@@ -85,10 +85,10 @@ def test_critical_chain_task_outranks_off_path_task_of_equal_variance() -> None:
             _pert("D", 4, 8, 20),  # same spread, but off the critical path
         ],
         dependencies=[
-            Dependency("A", "B", DependencyType.FS),
-            Dependency("B", "C", DependencyType.FS),
+            Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FS),
+            Dependency(predecessor_id="B", successor_id="C", dep_type=DependencyType.FS),
             # D depends only on A and has no successors → lots of float.
-            Dependency("A", "D", DependencyType.FS),
+            Dependency(predecessor_id="A", successor_id="D", dep_type=DependencyType.FS),
         ],
     )
     result = monte_carlo(project, runs=3000, seed=7, max_runs=None)
@@ -111,7 +111,9 @@ def test_higher_variance_critical_task_is_more_sensitive() -> None:
             _pert("low", 5, 6, 7),  # tight
             _pert("high", 2, 6, 30),  # wide
         ],
-        dependencies=[Dependency("low", "high", DependencyType.FS)],
+        dependencies=[
+            Dependency(predecessor_id="low", successor_id="high", dep_type=DependencyType.FS)
+        ],
     )
     result = monte_carlo(project, runs=3000, seed=11, max_runs=None)
     by_id = {s.task_id: s.index for s in result.sensitivity}
@@ -129,7 +131,7 @@ def test_deterministic_project_has_empty_sensitivity() -> None:
             Task(id="A", name="A", duration=timedelta(days=5)),
             Task(id="B", name="B", duration=timedelta(days=3)),
         ],
-        dependencies=[Dependency("A", "B", DependencyType.FS)],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FS)],
     )
     result = monte_carlo(project, runs=500, seed=1)
     assert result.sensitivity == []
@@ -143,7 +145,9 @@ def test_zero_variance_tasks_are_omitted() -> None:
             Task(id="fixed", name="fixed", duration=timedelta(days=5)),  # no estimates
             _pert("variable", 2, 6, 20),
         ],
-        dependencies=[Dependency("fixed", "variable", DependencyType.FS)],
+        dependencies=[
+            Dependency(predecessor_id="fixed", successor_id="variable", dep_type=DependencyType.FS)
+        ],
     )
     result = monte_carlo(project, runs=1500, seed=3, max_runs=None)
     ids = {s.task_id for s in result.sensitivity}
@@ -157,7 +161,9 @@ def test_milestone_is_omitted() -> None:
             _pert("work", 3, 6, 15),
             Task(id="ms", name="ms", duration=timedelta(0)),  # zero-duration milestone
         ],
-        dependencies=[Dependency("work", "ms", DependencyType.FS)],
+        dependencies=[
+            Dependency(predecessor_id="work", successor_id="ms", dep_type=DependencyType.FS)
+        ],
     )
     result = monte_carlo(project, runs=1500, seed=5, max_runs=None)
     ids = {s.task_id for s in result.sensitivity}
@@ -178,7 +184,9 @@ def test_completed_task_with_estimate_is_omitted() -> None:
     done.actual_finish = date(2026, 3, 5)
     project = _make_project(
         tasks=[done, _pert("variable", 2, 6, 20)],
-        dependencies=[Dependency("done", "variable", DependencyType.FS)],
+        dependencies=[
+            Dependency(predecessor_id="done", successor_id="variable", dep_type=DependencyType.FS)
+        ],
     )
     result = monte_carlo(project, runs=1500, seed=3, max_runs=None)
     ids = {s.task_id for s in result.sensitivity}
@@ -193,7 +201,10 @@ def test_completed_task_with_estimate_is_omitted() -> None:
 
 def _chain(n: int) -> Project:
     tasks = [_pert(f"t{i}", 2, 6, 18) for i in range(n)]
-    deps = [Dependency(f"t{i}", f"t{i + 1}", DependencyType.FS) for i in range(n - 1)]
+    deps = [
+        Dependency(predecessor_id=f"t{i}", successor_id=f"t{i + 1}", dep_type=DependencyType.FS)
+        for i in range(n - 1)
+    ]
     return _make_project(tasks, deps)
 
 

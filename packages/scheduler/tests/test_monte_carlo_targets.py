@@ -221,7 +221,7 @@ class TestNeverLaterThanProject:
                 _fs("gate", "spread"),
                 _fs("spread", "work", lag=4 * day),
                 _fs("gate", "work"),
-                Dependency("gate", "join", DependencyType.SS),
+                Dependency(predecessor_id="gate", successor_id="join", dep_type=DependencyType.SS),
                 _fs("spread", "join", lag=5 * day),
             ],
         )

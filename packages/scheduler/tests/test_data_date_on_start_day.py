@@ -52,7 +52,7 @@ def _sf_project(status_date: date | None) -> Project:
             Task(id="A", name="A", duration=timedelta(days=1)),
             Task(id="B", name="B", duration=timedelta(days=2), calendar_id="tus"),
         ],
-        dependencies=[Dependency("A", "B", DependencyType.SF)],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.SF)],
         calendars={"tus": Calendar(working_days=TUE_TO_SAT)},
     )
 
@@ -66,7 +66,7 @@ def _closed_week(
         name="p",
         start_date=MON,
         status_date=status_date,
-        calendar=Calendar(exceptions=[DateRange(MON, date(2026, 3, 6))]),
+        calendar=Calendar(exceptions=[DateRange(start=MON, end=date(2026, 3, 6))]),
         tasks=[
             Task(
                 id="A",
@@ -78,7 +78,7 @@ def _closed_week(
             ),
             Task(id="B", name="B", duration=timedelta(days=1)),
         ],
-        dependencies=[Dependency("A", "B")],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B")],
     )
 
 

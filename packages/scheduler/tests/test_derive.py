@@ -84,13 +84,24 @@ class TestFaithfulness:
                 task("R", "Long tail", 9),
             ],
             dependencies=[
-                Dependency("A", "B"),  # FS
-                Dependency("A", "C", dep_type=DependencyType.SS, lag=timedelta(days=1)),
-                Dependency("B", "D"),  # FS
-                Dependency("C", "D"),  # FS
-                Dependency("A", "E"),  # FS — E is slack (short, parallel)
-                Dependency("P", "Q", dep_type=DependencyType.SS),  # SS — pulls P's LS back
-                Dependency("Q", "R"),  # FS — long chain keeps Q (hence P's LS) early
+                Dependency(predecessor_id="A", successor_id="B"),  # FS
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="C",
+                    dep_type=DependencyType.SS,
+                    lag=timedelta(days=1),
+                ),
+                Dependency(predecessor_id="B", successor_id="D"),  # FS
+                Dependency(predecessor_id="C", successor_id="D"),  # FS
+                Dependency(
+                    predecessor_id="A", successor_id="E"
+                ),  # FS — E is slack (short, parallel)
+                Dependency(
+                    predecessor_id="P", successor_id="Q", dep_type=DependencyType.SS
+                ),  # SS — pulls P's LS back
+                Dependency(
+                    predecessor_id="Q", successor_id="R"
+                ),  # FS — long chain keeps Q (hence P's LS) early
             ],
         )
 
@@ -164,7 +175,7 @@ class TestFaithfulness:
                 ),
                 task("C", "Long parallel driver", 20),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         result = schedule(project)
         by_id = {t.id: t for t in result.tasks}
@@ -222,7 +233,7 @@ class TestForward:
     def test_fs_successor_names_driving_predecessor(self) -> None:
         p = make_project(
             [task("A", "Design", 3), task("B", "Build", 2)],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         d = derive_value(p, "B", Quantity.EARLY_START)
         assert d.binding is not None
@@ -235,7 +246,7 @@ class TestForward:
     def test_fs_lag_recorded(self) -> None:
         p = make_project(
             [task("A", "A", 3), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B", lag=timedelta(days=2))],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B", lag=timedelta(days=2))],
         )
         d = derive_value(p, "B", Quantity.EARLY_START)
         assert d.binding is not None
@@ -245,7 +256,10 @@ class TestForward:
         # A finishes later than the short B, so A binds C's start; B is a candidate.
         p = make_project(
             [task("A", "Long", 5), task("B", "Short", 1), task("C", "C", 2)],
-            dependencies=[Dependency("A", "C"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="C"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
         )
         d = derive_value(p, "C", Quantity.EARLY_START)
         assert d.binding is not None
@@ -259,7 +273,9 @@ class TestForward:
     def test_ss_dependency_kind(self) -> None:
         p = make_project(
             [task("A", "A", 4), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B", dep_type=DependencyType.SS)],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.SS)
+            ],
         )
         d = derive_value(p, "B", Quantity.EARLY_START)
         assert d.binding is not None
@@ -268,7 +284,9 @@ class TestForward:
     def test_ff_dependency_drives_early_finish(self) -> None:
         p = make_project(
             [task("A", "A", 5), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B", dep_type=DependencyType.FF)],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FF)
+            ],
         )
         d = derive_value(p, "B", Quantity.EARLY_FINISH)
         assert d.binding is not None
@@ -287,7 +305,7 @@ class TestForward:
         # calendar's own contribution must be reported, not the raw offset.
         p = make_project(
             [task("A", "A", 5), task("B", "B", 1)],  # A: Mon-Fri
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         d = derive_value(p, "B", Quantity.EARLY_START)
         assert d.binding is not None
@@ -305,7 +323,7 @@ class TestBackward:
     def test_late_finish_of_terminal_bound_by_project_finish(self) -> None:
         p = make_project(
             [task("A", "A", 3), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         d = derive_value(p, "B", Quantity.LATE_FINISH)
         assert d.pass_ == "backward"
@@ -315,7 +333,7 @@ class TestBackward:
     def test_late_finish_bound_by_successor(self) -> None:
         p = make_project(
             [task("A", "A", 3), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         d = derive_value(p, "A", Quantity.LATE_FINISH)
         assert d.binding is not None
@@ -332,7 +350,10 @@ class TestFloat:
     def test_total_float_matches_engine(self) -> None:
         p = make_project(
             [task("A", "Crit", 5), task("B", "Slack", 1), task("C", "C", 2)],
-            dependencies=[Dependency("A", "C"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="C"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
         )
         result = schedule(p)
         by_id = {t.id: t for t in result.tasks}
@@ -344,7 +365,10 @@ class TestFloat:
     def test_free_float_binding_successor(self) -> None:
         p = make_project(
             [task("A", "A", 2), task("B", "B", 2), task("C", "C", 2)],
-            dependencies=[Dependency("A", "B"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
         )
         result = schedule(p)
         by_id = {t.id: t for t in result.tasks}
@@ -361,7 +385,7 @@ class TestFloat:
         # reported 0 — the regression #1853 fixes in the derivation.
         p = make_project(
             [task("A", "A", 3), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B", lag=timedelta(days=2))],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B", lag=timedelta(days=2))],
         )
         result = schedule(p)
         by_id = {t.id: t for t in result.tasks}
@@ -389,7 +413,11 @@ class TestFloat:
         # pair real total float so the successor slack (not the cap) can bind.
         p = make_project(
             [task("A", "A", 2), task("B", "B", 2), task("L", "Long", 10)],
-            dependencies=[Dependency("A", "B", dep_type=dep_type, lag=timedelta(days=4))],
+            dependencies=[
+                Dependency(
+                    predecessor_id="A", successor_id="B", dep_type=dep_type, lag=timedelta(days=4)
+                )
+            ],
         )
         result = schedule(p)
         by_id = {t.id: t for t in result.tasks}
@@ -408,7 +436,7 @@ class TestFloat:
         seven = Calendar(working_days=0b111_1111)
         p = make_project(
             [task("A", "A", 3, calendar_id="seven"), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B", lag=timedelta(days=2))],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B", lag=timedelta(days=2))],
             calendars={"seven": seven},
         )
         result = schedule(p)
@@ -422,7 +450,7 @@ class TestFloat:
     def test_free_float_no_successors_falls_back_to_total_float(self) -> None:
         p = make_project(
             [task("A", "A", 3), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         result = schedule(p)
         d = derive_value(p, "B", Quantity.FREE_FLOAT, result=result)
@@ -449,7 +477,7 @@ class TestProgress:
                 ),
                 task("B", "B", 2),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         d = derive_value(p, "A", Quantity.EARLY_FINISH)
         assert d.binding is not None
@@ -513,7 +541,7 @@ class TestProgress:
                 # 4-Mar, but B actually started 10-Mar.
                 task("B", "B", 4, actual_start=date(2026, 3, 10), percent_complete=50.0),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         d = derive_value(p, "B", Quantity.EARLY_START)
         assert d.binding is not None
@@ -564,7 +592,7 @@ class TestErrorsAndSerialization:
     def test_to_dict_is_json_serializable(self) -> None:
         p = make_project(
             [task("A", "A", 3), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         d = derive_value(p, "B", Quantity.EARLY_START)
         payload = d.to_dict()
@@ -602,11 +630,21 @@ class TestPrebuiltResultEquivalence:
                 task("E", "Docs", 1),
             ],
             dependencies=[
-                Dependency("A", "B"),  # FS
-                Dependency("A", "C", dep_type=DependencyType.SS, lag=timedelta(days=1)),
-                Dependency("B", "D", dep_type=DependencyType.FF),
-                Dependency("C", "D"),  # FS
-                Dependency("D", "E", dep_type=DependencyType.SF, lag=timedelta(days=2)),
+                Dependency(predecessor_id="A", successor_id="B"),  # FS
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="C",
+                    dep_type=DependencyType.SS,
+                    lag=timedelta(days=1),
+                ),
+                Dependency(predecessor_id="B", successor_id="D", dep_type=DependencyType.FF),
+                Dependency(predecessor_id="C", successor_id="D"),  # FS
+                Dependency(
+                    predecessor_id="D",
+                    successor_id="E",
+                    dep_type=DependencyType.SF,
+                    lag=timedelta(days=2),
+                ),
             ],
         )
         result = schedule(project)
@@ -641,7 +679,7 @@ class TestLateWindowFloorDerivation:
     def _milestone_project(self) -> Project:
         return make_project(
             [task("M", "Milestone", 0, actual_start=self.SAT), task("N", "After", 0)],
-            dependencies=[Dependency("M", "N")],
+            dependencies=[Dependency(predecessor_id="M", successor_id="N")],
             start=date(2026, 2, 2),
         )
 
@@ -705,7 +743,14 @@ class TestLateWindowFloorDerivation:
                 task("A", "A", 5, percent_complete=37.0, actual_start=date(2027, 2, 28)),
                 task("B", "B", 11, percent_complete=58.0),
             ],
-            dependencies=[Dependency("A", "B", dep_type=DependencyType.SS, lag=timedelta(days=5))],
+            dependencies=[
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="B",
+                    dep_type=DependencyType.SS,
+                    lag=timedelta(days=5),
+                )
+            ],
             start=date(2027, 2, 1),
         )
         for quantity in (Quantity.LATE_START, Quantity.LATE_FINISH):
@@ -718,7 +763,7 @@ class TestLateWindowFloorDerivation:
         still be explained by the duration expansion that really produced it."""
         p = make_project(
             [task("A", "A", 3), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         d = derive_value(p, "A", Quantity.LATE_START)
         assert [c.kind for c in d.contributions if c.is_binding] == ["duration_from_late_finish"]
@@ -740,8 +785,8 @@ def test_free_float_into_a_saturday_actual_start_matches_the_engine() -> None:
             task("e", "e", 0),
         ],
         dependencies=[
-            Dependency("a", "w", dep_type=DependencyType.SS),
-            Dependency("w", "e"),
+            Dependency(predecessor_id="a", successor_id="w", dep_type=DependencyType.SS),
+            Dependency(predecessor_id="w", successor_id="e"),
         ],
         status_date=date(2027, 1, 29),
     )
@@ -764,22 +809,27 @@ def test_free_float_through_a_milestone_into_a_saturday_actual_start() -> None:
     already snaps the same way and must explain the same two.
     """
     s = Task(
-        "S",
-        "S",
-        timedelta(days=1),
+        id="S",
+        name="S",
+        duration=timedelta(days=1),
         percent_complete=10.0,
         actual_start=date(2026, 3, 14),
     )
     p = Project(
-        "p",
-        "p",
-        date(2026, 3, 2),
-        [task("P", "P", 1), task("M", "M", 0), s],
-        [
-            Dependency("P", "M", dep_type=DependencyType.SS, lag=timedelta(days=5)),
-            Dependency("M", "S", lag=timedelta(days=6)),
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[task("P", "P", 1), task("M", "M", 0), s],
+        dependencies=[
+            Dependency(
+                predecessor_id="P",
+                successor_id="M",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=5),
+            ),
+            Dependency(predecessor_id="M", successor_id="S", lag=timedelta(days=6)),
         ],
-        Calendar(),
+        calendar=Calendar(),
     )
     result = schedule(p)
     engine_p = {t.id: t for t in result.tasks}["P"]

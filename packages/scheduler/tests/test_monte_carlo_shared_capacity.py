@@ -83,7 +83,10 @@ def test_capacity_before_a_story_is_ready_is_not_spent_on_it() -> None:
     # the stories start after the phase, so the finish is 20 working days, not 10.
     design = Task(id="d", name="design", duration=timedelta(days=10))
     stories = [_story("a", 10), _story("b", 10)]
-    deps = [Dependency("d", "a"), Dependency("d", "b")]
+    deps = [
+        Dependency(predecessor_id="d", successor_id="a"),
+        Dependency(predecessor_id="d", successor_id="b"),
+    ]
     result = monte_carlo(_project([design, *stories], deps), runs=50, seed=1)
     assert result.p50 == result.p95 == date(2026, 1, 30)
 
@@ -106,7 +109,10 @@ def test_seeded_results_do_not_depend_on_the_chunk_size(monkeypatch: pytest.Monk
     project = _project(
         [_story(f"s{i}", 7 + i) for i in range(6)]
         + [Task(id="w", name="w", duration=timedelta(days=4))],
-        [Dependency("s0", "s3"), Dependency("w", "s4")],
+        [
+            Dependency(predecessor_id="s0", successor_id="s3"),
+            Dependency(predecessor_id="w", successor_id="s4"),
+        ],
         velocity_samples=[5, 12, 20, 31],
     )
     whole = monte_carlo(project, runs=3000, seed=11)

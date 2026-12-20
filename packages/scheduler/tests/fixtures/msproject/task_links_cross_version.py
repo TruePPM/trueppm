@@ -159,8 +159,8 @@ def build_project(start_date: date, lag_days: int = 2) -> Project:
     ]
     dependencies = [
         Dependency(
-            "11",
-            "12",
+            predecessor_id="11",
+            successor_id="12",
             dep_type=DependencyType.SF,
             lag=timedelta(days=lag_days),
         ),

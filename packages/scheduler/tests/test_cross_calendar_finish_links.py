@@ -37,7 +37,7 @@ from trueppm_scheduler.models import (
 MON = date(2026, 1, 5)
 SEVEN = Calendar(working_days=0b111_1111)
 FIVE_OFF = Calendar(
-    working_days=0b001_1111, exceptions=(DateRange(date(2026, 1, 8), date(2026, 1, 9)),)
+    working_days=0b001_1111, exceptions=(DateRange(start=date(2026, 1, 8), end=date(2026, 1, 9)),)
 )
 
 
@@ -58,7 +58,9 @@ def _project(tasks: list[Task], deps: list[Dependency], **kw: object) -> Project
 
 
 def _dep(pred: str, succ: str, kind: DependencyType, lag: int = 0) -> Dependency:
-    return Dependency(pred, succ, dep_type=kind, lag=timedelta(days=lag))
+    return Dependency(
+        predecessor_id=pred, successor_id=succ, dep_type=kind, lag=timedelta(days=lag)
+    )
 
 
 def _by_id(project: Project) -> dict[str, Task]:

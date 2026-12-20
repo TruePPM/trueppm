@@ -35,7 +35,11 @@ def _project(**task_kw: object) -> Project:
         name="P",
         start_date=date(2026, 1, 5),
         tasks=[t, Task(id="b", name="B", duration=timedelta(days=1))],
-        dependencies=[Dependency("a", "b", DependencyType.FS, timedelta(0))],
+        dependencies=[
+            Dependency(
+                predecessor_id="a", successor_id="b", dep_type=DependencyType.FS, lag=timedelta(0)
+            )
+        ],
         calendar=Calendar(working_days=31, hours_per_day=8.0, timezone="UTC"),
     )
 

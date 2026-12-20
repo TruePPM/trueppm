@@ -96,7 +96,9 @@ def test_rolls_up_a_real_schedule_result() -> None:
         Task(id="c", name="c", duration=_D),
     ]
     children = {"s": ["a", "b"]}
-    leaves, deps = expand_summary_dependencies(tasks, [Dependency("a", "c")], children)
+    leaves, deps = expand_summary_dependencies(
+        tasks, [Dependency(predecessor_id="a", successor_id="c")], children
+    )
     project = Project(
         id="p", name="p", start_date=date(2026, 3, 2), tasks=leaves, dependencies=deps
     )

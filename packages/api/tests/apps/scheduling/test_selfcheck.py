@@ -29,7 +29,10 @@ def _project(*, three_point: bool = False) -> Project:
         Task(id="C", name="Charlie", duration=1 * D, **tp),
         Task(id="D", name="Delta", duration=2 * D, **tp),
     ]
-    deps = [Dependency(p, s) for p, s in (("A", "B"), ("A", "C"), ("B", "D"), ("C", "D"))]
+    deps = [
+        Dependency(predecessor_id=p, successor_id=s)
+        for p, s in (("A", "B"), ("A", "C"), ("B", "D"), ("C", "D"))
+    ]
     return Project(id="p", name="P", start_date=date(2026, 3, 2), tasks=tasks, dependencies=deps)
 
 

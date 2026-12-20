@@ -623,7 +623,10 @@ class TestNestedChainRefusalIsCheap:
     def _chain(k: int, m: int) -> tuple[dict[str, list[str]], list[Dependency]]:
         children_map = {f"S{i}": [f"S{i + 1}"] for i in range(k - 1)}
         children_map[f"S{k - 1}"] = [f"L{j}" for j in range(m)]
-        deps = [Dependency(f"S{i}", "X", DependencyType.FS) for i in range(k)]
+        deps = [
+            Dependency(predecessor_id=f"S{i}", successor_id="X", dep_type=DependencyType.FS)
+            for i in range(k)
+        ]
         return children_map, deps
 
     def test_refusal_materializes_no_leaf_list(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -667,7 +670,15 @@ class TestNestedChainRefusalIsCheap:
     def test_message_names_the_bound_as_an_upper_bound(self) -> None:
         """Two links expanding onto the same 160k pairs sum to 320k, so the cap says so (BACK-6)."""
         children_map = {"P": [f"p{i}" for i in range(400)], "Q": [f"q{i}" for i in range(400)]}
-        deps = [Dependency("P", "Q"), Dependency("P", "Q", DependencyType.FS, timedelta(days=1))]
+        deps = [
+            Dependency(predecessor_id="P", successor_id="Q"),
+            Dependency(
+                predecessor_id="P",
+                successor_id="Q",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=1),
+            ),
+        ]
         with pytest.raises(InvalidScheduleInput, match="an upper bound"):
             expand_summary_dependencies([], deps, children_map)
 
@@ -697,7 +708,9 @@ class TestUnreferencedChildrenMapCycle:
     ) -> None:
         tasks = [task(t) for t in "ABCDYZ"]
         with pytest.raises(InvalidScheduleInput, match="cycle through task"):
-            expand_summary_dependencies(tasks, [Dependency("C", "D")], children_map)
+            expand_summary_dependencies(
+                tasks, [Dependency(predecessor_id="C", successor_id="D")], children_map
+            )
         with pytest.raises(InvalidScheduleInput, match="cycle through task"):
             find_cycle([("C", "D")], children_map)
         with pytest.raises(InvalidScheduleInput, match="cycle through task"):
@@ -712,7 +725,9 @@ class TestUnreferencedChildrenMapCycle:
     def test_diamond_is_still_accepted(self) -> None:
         tasks = [task(t) for t in ("R", "L", "Rr", "leaf", "X")]
         children_map = {"R": ["L", "Rr"], "L": ["leaf"], "Rr": ["leaf"]}
-        result = expand_summary_dependencies(tasks, [Dependency("R", "X")], children_map)
+        result = expand_summary_dependencies(
+            tasks, [Dependency(predecessor_id="R", successor_id="X")], children_map
+        )
         assert [(d.predecessor_id, d.successor_id) for d in result.dependencies] == [("leaf", "X")]
         assert not find_cycle([("R", "X")], children_map)
 
@@ -722,8 +737,13 @@ class TestLeafToLeafDuplicates:
 
     def _dups(self) -> list[Dependency]:
         return [
-            Dependency("A", "B", DependencyType.FS),
-            Dependency("A", "B", DependencyType.FS, timedelta(days=3)),
+            Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FS),
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=3),
+            ),
         ]
 
     @pytest.mark.parametrize("children_map", [{}, {"S": ["a"]}])
@@ -733,15 +753,28 @@ class TestLeafToLeafDuplicates:
             expand_summary_dependencies(tasks, self._dups(), children_map)
 
     def test_different_type_duplicate_refused_on_both_paths(self) -> None:
-        deps = [Dependency("A", "B"), Dependency("A", "B", DependencyType.SS)]
+        deps = [
+            Dependency(predecessor_id="A", successor_id="B"),
+            Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.SS),
+        ]
         for children_map in ({}, {"S": ["a"]}):
             with pytest.raises(InvalidScheduleInput, match="Duplicate dependency"):
                 expand_summary_dependencies([task("A"), task("B")], deps, children_map)
 
     def test_summary_expanded_pairs_still_merge_by_max_lag(self) -> None:
         deps = [
-            Dependency("A", "C", DependencyType.FS, timedelta(days=1)),
-            Dependency("S", "C", DependencyType.FS, timedelta(days=7)),
+            Dependency(
+                predecessor_id="A",
+                successor_id="C",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=1),
+            ),
+            Dependency(
+                predecessor_id="S",
+                successor_id="C",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=7),
+            ),
         ]
         tasks = [task(t) for t in ("A", "B", "C", "S")]
         result = expand_summary_dependencies(tasks, deps, {"S": ["A", "B"]})
@@ -752,7 +785,7 @@ class TestLeafToLeafDuplicates:
 
     def test_empty_children_map_returns_fresh_lists(self) -> None:
         tasks = [task("A"), task("B")]
-        deps = [Dependency("A", "B")]
+        deps = [Dependency(predecessor_id="A", successor_id="B")]
         result = expand_summary_dependencies(tasks, deps, {})
         assert result.tasks == tasks
         assert result.tasks is not tasks

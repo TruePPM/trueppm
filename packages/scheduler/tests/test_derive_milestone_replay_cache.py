@@ -108,10 +108,18 @@ def _grid_project(
         _task("C", 4),
     ]
     deps = [
-        Dependency("A", "M", dep_type, timedelta(days=lag)),
-        Dependency("M", "B", DependencyType.FS, timedelta(0)),
-        Dependency("B", "M2", DependencyType.SS, timedelta(days=1)),
-        Dependency("A", "C", DependencyType.FS, timedelta(0)),
+        Dependency(
+            predecessor_id="A", successor_id="M", dep_type=dep_type, lag=timedelta(days=lag)
+        ),
+        Dependency(
+            predecessor_id="M", successor_id="B", dep_type=DependencyType.FS, lag=timedelta(0)
+        ),
+        Dependency(
+            predecessor_id="B", successor_id="M2", dep_type=DependencyType.SS, lag=timedelta(days=1)
+        ),
+        Dependency(
+            predecessor_id="A", successor_id="C", dep_type=DependencyType.FS, lag=timedelta(0)
+        ),
     ]
     return Project(
         id="p",
@@ -159,10 +167,10 @@ def _random_project(rng: random.Random, n: int) -> Project:
         for p in rng.sample(range(i), k=min(i, rng.randint(1, 2))):
             deps.append(
                 Dependency(
-                    f"t{p}",
-                    f"t{i}",
-                    rng.choice(list(DependencyType)),
-                    timedelta(days=rng.randint(-1, 3)),
+                    predecessor_id=f"t{p}",
+                    successor_id=f"t{i}",
+                    dep_type=rng.choice(list(DependencyType)),
+                    lag=timedelta(days=rng.randint(-1, 3)),
                 )
             )
     return Project(
@@ -266,7 +274,11 @@ def test_milestone_free_project_keeps_nothing() -> None:
         name="p",
         start_date=MON,
         tasks=[_task("A", 2), _task("B", 3)],
-        dependencies=[Dependency("A", "B", DependencyType.FS, timedelta(0))],
+        dependencies=[
+            Dependency(
+                predecessor_id="A", successor_id="B", dep_type=DependencyType.FS, lag=timedelta(0)
+            )
+        ],
     )
     result = schedule(project)
     assert getattr(result, engine._MILESTONE_REPLAY_ATTR, None) is None
