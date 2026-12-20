@@ -41,6 +41,8 @@ class Settings:
             ``https://ppm.example.com/api/v1``.
         token: The ``tppm_<64-hex>`` bearer token. A secret — excluded from the
             generated ``repr`` so it cannot leak into a stack trace or log line.
+            Empty in per-client mode (#3464), where the server holds no credential
+            of its own and every call carries the connecting client's token.
     """
 
     api_base_url: str
@@ -50,12 +52,18 @@ class Settings:
         return f"Settings(api_base_url={self.api_base_url!r}, token=<redacted>)"
 
     @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
+    def from_env(
+        cls, environ: Mapping[str, str] | None = None, *, server_token: bool = True
+    ) -> Settings:
         """Build settings from the process environment.
 
         Args:
             environ: Mapping to read from; defaults to ``os.environ``. Injectable
                 so tests need not mutate global process state.
+            server_token: Whether the server uses a token of its own. ``False`` is
+                the per-client network mode (#3464): ``TRUEPPM_API_TOKEN`` is not
+                read at all, so no shared credential exists for a caller to fall
+                back to.
 
         Returns:
             A frozen :class:`Settings` instance.
@@ -65,13 +73,13 @@ class Settings:
         """
         env = os.environ if environ is None else environ
         raw_url = (env.get(ENV_API_URL) or "").strip()
-        token = (env.get(ENV_API_TOKEN) or "").strip()
+        token = (env.get(ENV_API_TOKEN) or "").strip() if server_token else ""
         if not raw_url:
             raise ConfigError(
                 f"{ENV_API_URL} is required (the base URL of your TruePPM instance, "
                 "e.g. https://ppm.example.com)."
             )
-        if not token:
+        if server_token and not token:
             raise ConfigError(
                 f"{ENV_API_TOKEN} is required (a personal access token with the "
                 "'mcp:read' scope and an expiry, minted in Personal Settings)."

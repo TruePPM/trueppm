@@ -507,6 +507,18 @@ Two windows cannot understand the new name, because a 0.4 API pod only knows
   scope stops working until you re-mint it on 0.4. Tokens minted with
   `{"scopes": ["legacy:full"]}` are unaffected.
 
+### MCP over HTTP or SSE: each client sends its own token
+
+This affects you only if you run `trueppm-mcp --transport http` or `--transport
+sse`. stdio is unchanged. From 0.5 the network transports authenticate each
+client with its own `mcp:read` token (`--auth per-client`, the new default): the
+server no longer reads `TRUEPPM_API_TOKEN`, and a client that sends no
+`Authorization: Bearer` header gets `401`. Before upgrading, either give each
+client its own `mcp:read` token, or, for a one-person setup bound to `127.0.0.1`,
+add `--auth shared` to keep the old behavior. `--auth shared` is refused on a
+non-loopback `--host`. See
+[Per-client authentication](/administration/mcp-server/#per-client-authentication).
+
 ### A deleted dependency can be added again (`projects.0188`)
 
 From 0.5, the uniqueness rule on dependencies will apply to live links only, so a link

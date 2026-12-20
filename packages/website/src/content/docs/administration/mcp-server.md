@@ -72,14 +72,16 @@ file on disk, which keeps it spawnable as a subprocess with no state to manage.
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `TRUEPPM_API_URL` | yes | Base URL of your instance, e.g. `https://ppm.example.com`. The `/api/v1` suffix is appended automatically if you omit it (and is idempotent if you include it). Must be `https://`; plain `http://` is accepted only for a loopback host (`localhost`, `127.0.0.1`, `::1`). See [Input validation and transport](#input-validation-and-transport). |
-| `TRUEPPM_API_TOKEN` | yes | A personal access token (`tppm_<64-hex>`) with the `mcp:read` scope and an expiry. |
+| `TRUEPPM_API_TOKEN` | stdio and `--auth shared` | A personal access token (`tppm_<64-hex>`) with the `mcp:read` scope and an expiry. Not read at all in the per-client mode that the HTTP/SSE transports use by default from 0.5: there each client sends its own token. See [Per-client authentication](#per-client-authentication). |
 | `TRUEPPM_MCP_ALLOWED_HOSTS` | no | Comma-separated extra `Host` names the HTTP/SSE transports accept, e.g. a reverse-proxy hostname. Same as repeating `--allowed-host`. See [HTTP / SSE](#http--sse). |
 
-If either variable is missing or blank, the process exits immediately with exit
+If a required variable is missing or blank, the process exits immediately with exit
 code `2` and an actionable message on stderr — it names the absent variable and
-never echoes the token. On startup the server calls `GET /api/v1/auth/me/` once
-to confirm the token authenticates, so a bad token fails the boot with a clear
-error rather than letting every query 401 later.
+never echoes the token. With a server token (stdio, `--auth shared`) the server
+calls `GET /api/v1/auth/me/` on startup to confirm the token authenticates, so a
+bad token fails the boot with a clear error rather than letting every query 401
+later. In per-client mode there is no server token to check; each client's token
+is checked when it connects.
 
 ## Transports
 
@@ -92,6 +94,8 @@ apply only to the network transports and are ignored for stdio.
 | `--transport http` | Streamable HTTP | `127.0.0.1:8000` | A web/shared assistant connects over HTTP. |
 | `--transport sse` | Server-Sent Events | `127.0.0.1:8000` | A client that only speaks the older SSE transport. |
 | `--allowed-host HOST` | http / sse | none (loopback only) | Accept this `Host` name too (repeatable), e.g. a reverse-proxy hostname. |
+| `--auth per-client` | http / sse | default for http / sse (from 0.5) | Each client authenticates with its own `mcp:read` token. See [Per-client authentication](#per-client-authentication). |
+| `--auth shared` | stdio, or http / sse on loopback | default (and only mode) for stdio | Every call uses `TRUEPPM_API_TOKEN`. Refused on http / sse unless `--host` is a loopback address. |
 
 ### stdio (default)
 
@@ -109,14 +113,17 @@ For wiring stdio into `claude_desktop_config.json`, see the
 
 ```bash
 TRUEPPM_API_URL=https://ppm.example.com \
-TRUEPPM_API_TOKEN=tppm_your_token_here \
   trueppm-mcp --transport http --host 127.0.0.1 --port 8000
 ```
+
+The server holds no token. Each MCP client sends its own; see
+[Per-client authentication](#per-client-authentication) below.
 
 The default bind host is `127.0.0.1` — loopback only — so an accidental launch
 never exposes the server on a public interface. Bind to `0.0.0.0` **only** behind
 a reverse proxy that terminates TLS and controls access; the server itself speaks
-plain HTTP and holds a live credential, so it must never face the public internet
+plain HTTP, and the clients' tokens (or, with `--auth shared`, the server's own)
+cross that hop in a request header, so it must never face the public internet
 directly.
 
 The server always validates the `Host` and `Origin` headers (DNS-rebinding
@@ -132,27 +139,46 @@ named explicitly. If a reverse proxy forwards a different public hostname, allow
 case-insensitively, any port); a URL is rejected. `trueppm-mcp` requires
 `mcp` >= 1.23.
 
-:::caution[The HTTP/SSE transport has no client-side authentication]
-The network transports authenticate the server *to TruePPM* (with your token),
-but they do **not** authenticate clients *to the server*: the MCP session itself
-carries no credential, so anyone who can reach the listening port acts as the
-token owner and reads everything your role permits. Keep the transport
-loopback-only (`127.0.0.1`), or sit it behind an authenticated ingress (a reverse
-proxy that terminates TLS and enforces access control). Never bind `0.0.0.0`
-without that front door. Until one of the two changes below lands, this is a
-deployment responsibility.
+#### Per-client authentication
 
-Two issues track the way out, and they are different sizes. **Per-client
-authentication on the network transports** — one token per connecting client
-instead of one shared server credential, which is what a team pointing several
-MCP clients at a single endpoint needs — is
-[#3464](https://gitlab.com/trueppm/trueppm/-/issues/3464). The broader read/write
-expansion that carries full session auth alongside write tools is
-[#604](https://gitlab.com/trueppm/trueppm/-/issues/604), and it is the larger
-piece of work. Neither carries a delivery commitment today. If you hit this
-limitation while standing up a shared endpoint for a team, say so on #3464 — an
-operator report is what moves it.
+:::note[Ships in 0.5]
+Per-client authentication ships in 0.5. In the current release the HTTP/SSE
+transports authenticate only the server to TruePPM, with the one
+`TRUEPPM_API_TOKEN`: the MCP session carries no client credential, so anyone who
+can reach the port acts as that token's owner. Until you upgrade, keep the
+transport on loopback (`127.0.0.1`) or behind an authenticated, TLS-terminating
+proxy, and never bind `0.0.0.0` without one.
 :::
+
+From 0.5 the HTTP and SSE transports authenticate **each connecting client with
+its own token** by default (`--auth per-client`), so one deployed server can serve
+a whole team without collapsing everyone into one identity:
+
+- Every teammate mints their own `mcp:read` token (Personal Access Tokens →
+  Create token → "Read-only for AI assistants") and configures their MCP client
+  to send it as `Authorization: Bearer tppm_…` on every request.
+- The server holds no token of its own and does not read `TRUEPPM_API_TOKEN`.
+- Before any MCP message is handled, the server checks the client's token with
+  `GET /api/v1/auth/me/`. A missing, malformed, revoked or expired token, and a
+  full-access token that is not an `mcp:read` agent token, gets `401` with a
+  `WWW-Authenticate: Bearer` header. A verdict is cached for up to 60 seconds,
+  keyed by a hash of the token.
+- Every tool call reaches TruePPM under the token of the client that sent it, so
+  the API applies that person's own role, their agent's
+  [capability scope](/features/agent-oversight/), the kill switch and their team's
+  opt-out. An agent never gets more than the person it acts for, and the
+  [agent activity log](/features/agent-oversight/) names that person. A revoked
+  token is refused by the API on its next call, whatever the cache holds.
+
+`--auth shared` keeps the single-credential behavior (every call uses
+`TRUEPPM_API_TOKEN`) for a one-person setup, and the server refuses to start in
+that mode unless `--host` is a loopback address. stdio is unchanged: it always
+uses `TRUEPPM_API_TOKEN` and stays the recommended single-user path.
+
+Per-client mode is a bearer-token resource server, not a full OAuth 2.1 flow:
+clients bring a token they minted in TruePPM; there is no login redirect. Still
+terminate TLS in front of a non-loopback deployment, because the tokens travel in
+a request header.
 
 ## Quickstart for non-Python clients (raw HTTP)
 
@@ -167,12 +193,20 @@ Start the server on loopback first:
 
 ```bash
 TRUEPPM_API_URL=https://ppm.example.com \
-TRUEPPM_API_TOKEN=tppm_your_token_here \
   trueppm-mcp --transport http --host 127.0.0.1 --port 8000
 ```
 
-The Streamable HTTP endpoint is **`POST /mcp`**. Two request headers are
+and, in the shell you will run `curl` from, your own `mcp:read` token:
+
+```bash
+export TRUEPPM_CLIENT_TOKEN=tppm_your_token_here
+```
+
+The Streamable HTTP endpoint is **`POST /mcp`**. Three request headers are
 mandatory on every call:
+
+- `Authorization: Bearer <your mcp:read token>` — from 0.5, without it the server
+  answers **401** (see [Per-client authentication](#per-client-authentication))
 
 - `Content-Type: application/json`
 - `Accept: application/json, text/event-stream` — responses are framed as SSE
@@ -182,6 +216,7 @@ mandatory on every call:
 
 ```bash
 curl -i -X POST http://127.0.0.1:8000/mcp \
+  -H "Authorization: Bearer $TRUEPPM_CLIENT_TOKEN" \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
@@ -210,6 +245,7 @@ A request without `Mcp-Session-Id` returns **400**.
 
 ```bash
 curl -X POST http://127.0.0.1:8000/mcp \
+  -H "Authorization: Bearer $TRUEPPM_CLIENT_TOKEN" \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -H "Mcp-Session-Id: $SESSION" \
@@ -223,6 +259,7 @@ with an empty body.
 
 ```bash
 curl -X POST http://127.0.0.1:8000/mcp \
+  -H "Authorization: Bearer $TRUEPPM_CLIENT_TOKEN" \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -H "Mcp-Session-Id: $SESSION" \
@@ -241,6 +278,7 @@ data: {"jsonrpc":"2.0","id":2,"result":{"tools":[
 
 ```bash
 curl -X POST http://127.0.0.1:8000/mcp \
+  -H "Authorization: Bearer $TRUEPPM_CLIENT_TOKEN" \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -H "Mcp-Session-Id: $SESSION" \
@@ -288,7 +326,8 @@ than fabricated when the inputs are absent, so treat it as optional.
 ### Legacy SSE transport
 
 `--transport sse` serves the older two-endpoint transport instead: open a `GET`
-stream on **`/sse`** and post messages to **`/messages/`**. Prefer Streamable
+stream on **`/sse`** and post messages to **`/messages/`**, sending the same
+`Authorization: Bearer` header on both. Prefer Streamable
 HTTP for anything new; use SSE only for a client that cannot speak the newer one.
 
 ## Server version skew
@@ -321,17 +360,21 @@ docker run --rm -i \
 
 Run it as a network service — bind to `0.0.0.0` inside the container, which is
 required for Docker's port forwarding to reach it, and publish the port on the
-host's loopback only. A bare `-p 8000:8000` publishes on every host interface and
-exposes the token owner's read access to your network; keep the `127.0.0.1:`
-prefix, and front it with a TLS-terminating, authenticated proxy for anything
-beyond the local machine:
+host's loopback only. A bare `-p 8000:8000` publishes on every host interface:
+on 0.4, with no client authentication, that exposes the token owner's read access
+to your network. Keep the `127.0.0.1:` prefix, and front it with a
+TLS-terminating proxy for anything beyond the local machine, because client
+tokens travel in a request header:
 
 ```bash
 docker run --rm -p 127.0.0.1:8000:8000 \
   -e TRUEPPM_API_URL=https://ppm.example.com \
-  -e TRUEPPM_API_TOKEN=tppm_your_token_here \
   trueppm-mcp --transport http --host 0.0.0.0 --port 8000
 ```
+
+From 0.5 this runs in per-client mode: no token in the container, and each
+client sends its own. `--auth shared` is refused on `--host 0.0.0.0`, because
+anyone who can reach the port would act as the token's owner.
 
 Behind a reverse proxy that forwards its own hostname, add
 `--allowed-host ppm-mcp.example.com` (or set `TRUEPPM_MCP_ALLOWED_HOSTS`) so the
@@ -599,7 +642,8 @@ own mint and revoke history is at
 
 | Symptom | Likely cause |
 |---------|--------------|
-| Exit code `2`, "Configuration error" on stderr | `TRUEPPM_API_URL` or `TRUEPPM_API_TOKEN` is unset or blank, or `TRUEPPM_API_URL` is plain `http://` to a non-loopback host. |
+| Exit code `2`, "Configuration error" on stderr | `TRUEPPM_API_URL` is unset or blank, `TRUEPPM_API_TOKEN` is unset on stdio or `--auth shared`, `TRUEPPM_API_URL` is plain `http://` to a non-loopback host, or `--auth shared` was combined with a non-loopback `--host`. |
+| HTTP/SSE requests fail with `401` and `WWW-Authenticate: Bearer` (from 0.5) | Per-client mode: the client sent no `Authorization: Bearer` header, or its token is malformed, revoked, expired, or a full-access token rather than an `mcp:read` one. Configure the client with its own `mcp:read` token. |
 | Boot fails with "the TruePPM API rejected the configured token (HTTP 401)" | The token is missing, malformed, or revoked. Mint a fresh `mcp:read` token. |
 | Boot fails with "this token is a full-access personal credential ... not an agent credential" | `TRUEPPM_API_TOKEN` holds a full-access personal access token, not an `mcp:read` one. From 0.5 that will be an `api:full` token (the boot error will print `scopes: ['api:full']`), the default scope the token mint form will give you unless you pick "Read-only for AI assistants"; `legacy:full` is an accepted synonym and is what 0.4 tokens carry. It authenticates, but neither the [instance kill switch](#security-posture) nor a [team's agent opt-out](#team-level-opt-out) governs it, so the server refuses to boot on it rather than run unprotected. Mint an `mcp:read` token instead. |
 | HTTP/SSE requests fail with `421 Invalid Host header` or `403 Invalid Origin header` (often right after upgrading a server bound to `0.0.0.0`) | DNS-rebinding protection only accepts loopback names and the host you bind. A client reaching the server by a LAN IP, a Kubernetes Service name, `host.docker.internal` or a proxy hostname now sends a `Host` that is not allowed. Add it with `--allowed-host <name>` (repeatable) or `TRUEPPM_MCP_ALLOWED_HOSTS=<name>,<name>`; the name is matched with or without a port, and `http`/`https` origins on it are accepted. |
