@@ -152,18 +152,16 @@ code itself (`models.py`, `derive.py`, `cli.py`) also runs the full suite, but
 score is reported and attributed to the diff that moved it without blocking an
 ordinary scheduler change on a full mutation re-triage. This closed the gap
 that let two 2026-09-25 merge requests each drop the nightly score by a few
-points with nothing catching it pre-merge (#4147). An MR that changes a mutated
-engine module (`engine/calendar_math.py`, `engine/digraph.py`) or the tests that kill
-its mutants (`test_calendar_math_kills.py`, `test_digraph.py`) runs the engine shard,
-`scheduler:mutation:engine` (#4687). That shard
-is **report-only today**: `MUTATION_ENGINE_MIN` is still 0, so it blocks nothing until
-the floor is set from its first CI run. Its `mutmut run` is capped by
+points with nothing catching it pre-merge (#4147). An MR that changes anything under
+`engine/`, or the tests that kill the mutated modules' mutants (`test_calendar_math_kills.py`,
+`test_digraph.py`), runs the engine shard, `scheduler:mutation:engine` (#4687). That shard
+**gates**: `MUTATION_ENGINE_MIN` is 0.90, set from two complete nightly runs that each
+scored 91.0%, and its MR rule has no `allow_failure`. Its `mutmut run` is capped by
 `MUTMUT_RUN_BUDGET` (8400 s; the beachhead's is 9000 s) so a few non-terminating mutants
 cannot push the job past its 3 h timeout, which discards the score: a complete run takes
 about 1 h 50 m, and a run that reaches the cap finishes, prints a partial-score warning,
-and reads the mutants it never reached as `not checked` (#5410). The intent is for it to gate then, and to run
-on any change under `engine/`, because an unmutated engine module's tests are the kill
-suite for the mutated ones. Until then, the nightly covers those changes. An MR
+and reads the mutants it never reached as `not checked` (#5410). It runs on any change under `engine/` because an
+unmutated engine module's tests are the kill suite for the mutated ones. An MR
 that touches none of these paths does not run this job at all and still waits for
 the nightly.
 
@@ -174,7 +172,7 @@ and turned ordinary mutants into timeouts.
 
 The two scopes carry separate floors. `MUTATION_MIN` gates the beachhead
 (`models.py`, `derive.py`, `cli.py`) and `MUTATION_ENGINE_MIN` is the floor for the mutated
-`engine/` modules (0, report-only, until it is measured); the job scores each from `mutmut results --all true`
+`engine/` modules (0.90, measured 2026-12-19); the job scores each from `mutmut results --all true`
 (`check_mutation_score.py --results`). A blended number would let a few dozen new
 engine survivors hide among the beachhead's ~3,300 mutants, and would silently
 change what the beachhead floor means. Both values, and the date the engine floor
