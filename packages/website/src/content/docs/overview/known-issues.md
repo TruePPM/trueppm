@@ -138,6 +138,10 @@ relationship for a human to read; it does not reach the engine.
   [#2556](https://gitlab.com/trueppm/trueppm/-/issues/2556) <!-- known-issues-ack:closed -->
   (that issue tracked the ADR, not the build — verified against `main` for #3628:
   the `engine/` package still has no `RiskDriver` concept).
+  The 0.5 web app says so where you read the numbers: the forecast's "How these dates are
+  computed" help already states that the register is not included, and from 0.5 the Risk
+  register heading carries a help popover that says a risk's score does not move the
+  forecast and links back to this entry.
 - **Cost impact is a separate axis and lands later.** ADR-0711 treats schedule and
   cost as the two axes a simulation can answer. The released versions have no cost
   data model. 0.5 ships a labor cost model: a project budget, a resource rate, and
