@@ -69,6 +69,8 @@ export function useTaskDependencies(taskId: string | null): TaskDependenciesResu
 export interface TaskRiskSummary {
   id: string;
   shortId: string;
+  /** Server-formatted qualified id (`PLAT-R-007`); falls back to `shortId`. */
+  qualifiedId: string;
   title: string;
   status: 'OPEN' | 'MITIGATING' | 'RESOLVED' | 'ACCEPTED' | 'CLOSED';
   severity: number;
@@ -78,6 +80,7 @@ export interface TaskRiskSummary {
 interface ApiRisk {
   id: string;
   short_id: string;
+  qualified_id?: string;
   title: string;
   status: TaskRiskSummary['status'];
   probability: number;
@@ -106,6 +109,7 @@ export function useTaskRisks(
   const risks: TaskRiskSummary[] = (query.data ?? []).map((r) => ({
     id: r.id,
     shortId: r.short_id,
+    qualifiedId: r.qualified_id || r.short_id,
     title: r.title,
     status: r.status,
     severity: r.severity,

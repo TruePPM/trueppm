@@ -28,8 +28,7 @@ export const ABBREVIATIONS = {
   // wrong on the drawer and the table, where a phase's Float cell was already
   // being explained in terms of a "task". Any entry that a locked surface renders
   // must use `ROW_VOCABULARY`'s neutral noun.
-  FLOAT:
-    'Float (slack) — working days this row can slip before it moves the project finish date',
+  FLOAT: 'Float (slack) — working days this row can slip before it moves the project finish date',
   FREE_FLOAT:
     'Free float — working days this row can slip before it delays the row that follows it, which is usually less than its total float',
   CRITICAL:
@@ -42,5 +41,3 @@ export const ABBREVIATIONS = {
   STORY_POINTS_PURPOSE:
     'points size the work for velocity and burndown, separate from the duration estimate the schedule uses',
 } as const;
-
-export type AbbreviationKey = keyof typeof ABBREVIATIONS;

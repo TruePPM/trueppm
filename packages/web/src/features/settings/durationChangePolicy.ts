@@ -17,10 +17,3 @@ export const DURATION_CHANGE_POLICY_OPTIONS: ReadonlyArray<
 /** Help text shared by the duration-change policy control on all three scopes. */
 export const DURATION_CHANGE_POLICY_HINT =
   "When a task's duration changes and it already has progress, decide what happens to its % complete.";
-
-/** One-line meaning of each policy, for helper copy near the control. */
-export const DURATION_CHANGE_POLICY_DESCRIPTIONS: Record<DurationChangePercentPolicy, string> = {
-  keep: 'Keep the entered % unchanged.',
-  prorate: 'Scale % to the new duration automatically.',
-  confirm: 'Show an inline "Recalc %?" prompt each time (desktop).',
-};

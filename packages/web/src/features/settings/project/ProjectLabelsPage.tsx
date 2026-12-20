@@ -247,6 +247,7 @@ function LabelRow({
           onClick={onMoveUp}
           disabled={isFirst}
           aria-label={`Move ${label.name} up`}
+          // not a placeholder (rule 122 scope): boundary (first/last row)
           className="h-7 w-7 rounded-control text-neutral-text-secondary hover:bg-neutral-surface-raised disabled:opacity-40"
         >
           ↑
@@ -256,6 +257,7 @@ function LabelRow({
           onClick={onMoveDown}
           disabled={isLast}
           aria-label={`Move ${label.name} down`}
+          // not a placeholder (rule 122 scope): boundary (first/last row)
           className="h-7 w-7 rounded-control text-neutral-text-secondary hover:bg-neutral-surface-raised disabled:opacity-40"
         >
           ↓
