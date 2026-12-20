@@ -12,9 +12,8 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
-import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
-import { modeChip, toggleAuthorMode } from './fixtures/schedule-mode';
+import { toggleAuthorModeV2, expectV2Mode } from './fixtures/schedule-mode';
 import { setupTaskStore, type TaskStoreHandle } from './fixtures/task-store';
 
 const PROJECT_ID = 'e2e-bulk-0000-0000-0000-000000002756';
@@ -91,10 +90,7 @@ const ROSTER = [
   },
 ];
 
-async function setup(
-  page: Page,
-  opts: { demoReadOnly?: boolean } = {},
-): Promise<TaskStoreHandle> {
+async function setup(page: Page, opts: { demoReadOnly?: boolean } = {}): Promise<TaskStoreHandle> {
   await setupAuth(page);
   await setupCatchAll(page);
   // No `tasks:` — setupTaskStore owns every /tasks/ read below, and leaving the
@@ -479,15 +475,13 @@ test.describe('Bulk-edit sheet — read-only demo (#4115)', () => {
   });
 
   test('opens with an up-front explanation and Apply stays disabled', async ({ page }) => {
-    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
-    await pinShellV1(page);
     // The demo refuses the batch write and, unlike a single-row edit, keeps no
     // overlay of it, so applying would leave nothing on screen. The sheet says so
     // before the visitor invests in filling it in.
     await page.goto(BASE_URL);
     // The demo lands in Read mode; the sheet is an Author-mode surface.
-    await toggleAuthorMode(page);
-    await expect(modeChip(page)).toContainText(/Author/i);
+    await toggleAuthorModeV2(page);
+    await expectV2Mode(page, 'author');
     await selectRows(page, ['t1', 't2', 't3']);
     await page.keyboard.press('ControlOrMeta+Shift+KeyK');
 

@@ -18,9 +18,9 @@
  * ("Schedule legend in the read-only demo (#4067)"), not here.
  */
 import { test, expect } from './fixtures/coverage';
-import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
+import { expectV2Mode } from './fixtures/schedule-mode';
 
 const PROJECT_ID = 'e2e-demo-00000000-0000-0000-0000-000000004050';
 const SIBLING_ID = 'e2e-demo-00000000-0000-0000-0000-000000004051';
@@ -277,8 +277,6 @@ test.describe('Demo landing — Read mode (#4050 A6)', () => {
   test('opens in Read even with a stored Author preference, and drag is inert', async ({
     page,
   }) => {
-    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
-    await pinShellV1(page);
     await landing(page);
     // The shared-login trap: this value is the LAST visitor's choice.
     await page.addInitScript(() => {
@@ -290,21 +288,19 @@ test.describe('Demo landing — Read mode (#4050 A6)', () => {
     await page.goto(URL);
     await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
 
-    // The mode chip states the mode, at every width, by design (#3263).
-    await expect(page.getByTestId('schedule-mode-chip')).toContainText(/Read only/i);
+    // Shell v2 states the mode in the More menu (no chip).
+    await expectV2Mode(page, 'read');
 
     // And the mode is real, not just labelled: Read withholds the authoring
     // apparatus rather than dimming it (web rule 302, #3748). "+ Item" is
     // rendered by `hasEditRights && !readOnly`, so its absence is `readOnly`
     // having actually resolved true for a visitor who genuinely holds rights.
-    await expect(page.getByRole('button', { name: /^\+ Item/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Add task/ })).toHaveCount(0);
   });
 
   test('"Try it" enters Author with no baseline confirm, and a drag advances the hint', async ({
     page,
   }) => {
-    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
-    await pinShellV1(page);
     await landing(page);
     await page.goto(URL);
     const note = page.getByRole('note', { name: 'Demo tips' });
@@ -314,7 +310,7 @@ test.describe('Demo landing — Read mode (#4050 A6)', () => {
     await expect(note).toContainText('Performance tuning');
 
     await page.getByTestId('demo-tips-try').click();
-    await expect(page.getByTestId('schedule-mode-chip')).toContainText(/Author/i);
+    await expectV2Mode(page, 'author');
     // #3748's confirm warns about amending the agreed plan. On a deployment that
     // saves nothing that sentence is false, so it must not appear — and neither
     // must the task drawer, which "Try it" must not open over the bar it is

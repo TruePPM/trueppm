@@ -36,3 +36,26 @@ export async function openScheduleCheatsheet(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: /Keyboard shortcuts/ }).click();
   await expect(page.getByRole('dialog', { name: 'Schedule shortcuts' })).toBeVisible();
 }
+
+/**
+ * The shell v2 Schedule has no mode chip: the mode is the "Switch to Author mode" /
+ * "Switch to Read mode" row of the toolbar's More menu, named for the mode you would
+ * switch TO. These helpers read and flip it there.
+ */
+export async function expectV2Mode(page: Page, mode: 'read' | 'author'): Promise<void> {
+  await page.getByTestId('schedule-v2-overflow').click();
+  const row = page.getByRole('menuitem', {
+    name: mode === 'read' ? 'Switch to Author mode' : 'Switch to Read mode',
+  });
+  await expect(row).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(row).toHaveCount(0);
+}
+
+/** Flip Read ⇄ Author through the v2 More menu. */
+export async function toggleAuthorModeV2(page: Page): Promise<void> {
+  await page.getByTestId('schedule-v2-overflow').click();
+  await page.getByRole('menuitem', { name: /Switch to (Author|Read) mode/ }).click();
+  // Closes the menu if the row left it open.
+  await page.keyboard.press('Escape');
+}

@@ -8,7 +8,7 @@ import { queryClient } from '@/lib/queryClient';
 import type { CurrentUser } from '@/hooks/useCurrentUser';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
-import { LoginPage, loginRedirectDest } from './LoginPage';
+import { LoginPage, loginRedirectDest, postLoginLanding } from './LoginPage';
 
 vi.mock('axios');
 const mockedAxios = vi.mocked(axios, true);
@@ -812,5 +812,22 @@ describe('LoginPage — read-only demo (ADR-1197 D3, #3926)', () => {
       );
     });
     expect(screen.queryByText(/The demo is resetting/)).toBeNull();
+  });
+});
+
+describe('postLoginLanding — shell v2 front door (#5326)', () => {
+  const me = { onboarding_required: false, landing: { path: '/projects/p1/overview' } } as never;
+
+  it('goes to /home under shell v2 on a normal install', () => {
+    expect(postLoginLanding(me, true)).toBe('/home');
+  });
+
+  it("keeps the read-only demo's curated landing under shell v2", () => {
+    expect(postLoginLanding(me, true, true)).toBe('/projects/p1/overview');
+  });
+
+  it('still sends a pending workspace to onboarding first, demo or not', () => {
+    const pending = { onboarding_required: true, landing: { path: '/x' } } as never;
+    expect(postLoginLanding(pending, true, true)).toBe('/onboarding');
   });
 });

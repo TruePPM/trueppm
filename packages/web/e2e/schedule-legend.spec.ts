@@ -14,7 +14,6 @@
  * - Suppressed below the `lg` (1024px) breakpoint.
  */
 import { test, expect } from './fixtures/coverage';
-import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
 const FIXTURE_PROJECT_ID = 'e2e-legend-00000000-0000-0000-0000-000000000474';
@@ -144,28 +143,19 @@ test.describe('Schedule legend in the read-only demo (#4067)', () => {
   test('opens closed on the first-ever visit; the toggle opens it grouped and close returns focus', async ({
     page,
   }) => {
-    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
-    await pinShellV1(page);
-    // 1280 on purpose: the demo's wider mode chip is enough to push the toolbar
-    // down its ladder here, and the demo ladder must keep Legend in the bar.
+    // Shell v2 retired the Legend toggle on purpose (#4796): the key to the critical
+    // path is persistent and never folded, so a first-time visitor can decode the
+    // plan with no click. That supersedes #4067's closed-by-default panel, which
+    // existed to keep a collapsible legend from occluding the canvas. What carries
+    // over: no Legend button, no v1 panel, and the key is on screen on first visit.
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(BASE_URL);
-    const toggle = page.getByRole('button', { name: 'Legend', exact: true });
-    await expect(toggle).toBeVisible();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const legend = page.getByTestId('schedule-legend-v2');
+    await expect(legend).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Legend', exact: true })).toHaveCount(0);
     await expect(page.getByTestId('schedule-legend')).toHaveCount(0);
-
-    await toggle.click();
-    const body = page.getByTestId('schedule-legend-body');
-    await expect(body).toBeVisible();
-    for (const group of ['Bars', 'Lines', 'Gestures']) {
-      await expect(body.getByRole('heading', { name: group })).toBeVisible();
+    for (const entry of ['Critical', 'Near-critical', 'Today']) {
+      await expect(legend.getByText(entry, { exact: true })).toBeVisible();
     }
-    await expect(body.getByText('Finish-to-start')).toBeVisible();
-    await expect(body.getByText('Double-click a task to open its details')).toBeVisible();
-
-    await page.getByTestId('schedule-legend-close').click();
-    await expect(page.getByTestId('schedule-legend')).toHaveCount(0);
-    await expect(toggle).toBeFocused();
   });
 });

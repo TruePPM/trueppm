@@ -127,7 +127,7 @@ test.describe('Read-only demo — login announcement (ADR-1197 D3)', () => {
     await expect(page.getByText(/^◆\s*Read-only demo$/)).toBeVisible();
     await expect(
       page.getByText(
-        "The Schedule is the only interactive part of this demo — drag a task to a new date, or resize its bar to change its duration, and watch the critical path recompute live in your browser. Nothing you do here is saved.",
+        'The Schedule is the only interactive part of this demo — drag a task to a new date, or resize its bar to change its duration, and watch the critical path recompute live in your browser. Nothing you do here is saved.',
       ),
     ).toBeVisible();
     // One shared login, so no collaboration to see — and where to go instead (#3998).
@@ -157,8 +157,6 @@ test.describe('Read-only demo — login announcement (ADR-1197 D3)', () => {
   });
 
   test('bare origin → one click → the landing path', async ({ page }) => {
-    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
-    await pinShellV1(page);
     const landingPath = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
     await setupApiMocks(page, {
       projects: FIXTURE_PROJECTS,
@@ -291,15 +289,14 @@ test.describe('Read-only demo — the refusal and the preview (ADR-1197 D3/D4)',
   });
 
   test('shows no connection fault — /ws/ is 404 by design (#4048)', async ({ page }) => {
-    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
-    await pinShellV1(page);
     // The real deployment's nginx 404s the socket; mirror that so a client that still
     // tried to connect would land in the fault states this test forbids.
     await page.routeWebSocket('**/ws/**', (ws) => void ws.close({ code: 1006 }));
     await page.goto(BASE_URL);
     await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
-    const footer = page.getByRole('contentinfo', { name: 'Application status' });
-    await expect(footer.getByText('Read-only demo · no live updates')).toBeVisible();
+    await expect(page.getByTestId('shell2-status-slot')).toContainText(
+      'Read-only demo · no live updates',
+    );
     // Long enough for a retrying socket to have reached `stale`/`failed`.
     await page.waitForTimeout(2000);
     await expect(page.getByText(/Connection lost|Not live|Disconnected/)).toHaveCount(0);
@@ -463,6 +460,44 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     // A default, not a choice: nothing is persisted for the next visitor.
     const stored = await page.evaluate(() => window.localStorage.getItem('trueppm.featureFlags'));
     expect(stored).toBeNull();
+  });
+
+  test('a slow /edition/ never paints the v1 shell first (#5326)', async ({ page }) => {
+    await mock(page, true);
+    // Re-register after `mock` so this handler wins: Playwright runs the most
+    // recently added matching route first.
+    await page.route('**/api/v1/edition/', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.fallback();
+    });
+    // Records whether any app chrome (a <main> landmark) was ever on screen without
+    // shell v2's root — i.e. the v1 shell flashing before the remount.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __v1Painted: boolean };
+      w.__v1Painted = false;
+      new MutationObserver(() => {
+        if (document.querySelector('main') && !document.querySelector('[data-testid="shell2"]')) {
+          w.__v1Painted = true;
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(BASE_URL);
+    await expect(page.getByTestId('shell2')).toBeVisible();
+    const v1Painted = await page.evaluate(
+      () => (window as unknown as { __v1Painted: boolean }).__v1Painted,
+    );
+    expect(v1Painted).toBe(false);
+  });
+
+  test('a slow /edition/ on a normal install settles on the v1 shell (#5326)', async ({ page }) => {
+    await mock(page, false);
+    await page.route('**/api/v1/edition/', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.fallback();
+    });
+    await page.goto(BASE_URL);
+    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
+    await expect(page.getByTestId('shell2')).toHaveCount(0);
   });
 
   test("a visitor's explicit v1 choice still wins on the demo", async ({ page }) => {

@@ -33,10 +33,14 @@ import { useShellStats } from '@/hooks/useShellStats';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcLong, fmtUtcMedium } from '@/lib/formatUtcDate';
-import type { MetricDefinitions, MonteCarloResult } from '@/types';
+import type { AddedTimeFacts, MetricDefinitions, MonteCarloResult } from '@/types';
+import { AddedTimeCard } from '@/features/project/AddedTimeCard';
+import { addedTimePresentation } from '@/features/project/addedTime';
+import { useDemoMode } from '@/hooks/useDemoMode';
+import { useCanRunMonteCarlo } from '@/hooks/useCanRunMonteCarlo';
 
 /** The slice of `GET /projects/:id/overview/` this page reads. Every figure is the server's. */
-export interface Overview2Data {
+export interface Overview2Data extends AddedTimeFacts {
   /** Untouched seeded rows still unowned / unconfirmed (#3086). */
   seed_unowned_task_count?: number;
   seed_unconfirmed_milestone_count?: number;
@@ -599,6 +603,8 @@ function CostVariance({ projectId }: { projectId: string }) {
 export function ProjectOverview2({ projectId }: { projectId: string }) {
   const overview = useOverview2(projectId);
   const forecast = useMonteCarloResult(projectId);
+  const { isDemoReadOnly } = useDemoMode();
+  const canRun = useCanRunMonteCarlo(projectId);
   const { user } = useCurrentUser();
   const { role } = useCurrentUserRole(projectId);
   const shellStats = useShellStats().data;
@@ -699,6 +705,13 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
               .
             </p>
           </div>
+        )}
+
+        {/* The read-only demo's landing is built around one number (#4505): what the
+            forecast adds on top of the computed finish. v2's lead card states the P80
+            date, not the gap, so the demo keeps the gap card beside it. */}
+        {isDemoReadOnly && o && (
+          <AddedTimeCard presentation={addedTimePresentation(o)} base={base} canRun={canRun} />
         )}
 
         {overview.isError ? (
