@@ -221,3 +221,28 @@ def test_bulk_update_changing_priority_rank_rejects_that_row_only(
     task.refresh_from_db()
     assert task.priority_rank == 4
     assert "priority_rank cannot be written directly" in resp.content.decode()
+
+
+@pytest.mark.django_db
+def test_create_accepts_an_initial_priority_rank(client: APIClient, project: Project) -> None:
+    """Creation has no existing rank to protect, so an initial rank is still accepted."""
+    resp = client.post(
+        "/api/v1/tasks/",
+        {"project": str(project.pk), "name": "Ranked at birth", "duration": 2, "priority_rank": 7},
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert Task.objects.get(pk=resp.json()["id"]).priority_rank == 7
+
+
+@pytest.mark.django_db
+def test_viewer_rank_patch_is_403_not_400(project: Project, task: Task) -> None:
+    """Permission is answered before the refusal, so the 400 never leaks to a Viewer."""
+    viewer = User.objects.create_user(username="viewer", password="pw")
+    ProjectMembership.objects.create(project=project, user=viewer, role=Role.VIEWER)
+    c = APIClient()
+    c.force_authenticate(user=viewer)
+    resp = c.patch(f"/api/v1/tasks/{task.pk}/", {"priority_rank": 3}, format="json")
+    assert resp.status_code == 403, resp.content
+    task.refresh_from_db()
+    assert task.priority_rank is None
