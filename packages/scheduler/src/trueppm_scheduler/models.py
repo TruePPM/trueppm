@@ -337,7 +337,7 @@ class Task:
         scheduled_start: Computed. Start of the task's whole span (ADR-0752): for
             an in-progress task this is where the work began, whereas
             ``early_start`` is where the remaining work begins. An input value is
-            overwritten. Declared last to keep positional construction stable.
+            overwritten.
         milestone_at_day_end: Computed. For a zero-duration milestone, ``True``
             when its instant is the end of the day it is shown on
             (``early_start``), ``False`` for the start of that day; always
@@ -424,7 +424,6 @@ class Task:
     # field here — it is always identical to ``early_finish`` (remaining work
     # ends when the task ends), so a second stored/computed date would just be
     # a copy; callers that want it read ``early_finish`` under that name.
-    #
     scheduled_start: date | None = None
 
     # Where a zero-duration milestone sits within the day it is shown on (#4079).
@@ -443,21 +442,15 @@ class Task:
     # end of a Friday and the start of the next Monday are the same point in
     # working time, so the shown day can hop a weekend with no working-time move:
     # never diff two shown days as a slip (#4178, see ``ScheduleResult``).
-    # Computed by the engine; an input value is ignored and overwritten. Appended
-    # last for the positional-order reason given on ``scheduled_start`` above
-    # (#2836).
+    # Computed by the engine; an input value is ignored and overwritten.
     milestone_at_day_end: bool = False
-    # Input only; see ``live_day_end_on`` under Attributes (#4525). Appended last for
-    # the same positional-order reason.
+    # Input only; see ``live_day_end_on`` under Attributes (#4525).
     live_day_end_on: date | None = None
-    # Input only; see ``zero_remaining`` under Attributes (ADR-1474, #4819). Appended
-    # last for the same positional-order reason.
+    # Input only; see ``zero_remaining`` under Attributes (ADR-1474, #4819).
     zero_remaining: bool = False
-    # Input only; see ``live_link_on`` under Attributes (#5089). Appended last for
-    # the same positional-order reason.
+    # Input only; see ``live_link_on`` under Attributes (#5089).
     live_link_on: date | None = None
-    # Computed; see ``milestone_link_on`` under Attributes (#5089). Appended last
-    # for the same positional-order reason.
+    # Computed; see ``milestone_link_on`` under Attributes (#5089).
     milestone_link_on: date | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -1321,7 +1314,6 @@ class Project:
     sprint_length_days: int | None = None
     status_date: date | None = None
     calendars: dict[str, Calendar] | None = None
-    # Appended last: field order is part of the public surface (#2836).
     children_map: dict[str, list[str]] | None = None
 
     def __repr__(self) -> str:
