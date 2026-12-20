@@ -89,7 +89,9 @@ export function EpicHeader({
       <span className="text-xs font-bold uppercase tracking-wide text-neutral-text-secondary">
         Epic
       </span>
-      <span className="font-mono text-xs text-neutral-text-secondary">{epic.shortId}</span>
+      <span className="font-mono text-xs text-neutral-text-secondary">
+        {epic.qualifiedId ?? epic.shortIdDisplay ?? epic.shortId}
+      </span>
       {canEdit ? (
         <button
           type="button"
