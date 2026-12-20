@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { ApiSprint, MetricDefinitions, SprintState } from '@/types';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
+import { toast } from '@/components/Toast/toast';
+import { parseGuardrailBlockedError, parseGuardrailWarnings } from '@/hooks/useTaskMutations';
 
 interface PaginatedSprintResponse {
   count: number;
@@ -335,6 +337,37 @@ export function useSprintMutations(projectId: string | null | undefined) {
 // Close-request watch (#2992)
 // ---------------------------------------------------------------------------
 
+/** One guardrail verdict from a sprint close's carry-over (#5401). */
+export interface CarryOverWarning {
+  task_id: string;
+  task_name: string;
+  rule: string;
+  detail: string;
+  /** True when the task stayed in the closed sprint; false when it carried with a warning. */
+  blocked: boolean;
+}
+
+/** Toast copy for a close's carry-over verdicts, or null when there is nothing to say. */
+export function carryOverWarningMessage(
+  warnings: readonly CarryOverWarning[] | undefined,
+  sprintName: string,
+): string | null {
+  if (!warnings || warnings.length === 0) return null;
+  const blocked = warnings.filter((w) => w.blocked);
+  const parts: string[] = [];
+  if (blocked.length > 0) {
+    parts.push(
+      `${String(blocked.length)} ${blocked.length === 1 ? 'task' : 'tasks'} stayed in ${sprintName}: ` +
+        blocked.map((w) => `${w.task_name} (${w.detail})`).join('; '),
+    );
+  }
+  const warned = warnings.filter((w) => !w.blocked);
+  if (warned.length > 0) {
+    parts.push(warned.map((w) => `${w.task_name} carried over: ${w.detail}`).join('; '));
+  }
+  return parts.join(' ');
+}
+
 /** Lifecycle of one queued sprint close, as reported by the read route (#2894). */
 export type SprintCloseRequestStatus = 'PENDING' | 'IN_FLIGHT' | 'COMPLETED' | 'FAILED';
 
@@ -358,6 +391,8 @@ export interface SprintCloseRequestState {
   started_at: string | null;
   completed_at: string | null;
   next_attempt_at: string | null;
+  /** ADR-0101 verdicts from the close-time carry-over (#5401); `blocked` tasks stayed behind. */
+  carry_over_warnings?: CarryOverWarning[];
   /**
    * Whether this request will never be attempted again — the field to branch
    * on. `status === 'FAILED'` on its own means nothing: the drain re-queues a
@@ -656,6 +691,8 @@ export interface IncomingCarryoverTask {
   qualified_id: string;
   name: string;
   story_points: number | null;
+  /** Live task type; null when hard-deleted. An epic counts as zero points (#5399). */
+  type?: string | null;
   /** True when this task is now committed to the current PLANNED sprint. */
   pulled_in_to_current: boolean;
 }
@@ -1677,7 +1714,32 @@ export function usePullCarryoverToSprint(sprintId: string | null | undefined) {
       );
       return res.data;
     },
-    onSuccess: () => {
+    // The pull answers like a task update (ADR-0101): a WARN rule rides back as
+    // `warnings` on the 200, an Owner BLOCK is a 400 `guardrail_blocked`, and a phase
+    // is a 400 field error on `sprint`. Same copy source as the task path (#5402).
+    onError: (err) => {
+      const blocked = parseGuardrailBlockedError(err);
+      if (blocked) {
+        toast.error(blocked.detail);
+        return;
+      }
+      const data = (err as { response?: { data?: unknown } }).response?.data;
+      const sprintErr =
+        typeof data === 'object' && data !== null ? (data as { sprint?: unknown }).sprint : null;
+      const first: unknown = Array.isArray(sprintErr) ? sprintErr[0] : sprintErr;
+      const text =
+        typeof first === 'string'
+          ? first
+          : typeof first === 'object' && first !== null
+            ? (first as { message?: unknown }).message
+            : null;
+      toast.error(typeof text === 'string' && text ? text : "That item couldn't be pulled in.");
+    },
+    onSuccess: (data) => {
+      const warnings = parseGuardrailWarnings(data);
+      if (warnings.length > 0) {
+        toast.info(warnings.map((w) => w.detail).join(' '));
+      }
       void queryClient.invalidateQueries({ queryKey: ['sprint-backlog'] });
       void queryClient.invalidateQueries({ queryKey: ['project'] });
     },

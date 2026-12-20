@@ -12554,6 +12554,9 @@ class IncomingCarryoverTaskSerializer(serializers.Serializer[dict[str, Any]]):
     qualified_id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     story_points = serializers.IntegerField(read_only=True, allow_null=True)
+    # The live task's type, so a client can count an epic as zero points (#1781, #5399).
+    # Null when the task was hard-deleted: the outcome snapshot stores no type.
+    type = serializers.CharField(read_only=True, allow_null=True)
     pulled_in_to_current = serializers.BooleanField(read_only=True)
 
 
@@ -13031,6 +13034,8 @@ class SprintCloseRequestStateSerializer(serializers.Serializer[Any]):
     completed_at = serializers.DateTimeField(read_only=True, allow_null=True)
     next_attempt_at = serializers.DateTimeField(read_only=True, allow_null=True)
     terminal = serializers.SerializerMethodField()
+    # ADR-0101 verdicts from the carry-over (#5401); ``blocked`` rows stayed behind.
+    carry_over_warnings = serializers.ListField(child=serializers.DictField(), read_only=True)
 
     @extend_schema_field(serializers.BooleanField())
     def get_terminal(self, obj: Any) -> bool:

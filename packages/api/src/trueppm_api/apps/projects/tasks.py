@@ -264,6 +264,8 @@ def close_sprint(self: object, request_id: str) -> None:
         SprintCloseRequestFailureReason,
         SprintCloseRequestStatus,
         SprintState,
+        SprintTaskDisposition,
+        SprintTaskOutcome,
     )
     from trueppm_api.apps.projects.services import (
         apply_carry_over,
@@ -355,7 +357,17 @@ def close_sprint(self: object, request_id: str) -> None:
 
             _clear_sprint_ranks(sprint)
 
-            carried_task_ids = apply_carry_over(sprint, req.carry_over_to)
+            carry_over_warnings: list[dict[str, Any]] = []
+            carried_task_ids = apply_carry_over(
+                sprint, req.carry_over_to, warnings_out=carry_over_warnings
+            )
+            # A task the ADR-0101 guardrails refused stays in this sprint: its
+            # snapshot row must not claim it was carried (#5401).
+            blocked_ids = [w["task_id"] for w in carry_over_warnings if w["blocked"]]
+            if blocked_ids:
+                SprintTaskOutcome.objects.filter(sprint=sprint, task_id__in=blocked_ids).update(
+                    disposition=SprintTaskDisposition.DROPPED, next_sprint=None
+                )
 
             # ADR-0102 §7: dispose of tasks still pending acceptance at close.
             # Runs AFTER carry-over (so a carried task's new sprint_id is set) and
@@ -390,6 +402,7 @@ def close_sprint(self: object, request_id: str) -> None:
                 completed_at=timezone.now(),
                 error_message="",
                 failure_reason="",
+                carry_over_warnings=carry_over_warnings,
                 # Structural, not incidental: every terminal writer clears the
                 # retry clock, so "null means no further attempt" holds by
                 # construction rather than because no live path happens to leave

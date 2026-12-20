@@ -21,6 +21,7 @@ import {
   useSprints,
   useSprintsByState,
   useSprintMutations,
+  carryOverWarningMessage,
   useSprintCloseWatch,
   useSprintCapacity,
   useProjectVelocity,
@@ -406,7 +407,23 @@ function useCloseAndRetro({
   );
   // The sprint_close_failed WS event invalidates this query the moment the
   // server gives up; the hook's bounded poll covers a client whose socket is down.
-  const { terminalFailure } = useSprintCloseWatch(watchedSprint?.sprintId ?? null);
+  const { state: closeState, terminalFailure } = useSprintCloseWatch(
+    watchedSprint?.sprintId ?? null,
+  );
+  // ADR-0101 verdicts from the close's carry-over (#5401): a task a guardrail kept in
+  // the closed sprint, or one that carried with a warning, would otherwise be silent.
+  // Once per request, so a refetch or a reload of the same terminal row does not re-toast.
+  const announcedCloseRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!closeState || closeState.status !== 'COMPLETED') return;
+    if (announcedCloseRef.current === closeState.id) return;
+    announcedCloseRef.current = closeState.id;
+    const message = carryOverWarningMessage(
+      closeState.carry_over_warnings,
+      watchedSprint?.sprintName ?? 'the closed sprint',
+    );
+    if (message) toast.info(message);
+  }, [closeState, watchedSprint?.sprintName]);
   // Memoised because the effect below depends on it: a fresh object every render
   // would re-run the retraction on every render for as long as the banner is up.
   const closeFailure = useMemo(

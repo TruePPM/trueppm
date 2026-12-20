@@ -7682,6 +7682,11 @@ class SprintCloseRequest(models.Model):
         blank=True,
         default="",
     )
+    # ADR-0101 guardrail verdicts from the close-time carry-over (#5401): one entry
+    # per tripped rule, ``{task_id, task_name, rule, detail, blocked}``. ``blocked``
+    # entries are tasks that stayed in the closed sprint; the rest carried with a
+    # WARN. Empty for a backlog/none close and until the close completes.
+    carry_over_warnings = models.JSONField(default=list, blank=True)
     attempt_count = models.PositiveIntegerField(default=0)
     # The retry clock, and the single source of truth for whether a FAILED row is
     # done (#2894). The invariant is one line: **null means no further attempt

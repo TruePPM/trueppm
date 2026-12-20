@@ -86704,6 +86704,11 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "type": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "pulled_in_to_current": {
                         "type": "boolean",
                         "readOnly": true
@@ -86716,7 +86721,8 @@
                     "qualified_id",
                     "short_id",
                     "short_id_display",
-                    "story_points"
+                    "story_points",
+                    "type"
                 ]
             },
             "InputRefusalError": {
@@ -111887,10 +111893,19 @@
                     "terminal": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "carry_over_warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": {}
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "attempt_count",
+                    "carry_over_warnings",
                     "completed_at",
                     "error_message",
                     "failure_reason",

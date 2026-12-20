@@ -83,4 +83,32 @@ describe('IncomingCarryoverCard', () => {
     const footer = screen.getByText(/rolled into/);
     expect(footer.textContent).toMatch(/8\s*pts rolled into\s*SP-NEXT/);
   });
+
+  it('counts a pulled epic as zero points in the rolled-in total (#5399)', () => {
+    setData({
+      prior_sprint: priorSprint,
+      tasks: [
+        {
+          id: 't1',
+          short_id: 'T-1',
+          qualified_id: 'T-1',
+          name: 'Story',
+          story_points: 3,
+          type: 'story',
+          pulled_in_to_current: true,
+        },
+        {
+          id: 't2',
+          short_id: 'T-2',
+          qualified_id: 'T-2',
+          name: 'Epic',
+          story_points: 13,
+          type: 'epic',
+          pulled_in_to_current: true,
+        },
+      ],
+    });
+    render(<IncomingCarryoverCard sprintId="sp-1" currentSprintShortId="SP-NEXT" />);
+    expect(screen.getByText(/rolled into/).textContent).toMatch(/3\s*pts rolled into\s*SP-NEXT/);
+  });
 });
