@@ -6,6 +6,7 @@
  */
 export const ACT_WARNING_BASELINE: Readonly<Record<string, number>> = {
   'src/App.test.tsx': 10,
+  // Count varies 18-20 with timing, so the ceiling keeps the observed maximum; drive-to-zero tracked in #5419.
   'src/features/auth/LoginPage.test.tsx': 20,
   'src/features/board/BacklogBand.test.tsx': 1,
   'src/features/board/BoardSearchControl.test.tsx': 1,
