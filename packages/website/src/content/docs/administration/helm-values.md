@@ -835,7 +835,7 @@ alone, at boot.
 
 | Key | Default | What it does |
 |---|---|---|
-| `tests.image.repository` / `tag` | `curlimages/curl` / `8.11.1` | Image for the `helm test` connection-check Job. Only pulled when you run `helm test <release>`, never during a normal install/upgrade. Runs under the same restricted `securityContext` as the app containers. |
+| `tests.image.repository` / `tag` | `curlimages/curl` / `8.11.1@sha256:c1fe1679…` (pinned by digest) | Image for the `helm test` connection-check Job. Only pulled when you run `helm test <release>`, never during a normal install/upgrade. Runs under the same restricted `securityContext` as the app containers. |
 | `tests.probeReadyz` | `true` | Whether the connection check also probes `/api/v1/readyz` in addition to `/api/v1/health/`. Set `false` only when testing this chart against an app image that predates `readyz` (e.g. a CI drill pinned to the last released image while the chart is ahead of it) — otherwise the probe 404s on an endpoint that image doesn't have yet. |
 
 ## Attachment storage (`persistence.media`)
@@ -924,7 +924,7 @@ silent failure one step later.
 |---|---|---|
 | `backup.enabled` | `false` | Enable the backup CronJob. |
 | `backup.schedule` | `"0 2 * * *"` | Cron schedule (cluster timezone). |
-| `backup.image` | `postgres:16-alpine` | Client-capable image carrying `pg_dump`/`psql` (the lean app image has no client binaries). |
+| `backup.image.repository` / `tag` | `postgres` / `16-alpine@sha256:38fc304a…` (pinned by digest) | Client-capable image carrying `pg_dump`/`psql` (the lean app image has no client binaries). |
 | `backup.successfulJobsHistoryLimit` / `failedJobsHistoryLimit` | `3` / `3` | How many completed / failed backup Jobs Kubernetes keeps around for `kubectl logs` inspection before garbage-collecting them. |
 | `backup.outputDir` | `/backups` | In-container artifact path (the mounted volume when persistence is on). |
 | `backup.mediaDir` | `""` | Include a local media/attachment PVC in the artifact. Set it to `persistence.media.mountPath` and mount the same claim through `extraVolumes` below. Leave empty when attachments live in object storage. |

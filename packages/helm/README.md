@@ -182,7 +182,7 @@ The layout is concern first, then tier: a knob that more than one tier has lives
 | `backup.s3.endpoint` | `""` | Leave empty for real AWS S3. Set it for SeaweedFS, MinIO, or another self-hosted store — a custom endpoint forces path-style addressing. |
 | `backup.s3.allowPlaintext` | `false` | Silence the warning logged when `endpoint` is `http://` and doesn't look in-cluster/private (see [Backup & Restore](https://trueppm.com/administration/backup-restore/#off-cluster-plaintext-warning)). The upload is never blocked either way — this only controls the log line. |
 | `backup.s3.prefix` | `""` | Optional key prefix; the object key is `<prefix>/trueppm-backup-<UTC>.tar.gz`. |
-| `backup.s3.image.repository` / `.tag` | `amazon/aws-cli` / `2.17.0` | Image for the upload container. Must provide `aws`. |
+| `backup.s3.image.repository` / `.tag` | `amazon/aws-cli` / `2.17.0@sha256:643507c1…` (pinned by digest) | Image for the upload container. Must provide `aws`. |
 
 ## Scheduled backups (opt-in)
 
