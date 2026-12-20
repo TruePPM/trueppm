@@ -66616,7 +66616,7 @@
                                 "schema": {
                                     "anyOf": [
                                         {
-                                            "$ref": "#/components/schemas/TaskRelationListFilterRequired"
+                                            "$ref": "#/components/schemas/TaskRelationListRefusal"
                                         },
                                         {
                                             "$ref": "#/components/schemas/NulByteError"
@@ -66628,7 +66628,7 @@
                                 }
                             }
                         },
-                        "description": ""
+                        "description": "Neither `task` nor `project` was given (`detail`), or `relation_type` is not a known value (body keyed by the parameter)."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -118416,6 +118416,27 @@
                 },
                 "required": [
                     "detail"
+                ]
+            },
+            "TaskRelationListRefusal": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/TaskRelationListFilterRequired"
+                    },
+                    {
+                        "$ref": "#/components/schemas/TaskRelationListUnknownRelationType"
+                    }
+                ]
+            },
+            "TaskRelationListUnknownRelationType": {
+                "type": "object",
+                "properties": {
+                    "relation_type": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "relation_type"
                 ]
             },
             "TaskRelationRequest": {

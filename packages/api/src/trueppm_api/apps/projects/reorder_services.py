@@ -65,7 +65,7 @@ def reorder_by_anchor(
     if item is None:
         raise ReorderError("item_id is not a member of the reorderable group.")
 
-    _check_anchor_membership(before_id or after_id, item_id, by_id)
+    _check_anchor_membership(before_id if before_id is not None else after_id, item_id, by_id)
 
     ordered_ids = _build_ordered_ids(siblings, item_id, before_id, after_id, to_end=to_end)
     moved_rank, renormalized = _assign_dense_ranks(ordered_ids, by_id, rank_field, item_id)

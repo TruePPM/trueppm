@@ -421,6 +421,7 @@ from trueppm_api.core.openapi import (
     validation_envelope_400,
 )
 from trueppm_api.core.protect_conflict import describe_reference, protected_error_response
+from trueppm_api.core.query_params import normalize_instant
 from trueppm_api.core.query_params import require_known_value as _require_known_value
 from trueppm_api.core.request_body import object_body
 from trueppm_api.core.schema_fields import ArbitraryValueMapField
@@ -8413,12 +8414,23 @@ class TaskViewSet(
         after_id = body.get("after_id")
         to_end = bool(body.get("to_end", False))
 
+        # An anchor is a task UUID or absent. ``""``, ``"abc"`` and non-strings used to
+        # reach the sibling lookup (``list.index`` -> ValueError, a 500; #5298, #5409).
+        anchors: dict[str, str | None] = {}
         for key, val in (("before_id", before_id), ("after_id", after_id)):
-            if val is not None and not isinstance(val, str):
+            if val is None:
+                anchors[key] = None
+                continue
+            try:
+                if not isinstance(val, str):
+                    raise ValueError
+                anchors[key] = str(uuid.UUID(val))
+            except ValueError:
                 return Response(
                     {key: ["Must be a task UUID string."]},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+        before_id, after_id = anchors["before_id"], anchors["after_id"]
 
         # Sibling group = live tasks of this project sharing the moved card's column.
         siblings = Task.objects.filter(
@@ -10824,9 +10836,25 @@ class TaskRelationViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskRelati
         ),
         responses={
             200: TaskRelationSerializer(many=True),
-            400: inline_serializer(
-                name="TaskRelationListFilterRequired",
-                fields={"detail": serializers.CharField()},
+            400: OpenApiResponse(
+                response=PolymorphicProxySerializer(
+                    component_name="TaskRelationListRefusal",
+                    serializers=[
+                        inline_serializer(
+                            name="TaskRelationListFilterRequired",
+                            fields={"detail": serializers.CharField()},
+                        ),
+                        inline_serializer(
+                            name="TaskRelationListUnknownRelationType",
+                            fields={"relation_type": serializers.CharField()},
+                        ),
+                    ],
+                    resource_type_field_name=None,
+                ),
+                description=(
+                    "Neither `task` nor `project` was given (`detail`), or `relation_type` "
+                    "is not a known value (body keyed by the parameter)."
+                ),
             ),
         },
     )
@@ -17227,7 +17255,15 @@ def _parse_until_param(until_raw: str | None) -> datetime.datetime | None:
         )
     if timezone.is_naive(until):
         until = timezone.make_aware(until, timezone.get_current_timezone())
-    return until
+    bounded = normalize_instant(until)
+    if bounded is None:
+        raise _HistoryRequestError(
+            Response(
+                {"detail": f"until datetime '{until_raw}' is out of range."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        )
+    return bounded
 
 
 def _parse_page_size_param(page_size_raw: str | None) -> int:
@@ -19999,6 +20035,10 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
             since = timezone.now() - timedelta(hours=24)
         elif timezone.is_naive(since):
             since = timezone.make_aware(since)
+        if since is not None and normalize_instant(since) is None:
+            since = None
+        if since is None:
+            since = timezone.now() - timedelta(hours=24)
 
         payload = sprint_daily_delta(sprint, since, request)
         return Response(payload, status=status.HTTP_200_OK)
