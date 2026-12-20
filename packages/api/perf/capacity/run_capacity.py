@@ -629,8 +629,9 @@ def dimension_full_load(steps: Iterable[int]) -> DimensionResult:
     result = DimensionResult(
         dimension="full_project_load",
         description=(
-            "Every page of the task list for one project, fetched serially — the "
-            "total the Schedule view pays before it can draw a single bar. Measures "
+            "Every page of the task list for one project, fetched serially. This is "
+            "the server-side total, a lower bound on what the Schedule view waits for "
+            "before it can draw a bar (it also reads every dependency). Measures "
             f"the {FULL_LOAD_PAGINATION} read ({FULL_LOAD_PAGINATION_ENV}); "
             "`bootstrap` is one unpaginated request, not a walk."
         ),

@@ -49,5 +49,5 @@ was taken by another stack). `scripts/run.sh` is the driver.
 The bootstrap read stays under the 2 s line through 4,000 tasks; the keyset walk crosses
 it at 4,000 on this loaded host (it did not on 2026-11-30's quieter one: 1.94 s). The
 Schedule still issues the keyset walk after the bootstrap, so a cold load's server cost
-is the two columns added: this measures when the first bar can be drawn, not the total.
+is the two columns added: this is a lower bound on the server-side cost of the first bar, not the total: the first bar also waits for the full `/dependencies/` walk, which this does not time.
 Sizes above 4,000 were not run.

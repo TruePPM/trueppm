@@ -296,3 +296,31 @@ def test_parity_holds_with_assignments_labels_sprint_and_milestone_rollup(
     # points or count), not its stored 0 — the branch is really exercised.
     ms = rows[str(tasks["ms"].pk)]
     assert ms["percent_complete"] not in (None, 0, 0.0)
+
+
+@pytest.mark.django_db
+def test_parity_holds_on_every_project_of_the_bundled_sample(owner: Any) -> None:
+    """The sample the demo ships, not a hand-built fixture: bar geometry, WBS order
+    and criticality must be the full list's, row for row, on every sample project."""
+    from django.core.management import call_command
+
+    call_command("load_sample_project")
+    samples = list(Project.objects.filter(is_sample=True))
+    assert samples
+    client = _client(owner)
+    checked = 0
+    for sample in samples:
+        ProjectMembership.objects.create(project=sample, user=owner, role=Role.OWNER)
+        resp = client.get(URL, {"project": str(sample.pk)})
+        assert resp.status_code == 200, resp.data
+        full = _full_rows(client, sample)
+        assert [r["id"] for r in resp.data["results"]] == [
+            r["id"] for r in full.values() if r["id"] in {x["id"] for x in resp.data["results"]}
+        ]
+        assert resp.data["count"] == len(full)
+        for row in resp.data["results"]:
+            reference = full[row["id"]]
+            for key, value in row.items():
+                assert reference[key] == value, f"{sample.name}/{row['name']}.{key}"
+            checked += 1
+    assert checked > 20

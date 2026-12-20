@@ -701,7 +701,17 @@ def test_full_load_bootstrap_ceiling_refusal_is_a_400_not_a_latency(
     """Past the route's ceiling the 400 must show in the histogram as a refusal."""
     monkeypatch.setattr(capacity, "FULL_LOAD_PAGINATION", "bootstrap")
     h = _FullLoadHarness(capacity, monkeypatch, status=400)
+    urls: list[str] = []
+    fake_get = capacity.requests.get
+
+    def recording_get(url: str, headers: dict[str, str], timeout: int) -> Any:
+        urls.append(url)
+        return fake_get(url, headers=headers, timeout=timeout)
+
+    monkeypatch.setattr(capacity.requests, "get", recording_get)
     result = h.run()
+    assert urls
+    assert {u.split("?")[0] for u in urls} == {f"{capacity.BASE_URL}/api/v1/schedule-tasks/"}
     assert all(s.status == 400 and not s.ok for s in h.samples)
     assert result.steps[0].status_histogram == {"400": capacity.FULL_LOAD_SAMPLES}
 
@@ -712,12 +722,17 @@ def test_full_load_bootstrap_timeout_is_status_zero(
     monkeypatch.setattr(capacity, "FULL_LOAD_PAGINATION", "bootstrap")
     h = _FullLoadHarness(capacity, monkeypatch, status=200)
 
-    def boom(*_a: Any, **_kw: Any) -> None:
+    urls: list[str] = []
+
+    def boom(url: str, *_a: Any, **_kw: Any) -> None:
+        urls.append(url)
         raise capacity.requests.ConnectionError("timed out")
 
     monkeypatch.setattr(capacity.requests, "get", boom)
     h.run()
     assert {s.status for s in h.samples} == {0}
+    assert urls
+    assert {u.split("?")[0] for u in urls} == {f"{capacity.BASE_URL}/api/v1/schedule-tasks/"}
 
 
 def test_full_load_rejects_an_unknown_mode(
