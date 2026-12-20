@@ -657,7 +657,9 @@ def _random_progress_project(  # noqa: C901 - one flat seeded draw; splitting re
             if pct or actual_start is not None:
                 progress[tid] = RefProgress(percent_complete=pct, actual_start=actual_start)
         elif state == "done" or (state == "done_recorded" and dur == 0):
-            # A completed milestone with recorded actuals is not modeled.
+            # A completed milestone with recorded actuals is modeled (_modeled_hand_backs signs
+            # some off), but not drawn here: it would change the committed corpus bytes, so
+            # the CI Rust corpus never sees a signed-off milestone.
             started = day(-6, 3) if dur and rng.random() < 0.5 else None
             progress[tid] = RefProgress(percent_complete=100.0, actual_start=started)
         elif state == "done_recorded":
@@ -1836,14 +1838,17 @@ def _give_an_sf_link_in(links: list[RefLink], tid: str, rng: random.Random) -> N
 
 
 #: Where :func:`_modeled_hand_backs` signs a milestone off. The day after a
-#: non-working run comes twice, as on a calendar with no such day near it is moot,
-#: and the SF place three times: ``T0``, the milestone most often signed off, has
-#: nothing to link into it and takes the plain project-start place instead.
+#: non-working run comes four times, as on a calendar with no such day near it is moot
+#: and "clamped up" is the reading that only it reaches, and the SF place three times:
+#: ``T0``, the milestone most often signed off, has nothing to link into it and takes
+#: the plain project-start place instead.
 _SIGN_OFF_PLACES = (
     "start",
     "start, SF link in",
     "start, SF link in",
     "start, SF link in",
+    "after non-working",
+    "after non-working",
     "after non-working",
     "after non-working",
     "any",
@@ -4308,10 +4313,13 @@ def test_the_progress_generator_reaches_every_sign_off_reading() -> None:
     midnight than the recorded day's start. After a working day that window is the
     recorded day alone and the hand-back is moot, which is not counted. Each reading
     is held to the floor over twice the usual draws: signed-off milestones with a
-    successor come to about one in three draws and spread over six readings, so at
-    the usual count a reading dipped under the floor on some seeds (#4684 measured
-    eight); at twice it every reading cleared it on all eight, so a reading falling
-    under it here is the generator losing it, not bad luck."""
+    successor come to about one in three draws and spread over six readings. At the
+    usual count a reading dipped under the floor on some seeds (#4684 measured
+    eight); at twice it, with "after non-working" weighted four in nine places,
+    seeds 0-11 (random, not derandomized) gave a lowest reading of 7 to 20 against
+    a floor of 6 (seeds 8 and 10 gave 7). The margin is thin on the lowest seeds, so a
+    reading falling under the floor here is most likely the generator losing it, but
+    a single failure on a fresh seed is not proof of that."""
     seen: Counter[str] = Counter()
 
     @settings(max_examples=2 * _ACCEPTANCE_DRAWS, derandomize=True, database=None)
@@ -4421,7 +4429,8 @@ SIGN_OFF_CASES: list[tuple[str, RefProject, date]] = [
         _sign_off_case(_EPOCH, _EPOCH, 1, mask=0b1111111, link=date(2026, 1, 4)),
         _EPOCH,
     ),
-    # With an SF link into it the milestone takes no project-start reading (#4218), so
+    # With an SF link into it the milestone takes no project-start reading (#4218; the
+    # sign-off reading awaits confirmation, #5407), so
     # the hand-back is clamped up to Sat 01-03 midnight: +4 is Wed 01-07, B's start.
     (
         "project_start_day_sf_linked_clamped",

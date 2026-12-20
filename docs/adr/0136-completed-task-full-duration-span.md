@@ -77,13 +77,16 @@ Accepted — refines ADR-0132 (Data-Date-Aware Forecasting) and amends ADR-0023
 > *Note, 2026-12-20 (#4684): the project-start-day exception follows the SF rule of
 > #4218 and #4220.* A hand-back is not clamped below on the project-start day because
 > the project start only bounds where a milestone is shown (#4225). A milestone with an
-> SF link of its own takes no project-start reading at all: the project start neither
+> SF link into it takes no project-start reading at all: the project start neither
 > floors it nor bounds where it is shown (#4218, #4220; the Scheduler Conventions SF
 > and milestone rows). So on the project start's day an SF-linked milestone's hand-back
 > is clamped into the recorded day and the non-working run before it, as on any other
 > day. This states what the Python engine already does (`engine/milestones.py` passes
 > no project-start floor for an SF-linked milestone); it changes no engine. The
-> reference oracle models it (#4684).
+> reference oracle models it (#4684). The sign-off reading is awaiting confirmation
+> under #5407 (whether an SF-linked milestone's signed-off hand-back is clamped on the
+> project-start day); an outgoing SF link, as in `P0 -FF-3-> M -SF+0-> B`, changes
+> nothing here.
 >
 > *Note, 2026-12-09 (#4740): the same hand-back closes the open-predecessor case.* A
 > milestone closed ahead of an open predecessor reads the hand-back too, since the

@@ -166,9 +166,10 @@ Progress rules modeled (ADR-0132, ADR-0136; #4633)
   read for the edge. At the end, its successors measure from the day's close; at the
   start, from the caller's ``live_link_on`` clamped into the recorded day and the
   non-working run before it, and not clamped below on the project start's day unless
-  the milestone has an SF link, which takes no project-start reading (#4218, #4220;
-  ADR-0136's #4684 note) (:func:`_signed_off_milestone`). The hand-backs are inputs:
-  the generators draw them, they are not taken from an engine run.
+  the milestone has an SF link into it, which takes no project-start reading (#4218,
+  #4220; ADR-0136's #4684 note; ruling awaiting confirmation, #5407)
+  (:func:`_signed_off_milestone`). The hand-backs are inputs: the generators draw
+  them, they are not taken from an engine run.
 
 Not modeled, and refused by :func:`reference_schedule` rather than answered:
 
@@ -1316,8 +1317,9 @@ def _shown_verbatim(project: RefProject, tid: str, instant: date, shown_at: date
 
 
 def _sf_linked(project: RefProject, tid: str) -> bool:
-    """Has ``tid`` an SF link? Its project-start floor is ``min(start, SF placement)``,
-    which never binds, so it has none (#4218, #4220)."""
+    """Has ``tid`` an SF link into it (an incoming one; an outgoing SF link changes
+    nothing)? Its project-start floor is ``min(start, SF placement)``, which never
+    binds, so it has none (#4218, #4220; the sign-off reading awaits #5407)."""
     return any(link.kind == "SF" for link in incoming(project, tid))
 
 
@@ -1337,7 +1339,7 @@ def _display_readings(
     A day start when it reads as one, when its instant follows non-working time
     (#4173), or when its shown day would fall before the project start: it is then
     shown at the *start* of the project's first working day (#4225) — unless an SF
-    link of its own lifts that floor (#4218). Its late start keeps that edge."""
+    link into it lifts that floor (#4218). Its late start keeps that edge."""
     out = dict(reads_start)
     for tid, instant in shown.items():
         if _recorded_day(project, tid) is not None:
