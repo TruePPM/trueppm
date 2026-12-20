@@ -157,7 +157,11 @@ engine module (`engine/calendar_math.py`, `engine/digraph.py`) or the tests that
 its mutants (`test_calendar_math_kills.py`, `test_digraph.py`) runs the engine shard,
 `scheduler:mutation:engine` (#4687). That shard
 is **report-only today**: `MUTATION_ENGINE_MIN` is still 0, so it blocks nothing until
-the floor is set from its first CI run. The intent is for it to gate then, and to run
+the floor is set from its first CI run. Its `mutmut run` is capped by
+`MUTMUT_RUN_BUDGET` (8400 s; the beachhead's is 9000 s) so a few non-terminating mutants
+cannot push the job past its 3 h timeout, which discards the score: a complete run takes
+about 1 h 50 m, and a run that reaches the cap finishes, prints a partial-score warning,
+and reads the mutants it never reached as `not checked` (#5410). The intent is for it to gate then, and to run
 on any change under `engine/`, because an unmutated engine module's tests are the kill
 suite for the mutated ones. Until then, the nightly covers those changes. An MR
 that touches none of these paths does not run this job at all and still waits for

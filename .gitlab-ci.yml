@@ -3810,6 +3810,13 @@ scheduler:mutation:
   # own shard (scheduler:mutation:engine); shard further if a run passes ~2h30m.
   timeout: 3h
   variables:
+    # Wall-clock cap on `mutmut run` alone, in seconds (#5410). The job timeout
+    # (3h = 10800s) also has to hold the serial setup (11-24 min) and the
+    # results/export/score steps, so the cap is the timeout minus that and a
+    # margin: 9000s (2h30m) here, where a complete run is 1h50m-2h15m; the engine
+    # shard overrides it to 8400s. A job that reaches the cap finishes and
+    # reports a partial score; a job that hits the 3h ceiling reports nothing.
+    MUTMUT_RUN_BUDGET: "9000"
     # Beachhead floor (models.py, derive.py, cli.py); see "WHERE MUTATION_MIN
     # COMES FROM" above.
     MUTATION_MIN: "0.95"
@@ -3871,7 +3878,18 @@ scheduler:mutation:
     # would red the job on ordinary survivors, which is not the signal.
     # $MUTMUT_FILTER is unquoted on purpose: it is a list of mutant-name globs,
     # which match no file in the checkout and so reach mutmut literally.
-    - mutmut run --max-children "$MUTMUT_WORKERS" $MUTMUT_FILTER || true
+    # The run is capped at MUTMUT_RUN_BUDGET seconds (#5410): SIGINT is mutmut's
+    # own graceful stop (it kills its children, saves results, prints the stats),
+    # and `-k 120` SIGKILLs it if it does not exit. Exit 124 means the budget
+    # ran out; mutants it never reached read `not checked`, and the job says so
+    # instead of timing out silently with no score.
+    - timeout --version > /dev/null
+    - |
+      mutmut_rc=0
+      timeout -s INT -k 120 "$MUTMUT_RUN_BUDGET" mutmut run --max-children "$MUTMUT_WORKERS" $MUTMUT_FILTER || mutmut_rc=$?
+      if [ "$mutmut_rc" -eq 124 ]; then
+        echo "WARNING: mutmut run hit its ${MUTMUT_RUN_BUDGET}s budget (#5410); the mutants it had not reached are not checked, so this score is partial."
+      fi
     - mutmut results || true
     - mutmut export-cicd-stats
     # Per-mutant verdicts, so the beachhead and the engine core are scored
@@ -3902,7 +3920,7 @@ scheduler:mutation:engine:
   # 722 engine mutants in ~45 min, with stalls of several minutes on mutants
   # that time out. Added to the ~3,330-mutant beachhead run, that would have
   # pushed the dell estimate (see the timeout note above) well past 3h. The
-  # shard inherits `timeout: 3h`; re-check it against the first CI runs. Each shard repeats the serial stats
+  # shard inherits `timeout: 3h`, now backed by MUTMUT_RUN_BUDGET (#5410). Each shard repeats the serial stats
   # pass, which is the cost #4793 named; each scope still gates in its own shard,
   # so no merge job is needed.
   #
@@ -3923,6 +3941,23 @@ scheduler:mutation:engine:
   # widens this back to engine/** and removes that allow_failure; see
   # "WHY THE ENGINE RULE IS MEANT TO GATE" above. A beachhead-only MR does not run this shard.
   #
+  # WHY IT TIMED OUT AT 3H (#5410, tracked under #5377 task 5). On 12-18 and
+  # 12-20 the run was killed in its tail; on 12-17 and 12-19 it took 1h59m and
+  # 1h50m on the same runner. Job 19155366129 (12-20, 722 engine mutants run):
+  # stats + clean tests took 11 min, the mutant phase began 07:00, and 715 of
+  # 722 mutants were done by 08:26 (1h26m in; 17 timeouts, 65 survivors). The
+  # last 7 sat until 09:49:14, 83 minutes with no result, then the 3h limit hit
+  # two seconds after `mutmut run` returned. So the cost is a few
+  # non-terminating mutants (nth_working_day, lay_out_working_days,
+  # cycle_core_pairs, strongly_connected_components), bounded by mutmut only as
+  # (covering tests' time + 1s) x 15 per mutant, not a slow bulk. Earlier
+  # stalls in the same job (07:01-07:15, 07:15-07:27) are the same cause at
+  # smaller size. Only timeout_multiplier would tighten that per mutant, and
+  # it also changes what counts as a kill in the beachhead's gated score, so
+  # the bound is the run-level MUTMUT_RUN_BUDGET instead: whatever the
+  # stragglers do, the job reports by 8400s. If a run prints the partial-score
+  # WARNING, shard (calendar_math vs digraph) before raising the budget.
+  #
   # fetch-conformance-inputs.py reads scheduler:mutation's artifact, so the
   # release report's score line is the beachhead's; the engine floor reaches the
   # report through the floors line the generator reads from this file.
@@ -3941,6 +3976,11 @@ scheduler:mutation:engine:
       allow_failure: true
   variables:
     MUTMUT_FILTER: "trueppm_scheduler.engine.*"
+    # 8400s (2h20m) + the 11 min serial setup + ~5 min of results/export/score
+    # leaves ~25 min under the 3h job timeout. Measured: complete runs of
+    # 1h49m (job 19142222660) and 1h50m; the two that timed out were stalled by
+    # a handful of non-terminating mutants, not by the bulk (see the note above).
+    MUTMUT_RUN_BUDGET: "8400"
     # The engine floor is applied HERE, not by the parent (which passes
     # --engine-min 0): set MUTATION_ENGINE_MIN / _MEASURED in this block, where
     # scripts/gen-scheduler-conformance-report.py reads them first.
