@@ -508,14 +508,64 @@ def self_test() -> int:
         failed += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {label}" + ("" if ok else f": got {errs}"))
     # The real transport must refuse a non-https API URL before any request (token safety).
-    bad = env(r["good"], r["A"], ISSUES_API_TOKEN="x")
-    bad["CI_API_V4_URL"] = "http://gitlab.example/api/v4"
-    bad["CI_SERVER_HOST"] = "gitlab.example"
-    errs = run(tmp, bad)
-    ok = any("not reading the forge" in x for x in errs)
-    failed += not ok
-    print(f"{'ok  ' if ok else 'FAIL'} non-https API URL refused before any request")
-    total = len(cases) + 1
+    # The env is explicit (no proxy or CA variables), so a developer's own HTTPS_PROXY cannot
+    # satisfy these cases; each asserts the specific refusal reason, not just the prefix.
+    refusals = [
+        (
+            "non-https API URL refused before any request",
+            "http://gitlab.example/api/v4",
+            "gitlab.example",
+            "is not https",
+        ),
+        (
+            "https API URL on a foreign host refused before any request",
+            "https://evil.example/api/v4",
+            "gitlab.example",
+            "is not CI_SERVER_HOST",
+        ),
+    ]
+    for label, api_url, host, reason in refusals:
+        bad = env(r["good"], r["A"], ISSUES_API_TOKEN="x")
+        bad["CI_API_V4_URL"] = api_url
+        bad["CI_SERVER_HOST"] = host
+        errs = run(tmp, bad)
+        ok = any("not reading the forge" in x and reason in x for x in errs)
+        failed += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {label}" + ("" if ok else f": got {errs}"))
+    # The default transport must go through forge_http.open_url (no redirect following, no
+    # proxy or CA variables); a bare urllib.request.urlopen would resend the token on a 302.
+    seen: list[str] = []
+    real_open = forge_http.open_url
+
+    def recorder(req: Any, timeout: float) -> Any:
+        seen.append(req.full_url)
+        raise urllib.error.HTTPError(
+            req.full_url, 302, "Found", {"Location": "https://evil/"}, None
+        )  # type: ignore[arg-type]
+
+    forge_http.open_url = recorder
+    try:
+        status = _urllib_get("https://gitlab.invalid/api/v4/x", {"PRIVATE-TOKEN": "t"})[
+            0
+        ]
+        ok = seen == ["https://gitlab.invalid/api/v4/x"] and status == 302
+        failed += not ok
+        print(
+            f"{'ok  ' if ok else 'FAIL'} default transport goes through forge_http.open_url"
+        )
+        seen.clear()
+        try:
+            _get("https://gitlab.invalid/api/v4/x", "t", _urllib_get, lambda s: None)
+            ok = False
+        except ProvenanceError:
+            ok = len(seen) == 1
+        failed += not ok
+        print(
+            f"{'ok  ' if ok else 'FAIL'} a redirect is refused after exactly one request"
+        )
+    finally:
+        forge_http.open_url = real_open
+    total = len(cases) + 4
     tmp_dir.cleanup()
     print(f"self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
