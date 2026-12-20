@@ -381,7 +381,7 @@ Availability](/administration/valkey-ha/). A managed PostgreSQL must allow the
 | `postgresql.mode` | `""` (empty) | Ships in 0.5. `bundled`, `external` or `operator` ([choosing a mode](/administration/deployment/#choosing-a-postgresql-mode)). Empty follows `postgresql.enabled` (`true` is `bundled`, `false` is `external`). The render fails when an explicit mode disagrees with `enabled`. |
 | `postgresql.operator.instances` | `3` | Ships in 0.5. Instances in the CloudNativePG `Cluster` rendered when `mode` is `operator`. Needs the CloudNativePG operator installed; without its CRD the render fails. |
 | `postgresql.operator.synchronousReplicas` | `1` | Ships in 0.5. Standbys that must hold a commit before it is acknowledged; `0` is asynchronous. Must be lower than `instances`. |
-| `postgresql.operator.imageName` | `ghcr.io/cloudnative-pg/postgresql:16` | Ships in 0.5. CloudNativePG operand image. |
+| `postgresql.operator.imageName` | `ghcr.io/cloudnative-pg/postgresql:16@sha256:...` | Ships in 0.5. CloudNativePG operand image, pinned by digest. |
 | `postgresql.operator.storage.size` / `.storageClass` | `20Gi` / `""` | Ships in 0.5. Volume per instance; empty class uses the cluster default. |
 | `postgresql.operator.resources` | `{}` | Ships in 0.5. Requests and limits for each instance. |
 | `postgresql.operator.networkPolicy.operatorNamespace` | `cnpg-system` | Ships in 0.5. Namespace the operator runs in; admitted to each instance's status port (8000) when `networkPolicy.enabled`. |

@@ -2496,6 +2496,9 @@ cnpg_render="$(helm template trueppm "$CHART" "${cnpg_args[@]}")"
 cnpg_cluster="$(yq eval 'select(.kind == "Cluster" and .apiVersion == "postgresql.cnpg.io/v1") | .metadata.name + ":" + (.spec.instances | tostring) + ":" + (.spec.minSyncReplicas | tostring) + ":" + .metadata.annotations["helm.sh/resource-policy"]' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
 [ "$cnpg_cluster" = "trueppm-pg:3:1:keep" ] \
   || fail "operator mode Cluster is '$cnpg_cluster', want trueppm-pg:3:1:keep — 3 instances, one synchronous standby, kept on uninstall (#3403)"
+cnpg_image="$(yq eval 'select(.kind == "Cluster") | .spec.imageName' - <<<"$cnpg_render")"
+grep -qE '^ghcr\.io/cloudnative-pg/postgresql:[^@]+@sha256:[0-9a-f]{64}$' <<<"$cnpg_image" \
+  || fail "operator mode Cluster imageName is not pinned by digest (#1733)"
 cnpg_ext="$(yq eval 'select(.kind == "Cluster") | .spec.bootstrap.initdb.postInitApplicationSQL | join(";")' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
 for ext in ltree pg_trgm btree_gist; do
   grep -q "CREATE EXTENSION IF NOT EXISTS ${ext}" <<<"$cnpg_ext" \

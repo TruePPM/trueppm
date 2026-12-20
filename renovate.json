@@ -135,6 +135,15 @@
     "prCreation": "immediate",
     "labels": ["dependencies", "renovate", "security", "no-changelog"]
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "CloudNativePG operand image: a full image string under postgresql.operator.imageName, which the helm-values manager does not read because the key is not `image` (#1733).",
+      "managerFilePatterns": ["/^packages/helm/values\\.yaml$/"],
+      "matchStrings": ["imageName: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "gitlabci": {
     "enabled": true
   },

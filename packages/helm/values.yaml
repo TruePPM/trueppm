@@ -457,8 +457,10 @@ postgresql:
     # Standbys that must hold a commit before it is acknowledged. 0 = async.
     # Must be lower than instances.
     synchronousReplicas: 1
-    # A CloudNativePG operand image. The major is pinned; minors roll.
-    imageName: ghcr.io/cloudnative-pg/postgresql:16
+    # A CloudNativePG operand image, pinned by digest so a re-pull cannot
+    # substitute a rebuilt image (#1733). Renovate keeps the tag and digest
+    # current (customManagers in renovate.json); a bare tag still works.
+    imageName: ghcr.io/cloudnative-pg/postgresql:16@sha256:34cd4159d07b3410a1b29da35072e2e927a0905e717a61afa3814624a2e8859a
     storage:
       size: 20Gi
       storageClass: ""
