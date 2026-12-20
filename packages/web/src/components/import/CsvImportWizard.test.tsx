@@ -75,7 +75,7 @@ const PREVIEW: CsvPreview = {
   task_count: 12,
   existing_task_count: 0,
   projected_task_count: 12,
-  recommended_task_ceiling: 1_000,
+  recommended_task_ceiling: 2_000,
   exceeds_recommended_ceiling: false,
   resource_count: 3,
   parked_row_count: 1,
@@ -485,10 +485,10 @@ describe('CsvImportWizard (#746)', () => {
   describe('Schedule task ceiling warning (#3388)', () => {
     const OVER_CEILING: CsvPreview = {
       ...PREVIEW,
-      task_count: 1_200,
+      task_count: 2_200,
       existing_task_count: 0,
-      projected_task_count: 1_200,
-      recommended_task_ceiling: 1_000,
+      projected_task_count: 2_200,
+      recommended_task_ceiling: 2_000,
       exceeds_recommended_ceiling: true,
     };
 
@@ -500,8 +500,8 @@ describe('CsvImportWizard (#746)', () => {
       await advanceToMapping(user, container, OVER_CEILING);
 
       const notice = screen.getByRole('region', { name: 'Schedule size warning' });
-      expect(notice).toHaveTextContent(/1,200 tasks/);
-      expect(notice).toHaveTextContent(/~1,000-task ceiling/);
+      expect(notice).toHaveTextContent(/2,200 tasks/);
+      expect(notice).toHaveTextContent(/~2,000-task ceiling/);
       expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
     });
 
