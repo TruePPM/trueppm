@@ -297,7 +297,7 @@ name if you would rather not read URLs.
 | Baseline + rebaseline | Bayside · `bayside-sam` | Schedule toolbar → **Actions** → **Baselines…** | The current plan compared against the superseded **Contract baseline** and the active **change-order Rebaseline**, captured months apart rather than on the same afternoon |
 | Calendar exceptions that bite | Bayside · `bayside-sam` | Program **Schedule** → the Framing and Finish-out bars | Two site stand-downs with different outcomes: the crane window stretches floor decking and is absorbed by framing's float; the contract weather allowance lands on the thinnest float left and pushes the certificate of occupancy |
 | Labels | every sample | Board or Schedule → the toolbar filter | Themed labels (e.g. Bayside "critical-path", "inspection"; Atlas "security", "cutover") |
-| Monte Carlo P50/P80/P95 | Bayside · `bayside-sam` / Atlas · `atlas-alex` | Schedule → **Forecast** bar along the bottom → **Details ›** | Monotonic P50 ≤ P80 ≤ P95; toggling a high-impact risk shifts P80 |
+| Monte Carlo P50/P80/P95 | Bayside · `bayside-sam` / Atlas · `atlas-alex` | Schedule → **Forecast** bar along the bottom → **Details ›** | Monotonic P50 ≤ P80 ≤ P95; the risk register does not move P80 (the forecast comes from three-point estimates) |
 
 ![The schedule after a Monte Carlo run: the Forecast bar shows P50, P80 and P95 finish dates, the CPM date, and the top driver](../../../assets/screenshots/monte-carlo.webp)
 
