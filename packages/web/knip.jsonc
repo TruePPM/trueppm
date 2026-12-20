@@ -81,11 +81,6 @@
   // `unresolved`, `dependencies`, `devDependencies`, `binaries`, `enumMembers`,
   // `namespaceMembers`, `nsExports`, `nsTypes`, `cycles`, and the catalog rules.
   //
-  // `files` and `duplicates` reached zero and are enforced (#3434): the one
-  // remaining unused file (`src/fixtures/projects.ts`, no importer of
-  // `FIXTURE_PROJECTS` anywhere) was deleted, and the aliased constant pairs in
-  // `scheduleConstants.ts` were collapsed to one name each.
-  //
   // `files`, `duplicates`, `exports` and `types` reached zero and are enforced
   // (#3434): the unused file (`src/fixtures/projects.ts`) was deleted, the aliased
   // constant pairs in `scheduleConstants.ts` were collapsed, and the barrel
@@ -94,6 +89,8 @@
   // adding an `ignore`.
   "rules": {},
 
+  // A symbol exported only so a sibling in the same file can use it is a
+  // style question, not a dead surface.
   "ignoreExportsUsedInFile": true,
 
   "paths": { "@/*": ["src/*"] }
