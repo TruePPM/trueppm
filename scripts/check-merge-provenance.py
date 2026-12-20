@@ -63,6 +63,9 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
+import forge_http  # noqa: E402  (scripts/lib: the shared hardened opener for token-bearing calls)
+
 REMEDY = (
     "Remedy: run the full job set on main with `glab ci run -b main` "
     "(a web/API-triggered pipeline does not set MAIN_MERGE_PUSH), and find out "
@@ -133,7 +136,9 @@ def check_git(repo: str, head: str, before: str) -> tuple[list[str], str | None]
 def _urllib_get(url: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
     req = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 (https API URL from CI)
+        # forge_http's opener follows no redirect (urllib would resend PRIVATE-TOKEN to the new
+        # host), ignores proxy and CA variables, and verifies TLS against the system store.
+        with forge_http.open_url(req, timeout=20) as r:
             return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read()
     except urllib.error.HTTPError as e:
         return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
@@ -283,6 +288,15 @@ def run(
         # Fails closed: without it a fork's pipeline cannot be told apart.
         return [*failures, "[5] CI_PROJECT_ID is not set"]
     token = env.get("MERGE_PROVENANCE_TOKEN") or env.get("ISSUES_API_TOKEN") or ""
+    if http_get is _urllib_get:
+        # The shared check every script that sends PRIVATE-TOKEN runs first: https on
+        # CI_SERVER_HOST, no proxy/CA override, a header-safe token. Fails closed.
+        api, why = forge_http.checked_api(env, "main:merge-provenance")
+        why = why or forge_http.token_problem(
+            "MERGE_PROVENANCE_TOKEN/ISSUES_API_TOKEN", token
+        )
+        if why:
+            return [*failures, f"[5] not reading the forge (fails closed): {why}"]
     try:
         rows = fetch_mr_pipelines(api, project, iid, token, http_get, sleep)
     except ProvenanceError as exc:
@@ -493,8 +507,17 @@ def self_test() -> int:
             ok = ok and all("JOB-TOKEN" not in h for _, h in calls)
         failed += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {label}" + ("" if ok else f": got {errs}"))
+    # The real transport must refuse a non-https API URL before any request (token safety).
+    bad = env(r["good"], r["A"], ISSUES_API_TOKEN="x")
+    bad["CI_API_V4_URL"] = "http://gitlab.example/api/v4"
+    bad["CI_SERVER_HOST"] = "gitlab.example"
+    errs = run(tmp, bad)
+    ok = any("not reading the forge" in x for x in errs)
+    failed += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} non-https API URL refused before any request")
+    total = len(cases) + 1
     tmp_dir.cleanup()
-    print(f"self-test: {len(cases) - failed}/{len(cases)} passed")
+    print(f"self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
 
 
