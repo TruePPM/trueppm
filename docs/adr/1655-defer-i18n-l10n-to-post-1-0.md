@@ -23,8 +23,7 @@ weekly, so extracted catalogs would churn constantly and go stale.
 ## Decision
 
 1. **Defer i18n and l10n to after 1.0.** No framework, extraction tooling, locale
-   switcher or translated catalogs ship before 1.0. The docs and UI say English only
-   where a user would otherwise assume otherwise.
+   switcher or translated catalogs ship before 1.0.
 2. **Revisit at 1.0 planning**, or earlier if a real user report or contributor offer
    makes translation the adoption blocker. Choosing the framework is then its own ADR.
 3. **Until then, contributors keep later i18n cheap** by following these constraints.
@@ -55,11 +54,16 @@ weekly, so extracted catalogs would churn constantly and go stale.
 
 Measured against `main` at the time of writing:
 
-- Web: 29 files use `Intl` or `toLocale*`. The most common call is a bare
-  `toLocaleString()` (42 sites) that follows the browser locale. Eight sites build an
-  `Intl.DateTimeFormat`, two build an `Intl.NumberFormat`, and about five pass
-  `'en-US'` explicitly. So number and date output already follows the viewer's locale
-  in places and is pinned to US English in others; the two are not reconciled.
+- Web: 28 non-test files under `packages/web/src` use `Intl` or `toLocale*`
+  (`rg -l 'Intl\.|toLocale'`, excluding `*.test.*`, `__tests__/` and `test/`; 38
+  files including tests). The most common call is a bare `toLocaleString()` that
+  follows the browser locale (`rg -o 'toLocaleString\(\)'`: 38 sites outside tests,
+  42 with them). Six sites build an `Intl.DateTimeFormat` and two an
+  `Intl.NumberFormat` (`rg -o 'new Intl\.<Name>'`, non-test). The literal `'en-US'`
+  appears 11 times in 7 non-test files, 9 of them as the locale argument of an
+  `Intl.*` or `toLocale*` call (single-line calls only; a multi-line call is
+  missed). So number and date output already follows the viewer's locale in places
+  and is pinned to US English in others; the two are not reconciled.
 - Web: `index.html` sets `<html lang="en">`.
 - API: `USE_I18N = True` and `LANGUAGE_CODE = "en-us"`; there are no translation
   catalogs, so error messages are English literals.

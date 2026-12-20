@@ -310,7 +310,7 @@ name if you would rather not read URLs.
 | Triggers and contingencies | Bayside · `bayside-sam` | Risks → open a risk → **Details** | The condition that fires the risk and the plan if it does — not just a probability and an impact |
 | A **realized** risk | Bayside · `bayside-sam` | Risks → "Unsuitable bearing material at excavation" → activity trail, then Schedule → task 2.1 | A mitigation that was tried and did **not** hold: the contingency fires, and "Excavate footings" carries the overrun as variance against the Contract baseline |
 | `TRANSFER` response | Bayside · `bayside-sam` | Risks → "MEP subcontractor financial risk" | The only transfer in any sample, with the instrument named — and a note on what the bond does *not* cover, which is why it stays open |
-| Schedule-driving risks | Atlas · `atlas-alex` | Risks, then Schedule → **Forecast** bar → **Details ›** | Several high probability × impact risks that visibly move the forecast |
+| Risk register vs forecast | Atlas · `atlas-alex` | Risks, then Schedule → **Forecast** bar → **Details ›** | Several high probability × impact risks in the register; the forecast comes from three-point estimates and does not include them |
 
 ![The risk register: a probability-by-impact heatmap on the left and the sortable risk table with severity and owner on the right](../../../assets/screenshots/risk-register.webp)
 
