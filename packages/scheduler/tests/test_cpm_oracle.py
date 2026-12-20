@@ -2857,7 +2857,7 @@ def test_project_start_sweep_matches_reference(family: list[tuple[date, RefProje
         assert_matches_reference(python_engine(project), project)
 
 
-@pytest.mark.xfail(strict=True, reason=_5055_OPEN)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=_5055_OPEN)
 def test_python_a_later_project_start_moves_nothing_earlier() -> None:
     """Strict: goes XPASS, and fails, once the SNET and ``actual_start`` families stop
     moving work earlier. On ``origin/main`` 36 of these 240 families do."""
@@ -2865,13 +2865,13 @@ def test_python_a_later_project_start_moves_nothing_earlier() -> None:
     assert not problems, "\n".join(problems)
 
 
-@pytest.mark.xfail(strict=True, reason=_5055_OPEN)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=_5055_OPEN)
 def test_rust_a_later_project_start_moves_nothing_earlier(rust_engine: RustRunner) -> None:
     problems = _later_project_start_problems(PROJECT_START_SWEEP, rust_engine.run)
     assert not problems, "\n".join(problems)
 
 
-@pytest.mark.xfail(strict=True, reason=_DATA_DATE_OPEN)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=_DATA_DATE_OPEN)
 def test_python_a_later_project_start_past_the_data_date_moves_nothing_earlier() -> None:
     """Strict, like the SNET sweep: 50 of these 80 families move work earlier."""
     problems = _later_project_start_problems(DATA_DATE_PROJECT_START_SWEEP, python_run)
@@ -2899,12 +2899,12 @@ def _assert_5055_expected_dates(run: Callable[[RefProject], EngineRun]) -> None:
     assert got == list(_5055_EXPECTED)
 
 
-@pytest.mark.xfail(strict=True, reason=_5055_OPEN)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=_5055_OPEN)
 def test_the_5055_repro_keeps_its_successors() -> None:
     _assert_5055_expected_dates(python_run)
 
 
-@pytest.mark.xfail(strict=True, reason=_5055_OPEN)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=_5055_OPEN)
 def test_rust_the_5055_repro_keeps_its_successors(rust_engine: RustRunner) -> None:
     _assert_5055_expected_dates(rust_engine.run)
 

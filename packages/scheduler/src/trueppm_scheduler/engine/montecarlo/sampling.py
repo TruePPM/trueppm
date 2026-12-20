@@ -1062,9 +1062,9 @@ def _shift_remaining_work(task: Task, delta_days: int) -> Task:
     """Shift the remaining work of a task carrying a percentage, elapsed days held.
 
     Returns ``task`` with a new ``duration`` and ``percent_complete``. Elapsed working
-    days are the exact ``floor(duration * pct / 100)`` of
-    :func:`_elapsed_working_days` — the rule :func:`_effective_duration_days` and Monte
-    Carlo both apply — and work already done
+    days are those of :func:`_elapsed_working_days` (exact floor, snapped, capped) —
+    the rule :func:`_effective_duration_days` and Monte Carlo both apply — and work
+    already done
     cannot be undone by a what-if, so while any work remains the new duration is
     ``elapsed + remaining + delta_days``.
 
