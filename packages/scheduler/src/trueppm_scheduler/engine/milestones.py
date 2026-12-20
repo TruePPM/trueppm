@@ -252,7 +252,7 @@ def _link_start(task: Task) -> date:
     Progress with no recorded start measures from ``early_start`` too, not from
     its derived span start (``scheduled_start``, the full duration backed off the
     forecast finish, ADR-0752) (#5182). That span start is an inference, not a
-    fact: it sits ``duration * percent_complete / 100`` working days before the
+    fact: it sits the elapsed working days (:func:`_elapsed_working_days`) before the
     remaining work, so at a fixed percentage a *longer* task reads an *earlier*
     start, and an SS or SF successor keyed on it — and with it the project finish
     — moved earlier as the task grew (a 2-day task at 50% finished the project
