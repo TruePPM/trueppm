@@ -126,7 +126,6 @@ export function resolveV2Composition(step: number): ScheduleV2Composition {
 
 /** The commands that live in the overflow at every width. */
 export const ALWAYS_OVERFLOW = ['group', 'columns', 'expandAll', 'linkMode', 'export'] as const;
-export type OverflowCommand = (typeof ALWAYS_OVERFLOW)[number];
 export type DemotableCommand = 'criticalOnly' | 'baseline' | 'today';
 
 /**

@@ -78,7 +78,6 @@ vi.mock('@/hooks/useRisks', () => ({
   useRisks: () => useRisksState,
   useCreateRisk: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useUpdateRisk: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
-  useDeleteRisk: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useRiskComments: () => ({ comments: [], isLoading: false }),
   useCreateRiskComment: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
 }));

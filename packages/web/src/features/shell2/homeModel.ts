@@ -3,9 +3,6 @@ import type { CurrentUser } from '@/hooks/useCurrentUser';
 /** The shell-v2 front door. Rail Home, `/` and the login redirect go here when `shell_v2` is on. */
 export const HOME_PATH = '/home';
 
-/** The four role homes the server resolves (`landing.home`). */
-export type HomeKind = 'contributor' | 'pm' | 'rm' | 'exec';
-
 /**
  * What `/home` renders. `rm` still shows the Resources page in place until its own
  * home ships (#4770). The Executive home carries the program the server chose (or

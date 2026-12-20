@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/Button';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -409,8 +417,7 @@ export function ClassificationPopover({
         {discloseUndoFloor && (
           <div id={undoFloorId} className="mb-2" data-testid="classification-undo-floor">
             <p className="leading-snug font-medium text-neutral-text-primary">
-              You won&rsquo;t be able to reverse this — someone with Project Manager rights
-              can.
+              You won&rsquo;t be able to reverse this — someone with Project Manager rights can.
             </p>
             <p className="mt-1 leading-snug text-neutral-text-secondary">
               Reclassifying afterwards won&rsquo;t restore what each row had before.
@@ -492,15 +499,7 @@ export function ClassificationPopover({
   );
 }
 
-function AxisRow({
-  label,
-  note,
-  children,
-}: {
-  label: string;
-  note: string;
-  children: ReactNode;
-}) {
+function AxisRow({ label, note, children }: { label: string; note: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2 flex-wrap">
       <span className="w-24 shrink-0 text-neutral-text-secondary">{label}</span>
@@ -601,5 +600,3 @@ function ChipButton({
     </button>
   );
 }
-
-export type { ClassificationPresetKey } from './classificationPreview';

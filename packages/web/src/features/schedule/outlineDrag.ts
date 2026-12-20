@@ -67,12 +67,6 @@ export function outlineLevelOf(wbs: string): number {
   return wbs.split('.').length;
 }
 
-/** WBS parent path: `1.2.3` → `1.2`, `1` → `''` (root level). */
-export function outlineParentPath(wbs: string): string {
-  const parts = wbs.split('.');
-  return parts.slice(0, -1).join('.');
-}
-
 /**
  * Is `row` the dragged row or one of its descendants?
  *
@@ -361,7 +355,8 @@ export function planOutlineMove(
   return {
     taskId: draggedId,
     newParentId: intent.newParentId,
-    beforeSiblingId: intent.position === 'before' ? reference.id : nextSiblingAfter(rows, reference),
+    beforeSiblingId:
+      intent.position === 'before' ? reference.id : nextSiblingAfter(rows, reference),
     destinationName: parent?.name ?? null,
     becomesPhase: false,
   };

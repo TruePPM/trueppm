@@ -7,4 +7,4 @@
  * `HighlightedTitle` and its tests keep one obvious name to reach for.
  */
 
-export { highlightSegments, type HighlightSegment } from '@/lib/searchHighlight';
+export { highlightSegments } from '@/lib/searchHighlight';
