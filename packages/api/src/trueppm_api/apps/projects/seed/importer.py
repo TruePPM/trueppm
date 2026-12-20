@@ -1823,6 +1823,9 @@ class _SeedImporter:
         return sprint.start_date - timedelta(days=lead_days)
 
     def _derive_task_fields(self, project_slug: str, data: dict[str, Any]) -> _TaskFields:
+        # Why: a seed declares historical sprint membership, so ADR-0101 guardrails
+        # are not re-evaluated on import. A phase carry is prevented only in replay
+        # (``replay._replay_carry_over``), where a close moves tasks between sprints.
         sprint = self.sprints.get((project_slug, data["sprint"])) if data.get("sprint") else None
         assignee = self.users.get(data["assignee"]) if data.get("assignee") else None
         is_milestone = data.get("is_milestone", False)

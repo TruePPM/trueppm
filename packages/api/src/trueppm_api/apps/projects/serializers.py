@@ -7375,9 +7375,6 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         WBS/phase rules by construction (``wbs_path`` is null), but are still caught
         by ``recurring_in_sprint``.
         """
-        from trueppm_api.apps.projects.models import (
-            Task as TaskModel,
-        )
 
         wbs_path = task.wbs_path
         is_phase = bool(wbs_path) and re.fullmatch(r"\d+", str(wbs_path)) is not None
@@ -7387,11 +7384,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             # A task is a summary if any non-deleted task has a wbs_path one or more
             # levels deeper, i.e. starting with "<this path>.". Uses the ltree
             # ``descendant`` lookup (``<@``) so the GiST index on ``wbs_path`` applies.
-            descendants = TaskModel.objects.filter(
-                project_id=task.project_id,
-                is_deleted=False,
-                wbs_path__descendant=str(wbs_path),
-            ).exclude(pk=task.pk)
+            descendants = task_descendants(task)
             has_children = descendants.exists()
             # A *structural* child is a real WBS task, not a drawer-created subtask
             # (``is_subtask=True``). This is the reconciliation the epic (#1752) asks
@@ -12969,6 +12962,28 @@ class SprintDailyDeltaSerializer(serializers.Serializer[dict[str, Any]]):
     # sprint_load point figures are velocity-gated (#1127, ADR-0104): null for a
     # below-audience reader.
     sprint_load = SprintLoadSerializer()
+
+
+def task_descendants(task: Any) -> Any:
+    """Non-deleted tasks nested under ``task`` in the WBS (ltree ``<@``, GiST-indexed)."""
+    from trueppm_api.apps.projects.models import Task as TaskModel
+
+    if not task.wbs_path:
+        return TaskModel.objects.none()
+    return TaskModel.objects.filter(
+        project_id=task.project_id,
+        is_deleted=False,
+        wbs_path__descendant=str(task.wbs_path),
+    ).exclude(pk=task.pk)
+
+
+def is_phase_task(task: Any) -> bool:
+    """True for a non-subtask task with >= 1 structural (non-subtask) child.
+
+    The one definition behind the unconditional ``phase_in_sprint`` rule (ADR-0293),
+    shared by ``TaskSerializer._evaluate_task_guardrails`` and the seed replay.
+    """
+    return not task.is_subtask and task_descendants(task).filter(is_subtask=False).exists()
 
 
 class SprintCloseRequestSerializer(serializers.Serializer[dict[str, Any]]):

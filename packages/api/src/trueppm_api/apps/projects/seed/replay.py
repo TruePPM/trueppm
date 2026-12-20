@@ -980,7 +980,9 @@ def _replay_carry_over(sprint: Sprint, carry_over_to: str, when: datetime, actor
 
     Unlike the live service this deliberately skips the ADR-0101 guardrail
     evaluation (#5401): a seed replays history that already happened, so there is
-    no prior Owner BLOCK to bypass.
+    no prior Owner BLOCK to bypass. The one exception is the unconditional
+    phase rule: a task with structural children is never carried to a sprint,
+    matching live behavior.
 
     The real close's ``task.save()`` has no beat to backdate to — correct
     there, timestamped wrong here (#3488): a replayed carry-over must date the
@@ -994,6 +996,7 @@ def _replay_carry_over(sprint: Sprint, carry_over_to: str, when: datetime, actor
     ``task.moved_sprint`` notification (#3489) against exactly the set this
     call actually carried.
     """
+    from trueppm_api.apps.projects.serializers import is_phase_task
     from trueppm_api.apps.projects.services import (
         _CARRY_OVER_INCOMPLETE_STATUSES,
         _DECOMMITTED_ON_CARRY_OVER_TO_BACKLOG,
@@ -1007,6 +1010,11 @@ def _replay_carry_over(sprint: Sprint, carry_over_to: str, when: datetime, actor
     )
     carried_ids: list[str] = []
     for task in incomplete:
+        # Guardrails are not evaluated in replay, but the phase rule is
+        # unconditional live (ADR-0293): a phase stays in the closing sprint,
+        # exactly as ``apply_carry_over`` leaves a blocked one.
+        if carry_over_to != "backlog" and is_phase_task(task):
+            continue
         fields = ["sprint"]
         if carry_over_to == "backlog":
             task.sprint = None

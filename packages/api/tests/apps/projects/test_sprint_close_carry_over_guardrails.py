@@ -183,6 +183,27 @@ def test_close_request_read_route_serializes_typed_warnings(
 
 
 @pytest.mark.django_db
+def test_seed_replay_carry_over_leaves_phase_and_carries_leaf(
+    project: Project, sprint: Sprint, target: Sprint
+) -> None:
+    from django.utils import timezone
+
+    from trueppm_api.apps.projects.seed.replay import _replay_carry_over
+
+    leaf = _task(project, sprint, "1.1")
+    phase = _task(project, sprint, "3")
+    Task.objects.create(project=project, name="child", wbs_path="3.1", duration=1)
+
+    carried = _replay_carry_over(sprint, str(target.pk), timezone.now(), None)
+
+    assert carried == [str(leaf.pk)]
+    leaf.refresh_from_db()
+    phase.refresh_from_db()
+    assert leaf.sprint_id == target.pk
+    assert phase.sprint_id == sprint.pk
+
+
+@pytest.mark.django_db
 def test_retro_pull_out_of_active_sprint_records_scope_removal(
     project: Project, sprint: Sprint, target: Sprint
 ) -> None:
