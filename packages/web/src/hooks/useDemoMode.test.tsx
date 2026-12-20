@@ -38,6 +38,13 @@ describe('useDemoMode', () => {
     expect(result.current.resetSchedule).toBeNull();
   });
 
+  it('settles a failed /edition/ read as "not a demo" so a caller proceeds (#5326)', async () => {
+    getMock.mockRejectedValue(new Error('network'));
+    const { result } = renderHook(() => useDemoMode(), { wrapper: makeWrapper(newClient()) });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.isDemoReadOnly).toBe(false);
+  });
+
   it('surfaces the reset schedule when present (#4152)', async () => {
     getMock.mockResolvedValue({
       data: { edition: 'community', demo_read_only: true, demo_reset_schedule: '0 8 * * *' },

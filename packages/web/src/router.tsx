@@ -379,7 +379,11 @@ export function RootRedirect() {
   // under shell v2: `/home` is the role home, not the first impression the demo
   // was configured to make. Hold until the mode is known so a demo never gets two
   // navigations (first `/home`, then the curated path).
-  const { isDemoReadOnly, isLoading: demoLoading } = useDemoMode();
+  // A failed `/edition/` read collapses to `isDemoReadOnly=false` inside the hook and
+  // settles `isLoading`, so a failure proceeds as a normal install (no error surface).
+  const demo = useDemoMode();
+  const isDemoReadOnly = demo.isDemoReadOnly;
+  const demoLoading = demo.isLoading;
 
   useEffect(() => {
     if (isLoading || !user || demoLoading) return;
