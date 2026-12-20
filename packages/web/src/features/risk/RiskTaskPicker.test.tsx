@@ -260,11 +260,11 @@ describe('RiskTaskPicker candidate filtering', () => {
 
   it('shows and matches the qualified id when a task carries one', () => {
     useScheduleTasksMock.mockReturnValue(
-      loaded([makeTask('t9', 'Pour slab', { wbs: '1.9', shortId: 'T-109', qualifiedId: 'PLAT-T-109' })]),
+      loaded([
+        makeTask('t9', 'Pour slab', { wbs: '1.9', shortId: 'T-109', qualifiedId: 'PLAT-T-109' }),
+      ]),
     );
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.change(combobox(), { target: { value: 'plat-t-109' } });
 
     expect(optionLabels()).toHaveLength(1);
@@ -272,9 +272,7 @@ describe('RiskTaskPicker candidate filtering', () => {
   });
 
   it('shows the empty state when nothing matches the query', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.change(combobox(), { target: { value: 'zzzz' } });
 
     expect(screen.queryAllByRole('option')).toHaveLength(0);
