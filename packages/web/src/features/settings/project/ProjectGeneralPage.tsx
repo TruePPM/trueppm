@@ -661,6 +661,7 @@ export function ProjectGeneralPage() {
                   setMoveError(null);
                   setMoveDialogOpen(true);
                 }}
+                // not a placeholder (rule 122 scope): disabled for lack of permission
                 className="h-8 rounded border border-neutral-border bg-neutral-surface-raised px-3 text-[12.5px] font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {project?.program_detail ? 'Move…' : 'Add to program…'}

@@ -106,6 +106,12 @@ What remains after that is the API surface, which is why this entry is separate.
 
 ### The risk register does not affect the forecast — planned for 0.6
 
+:::note[Ships in 0.5]
+The help popover on the Risk register heading, described below, ships in 0.5. On 0.4
+the register shows no such note; the forecast's own help text already says the register
+is not included.
+:::
+
 The risk register and Monte Carlo are separate systems that do not exchange
 information. A risk's severity is the product of two 1–5 ordinals; a simulated
 finish date is computed from three-point estimates and team velocity. Nothing
@@ -138,6 +144,10 @@ relationship for a human to read; it does not reach the engine.
   [#2556](https://gitlab.com/trueppm/trueppm/-/issues/2556) <!-- known-issues-ack:closed -->
   (that issue tracked the ADR, not the build — verified against `main` for #3628:
   the `engine/` package still has no `RiskDriver` concept).
+  The web app will say so where you read the numbers: the forecast's "How these dates are
+  computed" help already states that the register is not included, and the Risk
+  register heading will carry a help popover that says a risk's score does not move the
+  forecast and links back to this entry.
 - **Cost impact is a separate axis and lands later.** ADR-0711 treats schedule and
   cost as the two axes a simulation can answer. The released versions have no cost
   data model. 0.5 ships a labor cost model: a project budget, a resource rate, and

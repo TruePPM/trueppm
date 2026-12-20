@@ -206,7 +206,7 @@ persona below sits inside one of these markets, or is explicitly labeled an outl
    but Microsoft still offers Project Server Subscription Edition on-prem, and Planner
    Premium absorbs the median case. Target only the subset leaving Microsoft entirely.
    Worth knowing: **Planner Premium caps at 3,000 tasks** — the median migrator is not
-   shopping for P6 scale, and our ~1,000-task Schedule-view ceiling is closer to
+   shopping for P6 scale, and our ~2,000-task Schedule-view ceiling (about 1,000 on 0.4.0-beta.1, which left JIT on) is closer to
    competitive than it reads.
 5. **Life sciences and medical-device phase-gate program management.** Genuinely
    waterfall-favored, regulated, hybrid. Blocked until cost/EV lands at 0.8 and would
@@ -460,7 +460,7 @@ systems integrator; the constant is that a governance forum eventually reads her
 > construction firm. That industry is **out of TruePPM's published range** — our own
 > `what-it-does-not-do` page names construction alongside EPC and defense as out of
 > scope, and four of the old Sarah's job requirements (resource leveling, multiple
-> constraint types, cost/earned value, schedules above ~1,000 activities) are documented
+> constraint types, cost/earned value, schedules above ~2,000 activities) are documented
 > gaps. Construction is also a well-served market we do not compete in: Procore and
 > Autodesk own it on RFIs, submittals, daily reports and punch lists, none of which we
 > have or plan.
@@ -1222,7 +1222,7 @@ never reach it still fails the agent constraint.
 
 Naming who we explicitly exclude prevents feature dilution. The `/voc` agent should **not** soften recommendations to please these users, and architecture decisions should not be justified by "but X would want this."
 
-- **Pete the P6 Loyalist** — Primavera P6 user running large-scale nuclear / aerospace / civil-megaproject schedules. Needs schedule-of-record audit chains, claims management, contractor delay analysis, multi-resource-leveling at 50,000-activity scale. Our own published limits say it plainly: no resource leveling, one constraint type, a measured ~1,000-task Schedule-view ceiling. **Out of scope by design.**
+- **Pete the P6 Loyalist** — Primavera P6 user running large-scale nuclear / aerospace / civil-megaproject schedules. Needs schedule-of-record audit chains, claims management, contractor delay analysis, multi-resource-leveling at 50,000-activity scale. Our own published limits say it plainly: no resource leveling, one constraint type, a measured ~2,000-task Schedule-view ceiling (about 1,000 on 0.4.0-beta.1, which left JIT on). **Out of scope by design.**
 - **Ray the Construction / Field-Ops Buyer** — General or specialty contractor who needs RFIs, submittals, daily reports, punch lists, safety and quality workflows, drawing markup, and subcontractor coordination from a phone on a job site. Procore, Autodesk Construction Cloud, Fieldwire and Buildertrend own this market and are converging on it hard; we have none of that surface and none of it is planned. Our own `what-it-does-not-do` page names construction as out of range. **A market-fit failure, not a feature gap** — and specifically *not* a reason to build offline schedule editing.
 - **Trina the Trello Refugee** — 5-person creative agency that just needs a list of cards with due dates. TruePPM's CPM, sync conflict resolution, role matrix, and portfolio model are pure overhead she will never use. Send her to Trello, Asana, or Linear. **A persona-fit failure, not a feature gap.**
 - **Frank the Fortune 50 Buyer** — Buys at the SAP / Oracle / Workday tier. Wants global tax engine integration, ERP-native PPM, white-glove onboarding, custom contractual SLAs, dedicated CSM. Our open-core model and team size aren't a fit; serving Frank distracts from Marcus. **Punt indefinitely.**

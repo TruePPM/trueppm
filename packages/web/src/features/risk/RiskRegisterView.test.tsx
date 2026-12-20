@@ -190,6 +190,17 @@ describe('RiskRegisterView', () => {
     expect(screen.queryByText('R-001')).not.toBeInTheDocument();
   });
 
+  it('discloses at the heading that risk scores do not move the forecast (#3882)', () => {
+    renderWithProviders(<RiskRegisterView />);
+    fireEvent.click(
+      screen.getByRole('button', { name: /How risk scores relate to the forecast/i }),
+    );
+    expect(screen.getByText(/does not move the schedule forecast/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Known issue: risks and the forecast/i }),
+    ).toHaveAttribute('href', expect.stringContaining('known-issues'));
+  });
+
   it('shows the project-picker placeholder when no project is selected', () => {
     useProjectIdState.value = null;
     renderWithProviders(<RiskRegisterView />);

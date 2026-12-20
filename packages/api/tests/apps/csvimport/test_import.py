@@ -994,7 +994,7 @@ class TestPreviewEndpoint:
     def test_preview_does_not_flag_a_project_under_the_ceiling(
         self, project: Project, settings: object
     ) -> None:
-        settings.SCHEDULE_TASK_CEILING = 1_000  # type: ignore[attr-defined]
+        settings.SCHEDULE_TASK_CEILING = 2_000  # type: ignore[attr-defined]
         client = self._client(project, Role.ADMIN, "p9")
         r = client.post(
             f"/api/v1/projects/{project.pk}/import/csv/preview/",
@@ -1003,8 +1003,39 @@ class TestPreviewEndpoint:
         )
         assert r.status_code == 200
         assert r.data["projected_task_count"] == 7
-        assert r.data["recommended_task_ceiling"] == 1_000
+        assert r.data["recommended_task_ceiling"] == 2_000
         assert r.data["exceeds_recommended_ceiling"] is False
+
+    def test_default_ceiling_is_2000_and_flags_only_above_it(self, project: Project) -> None:
+        """#5408: against the real default (no settings override), 1,500 existing
+        tasks plus a 7-task file stays under the line; 2,000 existing plus 7 is over."""
+        from django.conf import settings as real_settings
+
+        assert real_settings.SCHEDULE_TASK_CEILING == 2_000
+        client = self._client(project, Role.ADMIN, "p9b")
+
+        def preview() -> dict:  # type: ignore[type-arg]
+            r = client.post(
+                f"/api/v1/projects/{project.pk}/import/csv/preview/",
+                {"file": SimpleUploadedFile("plan.csv", REFERENCE_CSV, content_type="text/csv")},
+                format="multipart",
+            )
+            assert r.status_code == 200
+            return dict(r.data)
+
+        def seed(n: int, start: int) -> None:
+            for i in range(start, start + n):
+                Task.objects.create(project=project, name=f"Existing {i}", duration=1)
+
+        seed(1_500, 0)
+        under = preview()
+        assert under["projected_task_count"] == 1_507
+        assert under["exceeds_recommended_ceiling"] is False
+        seed(494, 1_500)  # 1,994 + 7 = 2,001
+        over = preview()
+        assert over["projected_task_count"] == 2_001
+        assert over["recommended_task_ceiling"] == 2_000
+        assert over["exceeds_recommended_ceiling"] is True
 
     def test_preview_counts_existing_tasks_toward_the_ceiling(
         self, project: Project, settings: object

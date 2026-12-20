@@ -364,7 +364,7 @@ TRUEPPM_CSV_IMPORT_MAX_UPLOAD_MB=25
 TRUEPPM_CSV_IMPORT_MAX_ROWS=20000
 ```
 
-**`TRUEPPM_SCHEDULE_TASK_CEILING` (default `1000`) is not a fourth bound here** — the three
+**`TRUEPPM_SCHEDULE_TASK_CEILING` (default `2000`) is not a fourth bound here** — the three
 limits above reject; this one never does. It is the Schedule's own
 [tested-comfortable task count](/administration/sizing/#tested-envelope), and the import
 preview compares your existing task count plus this file's tasks against it purely to

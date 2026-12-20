@@ -1010,9 +1010,7 @@ describe('<SettingsShell> route-departure affordance & scope hiding', () => {
     const program = screen.getByRole('button', { name: 'Program' });
     expect(program).toBeDisabled();
     expect(program).toHaveAttribute('title', 'Scoped settings appear once you create a program');
-    expect(program).toHaveAccessibleDescription(
-      'Scoped settings appear once you create a program',
-    );
+    expect(program).toHaveAccessibleDescription('Scoped settings appear once you create a program');
     // Three visible segments still render (workspace static-active, program disabled, project enabled).
     expect(screen.getByRole('button', { name: 'Project' })).toBeEnabled();
   });
@@ -1209,6 +1207,35 @@ describe('<SettingsShell> in-flight save state', () => {
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^discard$/i })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
+  it('keeps pending save-bar buttons out of rule 122 placeholder grey', () => {
+    // Saving is a pending state, not an inert placeholder: the recipe's
+    // sunken-surface recolor would read as "this control is unavailable".
+    renderShell();
+    startSaving();
+    const cls = screen.getByRole('button', { name: 'Saving…' }).className;
+    expect(cls).not.toContain('disabled:bg-neutral-surface-sunken');
+    expect(cls).not.toContain('disabled:border-neutral-border/55');
+  });
+
+  it.each([
+    ['legacy shell', false],
+    ['shell_v2', true],
+  ])('keeps the saving Discard button out of placeholder grey (%s)', (_label, v2) => {
+    act(() => setFeatureFlag('shell_v2', v2));
+    try {
+      renderShell();
+      startSaving();
+      const discard = screen.getByRole('button', { name: /^discard$/i });
+      expect(discard).toBeDisabled();
+      expect(discard.className).not.toContain('disabled:bg-neutral-surface-sunken');
+      expect(discard.className).not.toContain('disabled:border-neutral-border/55');
+      expect(discard.className).toContain('disabled:opacity-60');
+      expect(discard.className).toContain('disabled:cursor-not-allowed');
+    } finally {
+      act(() => setFeatureFlag('shell_v2', false));
+    }
   });
 
   it('navigates straight through the dirty guard while a save is in flight', () => {
@@ -1826,9 +1853,7 @@ describe('<SettingsShell> retired anchor aliases (#2969)', () => {
     // observable that is not.
     renderAliased('/projects/p1/settings#methodology');
     await settle();
-    expect(document.activeElement).toBe(
-      screen.getByRole('heading', { level: 2, name: 'General' }),
-    );
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'General' }));
   });
 
   it('refines onto the block that owned the anchor when the section declares one', async () => {

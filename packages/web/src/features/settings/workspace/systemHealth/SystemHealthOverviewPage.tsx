@@ -438,6 +438,7 @@ export function SystemHealthOverviewPage() {
               type="button"
               onClick={() => void refetch()}
               disabled={isFetching}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control border border-neutral-border text-[13px] font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 disabled:opacity-60"
             >
               <RefreshIcon spinning={isFetching} />

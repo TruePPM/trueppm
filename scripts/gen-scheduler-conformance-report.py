@@ -67,7 +67,7 @@ REF, PAR, NOT = "reference-checked", "parity-only", "not generated"
 # Verified by hand against ``progress_projects(modeled=True)``: an FF/SF link is drawn and
 # reference-checked in every state whether its two tasks share a calendar or not (ADR-1574,
 # #4639 lifted the cross-calendar refusal). A completed milestone with recorded actuals is
-# refused by the reference: the generator drops its actuals.
+# drawn with the API's hand-backs and reference-checked (#4684), except two refused corners.
 _NET = ("test_python_engine_matches_reference_on_networks_of_work",)
 _PROG = ("test_python_engine_matches_reference_with_progress",)
 MATRIX: dict[tuple[str, str, str], tuple[str, tuple[str, ...]]] = {}
@@ -389,8 +389,12 @@ def static_block() -> str:
         "same calendar and across two different calendars, where the predecessor's calendar "
         "reads the anchor and the successor's places the finish (ADR-1574, #4639).",
         "",
-        f"{_X_MS} A completed milestone with recorded actuals is refused by the reference; the "
-        "generator drops its actuals, so that shape is not generated.",
+        f"{_X_MS} A completed milestone with recorded actuals is drawn with the "
+        "`live_day_end_on` and `live_link_on` hand-backs the API passes and compared against "
+        "the sign-off pin (#4684). Two corners are not generated, because the reference "
+        "refuses them: a start-of-day sign-off after non-working time with no "
+        "`live_link_on` (#5052), and an end-of-day pin on a day the milestone's own "
+        "calendar does not work (#5406).",
         "",
         "**What the reference refuses, verbatim from the oracle's own documentation:**",
         "",
@@ -423,8 +427,7 @@ def static_block() -> str:
         f"- **MS Project known-answer fixtures**: {cp['msproject-fixtures']} files, "
         f"{cp['msproject-saved-rows']} saved task rows that `test_known_answer_parity` "
         "asserts at day level against `schedule()`.",
-        f"- **Cross-version result-stability corpora**: {cp['stability-corpora']} frozen "
-        "versions.",
+        f"- **Cross-version result-stability corpora**: {cp['stability-corpora']} frozen versions.",
         "",
         "### Mutation testing scope",
         "",

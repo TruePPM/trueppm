@@ -126,29 +126,42 @@ earned value.
 the CPI?" — TruePPM is not ready for you.** Planview, Clarity, and P6 are built
 around this and TruePPM is not, yet.
 
-## Status and variance reporting — not present
+## Status and variance reporting — in the latest release, a health flag only
 
 A project carries a four-value health flag (`ON_TRACK` / `AT_RISK` / `CRITICAL` /
-`AUTO`) and nothing else a stakeholder can read. There is no status report, no narrative
-behind the flag, no "what moved since the baseline" view, and no one-page export a
-sponsor could receive. The Reports tab holds burn charts and a decisions log. Every input to a status report
-— milestones with baseline variance, critical path movement, P50 / P80, risk severity,
-completed and slipped counts, decisions — is computed and stored; nothing assembles it.
+`AUTO`) and nothing else a stakeholder can read. In the latest release there is no
+posted status report, no narrative behind the flag, no "what moved since the baseline"
+view, and no one-page export a sponsor could receive. The Reports tab holds burn charts
+and a decisions log. Every input to a status report — milestones with baseline
+variance, critical path movement, P50 / P80, risk severity, completed and slipped
+counts, decisions — is computed and stored; nothing assembles it.
+
+:::note[Ships in 0.5]
+The project status update ships in 0.5, so the gap above describes the latest release
+(0.4). From 0.5 a project manager will post a RAG call and a narrative of up to 600
+characters, the server will freeze a snapshot of the plan at that moment, and the
+history will sit on the project Overview of the new interface (behind
+`?ff=shell_v2`). Each update will export as a one-page PDF and can be shared
+read-only through a link. The weekly program-health digest will also carry the call and
+the first line of the narrative for the project driving an at-risk program, to
+recipients who are members of that project. See
+[Project status updates](/features/status-updates/).
+:::
 
 - **0.5:** the **project status update** —
-  [#3425](https://gitlab.com/trueppm/trueppm/-/issues/3425) — a PM-chosen RAG, a
-  written narrative, and a computed snapshot of those facts captured at post time,
-  with history on the project Overview, a per-project rollup on the program Overview,
-  a one-page PDF, and a read-only share render.
+  [#3425](https://gitlab.com/trueppm/trueppm/-/issues/3425) — as above, plus a
+  per-project rollup on the program Overview. Reading it from an MCP client as a
+  dedicated tool is tracked in
+  [#5405](https://gitlab.com/trueppm/trueppm/-/issues/5405).
 - **0.8:** a generated draft of the narrative from the same snapshot
   ([#370](https://gitlab.com/trueppm/trueppm/-/issues/370)) — the report written for
   you, edited before it goes out.
 - **Enterprise:** a report builder, scheduled delivery to arbitrary audiences, and
   cross-program status packs ([ADR-1048](/architecture/decisions/), proposed).
 
-**If the weekly status report is the artifact your PMO runs on, TruePPM cannot produce
-it today.** It is the largest gap on this page that is not an engine gap, and it is the
-reason 0.5 carries it as a headliner.
+**If the weekly status report is the artifact your PMO runs on, the latest release
+cannot produce it.** It is the largest gap on this page that is not an engine gap, and
+it is the reason 0.5 carries it as a headliner.
 
 ## Change control — a rebaseline reason is coming; a scope-change log is not here
 

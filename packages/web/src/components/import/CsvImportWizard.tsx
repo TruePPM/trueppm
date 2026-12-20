@@ -249,8 +249,8 @@ function FileNoticeList({ notices }: { notices: string[] }) {
 /**
  * Ceiling warning (#3388): this project would land past the tested-comfortable
  * Schedule size once this import lands — `administration/sizing.md` "Tested
- * envelope" measures whole-project load at 1.85s at 1,000 tasks and a 60s
- * cliff at 2,000. Advisory only, never a blocker (`Wanted` #1 is explicit:
+ * envelope" measures whole-project load at about 1.1s at 2,000 tasks
+ * with JIT off (#3829, #3383). Advisory only, never a blocker (`Wanted` #1 is explicit:
  * "Warn, do not block" — someone on better hardware may legitimately want a
  * larger project), so this renders beside the plan summary rather than gating
  * Next/Import. Shown on both the mapping step and the final confirm step —

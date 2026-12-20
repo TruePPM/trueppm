@@ -1,5 +1,6 @@
 import { type RefObject } from 'react';
 import type { Risk } from '@/api/types';
+import { FieldHelp } from '@/components/FieldHelp';
 import { exportRisksToCSV } from '../riskExport';
 import { useDownloadAnnouncer } from '@/hooks/useDownloadAnnouncer';
 import type { SeveritySort } from '../riskFilters';
@@ -153,9 +154,33 @@ export function RiskRegisterHeader({
             </span>
             <span>Risks</span>
           </nav>
-          <h1 className="text-2xl font-semibold text-neutral-text-primary leading-tight">
-            Risk register
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold text-neutral-text-primary leading-tight">
+              Risk register
+            </h1>
+            <FieldHelp
+              label="How risk scores relate to the forecast"
+              docHref="overview/known-issues/#the-risk-register-does-not-affect-the-forecast--planned-for-06"
+              docLabel="Known issue: risks and the forecast"
+              body={
+                <div className="flex flex-col gap-2">
+                  <p>
+                    A risk&apos;s severity is its probability times its impact. It ranks risks for
+                    people to read.
+                  </p>
+                  <p>
+                    <strong>It does not move the schedule forecast.</strong> The P50, P80 and P95
+                    dates come from task estimates only, so scoring, changing or closing a risk
+                    leaves them unchanged.
+                  </p>
+                  <p>
+                    To reflect a risk in the forecast, give the affected task all three estimates
+                    and widen the pessimistic one.
+                  </p>
+                </div>
+              }
+            />
+          </div>
           {/* At-a-glance register summary (issue 1230): total logged, high-and-above,
               and unmitigated. Suppressed while loading / on error / empty. */}
           <RegisterSummaryLine
@@ -259,9 +284,9 @@ export function RiskRegisterHeader({
             <button
               type="button"
               onClick={() => {
-              exportRisksToCSV(displayRisks, projectSlug);
-              announceDownload(`${displayRisks.length} risks downloaded as CSV.`);
-            }}
+                exportRisksToCSV(displayRisks, projectSlug);
+                announceDownload(`${displayRisks.length} risks downloaded as CSV.`);
+              }}
               className="inline-flex items-center gap-1 h-8 px-3 rounded-control text-xs font-medium
                 border border-neutral-border text-neutral-text-secondary bg-neutral-surface
                 hover:text-neutral-text-primary hover:bg-neutral-surface-raised

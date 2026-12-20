@@ -4375,9 +4375,9 @@ perf:load:
     K6_VERSION: "0.50.0"
     PERF_VUS: "20"
     # Size of the capacity fixture the task-list reads are measured against
-    # (#2816). 1,000 tasks is the ceiling of the published scale envelope
-    # (#2391 — "comfortable in the Schedule view to roughly 1,000 tasks"), so the
-    # nightly measures the endpoint at exactly the scale the docs claim is fine.
+    # (#2816). 1,000 tasks sits below the ~2,000-task ceiling of the published
+    # scale envelope (#2391, raised from ~1,000 in #5408), so the nightly
+    # measures the endpoint at a scale the docs claim is comfortable.
     # `bulk_create` seeds this in seconds; raising it lengthens the job.
     PERF_FIXTURE_TASKS: "1000"
     PERF_FIXTURE_EDGE_RATIO: "1.2"
