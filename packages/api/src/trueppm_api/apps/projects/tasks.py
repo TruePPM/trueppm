@@ -264,12 +264,11 @@ def close_sprint(self: object, request_id: str) -> None:
         SprintCloseRequestFailureReason,
         SprintCloseRequestStatus,
         SprintState,
-        SprintTaskDisposition,
-        SprintTaskOutcome,
     )
     from trueppm_api.apps.projects.services import (
         apply_carry_over,
         apply_pending_disposition,
+        drop_blocked_carry_outcomes,
         notify_carryover_assignees,
         snapshot_completed_metrics,
         snapshot_sprint_task_outcomes,
@@ -364,10 +363,7 @@ def close_sprint(self: object, request_id: str) -> None:
             # A task the ADR-0101 guardrails refused stays in this sprint: its
             # snapshot row must not claim it was carried (#5401).
             blocked_ids = [w["task_id"] for w in carry_over_warnings if w["blocked"]]
-            if blocked_ids:
-                SprintTaskOutcome.objects.filter(sprint=sprint, task_id__in=blocked_ids).update(
-                    disposition=SprintTaskDisposition.DROPPED, next_sprint=None
-                )
+            drop_blocked_carry_outcomes(sprint, blocked_ids)
 
             # ADR-0102 §7: dispose of tasks still pending acceptance at close.
             # Runs AFTER carry-over (so a carried task's new sprint_id is set) and

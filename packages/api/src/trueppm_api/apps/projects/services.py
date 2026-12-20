@@ -1627,6 +1627,21 @@ def apply_carry_over(
     return moved_ids
 
 
+def drop_blocked_carry_outcomes(sprint: Any, blocked_task_ids: list[str]) -> None:
+    """Flip the snapshot rows of tasks a carry-over left behind from carried to dropped.
+
+    The snapshot runs before the carry-over and optimistically marks every incomplete
+    task carried; a task the ADR-0101 guardrails refused stays in ``sprint``, so its
+    row must not claim a destination (#5401). Shared by the live close and seed replay.
+    """
+    from trueppm_api.apps.projects.models import SprintTaskDisposition, SprintTaskOutcome
+
+    if blocked_task_ids:
+        SprintTaskOutcome.objects.filter(sprint=sprint, task_id__in=blocked_task_ids).update(
+            disposition=SprintTaskDisposition.DROPPED, next_sprint=None
+        )
+
+
 def snapshot_sprint_task_outcomes(sprint: Any, *, carry_over_to: str) -> None:
     """Record per-task membership-at-close for sprint review (ADR-0176 §2, #982).
 

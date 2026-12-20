@@ -7379,7 +7379,6 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         wbs_path = task.wbs_path
         is_phase = bool(wbs_path) and re.fullmatch(r"\d+", str(wbs_path)) is not None
         has_children = False
-        has_structural_child = False
         if wbs_path:
             # A task is a summary if any non-deleted task has a wbs_path one or more
             # levels deeper, i.e. starting with "<this path>.". Uses the ltree
@@ -7391,14 +7390,13 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             # for: `is_phase` above only recognises a WBS L1 root (``^\d+$``), but a
             # mid-tree summary that owns real (non-subtask) children is *also* a
             # phase-rollup. Committing either to a sprint double-counts velocity, so
-            # the hard block below keys off ``has_structural_child`` (the broad
+            # the hard block below keys off ``is_phase_task`` (the broad
             # definition) rather than the narrow L1-root ``is_phase``. Sibling issue
             # #1753 adds a first-class ``is_phase`` annotation; until it lands on main
             # we compute the structural-child probe independently here. The
             # leaf-with-subtasks summary case (children are ``is_subtask=True``) is
             # deliberately excluded so it keeps its legitimate ``summary_in_sprint``
             # warn behaviour and is never hard-blocked.
-            has_structural_child = descendants.filter(is_subtask=False).exists()
 
         # Hard invariant (ADR-0293, supersedes the ADR-0101 warn default for phases):
         # committing a phase — a non-subtask task with >= 1 structural (non-subtask)
@@ -7407,7 +7405,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         # as a standard DRF field error on ``sprint`` carrying the stable machine code
         # ``phase_in_sprint_forbidden`` (agent/MCP-safe API contract, ADR-0112). The
         # softer WARN/BLOCK guardrail path below still handles summary/window/recurring.
-        if not task.is_subtask and has_structural_child:
+        if is_phase_task(task):
             raise serializers.ValidationError(
                 {
                     "sprint": serializers.ErrorDetail(
@@ -12980,8 +12978,10 @@ def task_descendants(task: Any) -> Any:
 def is_phase_task(task: Any) -> bool:
     """True for a non-subtask task with >= 1 structural (non-subtask) child.
 
-    The one definition behind the unconditional ``phase_in_sprint`` rule (ADR-0293),
-    shared by ``TaskSerializer._evaluate_task_guardrails`` and the seed replay.
+    The single definition of the unconditional ``phase_in_sprint`` rule (ADR-0293):
+    ``TaskSerializer._evaluate_task_guardrails`` computes its hard block through this
+    function, and the seed replay calls it too, so the two cannot drift. A parent whose
+    only children are ``is_subtask=True`` is not a phase.
     """
     return not task.is_subtask and task_descendants(task).filter(is_subtask=False).exists()
 

@@ -183,24 +183,55 @@ def test_close_request_read_route_serializes_typed_warnings(
 
 
 @pytest.mark.django_db
-def test_seed_replay_carry_over_leaves_phase_and_carries_leaf(
-    project: Project, sprint: Sprint, target: Sprint
+def test_seed_replay_close_leaves_phase_and_carries_leaf(
+    project: Project, sprint: Sprint, target: Sprint, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from django.utils import timezone
 
-    from trueppm_api.apps.projects.seed.replay import _replay_carry_over
+    from trueppm_api.apps.projects.seed import replay
 
     leaf = _task(project, sprint, "1.1")
     phase = _task(project, sprint, "3")
     Task.objects.create(project=project, name="child", wbs_path="3.1", duration=1)
+    sprint.state = SprintState.ACTIVE
+    sprint.save()
+    monkeypatch.setattr(replay, "_resolve_sprint", lambda ctx, target_ref: sprint)
+    monkeypatch.setattr(replay, "_implied_carry_over_target", lambda ctx, sp: str(target.pk))
+    beat = replay._Beat(when=timezone.now(), order=0, action="sprint.close", target="x")
 
-    carried = _replay_carry_over(sprint, str(target.pk), timezone.now(), None)
+    replay._apply_sprint_close(beat, None)  # type: ignore[arg-type]
 
-    assert carried == [str(leaf.pk)]
     leaf.refresh_from_db()
     phase.refresh_from_db()
     assert leaf.sprint_id == target.pk
     assert phase.sprint_id == sprint.pk
+    outcomes = {o.task_id: o for o in SprintTaskOutcome.objects.filter(sprint=sprint)}
+    assert outcomes[leaf.pk].disposition == SprintTaskDisposition.CARRIED
+    assert outcomes[phase.pk].disposition == SprintTaskDisposition.DROPPED
+    assert outcomes[phase.pk].next_sprint_id is None
+
+
+@pytest.mark.django_db
+def test_is_phase_task_parity_with_the_live_guardrail(project: Project, sprint: Sprint) -> None:
+    from rest_framework.exceptions import ValidationError as DRFValidationError
+
+    from trueppm_api.apps.projects.serializers import TaskSerializer, is_phase_task
+
+    sub_parent = _task(project, sprint, "1")
+    Task.objects.create(project=project, name="sub", wbs_path="1.1", duration=1, is_subtask=True)
+    phase = _task(project, sprint, "2")
+    Task.objects.create(project=project, name="child", wbs_path="2.1", duration=1)
+    leaf = _task(project, sprint, "3")
+
+    evaluator = TaskSerializer()
+    for task, expected in ((sub_parent, False), (phase, True), (leaf, False)):
+        assert is_phase_task(task) is expected
+        try:
+            evaluator._evaluate_task_guardrails(task, sprint)
+            raised = False
+        except DRFValidationError:
+            raised = True
+        assert raised is expected
 
 
 @pytest.mark.django_db

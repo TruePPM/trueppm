@@ -890,6 +890,7 @@ def _apply_sprint_close(beat: _Beat, ctx: ReplayContext) -> None:
         return
 
     from trueppm_api.apps.projects.services import (
+        drop_blocked_carry_outcomes,
         snapshot_completed_metrics,
         snapshot_sprint_task_outcomes,
     )
@@ -926,7 +927,14 @@ def _apply_sprint_close(beat: _Beat, ctx: ReplayContext) -> None:
         _restore_sprint_outcomes(sprint, beat.data["outcomes"], ctx)
     else:
         snapshot_sprint_task_outcomes(sprint, carry_over_to=carry_over_to)
-    carried_task_ids = _replay_carry_over(sprint, carry_over_to, beat.when, beat.actor)
+    blocked_ids: list[str] = []
+    carried_task_ids = _replay_carry_over(
+        sprint, carry_over_to, beat.when, beat.actor, blocked_out=blocked_ids
+    )
+    if beat.data.get("outcomes") is None:
+        # Mirror the live close: the snapshot marked a left-behind phase carried.
+        # Recorded outcomes (the restore branch) already carry their own dispositions.
+        drop_blocked_carry_outcomes(sprint, blocked_ids)
     _notify_carry_over(sprint, carry_over_to, carried_task_ids, beat)
 
     compute_velocity_suggestions(sprint.pk)
@@ -975,7 +983,13 @@ def _restore_sprint_outcomes(
         SprintTaskOutcome.objects.bulk_create(rows, ignore_conflicts=True)
 
 
-def _replay_carry_over(sprint: Sprint, carry_over_to: str, when: datetime, actor: Any) -> list[str]:
+def _replay_carry_over(
+    sprint: Sprint,
+    carry_over_to: str,
+    when: datetime,
+    actor: Any,
+    blocked_out: list[str] | None = None,
+) -> list[str]:
     """Mirror the move ``services.apply_carry_over`` makes (ADR-0176), backdated.
 
     Unlike the live service this deliberately skips the ADR-0101 guardrail
@@ -1014,6 +1028,8 @@ def _replay_carry_over(sprint: Sprint, carry_over_to: str, when: datetime, actor
         # unconditional live (ADR-0293): a phase stays in the closing sprint,
         # exactly as ``apply_carry_over`` leaves a blocked one.
         if carry_over_to != "backlog" and is_phase_task(task):
+            if blocked_out is not None:
+                blocked_out.append(str(task.pk))
             continue
         fields = ["sprint"]
         if carry_over_to == "backlog":
