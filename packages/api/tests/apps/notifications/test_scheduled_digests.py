@@ -769,6 +769,109 @@ def test_reason_names_the_p80_slip_past_commitment(
 
 
 @pytest.mark.django_db
+def test_reason_carries_the_pms_call_and_first_line_for_a_member(
+    janet: Any, program: Program, late_project: Project
+):
+    """#2920: the digest says why in the PM's words; only for a project member."""
+    from trueppm_api.apps.projects.status_update_services import post_status_update
+
+    post_status_update(
+        late_project, janet, rag="red", narrative="Vendor slipped the engine delivery.\nMore."
+    )
+    contributor = {"id": late_project.id, "name": "Lander"}
+
+    assert digests._reason_text(janet, program, contributor) == ""
+
+    ProjectMembership.objects.create(project=late_project, user=janet, role=Role.MEMBER)
+    text = digests._reason_text(janet, program, contributor)
+    assert "PM's call: Red — Vendor slipped the engine delivery." in text
+    assert "More." not in text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("slip", "at_risk", "expected"),
+    [
+        (4, 0, "Lander: P80 is 4d past its commitment date\n  PM's call: Red — Slipped."),
+        (None, 0, "Lander: PM's call: Red — Slipped."),
+    ],
+)
+def test_reason_layout_with_and_without_p80_reasons(
+    janet: Any,
+    program: Program,
+    late_project: Project,
+    monkeypatch: pytest.MonkeyPatch,
+    slip: int | None,
+    at_risk: int,
+    expected: str,
+):
+    """The call rides a second line under the reasons, or stands alone as the line."""
+    ProjectMembership.objects.create(project=late_project, user=janet, role=Role.MEMBER)
+    row = {
+        "id": str(late_project.id),
+        "p80_delta_vs_commitment_days": slip,
+        "at_risk_count": at_risk,
+        "latest_update": {"rag": "red", "first_line": "Slipped."},
+    }
+    monkeypatch.setattr(digests, "program_project_rows", lambda *a, **k: [row])
+
+    text = digests._reason_text(janet, program, {"id": late_project.id, "name": "Lander"})
+
+    assert text == expected
+
+
+@pytest.mark.django_db
+def test_reason_omits_the_call_for_a_revoked_membership(
+    janet: Any, program: Program, late_project: Project
+):
+    from trueppm_api.apps.projects.status_update_services import post_status_update
+
+    post_status_update(late_project, janet, rag="red", narrative="Vendor slipped.")
+    membership = ProjectMembership.objects.create(
+        project=late_project, user=janet, role=Role.MEMBER
+    )
+    membership.soft_delete()
+
+    assert digests._reason_text(janet, program, {"id": late_project.id, "name": "Lander"}) == ""
+
+
+@pytest.mark.django_db
+def test_reason_first_line_stops_at_a_carriage_return(
+    janet: Any, program: Program, late_project: Project
+):
+    from trueppm_api.apps.projects.status_update_services import post_status_update
+
+    post_status_update(late_project, janet, rag="amber", narrative="First.\rSecond.\nThird.")
+    ProjectMembership.objects.create(project=late_project, user=janet, role=Role.MEMBER)
+
+    text = digests._reason_text(janet, program, {"id": late_project.id, "name": "Lander"})
+
+    assert text == "Lander: PM's call: Amber — First."
+
+
+@pytest.mark.parametrize(
+    ("length", "kept_whole"),
+    [(digests._STATUS_LINE_MAX, True), (digests._STATUS_LINE_MAX + 1, False)],
+)
+def test_status_call_first_line_limit_is_exactly_140(length: int, kept_whole: bool):
+    assert digests._STATUS_LINE_MAX == 140
+    text = digests._status_call_text({"rag": "green", "first_line": "x" * length})
+    line = text.removeprefix("PM's call: Green — ")
+    assert len(line) == 140
+    assert line.endswith("…") is (not kept_whole)
+    assert line == ("x" * 140 if kept_whole else "x" * 139 + "…")
+
+
+@pytest.mark.django_db
+def test_status_call_is_capped_and_absent_without_an_update():
+    assert digests._status_call_text(None) == ""
+    text = digests._status_call_text({"rag": "amber", "first_line": "x" * 300})
+    assert text.startswith("PM's call: Amber — ") and text.endswith("…")
+    assert len(text) < 170
+    assert digests._status_call_text({"rag": "green", "first_line": ""}) == "PM's call: Green"
+
+
+@pytest.mark.django_db
 def test_p80_line_carries_the_forecast_caveats(program: Program):
     entry = _p80_entry(projects_without_forecast=2, projects_with_stale_forecast=1)
 
