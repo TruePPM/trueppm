@@ -163,6 +163,11 @@ a whole team without collapsing everyone into one identity:
   full-access token that is not an `mcp:read` agent token, gets `401` with a
   `WWW-Authenticate: Bearer` header. A verdict is cached for up to 60 seconds,
   keyed by a hash of the token.
+- Each distinct well-formed token costs one `/auth/me/` call per cache lifetime, so
+  a flood of invented tokens is forwarded to the API at a 1:1 rate, and the API's
+  throttle could then slow verification for real clients. On a non-loopback
+  deployment, put the endpoint behind an ingress or reverse proxy that rate-limits
+  requests.
 - Every tool call reaches TruePPM under the token of the client that sent it, so
   the API applies that person's own role, their agent's
   [capability scope](/features/agent-oversight/), the kill switch and their team's
@@ -425,7 +430,9 @@ may follow in a later release.
   instance. A token that *does* authenticate but is not an agent credential —
   a full-access scope (`api:full` or `legacy:full`) rather than `mcp:read` — also fails startup: neither the kill
   switch below nor a team's opt-out binds that scope, so booting on it would run
-  unprotected rather than loudly refuse.
+  unprotected rather than loudly refuse. This boot check applies to stdio and
+  `--auth shared`, where the server holds a token; in per-client mode (from 0.5)
+  there is no boot check, and a bad token is refused when its client connects.
 - **Self-hosted.** All traffic stays between your AI client, the server, and your
   own API. No third-party service is involved, and no plan or inference leaves
   your box.
@@ -522,7 +529,7 @@ be pointed at this team's data," not as a data-loss-prevention boundary.
 
 `trueppm-mcp` itself refuses to boot on a full-access token (see
 [Fail-closed boot](#security-posture)), which closes the *honest-mistake* version
-of this gap — pointing our own client at your own PAT by accident. It does not
+of this gap — pointing our own client at your own PAT by accident. That boot refusal covers stdio and `--auth shared` only; in per-client mode (from 0.5) there is no boot check, and a full-access token is refused with a `401` when its client connects. It does not
 close the deliberate one: nothing server-side can stop a member from writing (or
 running) a different MCP client that ignores the check.
 
@@ -643,7 +650,7 @@ own mint and revoke history is at
 | Symptom | Likely cause |
 |---------|--------------|
 | Exit code `2`, "Configuration error" on stderr | `TRUEPPM_API_URL` is unset or blank, `TRUEPPM_API_TOKEN` is unset on stdio or `--auth shared`, `TRUEPPM_API_URL` is plain `http://` to a non-loopback host, or `--auth shared` was combined with a non-loopback `--host`. |
-| HTTP/SSE requests fail with `401` and `WWW-Authenticate: Bearer` (from 0.5) | Per-client mode: the client sent no `Authorization: Bearer` header, or its token is malformed, revoked, expired, or a full-access token rather than an `mcp:read` one. Configure the client with its own `mcp:read` token. |
+| HTTP/SSE requests fail with `401` and `WWW-Authenticate: Bearer` (from 0.5) | Per-client mode: the client sent no `Authorization: Bearer` header, or its token is malformed, revoked, expired, or a full-access token rather than an `mcp:read` one. The client sees the same `401` when the verification itself fails: the API is unreachable, rate-limited, or has MCP disabled for the token's owner. Configure the client with its own `mcp:read` token, and check the API if a known-good token is refused. |
 | Boot fails with "the TruePPM API rejected the configured token (HTTP 401)" | The token is missing, malformed, or revoked. Mint a fresh `mcp:read` token. |
 | Boot fails with "this token is a full-access personal credential ... not an agent credential" | `TRUEPPM_API_TOKEN` holds a full-access personal access token, not an `mcp:read` one. From 0.5 that will be an `api:full` token (the boot error will print `scopes: ['api:full']`), the default scope the token mint form will give you unless you pick "Read-only for AI assistants"; `legacy:full` is an accepted synonym and is what 0.4 tokens carry. It authenticates, but neither the [instance kill switch](#security-posture) nor a [team's agent opt-out](#team-level-opt-out) governs it, so the server refuses to boot on it rather than run unprotected. Mint an `mcp:read` token instead. |
 | HTTP/SSE requests fail with `421 Invalid Host header` or `403 Invalid Origin header` (often right after upgrading a server bound to `0.0.0.0`) | DNS-rebinding protection only accepts loopback names and the host you bind. A client reaching the server by a LAN IP, a Kubernetes Service name, `host.docker.internal` or a proxy hostname now sends a `Host` that is not allowed. Add it with `--allowed-host <name>` (repeatable) or `TRUEPPM_MCP_ALLOWED_HOSTS=<name>,<name>`; the name is matched with or without a port, and `http`/`https` origins on it are accepted. |

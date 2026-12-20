@@ -311,8 +311,10 @@ def build_server(
             ``mcp:read`` token; see the module docstring). Per-client applies to
             the network transports only; stdio carries no HTTP request to read a
             client token from.
-        issuer_url: The TruePPM instance that issues client tokens, advertised as
-            the token issuer in per-client mode. Required for ``"per-client"``.
+        issuer_url: The TruePPM instance that issues client tokens. Required
+            for ``"per-client"``: the SDK's auth settings demand an issuer, but with
+            no ``resource_server_url`` it serves no metadata route, so the URL is
+            not advertised to clients.
         close_client: Close ``client`` when a session's lifespan ends. Leave
             ``True`` for stdio only; see :func:`make_lifespan`.
 

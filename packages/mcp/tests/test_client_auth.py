@@ -5,15 +5,23 @@ These tests pin the three properties the design rests on: an unauthenticated or
 non-agent caller is refused before any MCP message is handled, every tool call
 reaches the API under the token of the client that sent it (never a shared one),
 and with no caller token bound the client refuses to send anything at all.
+
+Streamable HTTP is exercised stateless and stateful (ADR-1656 decision 5: the token
+is bound per message, not per session). The positive SSE test runs the server under
+a real uvicorn on a loopback port, because ``httpx.ASGITransport`` buffers the whole
+response and so cannot hold the long-lived ``GET /sse`` stream open in-process.
 """
 
 from __future__ import annotations
 
+import asyncio
+import socket
 from collections.abc import Callable
 from typing import Any
 
 import httpx
 import pytest
+import uvicorn
 
 from tests.conftest import SAMPLE_API_URL
 from trueppm_mcp import cli
@@ -23,10 +31,11 @@ from trueppm_mcp.server import ClientTokenVerifier, build_server
 
 TOKEN_ALICE = "tppm_" + "a" * 64
 TOKEN_BOB = "tppm_" + "b" * 64
+TOKEN_ALICE_2 = "tppm_" + "c" * 64  # a second token of Alice's
 TOKEN_FULL = "tppm_" + "f" * 64  # authenticates, but is a full-access personal token
 TOKEN_REVOKED = "tppm_" + "9" * 64
 
-_IDENTITIES = {TOKEN_ALICE: 1, TOKEN_BOB: 2}
+_IDENTITIES = {TOKEN_ALICE: 1, TOKEN_ALICE_2: 1, TOKEN_BOB: 2}
 
 
 class FakeApi:
@@ -179,8 +188,10 @@ _CALL = {
 _HEADERS = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
 
 
-async def _post(app: Any, body: dict[str, Any], token: str | None) -> httpx.Response:
-    headers = dict(_HEADERS)
+async def _post(
+    app: Any, body: dict[str, Any], token: str | None, extra: dict[str, str] | None = None
+) -> httpx.Response:
+    headers = {**_HEADERS, **(extra or {})}
     if token is not None:
         headers["authorization"] = f"Bearer {token}"
     async with httpx.AsyncClient(
@@ -195,6 +206,90 @@ def _per_client_app(client: TruePPMClient) -> tuple[Any, Callable[[], Any]]:
     server.settings.json_response = True
     app = server.streamable_http_app()
     return app, server.session_manager.run
+
+
+async def test_stateful_http_binds_the_token_per_message_not_per_session(
+    per_client: TruePPMClient, api: FakeApi
+) -> None:
+    server = build_server(
+        per_client, auth="per-client", issuer_url=SAMPLE_API_URL, close_client=False
+    )
+    server.settings.json_response = True  # stateful: stateless_http stays False
+    app = server.streamable_http_app()
+    async with server.session_manager.run():
+        opened = await _post(app, _INIT, TOKEN_ALICE)
+        assert opened.status_code == 200, opened.text
+        session = {"mcp-session-id": opened.headers["mcp-session-id"]}
+        initialized = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        assert (await _post(app, initialized, TOKEN_ALICE, session)).status_code == 202
+
+        # Same session, a different token of the same user: the call runs under it.
+        again = await _post(app, _CALL, TOKEN_ALICE_2, session)
+        assert again.status_code == 200, again.text
+        assert "error" not in again.json()
+        tool_calls = [auth for path, auth in api.calls if path == "projects/"]
+        assert tool_calls == [f"Bearer {TOKEN_ALICE_2}"]
+
+        # Another user's token cannot ride Alice's session id.
+        stolen = await _post(app, _CALL, TOKEN_BOB, session)
+        assert stolen.status_code == 404
+    assert [auth for path, auth in api.calls if path == "projects/"] == [f"Bearer {TOKEN_ALICE_2}"]
+
+
+async def test_sse_tool_call_runs_under_the_posting_clients_token(
+    per_client: TruePPMClient, api: FakeApi
+) -> None:
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    server = build_server(
+        per_client,
+        port=port,
+        auth="per-client",
+        issuer_url=SAMPLE_API_URL,
+        close_client=False,
+    )
+    uv = uvicorn.Server(
+        uvicorn.Config(server.sse_app(), host="127.0.0.1", port=port, log_level="warning")
+    )
+    task = asyncio.create_task(uv.serve())
+    try:
+        for _ in range(100):
+            if uv.started:
+                break
+            await asyncio.sleep(0.05)
+        assert uv.started
+        base = f"http://127.0.0.1:{port}"
+        auth = {"authorization": f"Bearer {TOKEN_ALICE}"}
+        async with (
+            httpx.AsyncClient(base_url=base, timeout=10) as http,
+            http.stream("GET", "/sse", headers=auth) as stream,
+        ):
+            assert stream.status_code == 200
+            lines = stream.aiter_lines()
+            endpoint = ""
+            async for line in lines:
+                if line.startswith("data: /messages/"):
+                    endpoint = line.removeprefix("data: ")
+                    break
+            assert endpoint
+
+            def post(body: dict[str, Any], token: str) -> Any:
+                return http.post(endpoint, json=body, headers={"authorization": f"Bearer {token}"})
+
+            assert (await post(_INIT, TOKEN_ALICE)).status_code == 202
+            await post({"jsonrpc": "2.0", "method": "notifications/initialized"}, TOKEN_ALICE)
+            # The tool call is posted under a second token, not the one that opened the stream.
+            assert (await post(_CALL, TOKEN_ALICE_2)).status_code == 202
+            async for line in lines:
+                if line.startswith("data: ") and '"id":2' in line.replace(" ", ""):
+                    assert '"error"' not in line
+                    break
+    finally:
+        uv.should_exit = True
+        await task
+    assert [a for path, a in api.calls if path == "projects/"] == [f"Bearer {TOKEN_ALICE_2}"]
 
 
 @pytest.mark.parametrize("token", [None, "not-a-token", TOKEN_REVOKED, TOKEN_FULL])
