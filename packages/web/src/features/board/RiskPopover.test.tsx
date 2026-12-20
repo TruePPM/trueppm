@@ -71,6 +71,7 @@ function makeRisk(overrides: Partial<TaskRiskSummary> = {}): TaskRiskSummary {
   return {
     id: 'r1',
     shortId: 'RSK-001',
+    qualifiedId: 'PLAT-RSK-001',
     title: 'Budget overrun',
     status: 'OPEN',
     severity: 12,
@@ -138,7 +139,7 @@ describe('RiskPopover', () => {
     mockRisksResult.risks = [makeRisk()];
     render(<RiskPopover projectId="proj1" task={baseTask} onClose={onClose} />);
     expect(screen.getByText('Budget overrun')).toBeInTheDocument();
-    expect(screen.getByText('RSK-001')).toBeInTheDocument();
+    expect(screen.getByText('PLAT-RSK-001')).toBeInTheDocument();
   });
 
   it('renders the correct status label for OPEN risk', () => {
@@ -223,8 +224,8 @@ describe('RiskPopover', () => {
 
   it('renders multiple risks as a list', () => {
     mockRisksResult.risks = [
-      makeRisk({ id: 'r1', shortId: 'RSK-001', title: 'Risk One' }),
-      makeRisk({ id: 'r2', shortId: 'RSK-002', title: 'Risk Two' }),
+      makeRisk({ id: 'r1', shortId: 'RSK-001', qualifiedId: 'PLAT-RSK-001', title: 'Risk One' }),
+      makeRisk({ id: 'r2', shortId: 'RSK-002', qualifiedId: 'PLAT-RSK-002', title: 'Risk Two' }),
     ];
     render(<RiskPopover projectId="proj1" task={baseTask} onClose={onClose} />);
     expect(screen.getByText('Risk One')).toBeInTheDocument();

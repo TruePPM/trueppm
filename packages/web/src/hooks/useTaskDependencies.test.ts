@@ -166,6 +166,7 @@ describe('useTaskRisks', () => {
           {
             id: 'r1',
             short_id: 'RSK-001',
+            qualified_id: 'PLAT-R-001',
             title: 'Budget risk',
             status: 'OPEN',
             probability: 3,
@@ -187,6 +188,7 @@ describe('useTaskRisks', () => {
     expect(result.current.risks[0]).toEqual({
       id: 'r1',
       shortId: 'RSK-001',
+      qualifiedId: 'PLAT-R-001',
       title: 'Budget risk',
       status: 'OPEN',
       severity: 12,

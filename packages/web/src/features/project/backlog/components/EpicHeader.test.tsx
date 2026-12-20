@@ -56,6 +56,18 @@ beforeEach(() => {
   );
 });
 
+describe('EpicHeader qualified id (#3888)', () => {
+  it('cites the epic by its qualified id, falling back to the raw short id', () => {
+    const { rerender } = render(
+      <EpicHeader group={makeGroup({ qualifiedId: 'PLAT-T-10' })} projectId="p1" onOpen={vi.fn()} />,
+    );
+    expect(screen.getByText('PLAT-T-10')).toBeInTheDocument();
+
+    rerender(<EpicHeader group={makeGroup()} projectId="p1" onOpen={vi.fn()} />);
+    expect(screen.getByText('PROJ-EP1')).toBeInTheDocument();
+  });
+});
+
 describe('EpicHeader edit affordance (#1346)', () => {
   it('a manager sees the epic name as a button that opens the detail drawer', async () => {
     const onOpen = vi.fn();
