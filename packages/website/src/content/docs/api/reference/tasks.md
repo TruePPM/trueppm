@@ -40,11 +40,17 @@ measurement on a 5,000-task project, where a 500-row page costs about 2.2 times 
 200-row page for 2.5 times the rows. The project and program directory lists
 (`/projects/`, `/programs/`) default to 200 with the same 500 maximum.
 
-From 0.5, a `PUT` or `PATCH` to `/tasks/{id}/` that changes `priority_rank` is refused
-with `400` and `{"code": "reorder_deprecated", "endpoint": "tasks/{id}/reorder"}`. Use
+:::note[Ships in 0.5]
+A `PUT` or `PATCH` to `/tasks/{id}/` that changes `priority_rank` is refused with `400`
+and `{"code": "reorder_deprecated", "endpoint": "tasks/{id}/reorder"}`. Use
 `POST /api/v1/tasks/{id}/reorder`, which computes the rank on the server under a row
-lock. A body that repeats the current rank is accepted. This is a breaking change from
-0.4.
+lock. A body that repeats the current rank is accepted, and creating a task still accepts
+an initial rank. The refusal applies to every update path that goes through the task
+serializer, including the bulk edit endpoint (that row is rejected) and the mobile sync
+upload (the batch is refused with the same body). This is a breaking change from 0.4.
+Only `Task` is guarded; program backlog item rank and the `position` fields are tracked
+in #5413.
+:::
 
 ### Nested response fields
 

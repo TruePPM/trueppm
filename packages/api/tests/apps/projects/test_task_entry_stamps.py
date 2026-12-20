@@ -203,3 +203,21 @@ def test_priority_rank_refusal_does_not_leak_for_unknown_task(client: APIClient)
         format="json",
     )
     assert resp.status_code == 404
+
+
+@pytest.mark.django_db
+def test_bulk_update_changing_priority_rank_rejects_that_row_only(
+    client: APIClient, project: Project, task: Task
+) -> None:
+    """The refusal lives in TaskSerializer, so the bulk path rejects the row (not the batch)."""
+    task.priority_rank = 4
+    task.save(update_fields=["priority_rank"])
+    resp = client.post(
+        f"/api/v1/projects/{project.pk}/tasks/bulk/",
+        {"operations": [{"op": "update", "id": str(task.pk), "data": {"priority_rank": 8}}]},
+        format="json",
+    )
+    assert resp.status_code in (200, 207), resp.content
+    task.refresh_from_db()
+    assert task.priority_rank == 4
+    assert "priority_rank cannot be written directly" in resp.content.decode()

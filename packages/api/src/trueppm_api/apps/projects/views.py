@@ -8363,44 +8363,10 @@ class TaskViewSet(
 
     # The 200 shape for both write paths is declared on the class-level
     # @extend_schema_view above, which takes precedence over a method decorator (#2455).
-    def _refuse_direct_priority_rank_write(self, request: Request) -> Response | None:
-        """ADR-0217 section 2: a PATCH/PUT that *changes* ``priority_rank`` is refused.
-
-        Rank is computed server-side under a row lock by ``POST /tasks/{id}/reorder``;
-        a client-computed value written here would reintroduce the crisscross that
-        endpoint exists to prevent. Resolved through ``get_object`` first so a
-        missing task (404) or a caller without write access (403) is answered
-        before this refusal, never leaked by it. A body that merely echoes the
-        current rank (a full PUT of a fetched row) is not a reorder and passes.
-        """
-        data = request.data
-        if not hasattr(data, "get") or "priority_rank" not in data:
-            return None
-        task = self.get_object()
-        incoming = data.get("priority_rank")
-        current = task.priority_rank
-        if (incoming is None and current is None) or str(incoming) == str(current):
-            return None
-        return Response(
-            {
-                "code": "reorder_deprecated",
-                "detail": (
-                    "priority_rank cannot be written directly. Use "
-                    "POST /api/v1/tasks/{id}/reorder instead."
-                ),
-                "endpoint": "tasks/{id}/reorder",
-            },
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
     def update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        if (refused := self._refuse_direct_priority_rank_write(request)) is not None:
-            return refused
         return self._handle_task_write(super().update, request, *args, **kwargs)
 
     def partial_update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        if (refused := self._refuse_direct_priority_rank_write(request)) is not None:
-            return refused
         return self._handle_task_write(super().partial_update, request, *args, **kwargs)
 
     @extend_schema(
