@@ -97,6 +97,10 @@ export const editionQueryOptions = {
   // mounts and refetches it, which would put the skeleton gates back up on every
   // mount and loop them against a server that keeps failing. Settle once per session.
   retryOnMount: false,
+  // The same flip happens on reconnect: an errored query has no data, so it counts as
+  // stale and `refetchOnReconnect` would send it back to `pending`, unmounting the whole
+  // app behind the shell gate's skeleton (an open sheet vanishes when the network blips).
+  refetchOnReconnect: false,
   // Disable refetch-on-window-focus — edition is immutable within a session.
   refetchOnWindowFocus: false,
 } as const;
