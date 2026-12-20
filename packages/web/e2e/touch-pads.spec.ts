@@ -279,6 +279,26 @@ test.describe('Tap-pad measurement (#4966)', () => {
     // Past the 2,000-task ceiling so the banner renders (#3388).
     const many = Array.from({ length: 2005 }, (_, i) => task(`c-${i}`, `Task ${i}`, `${i + 1}`));
     await boot(page, many);
+    // The default task mock ignores `page`/`page_size` and re-serves every row for each
+    // of the ~11 page reads, so 2,005 tasks becomes ~22k rows to parse. Under the soak
+    // job's 8 workers on 4 cores that overran the banner's wait. Serve real slices.
+    await page.route('**/api/v1/tasks/**', async (route) => {
+      const req = route.request();
+      if (req.method() !== 'GET' || req.url().includes('/tasks/search/')) return route.fallback();
+      const q = new URL(req.url()).searchParams;
+      const size = Number(q.get('page_size') ?? many.length);
+      const pageNo = Number(q.get('page') ?? 1);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: many.length,
+          next: null,
+          previous: null,
+          results: many.slice((pageNo - 1) * size, pageNo * size),
+        }),
+      });
+    });
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     const banner = page.getByTestId('schedule-task-ceiling-banner');
     await expect(banner).toBeVisible({ timeout: 20_000 });
