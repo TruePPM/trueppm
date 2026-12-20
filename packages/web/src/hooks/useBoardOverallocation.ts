@@ -11,11 +11,6 @@ import {
   type AllocationTask,
 } from '@/features/resource/resourceUtils';
 
-export interface OverallocationKeyParts {
-  resourceId: string;
-  taskId: string;
-}
-
 export interface BoardOverallocationResult {
   /** Keyed by `${resourceId}:${taskId}` → peak load factor (units / max_units) */
   overallocByPair: Map<string, number>;

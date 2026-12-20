@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { PaginatedResponse } from '@/api/types';
 import type { Skill } from '@/types';
@@ -31,19 +31,5 @@ export function useSkillCatalog(query: string) {
     },
     staleTime: 60_000,
     enabled: query.length > 0,
-  });
-}
-
-/** POST /api/v1/skills/ — create or retrieve existing by normalized_name. */
-export function useCreateSkill() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ name, category }: { name: string; category?: string }) => {
-      const res = await apiClient.post<ApiSkill>('/skills/', { name, category: category ?? '' });
-      return mapSkill(res.data);
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['skills'] });
-    },
   });
 }

@@ -162,7 +162,11 @@ export function buildLaneKeyIndex(columns: readonly BoardColumnDef[]): Map<TaskS
   const index = new Map<TaskStatus, string[]>();
   for (const col of columns) {
     const lanes = col.lanes ?? [];
-    if (lanes.length > 0) index.set(col.status, lanes.map((l) => l.key));
+    if (lanes.length > 0)
+      index.set(
+        col.status,
+        lanes.map((l) => l.key),
+      );
   }
   return index;
 }
@@ -194,14 +198,16 @@ export function hasNamedLanes(columns: readonly BoardColumnDef[]): boolean {
 
 /** A lane key proposed in the settings editor, normalized to the server's slug rule. */
 export function slugifyLaneKey(label: string): string {
-  return label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    // Single `-`, not `-+`: the collapse above already reduced every run of
-    // non-alphanumerics to one dash, so `--` cannot exist here. The bounded form
-    // is also linear, where `-+$` backtracks on a long dash run (Sonar S8786).
-    .replace(/^-|-$/g, '')
-    .slice(0, 32);
+  return (
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      // Single `-`, not `-+`: the collapse above already reduced every run of
+      // non-alphanumerics to one dash, so `--` cannot exist here. The bounded form
+      // is also linear, where `-+$` backtracks on a long dash run (Sonar S8786).
+      .replace(/^-|-$/g, '')
+      .slice(0, 32)
+  );
 }
 
 /**
@@ -229,5 +235,3 @@ export function uniqueLaneKey(label: string, columns: readonly BoardColumnDef[])
   }
   return `${base.slice(0, 24)}-${Date.now() % 100000}`;
 }
-
-export type { BoardLaneDef } from '@/hooks/useBoardConfig';

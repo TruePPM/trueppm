@@ -24,23 +24,20 @@ import { InboxIcon, WarningIcon } from '@/components/Icons';
 import { SettingsShell, SettingsPageTitle, SettingsCard } from '../SettingsShell';
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings';
 import { buildWorkspaceNavGroups } from './workspaceNav';
-import {
-  useSampleCatalog,
-  useLoadSampleProgram,
-  type SampleInfo,
-} from '@/hooks/useProgramSeedIo';
+import { useSampleCatalog, useLoadSampleProgram, type SampleInfo } from '@/hooks/useProgramSeedIo';
 
 // Off-route shell, so the rail deep-links config sections back to the
 // consolidated page. Fed from the shared builder so it cannot drift (#2013).
 const NAV_GROUPS = buildWorkspaceNavGroups({ linked: true });
 
+// Rule 122 recipe: the only disabled state here is the inert "file missing" placeholder button.
 const ACTION_CLASS = [
   'inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-control',
   'border border-neutral-border bg-neutral-surface-raised',
   'text-[12px] font-semibold text-neutral-text-primary',
   'hover:bg-neutral-surface-sunken focus:outline-none focus:ring-2',
   'focus:ring-brand-primary focus:ring-offset-1',
-  'disabled:opacity-50 disabled:pointer-events-none',
+  'disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed disabled:hover:bg-neutral-surface-sunken',
 ].join(' ');
 
 /** Bytes → "77.7 KB". Fixtures are KB-scale, so one decimal is the useful precision. */
@@ -181,7 +178,12 @@ function SampleMetrics({
 function DownloadAction({ sample }: { sample: SampleInfo }) {
   if (!sample.available) {
     return (
-      <button type="button" disabled className={ACTION_CLASS}>
+      <button
+        type="button"
+        disabled
+        title="Sample file is missing from this instance"
+        className={ACTION_CLASS}
+      >
         Download
       </button>
     );
@@ -248,10 +250,7 @@ export function SampleRow({
               and is announced as plain text, so a screen-reader user would never
               learn the action exists — let alone that it is unavailable. */}
           <DownloadAction sample={sample} />
-          <Button
-            onClick={onLoad}
-            disabled={!sample.available || loading || cooldown}
-          >
+          <Button onClick={onLoad} disabled={!sample.available || loading || cooldown}>
             {loading ? 'Loading…' : 'Load'}
           </Button>
         </div>
@@ -291,9 +290,7 @@ function ProceduralSeedNote() {
   return (
     <div className="mt-4 rounded-card border border-neutral-border bg-neutral-surface-sunken p-3">
       <p className="text-[12px] text-neutral-text-secondary">
-        <b className="font-semibold text-neutral-text-primary">
-          Two demo programs are not files.
-        </b>{' '}
+        <b className="font-semibold text-neutral-text-primary">Two demo programs are not files.</b>{' '}
         <code className="font-mono text-[11px]">seed_demo_project</code> and{' '}
         <code className="font-mono text-[11px]">seed_ga_launch_program</code> build their data in
         Python, so there is nothing to download or verify for those two. The programs listed above
