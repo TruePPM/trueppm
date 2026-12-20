@@ -166,6 +166,7 @@ describe('useTaskRisks', () => {
           {
             id: 'r1',
             short_id: 'RSK-001',
+            qualified_id: 'PLAT-R-001',
             title: 'Budget risk',
             status: 'OPEN',
             probability: 3,
@@ -187,11 +188,40 @@ describe('useTaskRisks', () => {
     expect(result.current.risks[0]).toEqual({
       id: 'r1',
       shortId: 'RSK-001',
+      qualifiedId: 'PLAT-R-001',
       title: 'Budget risk',
       status: 'OPEN',
       severity: 12,
       ownerId: 'user-1',
     });
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['empty', ''],
+  ])('falls back to short_id when qualified_id is %s', async (_label, qid) => {
+    getMock.mockResolvedValueOnce({
+      data: {
+        results: [
+          {
+            id: 'r1',
+            short_id: 'RSK-001',
+            ...(qid === undefined ? {} : { qualified_id: qid }),
+            title: 'Budget risk',
+            status: 'OPEN',
+            probability: 3,
+            impact: 4,
+            severity: 12,
+            owner: 'user-1',
+          },
+        ],
+      },
+    });
+    const { result } = renderHook(() => useTaskRisks('proj1', 't1'), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.risks[0].qualifiedId).toBe('RSK-001');
   });
 
   it('calls the correct endpoint with project and task params', async () => {

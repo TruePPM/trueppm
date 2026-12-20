@@ -376,8 +376,8 @@ impl Task {
     /// Mirrors the Python `_link_start`: the recorded `actual_start` of a started
     /// task, otherwise `early_start`. Progress with no recorded start measures from
     /// `early_start`, not from its derived `scheduled_start` (#5182): that span start
-    /// sits `duration * percent_complete / 100` working days before the remaining
-    /// work, so at a fixed percentage a longer task read an earlier start and moved
+    /// sits the elapsed working days (the Python `_elapsed_working_days` rule)
+    /// before the remaining work, so at a fixed percentage a longer task read an earlier start and moved
     /// its SS/SF successors, and the project finish, earlier. Must be called after
     /// the forward pass set this task's `early_start`.
     pub fn link_start(&self) -> NaiveDate {
