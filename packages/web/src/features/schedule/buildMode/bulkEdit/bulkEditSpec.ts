@@ -224,9 +224,6 @@ export function applyRelative(
 /** What one field will do to one item, before the server has had a say. */
 export type ExpectedOutcome = 'updated' | 'unchanged' | 'leftAlone';
 
-/** The four kinds the result panel renders, and the terms of `S18`'s equation. */
-export type OutcomeKind = ExpectedOutcome | 'refused';
-
 export interface NumericResolution {
   kind: ExpectedOutcome;
   /** The value to send; null when nothing is written for this item. */

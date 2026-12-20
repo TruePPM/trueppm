@@ -63,6 +63,7 @@ export function Toggle({
         if (softDisabled || busy) return;
         onChange(!on);
       }}
+      // not a placeholder (rule 122 scope): disabled while the toggle is busy or soft-disabled
       className={[
         v2
           ? `inline-flex min-h-11 items-center gap-2.5 rounded disabled:opacity-60 disabled:cursor-not-allowed ${FOCUS_RING}`

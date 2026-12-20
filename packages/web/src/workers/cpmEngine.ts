@@ -662,7 +662,7 @@ export function runCpmForwardPass(
  * working-day duration changes, which shifts its finish and ripples through
  * downstream FS/SS/FF/SF constraints exactly as a reschedule's start shift
  * does. Extends the live preview to the resize gesture, which previously ran
- * no CPM pass at all (the commit path's `workingDaysInclusive` is plain
+ * no CPM pass at all (the commit path's duration count is plain
  * arithmetic with no cascade).
  *
  * Returns per-task results and the most-impacted milestone.

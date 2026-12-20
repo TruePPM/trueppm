@@ -1653,10 +1653,6 @@ interface ApiDependencyResponse {
   pending_acceptance?: boolean;
 }
 
-/** {@link useAddDependency} exposes the raw create response so callers can read
- *  `pending_acceptance` (the consent-gate outcome) in their `onSuccess`. */
-export type AddDependencyResult = ApiDependencyResponse;
-
 /**
  * POST /api/v1/dependencies/ — add a predecessor/successor edge.
  *

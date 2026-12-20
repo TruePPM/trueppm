@@ -144,6 +144,9 @@ def _p80_text(program: Program, rollup: dict[str, Any]) -> str:
     return f"P80 finish: {entry['value']}{suffix}"
 
 
+_STATUS_LINE_MAX = 140
+
+
 def _reason_text(user: Any, program: Program, contributor: dict[str, Any]) -> str:
     """Why the contributing project is named, from its row on the program overview.
 
@@ -167,7 +170,32 @@ def _reason_text(user: Any, program: Program, contributor: dict[str, Any]) -> st
     if row["at_risk_count"]:
         noun = "task" if row["at_risk_count"] == 1 else "tasks"
         reasons.append(f"{row['at_risk_count']} {noun} at risk")
-    return f"{contributor['name']}: {'; '.join(reasons)}" if reasons else ""
+    text = f"{contributor['name']}: {'; '.join(reasons)}" if reasons else ""
+    call = _status_call_text(row.get("latest_update"))
+    if call:
+        text += f"\n  {call}" if text else f"{contributor['name']}: {call}"
+    return text
+
+
+def _status_call_text(update: dict[str, Any] | None) -> str:
+    """The PM's own call from the project's latest status update, first line only.
+
+    The digest says *that* a program is at risk; this is the sentence that says why,
+    in the project manager's words (#2920). It reads the row ``program_project_rows``
+    built, so it is the same update the overview shows, and the caller has already
+    checked the recipient's live project membership (the narrative is member-only).
+    Capped, because the narrative field allows 600 characters and an email line should
+    not.
+    """
+    if not update:
+        return ""
+    label = {"green": "Green", "amber": "Amber", "red": "Red"}.get(
+        str(update["rag"]), str(update["rag"])
+    )
+    first_line = str(update.get("first_line") or "").strip()
+    if len(first_line) > _STATUS_LINE_MAX:
+        first_line = first_line[: _STATUS_LINE_MAX - 1].rstrip() + "…"
+    return f"PM's call: {label}" + (f" — {first_line}" if first_line else "")
 
 
 def resolve_user_timezone(name: str) -> zoneinfo.ZoneInfo:

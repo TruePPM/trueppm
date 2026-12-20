@@ -49,17 +49,8 @@ export function useCreateRisk() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
-      projectId,
-      data,
-    }: {
-      projectId: string;
-      data: CreateRiskPayload;
-    }) => {
-      const res = await apiClient.post<Risk>(
-        `/projects/${projectId}/risks/`,
-        data,
-      );
+    mutationFn: async ({ projectId, data }: { projectId: string; data: CreateRiskPayload }) => {
+      const res = await apiClient.post<Risk>(`/projects/${projectId}/risks/`, data);
       return res.data;
     },
     onSuccess: (_data, variables) => {
@@ -84,33 +75,8 @@ export function useUpdateRisk() {
       id: string;
       data: Partial<CreateRiskPayload>;
     }) => {
-      const res = await apiClient.patch<Risk>(
-        `/projects/${projectId}/risks/${id}/`,
-        data,
-      );
+      const res = await apiClient.patch<Risk>(`/projects/${projectId}/risks/${id}/`, data);
       return res.data;
-    },
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({
-        queryKey: ['risks', variables.projectId],
-      });
-    },
-  });
-}
-
-/** DELETE /api/v1/projects/{id}/risks/{id}/ — delete a risk. */
-export function useDeleteRisk() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async ({
-      projectId,
-      id,
-    }: {
-      projectId: string;
-      id: string;
-    }) => {
-      await apiClient.delete(`/projects/${projectId}/risks/${id}/`);
     },
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({
@@ -177,9 +143,7 @@ export function useCreateRiskComment() {
       const optimisticId = `optimistic-${Date.now()}`;
       const optimistic: RiskComment = {
         id: optimisticId,
-        author: user
-          ? { id: user.id, display_name: user.display_name }
-          : null,
+        author: user ? { id: user.id, display_name: user.display_name } : null,
         message,
         created_at: new Date().toISOString(),
       };

@@ -9,10 +9,8 @@ export type { GanttEngine, GanttEngineEventMap } from './GanttEngine';
 export type {
   GanttScaleData,
   ZoomLevel,
-  ZoomConfig,
   QuarterMode,
   FiscalConfig,
-  HeaderTier,
   WorkingTimeConfig,
 } from './GanttScaleData';
 export {
@@ -22,22 +20,16 @@ export {
   MIN_PX_PER_DAY,
   MAX_PX_PER_DAY,
   ZOOM_STEP_FACTOR,
-  ZOOM_WHEEL_FACTOR,
-  HEADER_TIERS,
   buildScaleData,
   buildScaleDataFromPxPerDay,
   clampPxPerDay,
   deriveTier,
-  headerTierForPxPerDay,
-  headerUnitsForPxPerDay,
   dateToLeft,
   dateToRight,
   milestoneX,
   dragDropStartIso,
   leftToDate,
-  parseUTCDate,
 } from './GanttScaleData';
-export type { BaselineDates, ChartRenderOptions, TaskNamePlacement } from './GanttRenderer';
+export type { ChartRenderOptions, TaskNamePlacement } from './GanttRenderer';
 export { GanttEngineStub } from './GanttEngineStub';
 export { GanttEngineImpl } from './GanttEngineImpl';
-export type { GanttEngineImplOptions } from './GanttEngineImpl';

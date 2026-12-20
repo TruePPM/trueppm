@@ -10,13 +10,9 @@
  *  - `UnsavedChangesDialog`   — the focus-trapped discard prompt
  *  - `RefusalAlert`           — the `role="alert"` presentation of a refused save
  */
-export { useDirtyDraft, type DirtyDraft } from './useDirtyDraft';
-export { DialogFooter, type DialogFooterProps } from './DialogFooter';
-export {
-  useUnsavedChangesGuard,
-  type UnsavedChangesGuard,
-  type UseUnsavedChangesGuardOptions,
-} from './useUnsavedChangesGuard';
-export { UnsavedChangesDialog, type UnsavedChangesDialogProps } from './UnsavedChangesDialog';
+export { useDirtyDraft } from './useDirtyDraft';
+export { DialogFooter } from './DialogFooter';
+export { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
+export { UnsavedChangesDialog } from './UnsavedChangesDialog';
 export { UnsavedDot } from './UnsavedDot';
-export { RefusalAlert, type RefusalAlertProps } from './RefusalAlert';
+export { RefusalAlert } from './RefusalAlert';

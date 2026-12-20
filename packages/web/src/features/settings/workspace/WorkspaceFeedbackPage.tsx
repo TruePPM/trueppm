@@ -123,6 +123,7 @@ export function WorkspaceFeedbackPage() {
             disabled={!enabled}
             placeholder={DEFAULT_FEEDBACK_URL}
             aria-label="Tracker URL"
+            // not a placeholder (rule 122 scope): disabled while its toggle is off
             className="h-9 w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm
               text-neutral-text-primary disabled:opacity-50
               focus:outline-none focus:ring-2 focus:ring-brand-primary"
