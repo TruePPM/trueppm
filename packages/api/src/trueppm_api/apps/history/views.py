@@ -42,6 +42,7 @@ from trueppm_api.apps.history.serializers import (
 )
 from trueppm_api.apps.projects.models import Project
 from trueppm_api.core.dateparse import parse_datetime
+from trueppm_api.core.query_params import normalize_instant
 
 logger = logging.getLogger(__name__)
 
@@ -440,7 +441,10 @@ class ProjectChangelogView(APIView):
             raise DRFValidationError({"since": f"Invalid datetime '{raw}' (expected ISO 8601)."})
         if timezone.is_naive(parsed):
             parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
-        return parsed
+        bounded = normalize_instant(parsed)
+        if bounded is None:
+            raise DRFValidationError({"since": f"Datetime '{raw}' is out of range."})
+        return bounded
 
     @staticmethod
     def _parse_object_types(raw: str | None) -> set[str] | None:

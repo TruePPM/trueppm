@@ -104,12 +104,22 @@ class AssetCursor:
     def decode(cls, token: str) -> AssetCursor:
         from django.utils.dateparse import parse_datetime
 
+        from trueppm_api.core.query_params import normalize_instant
+
         try:
             raw = base64.urlsafe_b64decode(token.encode())
             data = json.loads(raw)
             parsed = parse_datetime(str(data["d"]))
             if parsed is None:
                 raise ValueError("bad date")
+            # An out-of-range instant (``+23:59`` offset, year 0001/9999) is a Postgres
+            # DataError, a 500, once it reaches the keyset filter. A naive value keeps
+            # its existing handling; only an aware one is rewritten to UTC.
+            bounded = normalize_instant(parsed)
+            if bounded is None:
+                raise ValueError("date out of range")
+            if parsed.tzinfo is not None:
+                parsed = bounded
             rank = int(data["r"])
             row_id = uuid.UUID(str(data["id"]))
         except (binascii.Error, ValueError, KeyError, TypeError, UnicodeDecodeError) as err:

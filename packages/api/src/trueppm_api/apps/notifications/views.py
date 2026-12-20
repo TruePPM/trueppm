@@ -38,6 +38,7 @@ from trueppm_api.apps.projects.models import Project
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict
 from trueppm_api.core.dateparse import parse_datetime
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
+from trueppm_api.core.query_params import normalize_instant
 from trueppm_api.core.request_body import object_body
 
 from .categories import CATEGORIES, CATEGORY_MENTIONS, event_types_for_category
@@ -143,6 +144,14 @@ def _resolve_snooze_until(
                 {"detail": "until must be an ISO 8601 datetime or null."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        bounded = normalize_instant(parsed)
+        if bounded is None:
+            return None, Response(
+                {"detail": "until must be an ISO 8601 datetime or null."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not timezone.is_naive(parsed):
+            parsed = bounded
         # Anchor a naive timestamp to the current timezone rather than letting
         # Django emit a naive-datetime warning / compare wrong.
         if timezone.is_naive(parsed):
