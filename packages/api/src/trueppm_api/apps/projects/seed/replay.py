@@ -976,7 +976,11 @@ def _restore_sprint_outcomes(
 
 
 def _replay_carry_over(sprint: Sprint, carry_over_to: str, when: datetime, actor: Any) -> list[str]:
-    """Mirror ``services.apply_carry_over`` (ADR-0176) with a backdated write.
+    """Mirror the move ``services.apply_carry_over`` makes (ADR-0176), backdated.
+
+    Unlike the live service this deliberately skips the ADR-0101 guardrail
+    evaluation (#5401): a seed replays history that already happened, so there is
+    no prior Owner BLOCK to bypass.
 
     The real close's ``task.save()`` has no beat to backdate to — correct
     there, timestamped wrong here (#3488): a replayed carry-over must date the

@@ -12,7 +12,9 @@ from datetime import date
 
 import pytest
 from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
 
+from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import (
     Calendar,
     GuardrailLevel,
@@ -153,6 +155,31 @@ def test_close_records_warnings_and_blocked_outcome_is_not_carried(
     assert outcomes[clean.pk].disposition == SprintTaskDisposition.CARRIED
     assert outcomes[phase.pk].disposition == SprintTaskDisposition.DROPPED
     assert outcomes[phase.pk].next_sprint_id is None
+
+
+@pytest.mark.django_db
+def test_close_request_read_route_serializes_typed_warnings(
+    project: Project, sprint: Sprint, target: Sprint
+) -> None:
+    phase = _task(project, sprint, "3")
+    Task.objects.create(project=project, name="child", wbs_path="3.1", duration=1)
+    owner = User.objects.create_user(username="own", password="pw")
+    ProjectMembership.objects.create(project=project, user=owner, role=Role.OWNER)
+    req = SprintCloseRequest.objects.create(sprint=sprint, carry_over_to=str(target.pk))
+    close_sprint(str(req.pk))
+
+    client = APIClient()
+    client.force_authenticate(user=owner)
+    resp = client.get(f"/api/v1/sprints/{sprint.pk}/close-request/")
+
+    assert resp.status_code == 200
+    assert len(resp.data["carry_over_warnings"]) == 1
+    warning = resp.data["carry_over_warnings"][0]
+    assert set(warning) == {"task_id", "task_name", "rule", "detail", "blocked"}
+    assert str(warning["task_id"]) == str(phase.pk)
+    assert warning["blocked"] is True
+    assert warning["rule"] == "phase_in_sprint"
+    assert isinstance(warning["detail"], str) and warning["detail"]
 
 
 @pytest.mark.django_db

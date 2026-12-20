@@ -12993,6 +12993,20 @@ class SprintCloseRequestSerializer(serializers.Serializer[dict[str, Any]]):
         return value
 
 
+class CarryOverWarningSerializer(serializers.Serializer[Any]):
+    """One ADR-0101 guardrail verdict from a sprint close's carry-over (#5401).
+
+    ``blocked`` rows stayed in the closed sprint; the rest carried with a warning.
+    Keys mirror what ``services.apply_carry_over`` writes into ``warnings_out``.
+    """
+
+    task_id = serializers.UUIDField(read_only=True)
+    task_name = serializers.CharField(read_only=True)
+    rule = serializers.CharField(read_only=True)
+    detail = serializers.CharField(read_only=True)
+    blocked = serializers.BooleanField(read_only=True)
+
+
 class SprintCloseRequestStateSerializer(serializers.Serializer[Any]):
     """Read shape for ``GET /api/v1/sprints/{id}/close-request/`` (#2894).
 
@@ -13035,7 +13049,7 @@ class SprintCloseRequestStateSerializer(serializers.Serializer[Any]):
     next_attempt_at = serializers.DateTimeField(read_only=True, allow_null=True)
     terminal = serializers.SerializerMethodField()
     # ADR-0101 verdicts from the carry-over (#5401); ``blocked`` rows stayed behind.
-    carry_over_warnings = serializers.ListField(child=serializers.DictField(), read_only=True)
+    carry_over_warnings = CarryOverWarningSerializer(many=True, read_only=True)
 
     @extend_schema_field(serializers.BooleanField())
     def get_terminal(self, obj: Any) -> bool:
