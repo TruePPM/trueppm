@@ -30,8 +30,20 @@ What it deliberately does NOT check — read this before citing a green run:
 * **Unmapped interfaces.** An interface whose name matches no component and has no
   entry in ``ALIASES`` is reported as unmapped and must be listed in ``UNMAPPED``
   with a reason, so coverage cannot shrink silently — but its fields are unchecked.
-* **Anything outside those two files.** Feature-local interfaces (``useCurrentUser.ts``'s
-  ``CurrentUser``, hook-local response types) are not read.
+* **Anything outside those two files, the hook files and ``EXTRA_FILES``.** Non-hook
+  feature files (components, pages, stores) and ``lib/`` are not read, so a wire type
+  declared there is uncompared even when it names a schema (9 interfaces in 5 files
+  at #4484, 0 drift on a manual run). ``features/project/overviewMetrics.ts`` is the
+  one non-hook file read.
+* **Unmapped hook-local interfaces.** Hook files (``src/**/use*.ts[x]``, tests
+  excluded; #4484) declare ~500 interfaces (~410 of them have no schema-name match
+  and are NOT compared), most of them query variables, view models
+  and props. Only a hook-local interface whose name maps to a component (itself or via
+  ``ALIASES``) is compared; the rest are NOT required in ``UNMAPPED`` — a hook-local
+  interface that merely has no schema is invisible here, and a wire type under an
+  unmatched name must be added to ``ALIASES`` to be covered. A hook-local interface
+  that shares a component's name but is a client view model goes in ``UNMAPPED`` +
+  ``NAME_COLLISIONS``.
 
 Ratchets. ``WAIVERS`` records known drift the gate found but this change did not
 fix. A waiver that no longer matches a mismatch FAILS (it must be deleted), so the
@@ -59,6 +71,32 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TYPES_FILES = (
     REPO_ROOT / "packages/web/src/api/types.ts",
     REPO_ROOT / "packages/web/src/types/index.ts",
+)
+HOOKS_ROOT = REPO_ROOT / "packages/web/src"
+
+
+def hook_files(root: Path) -> tuple[Path, ...]:
+    """Non-test ``use*.ts[x]`` files under ``root``, the hook-local response types."""
+    return tuple(
+        sorted(
+            p
+            for p in root.rglob("use*.ts*")
+            if p.suffix in (".ts", ".tsx")
+            and ".test." not in p.name
+            and not {"__tests__", "test"} & set(p.relative_to(root).parts)
+        )
+    )
+
+
+# Hook-adjacent files read under the hook rule although they are not ``use*``
+# files (#4484): the Overview page's metric module sits beside the response type.
+EXTRA_FILES: tuple[Path, ...] = (
+    REPO_ROOT / "packages/web/src/features/project/overviewMetrics.ts",
+)
+
+# TYPES_TS_OVERRIDE (tests/self-test) replaces both lists.
+HOOK_FILES: tuple[Path, ...] = (
+    () if "TYPES_TS_OVERRIDE" in os.environ else hook_files(HOOKS_ROOT) + EXTRA_FILES
 )
 TYPES_FILES: tuple[Path, ...] = (
     tuple(Path(p) for p in os.environ["TYPES_TS_OVERRIDE"].split(os.pathsep))
@@ -88,6 +126,8 @@ ALIASES: dict[str, str] = {
     "MilestoneRollup": "MilestoneRollupPayload",
     "ShellStatTask": "ProjectStatusSummaryTask",
     "TaskLabel": "TaskLabelChip",
+    # The Today strip's subset of GET /projects/{id}/overview/ (#4484).
+    "ProjectScheduleSummary": "ProjectOverview",
 }
 
 # Interfaces with no response schema to compare against, each with the reason.
@@ -120,11 +160,12 @@ UNMAPPED: dict[str, str] = {
     "CustomFieldPersonValue": "nested payload with no named component schema",
     "PokerRevealedVote": "nested payload with no named component schema",
     "SprintTargetMilestone": "nested payload with no named component schema",
+    "ResourceAssignment": "client view model (camelCase) mapped from ApiResourceAssignment; the same-named component is the wire shape",
 }
 
 # UNMAPPED entries that share their name with a component of a DIFFERENT shape.
 # Every other UNMAPPED entry whose name maps to a component is stale.
-NAME_COLLISIONS: frozenset[str] = frozenset({"TaskAssignment"})
+NAME_COLLISIONS: frozenset[str] = frozenset({"TaskAssignment", "ResourceAssignment"})
 
 # Known drift left for a follow-up. "Interface.path.to.field" -> reason (with issue).
 # A waiver that stops matching fails the gate — delete it; never add one to get a
@@ -395,7 +436,11 @@ def find_drift(
     return mismatches, unmapped, mapped
 
 
-def run(types_paths: tuple[Path, ...], openapi_path: Path) -> list[str]:
+def run(
+    types_paths: tuple[Path, ...],
+    openapi_path: Path,
+    hook_paths: tuple[Path, ...] = (),
+) -> list[str]:
     """All failures for the given inputs, empty when clean.
 
     Each file is parsed alone (type aliases are file-local); the ratchets are
@@ -422,6 +467,29 @@ def run(types_paths: tuple[Path, ...], openapi_path: Path) -> list[str]:
                 f"DUPLICATE interface {iface} is exported by two checked files"
             )
         interfaces |= names
+    hook_mapped: set[str] = set()
+    for hook_path in hook_paths:
+        src = hook_path.read_text()
+        found, missing, _ = find_drift(src, openapi)
+        shown = (
+            hook_path.relative_to(REPO_ROOT)
+            if hook_path.is_relative_to(REPO_ROOT)
+            else hook_path
+        )
+        mismatches.update({k: f"{why} (in {shown})" for k, why in found.items()})
+        # Unmapped hook-local interfaces are deliberately not reported (see header),
+        # but a UNMAPPED entry naming one is still judged by the ratchet below.
+        unmapped += [m for m in missing if m in UNMAPPED]
+        for iface in parse_types_ts(src)[0]:
+            if iface not in missing:
+                if iface in interfaces | hook_mapped:
+                    errors.append(
+                        f"DUPLICATE interface {iface} is exported by two checked files"
+                    )
+                hook_mapped.add(iface)
+            elif iface in UNMAPPED:
+                interfaces.add(iface)
+    interfaces |= hook_mapped
     for path, why in sorted(mismatches.items()):
         if path not in WAIVERS:
             errors.append(f"DRIFT     {path}: {why}")
@@ -567,6 +635,39 @@ def self_test() -> int:
     if [e.split()[:2] for e in got] != [["DRIFT", "Summary.id:"]]:
         failures.append(f"second file: expected Summary.id drift, got {got}")
 
+    # Hook-local files (#4484): a mapped interface is compared, an unmapped one is
+    # not required in UNMAPPED, and a name mapped in two files is a DUPLICATE.
+    with tempfile.TemporaryDirectory() as d:
+        core, hook, hook2 = Path(d, "types.ts"), Path(d, "useA.ts"), Path(d, "useB.ts")
+        ap = Path(d, "openapi.json")
+        core.write_text(_FIXTURE_TS % {"owner": _OWNER_TYPE, "lead_id": "number"})
+        hook.write_text(
+            "export interface Summary { id: string }\n"
+            "export interface LocalVars { a: string }\n"
+        )
+        hook2.write_text("export interface Summary { id: number }\n")
+        ap.write_text(json.dumps(_FIXTURE_API))
+        WAIVERS, UNMAPPED, ALIASES = {}, {}, {}
+        got = run((core,), ap, (hook,))
+        got_dup = run((core,), ap, (hook2, hook2))
+        # Alias path + non-use* extra file: an aliased hook-local wire type is
+        # compared, and the file list the gate reads includes overviewMetrics.ts.
+        extra = Path(d, "overviewMetrics.ts")
+        extra.write_text("export interface Wire { id: string }\n")
+        ALIASES = {"Wire": "Summary"}
+        got_alias = run((core,), ap, (extra,))
+        WAIVERS, UNMAPPED, ALIASES = saved
+    if [e.split()[:2] for e in got_alias] != [["DRIFT", "Wire.id:"]]:
+        failures.append(f"alias on extra file: expected Wire.id drift, got {got_alias}")
+    if EXTRA_FILES[0] not in HOOK_FILES and "TYPES_TS_OVERRIDE" not in os.environ:
+        failures.append("overviewMetrics.ts is not read by the gate")
+    if "ProjectScheduleSummary" not in ALIASES:
+        failures.append("ProjectScheduleSummary alias missing")
+    if [e.split()[:2] for e in got] != [["DRIFT", "Summary.id:"]]:
+        failures.append(f"hook file: expected only Summary.id drift, got {got}")
+    if [e.split()[:2] for e in got_dup] != [["DUPLICATE", "interface"]]:
+        failures.append(f"hook duplicate: expected DUPLICATE, got {got_dup}")
+
     # The possessive-quantifier header regex in parse_types_ts (#4070) must match
     # exactly the headers the original backtracking pattern did.
     header_src = (
@@ -596,7 +697,7 @@ def self_test() -> int:
         print("check-web-types-drift self-test FAILED:", *failures, sep="\n  ")
         return 1
     print(
-        "check-web-types-drift self-test: 12 cases OK (detects top-level + nested drift, ratchets, interface headers)"
+        "check-web-types-drift self-test: 17 cases OK (detects top-level + nested drift, second file, hook files, ratchets, interface headers)"
     )
     return 0
 
@@ -604,9 +705,10 @@ def self_test() -> int:
 def main() -> int:
     if "--self-test" in sys.argv[1:]:
         return self_test()
-    errors = run(TYPES_FILES, OPENAPI)
+    errors = run(TYPES_FILES, OPENAPI, HOOK_FILES)
     spec = json.loads(OPENAPI.read_text())
     mapped = sum(find_drift(p.read_text(), spec)[2] for p in TYPES_FILES)
+    hook_mapped = sum(find_drift(p.read_text(), spec)[2] for p in HOOK_FILES)
     if errors:
         print(
             f"web API type drift vs {OPENAPI.relative_to(REPO_ROOT) if OPENAPI.is_relative_to(REPO_ROOT) else OPENAPI}:"
@@ -620,7 +722,7 @@ def main() -> int:
         )
         return 1
     print(
-        f"web API type drift: {mapped} interfaces compared against the schema on shared fields, "
+        f"web API type drift: {mapped} interfaces ({hook_mapped} more hook-local) compared against the schema on shared fields, "
         f"{len(WAIVERS)} waived field(s), {len(UNMAPPED)} unmapped interface(s) — OK"
     )
     return 0

@@ -20,9 +20,9 @@ export interface VelocitySuggestion {
   is_pending: boolean;
   created_at: string;
   accepted_at: string | null;
-  accepted_by: string | null;
+  accepted_by: number | null;
   dismissed_at: string | null;
-  dismissed_by: string | null;
+  dismissed_by: number | null;
 }
 
 interface PaginatedResponse<T> {

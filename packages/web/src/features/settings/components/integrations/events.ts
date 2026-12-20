@@ -148,12 +148,3 @@ export const WEBHOOK_FORMATS: WebhookFormatDef[] = [
   // and listing them as disabled "Enterprise" chips is an upsell teaser in the
   // OSS daily path (web rule 231). Add one here only when a renderer ships.
 ];
-
-/** Human label for an event id (falls back to the id). */
-export function eventLabel(id: string): string {
-  for (const group of WEBHOOK_EVENT_CATALOG) {
-    const found = group.events.find((e) => e.id === id);
-    if (found) return found.label;
-  }
-  return id;
-}

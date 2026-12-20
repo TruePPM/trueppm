@@ -122,7 +122,7 @@ export function RiskPopover({ projectId, task, onClose }: RiskPopoverProps) {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-xs tppm-mono text-neutral-text-disabled shrink-0">
-                        {risk.shortId.toUpperCase()}
+                        {risk.qualifiedId.toUpperCase()}
                       </span>
                       <span className="text-xs font-medium text-neutral-text-primary truncate">
                         {risk.title}

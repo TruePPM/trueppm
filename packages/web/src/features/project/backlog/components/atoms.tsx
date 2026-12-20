@@ -146,33 +146,3 @@ export function AssigneeAvatar({ assignees }: { assignees: Task['assignees'] }) 
     </span>
   );
 }
-
-/** A single WSJF/RICE component cell with a mini value bar (DA-11). */
-export function ScoreCell({
-  value,
-  max = 10,
-  accent = false,
-}: {
-  value: number;
-  max?: number;
-  accent?: boolean;
-}) {
-  const pct = Math.max(0, Math.min(100, (value / max) * 100));
-  return (
-    <span className="flex flex-col items-center gap-0.5">
-      <span
-        className={`font-mono text-xs font-semibold ${
-          accent ? 'text-brand-primary' : 'text-neutral-text-primary'
-        }`}
-      >
-        {value}
-      </span>
-      <span className="relative h-[3px] w-7 overflow-hidden rounded-full bg-neutral-surface-sunken">
-        <span
-          className={`absolute inset-y-0 left-0 ${accent ? 'bg-brand-primary' : 'bg-neutral-text-secondary'}`}
-          style={{ width: `${pct}%` }}
-        />
-      </span>
-    </span>
-  );
-}

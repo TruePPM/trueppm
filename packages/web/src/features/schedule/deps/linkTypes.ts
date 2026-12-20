@@ -154,11 +154,6 @@ export function clampLagDays(text: string): number {
   return Math.min(LAG_MAX_DAYS, Math.max(LAG_MIN_DAYS, n));
 }
 
-/** Is this string one of the four? Narrows an unknown server token. */
-export function isCanonicalLinkType(value: string): value is CanonicalLinkType {
-  return (LINK_TYPES as readonly string[]).includes(value);
-}
-
 /**
  * Advance a type one step around the cycle, wrapping at either end.
  *

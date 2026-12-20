@@ -715,6 +715,46 @@ test.describe('accessibility @a11y — routes', () => {
     await expectNoA11yViolations(page, testInfo, { gateModerate: true });
   });
 
+  // #4669: the open drawer and the armed Delete-project control are the filled
+  // critical/brand surfaces that flip to light tones in dark mode.
+  test('task drawer (open) in dark mode has no critical/serious WCAG violations', async ({
+    page,
+  }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+    const grid = page.getByRole('treegrid', { name: 'Item list' });
+    await expect(grid).toBeVisible({ timeout: 10_000 });
+    await grid.getByRole('button', { name: 'Open properties for Technical Design' }).click();
+    const drawer = page.getByRole('dialog', { name: /Technical Design/ }).first();
+    await expect(drawer).toBeVisible({ timeout: 5_000 });
+    await page.mouse.move(2, 2);
+    await expect(page.locator('html')).toHaveClass(/dark/);
+
+    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
+  });
+
+  test('project Settings lifecycle with Delete armed in dark mode has no critical/serious WCAG violations', async ({
+    page,
+  }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(`/projects/${PROJECT_ID}/settings/general`);
+    await expect(page.getByRole('heading', { name: 'General' })).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    // Typing the project code enables the filled-critical button; axe skips
+    // disabled controls, so the unarmed state would scan nothing.
+    await page.getByLabel('Confirm delete by typing the project code or name').fill('A11Y');
+    const del = page.getByRole('button', { name: 'Delete project permanently' });
+    await expect(del).toBeEnabled();
+    // Scroll the button into view and let its opacity transition settle: axe reports
+    // a mid-transition or off-screen control as "incomplete", not as a violation.
+    await del.scrollIntoViewIfNeeded();
+    await expect(del).toHaveCSS('opacity', '1');
+
+    await expectNoA11yViolations(page, testInfo, { gateModerate: true });
+  });
+
   test('command palette (open) has no critical/serious WCAG violations', async ({
     page,
   }, testInfo) => {

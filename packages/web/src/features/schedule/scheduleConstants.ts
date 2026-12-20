@@ -49,7 +49,7 @@
 export const ROW_HEIGHT_FINE = 28;
 /**
  * Row height on a coarse pointer. 44px is web rule 5 / WCAG 2.5.5's touch
- * minimum, and matches `MC_ROW_HEIGHT` below — the value was never in question,
+ * minimum — the value was never in question,
  * only the plumbing.
  */
 export const ROW_HEIGHT_COARSE = 44;
@@ -343,11 +343,6 @@ export function getChartHeaderHeight(): number {
   return CHART_HEADER_HEIGHT;
 }
 
-/** The latched cadence-rail input. `useSyncExternalStore` snapshot. */
-export function getCadenceRail(): boolean {
-  return cadenceRailInput;
-}
-
 /** Subscribe to cadence-rail changes. Returns the unsubscribe function. */
 export function subscribeCadenceRail(listener: () => void): () => void {
   cadenceRailListeners.add(listener);
@@ -566,7 +561,9 @@ export function resolveOutlineNudgeReserve(coarse: boolean, authorable: boolean)
  * that learns about one lane and not the other cannot exist.
  */
 export function resolveOutlineLeftReserve(coarse: boolean, authorable: boolean): number {
-  return resolveOutlineGripReserve(coarse, authorable) + resolveOutlineNudgeReserve(coarse, authorable);
+  return (
+    resolveOutlineGripReserve(coarse, authorable) + resolveOutlineNudgeReserve(coarse, authorable)
+  );
 }
 
 /**
@@ -745,10 +742,3 @@ export function resolveInsertLaneGap(coarse: boolean): number {
 export function resolveUnitSegmentSize(coarse: boolean): number {
   return coarse ? ROW_HEIGHT_COARSE : ROW_HEIGHT_FINE;
 }
-
-/**
- * Height of the Monte Carlo confidence row below the split pane.
- * 44px — meets touch-target minimums; outside the virtualizer so scroll sync
- * does not apply (not 28px like task rows).
- */
-export const MC_ROW_HEIGHT = 44;

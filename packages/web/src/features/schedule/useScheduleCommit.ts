@@ -217,41 +217,6 @@ function isoFromUtcMs(ms: number): string {
 export const MON_FRI_MASK = 31;
 
 /**
- * Is a UTC-midnight instant a working day under a `Calendar.working_days` mask?
- *
- * The mask convention is `bit = 1 << pythonWeekday` (Mon=1 … Sun=64), identical
- * to the server's. Deliberately NOT reusing `bitForDate` from `lib/recurrence.ts`:
- * that helper reads `getDay()` (viewer-local), and every date in this module is a
- * UTC-midnight instant (rule 56). A local read shifts the weekday by one for any
- * viewer behind UTC, which would silently mis-classify Friday as Saturday — a
- * class of bug that passes CI, because the runner sits on UTC.
- */
-function isWorkingDayUtc(ms: number, mask: number): boolean {
-  const dow = new Date(ms).getUTCDay(); // 0 = Sun … 6 = Sat
-  const bit = 1 << (dow === 0 ? 6 : dow - 1); // Mon=1 … Sat=32, Sun=64
-  return (mask & bit) !== 0;
-}
-
-/**
- * Working days in `[startIso, finishIso]` inclusive under a weekday mask alone.
- *
- * The mask-only form, kept for callers that have no composed calendar. A resize
- * counts through {@link countWorkingDaysInclusive} with
- * `resolveWorkingDayPredicate(calendar, mask)` instead, so a holiday inside the
- * span is excluded exactly as the server excludes it when it derives `duration`
- * from `planned_finish` (#4170).
- */
-export function workingDaysInclusive(startIso: string, finishIso: string, mask: number): number {
-  const startMs = new Date(startIso + 'T00:00:00Z').getTime();
-  const finishMs = new Date(finishIso + 'T00:00:00Z').getTime();
-  let count = 0;
-  for (let ms = startMs; ms <= finishMs; ms += DAY_MS) {
-    if (isWorkingDayUtc(ms, mask)) count += 1;
-  }
-  return Math.max(1, count);
-}
-
-/**
  * The finish DATE a resize's right-edge pixel resolves to (issue #4237).
  *
  * The resize handle tracks the bar's EXCLUSIVE right edge — `dateToRight`
