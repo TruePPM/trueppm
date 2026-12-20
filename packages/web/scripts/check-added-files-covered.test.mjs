@@ -45,6 +45,7 @@ describe('isCoverageEligible', () => {
     expect(isCoverageEligible('packages/web/src/styles/foo.css')).toBe(false);
     expect(isCoverageEligible('packages/web/src/vite-env.d.ts')).toBe(false);
     expect(isCoverageEligible('packages/web/src/hooks/useThing.test.ts')).toBe(false);
+    expect(isCoverageEligible('packages/web/src/lib/widget-registry.test-d.ts')).toBe(false);
     expect(isCoverageEligible('packages/web/src/test/setup.ts')).toBe(false);
     expect(isCoverageEligible('packages/web/src/api/types.ts')).toBe(false);
     expect(isCoverageEligible('packages/web/src/features/schedule/engine/GanttEngineStub.ts')).toBe(
