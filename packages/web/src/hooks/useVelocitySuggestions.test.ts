@@ -27,7 +27,7 @@ const postMock = vi.hoisted(() =>
       is_pending: false,
       created_at: '2026-05-01T00:00:00Z',
       accepted_at: '2026-05-01T00:01:00Z',
-      accepted_by: 'user-1',
+      accepted_by: 1,
       dismissed_at: null,
       dismissed_by: null,
     },
