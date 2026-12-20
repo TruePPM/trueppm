@@ -1124,6 +1124,7 @@ function LaneEditor({
                   maxLength={24}
                   aria-label={`Rename lane ${lane.label} in ${column.label}`}
                   onChange={(e) => renameLane(lane.key, e.target.value)}
+                  // not a placeholder (rule 122 scope): disabled for lack of permission
                   className="text-[12px] w-40 border border-neutral-border/55 rounded-control px-1.5 py-0.5 bg-neutral-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:opacity-60"
                 />
                 <span className="tppm-mono text-[10px] text-neutral-text-disabled">{lane.key}</span>
@@ -1479,6 +1480,7 @@ function CustomFieldModal({
                 if (!isSelectType(next)) setOptions([]);
               }}
               disabled={mode === 'edit'}
+              // not a placeholder (rule 122 scope): immutable in edit mode
               className="w-full text-[13px] bg-neutral-surface-sunken border border-neutral-border rounded-control px-2 py-1 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
             >
               {CUSTOM_FIELD_TYPE_OPTIONS.map((o) => (

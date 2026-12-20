@@ -991,7 +991,7 @@ export function SettingsShell({
               type="button"
               onClick={triggerDiscard}
               disabled={isSaving}
-              // pending state, not a placeholder (rule 122 scope): keeps its own disabled style
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className={`h-9 px-3 rounded-control text-[13px] text-p1-text-2 hover:text-p1-text-1 [@media(pointer:coarse)]:h-11 max-md:h-11 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
             >
               Discard
@@ -1001,6 +1001,7 @@ export function SettingsShell({
               onClick={() => void triggerSave()}
               disabled={isSaving}
               aria-keyshortcuts="Meta+S Control+S"
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className={`h-9 px-3.5 rounded-control bg-p1-brand text-p1-on-brand text-[13px] font-semibold hover:bg-p1-brand-hover disabled:opacity-60 ${PAGE_BUTTON} ${FOCUS_RING}`}
             >
               {isSaving ? 'Saving…' : 'Save changes'}
@@ -1038,7 +1039,7 @@ export function SettingsShell({
               type="button"
               onClick={triggerDiscard}
               disabled={isSaving}
-              className="text-[13px] text-neutral-text-inverse/85 hover:text-neutral-text-inverse focus:outline-none focus:ring-2 focus:ring-white disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:border-neutral-border/55 disabled:cursor-not-allowed"
+              className="text-[13px] text-neutral-text-inverse/85 hover:text-neutral-text-inverse focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60 disabled:cursor-not-allowed"
             >
               Discard
             </button>
@@ -1047,6 +1048,7 @@ export function SettingsShell({
               onClick={() => void triggerSave()}
               disabled={isSaving}
               aria-keyshortcuts="Meta+S Control+S"
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="px-3.5 py-1.5 rounded-control bg-neutral-text-inverse text-brand-primary text-[13px] font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-neutral-text-inverse focus:ring-offset-2 focus:ring-offset-brand-primary disabled:opacity-60"
             >
               {isSaving ? 'Saving…' : 'Save changes'}

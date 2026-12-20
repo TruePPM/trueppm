@@ -158,7 +158,11 @@ describe('DemoDataPage', () => {
     };
     renderPage();
 
-    const cls = screen.getByRole('button', { name: 'Download' }).className;
+    const btn = screen.getByRole('button', { name: 'Download' });
+    const cls = btn.className;
+    expect(btn).toHaveAttribute('title', 'Sample file is missing from this instance');
+    // pointer-events-none would stop the not-allowed cursor and the title tooltip rendering
+    expect(cls).not.toContain('pointer-events-none');
     for (const c of [
       'disabled:bg-neutral-surface-sunken',
       'disabled:text-neutral-text-secondary',
@@ -231,12 +235,12 @@ describe('DemoDataPage', () => {
     loadMutate.mockImplementation((_key: string, opts: { onError: (e: unknown) => void }) => {
       opts.onError(
         new AxiosError('throttled', 'ERR_BAD_REQUEST', undefined, undefined, {
-    status: 429,
-    statusText: 'Too Many Requests',
-    data: {},
-    headers: new AxiosHeaders({ 'retry-after': '17' }),
-    config: { headers: new AxiosHeaders() },
-  }),
+          status: 429,
+          statusText: 'Too Many Requests',
+          data: {},
+          headers: new AxiosHeaders({ 'retry-after': '17' }),
+          config: { headers: new AxiosHeaders() },
+        }),
       );
     });
     renderPage();
