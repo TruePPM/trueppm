@@ -2124,7 +2124,6 @@ backup:
     # Reference the credentials Secret (keys: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY).
     existingSecret: ""
     # Image for the upload container. Must carry the AWS CLI as `aws`.
-    # TODO(#1733): pin by digest alongside the other subchart/backup images.
     image:
       repository: amazon/aws-cli
       tag: "2.17.0@sha256:643507c10ada7964ca6157b3d799f030b90577643da9955d319a77399ed80d73"
