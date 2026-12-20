@@ -155,26 +155,51 @@ def test_task_list_exposes_priority_rank(client: APIClient, project: Project, ta
 
 
 @pytest.mark.django_db
-def test_priority_rank_writable_via_patch(client: APIClient, project: Project, task: Task) -> None:
-    resp = client.patch(
-        f"/api/v1/tasks/{task.pk}/",
-        {"priority_rank": 3},
-        format="json",
-    )
-    assert resp.status_code == 200
+def test_direct_priority_rank_patch_is_refused_with_reorder_pointer(
+    client: APIClient, project: Project, task: Task
+) -> None:
+    """ADR-0217 section 2: a direct rank write is a 400 pointing at the reorder endpoint."""
+    resp = client.patch(f"/api/v1/tasks/{task.pk}/", {"priority_rank": 3}, format="json")
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "reorder_deprecated"
+    assert resp.json()["endpoint"] == "tasks/{id}/reorder"
     task.refresh_from_db()
-    assert task.priority_rank == 3
+    assert task.priority_rank is None
 
 
 @pytest.mark.django_db
-def test_priority_rank_clearable_to_null(client: APIClient, project: Project, task: Task) -> None:
+def test_direct_priority_rank_clear_is_refused(
+    client: APIClient, project: Project, task: Task
+) -> None:
+    task.priority_rank = 5
+    task.save(update_fields=["priority_rank"])
+    resp = client.patch(f"/api/v1/tasks/{task.pk}/", {"priority_rank": None}, format="json")
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "reorder_deprecated"
+    task.refresh_from_db()
+    assert task.priority_rank == 5
+
+
+@pytest.mark.django_db
+def test_patch_echoing_current_priority_rank_is_not_a_reorder(
+    client: APIClient, project: Project, task: Task
+) -> None:
     task.priority_rank = 5
     task.save(update_fields=["priority_rank"])
     resp = client.patch(
-        f"/api/v1/tasks/{task.pk}/",
-        {"priority_rank": None},
-        format="json",
+        f"/api/v1/tasks/{task.pk}/", {"priority_rank": 5, "name": "Renamed"}, format="json"
     )
     assert resp.status_code == 200
     task.refresh_from_db()
-    assert task.priority_rank is None
+    assert task.name == "Renamed"
+    assert task.priority_rank == 5
+
+
+@pytest.mark.django_db
+def test_priority_rank_refusal_does_not_leak_for_unknown_task(client: APIClient) -> None:
+    resp = client.patch(
+        "/api/v1/tasks/00000000-0000-0000-0000-000000000000/",
+        {"priority_rank": 3},
+        format="json",
+    )
+    assert resp.status_code == 404

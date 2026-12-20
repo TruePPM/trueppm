@@ -6870,6 +6870,16 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             return attrs[field]
         return getattr(self.instance, field) if self.instance is not None else None
 
+    def _project_is_agile(self, project: Project | None) -> bool:
+        """Same predicate as ``ProjectSerializer.get_agile_features``: any effective
+        methodology except pure WATERFALL. Only evaluated on the refusal path."""
+        if project is None:
+            return False
+        from .methodology import resolve_effective_methodology
+        from .models import Methodology
+
+        return resolve_effective_methodology(project) != Methodology.WATERFALL
+
     def _enforce_progress_anchor(self, attrs: dict[str, Any]) -> None:
         """Progress-anchor gate (ADR-0057 Q5): percent_complete > 0 needs an anchor.
 
@@ -6891,7 +6901,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         project = self.instance.project if self.instance is not None else attrs.get("project")
         role = self._get_caller_role(project)
         if role is None or role < Role.ADMIN:
-            raise ProgressAnchorError()
+            raise ProgressAnchorError(agile=self._project_is_agile(project))
 
     def _enforce_milestone_rollup_lock(self, attrs: dict[str, Any]) -> None:
         """Milestone-rollup lock (ADR-0074): a targeted milestone's percent is computed.
@@ -9491,6 +9501,15 @@ class ProgressAnchorError(TaskWriteRefusal):
     default_code = "progress_requires_anchor"
     message = MSG_PROGRESS_NEEDS_ANCHOR
     suggested_action = "set_planned_start"
+
+    def __init__(self, *, agile: bool = False) -> None:
+        # Per-instance, not the class attribute: an agile project resolves the
+        # missing anchor by assigning a sprint, a waterfall one by dating the task
+        # (#473). ``agile`` defaults to False so every other raise site keeps the
+        # original ``set_planned_start`` body.
+        if agile:
+            self.suggested_action = "assign_sprint"
+        super().__init__()
 
 
 class MilestoneRollupLockedError(TaskWriteRefusal):

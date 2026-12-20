@@ -17,6 +17,7 @@ from rest_framework.test import APIClient
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import (
     Calendar,
+    Methodology,
     Project,
     Sprint,
     SprintState,
@@ -142,7 +143,7 @@ def test_gate_blocks_member_progress_without_anchor(
     )
     assert r.status_code == 400
     assert r.data["code"] == "progress_requires_anchor"
-    assert r.data["suggested_action"] == "set_planned_start"
+    assert r.data["suggested_action"] == "assign_sprint"
 
 
 @pytest.mark.django_db
@@ -523,6 +524,36 @@ def test_rest_create_with_unanchored_progress_is_400_not_500(
     assert r.json() == {
         "code": "progress_requires_anchor",
         "detail": "Cannot record progress without a planned start date or sprint assignment.",
-        "suggested_action": "set_planned_start",
+        "suggested_action": "assign_sprint",
     }
     assert not Task.objects.filter(project=project, name="Ghost progress").exists()
+
+
+# ---------------------------------------------------------------------------
+# suggested_action follows the project's methodology (#473)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("methodology", "expected"),
+    [
+        (Methodology.WATERFALL, "set_planned_start"),
+        (Methodology.AGILE, "assign_sprint"),
+        (Methodology.HYBRID, "assign_sprint"),
+    ],
+)
+def test_suggested_action_follows_methodology(
+    member_client: APIClient,
+    project: Project,
+    unanchored_task: Task,
+    methodology: str,
+    expected: str,
+) -> None:
+    Project.objects.filter(pk=project.pk).update(methodology=methodology)
+    r = member_client.patch(
+        f"/api/v1/tasks/{unanchored_task.pk}/", {"percent_complete": 50}, format="json"
+    )
+    assert r.status_code == 400
+    assert r.data["code"] == "progress_requires_anchor"
+    assert r.data["suggested_action"] == expected

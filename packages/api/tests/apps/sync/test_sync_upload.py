@@ -1840,7 +1840,7 @@ def test_concurrency_slot_does_not_block_replay(admin_client: APIClient, project
 _PROGRESS_BODY = {
     "code": "progress_requires_anchor",
     "detail": "Cannot record progress without a planned start date or sprint assignment.",
-    "suggested_action": "set_planned_start",
+    "suggested_action": "assign_sprint",
 }
 _ROLLUP_BODY = {
     "code": "milestone_rollup_locked",
