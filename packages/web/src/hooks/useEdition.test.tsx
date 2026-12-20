@@ -8,7 +8,7 @@
  * PII collection that no deployment ever made.
  */
 import { renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
@@ -122,12 +122,29 @@ describe('useDemoAccessGate', () => {
 });
 
 describe('editionQueryOptions', () => {
-  it('bounds the read and does not retry, so first paint never waits on a hung or failing request', async () => {
+  beforeEach(() => {
+    getMock.mockReset();
+  });
+
+  it('passes the timeout constant to axios', async () => {
     getMock.mockResolvedValue({ data: { edition: 'community' } });
     await editionQueryOptions.queryFn();
     expect(getMock).toHaveBeenCalledWith('/api/v1/edition/', { timeout: EDITION_TIMEOUT_MS });
-    expect(EDITION_TIMEOUT_MS).toBeLessThanOrEqual(3000);
-    expect(editionQueryOptions.retry).toBe(false);
-    expect(editionQueryOptions.retryOnMount).toBe(false);
+  });
+
+  it('retries a failed read once, settles, and does not refetch for a later observer', async () => {
+    getMock.mockRejectedValue(new Error('boom'));
+    // Real defaults except retry, which the options themselves must supply.
+    const qc = new QueryClient();
+    const first = renderHook(() => useQuery(editionQueryOptions), {
+      wrapper: makeWrapper(qc),
+    });
+    expect(first.result.current.isPending).toBe(true);
+    await waitFor(() => expect(first.result.current.isPending).toBe(false), { timeout: 3000 });
+    expect(getMock).toHaveBeenCalledTimes(2);
+
+    renderHook(() => useQuery(editionQueryOptions), { wrapper: makeWrapper(qc) });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(getMock).toHaveBeenCalledTimes(2);
   });
 });

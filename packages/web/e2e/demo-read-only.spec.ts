@@ -500,25 +500,34 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     await expect(page.getByTestId('shell2')).toHaveCount(0);
   });
 
-  test('a failing /edition/ (500) still opens the normal app (#5326)', async ({ page }) => {
+  test('a failing /edition/ (500) retries once, then opens the normal app (#5326)', async ({
+    page,
+  }) => {
     await mock(page, false);
-    await page.route('**/api/v1/edition/', (route) =>
-      route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
-    );
+    let editionRequests = 0;
+    await page.route('**/api/v1/edition/', (route) => {
+      editionRequests += 1;
+      return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+    });
     await page.goto(BASE_URL);
-    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible({ timeout: 6000 });
+    // Retry delay (0.5 s) plus two round trips: far under the 8 s request bound.
+    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible({ timeout: 4000 });
     await expect(page.getByTestId('shell2')).toHaveCount(0);
+    expect(editionRequests).toBe(2);
   });
 
   test('a /edition/ that never answers still opens the normal app within the bound (#5326)', async ({
     page,
   }) => {
+    // Worst case is two 8 s timeouts plus the 0.5 s retry pause (16.5 s).
+    test.setTimeout(45_000);
     await mock(page, false);
     // Held open: the handler neither fulfills nor aborts, so the request hangs.
     await page.route('**/api/v1/edition/', () => new Promise<void>(() => {}));
     await page.goto(BASE_URL);
-    // The client bounds the read at 3 s; allow slack for the render after it.
-    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible({ timeout: 6000 });
+    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByTestId('shell2')).toHaveCount(0);
   });
 

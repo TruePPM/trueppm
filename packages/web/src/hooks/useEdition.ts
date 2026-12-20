@@ -53,12 +53,20 @@ export interface EditionResponse {
 }
 
 /**
- * Upper bound on how long first paint may wait for `/edition/`. The shell gate and the
- * root redirect hold a skeleton until this read settles, so an unanswered request
- * (axios has no default timeout) would keep a visitor off the app forever; on expiry
- * the read fails and every consumer treats it as a normal install.
+ * Upper bound on one `/edition/` request, and the pause before its single retry.
+ *
+ * The shell gate and the root redirect hold a skeleton until this read settles, so an
+ * unanswered request (axios has no default timeout) would keep a visitor off the app
+ * forever. 8 s is long enough for a cold-started hosted demo or a high-latency link:
+ * a shorter bound turned one slow response into a session-long "community, not a
+ * demo" downgrade. On a hard failure (5xx, network error) the retry lands after
+ * `EDITION_RETRY_DELAY_MS` plus a round trip, so a visitor waits well under a second
+ * extra. Worst case, a request that never answers, is
+ * `2 * EDITION_TIMEOUT_MS + EDITION_RETRY_DELAY_MS` (16.5 s) before the app opens as
+ * a normal install.
  */
-export const EDITION_TIMEOUT_MS = 3000;
+export const EDITION_TIMEOUT_MS = 8000;
+export const EDITION_RETRY_DELAY_MS = 500;
 
 /**
  * The single `['edition']` query every reader of this endpoint shares.
@@ -81,10 +89,10 @@ export const editionQueryOptions = {
     return res.data;
   },
   staleTime: Infinity,
-  // No retry: first paint waits on this read (`ShellGate`, `RootRedirect`), and the
-  // app-wide single retry would add its delay to a failure. Every consumer already
-  // reads a failure as "a normal install", so settling fast loses nothing.
-  retry: false,
+  // One retry, quickly: a single slow or dropped response must not downgrade the whole
+  // session, but first paint waits on this read, so the app-wide backoff is too slow.
+  retry: 1,
+  retryDelay: EDITION_RETRY_DELAY_MS,
   // An errored query with no data flips back to `pending` whenever a new observer
   // mounts and refetches it, which would put the skeleton gates back up on every
   // mount and loop them against a server that keeps failing. Settle once per session.
