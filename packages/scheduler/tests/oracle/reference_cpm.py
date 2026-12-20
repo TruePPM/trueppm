@@ -736,7 +736,8 @@ def _signed_off_milestone(project: RefProject, tid: str) -> tuple[date, date]:
     same working-time point as the start of ``R`` — from the close of the last working
     day before ``R`` up to ``R`` itself — except that on the project start's day it is
     not clamped below at all, even past working time (ADR-0136, #5089 review round,
-    #4225). Elsewhere, when there is no earlier such midnight (the day before ``R``
+    #4225), unless the milestone has an SF link, which takes no project-start reading
+    (#4218, #4220). Elsewhere, when there is no earlier such midnight (the day before ``R``
     works), the start of ``R`` is the only choice and the hand-back is moot.
 
     Refused: a start-of-day sign-off with no ``live_link_on`` whose recorded day follows
@@ -755,7 +756,8 @@ def _signed_off_milestone(project: RefProject, tid: str) -> tuple[date, date]:
             )
         return day + ONE_DAY, day + ONE_DAY
     hand_back = project.live_link_on.get(tid)
-    if hand_back is not None and day == start_at_or_after(project.start, cal):
+    on_start_day = day == start_at_or_after(project.start, cal) and not _sf_linked(project, tid)
+    if hand_back is not None and on_start_day:
         return day, min(hand_back, day)  # not clamped below on the project start's day
     lowest = close_of_previous_working_day(day, cal)
     if lowest >= day:

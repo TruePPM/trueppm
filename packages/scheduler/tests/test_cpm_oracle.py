@@ -4252,6 +4252,17 @@ SIGN_OFF_CASES: list[tuple[str, RefProject, date]] = [
         _sign_off_case(_EPOCH, _EPOCH, 1, mask=0b1111111, link=date(2026, 1, 4)),
         _EPOCH,
     ),
+    # With an SF link into it the milestone takes no project-start reading (#4218), so
+    # the hand-back is clamped up to Sat 01-03 midnight: +4 is Wed 01-07, B's start.
+    (
+        "project_start_day_sf_linked_clamped",
+        replace(
+            _sign_off_case(_EPOCH, _EPOCH, 4, link=date(2025, 12, 30)),
+            durations={"A": 1, "M": 0, "B": 1},
+            links=(RefLink("A", "M", "SF", 0), RefLink("M", "B", "FS", 4)),
+        ),
+        date(2026, 1, 7),
+    ),
 ]
 
 
