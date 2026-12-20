@@ -276,8 +276,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
   test('schedule task-ceiling banner dismiss: >=24px target, pad stays inside the banner', async ({
     page,
   }) => {
-    // Past the 1,000-task ceiling so the banner renders (#3388).
-    const many = Array.from({ length: 1005 }, (_, i) => task(`c-${i}`, `Task ${i}`, `${i + 1}`));
+    // Past the 2,000-task ceiling so the banner renders (#3388).
+    const many = Array.from({ length: 2005 }, (_, i) => task(`c-${i}`, `Task ${i}`, `${i + 1}`));
     await boot(page, many);
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
     const banner = page.getByTestId('schedule-task-ceiling-banner');

@@ -24,13 +24,21 @@ describe('exceedsScheduleTaskCeiling (#3388)', () => {
   });
 });
 
+describe('default ceiling (#5408)', () => {
+  it('is 2,000: quiet at 2,000 tasks, warns at 2,001', () => {
+    expect(SCHEDULE_TASK_CEILING_RECOMMENDED).toBe(2_000);
+    expect(exceedsScheduleTaskCeiling(2_000)).toBe(false);
+    expect(exceedsScheduleTaskCeiling(2_001)).toBe(true);
+  });
+});
+
 describe('ScheduleTaskCeilingBanner', () => {
   it('states the count and the ceiling, and links the sizing guide', () => {
     render(<ScheduleTaskCeilingBanner taskCount={1_842} onDismiss={vi.fn()} />);
 
     const banner = screen.getByRole('region', { name: 'Schedule size warning' });
     expect(banner).toHaveTextContent(/1,842 tasks/);
-    expect(banner).toHaveTextContent(/~1,000-task ceiling/);
+    expect(banner).toHaveTextContent(/~2,000-task ceiling/);
 
     const link = screen.getByRole('link', { name: 'Read the deployment sizing guide' });
     expect(link).toHaveAttribute('href', 'https://docs.trueppm.com/administration/sizing');

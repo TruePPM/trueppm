@@ -1696,8 +1696,11 @@ CSV_IMPORT_MAX_ROWS: int = env_with_legacy(
 )
 
 # The tested-comfortable Schedule size (#3388, administration/sizing.md
-# "Tested envelope"): whole-project load is measured at 1.85s at 1,000 tasks and
-# breaches at 2,000 (60s) — a cliff, not a slope. CSV_IMPORT_MAX_ROWS (5,000) is
+# "Tested envelope"): with PostgreSQL JIT off per connection (#3829), the #3383
+# re-measurement puts whole-project load at 0.5s at 1,000 tasks, 1.1s at 2,000
+# and 112s at 32,000, so the recommendation is about 2,000 tasks. (The original
+# 1,000 figure came from measurements inflated by JIT: 0.4.0-beta.1, which
+# leaves JIT on, is still about 1,000.) CSV_IMPORT_MAX_ROWS (5,000) is
 # far above this, so nothing stops an import from landing a project past the
 # ceiling it cannot comfortably open. This is a *warn, do not block* line, not a
 # correctness limit — someone on better hardware may legitimately want more —
@@ -1705,7 +1708,7 @@ CSV_IMPORT_MAX_ROWS: int = env_with_legacy(
 # (`exceeds_recommended_ceiling`) and read client-side against the already-loaded
 # Schedule task count. Configurable because the comfortable figure is
 # hardware-dependent and is expected to move as #3383 lands.
-SCHEDULE_TASK_CEILING: int = env.int("TRUEPPM_SCHEDULE_TASK_CEILING", default=1_000)
+SCHEDULE_TASK_CEILING: int = env.int("TRUEPPM_SCHEDULE_TASK_CEILING", default=2_000)
 
 # Decompression-bomb ceiling for .xlsx uploads (#743). An .xlsx is a zip of XML:
 # openpyxl inherits XXE hardening from defusedxml automatically, but nothing in

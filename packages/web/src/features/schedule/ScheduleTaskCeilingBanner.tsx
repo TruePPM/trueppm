@@ -3,8 +3,9 @@
  * envelope").
  *
  * Whole-project load — every page, what the Schedule fetches before drawing a
- * bar — is measured at 1.85s at 1,000 tasks and breaches at 2,000 (60s): a
- * cliff, not a slope. A project already past that line reads as *broken*
+ * bar — is measured at about 1.1s at 2,000 tasks with PostgreSQL JIT off
+ * (#3829, re-measured in #3383; 0.4.0-beta.1 left JIT on and was about 1,000).
+ * A project well past that line reads as *broken*
  * rather than *slow* the moment it is opened, with nothing on screen
  * explaining why. This banner is that explanation.
  *
@@ -20,7 +21,7 @@
  * already struggling to load the first one.
  */
 
-export const SCHEDULE_TASK_CEILING_RECOMMENDED = 1_000;
+export const SCHEDULE_TASK_CEILING_RECOMMENDED = 2_000;
 
 /**
  * Whether a task count sits past the tested-comfortable Schedule size.

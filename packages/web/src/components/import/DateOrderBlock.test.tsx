@@ -16,7 +16,7 @@ function preview(over: Partial<CsvPreview> = {}): CsvPreview {
     task_count: 486,
     existing_task_count: 0,
     projected_task_count: 486,
-    recommended_task_ceiling: 1_000,
+    recommended_task_ceiling: 2_000,
     exceeds_recommended_ceiling: false,
     resource_count: 0,
     row_errors: [],

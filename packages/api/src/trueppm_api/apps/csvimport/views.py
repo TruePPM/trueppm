@@ -604,7 +604,7 @@ class CsvImportPreviewView(IdempotencyMixin, APIView):
 
         # #3388: warn — never block — when this import would land the project past
         # the tested-comfortable Schedule size (administration/sizing.md "Tested
-        # envelope": 1.85s at 1,000 tasks, 60s at 2,000 — a cliff, not a slope).
+        # envelope": about 1.1s at 2,000 tasks with JIT off, #3383).
         # Local import: projects -> csvimport already exists (task_batch_services,
         # tasks.py), so this direction is symmetric with the established pattern
         # rather than a new circular-import risk.

@@ -57,14 +57,14 @@ the fact.
 
 ### Task ceiling assumption (#3388)
 
-**Claim:** projects in TruePPM's declared market do not exceed the ~1,000-task
-Schedule ceiling (`administration/sizing.md`) often enough to matter. This is
+**Claim:** projects in TruePPM's declared market do not exceed the ~2,000-task
+Schedule ceiling (about 1,000 on 0.4.0-beta.1, which left PostgreSQL JIT on; moved to 2,000 in #5408) (`administration/sizing.md`) often enough to matter. This is
 load-bearing for the roadmap and is held at **T0 (modeled)** — see the Sarah persona's
-2026-07 revision in `personas.md`, which moved "schedules above ~1,000 activities" from
+2026-07 revision in `personas.md`, which moved "schedules above ~1,000 activities" (now ~2,000, #5408) from
 a job requirement into the documented-gap list on modeled evidence alone.
 
 **Falsifies the ceiling assumption:** two or more independent reports of a project
-above 1,000 tasks in the first calibration cycle, from users who were not prompted
+above 2,000 tasks in the first calibration cycle, from users who were not prompted
 about size.
 
 **Confirms it:** a cycle in which project size is never volunteered as a limitation.
@@ -74,7 +74,7 @@ construction, so silence is not proof.
 
 **Inputs now available (#3388):**
 - The CSV/Excel import preview warns when a file would carry a project past the
-  ~1,000-task line, and the Schedule shows a dismissible banner when a project is
+  ~2,000-task line, and the Schedule shows a dismissible banner when a project is
   already past it. Both are pure UI, nothing transmitted (shipped part 1).
 - The report-a-bug prefill (#2392) includes the task count of the project in view, when
   the page already has it cached, in the editable body the user submits themselves
