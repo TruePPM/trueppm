@@ -1039,6 +1039,7 @@ export function SettingsShell({
               type="button"
               onClick={triggerDiscard}
               disabled={isSaving}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
               className="text-[13px] text-neutral-text-inverse/85 hover:text-neutral-text-inverse focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-60 disabled:cursor-not-allowed"
             >
               Discard
