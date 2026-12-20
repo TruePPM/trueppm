@@ -1,5 +1,5 @@
 import { axiosRefusal } from '@/test/axiosError';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -512,7 +512,9 @@ describe('WorkspaceGeneralPage — near-critical threshold (#4892)', () => {
     // The save bar stays armed for the rest of the page; save just refuses.
     expect(mockState.dirtyForm?.apiReady).toBe(true);
     expect(mockState.dirtyForm?.dirty).toBe(true);
-    await mockState.dirtyForm?.onSave();
+    await act(async () => {
+      await mockState.dirtyForm?.onSave();
+    });
     expect(mockState.mutateAsync).not.toHaveBeenCalled();
   });
 
@@ -524,7 +526,9 @@ describe('WorkspaceGeneralPage — near-critical threshold (#4892)', () => {
     expect(mockState.dirtyForm?.apiReady).toBe(true);
     expect(mockState.dirtyForm?.dirty).toBe(true);
     expect(screen.getByRole('alert')).toBeInTheDocument();
-    await mockState.dirtyForm?.onSave();
+    await act(async () => {
+      await mockState.dirtyForm?.onSave();
+    });
     expect(mockState.mutateAsync).not.toHaveBeenCalled();
   });
 
@@ -533,7 +537,9 @@ describe('WorkspaceGeneralPage — near-critical threshold (#4892)', () => {
     renderPage();
     await user.clear(field());
     await user.type(field(), '010');
-    await mockState.dirtyForm?.onSave();
+    await act(async () => {
+      await mockState.dirtyForm?.onSave();
+    });
     expect(mockState.mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({ nearCriticalThresholdDays: 10 }),
     );
@@ -548,7 +554,9 @@ describe('WorkspaceGeneralPage — near-critical threshold (#4892)', () => {
     await user.tab();
     expect(field()).toHaveValue(261);
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a whole number from 1 to 260.');
-    await mockState.dirtyForm?.onSave();
+    await act(async () => {
+      await mockState.dirtyForm?.onSave();
+    });
     expect(mockState.mutateAsync).not.toHaveBeenCalled();
   });
 
@@ -560,7 +568,9 @@ describe('WorkspaceGeneralPage — near-critical threshold (#4892)', () => {
     await user.tab();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(mockState.dirtyForm?.apiReady).toBe(true);
-    await mockState.dirtyForm?.onSave();
+    await act(async () => {
+      await mockState.dirtyForm?.onSave();
+    });
     expect(mockState.mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({ nearCriticalThresholdDays: 15 }),
     );
@@ -568,7 +578,8 @@ describe('WorkspaceGeneralPage — near-critical threshold (#4892)', () => {
 });
 
 describe('Guest access toggle state with a count (#5102)', () => {
-  afterEach(() => setFeatureFlag('shell_v2', false));
+  // Page is still mounted here; flag subscribers update inside act (#3443).
+  afterEach(() => act(() => setFeatureFlag('shell_v2', false)));
 
   it('under shell_v2 writes the state with the saved guest count', () => {
     setFeatureFlag('shell_v2', true);

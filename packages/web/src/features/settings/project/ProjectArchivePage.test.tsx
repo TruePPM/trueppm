@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -499,7 +499,7 @@ describe('ProjectArchivePage export bundle', () => {
 });
 
 describe('ProjectArchivePage archive confirmation under shell_v2 (#4800, rule 441)', () => {
-  afterEach(() => setFeatureFlag('shell_v2', false));
+  afterEach(() => act(() => setFeatureFlag('shell_v2', false)));
 
   it('requires typing the project code, naming the consequence, before archiving', async () => {
     setFeatureFlag('shell_v2', true);

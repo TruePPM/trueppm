@@ -1,6 +1,6 @@
-import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import axios from 'axios';
 import { renderWithRouter } from '@/test/utils';
 import { useAuthStore } from '@/stores/authStore';
@@ -85,6 +85,12 @@ describe('LoginPage', () => {
       _hasHydrated: true,
     });
     queryClient.clear();
+  });
+
+  // SSO discovery resolves after a synchronous test body ends; flush it inside
+  // act() while LoginPage is still mounted instead of warning (#3443).
+  afterEach(async () => {
+    await act(async () => {});
   });
 
   it('renders the brand, email field, password field, and sign-in button', () => {
@@ -327,7 +333,7 @@ describe('LoginPage', () => {
         expect(mockNavigate).toHaveBeenCalledWith('/home', { replace: true });
       });
     } finally {
-      setFeatureFlag(SHELL_V2_FLAG, false);
+      act(() => setFeatureFlag(SHELL_V2_FLAG, false));
     }
   });
 
@@ -362,7 +368,7 @@ describe('LoginPage', () => {
         expect(mockNavigate).toHaveBeenCalledWith('/onboarding', { replace: true });
       });
     } finally {
-      setFeatureFlag(SHELL_V2_FLAG, false);
+      act(() => setFeatureFlag(SHELL_V2_FLAG, false));
     }
   });
 

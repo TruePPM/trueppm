@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, it, expect, vi } from 'vitest';
@@ -14,7 +14,9 @@ const splitMutate = vi.fn();
 const splitMutation = { mutate: splitMutate, isPending: false, error: null };
 
 vi.mock('@/hooks/useProgram', () => ({
-  useProgram: () => ({ data: { id: 'p-1', name: 'Phase 2 Modernization', code: 'PH2', is_closed: false } }),
+  useProgram: () => ({
+    data: { id: 'p-1', name: 'Phase 2 Modernization', code: 'PH2', is_closed: false },
+  }),
 }));
 vi.mock('@/hooks/useProgramMutations', () => ({
   useCloseProgram: () => mutation,
@@ -178,7 +180,7 @@ describe('ProgramArchivePage lifecycle (#967)', () => {
 });
 
 describe('ProgramArchivePage close confirmation under shell_v2 (#5102, rule 462)', () => {
-  afterEach(() => setFeatureFlag('shell_v2', false));
+  afterEach(() => act(() => setFeatureFlag('shell_v2', false)));
 
   it('asks for the program code before closing, then closes', async () => {
     setFeatureFlag('shell_v2', true);
@@ -244,7 +246,7 @@ describe('ProgramArchivePage close confirmation under shell_v2 (#5102, rule 462)
       'max-md:min-h-11',
     );
     unmount();
-    setFeatureFlag('shell_v2', false);
+    act(() => setFeatureFlag('shell_v2', false));
     renderPage();
     expect(screen.getByRole('button', { name: /^Delete program$/i })).not.toHaveClass(
       'max-md:w-full',

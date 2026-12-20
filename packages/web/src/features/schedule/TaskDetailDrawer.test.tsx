@@ -197,7 +197,9 @@ afterEach(() => {
   mockBreakpoint = 'lg';
   // The section open/reveal store is module-global and session-scoped by design,
   // so clear it between cases or a reveal leaks into the next test.
-  useDrawerSectionStore.setState({ overrides: {}, revealed: {} });
+  // The drawer is still mounted here (RTL cleanup runs after this hook), so the
+  // store write must go through act() or React warns the subscribers update unwrapped (#3443).
+  act(() => useDrawerSectionStore.setState({ overrides: {}, revealed: {} }));
   document.querySelectorAll('main').forEach((el) => el.remove());
   vi.clearAllMocks();
 });
@@ -1786,21 +1788,22 @@ describe('TaskDetailDrawer deleted-banner verbs (#2054)', () => {
     ['milestone', { isMilestone: true }, 'Milestone'],
     ['phase', { isPhase: true, isSummary: true }, 'Phase'],
     ['task', {}, 'Task'],
-  ] as const)('prefixes the rescued text with the row kind: %s (#3051)', async (kind, overrides, label) => {
-    const user = userEvent.setup({ delay: null });
-    await deleteUnderDirtyDraft(user, ' x', overrides as Partial<Task>, `${label} name`);
+  ] as const)(
+    'prefixes the rescued text with the row kind: %s (#3051)',
+    async (kind, overrides, label) => {
+      const user = userEvent.setup({ delay: null });
+      await deleteUnderDirtyDraft(user, ' x', overrides as Partial<Task>, `${label} name`);
 
-    await user.click(screen.getAllByRole('button', { name: 'Copy my text' })[0]);
-    const rescued = await navigator.clipboard.readText();
-    expect(rescued).toContain(`${label}: Foundation x`);
-    // Pinned both ways: the other kinds' prefixes must be absent.
-    for (const other of ['Milestone', 'Phase', 'Task'].filter((n) => n !== label)) {
-      expect(rescued).not.toContain(`${other}: `);
-    }
-    expect(
-      desktop().getByRole('button', { name: `Close ${kind} detail` }),
-    ).toBeInTheDocument();
-  });
+      await user.click(screen.getAllByRole('button', { name: 'Copy my text' })[0]);
+      const rescued = await navigator.clipboard.readText();
+      expect(rescued).toContain(`${label}: Foundation x`);
+      // Pinned both ways: the other kinds' prefixes must be absent.
+      for (const other of ['Milestone', 'Phase', 'Task'].filter((n) => n !== label)) {
+        expect(rescued).not.toContain(`${other}: `);
+      }
+      expect(desktop().getByRole('button', { name: `Close ${kind} detail` })).toBeInTheDocument();
+    },
+  );
 
   it.each([
     ['milestone', { isMilestone: true }, 'Milestone'],
@@ -1810,7 +1813,9 @@ describe('TaskDetailDrawer deleted-banner verbs (#2054)', () => {
     const task = makeTask(overrides as Partial<Task>);
     TASKS = [task];
     renderDrawer(task);
-    expect(desktop().getByRole('tablist', { name: `${label} detail sections` })).toBeInTheDocument();
+    expect(
+      desktop().getByRole('tablist', { name: `${label} detail sections` }),
+    ).toBeInTheDocument();
   });
 
   it('keeps the banner usable when the clipboard write is blocked', async () => {

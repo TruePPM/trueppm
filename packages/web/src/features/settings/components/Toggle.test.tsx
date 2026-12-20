@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Toggle } from './Toggle';
 import { setFeatureFlag } from '@/lib/featureFlags';
@@ -48,7 +48,7 @@ describe('Toggle knob contrast (#4621)', () => {
 });
 
 describe('Toggle under shell_v2 (#4800)', () => {
-  afterEach(() => setFeatureFlag('shell_v2', false));
+  afterEach(() => act(() => setFeatureFlag('shell_v2', false)));
 
   it('is a 44px target around a 36x20 track and still writes the state', () => {
     setFeatureFlag('shell_v2', true);

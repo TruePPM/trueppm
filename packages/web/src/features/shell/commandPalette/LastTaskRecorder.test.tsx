@@ -16,7 +16,9 @@ const TASK = { taskId: 't1', projectId: 'p1', name: 'Wire OAuth', ref: 'T-8' };
 afterEach(() => {
   userId = 'u1';
   window.localStorage.clear();
-  useLastTaskStore.setState({ opened: null });
+  act(() => {
+    useLastTaskStore.setState({ opened: null });
+  });
 });
 
 describe('LastTaskRecorder', () => {
