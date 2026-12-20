@@ -53,6 +53,14 @@ export interface EditionResponse {
 }
 
 /**
+ * Upper bound on how long first paint may wait for `/edition/`. The shell gate and the
+ * root redirect hold a skeleton until this read settles, so an unanswered request
+ * (axios has no default timeout) would keep a visitor off the app forever; on expiry
+ * the read fails and every consumer treats it as a normal install.
+ */
+export const EDITION_TIMEOUT_MS = 3000;
+
+/**
  * The single `['edition']` query every reader of this endpoint shares.
  *
  * Three hooks read it — edition routing, build identity for a bug report, and the
@@ -67,10 +75,20 @@ export interface EditionResponse {
 export const editionQueryOptions = {
   queryKey: ['edition'] as const,
   queryFn: async (): Promise<EditionResponse> => {
-    const res = await axios.get<EditionResponse>('/api/v1/edition/');
+    const res = await axios.get<EditionResponse>('/api/v1/edition/', {
+      timeout: EDITION_TIMEOUT_MS,
+    });
     return res.data;
   },
   staleTime: Infinity,
+  // No retry: first paint waits on this read (`ShellGate`, `RootRedirect`), and the
+  // app-wide single retry would add its delay to a failure. Every consumer already
+  // reads a failure as "a normal install", so settling fast loses nothing.
+  retry: false,
+  // An errored query with no data flips back to `pending` whenever a new observer
+  // mounts and refetches it, which would put the skeleton gates back up on every
+  // mount and loop them against a server that keeps failing. Settle once per session.
+  retryOnMount: false,
   // Disable refetch-on-window-focus — edition is immutable within a session.
   refetchOnWindowFocus: false,
 } as const;

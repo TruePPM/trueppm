@@ -19,7 +19,7 @@ vi.mock('axios', async () => {
   return { ...actual, default: { ...actual.default, get: getMock } };
 });
 
-import { useDemoAccessGate } from './useEdition';
+import { useDemoAccessGate, editionQueryOptions, EDITION_TIMEOUT_MS } from './useEdition';
 
 function makeWrapper(qc: QueryClient) {
   function Wrapper({ children }: { children: ReactNode }) {
@@ -118,5 +118,16 @@ describe('useDemoAccessGate', () => {
     });
     await waitFor(() => expect(getMock).toHaveBeenCalled());
     expect(result.current).toBeNull();
+  });
+});
+
+describe('editionQueryOptions', () => {
+  it('bounds the read and does not retry, so first paint never waits on a hung or failing request', async () => {
+    getMock.mockResolvedValue({ data: { edition: 'community' } });
+    await editionQueryOptions.queryFn();
+    expect(getMock).toHaveBeenCalledWith('/api/v1/edition/', { timeout: EDITION_TIMEOUT_MS });
+    expect(EDITION_TIMEOUT_MS).toBeLessThanOrEqual(3000);
+    expect(editionQueryOptions.retry).toBe(false);
+    expect(editionQueryOptions.retryOnMount).toBe(false);
   });
 });

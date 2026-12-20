@@ -500,6 +500,28 @@ test.describe('Read-only demo — shell v2 is the default (#5325)', () => {
     await expect(page.getByTestId('shell2')).toHaveCount(0);
   });
 
+  test('a failing /edition/ (500) still opens the normal app (#5326)', async ({ page }) => {
+    await mock(page, false);
+    await page.route('**/api/v1/edition/', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
+    );
+    await page.goto(BASE_URL);
+    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible({ timeout: 6000 });
+    await expect(page.getByTestId('shell2')).toHaveCount(0);
+  });
+
+  test('a /edition/ that never answers still opens the normal app within the bound (#5326)', async ({
+    page,
+  }) => {
+    await mock(page, false);
+    // Held open: the handler neither fulfills nor aborts, so the request hangs.
+    await page.route('**/api/v1/edition/', () => new Promise<void>(() => {}));
+    await page.goto(BASE_URL);
+    // The client bounds the read at 3 s; allow slack for the render after it.
+    await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible({ timeout: 6000 });
+    await expect(page.getByTestId('shell2')).toHaveCount(0);
+  });
+
   test("a visitor's explicit v1 choice still wins on the demo", async ({ page }) => {
     await mock(page, true);
     await pinShellV1(page);
