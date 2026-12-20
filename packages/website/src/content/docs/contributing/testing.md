@@ -160,7 +160,11 @@ scored 91.0%, and its MR rule has no `allow_failure`. Its `mutmut run` is capped
 `MUTMUT_RUN_BUDGET` (8400 s; the beachhead's is 9000 s) so a few non-terminating mutants
 cannot push the job past its 3 h timeout, which discards the score: a complete run takes
 about 1 h 50 m, and a run that reaches the cap finishes, prints a partial-score warning,
-and reads the mutants it never reached as `not checked` (#5410). It runs on any change under `engine/` because an
+and reads the mutants it never reached as `not checked` (#5410). The shard has a 3 h job
+timeout, and because its MR rule no longer has `allow_failure`, a timeout reds the MR;
+the fix is to re-run the job. `MUTMUT_RUN_BUDGET` is meant to stop a stalled run first
+and report only the mutants it checked, so that run can score on fewer mutants than a
+full one. It runs on any change under `engine/` because an
 unmutated engine module's tests are the kill suite for the mutated ones. An MR
 that touches none of these paths does not run this job at all and still waits for
 the nightly.

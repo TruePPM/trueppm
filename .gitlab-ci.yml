@@ -3734,13 +3734,13 @@ scheduler:mutation:
   # timed out before scoring and are not readings. Triage of the 65 survivors
   # and bringing forward.py / backward.py into scope remain open under #5377.
   #
-  # WHY THE ENGINE RULE IS MEANT TO GATE WHEN THE BEACHHEAD RULE DOES NOT
+  # WHY THE ENGINE RULE GATES
   # (#4687). The #4147 argument below keeps the beachhead MR rule informational
   # so an ordinary scheduler change does not wait on the full run. For engine/
-  # that trade is to be reversed once the floor exists: the engine core is the
+  # that trade is reversed now that the floor exists: the engine core is the
   # code this job exists to prove, and an informational number on it is what let
-  # #4079/#4130 merge a score drop green. Once it gates, an MR touching any
-  # file under engine/ should run the engine shard, including engine modules
+  # #4079/#4130 merge a score drop green. Because it gates, an MR touching any
+  # file under engine/ runs the engine shard, including engine modules
   # that are not mutated: their tests are the kill suite for calendar_math.py
   # and digraph.py, so a forward.py change can stop a calendar mutant from
   # reaching an assertion. The floor is set (0.90, #5377), so the shard's MR rule
