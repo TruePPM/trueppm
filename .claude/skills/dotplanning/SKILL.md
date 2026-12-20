@@ -254,7 +254,7 @@ the user's invocation already answered a question, skip it.
 10. **Credibility prerequisites.** Which open issues undercut a claim the product already
     makes in public — a published scale envelope, a doc page, a demo? Offer the ones you
     found. Recommend committing these ahead of new features (#3120's example: a
-    published ~1,000-task ceiling on a scheduling-first tool).
+    published ~1,000-task ceiling (since moved to ~2,000, #5408) on a scheduling-first tool).
 11. **Unvalidated foundations.** Which committed candidates build depth on a surface no
     real user has exercised yet? Offer the ones you found. Recommend stretch unless the
     user has real signal for the foundation.
