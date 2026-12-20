@@ -173,6 +173,9 @@ that needs a prop the host does not pass, or still uses a prop OSS renamed, fail
 either map is a breaking extension-point change. A new slot must add an entry to
 both maps; the build fails without one.
 
+The untyped `SlotRegistration` export is removed. Use `SlotRegistrationFor<S>` (or
+`DrawerSectionRegistration` for `task_detail.section`) in Enterprise code that imported it.
+
 <!-- slot-table:start -->
 | Slot | Status |
 |---|---|

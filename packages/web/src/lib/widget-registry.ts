@@ -299,7 +299,7 @@ export interface DrawerSectionContext {
   hasStructuralChildren?: boolean;
   /**
    * The full loaded task list and dependency-link list from the shared schedule
-   * cache (ADR-0605). Threaded so an {@link SlotRegistration.isPopulated}
+   * cache (ADR-0605). Threaded so an {@link DrawerSectionRegistration.isPopulated}
    * predicate can decide emptiness without firing the section's own query —
    * e.g. dependencies (any link touching the task) and summary-task estimates
    * (any descendant PERT). Both optional: a predicate that only needs `task`
