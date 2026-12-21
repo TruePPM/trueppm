@@ -91,6 +91,8 @@ Wait for all three agents to return before proceeding.
 
 ### Phase 2 — Synthesis (Opus, main context)
 
+**Read `.claude/security-invariants.md` first.** If the design touches a rule listed there, walk its whole table: name every surface the design adds or changes, how each enforces the rule, and add the new rows in the same change.
+
 Using the research results:
 
 1. **Understand the request**: What system, subsystem, or integration is being designed?

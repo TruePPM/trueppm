@@ -50,6 +50,8 @@ For each boundary the feature crosses, name the validation, authentication, and 
 
 ## TruePPM-specific patterns to call out
 
+**Cross-surface rules:** read `.claude/security-invariants.md`. For every rule the feature touches, walk each surface in its table and record any new surface the design adds.
+
 - **Field-leak via broadcast**: the WebSocket broadcast layer fans out to all channel subscribers without per-recipient filtering. Any field hidden by the REST serializer for some roles must also be absent from the broadcast — or filtered in the consumer.
 - **Sync conflict resolution**: `server_version` is last-writer-wins. If the new feature stores anything sensitive in the diff, last-writer-wins becomes a vulnerability surface.
 - **Invite-token leakage**: tokens in URLs land in browser history, server logs, and analytics. If the feature mints a new token type, specify the rotation, scope, and expiry.

@@ -33,6 +33,8 @@ Using the research results, evaluate each finding against the checklist below. P
 
 ## Review Checklist
 
+**Cross-surface rules:** read `.claude/security-invariants.md`. If the diff touches a rule listed there, check every surface in its table, not only the ones in the diff, and report a surface that does not enforce it.
+
 ### Authentication & Authorization
 - [ ] JWT tokens: short-lived access (15min), refresh rotation enabled, secure storage
 - [ ] API keys: hashed in DB, scoped per-project, revocable

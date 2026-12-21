@@ -24,6 +24,8 @@ You are auditing TruePPM's role-based access control for a new or modified endpo
 
 ## Checklist
 
+**Cross-surface rules:** read `.claude/security-invariants.md`. If the diff touches a rule listed there, check every surface in its table, not only the ones in the diff, and report a surface that does not enforce it.
+
 ### Authentication
 - [ ] Every viewset/view has `permission_classes` explicitly set — no implicit defaults
 - [ ] `IsAuthenticated` (or stricter) is always in the permission chain
