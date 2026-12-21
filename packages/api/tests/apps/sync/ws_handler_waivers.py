@@ -24,6 +24,7 @@ of the same class and none could have found the others'.
   gaps, it is the **closed** issue where the decision was made (#1323, #321); there is
   nothing to fix, and filing a "fix this" issue to satisfy the field would be a lie about
   the tracker. Which kind an entry is, is what its reason says.
+* ``UNSENT_WAIVERS`` — a handler reads a payload key no broadcast site is seen to send.
 * Each budget equals its dict's length, and that is the ratchet. Deleting an entry reds
   the gate until the budget drops in the same MR; adding one costs a visible ``+1`` on a
   line a reviewer reads. The gate's own staleness checks do the other half — a waiver for
@@ -133,12 +134,19 @@ UNEMITTED_WAIVERS = {
 }
 
 # The ratchet. Each must equal its dict's length; see the module docstring.
+# ``"event_type.payload_key"``: a key a handler reads that the scan cannot see the
+# server send (#3794). Empty, and meant to stay so: fix the renamed side instead.
+UNSENT_WAIVERS: dict[str, Waiver] = {}
+
 UNHANDLED_WAIVER_BUDGET = 7
 UNEMITTED_WAIVER_BUDGET = 1
+UNSENT_WAIVER_BUDGET = 0
 
 LEDGER = WaiverLedger(
     unhandled=UNHANDLED_WAIVERS,
     unemitted=UNEMITTED_WAIVERS,
     unhandled_budget=UNHANDLED_WAIVER_BUDGET,
     unemitted_budget=UNEMITTED_WAIVER_BUDGET,
+    unsent=UNSENT_WAIVERS,
+    unsent_budget=UNSENT_WAIVER_BUDGET,
 )

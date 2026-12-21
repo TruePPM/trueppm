@@ -195,4 +195,6 @@ It cross-references every event type reaching `broadcast_board_event()` / `abroa
 
 When you add an event, add its handler in the same MR. When the omission is deliberate — or the event is structurally undeliverable, as the `program_*` events are until the program channel ships — record it in `packages/api/tests/apps/sync/ws_handler_waivers.py` with a reason and the issue number that removes it, and raise that ledger's budget by one in the same diff. The budget is what makes an addition visible in review; the gate's own staleness checks force an entry out again once the handler lands.
 
+The same gate will also check payload keys from 0.5: every `payload.key` a handler reads must be written by some broadcast site of that event, so a renamed server key fails the build. Keep handlers as inline arrow functions that access each key as `payload.key`; passing the payload whole or destructuring it is rejected as unreadable. It checks top-level keys only, takes the union of all sites of an event, and validates nothing at runtime.
+
 The job is deliberately not change-gated. Deleting a handler is a web-only diff, which the API test suite never runs on.

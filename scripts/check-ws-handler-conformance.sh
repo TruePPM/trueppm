@@ -26,7 +26,9 @@
 #   3. No event is registered twice. `on()` has been additive since #3050, so a
 #      duplicate no longer drops a handler — both run — but it is almost
 #      certainly a mistake (double invalidation); fold them into one.
-#   4. The waiver ledger is ratcheted: every entry names a real issue, a waiver
+#   4. Every top-level payload key a handler reads is seen at some broadcast site
+#      of that event (#3794). See "WHAT THE PAYLOAD CHECK CANNOT SEE" below.
+#   5. The waiver ledger is ratcheted: every entry names a real issue, a waiver
 #      whose event has since acquired a handler (or stopped being emitted) fails,
 #      and each budget must equal its dict's length so the list can only shrink
 #      without a deliberate, visible diff line.
@@ -41,6 +43,16 @@
 # `changes: packages/api/**`. Deleting a handler is a WEB-ONLY diff, so a
 # pytest-only gate would be blind to exactly the edit that breaks it. This job
 # runs unconditionally on every MR and on main.
+#
+# WHAT THE PAYLOAD CHECK CANNOT SEE (#3794):
+#   - a rename at one of several emit sites: an event's keys are the UNION of its sites;
+#   - nested keys (payload.tasks[].id), value types and nullability;
+#   - a key sent only on some code path (presence is "some site writes it");
+#   - an integrator's client, or a consumer outside useProjectWebSocket.ts
+#     (features/programs/schedule/ProgramScheduleLiveSync.tsx opens its own
+#     socket and reads payload.task_name);
+#   - frames with no broadcast_board_event() emitter (e.g. resync_required).
+# It is static: the production client validates nothing and never throws.
 #
 # KNOWN BLIND SPOT (#4286): the gate only sees events that ARE emitted. A write path
 # with a live frontend consumer but ZERO backend emission produces nothing to
@@ -109,10 +121,11 @@ if violations:
     )
     sys.exit(1)
 
-waived = len(ledger.unhandled) + len(ledger.unemitted)
+waived = len(ledger.unhandled) + len(ledger.unemitted) + len(ledger.unsent)
 print(
     "OK: every broadcast WS event has a frontend handler or a waiver "
-    "(%d waived), and every handler has an emitter." % waived
+    "(%d waived), every handler has an emitter, and every payload key a handler "
+    "reads is sent." % waived
 )
 sys.exit(0)
 PY
@@ -291,6 +304,64 @@ const alt = `or on("beta_happened") in a template literal`;
   mk_ts "$tmp/opaque" "$HANDLE_AB
 on(EVENT_TYPES, () => {});"
   case_run "unreadable-registration-form" setup-error "$tmp/opaque" empty || return 1
+
+  # --- Payload keys (#3794) -------------------------------------------------
+  # mk_read <name> <expect> <handler body> [ledger]
+  local EMIT_K='def a(self):
+    broadcast_board_event(project_id, "alpha_happened", {"id": 1, "task_id": 2})'
+  mk_read() {
+    mk_api "$tmp/$1" "$EMIT_K"
+    mk_ts "$tmp/$1" "on('alpha_happened', $3);"
+    case_run "$1" "$2" "$tmp/$1" "${4:-empty}" || return 1
+  }
+
+  mk_read payload-keys-all-sent pass \
+    "(payload) => { use(payload.id, payload?.task_id, payload['id']); }" || return 1
+  # THE NEGATIVE CONTROL: the server renamed a key the handler still reads.
+  mk_read payload-key-not-sent violation "(payload) => { use(payload.taskId); }" || return 1
+  mk_read payload-key-optional-chain violation "(p) => { use(p?.gone); }" || return 1
+  mk_read payload-key-bracket violation "(payload) => { use(payload['gone']); }" || return 1
+  mk_read payload-key-cast violation \
+    "(payload) => { use((payload as { gone?: string }).gone); }" || return 1
+  # Uses the parser cannot follow must be loud, never "reads nothing".
+  mk_read payload-passed-whole setup-error "(payload) => { use(payload); }" || return 1
+  mk_read payload-destructured setup-error "(payload) => { const { gone } = payload; }" || return 1
+  mk_read payload-in-template setup-error '(payload) => { use(`x ${payload.gone}`); }' || return 1
+  mk_read handler-not-inline setup-error "handleAlpha" || return 1
+
+  cat >"$tmp/ledgers/waive_key.py" <<LEDGER
+from tests.apps.sync.ws_event_scan import Waiver, WaiverLedger
+
+LEDGER = WaiverLedger(
+    unhandled={}, unemitted={}, unhandled_budget=0, unemitted_budget=0,
+    unsent={'alpha_happened.gone': Waiver(reason='built elsewhere', issue=1)}, unsent_budget=1,
+)
+LEDGER
+  mk_read payload-key-waived pass "(payload) => { use(payload.gone); }" waive_key || return 1
+  mk_read payload-key-stale-waiver violation "(payload) => { use(payload.id); }" waive_key || return 1
+
+  # Payloads bound outside the call: a parent variable reaching a deferred closure
+  # through a parameter default, and a loop over a list the function appends to.
+  mk_api "$tmp/indirect" 'def a(self):
+    delta = {"tasks": []}
+    delta["count"] = 0
+
+    def _emit(pay=delta):
+        broadcast_board_event(project_id, "alpha_happened", pay)
+
+
+def b(self):
+    changed = []
+    changed.append(self._snapshot())
+    for payload in changed:
+        broadcast_board_event(project_id, "beta_happened", payload)
+
+
+def _snapshot(self):
+    return {**self.extra, "team_id": 1}'
+  mk_ts "$tmp/indirect" "on('alpha_happened', (p) => { use(p.tasks, p.count); });
+on('beta_happened', (p) => { use(p.team_id); });"
+  case_run "payload-bound-indirectly" pass "$tmp/indirect" empty || return 1
 
   return 0
 }
