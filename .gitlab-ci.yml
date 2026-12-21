@@ -1151,6 +1151,7 @@ lint:repo-static:
     - bash scripts/ci/step.sh lint:fuzz-deep-run sh scripts/fuzz-deep-run.sh --self-test
     # scheduler:conformance-report's artifact resolver, against a fake API (#5331).
     - bash scripts/ci/step.sh lint:conformance-fetch python3 scripts/ci/fetch-conformance-inputs.py --self-test
+    - bash scripts/ci/step.sh lint:orphan-route-report python3 scripts/report-orphan-routes.py --self-test
     - bash scripts/ci/step.sh --finish
 
 suppressions:check:
