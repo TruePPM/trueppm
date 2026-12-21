@@ -95,6 +95,7 @@ SELF_RENDERED_CODES = frozenset(
         "milestone_rollup_locked",
         "program_schedule_invalid_input",
         "progress_requires_anchor",
+        "reorder_deprecated",
         "sprint_committed_dates_locked",
         "structure_role_contradicted",
         "sync_conflict",

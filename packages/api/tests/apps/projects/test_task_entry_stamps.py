@@ -155,26 +155,94 @@ def test_task_list_exposes_priority_rank(client: APIClient, project: Project, ta
 
 
 @pytest.mark.django_db
-def test_priority_rank_writable_via_patch(client: APIClient, project: Project, task: Task) -> None:
-    resp = client.patch(
-        f"/api/v1/tasks/{task.pk}/",
-        {"priority_rank": 3},
-        format="json",
-    )
-    assert resp.status_code == 200
+def test_direct_priority_rank_patch_is_refused_with_reorder_pointer(
+    client: APIClient, project: Project, task: Task
+) -> None:
+    """ADR-0217 section 2: a direct rank write is a 400 pointing at the reorder endpoint."""
+    resp = client.patch(f"/api/v1/tasks/{task.pk}/", {"priority_rank": 3}, format="json")
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "reorder_deprecated"
+    assert resp.json()["endpoint"] == "tasks/{id}/reorder"
     task.refresh_from_db()
-    assert task.priority_rank == 3
+    assert task.priority_rank is None
 
 
 @pytest.mark.django_db
-def test_priority_rank_clearable_to_null(client: APIClient, project: Project, task: Task) -> None:
+def test_direct_priority_rank_clear_is_refused(
+    client: APIClient, project: Project, task: Task
+) -> None:
+    task.priority_rank = 5
+    task.save(update_fields=["priority_rank"])
+    resp = client.patch(f"/api/v1/tasks/{task.pk}/", {"priority_rank": None}, format="json")
+    assert resp.status_code == 400
+    assert resp.json()["code"] == "reorder_deprecated"
+    task.refresh_from_db()
+    assert task.priority_rank == 5
+
+
+@pytest.mark.django_db
+def test_patch_echoing_current_priority_rank_is_not_a_reorder(
+    client: APIClient, project: Project, task: Task
+) -> None:
     task.priority_rank = 5
     task.save(update_fields=["priority_rank"])
     resp = client.patch(
-        f"/api/v1/tasks/{task.pk}/",
-        {"priority_rank": None},
-        format="json",
+        f"/api/v1/tasks/{task.pk}/", {"priority_rank": 5, "name": "Renamed"}, format="json"
     )
     assert resp.status_code == 200
+    task.refresh_from_db()
+    assert task.name == "Renamed"
+    assert task.priority_rank == 5
+
+
+@pytest.mark.django_db
+def test_priority_rank_refusal_does_not_leak_for_unknown_task(client: APIClient) -> None:
+    resp = client.patch(
+        "/api/v1/tasks/00000000-0000-0000-0000-000000000000/",
+        {"priority_rank": 3},
+        format="json",
+    )
+    assert resp.status_code == 404
+
+
+@pytest.mark.django_db
+def test_bulk_update_changing_priority_rank_rejects_that_row_only(
+    client: APIClient, project: Project, task: Task
+) -> None:
+    """The refusal lives in TaskSerializer, so the bulk path rejects the row (not the batch)."""
+    task.priority_rank = 4
+    task.save(update_fields=["priority_rank"])
+    resp = client.post(
+        f"/api/v1/projects/{project.pk}/tasks/bulk/",
+        {"operations": [{"op": "update", "id": str(task.pk), "data": {"priority_rank": 8}}]},
+        format="json",
+    )
+    assert resp.status_code in (200, 207), resp.content
+    task.refresh_from_db()
+    assert task.priority_rank == 4
+    assert "priority_rank cannot be written directly" in resp.content.decode()
+
+
+@pytest.mark.django_db
+def test_create_accepts_an_initial_priority_rank(client: APIClient, project: Project) -> None:
+    """Creation has no existing rank to protect, so an initial rank is still accepted."""
+    resp = client.post(
+        "/api/v1/tasks/",
+        {"project": str(project.pk), "name": "Ranked at birth", "duration": 2, "priority_rank": 7},
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert Task.objects.get(pk=resp.json()["id"]).priority_rank == 7
+
+
+@pytest.mark.django_db
+def test_viewer_rank_patch_is_403_not_400(project: Project, task: Task) -> None:
+    """Permission is answered before the refusal, so the 400 never leaks to a Viewer."""
+    viewer = User.objects.create_user(username="viewer", password="pw")
+    ProjectMembership.objects.create(project=project, user=viewer, role=Role.VIEWER)
+    c = APIClient()
+    c.force_authenticate(user=viewer)
+    resp = c.patch(f"/api/v1/tasks/{task.pk}/", {"priority_rank": 3}, format="json")
+    assert resp.status_code == 403, resp.content
     task.refresh_from_db()
     assert task.priority_rank is None

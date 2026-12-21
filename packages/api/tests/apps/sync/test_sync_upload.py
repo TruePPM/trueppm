@@ -1840,7 +1840,7 @@ def test_concurrency_slot_does_not_block_replay(admin_client: APIClient, project
 _PROGRESS_BODY = {
     "code": "progress_requires_anchor",
     "detail": "Cannot record progress without a planned start date or sprint assignment.",
-    "suggested_action": "set_planned_start",
+    "suggested_action": "assign_sprint",
 }
 _ROLLUP_BODY = {
     "code": "milestone_rollup_locked",
@@ -1951,7 +1951,23 @@ def _refusal_sprint_dates_locked(project: Project, user: Any) -> tuple[int, Task
     return Role.OWNER, task, {"planned_start": "2026-01-07"}
 
 
+_PRIORITY_RANK_BODY = {
+    "code": "reorder_deprecated",
+    "detail": (
+        "priority_rank cannot be written directly. Use POST /api/v1/tasks/{id}/reorder instead."
+    ),
+    "endpoint": "tasks/{id}/reorder",
+}
+
+
+def _refusal_priority_rank(project: Project, user: Any) -> tuple[str, Task, dict[str, Any]]:
+    """An uploaded row that changes an existing task's rank (ADR-0217 section 2, #1648)."""
+    task = Task.objects.create(project=project, name="Ranked", duration=3, priority_rank=5)
+    return Role.OWNER, task, {"priority_rank": 9}
+
+
 _REFUSAL_CASES = [
+    pytest.param(_refusal_priority_rank, _PRIORITY_RANK_BODY, id="reorder_deprecated"),
     pytest.param(_refusal_progress, _PROGRESS_BODY, id="progress_requires_anchor"),
     pytest.param(_refusal_rollup, _ROLLUP_BODY, id="milestone_rollup_locked"),
     pytest.param(_refusal_zero_duration, _ZERO_DURATION_BODY, id="zero_duration_not_milestone"),

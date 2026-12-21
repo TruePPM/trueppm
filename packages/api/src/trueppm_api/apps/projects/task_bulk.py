@@ -384,6 +384,7 @@ def _validate_or_reject(ser: Any, index: int, row_id: Any, out: BulkOutcome) -> 
         MSG_SPRINT_COMMITTED_DATES_LOCKED,
         GuardrailBlockedError,
         MilestoneRollupLockedError,
+        PriorityRankDirectWriteError,
         ProgressAnchorError,
         SprintCommittedDatesLockedError,
         ZeroDurationNotMilestoneError,
@@ -406,6 +407,9 @@ def _validate_or_reject(ser: Any, index: int, row_id: Any, out: BulkOutcome) -> 
         # Sprint sovereignty (#2984): ⌘A + ⌘⇧K reaches sprint-committed rows, so the
         # refusal must reject this one row, not the batch.
         out.reject(index, row_id, CODE_INVALID, MSG_SPRINT_COMMITTED_DATES_LOCKED)
+        return False
+    except PriorityRankDirectWriteError as exc:
+        out.reject(index, row_id, CODE_INVALID, exc.message)
         return False
     except GuardrailBlockedError as exc:
         # A bulk ``sprint`` write can trip an Owner-escalated BLOCK rule exactly as a
