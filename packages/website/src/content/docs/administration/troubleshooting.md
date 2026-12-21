@@ -530,8 +530,12 @@ anything](#celery-is-not-processing-anything) above if the worker is
 ## A pod never becomes ready, or migrations are pending
 
 **What you see.** `READY 0/1` indefinitely, or `Init:0/2`, or an init container
-in `CrashLoopBackOff`. On Compose, the API logs loop on `DB not ready yet` or exit
-during `migrate`. On a Helm install with demo mode, `helm install` itself can fail
+in `CrashLoopBackOff`. On Compose, the API logs loop on `migrate failed (database
+not ready yet, or a transient error such as a lock deadlock ...)` or exit during
+`migrate`; the traceback printed just above each retry line says which. Through
+0.4 that line reads `DB not ready yet (DNS or connection)` whatever the cause,
+including a `deadlock detected` from a worker querying a table the migration
+had locked (the fix, workers that wait for migrations, ships in 0.5). On a Helm install with demo mode, `helm install` itself can fail
 with `failed post-install: job <release>-trueppm-demo-seed failed:
 BackoffLimitExceeded` — the seed Job runs the same boot guards, so a guard failure
 surfaces there.

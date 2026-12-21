@@ -2370,13 +2370,17 @@ fi
 #      Runs across every Deployment/Job/CronJob container and init container, on BOTH
 #      the default and the demo render — a future workload that copies the old
 #      demo-seed pattern must fail here too, not just the one path this issue found.
+#      `migrate --check` is stripped before the match (#5426): it applies nothing and
+#      takes no lock, it only exits non-zero while a migration is unapplied, which is
+#      what celery-beat's wait-for-migrations init container polls. Every other
+#      `migrate` on the same command line is still caught.
 assert_no_bare_migrate() { # <label> <full multi-doc render>
   local label="$1" full="$2" bad
   bad="$(yq 'select(.kind=="Deployment" or .kind=="Job" or .kind=="CronJob") |
     .metadata.name as $w |
     (.spec.template.spec // .spec.jobTemplate.spec.template.spec) |
     ([.initContainers[]?] + [.containers[]?])[] |
-    select(((.command // []) | join(" ")) | test("(^| )migrate( |$)")) |
+    select(((.command // []) | join(" ") | sub("(^| )migrate --check( |$)"; " ")) | test("(^| )migrate( |$)")) |
     $w + "/" + .name' <<<"$full" | grep -vE '^(---)?$' || true)"
   [ -z "$bad" ] \
     || fail "$label: container(s) invoke bare 'manage.py migrate' instead of migrate_locked (#3188, #3933): $bad"

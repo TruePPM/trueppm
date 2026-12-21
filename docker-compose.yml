@@ -106,7 +106,7 @@ services:
         export JWT_SIGNING_KEY=\"$$K\" &&
         (umask 077 && printf %s \"$$K\" > \"$$TRUEPPM_JWT_SIGNING_KEY_FILE\") &&
         until python manage.py migrate --noinput; do
-          echo 'DB not ready yet (DNS or connection), retrying in 2s...';
+          echo 'migrate failed (database not ready yet, or a transient error such as a lock deadlock; see the traceback above), retrying in 2s...';
           sleep 2;
         done &&
         python manage.py collectstatic --noinput &&
@@ -289,6 +289,14 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_healthy
+      # Wait for migrations (#5426). api reports healthy only once /readyz sees
+      # the schema in sync, i.e. after the command's `migrate` finished. Started
+      # any earlier, the worker ran beat's drain tasks against tables a running
+      # migration held AccessExclusiveLock on, which deadlocked first boot.
+      # No cycle: api waits on secrets-init/db/valkey/mailpit only, and readyz
+      # checks database, cache and migrations, never celery or beat.
+      api:
+        condition: service_healthy
     # `restart: unless-stopped` only restarts on process EXIT — a healthcheck
     # transitioning to `unhealthy` changes only what `docker compose ps`
     # reports; nothing in Compose reads that status and restarts anything
@@ -339,6 +347,10 @@ services:
         condition: service_healthy
       celery:
         condition: service_started
+      # Beat dispatches the drain tasks every 30 s, so it must not tick before
+      # migrations finish either (#5426); see the `celery` service above.
+      api:
+        condition: service_healthy
     # The schedule shelve is written to `--schedule` on boot, before the first
     # tick — its existence is "beat has loaded its schedule" (#3346), and
     # checking it does not couple beat's health to whether a worker happens to

@@ -43,6 +43,50 @@ spec:
         {{- with (include "trueppm.mediaVolume" .) }}
         {{- . | nindent 8 }}
         {{- end }}
+      initContainers:
+        # Hold beat until the schema matches this image's migrations (#5426).
+        # Migrations run in the api pods' `migrate` init container, and a
+        # Deployment has no ordering against another Deployment, so on a fresh
+        # install beat used to start ticking the drain tasks every 30 s while
+        # that migrate was still running. The workers then queried tables the
+        # migration held AccessExclusiveLock on, which can deadlock the migrate.
+        # `migrate --check` applies nothing: it exits non-zero while any
+        # migration this image knows is unapplied (or the database is not
+        # reachable yet), and 0 once the schema is in sync or ahead. The workers
+        # are not gated: they query only when handed a task, and both producers
+        # (beat, and api's main container) already start after migrations.
+        - name: wait-for-migrations
+          image: "{{ .Values.image.repository }}:{{ include "trueppm.imageTag" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              until python manage.py migrate --check --noinput >/dev/null; do
+                echo "celery-beat: migrations not applied yet (the api pods' migration init container is still running, or the database is not reachable); rechecking in 5s"
+                sleep 5
+              done
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          {{- with (include "trueppm.envFromList" . | fromYamlArray) }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # The same env as the api pods' migrate init container, not beat's
+          # appEnv: this is a migration-state read, so it takes the connection
+          # path migrate takes rather than the transaction-pooled one.
+          env:
+            {{- include "trueppm.envVars" . | nindent 12 }}
+            {{- include "trueppm.connectionEnv" . | nindent 12 }}
+            {{- include "trueppm.datastoreSecurityEnv" . | nindent 12 }}
+            {{- include "trueppm.mediaEnv" . | nindent 12 }}
+            {{- include "trueppm.demoReadOnlyEnv" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- with (include "trueppm.mediaVolumeMount" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
       containers:
         - name: celery-beat
           image: "{{ .Values.image.repository }}:{{ include "trueppm.imageTag" . }}"
