@@ -12,7 +12,7 @@ from __future__ import annotations
 import base64
 import pathlib
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -382,7 +382,9 @@ def test_recurring_occurrences_on_a_committed_plan_record_adds(committed: Projec
     )
     template.is_recurring = True
     template.save(update_fields=["is_recurring"])
-    created = _generate_due_occurrences(rule, horizon_days=3, now=datetime(2026, 6, 1, 12, 0))
+    created = _generate_due_occurrences(
+        rule, horizon_days=3, now=datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+    )
     assert created
     entries = _add_entries(committed)
     # One sweep is one act: the grouping window folds the occurrences into one entry.
@@ -461,7 +463,9 @@ def test_recurring_occurrences_on_a_draft_record_nothing(owner: Any) -> None:
     )
     template.is_recurring = True
     template.save(update_fields=["is_recurring"])
-    created = _generate_due_occurrences(rule, horizon_days=3, now=datetime(2026, 6, 1, 12, 0))
+    created = _generate_due_occurrences(
+        rule, horizon_days=3, now=datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+    )
     assert created
     assert _add_entries(draft) == []
 

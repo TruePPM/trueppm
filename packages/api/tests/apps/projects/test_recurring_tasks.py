@@ -13,7 +13,7 @@ Layers covered:
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -41,7 +41,7 @@ User = get_user_model()
 
 # A fixed Monday so weekday math in the weekly tests is deterministic.
 MONDAY = date(2026, 6, 1)  # 2026-06-01 is a Monday
-NOON = datetime(2026, 6, 1, 12, 0)
+NOON = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +239,9 @@ def test_after_n_caps_total_occurrences(template: Task) -> None:
     first = _generate_due_occurrences(rule, horizon_days=14, now=NOON)
     assert len(first) == 3
     # A later sweep must not exceed the cap.
-    second = _generate_due_occurrences(rule, horizon_days=14, now=datetime(2026, 6, 20, 12, 0))
+    second = _generate_due_occurrences(
+        rule, horizon_days=14, now=datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
+    )
     assert second == []
     assert rule.occurrences.count() == 3
 

@@ -5246,7 +5246,6 @@ class ProjectViewSet(
             for task in Task.objects.filter(pk__in=promoted_ids, is_deleted=False):
                 tasks_by_id[task.pk] = task
 
-        project = self.get_object()
         clock = workspace_clock()
         rows: list[dict[str, Any]] = []
         for it in items:

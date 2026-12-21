@@ -938,7 +938,7 @@ def generate_recurring_occurrences(self: object) -> None:
         "generate_recurring_occurrences",
         list(
             TaskRecurrenceRule.objects.filter(is_deleted=False)
-            .select_related("task", "task__assignee")
+            .select_related("task", "task__assignee", "task__project")
             .order_by("pk")
         ),
         lambda r: r.pk,

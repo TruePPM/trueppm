@@ -471,6 +471,8 @@ def _burn_sprint(committed: int | None) -> SimpleNamespace:
     """A 10-day sprint whose midpoint is today, so the ideal line is at 50%."""
     today = timezone.localdate()
     return SimpleNamespace(
+        # Its own zone: without one the project clock falls through to the workspace row.
+        project=SimpleNamespace(timezone=timezone.get_current_timezone_name()),
         committed_points=committed,
         start_date=today - timedelta(days=4),
         finish_date=today + timedelta(days=5),
