@@ -22,6 +22,7 @@ tight one must be marked by hand. The 10 s ``HANG_SECONDS`` hang guard in
 from __future__ import annotations
 
 import ast
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -125,3 +126,15 @@ def test_x():
 )
 def test_the_scan_itself(source: str, expected: list[str]) -> None:
     assert _unmarked(source) == expected
+
+
+def test_mutmut_deselects_wall_clock() -> None:
+    """mutmut appends ``pytest_add_cli_args`` to every run, clean-test pass included.
+
+    A wall-clock budget measured inside its instrumented sandbox aborts the whole
+    measurement with no kill signal (#5420), so the marker must be deselected there.
+    """
+    pyproject = _TESTS_DIR.parent / "pyproject.toml"
+    args = tomllib.loads(pyproject.read_text())["tool"]["mutmut"]["pytest_add_cli_args"]
+    assert "-m" in args, "mutmut must pass -m to deselect wall_clock tests"
+    assert args[args.index("-m") + 1] == "not wall_clock"
