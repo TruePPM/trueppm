@@ -35,6 +35,18 @@ from .registry import (
 )
 
 
+class CredentialKind(models.TextChoices):
+    """Which provider namespace an ``IntegrationCredential`` row belongs to (#1651).
+
+    ``TASK_LINK_PROVIDERS`` and ``EXTERNAL_TASK_SOURCES`` are separate registries
+    that may register the same key (``jira``), so the key alone does not identify
+    a connection. Every read and write filters on the kind it serves.
+    """
+
+    TASK_LINK = "task_link", "Task link"
+    EXTERNAL_SOURCE = "external_source", "External task source"
+
+
 class IntegrationCredential(models.Model):
     """A user's encrypted PAT for one integration provider (ADR-0049 §3).
 
@@ -46,10 +58,10 @@ class IntegrationCredential(models.Model):
     **never** returned to any client — the serializer exposes only an
     ``exists`` flag, the ``base_url``, and timestamps.
 
-    The ``(user, provider)`` pair is unique: each user has at most one
-    credential per provider. Connecting a second time rotates the secret
-    via update-or-create rather than appending a row, which keeps the
-    credentials list a flat one-per-provider read on the page.
+    The ``(user, kind, provider)`` triple is unique: each user has at most one
+    credential per provider in each ``CredentialKind``. Connecting a second time
+    rotates the secret via update-or-create rather than appending a row, which
+    keeps the credentials list a flat one-per-provider read on the page.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -59,6 +71,14 @@ class IntegrationCredential(models.Model):
         related_name="integration_credentials",
     )
     provider = models.CharField(max_length=32)
+    # ``db_default`` as well as ``default``: a previous-image pod omits the column
+    # on INSERT during a rolling update (migration rule 8).
+    kind = models.CharField(
+        max_length=16,
+        choices=CredentialKind.choices,
+        default=CredentialKind.TASK_LINK,
+        db_default=CredentialKind.TASK_LINK.value,
+    )
     # Encrypted PAT — Fernet-encrypted bytes blob, never returned to clients.
     secret_ciphertext = models.BinaryField()
     # Self-hosted GitLab / GitHub Enterprise base URL. Empty string for
@@ -78,20 +98,21 @@ class IntegrationCredential(models.Model):
     # For an EXTERNAL_TASK_SOURCES connection (e.g. ``jira``) this holds
     # ``{"account_email", "jql", "project_keys"}``; for a plain git-PAT
     # TASK_LINK_PROVIDERS credential it stays ``{}``. Extending the existing
-    # credential row (rather than a new model) keeps one row per (user, provider)
-    # and reuses the Fernet-encrypted ``secret_ciphertext`` store — the ADR-0097
-    # §2 "reuse IntegrationCredential" decision. Never carries the secret itself.
+    # credential row (rather than a new model) keeps one row per
+    # (user, kind, provider) and reuses the Fernet-encrypted ``secret_ciphertext``
+    # store — the ADR-0097 §2 "reuse IntegrationCredential" decision. Never
+    # carries the secret itself.
     config = models.JSONField(default=dict, blank=True)
 
     class Meta:
         constraints = [
             # The unique constraint creates an implicit btree on
-            # ``(user, provider)`` in that column order — Postgres uses it
+            # ``(user, kind, provider)`` in that column order — Postgres uses it
             # for the per-user list lookups too. An explicit ``models.Index``
             # would be a redundant copy that doubles write cost.
             models.UniqueConstraint(
-                fields=("user", "provider"),
-                name="integrations_credential_unique_per_user_provider",
+                fields=("user", "kind", "provider"),
+                name="integrations_credential_unique_per_user_kind_provider",
             )
         ]
         ordering = ("provider",)
@@ -111,10 +132,10 @@ class IntegrationCredential(models.Model):
         base_url: str = "",
         expires_at: object | None = None,
     ) -> IntegrationCredential:
-        """Encrypt and store a PAT, replacing any existing row for the pair.
+        """Encrypt and store a task-link PAT, replacing any existing one.
 
         Connect and rotate are the same operation — both produce one row
-        per ``(user, provider)`` — so callers don't need to branch on
+        per ``(user, provider)`` among task-link rows — so callers don't need to branch on
         whether a row already exists. The plaintext ``secret`` is encrypted
         before the row touches the database.
 
@@ -131,6 +152,7 @@ class IntegrationCredential(models.Model):
         ciphertext = encrypt_secret(secret)
         obj, _ = cls.objects.update_or_create(
             user=user,
+            kind=CredentialKind.TASK_LINK,
             provider=provider,
             defaults={
                 "secret_ciphertext": ciphertext,

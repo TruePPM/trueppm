@@ -26,7 +26,12 @@ from rest_framework import serializers
 
 from .connections import STATUS_AUTH_FAILED, STATUS_CONNECTED, last_sync_summary
 from .external_sources import BUCKET_IN_PROGRESS, BUCKET_TODO, EXTERNAL_TASK_SOURCES
-from .models import ExternalSyncRequestReason, ExternalWorkItem, IntegrationCredential
+from .models import (
+    CredentialKind,
+    ExternalSyncRequestReason,
+    ExternalWorkItem,
+    IntegrationCredential,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +113,9 @@ def external_source_summaries(user: Any) -> list[dict[str, Any]]:
     source_keys = EXTERNAL_TASK_SOURCES.keys()
     creds = {
         c.provider: c
-        for c in IntegrationCredential.objects.filter(user=user, provider__in=source_keys)
+        for c in IntegrationCredential.objects.filter(
+            user=user, kind=CredentialKind.EXTERNAL_SOURCE, provider__in=source_keys
+        )
     }
     summaries: list[dict[str, Any]] = []
     for key in source_keys:
@@ -168,7 +175,9 @@ def _maybe_enqueue_on_open_refresh(user: Any) -> None:
     )
     now = timezone.now()
 
-    creds = IntegrationCredential.objects.filter(user=user, provider__in=source_keys)
+    creds = IntegrationCredential.objects.filter(
+        user=user, kind=CredentialKind.EXTERNAL_SOURCE, provider__in=source_keys
+    )
     for cred in creds:
         config = cred.config or {}
         if config.get("status") == STATUS_AUTH_FAILED:

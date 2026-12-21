@@ -93,6 +93,7 @@ def _connect(user: AbstractBaseUser, *, status: str = "connected") -> Integratio
     return IntegrationCredential.objects.create(
         user=user,
         provider="jira",
+        kind="external_source",
         secret_ciphertext=encrypt_secret("jira-token"),
         base_url=_JIRA_BASE,
         config={"account_email": "priya@acme.io", "jql": "", "status": status},
@@ -250,6 +251,7 @@ def test_poll_skips_invalid_filter_connections(user: AbstractBaseUser) -> None:
     IntegrationCredential.objects.create(
         user=user,
         provider="jira",
+        kind="external_source",
         secret_ciphertext=encrypt_secret("t"),
         base_url=_JIRA_BASE,
         config={"status": "invalid_filter", "poll_enabled": True},
@@ -469,6 +471,7 @@ def test_poll_only_enqueues_opted_in_connections(
     IntegrationCredential.objects.create(
         user=user,
         provider="jira",
+        kind="external_source",
         secret_ciphertext=encrypt_secret("t"),
         base_url=_JIRA_BASE,
         config={"status": "connected", "poll_enabled": True},
@@ -492,6 +495,7 @@ def test_poll_skips_auth_failed_connections(user: AbstractBaseUser) -> None:
     IntegrationCredential.objects.create(
         user=user,
         provider="jira",
+        kind="external_source",
         secret_ciphertext=encrypt_secret("t"),
         base_url=_JIRA_BASE,
         config={"status": "auth_failed", "poll_enabled": True},

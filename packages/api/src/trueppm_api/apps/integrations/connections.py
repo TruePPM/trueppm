@@ -62,7 +62,7 @@ from .external_sources import (
     JqlNotWellFormed,
     scan_jql,
 )
-from .models import ExternalWorkItem, IntegrationCredential
+from .models import CredentialKind, ExternalWorkItem, IntegrationCredential
 from .services import SyncCooldownActive, enqueue_external_sync
 
 if TYPE_CHECKING:
@@ -510,9 +510,25 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
         """
         return cast("User", request.user)
 
+    def _purge_stray_rows(self, request: Request, source: str) -> None:
+        """Delete connection rows an old pod filed as task-link rows (#1651).
+
+        A previous-image pod omits ``kind`` when it inserts a connection during a
+        rolling update, so the database default files it as ``task_link``. No
+        surface can show or delete that row, yet it holds the user's token. The
+        ``jql`` + ``account_email`` config keys are written only by this view, so
+        a real task-link row with the same provider key is never matched.
+        """
+        IntegrationCredential.objects.filter(
+            user=self._user(request),
+            kind=CredentialKind.TASK_LINK,
+            provider=source,
+            config__has_keys=["jql", "account_email"],
+        ).delete()
+
     def _row(self, request: Request, source: str) -> IntegrationCredential | None:
         return IntegrationCredential.objects.filter(
-            user=self._user(request), provider=source
+            user=self._user(request), kind=CredentialKind.EXTERNAL_SOURCE, provider=source
         ).first()
 
     @extend_schema(responses={200: ExternalConnectionSummarySerializer})
@@ -617,11 +633,13 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
-        # Persist directly (not IntegrationCredential.upsert — that validates the
-        # provider against TASK_LINK_PROVIDERS, which reserves ``jira`` for
-        # Enterprise; external sources use the EXTERNAL_TASK_SOURCES namespace).
+        # Persist directly (not IntegrationCredential.upsert, which writes
+        # task-link rows and validates against TASK_LINK_PROVIDERS); external
+        # sources are their own kind, keyed by EXTERNAL_TASK_SOURCES.
+        self._purge_stray_rows(request, source)
         row, _ = IntegrationCredential.objects.update_or_create(
             user=self._user(request),
+            kind=CredentialKind.EXTERNAL_SOURCE,
             provider=source,
             defaults={
                 "secret_ciphertext": encrypt_secret(secret),
@@ -729,7 +747,10 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         user = self._user(request)
-        IntegrationCredential.objects.filter(user=user, provider=source).delete()
+        self._purge_stray_rows(request, source)
+        IntegrationCredential.objects.filter(
+            user=user, kind=CredentialKind.EXTERNAL_SOURCE, provider=source
+        ).delete()
         ExternalWorkItem.objects.filter(user=user, source=source).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -782,7 +803,9 @@ class ExternalConnectionSyncView(IdempotencyMixin, APIView):
             )
         user = cast("User", request.user)
         # A pull needs a stored connection to read the token + config from.
-        if not IntegrationCredential.objects.filter(user=user, provider=source).exists():
+        if not IntegrationCredential.objects.filter(
+            user=user, kind=CredentialKind.EXTERNAL_SOURCE, provider=source
+        ).exists():
             return Response(
                 {"detail": f"No {source} connection to sync — connect it first."},
                 status=status.HTTP_404_NOT_FOUND,

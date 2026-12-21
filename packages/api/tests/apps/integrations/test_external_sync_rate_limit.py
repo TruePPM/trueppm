@@ -64,6 +64,7 @@ def _connect(user: AbstractBaseUser) -> IntegrationCredential:
     return IntegrationCredential.objects.create(
         user=user,
         provider="jira",
+        kind="external_source",
         secret_ciphertext=encrypt_secret("jira-token"),
         base_url=_JIRA_BASE,
         config={"account_email": "priya@acme.io", "jql": "", "status": "connected"},
@@ -324,6 +325,7 @@ def test_poll_does_not_redispatch_a_pull_still_inside_its_retry_after(
     IntegrationCredential.objects.create(
         user=user,
         provider="jira",
+        kind="external_source",
         secret_ciphertext=encrypt_secret("t"),
         base_url="https://acme.atlassian.net",
         config={"status": "connected", "poll_enabled": True},
@@ -357,6 +359,7 @@ def test_an_elapsed_retry_clock_is_dispatched_again(
     IntegrationCredential.objects.create(
         user=user,
         provider="jira",
+        kind="external_source",
         secret_ciphertext=encrypt_secret("t"),
         base_url="https://acme.atlassian.net",
         config={"status": "connected", "poll_enabled": True},
