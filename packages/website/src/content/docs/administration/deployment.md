@@ -732,7 +732,7 @@ Remove `env.DATABASE_URL` from your values: in this mode the chart refuses it.
   `postgresql.operator.synchronousReplicas` (default `1`; `0` is asynchronous and can
   lose the last acknowledged writes on failover), `postgresql.operator.storage.size`
   (default `20Gi`) and `postgresql.operator.imageName` (default
-  `ghcr.io/cloudnative-pg/postgresql:16`). See [Helm values](/administration/helm-values/#bundled-datastores).
+  `ghcr.io/cloudnative-pg/postgresql:16`, pinned by digest). See [Helm values](/administration/helm-values/#bundled-datastores).
 - **Uninstall keeps the database.** The `Cluster` carries
   `helm.sh/resource-policy: keep`, because deleting it deletes its volumes. Remove it
   yourself with `kubectl delete cluster <fullname>-pg` once the data is safe.
