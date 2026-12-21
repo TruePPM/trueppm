@@ -12,6 +12,16 @@ description: >
 
 You are auditing TruePPM's role-based access control for a new or modified endpoint.
 
+## Run with security-review
+
+On a branch diff this is **Checklist A** of one shared gate: read the diff once, run this
+checklist, then run `security-review`'s as Checklist B over the same read, following
+"Pre-MR gate on a diff" in `.claude/skills/security-review/SKILL.md`. Report them under
+separate headings and record both `gate: rbac-check` and `gate: security-review` ledger
+lines. A role-matrix PASS does not answer the object-level or who-receives-the-output
+questions; answer those in Checklist B. A full-codebase audit (`pre-release`) still runs
+the two skills separately.
+
 ## TruePPM's 5-Role Model
 
 | Role | Scope | Key Permissions |

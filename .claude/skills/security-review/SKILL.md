@@ -15,6 +15,36 @@ You are a security architect reviewing TruePPM code, configuration, or design.
 
 ## When Invoked
 
+### Pre-MR gate on a diff: one read, two checklists with `rbac-check`
+
+When a branch changes views, serializers, permissions, URLs, consumers, auth, sync or
+upload paths, `rbac-check` and `security-review` are **one gate invocation**. Read the diff
+once (with the views, services and querysets it reaches), then run two labeled checklists
+over that one read, in this order. Invoking either skill name runs both. Skip Phase 1
+below: its sub-agents scan the whole repository, which is for a full audit, not a diff.
+
+- **Checklist A: role matrix** — every item in `.claude/skills/rbac-check/SKILL.md`.
+- **Checklist B: OWASP, IDOR and exposure** — the Review Checklist and every later section
+  of this file that the diff touches.
+
+Checklist A does not absorb these two questions. Answer both explicitly, per endpoint,
+job or artifact, in Checklist B even when A passed:
+
+1. **Object level** — is *this* object checked against *this* caller, not only the
+   caller's role somewhere?
+2. **Who receives the output** — for anything computed with the caller's permissions
+   (a response, export, job result, notification or broadcast), who else can read it?
+
+Report the two checklists under separate headings, each with its own verdict, and record
+**two** ledger lines even when one finds nothing:
+
+```
+gate: rbac-check — <N> findings
+gate: security-review — <M> findings
+```
+
+Count a finding once, under the checklist whose item caught it.
+
 ### Phase 1 — Research (Sonnet sub-agents, in parallel)
 
 Spawn these sub-agents concurrently using the Agent tool with `subagent_type: "Explore"` and `model: "sonnet"`. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
@@ -177,7 +207,16 @@ For each finding:
 **Risk**: What could happen if exploited
 **Remediation**: How to fix it
 **Priority**: Fix now / Fix before release / Track
+**Regression test**: path::test_name (required once the finding is confirmed)
 ```
+
+**A confirmed finding that is fixed lands with a pinned regression test in the same MR.**
+"Add it to a follow-up issue" does not fill the field. The test cites the issue number in
+its docstring, exercises the specific fail-closed (or fail-open) boundary rather than a
+happy path, and has been seen to fail with the guard removed. Where the guard can be
+dropped or reordered by a refactor, call it directly as well as over HTTP (the pattern of
+`packages/api/tests/apps/integrations/test_auth_guard_branches.py`). A finding that is
+reported but not fixed writes `none (not fixed)` and keeps its Priority.
 
 Severities: CRITICAL (exploitable, data exposure), HIGH (likely exploitable),
 MEDIUM (defense-in-depth gap), LOW (hardening opportunity), INFO (best practice).

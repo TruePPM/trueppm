@@ -139,7 +139,8 @@ Rules for the description:
 `glab mr create`** (and `git push -o merge_request.create`, `glab api -X POST .../merge_requests`)
 until the gates the diff needs have run:
 
-- `rbac-check` + `security-review` when `packages/api/src` views, serializers, permissions, urls,
+- `rbac-check` + `security-review` (one shared-diff read, two labeled checklists, two ledger
+  lines) when `packages/api/src` views, serializers, permissions, urls,
   consumers/routing, auth, sync, or upload paths changed;
 - `broadcast-check` when `packages/api/src` code that can be a write path changed (views,
   serializers, models, services, signals, tasks, consumers). The hook cannot tell whether the

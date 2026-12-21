@@ -216,6 +216,9 @@ and report findings. None needs Opus. `completeness-check` is the one exception,
 and it is not a gate this agent runs on itself — Step 6 covers why and how, and
 uses the same tier as this agent's own escalation call.
 
+`rbac-check` and `security-review` are dispatched as **one** agent: one diff read, two
+labeled checklists, two ledger lines (`.claude/skills/security-review/SKILL.md`).
+
 ### The brief
 
 Each agent's prompt must be **self-contained**. An agent that has to go
