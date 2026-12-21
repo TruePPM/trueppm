@@ -540,6 +540,15 @@ with `failed post-install: job <release>-trueppm-demo-seed failed:
 BackoffLimitExceeded` — the seed Job runs the same boot guards, so a guard failure
 surfaces there.
 
+On the Compose development stack, `docker compose up -d` itself will be able to
+fail with `dependency failed to start: container ... is unhealthy` (ships in
+0.5), naming the `api` container. `celery` and `celery-beat` will wait for `api`,
+and Compose will give up when `api` is not healthy within about 330 s, for
+example on a very slow first migration or a `migrate` that keeps failing.
+`make up` and `scripts/smoke-test.sh` will fail the same way, because both run
+that command. Check the log with `docker compose logs api`, fix the cause if the
+log shows one, then run `docker compose up -d` again.
+
 **Likely causes, in order.**
 
 1. **The database is not reachable yet.** The Compose API command retries

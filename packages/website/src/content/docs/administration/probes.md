@@ -298,8 +298,9 @@ that is what other services should wait on before starting.
 On the development stack (`docker-compose.yml`), `celery` and `celery-beat`
 wait for `api` to report healthy before they start (ships in 0.5). `api`'s
 healthcheck is `/readyz`, which passes only once its `migrate` has finished, so
-neither runs a query against a half-migrated schema on a first boot; they show
-`Created` until then. The production stack orders the same way through its
+neither runs a query against a half-migrated schema on a first boot. Until then
+`docker compose up -d` will keep waiting, and `docker compose ps` from a second
+terminal will show both as `Created`. The production stack orders the same way through its
 one-shot `api-init` service, which both depend on. On the development stack,
 `depends_on` applies only when Compose starts a container, so restarting or rebuilding `api` with new migrations
 runs `migrate` while the already-running `celery` and `celery-beat` keep going;
