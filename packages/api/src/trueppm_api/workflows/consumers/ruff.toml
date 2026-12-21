@@ -1,0 +1,12 @@
+# Import discipline for workflow consumer code (ADR-0080 §E, #653). TID251 is
+# enabled for this directory only: everywhere else these engines are legitimate.
+extend = "../../../../pyproject.toml"
+
+[lint]
+extend-select = ["TID251"]
+
+[lint.flake8-tidy-imports.banned-api]
+"celery".msg = "Workflow consumers must stay engine-neutral: use trueppm_api.workflows (ADR-0080 §E)."
+"dbos".msg = "Workflow consumers must stay engine-neutral: use trueppm_api.workflows (ADR-0080 §E)."
+"temporalio".msg = "Workflow consumers must stay engine-neutral: use trueppm_api.workflows (ADR-0080 §E)."
+"trueppm_api.workflows.backends".msg = "Workflow consumers never bind to a backend: use trueppm_api.workflows (ADR-0080 §E)."
