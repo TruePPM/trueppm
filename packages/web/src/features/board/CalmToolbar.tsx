@@ -527,9 +527,11 @@ const BACKLOG_DENSITY_OPTIONS = [
     icon: DensityComfortableIcon,
   },
   {
+    // Stored value stays `full` so saved preferences survive; the label matches
+    // the board's third tier.
     value: 'full' as BacklogDensity,
-    label: 'Full',
-    ariaLabel: 'Backlog card density: Full',
+    label: 'Detailed',
+    ariaLabel: 'Backlog card density: Detailed',
     icon: DensityDetailedIcon,
   },
 ] as const;

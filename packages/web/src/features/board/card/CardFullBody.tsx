@@ -16,14 +16,15 @@ import { CardHealthPeek } from './CardHealthPeek';
 import { CardTitleButton } from './CardTitleButton';
 import type { BoardCardView } from './useBoardCardView';
 import { useLaneCrumb } from '../LaneCrumbContext';
+import { useEpicName } from '../EpicNameContext';
 
 /**
  * Identity meta row (issue 1230) — a stream/label color tag (keyed to the card's
  * epic, or its WBS phase parent when ungrouped), the visible short id, and a
  * story-points pill. Each element is independently guarded so the row only
  * renders when the card carries that datum. The color dot is decorative
- * (aria-hidden): its meaning — which stream a card belongs to — is redundant
- * grouping, never conveyed by color alone for anything load-bearing (WCAG 1.4.1).
+ * (aria-hidden). When the parent epic's name is known the dot moves into an epic
+ * chip beside that name, so the epic is never told by color alone (WCAG 1.4.1).
  */
 function CardIdentityRow({
   task,
@@ -35,6 +36,7 @@ function CardIdentityRow({
   const streamKey = task.parentEpic ?? task.parentId ?? null;
   const colorFor = useContext(PhaseColorContext);
   const streamColor = streamKey ? colorFor(streamKey) : null;
+  const epicName = useEpicName(task.parentEpic);
   // Prefer the project-qualified reference ("ENG-2026-T-8"), then the compact one
   // ("T-8"). Never the raw `shortId`: the stored value is zero-padded hex, so the
   // card used to read "0000000A" — an internal identifier leaking into the UI,
@@ -43,13 +45,30 @@ function CardIdentityRow({
   if (streamColor === null && !taskRef && task.storyPoints == null) return null;
   return (
     <div className="flex items-center gap-1.5 mt-1 min-w-0">
-      {streamColor !== null && (
+      {epicName !== null && streamColor !== null ? (
         <span
-          className="inline-block w-2 h-2 rounded-full shrink-0"
-          style={{ backgroundColor: streamColor }}
-          title="Stream"
-          aria-hidden="true"
-        />
+          className="inline-flex items-center gap-1 min-w-0 px-1.5 py-px rounded-chip text-xs
+                  bg-neutral-surface-sunken border border-neutral-border text-neutral-text-secondary"
+          title={`Epic: ${epicName}`}
+          data-testid="card-epic-chip"
+        >
+          <span
+            className="inline-block w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: streamColor }}
+            aria-hidden="true"
+          />
+          <span className="sr-only">Epic:</span>
+          <span className="truncate max-w-[7rem]">{epicName}</span>
+        </span>
+      ) : (
+        streamColor !== null && (
+          <span
+            className="inline-block w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: streamColor }}
+            title="Stream"
+            aria-hidden="true"
+          />
+        )
       )}
       {taskRef && (
         <span

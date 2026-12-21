@@ -10,6 +10,7 @@ import { DndContext } from '@dnd-kit/core';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { BoardCard } from './BoardCard';
 import { LaneCrumbProvider } from './LaneCrumbContext';
+import { EpicNameProvider } from './EpicNameContext';
 import type { Task, TaskStatus } from '@/types';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 
@@ -1422,6 +1423,24 @@ describe('BoardCard v2 identity meta (issue 1230)', () => {
     const dot = container.querySelector('span[title="Stream"]');
     expect(dot).not.toBeNull();
     expect((dot as HTMLElement).style.backgroundColor).not.toBe('');
+  });
+
+  it('names the parent epic in a chip when the board supplies the name (#1951)', () => {
+    render(
+      <EpicNameProvider value={new Map([['epic-1', 'Checkout revamp']])}>
+        <DndContext>
+          <BoardCard
+            task={{ ...baseTask, parentEpic: 'epic-1' }}
+            columns={COLUMNS}
+            onMenuMove={() => {}}
+          />
+        </DndContext>
+      </EpicNameProvider>,
+    );
+    const chip = screen.getByTestId('card-epic-chip');
+    expect(chip).toHaveTextContent('Epic:Checkout revamp');
+    expect(chip).toHaveAttribute('title', 'Epic: Checkout revamp');
+    expect(document.querySelector('span[title="Stream"]')).toBeNull();
   });
 
   it('omits the identity meta row when the card has none of the data', () => {

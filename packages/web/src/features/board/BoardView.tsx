@@ -39,6 +39,7 @@ import {
 import { authorLink } from '@/features/schedule/authorParam';
 import { LaneComposeField } from './LaneComposeField';
 import { LaneCrumbProvider } from './LaneCrumbContext';
+import { EpicNameProvider } from './EpicNameContext';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import {
   memo,
@@ -1678,19 +1679,26 @@ function MobileComposeControls({
   );
 }
 
+/** Epic grouping names the epic in the lane header, so cards draw no chip. */
+const NO_EPIC_CHIPS: ReadonlyMap<string, string> = new Map();
+
 /** The board-wide card lookups, in one wrapper so the tree below nests once. */
 function BoardContexts({
   crumbs,
   colorFor,
+  epicNames,
   children,
 }: {
   crumbs: ComponentProps<typeof LaneCrumbProvider>['value'];
   colorFor: (id: string) => string;
+  epicNames: ReadonlyMap<string, string>;
   children: ReactNode;
 }) {
   return (
     <PhaseColorContext.Provider value={colorFor}>
-      <LaneCrumbProvider value={crumbs}>{children}</LaneCrumbProvider>
+      <LaneCrumbProvider value={crumbs}>
+        <EpicNameProvider value={epicNames}>{children}</EpicNameProvider>
+      </LaneCrumbProvider>
     </PhaseColorContext.Provider>
   );
 }
@@ -3312,7 +3320,11 @@ export function BoardView() {
   }
 
   return (
-    <BoardContexts crumbs={laneCrumbs} colorFor={colorFor}>
+    <BoardContexts
+      crumbs={laneCrumbs}
+      colorFor={colorFor}
+      epicNames={groupMode === 'epic' ? NO_EPIC_CHIPS : epicNameById}
+    >
       {/* aria-live region for status change announcements (rule 105) */}
       <div ref={ariaLiveRef} aria-live="polite" className="sr-only" />
       <h1 className="sr-only">Board</h1>
