@@ -5,8 +5,9 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-Three parts of this page describe 0.5 behavior: `GET /api/v1/me/commitment-requests/`,
-the sprint commitment status endpoint, and the `pending_slip_count` field on a sprint.
+Four parts of this page describe 0.5 behavior: `GET /api/v1/me/commitment-requests/`,
+the sprint commitment status endpoint, the `pending_slip_count` field on a sprint, and
+the estimation-poker cards accepted on a Linear or T-shirt project.
 The current release has none of them; everything else on the page is in it.
 :::
 
@@ -241,6 +242,11 @@ The **per-task** endpoint is [paginated](/api/reference/#pagination) instead, re
 | POST | `/api/v1/poker/{id}/reopen/` | Reopen for a re-vote (facilitator) |
 | POST | `/api/v1/poker/{id}/commit/` | Commit the agreed points — writes `Task.story_points` (facilitator) |
 | POST | `/api/v1/poker/{id}/cancel/` | Cancel the round (facilitator) |
+
+From 0.5, a vote's `value` must be a card on the project's `effective_estimation_scale`
+(or `null` for unsure). A commit's `points` must be on that scale too, or be a value voted
+in a revealed round. Any other number returns `400` with the error keyed by the field.
+Through 0.4 both accept only 1, 2, 3, 5, 8, 13 and 21.
 
 See [Estimation poker](/features/estimation-poker/).
 

@@ -12,6 +12,7 @@
  */
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
@@ -293,6 +294,46 @@ describe('useCommitPoker', () => {
     // The committed story_points lands on the task → both the round and the planning backlog refresh.
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: pokerKey('sp1') });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['sprint-backlog'] });
+  });
+});
+
+/** The 400 the server sends for a card that is not on the project's scale. */
+function cardRefused(field: string) {
+  return new AxiosError('Bad Request', 'ERR_BAD_REQUEST', undefined, undefined, {
+    status: 400,
+    data: { [field]: ["13 is not a card on this project's estimation scale."] },
+  } as AxiosResponse);
+}
+
+describe('a card refused as off the scale', () => {
+  const REFUSED = "That card isn't on this project's estimation scale. Pick another card.";
+
+  it('vote: asks for another card, refetches the project, and rolls back', async () => {
+    postMock.mockRejectedValueOnce(cardRefused('value'));
+    const qc = makeQC();
+    qc.setQueryData<PokerSession[]>(pokerKey('sp1'), [makeSession({ id: 's1', my_vote: null })]);
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useCastVote(), { wrapper: makeWrapper(qc) });
+
+    result.current.mutate({ sprintId: 'sp1', sessionId: 's1', value: 13 });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(toastErrorMock.mock.calls).toEqual([[REFUSED]]);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project'] });
+    expect(qc.getQueryData<PokerSession[]>(pokerKey('sp1'))?.[0].my_vote).toBeNull();
+  });
+
+  it('commit: asks for another card and refetches the project', async () => {
+    postMock.mockRejectedValueOnce(cardRefused('points'));
+    const qc = makeQC();
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useCommitPoker(), { wrapper: makeWrapper(qc) });
+
+    result.current.mutate({ sprintId: 'sp1', sessionId: 's1', points: 13 });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(toastErrorMock.mock.calls).toEqual([[REFUSED]]);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project'] });
   });
 });
 

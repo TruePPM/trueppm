@@ -7,9 +7,10 @@
  * invalidates the query so every participant's screen converges.
  */
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast/toast';
+import { extractFieldErrors } from '@/lib/apiError';
 import { optimisticListUpdate } from '@/lib/optimisticCache';
 import type { PokerSession } from '@/types';
 
@@ -30,6 +31,18 @@ export function useSprintPoker(sprintId: string | null | undefined, enabled = tr
     isLoading: query.isLoading,
     error: query.error,
   };
+}
+
+/** Report a failed vote or commit. A 400 on the card itself is permanent: the project's
+ * scale changed after this deck was dealt. Refetch the project, which deals the new deck,
+ * and ask for another card instead of a retry that would be refused again. */
+function reportCardError(qc: QueryClient, error: Error, field: 'value' | 'points', retry: string) {
+  if (extractFieldErrors(error)[field] === undefined) {
+    toast.error(retry);
+    return;
+  }
+  void qc.invalidateQueries({ queryKey: ['project'] });
+  toast.error("That card isn't on this project's estimation scale. Pick another card.");
 }
 
 interface OpenVars {
@@ -94,11 +107,11 @@ export function useCastVote() {
       );
       return { previous };
     },
-    onError: (_e, { sprintId }, ctx) => {
+    onError: (error, { sprintId }, ctx) => {
       // Roll the optimistic card flip back, then tell the voter their vote did
       // not land — the rollback alone is visually silent (#2150).
       if (ctx?.previous) qc.setQueryData(pokerKey(sprintId), ctx.previous);
-      toast.error("Couldn't record your vote — try again.");
+      reportCardError(qc, error, 'value', "Couldn't record your vote — try again.");
     },
     onSettled: (_d, _e, { sprintId }) => {
       void qc.invalidateQueries({ queryKey: pokerKey(sprintId) });
@@ -160,8 +173,8 @@ export function useCommitPoker() {
     },
     // Committing the agreed estimate has no optimistic UI; a failure otherwise
     // leaves the story_points unwritten with no signal (#2150).
-    onError: () => {
-      toast.error("Couldn't commit the estimate — try again.");
+    onError: (error) => {
+      reportCardError(qc, error, 'points', "Couldn't commit the estimate — try again.");
     },
   });
 }

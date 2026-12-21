@@ -153,6 +153,15 @@ governs only the **input widget shape** and the **display label**, never the mat
 
 ### Out of scope (follow-up)
 
+> **Superseded 2026-12-21 (#2105):** planning poker follows the project's effective
+> scale. `FibonacciCardRow` is now `PokerCardRow`, outliers are measured in local deck
+> steps, and the server accepts a vote or commit only if the card is on the scale
+> (`SCALE_CARD_VALUES` in `apps/projects/estimation_scale.py`). A revealed round may
+> also commit a value voted before a scale change. This is the one server-side on-scale
+> check: Q2 still holds for every direct `story_points` write. The bullet below and
+> the other Fibonacci-only poker statements in this ADR are kept as the original
+> decision.
+
 - **Planning poker stays Fibonacci-only.** `poker/FibonacciCardRow` and
   `poker/pokerOutlier` are refactored to *import their Fibonacci list from
   `lib/storyPoints.ts`* (killing two of the three duplicate arrays) but are **not**

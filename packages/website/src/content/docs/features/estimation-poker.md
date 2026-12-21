@@ -46,8 +46,9 @@ sprint), and individual votes are never aggregated into a per-person history.
 - Poker runs on a **planning** sprint, before activation, so committing an estimate sets the
   story's initial size rather than changing scope mid-sprint.
 - T-shirt cards show sizes (XS to XL); the recorded value is the mapped number.
-- The server will record only 1, 2, 3, 5, 8, 13, and 21. On a Linear project, the
-  4, 6, 7, 9, and 10 cards will be refused with an error.
+- A vote must be a card on the project's current scale. If the scale changes during a
+  round, votes already cast are kept, and after the reveal the facilitator can commit
+  any value the team voted, even one off the new scale.
 - The committed value is the story's actual story-points value — the same number
   the [sprint backlog](/features/sprint-backlog/) and [velocity](/features/velocity/)
   read, so there's no separate re-entry step.

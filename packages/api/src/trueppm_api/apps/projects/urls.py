@@ -605,7 +605,7 @@ urlpatterns = [
         SprintViewSet.as_view({"get": "outcome"}),
         name="sprints-outcome",
     ),
-    # Estimation poker (ADR-0179, #863) — sprint-planning Fibonacci voting.
+    # Estimation poker (ADR-0179, #863) — sprint-planning card voting.
     path(
         "sprints/<sprint_pk>/poker/",
         SprintPokerView.as_view(),
