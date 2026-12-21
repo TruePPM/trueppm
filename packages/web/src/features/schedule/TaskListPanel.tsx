@@ -284,6 +284,8 @@ interface Props {
   onMoveRow?: (plan: OutlineMovePlan) => void;
   /** Open the "Move to…" destination picker — the drag's no-drag twin (#2954). */
   onMoveToRequest?: (taskId: string) => void;
+  /** Sprint-committed tasks downstream of a row (#480). Must be identity-stable. */
+  getSprintDownstream?: (taskId: string) => number;
   /**
    * Polite live-region sink for what the drop would do, spoken as the pointer
    * moves. The visual chip rides the target row; this is the same claim for a
@@ -363,6 +365,7 @@ export function TaskListPanel({
   onClassifyRequest,
   onMoveRow,
   onMoveToRequest,
+  getSprintDownstream,
   onAnnounce,
   onAppendTaskAtEnd,
   appendAtEndReadOnly = false,
@@ -692,6 +695,7 @@ export function TaskListPanel({
                   onOutlineDragStart={onMoveRow ? startDrag : undefined}
                   isDragSource={dragSession?.draggedId === task.id}
                   onMoveToRequest={onMoveToRequest}
+                  getSprintDownstream={getSprintDownstream}
                 />
               </div>
             );

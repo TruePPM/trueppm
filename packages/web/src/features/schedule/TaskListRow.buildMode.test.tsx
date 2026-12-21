@@ -109,6 +109,7 @@ function Harness({
   level = 2,
   childCount,
   onMoveToRequest,
+  getSprintDownstream,
   visibleOverride,
   capture,
 }: {
@@ -117,6 +118,7 @@ function Harness({
   /** Structural children under this row — the Σ cell's noun and count (#3027). */
   childCount?: number;
   onMoveToRequest?: (taskId: string) => void;
+  getSprintDownstream?: (taskId: string) => number;
   /** Column visibility for THIS render — #3026 needs a row with `wbs: false`. */
   visibleOverride?: typeof visible;
   capture: { current: Captured | null };
@@ -167,6 +169,7 @@ function Harness({
         childCount={childCount}
         visible={visibleOverride ?? visible}
         onMoveToRequest={onMoveToRequest}
+        getSprintDownstream={getSprintDownstream}
       />
     </BuildModeProvider>
   );
@@ -189,12 +192,14 @@ function PanelStandIn({
   childCount,
   visible: visibleProp,
   onMoveToRequest,
+  getSprintDownstream,
 }: {
   task: Task;
   level: number;
   childCount?: number;
   visible: typeof visible;
   onMoveToRequest?: (taskId: string) => void;
+  getSprintDownstream?: (taskId: string) => number;
 }) {
   const { coarse } = useRowMetrics();
   return (
@@ -206,6 +211,7 @@ function PanelStandIn({
       visible={visibleProp}
       nudgeReserve={resolveNudgeLaneWidth(coarse)}
       onMoveToRequest={onMoveToRequest}
+      getSprintDownstream={getSprintDownstream}
     />
   );
 }
@@ -216,6 +222,7 @@ function renderHarness(
     level?: number;
     childCount?: number;
     onMoveToRequest?: (taskId: string) => void;
+    getSprintDownstream?: (taskId: string) => number;
     visibleOverride?: typeof visible;
   } = {},
 ) {
@@ -529,6 +536,24 @@ describe('TaskListRow — build-mode context menu', () => {
     fireEvent.contextMenu(screen.getByRole('row'), { clientX: 50, clientY: 50 });
     expect(screen.getByRole('menu', { name: 'Row actions' })).toBeInTheDocument();
     expect(c.current.focus.state.rowId).toBe('t-build-1');
+  });
+
+  it('shows the sprint-committed downstream count on Add dependency (#480)', () => {
+    const getSprintDownstream = vi.fn(() => 3);
+    renderHarness({ getSprintDownstream });
+    // Walked only once the menu is open, never on a plain row render.
+    expect(getSprintDownstream).not.toHaveBeenCalled();
+    fireEvent.contextMenu(screen.getByRole('row'), { clientX: 50, clientY: 50 });
+    expect(screen.getByRole('menuitem', { name: /Add dependency/ })).toHaveTextContent(
+      '3 sprint-committed downstream',
+    );
+    expect(getSprintDownstream).toHaveBeenCalledWith('t-build-1');
+  });
+
+  it('shows no sprint hint when nothing downstream is committed (#480)', () => {
+    renderHarness({ getSprintDownstream: () => 0 });
+    fireEvent.contextMenu(screen.getByRole('row'), { clientX: 50, clientY: 50 });
+    expect(screen.queryByText(/sprint-committed/)).not.toBeInTheDocument();
   });
 
   it('menu Edit item enters Name cell-edit', () => {

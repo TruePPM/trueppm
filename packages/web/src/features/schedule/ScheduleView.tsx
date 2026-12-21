@@ -21,6 +21,7 @@ import {
   useCallback,
   useState,
   useEffect,
+  useLayoutEffect,
   useMemo,
   type ComponentProps,
   type Dispatch,
@@ -192,6 +193,9 @@ import { useIterationLabel } from '@/hooks/useIterationLabel';
 import type { Methodology, Task } from '@/types';
 import type { ReactNode } from 'react';
 import { useDependencyHover } from './useDependencyHover';
+import { buildChainAdjacency, resolveChain } from './dependencyChain';
+import { countSprintCommitted } from './sprintBlastRadius';
+import { SprintBlastChip } from './SprintBlastChip';
 import { ScheduleDependencyPicker } from './ScheduleDependencyPicker';
 import type { DependencyDirection } from './deps/linkTypes';
 import { PendingCrossProjectReview } from './PendingCrossProjectReview';
@@ -1172,6 +1176,24 @@ export function ScheduleView() {
   // successor sets via BFS over the unfiltered link graph.
   const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
   const hoverChain = useDependencyHover(hoveredTaskId, allLinks, allTasks);
+
+  // Sprint blast-radius hint (#480): read-only, never gates an action.
+  const hoverSprintDownstream = useMemo(
+    () => countSprintCommitted(hoverChain.successors, allTasks, sprintsById),
+    [hoverChain, allTasks, sprintsById],
+  );
+  // Identity-stable so memoized rows do not re-render on every data change; a row
+  // calls it only while its menu is open.
+  const blastInputsRef = useRef({ allLinks, allTasks, sprintsById });
+  useLayoutEffect(() => {
+    blastInputsRef.current = { allLinks, allTasks, sprintsById };
+  }, [allLinks, allTasks, sprintsById]);
+  const getSprintDownstream = useCallback((taskId: string) => {
+    const { allLinks, allTasks, sprintsById } = blastInputsRef.current;
+    if (sprintsById.size === 0) return 0;
+    const { successors } = resolveChain(taskId, buildChainAdjacency(allLinks, allTasks));
+    return countSprintCommitted(successors, allTasks, sprintsById);
+  }, []);
 
   // #806: if the currently-hovered task is removed from the list (delete,
   // server-side prune, etc.), React's `onMouseLeave` never fires on the
@@ -5390,6 +5412,8 @@ export function ScheduleView() {
         hoveredTaskId={hoveredTaskId}
         handleAddDependencyRequest={handleAddDependencyRequest}
         sprintsById={sprintsById}
+        getSprintDownstream={getSprintDownstream}
+        hoverSprintDownstream={hoverSprintDownstream}
         visiblePhaseInWaitingIds={visiblePhaseInWaitingIds}
         handleAddPhaseFirstChild={handleAddPhaseFirstChild}
         pendingAutoEditId={pendingAutoEditId}
@@ -7414,6 +7438,8 @@ interface ScheduleMainAreaProps {
   hoveredTaskId: string | null;
   handleAddDependencyRequest: (taskId: string, direction?: DependencyDirection) => void;
   sprintsById: ComponentProps<typeof TaskListPanel>['sprintsById'];
+  getSprintDownstream: (taskId: string) => number;
+  hoverSprintDownstream: number;
   visiblePhaseInWaitingIds: Set<string>;
   handleAddPhaseFirstChild: (phaseTaskId: string) => void;
   pendingAutoEditId: string | null;
@@ -7726,6 +7752,8 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     hoveredTaskId,
     handleAddDependencyRequest,
     sprintsById,
+    getSprintDownstream,
+    hoverSprintDownstream,
     visiblePhaseInWaitingIds,
     handleAddPhaseFirstChild,
     pendingAutoEditId,
@@ -7882,6 +7910,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
               hoveredTaskId={hoveredTaskId}
               onAddDependencyRequest={handleAddDependencyRequest}
               sprintsById={sprintsById}
+              getSprintDownstream={getSprintDownstream}
               phaseInWaitingIds={visiblePhaseInWaitingIds}
               onAddPhaseFirstChild={handleAddPhaseFirstChild}
               autoEditTaskId={pendingAutoEditId}
@@ -8019,6 +8048,8 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
             </div>
           </div>
         )}
+
+        <SprintBlastChip count={hoverSprintDownstream} />
 
         {/* Timeline row menu (#2978) — the same portal the Grid opens, reached by
             hit-testing the pointer's row rather than by a DOM row that does not

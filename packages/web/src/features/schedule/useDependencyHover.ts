@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Task, TaskLink } from '@/types';
-import { buildChildrenMap, expandSummaryLinks } from './buildSubgraph';
+import { buildChainAdjacency, resolveChain, type DependencyChain } from './dependencyChain';
 
 /**
  * Hover-driven chain highlight (#475). Resolves the predecessor and successor
@@ -19,17 +19,7 @@ import { buildChildrenMap, expandSummaryLinks } from './buildSubgraph';
  * the task-list panel via `focusChainIds`.
  */
 
-export interface DependencyChain {
-  /** Hovered task id (the chain "origin"). null when nothing is hovered. */
-  hoveredId: string | null;
-  /** All task ids transitively upstream from the hovered task (predecessors). */
-  predecessors: ReadonlySet<string>;
-  /** All task ids transitively downstream (successors). */
-  successors: ReadonlySet<string>;
-  /** Union of predecessors + hoveredId + successors. Used as the focusChainIds
-   *  prop on TaskListPanel — non-members get dimmed. */
-  chain: ReadonlySet<string>;
-}
+export type { DependencyChain };
 
 const EMPTY_CHAIN: DependencyChain = {
   hoveredId: null,
@@ -37,42 +27,6 @@ const EMPTY_CHAIN: DependencyChain = {
   successors: new Set(),
   chain: new Set(),
 };
-
-interface AdjacencyMaps {
-  predsByTask: Map<string, string[]>;
-  succsByTask: Map<string, string[]>;
-}
-
-function buildAdjacency(links: readonly TaskLink[]): AdjacencyMaps {
-  const predsByTask = new Map<string, string[]>();
-  const succsByTask = new Map<string, string[]>();
-  for (const link of links) {
-    const succList = succsByTask.get(link.sourceId);
-    if (succList) succList.push(link.targetId);
-    else succsByTask.set(link.sourceId, [link.targetId]);
-
-    const predList = predsByTask.get(link.targetId);
-    if (predList) predList.push(link.sourceId);
-    else predsByTask.set(link.targetId, [link.sourceId]);
-  }
-  return { predsByTask, succsByTask };
-}
-
-function bfs(startId: string, adjacency: Map<string, string[]>): Set<string> {
-  const visited = new Set<string>();
-  const queue: string[] = [startId];
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    const neighbours = adjacency.get(id);
-    if (!neighbours) continue;
-    for (const n of neighbours) {
-      if (visited.has(n)) continue;
-      visited.add(n);
-      queue.push(n);
-    }
-  }
-  return visited;
-}
 
 /**
  * Settle delay before a hover transition activates the chain (ms). Mouse
@@ -95,18 +49,7 @@ export function useDependencyHover(
   links: TaskLink[],
   tasks: readonly Task[],
 ): DependencyChain {
-  // A task gated on a summary has no literal link to the summary's children (they
-  // are WBS containment), so literal links alone leave it un-highlighted (#3602).
-  // Links without a `type` expand as FS (the SS/SF drop does not apply); fine for
-  // highlighting because the literal links are unioned in below.
-  // The expanded leaf edges are UNIONED with the literal ones so hovering a
-  // summary itself still follows its own links.
-  const adjacency = useMemo(() => {
-    const childrenByParent = buildChildrenMap(tasks as Task[]);
-    if (childrenByParent.size === 0) return buildAdjacency(links);
-    const expanded = expandSummaryLinks(links, childrenByParent, null);
-    return buildAdjacency([...links, ...expanded]);
-  }, [links, tasks]);
+  const adjacency = useMemo(() => buildChainAdjacency(links, tasks), [links, tasks]);
 
   // Debounce hover activation; clear immediately.
   const [coalesced, setCoalesced] = useState<string | null>(null);
@@ -134,13 +77,8 @@ export function useDependencyHover(
     };
   }, [hoveredId]);
 
-  return useMemo(() => {
-    if (!coalesced) return EMPTY_CHAIN;
-    const predecessors = bfs(coalesced, adjacency.predsByTask);
-    const successors = bfs(coalesced, adjacency.succsByTask);
-    const chain = new Set<string>([coalesced]);
-    for (const p of predecessors) chain.add(p);
-    for (const s of successors) chain.add(s);
-    return { hoveredId: coalesced, predecessors, successors, chain };
-  }, [coalesced, adjacency]);
+  return useMemo(
+    () => (coalesced ? resolveChain(coalesced, adjacency) : EMPTY_CHAIN),
+    [coalesced, adjacency],
+  );
 }
