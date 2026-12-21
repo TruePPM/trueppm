@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import {
+  ToolbarOverflowMenu,
+  type ToolbarOverflowItem,
+} from '@/components/toolbar/ToolbarOverflowMenu';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { ChevronDownIcon, ChevronUpIcon, InfoIcon } from '@/components/Icons';
 import type { ReactNode, RefObject } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -950,6 +955,7 @@ function Toolbar({
   facets,
   canEdit,
 }: ToolbarProps) {
+  const inline = useBreakpoint() !== 'sm';
   if (deletePhase !== 'idle') {
     return (
       // `relative z-10` is what makes the buttons' 44px hit pad real (#3446): the
@@ -975,9 +981,44 @@ function Toolbar({
   // Delete button it enables.
   const supportsBulkSelect = mode !== 'outline' && canEdit;
 
+  // Rules 110–112 (#1710): select-all, + Child, expand/collapse and CSV are
+  // secondary and fold into the overflow menu below `md`.
+  const secondaryItems: ToolbarOverflowItem[] = [];
+  if (supportsBulkSelect) {
+    secondaryItems.push({
+      kind: 'checkbox',
+      id: 'select-all',
+      label: 'Select all tasks',
+      checked: allSelected,
+      onChange: onSelectAll,
+      closeOnChange: true,
+    });
+  }
+  if (canEdit && showAddChild) {
+    secondaryItems.push({
+      kind: 'action',
+      id: 'add-child',
+      label: 'Add child task',
+      onSelect: onAddChild,
+    });
+  }
+  if (mode === 'outline') {
+    secondaryItems.push(
+      { kind: 'action', id: 'expand-all', label: 'Expand all', onSelect: onExpandAll },
+      { kind: 'action', id: 'collapse-all', label: 'Collapse all', onSelect: onCollapseAll },
+    );
+  }
+  secondaryItems.push({
+    kind: 'action',
+    id: 'csv',
+    label: 'Export tasks as CSV',
+    disabled: !canExport,
+    onSelect: onCsvExport,
+  });
+
   return (
-    // Mobile (< md): controls wrap to 2 lines, so the container must grow to
-    // contain them (`min-h-9` + `py-1`) — a fixed `h-9` clamps the height while
+    // Mobile (< md): the search field and facet cluster still wrap, so the
+    // container must grow to contain them (`min-h-9` + `py-1`) — a fixed `h-9` clamps the height while
     // the wrapped rows overflow visibly and land on top of the task list below
     // (the #1708 overlap). Desktop (md:+) keeps the single fixed-height nowrap row.
     <div className="flex items-center gap-2 px-3 py-1 md:py-0 min-h-9 md:h-9 border-b border-neutral-border flex-shrink-0 flex-wrap md:flex-nowrap">
@@ -1048,7 +1089,7 @@ function Toolbar({
           same order the chip strip below lists them: Owner · Status · Label. */}
       {facets}
 
-      {supportsBulkSelect && (
+      {inline && supportsBulkSelect && (
         // Same WCAG 2.5.8 treatment as the per-row select box (TaskRow): a
         // transparent centered `before:` overlay enlarges the touch hit-area
         // without resizing the 16px visual box, gated to below `md`. Capped to
@@ -1119,7 +1160,7 @@ function Toolbar({
         </button>
       )}
 
-      {canEdit && showAddChild && (
+      {inline && canEdit && showAddChild && (
         <button
           type="button"
           onClick={onAddChild}
@@ -1133,7 +1174,7 @@ function Toolbar({
         </button>
       )}
 
-      {mode === 'outline' && (
+      {inline && mode === 'outline' && (
         <>
           {/* Icon-only (chevrons): `Tooltip` surfaces the existing `aria-label` to a
               sighted hover/focus/touch user (#2454, rule 287); `describe={false}`
@@ -1167,22 +1208,26 @@ function Toolbar({
         </>
       )}
 
-      <button
-        type="button"
-        onClick={onCsvExport}
-        disabled={!canExport}
-        aria-label="Export tasks as CSV"
-        className="
-          text-xs text-neutral-text-secondary border border-neutral-border rounded
-          h-7 px-3 hover:text-neutral-text-primary hover:border-neutral-text-secondary
-          disabled:text-neutral-text-disabled disabled:cursor-not-allowed
-          disabled:hover:text-neutral-text-disabled disabled:hover:border-neutral-border
-          focus:outline-none focus:ring-2 focus:ring-brand-primary
-          focus:ring-offset-1 transition-colors
-        "
-      >
-        CSV
-      </button>
+      {inline ? (
+        <button
+          type="button"
+          onClick={onCsvExport}
+          disabled={!canExport}
+          aria-label="Export tasks as CSV"
+          className="
+            text-xs text-neutral-text-secondary border border-neutral-border rounded
+            h-7 px-3 hover:text-neutral-text-primary hover:border-neutral-text-secondary
+            disabled:text-neutral-text-disabled disabled:cursor-not-allowed
+            disabled:hover:text-neutral-text-disabled disabled:hover:border-neutral-border
+            focus:outline-none focus:ring-2 focus:ring-brand-primary
+            focus:ring-offset-1 transition-colors
+          "
+        >
+          CSV
+        </button>
+      ) : (
+        <ToolbarOverflowMenu triggerAriaLabel="Grid secondary controls" items={secondaryItems} />
+      )}
     </div>
   );
 }

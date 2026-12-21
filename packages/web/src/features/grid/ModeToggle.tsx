@@ -60,7 +60,7 @@ export function ModeToggle({ mode, onChange }: ModeToggleProps) {
             onClick={() => onChange(m)}
             onKeyDown={(e) => handleKeyDown(e, m)}
             className={[
-              'px-3 text-xs font-medium transition-colors min-w-[64px]',
+              'px-2 md:px-3 text-xs font-medium transition-colors md:min-w-[64px]',
               i > 0 ? 'border-l border-neutral-border' : '',
               isActive
                 ? 'bg-brand-primary text-neutral-text-inverse'

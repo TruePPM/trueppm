@@ -228,33 +228,41 @@ test.describe('Grid view responsive layout (#1701)', () => {
     expect(overflow).toBeLessThanOrEqual(1);
   });
 
-  test('toolbar reflows above the list without overlapping it on a narrow phone (#1708)', async ({ page }) => {
-    // 320px is the narrowest supported width — the toolbar wraps to multiple
-    // rows here. The pre-fix bug clamped the wrapping toolbar to a fixed `h-9`,
-    // so the wrapped rows overflowed the box and rendered on top of the first
-    // task row (the "+ Task"/"CSV" controls overlapping the list).
-    await page.setViewportSize({ width: 320, height: 800 });
-    await setup(page);
-    await page.goto(`${BASE_URL}/grid`);
+  for (const width of [320, 360, 390]) {
+    test(`toolbar does not overlap the list at ${width}px (#1708, #1710)`, async ({ page }) => {
+      // 320px is the narrowest supported width — the toolbar wraps to multiple
+      // rows here. The pre-fix bug clamped the wrapping toolbar to a fixed `h-9`,
+      // so the wrapped rows overflowed the box and rendered on top of the first
+      // task row (the "+ Task"/"CSV" controls overlapping the list).
+      await page.setViewportSize({ width, height: 800 });
+      await setup(page);
+      await page.goto(`${BASE_URL}/grid`);
 
-    const tree = page.getByRole('treegrid', { name: 'Outline task tree' });
-    await expect(tree).toBeVisible({ timeout: 10_000 });
+      const tree = page.getByRole('treegrid', { name: 'Outline task tree' });
+      await expect(tree).toBeVisible({ timeout: 10_000 });
 
-    // The bottom-most toolbar control (+ Task) must sit fully above the first
-    // task row — no vertical overlap.
-    const addTaskBottom = await page
-      .getByRole('button', { name: '+ Task' })
-      .evaluate((el) => el.getBoundingClientRect().bottom);
-    const firstRowTop = await tree
-      .getByRole('row')
-      .first()
-      .evaluate((el) => el.getBoundingClientRect().top);
-    expect(firstRowTop).toBeGreaterThanOrEqual(addTaskBottom - 1);
+      // The bottom-most toolbar control (+ Task) must sit fully above the first
+      // task row — no vertical overlap.
+      const addTaskBottom = await page
+        .getByRole('button', { name: '+ Task' })
+        .evaluate((el) => el.getBoundingClientRect().bottom);
+      const firstRowTop = await tree
+        .getByRole('row')
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().top);
+      expect(firstRowTop).toBeGreaterThanOrEqual(addTaskBottom - 1);
 
-    // Search takes its own full-width row on mobile — the placeholder is legible,
-    // not squeezed to an icon-only sliver sharing the mode-toggle row.
-    await expect(page.getByPlaceholder('Search tasks…')).toBeVisible();
-  });
+      // Search takes its own full-width row on mobile — the placeholder is legible,
+      // not squeezed to an icon-only sliver sharing the mode-toggle row.
+      await expect(page.getByPlaceholder('Search tasks…')).toBeVisible();
+
+      // #1710: secondary controls live in the overflow menu below md.
+      await expect(page.getByRole('button', { name: 'Export tasks as CSV' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Grid secondary controls' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Export tasks as CSV' })).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: 'Expand all' })).toBeVisible();
+    });
+  }
 });
 
 async function openGridFlat(page: import('@playwright/test').Page) {
