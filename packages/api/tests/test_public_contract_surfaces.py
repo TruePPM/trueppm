@@ -14,6 +14,9 @@ no guard, so a rename stayed green in OSS CI and broke the far side silently:
 * **Consumer-originated WebSocket frames.** ``resync_required`` and the
   ``replayed`` envelope key are sent by ``sync/consumers.py`` itself, never through
   ``broadcast_board_event()``, so the broadcast freeze scan never sees them.
+* **Provider registries.** Enterprise imports each registry object by name and calls
+  ``register()`` on it. The catalog test checks the names only against the docs page,
+  so a rename that edits both stays green there.
 
 Each manifest is a literal. A deliberate change is made by editing the literal in
 the same diff, which is the point: the change becomes visible to a reviewer and to
@@ -29,6 +32,8 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+
+import pytest
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "trueppm_api"
 CONSUMERS = SRC / "apps" / "sync" / "consumers.py"
@@ -121,6 +126,24 @@ FROZEN_CONSUMER_ENVELOPE_KEYS: frozenset[str] = frozenset(
 )
 
 
+#: ``module:NAME -> registry class`` for every module-level provider registry.
+FROZEN_PROVIDER_REGISTRIES: dict[str, str] = {
+    "apps.integrations.external_sources:EXTERNAL_TASK_SOURCES": "ProviderRegistry",
+    "apps.integrations.registry:NOTIFICATION_CHANNELS": "ProviderRegistry",
+    "apps.integrations.registry:OUTGOING_CHANNEL_PROVIDERS": "ProviderRegistry",
+    "apps.integrations.registry:TASK_LINK_PROVIDERS": "ProviderRegistry",
+    "workflows.registry:WORKFLOWS": "WorkflowRegistry",
+}
+
+#: ``module:Class.register -> parameter names`` (``self`` included).
+FROZEN_REGISTRY_REGISTER_METHODS: dict[str, tuple[str, ...]] = {
+    "apps.integrations.registry:ProviderRegistry.register": ("self", "key", "handler"),
+    "workflows.registry:WorkflowRegistry.register": ("self", "definition"),
+}
+
+_REGISTRY_CLASSES = frozenset(cls for cls in FROZEN_PROVIDER_REGISTRIES.values())
+
+
 # ---------------------------------------------------------------------------
 # Scanners. Each takes source text so a negative control can feed it a mutation.
 # ---------------------------------------------------------------------------
@@ -196,36 +219,75 @@ def dispatched_kwargs(source: str, signals: set[str]) -> dict[str, set[str]]:
     return found
 
 
+def _param_names(node: ast.FunctionDef) -> tuple[str, ...]:
+    a = node.args
+    params = [p.arg for p in (*a.posonlyargs, *a.args, *a.kwonlyargs)]
+    if a.vararg:
+        params.append("*" + a.vararg.arg)
+    if a.kwarg:
+        params.append("**" + a.kwarg.arg)
+    return tuple(params)
+
+
+def provider_registries(source: str, module: str) -> dict[str, str]:
+    """Module-level ``NAME = <Registry class>(...)`` assignments."""
+    out: dict[str, str] = {}
+    for node in ast.parse(source).body:
+        if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)):
+            continue
+        cls = _callee_name(node.value.func)
+        if cls not in _REGISTRY_CLASSES:
+            continue
+        out.update({f"{module}:{t.id}": cls for t in node.targets if isinstance(t, ast.Name)})
+    return out
+
+
+def registry_register_methods(source: str, module: str) -> dict[str, tuple[str, ...]]:
+    """``register()`` parameters of each registry class defined in the module."""
+    return {
+        f"{module}:{node.name}.register": _param_names(item)
+        for node in ast.parse(source).body
+        if isinstance(node, ast.ClassDef) and node.name in _REGISTRY_CLASSES
+        for item in node.body
+        if isinstance(item, ast.FunctionDef) and item.name == "register"
+    }
+
+
 def register_seams(source: str, module: str) -> dict[str, tuple[str, ...]]:
     """Module-level public ``def register_*`` and their parameter names, in order."""
     seams: dict[str, tuple[str, ...]] = {}
     for node in ast.parse(source).body:
         if isinstance(node, ast.FunctionDef) and node.name.startswith("register_"):
-            a = node.args
-            params = [p.arg for p in (*a.posonlyargs, *a.args, *a.kwonlyargs)]
-            if a.vararg:
-                params.append("*" + a.vararg.arg)
-            if a.kwarg:
-                params.append("**" + a.kwarg.arg)
-            seams[f"{module}:{node.name}"] = tuple(params)
+            seams[f"{module}:{node.name}"] = _param_names(node)
     return seams
 
 
 def consumer_frames(source: str) -> tuple[set[str], set[str]]:
-    """``(event_type literals, envelope keys)`` of dict literals passed to ``send_json``."""
+    """``(event_type literals, envelope keys)`` of dict literals passed to ``send_json``.
+
+    Anything the scan cannot read (a non-literal frame, a ``**`` splat, a computed
+    key, an ``event_type`` named by a variable or constant) is recorded as ``SPLAT``,
+    so it fails the freeze instead of passing unseen. ``event.get(...)`` and
+    ``row[...]`` relay a broadcast type, which ``FROZEN_WS_EVENT_TYPES`` owns.
+    """
     types: set[str] = set()
     keys: set[str] = set()
     for node in ast.walk(ast.parse(source)):
         if not (isinstance(node, ast.Call) and _callee_name(node.func) == "send_json"):
             continue
         if not (node.args and isinstance(node.args[0], ast.Dict)):
+            types.add(SPLAT)
+            keys.add(SPLAT)
             continue
         for k, v in zip(node.args[0].keys, node.args[0].values, strict=True):
             if not (isinstance(k, ast.Constant) and isinstance(k.value, str)):
+                keys.add(SPLAT)
                 continue
             keys.add(k.value)
             if k.value == "event_type" and isinstance(v, ast.Constant):
                 types.add(v.value)
+            elif k.value == "event_type" and isinstance(v, ast.Name | ast.Attribute):
+                types.add(SPLAT)
     return types, keys
 
 
@@ -298,6 +360,17 @@ def test_register_seam_signatures_are_frozen() -> None:
     assert not drift, "\n".join(drift) + _HOW
 
 
+def test_provider_registries_are_frozen() -> None:
+    registries: dict[str, str] = {}
+    methods: dict[str, tuple[str, ...]] = {}
+    for path, text in _sources().items():
+        registries.update(provider_registries(text, _module(path)))
+        methods.update(registry_register_methods(text, _module(path)))
+    drift = _diff(dict(FROZEN_PROVIDER_REGISTRIES), dict(registries))
+    drift += _diff(dict(FROZEN_REGISTRY_REGISTER_METHODS), dict(methods))
+    assert not drift, "\n".join(drift) + _HOW
+
+
 def test_consumer_originated_frames_are_frozen() -> None:
     types, keys = consumer_frames(CONSUMERS.read_text())
     assert types == FROZEN_CONSUMER_FRAME_TYPES, f"frame types drifted: {sorted(types)}{_HOW}"
@@ -355,3 +428,42 @@ def test_negative_control_consumer_frame_rename_is_seen() -> None:
     assert types != FROZEN_CONSUMER_FRAME_TYPES
     _, keys = consumer_frames(text.replace('"replayed": True', '"is_replay": True'))
     assert keys != FROZEN_CONSUMER_ENVELOPE_KEYS
+
+
+@pytest.mark.parametrize(
+    "frame",
+    [
+        "frame",
+        '{**base, "seq": None}',
+        "{key: 1}",
+        '{"event_type": RESYNC, "seq": None}',
+    ],
+)
+def test_negative_control_unreadable_consumer_frame_is_seen(frame: str) -> None:
+    text = (
+        CONSUMERS.read_text() + f"\n\nasync def _extra(self):\n    await self.send_json({frame})\n"
+    )
+    types, keys = consumer_frames(text)
+    assert SPLAT in types | keys
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("TASK_LINK_PROVIDERS = ", "LINK_PROVIDERS = "),
+        ("def register(self, key: str", "def register(self, name: str"),
+    ],
+)
+def test_negative_control_registry_rename_is_seen(old: str, new: str) -> None:
+    path = SRC / "apps" / "integrations" / "registry.py"
+    text = path.read_text()
+    module = _module(path)
+    assert old in text
+
+    def scan(source: str) -> dict[str, object]:
+        return {
+            **provider_registries(source, module),
+            **registry_register_methods(source, module),
+        }
+
+    assert _diff(scan(text), scan(text.replace(old, new)))

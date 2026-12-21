@@ -354,7 +354,7 @@ A surface a client, an operator or the Enterprise repo builds against needs a gu
 | `register_*` seam names and parameters | same file |
 | MCP tool names and parameter names | `packages/mcp/tests/test_tool_surface_freeze.py` |
 | Webhook event types | the capped webhook catalog |
-| Provider registry objects `EXTERNAL_TASK_SOURCES`, `TASK_LINK_PROVIDERS`, `NOTIFICATION_CHANNELS`, `OUTGOING_CHANNEL_PROVIDERS` (`apps/integrations`) | none automated (#4387) |
+| Provider registry object names (`apps/integrations`, `WORKFLOWS`) and their `register()` parameters | `packages/api/tests/test_public_contract_surfaces.py` (handler base-class method signatures are not frozen) |
 | Operator env vars and Helm values keys | none automated; the grep above |
 
 ## Key Architectural Constraints
