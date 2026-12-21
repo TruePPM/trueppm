@@ -478,8 +478,9 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
         DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)
 
     All actions require authentication and are self-scoped to ``request.user`` —
-    the ``(user, provider)`` filter is the single IDOR boundary, so another
-    user's connection is invisible by construction.
+    the ``(user, kind, provider)`` filter is the single IDOR boundary, so another
+    user's connection is invisible by construction. ``kind`` keeps a task-link
+    credential of the same provider name out of this namespace.
     """
 
     # Plain (non-ClassVar) annotations: DRF's APIView declares these as instance
@@ -689,7 +690,7 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
 
         The only mutation on a *stored* connection that does not go through the
         connect wizard, because it is the only one that needs no credential. The
-        IDOR boundary is the same single ``(user, provider)`` filter every other
+        IDOR boundary is the same single ``(user, kind, provider)`` filter every other
         action uses (``self._row``): a source another user connected simply does
         not exist for this caller, so a 404 is a "you have no such connection",
         never a leak that someone else does.
