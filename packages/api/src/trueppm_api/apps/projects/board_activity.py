@@ -374,24 +374,29 @@ def _field_changes(
         old_val = getattr(older, field, None)
         if new_val == old_val:
             continue
-        if field == "assignee_id" and not show_people:
-            hidden: dict[str, Any] = {"field": "assignee", "old": None, "new": None}
-            if old_val is not None:
-                hidden["old_display"] = HIDDEN_RELATION_DISPLAY
-            if new_val is not None:
-                hidden["new_display"] = HIDDEN_RELATION_DISPLAY
-            changes.append(hidden)
-        elif field == "assignee_id":
-            changes.append(
-                {
-                    "field": "assignee",
-                    "old": user_names.get(old_val) if old_val is not None else None,
-                    "new": user_names.get(new_val) if new_val is not None else None,
-                }
-            )
+        if field == "assignee_id":
+            changes.append(_assignee_change(old_val, new_val, user_names, show_people))
         else:
             changes.append({"field": field, "old": _scalar(old_val), "new": _scalar(new_val)})
     return changes
+
+
+def _assignee_change(
+    old_val: Any, new_val: Any, user_names: dict[Any, str], show_people: bool
+) -> dict[str, Any]:
+    """The assignee delta, with names withheld when ``show_people`` is false."""
+    if show_people:
+        return {
+            "field": "assignee",
+            "old": user_names.get(old_val) if old_val is not None else None,
+            "new": user_names.get(new_val) if new_val is not None else None,
+        }
+    hidden: dict[str, Any] = {"field": "assignee", "old": None, "new": None}
+    if old_val is not None:
+        hidden["old_display"] = HIDDEN_RELATION_DISPLAY
+    if new_val is not None:
+        hidden["new_display"] = HIDDEN_RELATION_DISPLAY
+    return hidden
 
 
 def _sprint_event(

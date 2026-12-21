@@ -510,6 +510,14 @@ LEGACY_ENUM_DESCRIPTIONS: dict[str, str] = {
 }
 
 
+def _with_legacy_notes(desc: str) -> str:
+    """``desc`` with each legacy choice line substituted, at most once."""
+    for generated, legacy in LEGACY_ENUM_DESCRIPTIONS.items():
+        if generated in desc and legacy not in desc:
+            desc = desc.replace(generated, legacy)
+    return desc
+
+
 def _mark_legacy_enum_values(node: Any) -> None:
     """Rewrite each generated choice line in :data:`LEGACY_ENUM_DESCRIPTIONS` in place.
 
@@ -519,10 +527,7 @@ def _mark_legacy_enum_values(node: Any) -> None:
     if isinstance(node, dict):
         desc = node.get("description")
         if isinstance(desc, str):
-            for generated, legacy in LEGACY_ENUM_DESCRIPTIONS.items():
-                if generated in desc and legacy not in desc:
-                    desc = desc.replace(generated, legacy)
-            node["description"] = desc
+            node["description"] = _with_legacy_notes(desc)
         for value in node.values():
             _mark_legacy_enum_values(value)
     elif isinstance(node, list):

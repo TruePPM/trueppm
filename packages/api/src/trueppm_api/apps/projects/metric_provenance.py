@@ -469,6 +469,30 @@ def latest_forecast_result(
     return None, qs.filter(project_id=project_id).order_by("-taken_at").first()
 
 
+def _forecast_day(value: Any) -> date | None:
+    """A cached forecast date: the cache holds ISO strings, a row holds dates."""
+    return date.fromisoformat(value) if isinstance(value, str) else value
+
+
+def _forecast_from_cache_entry(entry: dict[str, Any]) -> dict[str, Any] | None:
+    """One :func:`latest_forecast_by_project` row from a cache entry.
+
+    ``None`` when the entry has no P80 or run time, so the project is left out.
+    """
+    p80 = entry.get("p80")
+    if p80 is None or not entry.get("last_run_at"):
+        return None
+    return {
+        "p50": _forecast_day(entry.get("p50")),
+        "p80": _forecast_day(p80),
+        "p95": _forecast_day(entry.get("p95")),
+        "last_run_at": entry["last_run_at"],
+        "p80_at_day_start": entry.get("p80_at_day_start"),
+        "plan_version": entry.get("plan_version"),
+        "engine_epoch": entry.get("engine_epoch"),
+    }
+
+
 def latest_forecast_by_project(
     project_ids: Iterable[Any], *, persisted_only: bool = False
 ) -> dict[str, dict[str, Any]]:
@@ -515,9 +539,6 @@ def latest_forecast_by_project(
     # Lazy: scheduling.views imports this module at load time.
     from trueppm_api.apps.scheduling.views import mc_latest_cache_key, mc_latest_read_floor
 
-    def _day(value: Any) -> date | None:
-        return date.fromisoformat(value) if isinstance(value, str) else value
-
     ids = [str(pid) for pid in project_ids]
     if not ids:
         return {}
@@ -530,17 +551,9 @@ def latest_forecast_by_project(
         if entry is None:
             uncached.append(pid)
             continue
-        p80 = entry.get("p80")
-        if p80 is not None and entry.get("last_run_at"):
-            out[pid] = {
-                "p50": _day(entry.get("p50")),
-                "p80": _day(p80),
-                "p95": _day(entry.get("p95")),
-                "last_run_at": entry["last_run_at"],
-                "p80_at_day_start": entry.get("p80_at_day_start"),
-                "plan_version": entry.get("plan_version"),
-                "engine_epoch": entry.get("engine_epoch"),
-            }
+        row = _forecast_from_cache_entry(entry)
+        if row is not None:
+            out[pid] = row
     if uncached:
         newest = (
             MonteCarloRun.objects.filter(
