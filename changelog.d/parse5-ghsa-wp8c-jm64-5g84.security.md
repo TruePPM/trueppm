@@ -1,0 +1,1 @@
+Upgraded parse5 to 8.1.1 in the web test toolchain (via jsdom) and the documentation site build (via `hast-util-raw` 9.2.2 and `hast-util-from-html` 2.1.0), clearing GHSA-wp8c-jm64-5g84, a denial of service through incorrect low-surrogate pairing. Neither copy ships in the application bundle.
