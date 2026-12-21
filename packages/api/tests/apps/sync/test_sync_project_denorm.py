@@ -274,9 +274,26 @@ _PRE_SYNC_PROJECT = [
 ]
 
 
-def _migrate(targets: list[tuple[str, str]]) -> None:
+def _unapply_to(targets: list[tuple[str, str]]) -> None:
+    """Roll the schema back to ``targets``, one migration at a time.
+
+    ``MigrationExecutor.migrate(targets)`` would do this in one call, but its
+    backward path first walks the whole forward plan and re-renders the full model
+    state after every operation of every applied migration between the first and
+    the last one it unapplies: about 65 unrelated migrations here, for 7 that are
+    actually rolled back. That walk was 12 s of this test's 16 s locally, and the
+    test's CI baseline is 47.9 s against the 180 s per-test timeout, whose
+    thread-method kill takes the whole xdist worker down with no traceback. Each
+    migration's reverse needs only the
+    state of its own dependencies, which ``loader.project_state`` builds without
+    rendering, so this costs one render per rolled-back migration. The reverse
+    plan order (dependents first) is still Django's own.
+    """
     executor = MigrationExecutor(connection)
-    executor.migrate(targets)
+    for migration, backwards in executor.migration_plan(targets):
+        assert backwards, f"{migration} is a forward step; targets must be applied"
+        state = executor.loader.project_state((migration.app_label, migration.name), at_end=False)
+        executor.unapply_migration(state, migration)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -306,7 +323,7 @@ def test_migrations_backfill_sync_project_over_populated_tables() -> None:
     }
 
     try:
-        _migrate(_PRE_SYNC_PROJECT)
+        _unapply_to(_PRE_SYNC_PROJECT)
         with connection.cursor() as cur:
             for model in expected_models(expected):
                 cols = [

@@ -43,6 +43,56 @@ spec:
         {{- with (include "trueppm.mediaVolume" .) }}
         {{- . | nindent 8 }}
         {{- end }}
+      initContainers:
+        # Hold beat until the schema matches this image's migrations (#5426).
+        # Migrations run in the api pods' `migrate` init container, and a
+        # Deployment has no ordering against another Deployment, so on a fresh
+        # install beat used to start ticking the drain tasks every 30 s while
+        # that migrate was still running. The workers then queried tables the
+        # migration held AccessExclusiveLock on, which can deadlock the migrate.
+        # `migrate --check` applies nothing: it exits non-zero while any
+        # migration this image knows is unapplied (or the database is not
+        # reachable yet), and 0 once the schema is in sync or ahead. The workers
+        # are not gated: they query only when handed a task, and both producers
+        # (beat, and api's main container) already start after migrations.
+        - name: wait-for-migrations
+          image: "{{ .Values.image.repository }}:{{ include "trueppm.imageTag" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              until python manage.py migrate --check --noinput >/dev/null; do
+                echo "celery-beat: migrations not applied yet (the api pods' migration init container is still running, or the database is not reachable); rechecking in 5s"
+                sleep 5
+              done
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          {{- with (include "trueppm.envFromList" . | fromYamlArray) }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # The same env list as the api pods' migrate init container. Its
+          # DATABASE_URL is the one beat uses, so with the chart's PgBouncer
+          # enabled this read goes through the transaction pooler, as the api's
+          # migrate does. That is safe: `migrate --check` only reads
+          # django_migrations in short transactions and holds no session state
+          # (no advisory lock, no server-side cursor). It sets no resources,
+          # like the api's migrate init container: its measured peak RSS is
+          # close to the demo beat limit (192Mi), so beat's limits would risk
+          # an OOMKill that leaves the pod stuck in Init.
+          env:
+            {{- include "trueppm.envVars" . | nindent 12 }}
+            {{- include "trueppm.connectionEnv" . | nindent 12 }}
+            {{- include "trueppm.datastoreSecurityEnv" . | nindent 12 }}
+            {{- include "trueppm.mediaEnv" . | nindent 12 }}
+            {{- include "trueppm.demoReadOnlyEnv" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- with (include "trueppm.mediaVolumeMount" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
       containers:
         - name: celery-beat
           image: "{{ .Values.image.repository }}:{{ include "trueppm.imageTag" . }}"

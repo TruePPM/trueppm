@@ -9,6 +9,9 @@ The Kubernetes celery beat liveness probe described below (a schedule-file
 existence check) ships in 0.5. Releases through 0.4 run `celery inspect ping`
 against the fleet from inside the beat container, which imports Django into beat's
 own cgroup on every probe; on a tightly limited install that can OOM-kill beat.
+Beat's `wait-for-migrations` init container, and the development Compose stack's
+`celery` and `celery-beat` waiting for `api` to report healthy, also ship in 0.5;
+through 0.4 both start while migrations are still running.
 Everything else on this page describes the current release.
 :::
 
@@ -200,6 +203,20 @@ time on every backend. A beat that is running but no longer ticking is caught by
 [Beat Liveness](/administration/beat-liveness/), not by this probe. Tune it with
 `probes.beat.liveness.*`; `probes.beat.scheduleFile` sets the path.
 
+**Start-up gate — a `wait-for-migrations` init container** (ships in 0.5).
+Migrations run in the api pods' `migrate` init container, and Kubernetes has no
+ordering between two Deployments, so on a fresh install beat could start
+dispatching its drain tasks every 30 seconds while that migration was still
+running. The workers then queried tables the migration held an exclusive lock
+on, which can deadlock the migration. The init container runs
+`python manage.py migrate --check` (it applies nothing) every 5 seconds until
+the schema matches beat's image, so the pod shows `Init:0/1` until the api's
+migration finishes. The workers are not gated: they query the database only when
+handed a task, and both task producers, beat and the api container, start after
+migrations. The gate orders first start only: on `helm upgrade` the new api pods
+migrate while the previous release's worker pods are still running tasks, so an
+upgrade's migrations still run alongside worker queries.
+
 **No readiness probe, on purpose.** Beat is a pinned singleton behind no
 Service (`replicas: 1`, `strategy: Recreate`) — a readiness probe would gate
 nothing beyond rolling-update pacing that a singleton does not do, while still
@@ -277,6 +294,17 @@ Docker Compose has one healthcheck per service, not three, so each maps to
 whichever Kubernetes probe answers the question a Compose `depends_on:
 condition: service_healthy` actually needs — almost always readiness, since
 that is what other services should wait on before starting.
+
+On the development stack (`docker-compose.yml`), `celery` and `celery-beat`
+wait for `api` to report healthy before they start (ships in 0.5). `api`'s
+healthcheck is `/readyz`, which passes only once its `migrate` has finished, so
+neither runs a query against a half-migrated schema on a first boot. Until then
+`docker compose up -d` will keep waiting, and `docker compose ps` from a second
+terminal will show both as `Created`. The production stack orders the same way through its
+one-shot `api-init` service, which both depend on. On the development stack,
+`depends_on` applies only when Compose starts a container, so restarting or rebuilding `api` with new migrations
+runs `migrate` while the already-running `celery` and `celery-beat` keep going;
+stop them first (`docker compose stop celery celery-beat`) if that matters.
 
 | Service | Compose healthcheck | Mirrors |
 |---|---|---|

@@ -405,10 +405,10 @@ the pod closes both without auditing every call site that could someday open a
 socket — the same "deny by default, allow-list the exception" shape as D2's
 request-method fence, one layer down the stack.
 
-Celery BEAT is deliberately excluded: it only ever dials the broker (Valkey), and
-its own ingress-deny policy above already documents that beat opens no other
-connection. Restricting an egress path it does not use would add a policy with
-nothing to assert.
+Celery BEAT is deliberately excluded: the beat pod dials only the chart's own
+datastores, the broker (Valkey) and, from its wait-for-migrations init container
+(#5426), PostgreSQL (or PgBouncer) to read django_migrations. It sends none of the
+outbound effects this policy exists to stop.
 
 CI: scripts/helm-netpol-drill.sh extends its existing probe suite with cases for
 this policy rather than standing up a second harness.

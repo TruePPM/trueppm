@@ -38,6 +38,10 @@
 #      worker;
 #   6. GET /api/v1/health/beat/ returns 200, proving celery-beat actually
 #      dispatches CELERY_BEAT_SCHEDULE rather than merely being declared.
+#   7. neither the worker nor beat queried a half-migrated schema on first
+#      boot: no `relation/column ... does not exist` in their logs and no
+#      `deadlock detected` in the db log (#5426). The stack comes up healthy
+#      either way, so 1-6 cannot see it.
 #
 # ── demo leg (DRILL_MODE=demo) ────────────────────────────────────────────────
 # Boots the UNMODIFIED docker-compose.demo.yml. Its `api`/`web` images
@@ -368,6 +372,40 @@ PY
     }
     sleep 5
   done
+
+  # Run last, once beat has provably dispatched (above), so both startup
+  # lines below are in the logs.
+  # #5426: celery and celery-beat must not query the schema before api's
+  # migrate finishes (their `depends_on: api: service_healthy`). Without that
+  # ordering the stack still comes up healthy, so the health checks above
+  # cannot see the regression; the worker's task tracebacks can. A query
+  # against a half-migrated schema logs `relation "x" does not exist` or
+  # `column x does not exist` in the WORKER's log (beat only dispatches, so
+  # its log carries none of it), and a lock deadlock with the migrate logs
+  # `deadlock detected` in the db log whichever side Postgres cancels.
+  log "asserting celery/celery-beat issued no query against a half-migrated schema (#5426)"
+  premigration_re='(relation "[^"]+"|column [A-Za-z0-9_."]+) does not exist|deadlock detected'
+  # Captured into variables, then grepped from here-strings: no pipe, so
+  # neither a failed `logs` (checked) nor grep -q's early exit (SIGPIPE under
+  # pipefail) can turn into a silent pass.
+  worker_logs="$(compose logs --no-color celery celery-beat 2>&1)" \
+    || fail "could not read the celery/celery-beat logs: ${worker_logs}"
+  db_logs="$(compose logs --no-color db 2>&1)" \
+    || fail "could not read the db logs: ${db_logs}"
+  # Positive controls: both processes' startup lines are in what was read, so
+  # an empty or truncated capture cannot pass for a clean one.
+  grep -qE 'celery@[^ ]+ ready\.' <<<"${worker_logs}" \
+    || fail "the celery worker's 'ready.' line is not in its log; the pre-migration query check would be vacuous"
+  grep -q 'beat: Starting' <<<"${worker_logs}" \
+    || fail "celery-beat's 'beat: Starting' line is not in its log; the pre-migration query check would be vacuous"
+  if grep -qE "${premigration_re}" <<<"${worker_logs}"; then
+    grep -E "${premigration_re}" <<<"${worker_logs}" | sed -n 1,20p | sed "$SED_INDENT2" >&2 || true
+    fail "celery/celery-beat queried the schema before migrations finished (#5426)"
+  fi
+  if grep -q 'deadlock detected' <<<"${db_logs}"; then
+    grep -E -A3 'deadlock detected' <<<"${db_logs}" | sed -n 1,20p | sed "$SED_INDENT2" >&2 || true
+    fail "PostgreSQL logged a deadlock during first boot (#5426)"
+  fi
 
   log "dev compose drill passed"
 
