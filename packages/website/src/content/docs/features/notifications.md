@@ -334,8 +334,7 @@ not the in-app row.
 ## Config-change notices
 
 Removing a board lane, hiding a board column, hiding one of the Reporting,
-Time tracking, Baselines or Monte Carlo views, or switching the methodology
-preset changes the surface **everyone** works on, not just the person who
+Baselines or Monte Carlo views, or switching the methodology preset changes the surface **everyone** works on, not just the person who
 clicked. All four send an inbox notice — though who receives it depends on what
 moved.
 
@@ -359,7 +358,7 @@ of what actually arrives:
   preset from Agile to Waterfall. Baselines and Monte Carlo are now shown. Your
   7 items keep their status, dates and assignments — what changed is where you
   find them."
-- *The views in this project changed* — "Dana hid Time tracking in this project.
+- *The views in this project changed* — "Dana hid Reporting in this project.
   Your 7 items keep their status, dates and assignments — what changed is where
   you find them."
 - *This project now runs as Waterfall* — "Dana switched this project's planning

@@ -313,8 +313,8 @@ export interface ApiProjectDetail {
    */
   inherited_surface_visibility: SurfaceVisibility;
   /**
-   * Server-owned: `false` means the stored preference changes nothing on any screen,
-   * so its settings row renders inert. Not a permission signal. Optional because an
+   * Server-owned: `false` means no client acts on the stored preference (at most it
+   * is displayed back), so its settings row renders inert. Not a permission signal. Optional because an
    * API one release older does not send it.
    */
   surface_consumers?: SurfaceConsumers;

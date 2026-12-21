@@ -33,7 +33,13 @@ export function SprintPlanningRail({
 }: Props) {
   const capacity = useSprintCapacity(plannedSprint.id);
   const milestone = plannedSprint.target_milestone_detail;
-  const variance = milestone?.rollup?.variance_days;
+  // With several sprints feeding the milestone (#2644) the rollup is the whole
+  // milestone's: its percent is captioned as such, and the variance shown here is
+  // this sprint's own, since the rollup's may be another team's.
+  const shared = (milestone?.targeting_sprint_count ?? 1) > 1;
+  const variance = shared
+    ? milestone?.targeting_sprints?.find((s) => s.id === plannedSprint.id)?.variance_days
+    : milestone?.rollup?.variance_days;
 
   return (
     <aside
@@ -88,7 +94,7 @@ export function SprintPlanningRail({
                   <span className="tppm-mono">
                     {Math.round(milestone.rollup.percent_complete)}%
                   </span>{' '}
-                  complete
+                  complete{shared && ' (whole milestone)'}
                 </>
               )}
             </p>
