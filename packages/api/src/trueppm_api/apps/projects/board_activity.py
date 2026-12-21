@@ -28,6 +28,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from django.contrib.auth import get_user_model
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
 from trueppm_api.apps.access.models import Role
@@ -82,6 +83,7 @@ def build_board_activity(
     limit: int = DEFAULT_LIMIT,
     role: int | None = None,
     sprint_id: str | None = None,
+    to_status: str | None = None,
 ) -> dict[str, Any]:
     """Build one page of the board activity feed (ADR-0160).
 
@@ -98,6 +100,9 @@ def build_board_activity(
             task is currently in this sprint OR that reference this sprint directly
             (an entered/exited/moved event whose old-or-new sprint is this one), so a
             removal stays visible in the sprint it left even after the task moves on.
+        to_status: optional destination status (#1277) — return only ``task_updated``
+            events that moved a card INTO this status. Unlike the other filters it
+            is applied in SQL, so pages and ``next_until`` cover all history.
 
     Returns:
         ``{"results": [event, ...], "next_until": <iso str | None>}`` where each event
@@ -115,9 +120,14 @@ def build_board_activity(
     cap = _OVERFETCH * limit
 
     events: list[dict[str, Any]] = []
-    if wanted & (_TASK_EVENT_TYPES | _SPRINT_EVENT_TYPES):
+    if to_status is not None:
+        if "task_updated" in wanted:
+            events = _status_move_events(
+                project, until, since, to_status, actor_id, sprint_id, limit, role
+            )
+    elif wanted & (_TASK_EVENT_TYPES | _SPRINT_EVENT_TYPES):
         events.extend(_history_events(project, until, since, wanted, cap, role))
-    if wanted & _COMMENT_EVENT_TYPES:
+    if to_status is None and wanted & _COMMENT_EVENT_TYPES:
         events.extend(_comment_events(project, until, since, cap))
 
     # Sprint scope (ADR-0412, #1946) is applied AFTER the per-source fetch for the
@@ -125,14 +135,14 @@ def build_board_activity(
     # the HistoricalTask query would drop the immediately-prior row a diff needs, and
     # it could not express the "event references the sprint it *left*" case that keeps
     # a removal visible in the sprint it was pulled from.
-    if sprint_id is not None:
+    if sprint_id is not None and to_status is None:
         events = _filter_by_sprint(events, str(sprint_id))
 
     # Actor filtering is applied AFTER the per-source fetch, not pushed into the
     # HistoricalTask query: filtering the source rows by actor would drop the
     # immediately-prior row a diff needs (a status change by A diffs against B's
     # prior save), leaving the actor's change with no computable delta.
-    if actor_id is not None:
+    if actor_id is not None and to_status is None:
         wanted_actor = str(actor_id)
         events = [e for e in events if e["actor_id"] == wanted_actor]
 
@@ -210,30 +220,102 @@ def _history_events(
     by_task: dict[Any, list[Any]] = defaultdict(list)
     for row in rows:
         by_task[row.id].append(row)
+    pairs = [
+        (rec, group[i + 1] if i + 1 < len(group) else None)
+        for group in by_task.values()
+        for i, rec in enumerate(group)
+    ]
+    events = _events_from_pairs(pairs, wanted, role)
+    _attach_scope_change_status(events)
+    return events
 
+
+def _status_move_events(
+    project: Project,
+    until: datetime,
+    since: datetime | None,
+    to_status: str,
+    actor_id: Any,
+    sprint_id: str | None,
+    limit: int,
+    role: int | None,
+) -> list[dict[str, Any]]:
+    """``task_updated`` events that moved a card into ``to_status`` (#1277).
+
+    Every predicate runs in SQL: moves into one status are sparse, so filtering the
+    bounded batch ``_history_events`` reads would return empty or short pages and
+    end pagination while older matches still exist. The prior row is found per
+    candidate by subquery (same project, as the batch diff does), then loaded in one
+    query. Returns at most ``limit + 1`` events so the caller can tell there is more.
+    """
+    from trueppm_api.apps.projects.models import Task
+
+    HistoricalTask = Task.history.model
+
+    prior = HistoricalTask.objects.filter(
+        project_id=project.pk, id=OuterRef("id"), history_date__lt=OuterRef("history_date")
+    ).order_by("-history_date", "-history_id")
+    qs = (
+        HistoricalTask.objects.filter(
+            project_id=project.pk,
+            history_type="~",
+            status=to_status,
+            history_date__lt=until,
+        )
+        .annotate(
+            prior_history_id=Subquery(prior.values("history_id")[:1]),
+            prior_status=Subquery(prior.values("status")[:1]),
+        )
+        .filter(prior_status__isnull=False)
+        .exclude(prior_status=to_status)
+    )
+    if since is not None:
+        qs = qs.filter(history_date__gte=since)
+    if actor_id is not None:
+        # User ids are integers; anything else matches nobody (never a 500).
+        raw = str(actor_id)
+        if not (raw.isdecimal() and len(raw) < 19):
+            return []
+        qs = qs.filter(history_user_id=int(raw))
+    if sprint_id is not None:
+        qs = qs.filter(id__in=Task.objects.filter(sprint_id=sprint_id).values("pk"))
+
+    rows = list(qs.order_by("-history_date", "-history_id")[: limit + 1])
+    older = {
+        row.history_id: row
+        for row in HistoricalTask.objects.filter(history_id__in=[r.prior_history_id for r in rows])
+    }
+    return _events_from_pairs(
+        [(rec, older.get(rec.prior_history_id)) for rec in rows], {"task_updated"}, role
+    )
+
+
+def _events_from_pairs(
+    pairs: list[tuple[Any, Any]],
+    wanted: set[str] | frozenset[str],
+    role: int | None,
+) -> list[dict[str, Any]]:
+    """Turn ``(row, prior row or None)`` history pairs into feed events."""
     # Resolve the user + sprint references that appear, in two bulk queries.
     # Account relation values (the assignee) follow the project-history policy (#5083):
     # resolved only for Admin+, and never loaded below it. The ACTOR of a change stays
     # visible to every member (ADR-0394), so ``history_user_id`` is always resolved.
     show_people = role is not None and role >= Role.ADMIN
-    user_ids = {r.history_user_id for r in rows if r.history_user_id is not None}
+    user_ids = {r.history_user_id for r, _ in pairs if r.history_user_id is not None}
     if show_people:
-        user_ids |= {r.assignee_id for r in rows if r.assignee_id is not None}
-    sprint_ids = {r.sprint_id for r in rows if r.sprint_id is not None}
+        user_ids |= {r.assignee_id for r, _ in pairs if r.assignee_id is not None}
+    sprint_ids = {r.sprint_id for r, _ in pairs if r.sprint_id is not None}
     user_names = _user_name_map(user_ids)
     sprint_names = _sprint_name_map(sprint_ids)
 
     hide_cost = role is not None and role < Role.MEMBER
     events: list[dict[str, Any]] = []
-    for group in by_task.values():
-        for i, rec in enumerate(group):
-            older = group[i + 1] if i + 1 < len(group) else None
-            events.extend(
-                _events_from_record(
-                    rec, older, wanted, user_names, sprint_names, hide_cost, show_people
-                )
+    for rec, older in pairs:
+        events.extend(
+            _events_from_record(
+                rec, older, wanted, user_names, sprint_names, hide_cost, show_people
             )
-    _attach_scope_change_status(events)
+        )
     return events
 
 

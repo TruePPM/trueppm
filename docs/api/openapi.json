@@ -39473,6 +39473,14 @@
                     },
                     {
                         "in": "query",
+                        "name": "to_status",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Only cards moved into this status: BACKLOG, NOT_STARTED, IN_PROGRESS, REVIEW, ON_HOLD, COMPLETE. Returns task_updated events only (empty if `type` excludes task_updated); combines with the other filters."
+                    },
+                    {
+                        "in": "query",
                         "name": "type",
                         "schema": {
                             "type": "string"

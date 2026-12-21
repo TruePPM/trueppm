@@ -1,4 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { BoardActivityPanel } from './BoardActivityPanel';
@@ -10,6 +11,10 @@ vi.mock('./useBoardActivity', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./useBoardActivity')>();
   return { ...actual, useBoardActivity: useBoardActivityMock };
 });
+
+vi.mock('@/hooks/useBoardConfig', () => ({
+  useBoardConfig: () => ({ columns: [{ status: 'REVIEW', label: 'QA' }] }),
+}));
 
 function ret(over: Record<string, unknown> = {}) {
   return {
@@ -37,7 +42,10 @@ function renderPanel(over: { sprintId?: string | null } = {}) {
   );
 }
 
-beforeEach(() => useBoardActivityMock.mockReset());
+beforeEach(() => {
+  useBoardActivityMock.mockReset();
+  window.localStorage.clear();
+});
 
 describe('BoardActivityPanel', () => {
   it('renders the header with refresh and close controls', () => {
@@ -107,5 +115,83 @@ describe('BoardActivityPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scope changes' }));
     expect(screen.getByText('No matching activity in this sprint.')).toBeInTheDocument();
     expect(screen.queryByText('No activity in this sprint yet.')).not.toBeInTheDocument();
+  });
+
+  it('restores the last-used filter set for the project on reopen (#1277)', async () => {
+    const user = userEvent.setup();
+    useBoardActivityMock.mockReturnValue(
+      ret({
+        data: {
+          pages: [
+            {
+              results: [
+                {
+                  id: 'a1',
+                  event_type: 'comment_added',
+                  actor: 'Priya',
+                  actor_id: '7',
+                  timestamp: '2026-06-22T00:00:00Z',
+                  task_id: 't1',
+                  task_name: 'Build',
+                  sprint_id: null,
+                  changes: [],
+                },
+              ],
+              next_until: null,
+            },
+          ],
+          pageParams: [undefined],
+        },
+      }),
+    );
+    renderPanel({ sprintId: 's-1' });
+    await user.click(screen.getByRole('button', { name: 'Cards' }));
+    await user.click(screen.getByRole('button', { name: '7d' }));
+    await user.click(screen.getByRole('button', { name: 'Whole board' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by person' }), '7');
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Filter by destination column' }),
+      'REVIEW',
+    );
+    cleanup();
+
+    useBoardActivityMock.mockClear();
+    useBoardActivityMock.mockReturnValue(ret());
+    renderPanel({ sprintId: 's-1' });
+
+    expect(useBoardActivityMock).toHaveBeenLastCalledWith(
+      'proj-1',
+      expect.objectContaining({
+        typeGroup: 'cards',
+        range: '7d',
+        scope: 'board',
+        actorId: '7',
+        toStatus: 'REVIEW',
+      }),
+      's-1',
+    );
+    // The restored person stays named even though the filtered feed is empty.
+    expect(screen.getByRole('combobox', { name: 'Filter by person' })).toHaveDisplayValue('Priya');
+  });
+
+  it('keeps the This-sprint default when filters were saved with no sprint (#1277)', async () => {
+    const user = userEvent.setup();
+    useBoardActivityMock.mockReturnValue(ret());
+    renderPanel();
+    await user.click(screen.getByRole('button', { name: '24h' }));
+    cleanup();
+    renderPanel({ sprintId: 's-1' });
+    expect(useBoardActivityMock).toHaveBeenLastCalledWith(
+      'proj-1',
+      expect.objectContaining({ range: '24h', scope: 'sprint' }),
+      's-1',
+    );
+  });
+
+  it('ignores corrupt stored filters', () => {
+    window.localStorage.setItem('trueppm.board.proj-1.activityPanel.filters', '{nope');
+    useBoardActivityMock.mockReturnValue(ret());
+    renderPanel();
+    expect(screen.getByText('No board activity yet.')).toBeInTheDocument();
   });
 });

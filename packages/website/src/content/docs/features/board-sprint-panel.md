@@ -151,6 +151,17 @@ this sprint's tasks without scanning past everything else. A filter chip labeled
 If a task is removed from the sprint, that removal still shows up in the sprint it
 left, even after the task moves on.
 
+:::note[Ships in 0.5]
+Remembered filters and the destination-column filter ship in **0.5**. In 0.4 the
+panel opens unfiltered each time.
+:::
+
+From 0.5, the Activity panel will reopen with the filters you last used on that
+project (event type, person, time range, sprint scope, and destination column),
+remembered in your browser. With **Cards** selected, a column menu will let you
+show only the cards **moved to** one status, such as Review or Complete. Cards
+created directly in that status are not moves, so they are not listed.
+
 Separately, whenever a task actually **enters or leaves an active sprint**,
 everyone who can act on that change gets an **in-app notification**: the **Project
 Manager** and **Project Admin**, plus the team's **Scrum Master** and **Product

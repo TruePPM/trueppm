@@ -9,6 +9,7 @@
 import type { ReactNode } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import type { TaskStatus } from '@/types';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -107,6 +108,11 @@ export interface BoardActivityFilterState {
   actorId: string | null;
   range: TimeRange;
   scope: ActivityScope;
+  /** Destination status (#1277). Only applies while `typeGroup` is 'cards'. */
+  toStatus: TaskStatus | null;
+  /** Kept beside `actorId` so a restored person filter can be labeled even when the
+   *  filtered feed holds none of their events. */
+  actorName?: string | null;
 }
 
 export const DEFAULT_FILTERS: BoardActivityFilterState = {
@@ -114,7 +120,17 @@ export const DEFAULT_FILTERS: BoardActivityFilterState = {
   actorId: null,
   range: 'any',
   scope: 'board',
+  toStatus: null,
 };
+
+export const STATUS_VALUES: readonly TaskStatus[] = [
+  'BACKLOG',
+  'NOT_STARTED',
+  'IN_PROGRESS',
+  'REVIEW',
+  'ON_HOLD',
+  'COMPLETE',
+];
 
 const TYPE_PARAM: Record<TypeGroup, string | undefined> = {
   all: undefined,
@@ -152,6 +168,7 @@ export function useBoardActivity(
   sprintId?: string | null,
 ) {
   const sprintScope = effectiveSprintId(filters.scope, sprintId);
+  const toStatus = filters.typeGroup === 'cards' ? filters.toStatus : null;
   return useInfiniteQuery({
     queryKey: [
       'board-activity',
@@ -160,6 +177,7 @@ export function useBoardActivity(
       filters.actorId,
       filters.range,
       sprintScope ?? null,
+      toStatus,
     ],
     queryFn: async ({ pageParam }) => {
       const params: Record<string, string> = { limit: '50' };
@@ -170,6 +188,7 @@ export function useBoardActivity(
       const since = sinceFor(filters.range);
       if (since) params.since = since;
       if (sprintScope) params.sprint = sprintScope;
+      if (toStatus) params.to_status = toStatus;
       const res = await apiClient.get<BoardActivityResponse>(
         `/projects/${projectId}/board/activity`,
         { params },

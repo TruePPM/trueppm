@@ -14,6 +14,7 @@ import {
   type TimeRange,
   type TypeGroup,
 } from './useBoardActivity';
+import type { TaskStatus } from '@/types';
 
 const TYPE_OPTIONS: { value: TypeGroup; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -75,6 +76,8 @@ interface BoardActivityFiltersProps {
   onChange: (next: BoardActivityFilterState) => void;
   /** Whether an active sprint id is available — gates the scope toggle (ADR-0412). */
   hasSprintScope?: boolean;
+  /** The board's columns, offered as destinations while "Cards" is selected (#1277). */
+  statusOptions?: { status: TaskStatus; label: string }[];
 }
 
 export function BoardActivityFilters({
@@ -82,6 +85,7 @@ export function BoardActivityFilters({
   actors,
   onChange,
   hasSprintScope = false,
+  statusOptions = [],
 }: BoardActivityFiltersProps) {
   // Scope is not part of "filtered" state (it has its own toggle), so Clear resets
   // type/actor/time but preserves the sprint-vs-board scope the user is viewing in.
@@ -109,15 +113,43 @@ export function BoardActivityFilters({
             key={o.value}
             label={o.label}
             active={filters.typeGroup === o.value}
-            onClick={() => onChange({ ...filters, typeGroup: o.value })}
+            onClick={() =>
+              onChange({
+                ...filters,
+                typeGroup: o.value,
+                toStatus: o.value === 'cards' ? filters.toStatus : null,
+              })
+            }
           />
         ))}
       </div>
 
+      {filters.typeGroup === 'cards' && (
+        <select
+          aria-label="Filter by destination column"
+          value={filters.toStatus ?? ''}
+          onChange={(e) =>
+            onChange({ ...filters, toStatus: (e.target.value || null) as TaskStatus | null })
+          }
+          className="h-7 rounded-full border border-neutral-border bg-neutral-surface px-2.5 text-xs text-neutral-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+        >
+          <option value="">Any change</option>
+          {statusOptions.map((o) => (
+            <option key={o.status} value={o.status}>
+              Moved to {o.label}
+            </option>
+          ))}
+        </select>
+      )}
+
       <select
         aria-label="Filter by person"
         value={filters.actorId ?? ''}
-        onChange={(e) => onChange({ ...filters, actorId: e.target.value || null })}
+        onChange={(e) => {
+          const actorId = e.target.value || null;
+          const actorName = actors.find((a) => a.id === actorId)?.name ?? null;
+          onChange({ ...filters, actorId, actorName });
+        }}
         className="h-7 rounded-full border border-neutral-border bg-neutral-surface px-2.5 text-xs text-neutral-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >
         <option value="">Everyone</option>

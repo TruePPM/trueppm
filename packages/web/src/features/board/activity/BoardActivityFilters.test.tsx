@@ -64,6 +64,22 @@ describe('BoardActivityFilters', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ scope: 'sprint', typeGroup: 'all' }));
   });
 
+  it('offers the destination-column select only under Cards, and clears it on leaving', async () => {
+    const user = userEvent.setup();
+    renderFilters();
+    expect(
+      screen.queryByRole('combobox', { name: 'Filter by destination column' }),
+    ).not.toBeInTheDocument();
+    const onChange = renderFilters({ typeGroup: 'cards', toStatus: 'REVIEW' });
+    expect(
+      screen.getByRole('combobox', { name: 'Filter by destination column' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Comments' })[1]);
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ typeGroup: 'comments', toStatus: null }),
+    );
+  });
+
   it('selects a time range', async () => {
     const user = userEvent.setup();
     const onChange = renderFilters();
