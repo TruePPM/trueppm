@@ -10,13 +10,11 @@ Accepted when the project owner turns on the preconditions below and merges that
 > `feat/5086-stop-re-running-the-full-suite-on-main-a`: the `MAIN_MERGE_PUSH` workflow
 > rule, `.skip-on-main-merge`, the `main:merge-provenance` guard, the keep-list gate
 > (`scripts/check-main-merge-skip.py`), the nightly-fed flaky ledger and Renovate's
-> `rebaseWhen: conflicted`. **None of the preconditions is live.** At 08:47 EST on
-> 2026-12-14 the project API (Owner token) returned `merge_method: merge`,
-> `only_allow_merge_if_pipeline_succeeds: false` and
-> `allow_merge_on_skipped_pipeline: null`, the same values as on 2026-11-20. The MR
-> must not merge until they change: under `merge`, `main:merge-provenance` would red
-> `main` on every stale merge (about a third of merges), and the skipped suites would
-> not run on the tree that landed.
+> `rebaseWhen: conflicted`. **The three merge settings are live** (checked
+> on 2026-12-21: `rebase_merge`, `true`, `false`); they were off on 2026-12-14. The R2
+> experiment has not been run. The settings must stay on: under `merge`,
+> `main:merge-provenance` would red `main` on every stale merge, and the skipped suites
+> would not run on the tree that landed.
 
 ## Context
 
@@ -117,16 +115,18 @@ they land.
 All four must hold before the MR merges, checked with
 `glab api projects/trueppm%2Ftrueppm` (Owner token):
 
-| Setting (Settings > Merge requests) | Field | Required | 2026-12-14 |
-|---|---|---|---|
-| Merge method: Merge commit with semi-linear history | `merge_method` | `rebase_merge` | `merge` |
-| Pipelines must succeed | `only_allow_merge_if_pipeline_succeeds` | `true` | `false` |
-| Skipped pipelines are considered successful | `allow_merge_on_skipped_pipeline` | `false` | `null` |
-| R2 experiment run and recorded below | — | done | not yet run |
+| Setting (Settings > Merge requests) | Field | Required | 2026-12-14 | 2026-12-21 |
+|---|---|---|---|---|
+| Merge method: Merge commit with semi-linear history | `merge_method` | `rebase_merge` | `merge` | `rebase_merge` |
+| Pipelines must succeed | `only_allow_merge_if_pipeline_succeeds` | `true` | `false` | `true` |
+| Skipped pipelines are considered successful | `allow_merge_on_skipped_pipeline` | `false` | `null` | `false` |
+| R2 experiment run and recorded below | — | done | not yet run | not yet run |
 
 The review also asks for one week with the full main suite still on after the merge method
 flips, measuring MR pipelines per merged MR, the stale-merge rate (expected 0%), main queue
-waits and the R4 numbers. That week has not started.
+waits and the R4 numbers. That week ran from
+2026-12-14 (last stale merge 20:30 EST) to 2026-12-21: 75 merges, 0 stale, and every landed
+tree was identical to `HEAD^2`. R4 is below. Main queue waits were not measured.
 
 ## R2: can "Pipelines must succeed" be bypassed? (NOT YET RUN)
 
@@ -175,12 +175,17 @@ not been classified.
 ## R4: abort threshold
 
 Before the merge method flips, measure the baseline **MR pipelines per merged MR** from
-2026-10-20 onward (not yet measured: count `merge_request_event` pipelines per MR over the
-merged MRs in that window). **Revert to `merge` and take the fallback below if, in the first
+2026-10-20 onward (count `merge_request_event` pipelines per MR over the merged MRs in that
+window; the figures are below). **Revert to `merge` and take the fallback below if, in the first
 week after the flip, MR pipelines per merged MR rises by more than 0.6 over that baseline,
 or the net saving is below 250 job-min per day.** The review's estimate is a gross saving of
 about 770 job-min per day, about 475 net without races, and 250 to 300 in the worst case of
 races between rebased MRs.
+
+**Measured 2026-12-21: no rise.** Before (merged 2026-10-20 to 2026-12-14, a random 150 of
+755 MRs): mean 2.11, standard error 0.09. After (2026-12-15 to 2026-12-21, all 75 MRs):
+mean 2.08, standard error 0.08. The saving half of the threshold can only be measured once
+merge pushes run the reduced set.
 
 **Fallback:** keep the full suite on `main`, and change the main workflow rule to
 `auto_cancel: on_new_commit: interruptible` with the release commit pinned to `none`. That

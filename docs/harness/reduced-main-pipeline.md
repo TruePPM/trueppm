@@ -23,12 +23,12 @@ not merge until they are on, and it is unsafe if either is turned off later.
 | "Skipped pipelines are considered successful" | `allow_merge_on_skipped_pipeline` | `false` |
 
 Verify: `glab api projects/trueppm%2Ftrueppm` (Owner token) and read the three
-fields. When #5086 was filed, and again at 08:47 EST on 2026-12-14, the API
-returned `merge`, `false` and `null`: **none is live yet.** Under `merge`,
-`main:merge-provenance` reds `main` on every stale merge (about a third of
-them), so turning the settings on is also what keeps that job green. ADR-1600
-lists two further preconditions: the R2 experiment (not yet run) and one week
-on the new merge method with the full main suite still on.
+fields. All three were off when #5086 was filed and were
+confirmed on, on 2026-12-21. Under `merge`, `main:merge-provenance` reds `main` on
+every stale merge (about a third of them before the change), so keeping the
+settings on is also what keeps that job green. ADR-1600 lists two further
+preconditions: the R2 experiment (not yet run) and one week on the new merge
+method with the full main suite still on (2026-12-14 to 2026-12-21, no stale merge).
 
 **Why that is enough.** With semi-linear history GitLab refuses the merge until
 the source branch contains the tip of `main`. With no conflicts, the merge
@@ -240,8 +240,9 @@ Under "Pipelines must succeed", every red MR job blocks the merge.
 
 ## Abort threshold (R4)
 
-Measure the baseline MR pipelines per merged MR (2026-10-20 onward) before the
-merge method flips; it has not been measured. Revert to `merge` and take the
+The baseline is 2.11 MR pipelines per merged MR (2026-10-20 to 2026-12-14). It was
+2.08 in the first week on semi-linear history, so the pipeline half has not
+tripped; ADR-1600 § R4 has the method. Revert to `merge` and take the
 fallback (full main suite with `auto_cancel: on_new_commit: interruptible`, the
 release commit pinned to `none`) if, in the first week, **MR pipelines per merged
 MR rises by more than 0.6, or the net saving is under 250 job-min per day.**
