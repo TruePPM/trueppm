@@ -142,6 +142,10 @@ container rather than as an obvious error.
    docker compose ps             # db, valkey, api should read "(healthy)"
    ```
 
+   On the first run, `celery` and `celery-beat` read `Created` until `api` is
+   healthy: they wait for its database migrations to finish, which can take a few
+   minutes (ships in 0.5; through 0.4 they start alongside the migrations).
+
 5. **Open the web UI** at **http://localhost:5173**. You should see TruePPM's sign-in page.
 
 **Services started:**

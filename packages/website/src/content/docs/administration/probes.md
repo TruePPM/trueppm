@@ -213,7 +213,9 @@ on, which can deadlock the migration. The init container runs
 the schema matches beat's image, so the pod shows `Init:0/1` until the api's
 migration finishes. The workers are not gated: they query the database only when
 handed a task, and both task producers, beat and the api container, start after
-migrations.
+migrations. The gate orders first start only: on `helm upgrade` the new api pods
+migrate while the previous release's worker pods are still running tasks, so an
+upgrade's migrations still run alongside worker queries.
 
 **No readiness probe, on purpose.** Beat is a pinned singleton behind no
 Service (`replicas: 1`, `strategy: Recreate`) — a readiness probe would gate
@@ -298,7 +300,10 @@ wait for `api` to report healthy before they start (ships in 0.5). `api`'s
 healthcheck is `/readyz`, which passes only once its `migrate` has finished, so
 neither runs a query against a half-migrated schema on a first boot; they show
 `Created` until then. The production stack orders the same way through its
-one-shot `api-init` service, which both depend on.
+one-shot `api-init` service, which both depend on. On the development stack,
+`depends_on` applies only when Compose starts a container, so restarting or rebuilding `api` with new migrations
+runs `migrate` while the already-running `celery` and `celery-beat` keep going;
+stop them first (`docker compose stop celery celery-beat`) if that matters.
 
 | Service | Compose healthcheck | Mirrors |
 |---|---|---|

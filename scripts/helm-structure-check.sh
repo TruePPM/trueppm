@@ -2370,25 +2370,53 @@ fi
 #      Runs across every Deployment/Job/CronJob container and init container, on BOTH
 #      the default and the demo render — a future workload that copies the old
 #      demo-seed pattern must fail here too, not just the one path this issue found.
-#      `migrate --check` is stripped before the match (#5426): it applies nothing and
-#      takes no lock, it only exits non-zero while a migration is unapplied, which is
-#      what celery-beat's wait-for-migrations init container polls. Every other
-#      `migrate` on the same command line is still caught.
+#      One exact form is stripped before the match (#5426): `manage.py migrate --check
+#      --noinput`, which celery-beat's wait-for-migrations init container polls. It
+#      applies nothing and takes no lock; it only exits non-zero while a migration is
+#      unapplied. Only that exact spelling is exempt, so `migrate --check --prune x`
+#      (Django runs --prune, which DELETES django_migrations rows, before the --check
+#      exit) and any other `migrate` on the same command line are still caught, and
+#      `--prune` fails on its own anywhere in a command. The word boundary is
+#      whitespace or a shell separator, not just a space, so a `migrate` at the end of
+#      a line inside an `sh -c` script is caught too.
 assert_no_bare_migrate() { # <label> <full multi-doc render>
   local label="$1" full="$2" bad
   bad="$(yq 'select(.kind=="Deployment" or .kind=="Job" or .kind=="CronJob") |
     .metadata.name as $w |
     (.spec.template.spec // .spec.jobTemplate.spec.template.spec) |
     ([.initContainers[]?] + [.containers[]?])[] |
-    select(((.command // []) | join(" ") | sub("(^| )migrate --check( |$)"; " ")) | test("(^| )migrate( |$)")) |
+    select(((.command // []) | join(" ") |
+      sub("manage[.]py migrate --check --noinput([[:space:];&|>]|$)"; " ")) |
+      test("(^|[[:space:];&|(])migrate([[:space:];&|)]|$)|--prune")) |
     $w + "/" + .name' <<<"$full" | grep -vE '^(---)?$' || true)"
   [ -z "$bad" ] \
-    || fail "$label: container(s) invoke bare 'manage.py migrate' instead of migrate_locked (#3188, #3933): $bad"
+    || fail "$label: container(s) invoke bare 'manage.py migrate' (or migrate --prune) instead of migrate_locked (#3188, #3933, #5426): $bad"
 }
-assert_no_bare_migrate "default install" \
-  "$(helm template trueppm "$CHART" --set image.tag=latest --set 'envFrom[0].secretRef.name=trueppm-env-probe')"
-assert_no_bare_migrate "demo install" \
-  "$(helm template trueppm "$CHART" "${demo_args[@]}" --set demo.reset.enabled=true)"
+# N+9b. celery-beat waits for migrations (#5426). Beat is the producer that ticks the
+#      drain tasks every 30 s; started while the api pods' migrate init container is
+#      still running, its workers query tables the migration holds
+#      AccessExclusiveLock on and can deadlock it. A Deployment has no ordering
+#      against another Deployment, so the init container is the only thing that
+#      orders beat after migrate; removing it renders and lints clean, so assert it.
+assert_beat_waits_for_migrations() { # <label> <full multi-doc render>
+  # Emits one line per (beat Deployment, matching init container), then counts
+  # lines: a yq `[...] | length` would print a 0 for every non-beat document too,
+  # because collect builds an empty array from an empty context.
+  local label="$1" full="$2" n
+  n="$(yq 'select((.kind=="Deployment") and (.metadata.labels."app.kubernetes.io/component"=="celery-beat")) |
+    .metadata.name as $w |
+    .spec.template.spec.initContainers[]? |
+    select((.command // []) | join(" ") | test("manage[.]py migrate --check --noinput")) |
+    $w + "/" + .name' <<<"$full" | grep -cvE '^(---)?$' || true)"
+  [ "$n" = "1" ] \
+    || fail "$label: the celery-beat Deployment has no init container running 'manage.py migrate --check --noinput' (found $n), so beat can tick against a half-migrated schema (#5426)"
+}
+migrate_default_render="$(helm template trueppm "$CHART" --set image.tag=latest --set 'envFrom[0].secretRef.name=trueppm-env-probe')"
+migrate_demo_render="$(helm template trueppm "$CHART" "${demo_args[@]}" --set demo.reset.enabled=true)"
+assert_no_bare_migrate "default install" "$migrate_default_render"
+assert_no_bare_migrate "demo install" "$migrate_demo_render"
+assert_beat_waits_for_migrations "default install" "$migrate_default_render"
+assert_beat_waits_for_migrations "demo install" "$migrate_demo_render"
 
 # N+10. The valkey subchart carries the same PDB / priorityClassName /
 #       terminationGracePeriodSeconds knobs as its structural sibling postgresql
