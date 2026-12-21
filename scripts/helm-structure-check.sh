@@ -2411,12 +2411,37 @@ assert_beat_waits_for_migrations() { # <label> <full multi-doc render>
   [ "$n" = "1" ] \
     || fail "$label: the celery-beat Deployment has no init container running 'manage.py migrate --check --noinput' (found $n), so beat can tick against a half-migrated schema (#5426)"
 }
+# N+9c. Every celery-worker Deployment waits for migrations too (#5428). On
+#      `helm upgrade` a new-image worker pod starts while the new api pods are
+#      still migrating; without the gate it runs new code against the old schema
+#      and queries the tables the migration locks. Rendered with the heavy worker
+#      on, so both worker Deployments are counted: the expected count is the
+#      number of worker Deployments, and every one must carry the gate.
+assert_workers_wait_for_migrations() { # <label> <full multi-doc render>
+  local label="$1" full="$2" total gated
+  total="$(yq 'select((.kind=="Deployment") and ((.metadata.labels."app.kubernetes.io/component" // "") | test("^celery-worker"))) |
+    .metadata.name' <<<"$full" | grep -cvE '^(---)?$' || true)"
+  gated="$(yq 'select((.kind=="Deployment") and ((.metadata.labels."app.kubernetes.io/component" // "") | test("^celery-worker"))) |
+    .metadata.name as $w |
+    .spec.template.spec.initContainers[]? |
+    select((.command // []) | join(" ") | test("manage[.]py migrate --check --noinput")) |
+    $w + "/" + .name' <<<"$full" | grep -cvE '^(---)?$' || true)"
+  [ "$total" -ge 1 ] || fail "$label: rendered no celery-worker Deployment; the #5428 worker gate check would be vacuous"
+  [ "$gated" = "$total" ] \
+    || fail "$label: $gated of $total celery-worker Deployment(s) have an init container running 'manage.py migrate --check --noinput', so a new worker can run against a half-migrated schema on upgrade (#5428)"
+}
 migrate_default_render="$(helm template trueppm "$CHART" --set image.tag=latest --set 'envFrom[0].secretRef.name=trueppm-env-probe')"
 migrate_demo_render="$(helm template trueppm "$CHART" "${demo_args[@]}" --set demo.reset.enabled=true)"
 assert_no_bare_migrate "default install" "$migrate_default_render"
 assert_no_bare_migrate "demo install" "$migrate_demo_render"
 assert_beat_waits_for_migrations "default install" "$migrate_default_render"
 assert_beat_waits_for_migrations "demo install" "$migrate_demo_render"
+migrate_heavy_render="$(helm template trueppm "$CHART" --set image.tag=latest --set heavyWorker.enabled=true)"
+assert_workers_wait_for_migrations "default install" "$migrate_default_render"
+assert_workers_wait_for_migrations "demo install" "$migrate_demo_render"
+assert_workers_wait_for_migrations "heavy worker" "$migrate_heavy_render"
+[ "$(yq 'select(.kind=="Deployment") | .metadata.labels."app.kubernetes.io/component"' <<<"$migrate_heavy_render" | grep -c '^celery-worker')" = "2" ] \
+  || fail "heavy worker render: expected 2 celery-worker Deployments, so the #5428 gate check covers the heavy one"
 
 # N+10. The valkey subchart carries the same PDB / priorityClassName /
 #       terminationGracePeriodSeconds knobs as its structural sibling postgresql

@@ -2144,3 +2144,60 @@ Usage: include "trueppm.tierOn" .Values.autoscaling.api.enabled  -> "true" or ""
 {{- define "trueppm.apiHpaOn" -}}
 {{- if and .Values.autoscaling.enabled (include "trueppm.tierOn" .Values.autoscaling.api.enabled) -}}true{{- end -}}
 {{- end }}
+
+{{/*
+The `wait-for-migrations` init container (#5426, #5428), shared by celery-beat
+and every celery-worker Deployment. Takes (dict "root" $ "component" "<name>").
+
+`migrate --check` applies nothing: it exits non-zero while any migration this
+image knows is unapplied (or the database is not reachable yet), and 0 once the
+schema is in sync or ahead. So on a first install the pod waits in Init until
+the api pods' migrate init container finishes, and on an upgrade a new-image pod
+waits until the new migrations are applied. Rolling back to an older image
+passes at once: a schema ahead of the image is "in sync or ahead".
+
+The env list is the api pods' migrate init container's, so with the chart's
+PgBouncer enabled this read goes through the transaction pooler, as the api's
+migrate does. That is safe: `migrate --check` only reads django_migrations in
+short transactions and holds no session state (no advisory lock, no server-side
+cursor). It sets no resources, like the api's migrate init container: its
+measured peak RSS (about 175 MiB, a full Django import) is close to the demo
+beat limit (192Mi), so the main container's limits would risk an OOMKill that
+leaves the pod stuck in Init. Init containers run before the main container,
+so the pod's peak is the larger of the two, not their sum.
+
+The pod's volumes must include `tmp` and, when media is enabled, the media
+volume: settings.prod checks MEDIA_ROOT is writable at import (#3184).
+*/}}
+{{- define "trueppm.waitForMigrationsInit" -}}
+{{- $root := .root -}}
+- name: wait-for-migrations
+  image: "{{ $root.Values.image.repository }}:{{ include "trueppm.imageTag" $root }}"
+  imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+  command:
+    - sh
+    - -c
+    - |
+      until python manage.py migrate --check --noinput >/dev/null; do
+        echo "{{ .component }}: migrations not applied yet (the api pods' migration init container is still running, or the database is not reachable); rechecking in 5s"
+        sleep 5
+      done
+  securityContext:
+    {{- toYaml $root.Values.containerSecurityContext | nindent 4 }}
+  {{- with (include "trueppm.envFromList" $root | fromYamlArray) }}
+  envFrom:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  env:
+    {{- include "trueppm.envVars" $root | nindent 4 }}
+    {{- include "trueppm.connectionEnv" $root | nindent 4 }}
+    {{- include "trueppm.datastoreSecurityEnv" $root | nindent 4 }}
+    {{- include "trueppm.mediaEnv" $root | nindent 4 }}
+    {{- include "trueppm.demoReadOnlyEnv" $root | nindent 4 }}
+  volumeMounts:
+    - name: tmp
+      mountPath: /tmp
+    {{- with (include "trueppm.mediaVolumeMount" $root) }}
+    {{- . | nindent 4 }}
+    {{- end }}
+{{- end -}}

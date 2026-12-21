@@ -25,6 +25,29 @@ Before taking the lock the command waits, bounded, for the database to answer
 (#5314). A ``helm upgrade`` can replace the PostgreSQL pod at the same moment it
 starts the pods and hook Jobs that run this, and a Job has only ``backoffLimit``
 attempts, so exiting on the first refused connection fails the whole release.
+
+Running migrations alongside live workers (#5428, ADR-1683). ``helm upgrade``
+migrates in the new api pods while the previous release's worker pods are still
+running tasks, and nothing orders the two. A migration that needs an ACCESS
+EXCLUSIVE lock (``ALTER TABLE``, ``AddConstraint``, a non-concurrent index) then
+queues behind a worker transaction, and every later query on that table queues
+behind the migration: the whole application stalls for as long as the worker
+holds its lock, or the two deadlock. So every statement a migration runs inside
+its transaction carries ``SET LOCAL lock_timeout`` (``--ddl-lock-timeout``): the
+migration waits at most that long for a lock, rolls back, and the command
+retries the whole ``migrate`` until the ``--lock-timeout`` budget runs out. A
+deadlock that PostgreSQL resolves by cancelling the migration is retried the
+same way. ``SET LOCAL`` rather than a session ``SET`` because it is scoped to
+one transaction, which is also all a transaction pooler guarantees to keep on
+one server connection. A migration declared ``atomic = False`` runs in
+autocommit and gets no bound; nor does this do anything about old worker code
+reading a schema it predates (version skew, CLAUDE.md migration rule 8).
+
+``--drain-workers`` (the development Compose stack only): when migrations are
+pending, wait until no Celery worker answers a ping before migrating. It does
+not stop anything itself: a worker started with
+``TRUEPPM_CELERY_WORKER_SCHEMA_GUARD`` sees the same pending migrations and
+shuts itself down (``trueppm_api.core.worker_schema_guard``).
 """
 
 from __future__ import annotations
@@ -37,7 +60,7 @@ from typing import Any
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
-from django.db import connection
+from django.db import DatabaseError, connection
 
 #: Env var naming a direct (non-pooled) PostgreSQL URL for the lock connection.
 #: A session-level advisory lock only means something if every statement of the
@@ -54,6 +77,17 @@ DIRECT_URL_ENV = "DATABASE_DIRECT_URL"
 #: (start plus readiness probe). It adds to ``--lock-timeout`` (600s), and the sum
 #: must stay below the chart's ``demo.activeDeadlineSeconds`` (#4355, #5314).
 DEFAULT_DB_WAIT_SECONDS = 120
+
+#: Default for ``--ddl-lock-timeout``: the longest a migration statement waits
+#: for a table lock, which is also the longest every other query on that table
+#: queues behind it (#5428).
+DEFAULT_DDL_LOCK_TIMEOUT_SECONDS = 5
+
+#: Pause before re-running ``migrate`` after a lock timeout or deadlock.
+DDL_RETRY_INTERVAL_SECONDS = 2
+
+#: Pause between worker pings while ``--drain-workers`` waits.
+DRAIN_POLL_SECONDS = 2
 
 #: Pause between connection attempts.
 DB_RETRY_INTERVAL_SECONDS = 2
@@ -80,6 +114,68 @@ def _ping_database(connect_timeout: int) -> None:
     if direct_url:
         with psycopg.connect(direct_url, **options) as direct:
             direct.execute("SELECT 1")
+
+
+def _is_lock_conflict(exc: BaseException) -> bool:
+    """True when ``exc`` is a lock timeout or a deadlock, at any wrapping depth.
+
+    Django re-raises driver errors as its own ``OperationalError`` with the
+    psycopg error as ``__cause__``; ``migrate`` can wrap once more.
+    """
+    from psycopg import errors
+
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        if isinstance(current, (errors.LockNotAvailable, errors.DeadlockDetected)):
+            return True
+        seen.add(id(current))
+        current = current.__cause__ or current.__context__
+    return False
+
+
+def _bounded_lock_wrapper(timeout_ms: int) -> Any:
+    """Return an execute wrapper that bounds lock waits inside a transaction.
+
+    Applies to every statement run inside an atomic block, which is every
+    statement of a migration that is not ``atomic = False``. Outside a
+    transaction a ``SET LOCAL`` is a no-op with a warning, so it is skipped.
+
+    Also skipped once the transaction has failed: the only statement that can
+    run then is ``ROLLBACK TO SAVEPOINT`` (a data migration catching an error in
+    a nested ``atomic()``), and a ``SET LOCAL`` ahead of it would fail too and
+    leave the transaction unrecoverable.
+    """
+    from psycopg.pq import TransactionStatus
+
+    statement = f"SET LOCAL lock_timeout = '{int(timeout_ms)}ms'"
+
+    def wrapper(execute: Any, sql: Any, params: Any, many: bool, context: dict[str, Any]) -> Any:
+        db = context["connection"]
+        if (
+            db.in_atomic_block
+            and db.connection.info.transaction_status != TransactionStatus.INERROR
+        ):
+            context["cursor"].cursor.execute(statement)
+        return execute(sql, params, many, context)
+
+    return wrapper
+
+
+def _has_pending_migrations() -> bool:
+    """True when this code knows a migration the database has not applied."""
+    from django.db.migrations.executor import MigrationExecutor
+
+    executor = MigrationExecutor(connection)
+    return bool(executor.migration_plan(executor.loader.graph.leaf_nodes()))
+
+
+def _live_workers() -> list[str]:
+    """Names of the Celery workers that answer a broadcast ping."""
+    from trueppm_api.celery import app
+
+    replies = app.control.ping(timeout=1.0) or []
+    return sorted(name for reply in replies for name in reply)
 
 
 @contextlib.contextmanager
@@ -129,6 +225,84 @@ class Command(BaseCommand):
                 "connections, before taking the lock. 0 tries once."
             ),
         )
+
+        parser.add_argument(
+            "--ddl-lock-timeout",
+            type=int,
+            default=DEFAULT_DDL_LOCK_TIMEOUT_SECONDS,
+            help=(
+                "Seconds a migration statement may wait for a table lock before "
+                "the migration rolls back and is retried (#5428). Retries share "
+                "the --lock-timeout budget. 0 disables the bound."
+            ),
+        )
+
+        parser.add_argument(
+            "--drain-workers",
+            type=int,
+            default=0,
+            help=(
+                "When migrations are pending, wait up to this many seconds for "
+                "every Celery worker to stop answering pings before migrating "
+                "(#5428). 0 (the default) does not wait."
+            ),
+        )
+
+    def _drain_workers(self, timeout: int) -> None:
+        """Wait, bounded, until no Celery worker is running, if a migration is pending.
+
+        A timeout or an unreachable broker logs a warning and returns: the
+        lock bound still protects the migration, and a dev stack that cannot
+        migrate is worse than one that migrates alongside a worker.
+        """
+        if not _has_pending_migrations():
+            return
+        deadline = time.monotonic() + timeout
+        self.stdout.write("Migrations are pending: waiting for the Celery workers to stop.")
+        while True:
+            try:
+                workers = _live_workers()
+            except Exception as exc:  # broker down or misconfigured
+                self.stderr.write(f"Could not ping the Celery workers ({exc}); migrating anyway.")
+                return
+            if not workers:
+                self.stdout.write("No Celery worker is running; migrating.")
+                return
+            if time.monotonic() >= deadline:
+                self.stderr.write(
+                    f"Celery workers still running after {timeout}s (--drain-workers): "
+                    f"{', '.join(workers)}. Migrating alongside them."
+                )
+                return
+            self.stdout.write(f"Waiting for Celery workers to stop: {', '.join(workers)}")
+            time.sleep(DRAIN_POLL_SECONDS)
+
+    def _migrate(self, ddl_timeout: int, deadline: float | None, budget: int) -> None:
+        """Run ``migrate``, retrying a lock timeout or deadlock until ``deadline``."""
+        wrapper = _bounded_lock_wrapper(ddl_timeout * 1000) if ddl_timeout > 0 else None
+        while True:
+            try:
+                if wrapper is None:
+                    call_command("migrate", "--noinput")
+                else:
+                    with connection.execute_wrapper(wrapper):
+                        call_command("migrate", "--noinput")
+                return
+            except DatabaseError as exc:
+                if not _is_lock_conflict(exc):
+                    raise
+                reason = " ".join(str(exc).split())
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise CommandError(
+                        f"A migration could not take its locks within {budget}s "
+                        f"(--lock-timeout). Last error: {reason}"
+                    ) from exc
+                self.stdout.write(
+                    "A migration could not take a table lock that running queries "
+                    f"hold, and was rolled back; retrying in {DDL_RETRY_INTERVAL_SECONDS}s: "
+                    f"{reason}"
+                )
+                time.sleep(DDL_RETRY_INTERVAL_SECONDS)
 
     def _wait_for_database(self, timeout: int) -> None:
         """Retry until the database answers, or raise once ``timeout`` has passed.
@@ -193,7 +367,9 @@ class Command(BaseCommand):
 
             self.stdout.write(self.style.SUCCESS("Acquired the migration advisory lock."))
             try:
-                call_command("migrate", "--noinput")
+                if int(options["drain_workers"]) > 0:
+                    self._drain_workers(int(options["drain_workers"]))
+                self._migrate(int(options["ddl_lock_timeout"]), deadline, timeout)
             finally:
                 # Explicit unlock so a long-lived connection (the init container
                 # exits right after, but tests and manual runs do not) does not

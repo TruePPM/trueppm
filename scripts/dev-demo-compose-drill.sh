@@ -42,6 +42,11 @@
 #      boot: no `relation/column ... does not exist` in their logs and no
 #      `deadlock detected` in the db log (#5426). The stack comes up healthy
 #      either way, so 1-6 cannot see it.
+#   8. restarting `api` with a new migration does not migrate alongside the
+#      running worker (#5428): a no-op migration is dropped into the
+#      bind-mounted source, the worker must stop itself, and the restarted
+#      api's `migrate_locked --drain-workers` must log that no worker was
+#      running before it applies the migration. The worker must then come back.
 #
 # ── demo leg (DRILL_MODE=demo) ────────────────────────────────────────────────
 # Boots the UNMODIFIED docker-compose.demo.yml. Its `api`/`web` images
@@ -195,6 +200,8 @@ dump_diagnostics() {
 
 teardown() {
   local status=$?
+  # The #5428 step writes a throwaway migration into the checkout; never leave it.
+  [ -z "${DRILL_MIGRATION:-}" ] || rm -f "${DRILL_MIGRATION}"
   [ "${status}" -eq 0 ] || dump_diagnostics
   log "tearing down (down -v)"
   compose down -v --remove-orphans >/dev/null 2>&1 || true
@@ -406,6 +413,60 @@ PY
     grep -E -A3 'deadlock detected' <<<"${db_logs}" | sed -n 1,20p | sed "$SED_INDENT2" >&2 || true
     fail "PostgreSQL logged a deadlock during first boot (#5426)"
   fi
+
+  # #5428: `depends_on` orders only a first boot. A restart of `api` with a new
+  # migration is ordered by the worker's schema guard (it stops itself) and the
+  # api command's `migrate_locked --drain-workers` (it waits for that). Without
+  # either the restart still comes up healthy, so assert the log lines that only
+  # the ordered path prints. The migration is a no-op on the highest-numbered
+  # notifications migration, written into the checkout and synced to the daemon.
+  drill_leaf="$(cd packages/api/src/trueppm_api/apps/notifications/migrations && ls [0-9][0-9][0-9][0-9]_*.py | sort | tail -n 1)"
+  drill_leaf="${drill_leaf%.py}"
+  [[ "${drill_leaf}" =~ ^[0-9]{4}_[A-Za-z0-9_]+$ ]] || fail "could not find the notifications leaf migration (got '${drill_leaf}')"
+  DRILL_MIGRATION="packages/api/src/trueppm_api/apps/notifications/migrations/9999_drill_5428_restart_order.py"
+  log "restart ordering (#5428): adding ${DRILL_MIGRATION##*/} (after ${drill_leaf}) under the running worker"
+  cat > "${DRILL_MIGRATION}" <<MIGRATION
+from django.db import migrations
+
+
+class Migration(migrations.Migration):
+    dependencies = [("notifications", "${drill_leaf}")]
+    operations = [migrations.RunSQL("SELECT 1", migrations.RunSQL.noop)]
+MIGRATION
+  sync_checkout_to_daemon "${DRILL_MIGRATION}"
+
+  deadline=$(( $(date +%s) + 90 ))
+  until grep -q 'unapplied migration(s) on disk' <<<"$(compose logs --no-color celery 2>&1)"; do
+    [ "$(date +%s)" -lt "${deadline}" ] \
+      || fail "the celery worker did not stop itself for the pending migration within 90s (#5428 schema guard)"
+    sleep 3
+  done
+
+  log "restarting api; it must wait for the worker before migrating"
+  compose restart api
+  wait_healthy api
+  api_logs="$(compose logs --no-color api 2>&1)" || fail "could not read the api logs: ${api_logs}"
+  grep -q 'Applying notifications.9999_drill_5428_restart_order' <<<"${api_logs}" \
+    || fail "the restarted api did not apply the drill migration; the ordering check would be vacuous"
+  grep -q 'No Celery worker is running; migrating.' <<<"${api_logs}" \
+    || fail "the restarted api migrated without seeing the worker stopped (#5428)"
+  if grep -q 'Migrating alongside them' <<<"${api_logs}"; then
+    fail "the restarted api migrated alongside a running worker (#5428)"
+  fi
+
+  log "waiting for the worker to come back after the migration"
+  deadline=$(( $(date +%s) + READY_TIMEOUT ))
+  while :; do
+    ping_out="$(compose exec -T celery celery -A trueppm_api.celery inspect ping 2>&1 || true)"
+    grep -qi 'pong' <<<"${ping_out}" && break
+    [ "$(date +%s)" -lt "${deadline}" ] || fail "the celery worker did not come back after the migration: ${ping_out}"
+    sleep 3
+  done
+  db_logs="$(compose logs --no-color db 2>&1)" || fail "could not read the db logs: ${db_logs}"
+  if grep -q 'deadlock detected' <<<"${db_logs}"; then
+    fail "PostgreSQL logged a deadlock during the api restart (#5428)"
+  fi
+  rm -f "${DRILL_MIGRATION}"
 
   log "dev compose drill passed"
 

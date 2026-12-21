@@ -125,6 +125,18 @@ commits (see the sections on locking below). The lock types come from reading th
 migrations, not from measuring them. Time the upgrade on a restored copy of your
 database to size the window.
 
+**Migrations no longer stall on running workers.** During a Helm upgrade the new
+api pods migrate while the previous release's Celery workers are still running.
+From 0.5 each migration waits at most 5 seconds for a table lock and is retried
+if it cannot get one, so the api pod's `migrate` init container may log
+`retrying` a few times on a busy install; that is expected, and it gives up with
+an error naming the lock after 10 minutes. New worker pods wait in `Init:0/1`
+until the migrations are applied. Neither changes what old worker code does
+against the new schema, and no operator step or values change is needed. On the
+development Compose stack, restarting `api` with new migrations now stops the
+`celery` worker first and restarts it afterwards. See
+[Probes](/administration/probes/#celery-beat) and ADR-1683.
+
 **Breaking config: the egress allow-list is now per surface.**
 `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS` exempts **single sign-on only** from 0.5. Before
 you upgrade, move every non-SSO host out of it:

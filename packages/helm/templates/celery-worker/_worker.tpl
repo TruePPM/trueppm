@@ -60,6 +60,15 @@ spec:
         {{- with (include "trueppm.mediaVolume" $root) }}
         {{- . | nindent 8 }}
         {{- end }}
+      initContainers:
+        # Hold a NEW worker pod until the schema matches its image (#5428).
+        # On `helm upgrade` the new api pods migrate while this Deployment rolls
+        # in parallel; without the gate a new-image worker could run tasks
+        # against the old schema, or query tables the running migration locks.
+        # It cannot hold back the previous release's worker pods, which keep
+        # running until their replacements are Ready: that overlap is bounded
+        # by migrate_locked's per-statement lock timeout instead (ADR-1683).
+        {{- include "trueppm.waitForMigrationsInit" (dict "root" $root "component" (printf "celery-worker%s" $suffix)) | nindent 8 }}
       containers:
         - name: celery-worker
           image: "{{ $root.Values.image.repository }}:{{ include "trueppm.imageTag" $root }}"
