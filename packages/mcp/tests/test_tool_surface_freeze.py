@@ -6,9 +6,9 @@ in CI noticed: ``test_docs_drift.py`` checks only the count. A deliberate change
 made by editing ``FROZEN_MCP_TOOLS`` in the same diff and naming it in the changelog,
 so the break is visible to a reviewer instead of silent.
 
-Naming note: ``whatif`` and ``whoami`` predate the ``get_*``/``list_*`` convention. They
-are frozen as shipped; renaming one is a maintainer decision, and the old name should
-stay as an alias for at least one minor release.
+Naming note: ``whatif`` and ``whoami`` do not follow the ``get_*``/``list_*`` convention.
+The maintainer decided on 2026-12-21 to keep ``whatif`` as it is (#4387). Any later rename
+of either should keep the old name as an alias for at least one minor release.
 
 The API-side surfaces (extension signals, ``register_*`` seams, consumer-originated
 WebSocket frames) are frozen in ``packages/api/tests/test_public_contract_surfaces.py``.
