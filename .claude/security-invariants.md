@@ -33,7 +33,16 @@ export are gated on the caller's program role
 | REST, resource catalog | `apps/resources/views.py: ResourceViewSet.get_permissions` | `apps/workspace/permissions.py: IsWorkspaceAdminStrict` |
 | REST, field-level exposure and writes | `apps/resources/serializers.py: ResourceSerializer` | `ResourceSerializer._caller_is_workspace_admin` → `apps/workspace/permissions.py: is_workspace_admin` |
 | REST, identity provider configuration | `apps/sso/views.py: SsoProviderCollectionView` and its sibling admin views | `IsNotTokenAuthenticated` + `IsWorkspaceAdminStrict` |
-| REST, install-operator settings | `apps/access/permissions.py: IsWorkspaceOperator` callers | `apps/access/permissions.py: is_workspace_operator` |
+| REST, install-operator settings | `apps/access/permissions.py: IsWorkspaceOperator` (on the views that declare it) | `apps/access/permissions.py: is_workspace_operator` |
+| REST, skill catalog | `apps/resources/views.py: SkillViewSet.get_permissions`, `ResourceSkillViewSet.get_permissions` | writes: `IsWorkspaceAdminStrict` |
+| REST, resource rate (one grant exception) | `apps/resources/views.py: ResourceViewSet.rate` | `apps/workspace/permissions.py: IsWorkspaceAdminOrRateEditor`: workspace Admin or a Rate editor grant holder, human session only (ADR-1462) |
+| REST, calendar library writes | `apps/projects/views.py: CalendarViewSet.get_permissions`, `CalendarExceptionViewSet.get_permissions` | `IsWorkspaceAdminStrict` |
+| REST, ownership transfer and workspace export | `apps/workspace/views.py: TransferOwnershipView`, `WorkspaceExportView`, `WorkspaceExportDetailView`, `WorkspaceExportDownloadView` | `IsNotTokenAuthenticated` + `apps/workspace/permissions.py: IsWorkspaceOwner` |
+| REST, workspace settings, members and group links | `apps/workspace/views.py: WorkspaceSettingsView`, `WorkspaceLogoView`, `WorkspaceMemberDetailView`, `GroupMemberView`, `GroupProjectView`, `WorkspaceInviteDetailView`, `WorkspaceInviteResendView`, `WorkspaceInviteResendAllView` | writes: `apps/workspace/permissions.py: IsWorkspaceAdmin` |
+| REST, invites, group rosters, onboarding, set-password links | `apps/workspace/views.py: WorkspaceInviteListView`, `WorkspaceInviteBulkView`, `WorkspaceInviteLinkView`, `GroupListView`, `GroupDetailView`, `WorkspaceOnboardingView`, `WorkspaceMemberSetPasswordLinkView` | `IsWorkspaceAdminStrict` |
+| REST, workspace-to-programs bulk settings | `apps/projects/program_views.py: ProgramViewSet.bulk_fields` | `IsWorkspaceAdmin` in `ProgramViewSet.get_permissions` |
+| Seed export, account emails | `apps/projects/seed/exporter.py: _Exporter._resolve_email_visibility` | stored role Admin+ through `workspace_role_for_user`; the operator's management command is trusted |
+| REST, other workspace settings | `apps/notifications/views.py: WorkspaceEmailSettingsView`, `WorkspaceEmailTestView`; `apps/access/rate_editor_views.py: RateEditorGrantViewSet`; `apps/timetracking/review_views.py: ReportingLineListView`, `ReportingLineDetailView`; `apps/projects/template_views.py: _supersede_refusal` and the community-provenance check in `publish` | `IsWorkspaceAdminStrict` (mail writes and test: `IsWorkspaceOperator`); templates: replacing another publisher's template or claiming community provenance needs `is_workspace_admin` |
 | Agent controls | `apps/agents/control.py: is_workspace_admin` | the stored role, through `apps/workspace/permissions.py: workspace_role_for_user` |
 | MCP server | `packages/mcp/src/trueppm_mcp/client.py: TruePPMClient` | no path of its own: it calls the REST API with the caller's token, so the REST rows apply |
 
@@ -53,8 +62,8 @@ missed by every caller that is not that view (#2781, #3049).
 |---|---|---|
 | Service (the shared mint) | `apps/projects/share_services.py: mint_share_link` | `public_sharing_allowed`, checked before the row is written |
 | REST mint | `apps/projects/share_views.py: ProjectShareLinkListCreateView.post` | instance switch and policy pre-check, then `mint_share_link` |
-| Management command | `apps/projects/management/commands/create_demo_share_link.py` | `mint_share_link` |
-| Seed import | `apps/projects/seed/importer.py` | `mint_share_link` |
+| Management command | `apps/projects/management/commands/create_demo_share_link.py: Command.handle` | `mint_share_link` |
+| Seed import | `apps/projects/seed/importer.py: _SeedImporter._create_share_links` | `mint_share_link` |
 | Public read (board, schedule, status update) | `apps/projects/share_views.py: _serve_public_share` | `_serve_public_share_inner`: instance switch, revoked, creator active, expired, project trashed, policy |
 | Credential containment (off-boarding, password reset, `revoke_api_tokens`) | `apps/access/services.py: revoke_personal_durable_grants` | sets `revoked_at`, which the public read honors |
 
@@ -71,13 +80,13 @@ socket, and there is no per-recipient filter after the send.
 | Surface | Entry point | Enforced via |
 |---|---|---|
 | WebSocket connect and replay | `apps/sync/consumers.py: ProjectConsumer.websocket_connect` | `apps/access/permissions.py: role_can_subscribe_live`, then `apps/sync/ws_auth.py: recheck_after_join`; replay runs only on the admitted socket |
-| REST (tells the client whether to dial) | `apps/projects/serializers.py` field `can_subscribe_live` | the same `role_can_subscribe_live` |
+| REST (tells the client whether to dial) | `apps/projects/serializers.py: ProjectSerializer.get_can_subscribe_live` | the same `role_can_subscribe_live` |
 | Send side (views, services, Celery tasks) | `apps/sync/broadcast.py: broadcast_board_event` | group per project; callers defer with `transaction.on_commit`; the payload rule is per call site |
-| Membership removed or demoted | `apps/access/signals.py` receivers | `apps/sync/broadcast.py: evict_project_connection` |
-| Account deactivated | `apps/access/signals.py: _evict_on_account_deactivation` | `evict_all_live_project_sockets` |
-| Password reset | `core/password_reset.py` | `evict_all_live_project_sockets` |
-| Management commands (`revoke_api_tokens`, `create_admin`) | `apps/access/management/commands/` | `evict_all_live_project_sockets` |
-| Project moved to Trash | `apps/projects/services.py` (the `project_deleted` broadcast site) | `apps/sync/broadcast.py: evict_project_group` |
+| Membership removed or demoted | `apps/access/signals.py: _evict_on_revocation`, `_evict_on_hard_delete` | `apps/sync/broadcast.py: evict_project_connection` |
+| Account deactivated | `apps/access/signals.py: _evict_on_account_deactivation` | `apps/access/signals.py: evict_all_live_project_sockets` |
+| Password reset | `core/password_reset.py: PasswordResetConfirmView.post` | `evict_all_live_project_sockets` |
+| Management commands (`revoke_api_tokens`, `create_admin`) | `apps/access/management/commands/revoke_api_tokens.py: Command._commit_revocation`; `apps/access/management/commands/create_admin.py: Command._revoke_existing_credentials` | `evict_all_live_project_sockets` |
+| Project moved to Trash | `apps/projects/services.py: soft_delete_project` | `apps/sync/broadcast.py: evict_project_group` |
 
 ## Rule 4: Inline `owners` on a task write carry no authority of their own
 
@@ -97,10 +106,12 @@ so an unscoped id could bind a stranger.
 | REST bulk | `apps/projects/views.py: TaskBulkView` → `apps/projects/task_bulk.py` | `IsProjectPlanAuthor`, per-row `can_user_edit_task`; `TaskSerializer` |
 | Sync upload | `apps/sync/upload.py: apply_task_changes` | `can_user_author_plan` for a new row, `can_user_edit_task` otherwise; `TaskSerializer` |
 | MS Project import | `apps/msproject/views.py: MsProjectImportView` | `IsProjectAdmin`; `apps/msproject/importer.py: _build_people_index` binds only to this project's roster and members |
+| MS Project import into a new project | `apps/msproject/views.py: CreateProjectFromMsProjectView` | `IsAuthenticated`; creates the project, makes the caller Owner, then imports through the same `apps/msproject/importer.py: import_project` scoping |
+| Inbound task push (`assignee_email`) | `apps/projects/views.py: TaskSyncView` | `IsTokenForProject`, full-scope token; `apps/projects/inbound_sync.py: _resolve_assignee` binds only an active member of this project |
 | CSV/Excel import | `apps/csvimport/views.py: CsvImportView` → `apps/csvimport/tasks.py` | `IsProjectAdmin` (and `_require_project_import_role`); the shared `apps/msproject/importer.py: import_project` scoping |
 | Jira import | `apps/jiraimport/views.py: JiraImportView` → `apps/jiraimport/tasks.py` | `IsProjectAdmin` (and `_require_project_admin`); the shared `import_project` scoping |
-| Seed import (creates new projects) | `apps/projects/program_views.py: ProgramViewSet.import_seed` → `apps/projects/seed/importer.py: _assign_resources` | `IsAuthenticated`, caller owns the new program; no existing roster, so `_resolve_resources` creates fresh resources and `_resolve_accounts` drops pre-existing users other than the owner. The server-curated sample and operator command paths bind by their own payload |
-| Recurrence sweep (system) | `apps/projects/services.py` → `apps/resources/services.py: apply_task_owners` | no request principal; copies the template task's own assignments |
+| Seed import (creates new projects) | `apps/projects/program_views.py: ProgramViewSet.import_seed` → `apps/projects/seed/importer.py: _SeedImporter._assign_resources` | `IsAuthenticated`, caller owns the new program; no existing roster, so `_resolve_resources` creates fresh resources and `_resolve_accounts` drops pre-existing users other than the owner. The server-curated sample and operator command paths bind by their own payload |
+| Recurrence sweep (system) | `apps/projects/services.py: _spawn_occurrence` → `apps/resources/services.py: apply_task_owners` | no request principal; copies the template task's own assignments |
 | Dedicated assignment routes | `apps/resources/views.py: TaskResourceViewSet` | `CanAssignResource` (removal goes only through here) |
 
 ## Adding a rule

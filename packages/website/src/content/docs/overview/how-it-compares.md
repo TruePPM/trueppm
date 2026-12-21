@@ -20,7 +20,7 @@ footnotes, because vendor packaging changes and a stale citation is worse than
 none — re-verify against the linked source before quoting one. The LibrePlan
 Monte Carlo footnote cites LibrePlan's own source files, not its feature list,
 because the distinction it draws is a methodological one that a feature list
-cannot settle. The rest of the claims in both tables reflect our
+cannot settle. The rest of the claims in the other tables reflect our
 own reading of each vendor's public documentation and product pages; they are not
 individually dated and footnoted, so treat them as directionally correct rather than
 independently audited. Claims about TruePPM's own capabilities are checkable against
