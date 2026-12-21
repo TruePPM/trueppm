@@ -5633,17 +5633,77 @@ def _rollup_basis(totals: dict[str, Any]) -> tuple[float | None, str]:
     return None, "none"
 
 
-def batch_compute_milestone_rollups(milestones: Any) -> dict[Any, dict[str, Any] | None]:
-    """Compute rollup payloads for a page of milestones in a constant number of queries.
+def _targeting_sprint_rows(
+    milestone: Any, targeting: list[Any], calendar: Any | None
+) -> list[dict[str, Any]]:
+    """The sprints feeding ``milestone``, worst variance first (#2644). No queries.
 
-    Returns ``{milestone_pk: payload_or_None}``. Used by ``TaskViewSet.list`` and
+    CANCELLED sprints are left out because they contribute nothing to the rollup.
+    ``variance_days`` is each sprint's own planned finish against the milestone, read
+    in working time exactly as the rollup's is, so the worst live row equals the
+    rollup's figure. It is ``None`` for a COMPLETED sprint, whose dates are history
+    rather than a plan, and when the milestone has no computed finish.
+
+    Dates and names only. Points, completion and velocity are the team's (ADR-0104)
+    and must not be added here: this list reaches every project member, including
+    those outside a team's velocity audience.
+    """
+    from trueppm_api.apps.projects.models import SprintState
+    from trueppm_api.apps.scheduling.finish_reading import (
+        finish_shift_days,
+        task_finish_at_day_start,
+    )
+
+    def variance(sprint: Any) -> int | None:
+        if (
+            sprint.state == SprintState.COMPLETED
+            or sprint.finish_date is None
+            or milestone.early_finish is None
+        ):
+            return None
+        return finish_shift_days(
+            (milestone.early_finish, task_finish_at_day_start(milestone)),
+            (sprint.finish_date, False),
+            calendar,
+        )
+
+    rows = [
+        {
+            "id": str(sprint.pk),
+            "name": sprint.name,
+            "state": sprint.state,
+            "variance_days": variance(sprint),
+        }
+        for sprint in targeting
+        if sprint.state != SprintState.CANCELLED
+    ]
+    rows.sort(key=lambda r: (r["variance_days"] is None, -(r["variance_days"] or 0), r["name"]))
+    return rows
+
+
+class MilestoneFeed(NamedTuple):
+    """A milestone's rollup and the sprints it was computed from."""
+
+    rollup: dict[str, Any] | None
+    sprints: list[dict[str, Any]]
+
+
+def batch_compute_milestone_rollups(milestones: Any) -> dict[Any, dict[str, Any] | None]:
+    """``{milestone_pk: rollup payload or None}`` for a page; see :func:`batch_milestone_feeds`."""
+    return {pk: feed.rollup for pk, feed in batch_milestone_feeds(milestones).items()}
+
+
+def batch_milestone_feeds(milestones: Any) -> dict[Any, MilestoneFeed]:
+    """Compute rollups and their targeting sprints for a page of milestones.
+
+    Constant number of queries. Used by ``TaskViewSet.list`` and
     ``SprintViewSet.list`` to fix the O(milestones × sprints) N+1 (#999): one query
     for every targeting sprint across the whole page, one grouped aggregate for
     every sprint's committed/complete points, one calendar batch only when some
     milestone sits at the start of its day (#4197), then pure-Python assembly per
     milestone. Behavior-identical to calling ``compute_milestone_rollup_payload``
     once per milestone, but constant in query count regardless of page size.
-    A milestone with no targeting sprints maps to ``None`` (the no-rollup case).
+    A milestone with no targeting sprints has a ``None`` rollup and no sprints.
     """
     from collections import defaultdict
 
@@ -5657,6 +5717,7 @@ def batch_compute_milestone_rollups(milestones: Any) -> dict[Any, dict[str, Any]
     targeting = list(
         Sprint.objects.filter(target_milestone_id__in=milestone_pks, is_deleted=False).only(
             "pk",
+            "name",
             "state",
             "finish_date",
             "committed_points",
@@ -5676,16 +5737,17 @@ def batch_compute_milestone_rollups(milestones: Any) -> dict[Any, dict[str, Any]
     # usually none (end-of-day milestones), at most one per distinct project.
     calendars = _rollup_calendars(milestone_list, by_milestone)
 
-    return {
-        m.pk: _assemble_milestone_rollup(
-            m,
-            by_milestone.get(m.pk, []),
-            current_committed_by_sprint,
-            live_completed_by_sprint,
-            calendars.get(str(m.project_id)),
+    feeds: dict[Any, MilestoneFeed] = {}
+    for m in milestone_list:
+        sprints = by_milestone.get(m.pk, [])
+        calendar = calendars.get(str(m.project_id))
+        feeds[m.pk] = MilestoneFeed(
+            rollup=_assemble_milestone_rollup(
+                m, sprints, current_committed_by_sprint, live_completed_by_sprint, calendar
+            ),
+            sprints=_targeting_sprint_rows(m, sprints, calendar),
         )
-        for m in milestone_list
-    }
+    return feeds
 
 
 class _PendingRollups:

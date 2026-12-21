@@ -581,6 +581,58 @@ def test_sprint_serializer_target_milestone_detail_includes_rollup(
     assert rollup["rollup_basis"] == "points"
 
 
+def test_sprint_serializer_names_every_sprint_feeding_the_milestone(
+    client: APIClient, project: Project
+) -> None:
+    """Reading ONE sprint names all of its milestone's feeders, worst first (#2644)."""
+    milestone = _make_milestone(project, early_finish=date(2026, 4, 30))
+    ahead = _make_sprint(
+        project, name="Ahead", target_milestone=milestone, finish_date=date(2026, 4, 28)
+    )
+    late = _make_sprint(
+        project,
+        name="Late",
+        target_milestone=milestone,
+        state=SprintState.ACTIVE,
+        finish_date=date(2026, 5, 3),
+        committed_points=40,
+    )
+    done = _make_sprint(
+        project,
+        name="Done",
+        target_milestone=milestone,
+        state=SprintState.COMPLETED,
+        finish_date=date(2026, 5, 20),
+        committed_points=20,
+        completed_points=20,
+    )
+    _make_sprint(project, name="Dropped", target_milestone=milestone, state=SprintState.CANCELLED)
+
+    detail = client.get(f"/api/v1/sprints/{ahead.pk}/").json()["target_milestone_detail"]
+
+    # Exact rows: this is also the ADR-0104 guard, since a points or velocity key
+    # added here would reach readers outside the team's velocity audience.
+    assert detail["targeting_sprints"] == [
+        {"id": str(late.pk), "name": "Late", "state": "ACTIVE", "variance_days": 3},
+        {"id": str(ahead.pk), "name": "Ahead", "state": "PLANNED", "variance_days": -2},
+        {"id": str(done.pk), "name": "Done", "state": "COMPLETED", "variance_days": None},
+    ]
+    assert detail["targeting_sprint_count"] == 3
+    # The worst live row is the figure the rollup reports for the milestone.
+    assert detail["rollup"]["variance_days"] == 3
+    assert detail["rollup"]["sprint_count"] == 4
+
+
+def test_targeting_sprints_have_no_variance_before_the_schedule_runs(
+    client: APIClient, project: Project
+) -> None:
+    milestone = _make_milestone(project)
+    Task.objects.filter(pk=milestone.pk).update(early_finish=None)
+    sprint = _make_sprint(project, target_milestone=milestone)
+    detail = client.get(f"/api/v1/sprints/{sprint.pk}/").json()["target_milestone_detail"]
+    assert [r["variance_days"] for r in detail["targeting_sprints"]] == [None]
+
+
 # ---------------------------------------------------------------------------
 # Sprint state transitions trigger rollup
 # ---------------------------------------------------------------------------

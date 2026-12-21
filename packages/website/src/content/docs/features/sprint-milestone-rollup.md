@@ -1,6 +1,7 @@
 ---
 title: Sprint → milestone rollup
 description: Sprints linked to a Schedule-view milestone now propagate their progress live — the milestone's percent complete and date variance reflect sprint state without a status meeting or spreadsheet reconciliation.
+documentedFor: "0.5"
 ---
 
 :::note[Added in 0.3]
@@ -119,6 +120,28 @@ sprint alone.
 
 `CANCELLED` sprints are skipped entirely — they contribute nothing to
 either the denominator or the numerator.
+
+## Milestones fed by several sprints
+
+:::note[Ships in 0.5]
+The list of feeding sprints and the milestone-level caption ship in 0.5. In 0.4 the
+card shows the same totals and says "across 3 sprints", without naming them.
+:::
+
+A phase gate is often fed by several teams, so its percent complete includes work that
+one team does not own. From 0.5, when more than one sprint targets a milestone, the
+*Advancing to milestone* card will caption the percent as the whole milestone's
+("Whole milestone, by points · across 3 sprints") and offer **Fed by 3 sprints**.
+Expanding it will list each sprint with its own variance against the milestone, worst
+first, so you can see which team's plan is holding the date without opening each sprint.
+A completed sprint is listed without a variance, because its dates are history rather
+than a plan. A milestone with one sprint will look exactly as it does today.
+
+Over the API, `target_milestone_detail` on a sprint will carry `targeting_sprint_count`
+and `targeting_sprints` (`id`, `name`, `state`, `variance_days`). Canceled sprints are
+left out of both, while `rollup.sprint_count` still counts them. The rows carry dates
+only. A team's points and [velocity](/features/velocity/) stay behind its own
+[signal privacy](/features/settings/signal-privacy/) setting.
 
 ## Scope-change audit chip
 

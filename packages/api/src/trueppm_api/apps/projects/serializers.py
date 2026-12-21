@@ -5000,6 +5000,26 @@ class MilestoneRollupPayloadSerializer(serializers.Serializer[dict[str, Any]]):
     sprint_count = serializers.IntegerField(read_only=True)
 
 
+class MilestoneTargetingSprintSerializer(serializers.Serializer[dict[str, Any]]):
+    """One sprint feeding a milestone (``services._targeting_sprint_rows``, #2644).
+
+    Carries dates and names only: a team's points and velocity stay behind their own
+    audience gate (ADR-0104).
+    """
+
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    state = serializers.ChoiceField(choices=SprintState.choices, read_only=True)
+    variance_days = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "Calendar days this sprint's planned finish lands after (+) or before (-) the "
+            "milestone. Null for a completed sprint and when the milestone has no computed finish."
+        ),
+    )
+
+
 #: ``custom_fields`` is a map keyed by field id, so its keys are data and cannot be
 #: declared as properties; the value is typed by the field's ``field_type``.
 CUSTOM_FIELD_VALUE_MAP_SCHEMA: dict[str, Any] = {
@@ -11873,6 +11893,13 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
                 "finish": serializers.DateField(allow_null=True),
                 "predecessor_ids": serializers.ListField(child=serializers.UUIDField()),
                 "rollup": MilestoneRollupPayloadSerializer(allow_null=True),
+                "targeting_sprint_count": serializers.IntegerField(
+                    help_text=(
+                        "How many sprints feed this milestone's rollup. Unlike "
+                        "`rollup.sprint_count`, canceled sprints are not counted."
+                    )
+                ),
+                "targeting_sprints": MilestoneTargetingSprintSerializer(many=True),
             },
             allow_null=True,
         )
@@ -11886,7 +11913,9 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
 
         Includes ``rollup`` (ADR-0074): the same payload that appears on
         ``TaskSerializer.milestone_rollup`` so the AdvancingToMilestoneCard
-        and the Gantt show one number, not two.
+        and the Gantt show one number, not two. ``targeting_sprints`` names every
+        sprint behind that number, so a reader of one sprint can see that the
+        rollup is the milestone's and not theirs (#2644).
         """
         milestone = obj.target_milestone
         if milestone is None:
@@ -11894,16 +11923,13 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
         from trueppm_api.apps.projects.models import Dependency
 
         # Fast path (#999): SprintViewSet.list batches every page milestone's rollup
-        # in 2 queries and attaches it as ``_target_milestone_rollup`` on the sprint.
-        # The sentinel separates "batched → None" from "not batched" (single
-        # retrieve / action), the latter computing on read.
-        batched = getattr(obj, "_target_milestone_rollup", _ROLLUP_UNSET)
-        if batched is not _ROLLUP_UNSET:
-            rollup = cast("dict[str, Any] | None", batched)
-        else:
-            from trueppm_api.apps.projects.services import compute_milestone_rollup_payload
+        # and attaches it as ``_target_milestone_feed`` on the sprint. A single
+        # retrieve / action has no batch and computes on read.
+        from trueppm_api.apps.projects.services import batch_milestone_feeds
 
-            rollup = compute_milestone_rollup_payload(milestone)
+        feed = getattr(obj, "_target_milestone_feed", None)
+        if feed is None:
+            feed = batch_milestone_feeds([milestone])[milestone.pk]
 
         wbs = milestone.wbs_path
         # ADR-0094 §3 (#866): the planning bridge banner shows "N of M predecessor
@@ -11930,7 +11956,9 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "wbs_path": str(wbs) if wbs else None,
             "finish": milestone.early_finish.isoformat() if milestone.early_finish else None,
             "predecessor_ids": predecessor_ids,
-            "rollup": rollup,
+            "rollup": feed.rollup,
+            "targeting_sprint_count": len(feed.sprints),
+            "targeting_sprints": feed.sprints,
         }
 
     def validate_target_milestone(self, value: Task | None) -> Task | None:

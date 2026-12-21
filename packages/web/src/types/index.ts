@@ -865,6 +865,22 @@ export interface SprintTargetMilestone {
    *  sprints OR when this serializer was called from a legacy path that
    *  predates the rollup. */
   rollup?: MilestoneRollup | null;
+  /** How many sprints feed `rollup`, canceled ones excluded (unlike
+   *  `rollup.sprint_count`). Above 1 the rollup is not this sprint's own number.
+   *  Optional: an API one release older does not send it. */
+  targeting_sprint_count?: number;
+  /** Those sprints, worst variance first. Server-ordered; do not re-sort. */
+  targeting_sprints?: MilestoneTargetingSprint[];
+}
+
+/** One sprint feeding a milestone. Dates only: team points stay private (ADR-0104). */
+export interface MilestoneTargetingSprint {
+  id: string;
+  name: string;
+  state: SprintState;
+  /** This sprint's planned finish against the milestone, in calendar days
+   *  (+ = slip). Null once completed, or when the milestone has no computed finish. */
+  variance_days: number | null;
 }
 
 /**

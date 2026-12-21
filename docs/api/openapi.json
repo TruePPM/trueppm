@@ -88743,6 +88743,41 @@
                 "description": "* `actual` - actual\n* `forecast` - forecast",
                 "x-trueppm-enum": "open"
             },
+            "MilestoneTargetingSprint": {
+                "type": "object",
+                "description": "One sprint feeding a milestone (``services._targeting_sprint_rows``, #2644).\n\nCarries dates and names only: a team's points and velocity stay behind their own\naudience gate (ADR-0104).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StateEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "variance_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Calendar days this sprint's planned finish lands after (+) or before (-) the milestone. Null for a completed sprint and when the milestone has no computed finish."
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "state",
+                    "variance_days"
+                ]
+            },
             "MinProficiencyEnum": {
                 "enum": [
                     1,
@@ -113774,6 +113809,16 @@
                             }
                         ],
                         "nullable": true
+                    },
+                    "targeting_sprint_count": {
+                        "type": "integer",
+                        "description": "How many sprints feed this milestone's rollup. Unlike `rollup.sprint_count`, canceled sprints are not counted."
+                    },
+                    "targeting_sprints": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MilestoneTargetingSprint"
+                        }
                     }
                 },
                 "required": [
@@ -113782,6 +113827,8 @@
                     "name",
                     "predecessor_ids",
                     "rollup",
+                    "targeting_sprint_count",
+                    "targeting_sprints",
                     "wbs_path"
                 ]
             },

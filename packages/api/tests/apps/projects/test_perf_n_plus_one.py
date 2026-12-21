@@ -49,6 +49,7 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.projects.serializers import TaskSerializer
 from trueppm_api.apps.projects.services import (
     batch_compute_milestone_rollups,
+    batch_milestone_feeds,
     compute_milestone_rollup_payload,
 )
 from trueppm_api.apps.projects.views import annotate_tasks_queryset
@@ -265,8 +266,8 @@ def test_sprint_list_batches_target_milestone_rollups(client: APIClient, project
 
     with (
         patch(
-            "trueppm_api.apps.projects.services.batch_compute_milestone_rollups",
-            wraps=batch_compute_milestone_rollups,
+            "trueppm_api.apps.projects.services.batch_milestone_feeds",
+            wraps=batch_milestone_feeds,
         ) as batch_spy,
         patch("trueppm_api.apps.projects.services.compute_milestone_rollup_payload") as single_spy,
     ):
@@ -275,6 +276,35 @@ def test_sprint_list_batches_target_milestone_rollups(client: APIClient, project
     assert r.status_code == 200
     assert batch_spy.call_count == 1
     assert single_spy.call_count == 0
+
+
+@pytest.mark.django_db
+def test_sprint_list_query_count_constant_in_targeting_sprints(
+    client: APIClient, user: object, calendar: Calendar
+) -> None:
+    """Naming every targeting sprint adds no query per sprint (#2644)."""
+
+    def build_project(name: str, sprints: int) -> Project:
+        p = Project.objects.create(name=name, start_date=date(2026, 4, 1), calendar=calendar)
+        ProjectMembership.objects.create(project=p, user=user, role=Role.OWNER)
+        m = _make_milestone(p, f"{name}-M")
+        for i in range(sprints):
+            _make_sprint(p, target_milestone=m, name=f"{name}-S{i}")
+        return p
+
+    small = build_project("small", 2)
+    large = build_project("large", 8)
+
+    def list_count(p: Project) -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            r = client.get(f"/api/v1/projects/{p.pk}/sprints/")
+        assert r.status_code == 200
+        detail = r.json()["results"][0]["target_milestone_detail"]
+        assert detail["targeting_sprint_count"] == len(detail["targeting_sprints"]) > 1
+        return len(ctx.captured_queries)
+
+    list_count(small)
+    assert list_count(small) == list_count(large)
 
 
 # ---------------------------------------------------------------------------
