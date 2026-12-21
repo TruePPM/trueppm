@@ -249,6 +249,29 @@ async def test_get_project_merges_detail_and_overview(settings: Settings) -> Non
     assert "health_band_unavailable" not in result
 
 
+async def test_get_project_passes_surface_consumers_through(settings: Settings) -> None:
+    # #3400: `false` is the whole answer here, so compaction must not drop it. Without
+    # the map an agent reads `time_tracking: false` as "time tracking is hidden".
+    consumers = {"reporting": True, "time_tracking": False, "default_view": False}
+    detail = {
+        "id": "p-1",
+        "effective_surface_visibility": {"reporting": True, "time_tracking": False},
+        "surface_consumers": consumers,
+    }
+    routes: Routes = {
+        "projects/p-1/": _json(detail),
+        "projects/p-1/overview/": _json({}),
+        "projects/p-1/status-summary/": _json({"health_band": "on_track"}),
+        "projects/": _json(_page([detail])),
+    }
+    async with _client(settings, routes) as client:
+        result = await _get_project(client, "p-1")
+        listed = await _list_projects(client)
+    assert result["surface_consumers"] == consumers
+    assert result["effective_surface_visibility"]["time_tracking"] is False
+    assert listed["items"][0]["surface_consumers"] == consumers
+
+
 async def test_get_project_without_source_omits_it(settings: Settings) -> None:
     routes: Routes = {
         "projects/p-1/": _json({"id": "p-1"}),

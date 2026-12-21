@@ -30,6 +30,14 @@ export interface SurfaceVisibility {
   monte_carlo: boolean;
 }
 
+/**
+ * Whether any client acts on each stored view preference (#3400). `default_view` is
+ * not a leaf surface but carries the same kind of claim.
+ */
+export interface SurfaceConsumers extends SurfaceVisibility {
+  default_view: boolean;
+}
+
 export interface ApiProjectDetail {
   id: string;
   server_version: number;
@@ -191,7 +199,7 @@ export interface ApiProjectDetail {
   visibility: ProjectVisibility;
   /** IANA timezone identifier; empty string defers to the workspace default. */
   timezone: string;
-  /** Default landing view when the project is opened without one in the URL. */
+  /** The view the project states it leads with. Nothing routes on it (`surface_consumers.default_view`). */
   default_view: ProjectDefaultView;
   /** User id of the displayed project lead, or null when unset (#966). */
   lead: string | null;
@@ -304,6 +312,12 @@ export interface ApiProjectDetail {
    * methodology-default map. Drives the settings "Inherit (On/Off)" affordance.
    */
   inherited_surface_visibility: SurfaceVisibility;
+  /**
+   * Server-owned: `false` means the stored preference changes nothing on any screen,
+   * so its settings row renders inert. Not a permission signal. Optional because an
+   * API one release older does not send it.
+   */
+  surface_consumers?: SurfaceConsumers;
   /**
    * Whether anyone has agreed to this plan yet (#2962). `draft` until the plan is
    * committed, `active` afterwards.

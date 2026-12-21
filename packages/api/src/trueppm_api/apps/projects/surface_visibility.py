@@ -32,8 +32,9 @@ still resolves all four, and the serializer still serves all four, because the
 column, the methodology default and the API contract are unchanged; what is
 missing is a consumer. An integrator reading ``effective_surface_visibility``
 should treat ``time_tracking`` as a stored preference, not as a statement about
-what any surface will render. See ``Project.show_time_tracking`` and
-``config_notice.ENFORCED_SURFACE_KEYS``.
+what any surface will render. :data:`SURFACE_CONSUMERS` records that fact and the
+serializer serves it as ``surface_consumers``, so an API or MCP client can tell an
+inert key from a wired one without reading this docstring (#3400).
 """
 
 from __future__ import annotations
@@ -49,6 +50,35 @@ if TYPE_CHECKING:
 #: The four independently-toggleable leaf surfaces. The key is the API/serializer
 #: name; the backing column is ``show_<key>`` on ``Project``.
 SURFACE_KEYS: tuple[str, ...] = ("reporting", "time_tracking", "baselines", "monte_carlo")
+
+#: Whether any client acts on each stored view preference: ``True`` when some
+#: surface behaves differently because of the value, ``False`` when it is saved and
+#: returned but changes nothing. Served as ``surface_consumers`` and the single
+#: source for it: the settings page derives its inert rows from the served map and
+#: ``config_notice`` derives the surfaces it may speak about, so wiring a surface up
+#: means flipping one value here.
+#:
+#: It describes *readers*, not permission. These preferences are hide-only
+#: (ADR-0041), so ``True`` never means the server restricts anything.
+#:
+#: - ``time_tracking``: every time-logging surface is personal and spans projects,
+#:   so there is no per-project chrome to hide.
+#: - ``default_view``: not a leaf surface, but the same kind of claim. Opening a
+#:   project follows the viewer's own role-context lens (ADR-0162). The empty
+#:   schedule prints the value back as a stated fact, and displaying a setting is
+#:   not acting on it.
+SURFACE_CONSUMERS: dict[str, bool] = {
+    "reporting": True,
+    "time_tracking": False,
+    "baselines": True,
+    "monte_carlo": True,
+    "default_view": False,
+}
+
+#: The :data:`SURFACE_KEYS` a client acts on.
+CONSUMED_SURFACE_KEYS: frozenset[str] = frozenset(
+    key for key in SURFACE_KEYS if SURFACE_CONSUMERS[key]
+)
 
 #: Default visibility when a project leaves ``show_<surface>`` NULL (inherit). These
 #: are *floors seeded from the methodology preset*, fully overridable per project

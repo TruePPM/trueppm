@@ -98941,6 +98941,35 @@
                         ],
                         "readOnly": true
                     },
+                    "surface_consumers": {
+                        "type": "object",
+                        "description": "Whether any client acts on each stored view preference. `false` means the value is saved and returned but changes nothing on any screen, so do not read the matching `effective_surface_visibility` entry, or `default_view`, as a statement about what a user sees. It is not a permission signal.",
+                        "properties": {
+                            "reporting": {
+                                "type": "boolean"
+                            },
+                            "time_tracking": {
+                                "type": "boolean"
+                            },
+                            "baselines": {
+                                "type": "boolean"
+                            },
+                            "monte_carlo": {
+                                "type": "boolean"
+                            },
+                            "default_view": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo",
+                            "default_view"
+                        ],
+                        "readOnly": true
+                    },
                     "forecast_calibration_capture": {
                         "type": "boolean"
                     },
@@ -99114,7 +99143,8 @@
                     "percent_complete",
                     "server_date",
                     "server_version",
-                    "start_date"
+                    "start_date",
+                    "surface_consumers"
                 ]
             },
             "ProjectApiToken": {
@@ -100430,6 +100460,35 @@
                         ],
                         "readOnly": true
                     },
+                    "surface_consumers": {
+                        "type": "object",
+                        "description": "Whether any client acts on each stored view preference. `false` means the value is saved and returned but changes nothing on any screen, so do not read the matching `effective_surface_visibility` entry, or `default_view`, as a statement about what a user sees. It is not a permission signal.",
+                        "properties": {
+                            "reporting": {
+                                "type": "boolean"
+                            },
+                            "time_tracking": {
+                                "type": "boolean"
+                            },
+                            "baselines": {
+                                "type": "boolean"
+                            },
+                            "monte_carlo": {
+                                "type": "boolean"
+                            },
+                            "default_view": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo",
+                            "default_view"
+                        ],
+                        "readOnly": true
+                    },
                     "forecast_calibration_capture": {
                         "type": "boolean"
                     },
@@ -100682,6 +100741,7 @@
                     "server_version",
                     "start_date",
                     "start_floor",
+                    "surface_consumers",
                     "unresolved_assignee_count"
                 ]
             },
@@ -103286,6 +103346,35 @@
                         ],
                         "readOnly": true
                     },
+                    "surface_consumers": {
+                        "type": "object",
+                        "description": "Whether any client acts on each stored view preference. `false` means the value is saved and returned but changes nothing on any screen, so do not read the matching `effective_surface_visibility` entry, or `default_view`, as a statement about what a user sees. It is not a permission signal.",
+                        "properties": {
+                            "reporting": {
+                                "type": "boolean"
+                            },
+                            "time_tracking": {
+                                "type": "boolean"
+                            },
+                            "baselines": {
+                                "type": "boolean"
+                            },
+                            "monte_carlo": {
+                                "type": "boolean"
+                            },
+                            "default_view": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo",
+                            "default_view"
+                        ],
+                        "readOnly": true
+                    },
                     "forecast_calibration_capture": {
                         "type": "boolean"
                     },
@@ -103467,7 +103556,8 @@
                     "server_date",
                     "server_version",
                     "skipped_links",
-                    "start_date"
+                    "start_date",
+                    "surface_consumers"
                 ]
             },
             "ProjectRetroCarryover": {

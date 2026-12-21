@@ -633,6 +633,26 @@ _SURFACE_VISIBILITY_SCHEMA = {
     "required": ["reporting", "time_tracking", "baselines", "monte_carlo"],
 }
 
+# Inline schema for the ``surface_consumers`` map (#3400): the leaf surfaces plus
+# ``default_view``, each a boolean "does any client act on this stored value".
+_SURFACE_CONSUMERS_SCHEMA = {
+    "type": "object",
+    "description": (
+        "Whether any client acts on each stored view preference. `false` means the "
+        "value is saved and returned but changes nothing on any screen, so do not "
+        "read the matching `effective_surface_visibility` entry, or `default_view`, "
+        "as a statement about what a user sees. It is not a permission signal."
+    ),
+    "properties": {
+        "reporting": {"type": "boolean"},
+        "time_tracking": {"type": "boolean"},
+        "baselines": {"type": "boolean"},
+        "monte_carlo": {"type": "boolean"},
+        "default_view": {"type": "boolean"},
+    },
+    "required": ["reporting", "time_tracking", "baselines", "monte_carlo", "default_view"],
+}
+
 # Inline schema for Task.external_link_summary (#767, #2127). A SerializerMethodField
 # returning {count, worst_status}; without this hint drf-spectacular guesses ``string``
 # from the untyped dict return and the response fails schema conformance.
@@ -1031,6 +1051,9 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # (ADR-0041): the data is always computed; these toggle chrome, not access.
     effective_surface_visibility = serializers.SerializerMethodField()
     inherited_surface_visibility = serializers.SerializerMethodField()
+    # Which of those preferences any client acts on (#3400). Without it an agent
+    # reads ``time_tracking: false`` as "time tracking is hidden here".
+    surface_consumers = serializers.SerializerMethodField()
     # Sprint/story-point UI gate (ADR-0037 amendment), derived — not stored (#1766).
     # A project has two "is this agile" signals: the ``methodology`` preset and this
     # boolean. When the latter was a stored column set once at create time it drifted
@@ -1191,6 +1214,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "show_monte_carlo",
             "effective_surface_visibility",
             "inherited_surface_visibility",
+            "surface_consumers",
             # Forecast-calibration capture consent (ADR-1511, #4747). Admin+-gated
             # write by the allowlist default (not in _SCHEDULER_WRITABLE_FIELDS): the
             # opt-in is the team's decision, so a Scheduler cannot flip it.
@@ -1271,6 +1295,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "inherited_mcp_enabled",
             "effective_surface_visibility",
             "inherited_surface_visibility",
+            "surface_consumers",
             # The draft lifecycle is a server-owned transition, not a field (#3127).
             # ``lifecycle`` and ``draft_started_at`` were declared above with a comment
             # calling them read-only and then omitted from this list, so both were
@@ -2237,6 +2262,13 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         from .surface_visibility import resolve_inherited_visibility
 
         return resolve_inherited_visibility(obj, workspace=self._iteration_workspace())
+
+    @extend_schema_field(_SURFACE_CONSUMERS_SCHEMA)
+    def get_surface_consumers(self, obj: Project) -> dict[str, bool]:
+        """Which stored view preferences some client acts on (same for every project)."""
+        from .surface_visibility import SURFACE_CONSUMERS
+
+        return dict(SURFACE_CONSUMERS)
 
     def validate_allowed_attachment_types(self, value: list[str] | None) -> list[str] | None:
         """Normalize + reject security-denied types on the project override (ADR-0153).
