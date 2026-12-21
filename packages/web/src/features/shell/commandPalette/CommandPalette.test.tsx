@@ -62,6 +62,8 @@ vi.mock('./useCrossProjectViewItems', () => ({
 // off-project test overrides this per-case.
 const mockProjectId = vi.fn<() => string | undefined>(() => 'p1');
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => mockProjectId() }));
+const mockProgramId = vi.fn<() => string | undefined>(() => undefined);
+vi.mock('@/hooks/useProgramId', () => ({ useProgramId: () => mockProgramId() }));
 
 // The pin accelerator (#2390) mutates directly from the palette; the spy stands
 // in for the shared mutation so no QueryClient is needed here.
@@ -90,6 +92,7 @@ afterEach(() => {
   vi.clearAllMocks();
   // clearAllMocks wipes the implementation too — restore the in-context default.
   mockProjectId.mockReturnValue('p1');
+  mockProgramId.mockReturnValue(undefined);
   mockItems = MOCK_ITEMS;
   mockCrossViews = [];
   mockOnline = true;
@@ -604,27 +607,53 @@ describe('CommandPalette — ranking and no-match fallback (#4504)', () => {
 });
 
 describe('CommandPalette — project/program settings hint (#2322)', () => {
-  const HINT = /Project and program settings aren’t listed here/;
+  const BOTH = /Project and program settings aren’t listed here/;
+  const PROJECT = /^Project settings aren’t listed here\. Open a project/;
+  const PROGRAM = /^Program settings aren’t listed here\. Open a program/;
   const type = (value: string) =>
     fireEvent.change(screen.getByRole('combobox'), { target: { value } });
-
-  it('says so off any project when the query names an entity section', () => {
-    mockProjectId.mockReturnValue(undefined);
+  const show = (projectId: string | undefined, programId: string | undefined, query: string) => {
+    mockProjectId.mockReturnValue(projectId);
+    mockProgramId.mockReturnValue(programId);
     open();
     render(<CommandPalette />);
-    type('guardrails');
-    expect(screen.getByText(HINT)).toBeInTheDocument();
+    type(query);
+  };
+  const note = () => screen.queryByText(/settings aren’t listed here/);
+
+  it('names both scopes off any project or program when both answer', () => {
+    show(undefined, undefined, 'working calendar');
+    expect(screen.getByText(BOTH)).toBeInTheDocument();
   });
 
-  it('stays quiet in a project, and for a query no entity section answers', () => {
-    mockProjectId.mockReturnValue('p1');
-    open();
-    render(<CommandPalette />);
-    type('guardrails');
-    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
-    mockProjectId.mockReturnValue(undefined);
+  it('names only the scope that answers off both', () => {
+    show(undefined, undefined, 'guardrails');
+    expect(screen.getByText(PROJECT)).toBeInTheDocument();
+  });
+
+  it.each(['guardrails', 'sharing'])(
+    'says project settings are unlisted on a program (%s)',
+    (q) => {
+      show(undefined, 'pg1', q);
+      expect(screen.getByText(PROJECT)).toBeInTheDocument();
+    },
+  );
+
+  it('says program settings are unlisted on a project', () => {
+    show('p1', undefined, 'risk policy');
+    expect(screen.getByText(PROGRAM)).toBeInTheDocument();
+  });
+
+  it('stays quiet on a project for a program name the project also answers (cadence)', () => {
+    show('p1', undefined, 'cadence');
+    expect(note()).not.toBeInTheDocument();
+  });
+
+  it('stays quiet when the scope in context answers, or no entity section does', () => {
+    show('p1', undefined, 'guardrails');
+    expect(note()).not.toBeInTheDocument();
     type('smtp');
-    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(note()).not.toBeInTheDocument();
   });
 });
 
@@ -657,6 +686,8 @@ describe('CommandPalette — says what it searches (#3895)', () => {
     open();
     render(<CommandPalette />);
     type('pour');
-    expect(screen.getByText(/Not every matching work item is listed/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Not every matching work item is listed — type more of the title/),
+    ).toBeInTheDocument();
   });
 });

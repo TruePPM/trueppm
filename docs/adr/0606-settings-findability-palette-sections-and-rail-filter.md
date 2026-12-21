@@ -12,8 +12,9 @@ ahead of the workspace ones, each labeled `Project · <name>` or `Program · <na
 gated by the same rail resolver and admin check the settings pages use. The project
 and program nav builders live in `projectSettingsNav.tsx` / `programSettingsNav.tsx`
 so the palette can read them without pulling the section pages into the shell chunk.
-Off any entity, a query of three or more characters that names an entity section
-shows a note saying those sections are not listed here. Indexing every reachable
+A query of three or more characters that names sections of a kind (project or
+program) that is not indexed from the current page, and none of the indexed kind,
+shows a note saying which are not listed here. Indexing every reachable
 project and program is **not** planned: it needs per-entity role and methodology
 facts the list payloads do not carry, and repeats each section once per entity.
 

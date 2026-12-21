@@ -34,6 +34,7 @@ import {
   type ScheduleWindow,
 } from './mobileScheduleGeometry';
 import { MobileQuickAdd } from './MobileQuickAdd';
+import { ScheduleSearchButton } from '../ScheduleSearchButton';
 
 const UNSCHEDULED_COLLAPSED_KEY = 'trueppm.mobile.schedule.unscheduled.collapsed';
 
@@ -163,16 +164,22 @@ export function MobileSchedule({
           {listTasks.length} task{listTasks.length === 1 ? '' : 's'}
         </p>
       </div>
-      {projectId && !readOnly && !v2 && (
-        <button
-          type="button"
-          onClick={onAddTask}
-          className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1 rounded-control bg-brand-primary px-3 text-sm font-medium text-neutral-text-inverse
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-        >
-          <PlusIcon className="h-4 w-4" aria-hidden="true" />
-          Task
-        </button>
+      {!v2 && (
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {/* The v1 phone rail is a closed drawer, so no ⌘K opener is visible (#3895). */}
+          <ScheduleSearchButton touch />
+          {projectId && !readOnly && (
+            <button
+              type="button"
+              onClick={onAddTask}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-control bg-brand-primary px-3 text-sm font-medium text-neutral-text-inverse
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            >
+              <PlusIcon className="h-4 w-4" aria-hidden="true" />
+              Task
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

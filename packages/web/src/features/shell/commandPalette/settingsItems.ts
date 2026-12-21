@@ -83,17 +83,25 @@ export function buildSettingsSections(
 const HINT_MIN_QUERY = 3;
 
 /**
- * Whether `query` names a project or program settings section. Off any project
- * or program those sections are not indexed, and the palette says so rather than
- * silently offering only the same-named workspace one (#2322).
+ * The scopes whose settings `query` names but which are not indexed from here
+ * (`indexed` is the scope of the page in context, or null off both). The palette
+ * says so per scope rather than silently offering only a same-named workspace
+ * section, or nothing (#2322). Quiet when the indexed scope answers the query.
  */
-export function matchesEntitySettings(query: string): boolean {
+export function unlistedEntitySettings(
+  query: string,
+  indexed: EntitySettings['scope'] | null,
+): EntitySettings['scope'][] {
   const q = query.trim().toLowerCase();
-  if (q.length < HINT_MIN_QUERY) return false;
-  return [
-    ...buildProjectSettingsNav({ showTeamTab: true, iterationSingular: 'Sprint' }),
-    ...buildProgramSettingsNav(),
-  ]
-    .flatMap((g) => g.items)
-    .some((s) => `${s.label} ${s.keywords ?? ''}`.toLowerCase().includes(q));
+  if (q.length < HINT_MIN_QUERY) return [];
+  const answers = (groups: SettingsNavGroup[]) =>
+    groups
+      .flatMap((g) => g.items)
+      .some((s) => `${s.label} ${s.keywords ?? ''}`.toLowerCase().includes(q));
+  const scopes = {
+    project: answers(buildProjectSettingsNav({ showTeamTab: true, iterationSingular: 'Sprint' })),
+    program: answers(buildProgramSettingsNav()),
+  };
+  if (indexed && scopes[indexed]) return [];
+  return (['project', 'program'] as const).filter((s) => s !== indexed && scopes[s]);
 }

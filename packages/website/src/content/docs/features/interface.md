@@ -107,9 +107,10 @@ is the fastest path to:
 :::note[Ships in 0.5]
 From inside a project or program, the **Settings** group will also list that
 project's or program's own sections, first, each labeled with its name (for example
-**Project · Atlas**). Only sections you can open are listed. Project and program
-sections are not searchable from elsewhere; the palette will say so when your query
-matches one.
+**Project · Atlas**). Only sections you can open are listed. Project sections are
+searchable only from inside a project, and program sections only from inside a program.
+When your query matches sections of the kind you are not in, and none of the kind you
+are in, the palette will say which are not listed.
 
 A section that only reports a value set by the server operator (**API rate limiting**,
 **Observability**) will carry a **Read-only** badge in the palette and in the settings
@@ -164,7 +165,10 @@ not exist. Until then, open the project and search its tasks by name.
 :::note[Ships in 0.5]
 The palette's placeholder, its opener buttons and its "No matches" state will name
 what it searches: tasks, people, epics, projects and settings. When the server has
-more work-item matches than it returned, the palette will say the list is partial.
+more work-item matches than it returned, the palette will say the list is partial; type
+more of the title to narrow it. In the classic shell, the Schedule will also carry a
+search button that opens the palette when no other opener is on screen: on a phone, and
+while the sidebar is collapsed.
 :::
 
 Type to filter; arrow keys move; Enter activates; Escape closes. The palette is a

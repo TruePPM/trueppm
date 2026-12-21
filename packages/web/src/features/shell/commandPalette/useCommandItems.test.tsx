@@ -57,7 +57,11 @@ vi.mock('@/hooks/useResourceSearch', () => ({
 // Default to no results; a test sets `omniResults` + a query to assert epic/story
 // items. `omniSearch` is a spy so the enabled/gating argument can be asserted.
 let omniResults: import('@/api/types').OmniSearchResult[] = [];
-const omniSearch = vi.fn((_query: string, _enabled?: boolean) => ({ data: omniResults }));
+let omniHasMore = false;
+const omniSearch = vi.fn((_query: string, _enabled?: boolean) => ({
+  data: omniResults,
+  hasMore: omniHasMore,
+}));
 vi.mock('@/hooks/useOmniSearch', () => ({
   useOmniSearch: (query: string, enabled?: boolean) => omniSearch(query, enabled),
 }));
@@ -211,6 +215,7 @@ afterEach(() => {
   peopleResults = [];
   recentResults = [];
   omniResults = [];
+  omniHasMore = false;
   resolvedRef = undefined;
   labelCatalog = [];
   pinnedResults = [];
@@ -458,6 +463,26 @@ describe('useCommandItems — tier assembly', () => {
 
     // The omni-search hook was gated ON (open + non-empty query).
     expect(omniSearch).toHaveBeenCalledWith('login', true);
+  });
+
+  it('marks omni rows when the server holds more matches than it returned (#3895)', () => {
+    omniHasMore = true;
+    omniResults = [
+      {
+        id: 'ep1',
+        kind: 'task',
+        type: 'epic',
+        title: 'Login flow',
+        program_id: 'prog1',
+        program_name: 'Platform',
+        project_id: 'p1',
+        project_name: 'Atlas',
+        parent_epic_id: null,
+        parent_epic_name: null,
+      },
+    ];
+    const { result } = renderHook(() => useCommandItems(true, 'login'));
+    expect(byId(result.current).get('omni:task:ep1')?.moreOnServer).toBe(true);
   });
 
   it('leads with the resolved reference row and opens it under the current key (#3888)', () => {

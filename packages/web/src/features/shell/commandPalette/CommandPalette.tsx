@@ -20,7 +20,7 @@ import { promoteTopMatches } from './searchRanking';
 import { useCrossProjectViewItems } from './useCrossProjectViewItems';
 import { useCommandItems } from './useCommandItems';
 import { LogTimeForm } from './LogTimeForm';
-import { matchesEntitySettings } from './settingsItems';
+import { unlistedEntitySettings } from './settingsItems';
 
 const GROUP_LABEL: Record<CommandItem['group'], string> = {
   reference: 'Reference',
@@ -392,7 +392,7 @@ function PaletteResultsBody({
       short without its own "Showing first N" cue firing (#3895). */}
       {items.some((i) => i.moreOnServer) && (
         <p className="px-3 pb-1 pt-2 text-xs text-neutral-text-secondary" role="note">
-          Not every matching work item is listed — add words to narrow your search.
+          Not every matching work item is listed — type more of the title to narrow it.
         </p>
       )}
       {GROUP_ORDER.map((group) => (
@@ -445,6 +445,10 @@ export function CommandPalette() {
   const allItems = useCommandItems(open, query);
   const currentProjectId = useProjectId();
   const currentProgramId = useProgramId();
+  const unlisted = unlistedEntitySettings(
+    query,
+    currentProjectId ? 'project' : currentProgramId ? 'program' : null,
+  );
 
   const crossProjectViews = useCrossProjectViewItems(open, query);
   const directMatches = useMemo(
@@ -614,14 +618,15 @@ export function CommandPalette() {
             )}
 
             {/* Project/program sections are indexed only from inside one, so say so
-            instead of quietly offering the workspace section of the same name (#2322). */}
-            {!currentProjectId && !currentProgramId && matchesEntitySettings(query) && (
+            instead of quietly offering another scope's section, or nothing (#2322). */}
+            {unlisted.length > 0 && (
               <p
                 role="note"
                 className="border-b border-neutral-border px-4 py-1.5 text-xs text-neutral-text-secondary"
               >
-                Project and program settings aren’t listed here. Open the project or program, then
-                search again.
+                {unlisted.length === 2
+                  ? 'Project and program settings aren’t listed here. Open the project or program, then search again.'
+                  : `${unlisted[0] === 'project' ? 'Project' : 'Program'} settings aren’t listed here. Open a ${unlisted[0]}, then search again.`}
               </p>
             )}
 
