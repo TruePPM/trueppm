@@ -7,6 +7,7 @@ import {
   setupCatchAll,
   type ProjectFixture,
 } from './fixtures';
+import { A11Y_ROUTE_MANIFEST, isWaiver, type ScanEntry } from './fixtures/a11y-route-manifest';
 
 /**
  * Accessibility gate (#1685, expanded #2202).
@@ -1276,4 +1277,98 @@ test.describe('accessibility @a11y — expanded route coverage (#3482)', () => {
 
     await expectNoA11yViolations(page, testInfo, { gateModerate: true });
   });
+});
+
+/**
+ * Route-manifest scans (#4396). `fixtures/a11y-route-manifest.ts` lists every
+ * non-redirect leaf route in the router as scanned or waived (with a reason), and a
+ * vitest guard (`src/router.a11yManifest.test.tsx`) fails when the router and the
+ * manifest disagree — so a new route cannot ship unscanned without a visible waiver.
+ * The `table` entries below are scanned here from that same data.
+ */
+const TABLE_SCANS = A11Y_ROUTE_MANIFEST.filter(
+  (e): e is ScanEntry => !isWaiver(e) && e.scan === 'table',
+);
+
+test.describe('accessibility @a11y — route manifest coverage (#4396)', () => {
+  test('reports the coverage ratio', ({ browserName: _browser }, testInfo) => {
+    const waived = A11Y_ROUTE_MANIFEST.filter(isWaiver);
+    const scanned = A11Y_ROUTE_MANIFEST.length - waived.length;
+    const summary = `a11y route coverage: ${scanned}/${A11Y_ROUTE_MANIFEST.length} manifest leaf routes scanned, ${waived.length} waived`;
+    testInfo.annotations.push({ type: 'a11y-coverage', description: summary });
+    console.log(summary);
+    expect(scanned).toBeGreaterThan(0);
+  });
+
+  /** Per-route reads beyond `setupShell`, each with its REAL response shape. */
+  const EXTRA_MOCKS: Record<string, (page: import('@playwright/test').Page) => Promise<void>> = {
+    // The setup rail renders only for a workspace still `pending` onboarding; any
+    // other state redirects to `/` (LeaveSetup), which would scan the wrong page.
+    '/onboarding': async (page) => {
+      await page.route('**/api/v1/workspace/onboarding/', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ state: 'pending', stage: 'workspace', completed_at: null }),
+        }),
+      );
+    },
+  };
+
+  for (const entry of TABLE_SCANS) {
+    test(`route ${entry.route} has no critical/serious WCAG violations`, async ({
+      page,
+    }, testInfo) => {
+      const url = (entry.url ?? entry.route)
+        .replace(':projectId', PROJECT_ID)
+        .replace(':programId', PROGRAM_ID);
+      if (entry.public) {
+        await setupCatchAll(page);
+      } else {
+        await setupShell(page);
+        await setupProgramMembers(page);
+        await page.routeWebSocket('**/ws/v1/**', () => {
+          /* accept and hold open */
+        });
+        await EXTRA_MOCKS[entry.route]?.(page);
+        if (entry.admin) {
+          await page.route('**/api/v1/auth/me/', (route) =>
+            route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                id: 'e2e-user',
+                username: 'e2euser',
+                display_name: 'E2E User',
+                initials: 'EU',
+                email: 'e2e@example.com',
+                default_landing: 'my_work',
+                landing: { intent: 'my_work', path: '/me/work', resolved_by: 'preference' },
+                hidden_views: [],
+                role_context: 'unified',
+                can_access_admin_settings: true,
+                workspace_role: 300,
+              }),
+            }),
+          );
+        }
+      }
+      await page.goto(url);
+      // Gate on a heading that only exists once the page rendered, then let the
+      // page's reads settle so axe does not audit a loading skeleton.
+      const heading = entry.heading
+        ? page.getByRole('heading', { name: entry.heading }).first()
+        : page.getByRole('heading').first();
+      await expect(heading).toBeVisible({ timeout: 10_000 });
+      await page.waitForLoadState('networkidle');
+      // A route that threw renders the error boundary, which is a perfectly
+      // accessible page — scanning it would be a vacuous pass. A missing mock for
+      // an object endpoint is the usual cause (see the catch-all rule in CLAUDE.md).
+      await expect(
+        page.getByRole('heading', { name: /Something went wrong|Couldn't finish loading/ }),
+      ).toHaveCount(0);
+
+      await expectNoA11yViolations(page, testInfo);
+    });
+  }
 });
