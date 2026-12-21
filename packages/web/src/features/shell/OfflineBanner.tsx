@@ -5,6 +5,17 @@ import { usePendingWriteCount } from '@/hooks/useSyncStatus';
 import { isQueued, needsAttention, useOutboxStore } from '@/lib/pwa/outbox';
 
 /**
+ * Below `md` the banner is a bottom sheet (#5246): `order-1` seats it under the
+ * page content and above the bottom nav, which takes `order-2`. It stays in flow,
+ * so it never covers either. From `md` up it is the strip under the TopBar. Both
+ * are one DOM node, so the live region is never remounted by a resize.
+ */
+const SHEET =
+  'order-1 flex min-h-11 items-center justify-center gap-2 rounded-t-card border-t px-4 pt-3 ' +
+  'pb-[max(0.75rem,env(safe-area-inset-bottom))] text-xs font-medium shadow-pop ' +
+  'md:order-none md:min-h-0 md:rounded-none md:border-b md:border-t-0 md:py-1.5 md:shadow-none';
+
+/**
  * Global connectivity indicator (WCAG 4.1.3 status messages).
  *
  * Offline handling elsewhere is reactive — a write fails, then a toast appears.
@@ -51,13 +62,11 @@ export function OfflineBanner({
       role="status"
       aria-live="polite"
       className={
-        offline
-          ? 'flex items-center justify-center gap-2 border-b border-semantic-at-risk bg-semantic-at-risk-bg px-4 py-1.5 text-xs font-medium text-semantic-at-risk'
+        offline || attentionOnly
+          ? `${SHEET} border-semantic-at-risk bg-semantic-at-risk-bg text-semantic-at-risk`
           : syncing
-            ? 'flex items-center justify-center gap-2 border-b border-brand-primary/40 bg-brand-primary/5 px-4 py-1.5 text-xs font-medium text-neutral-text-primary'
-            : attentionOnly
-              ? 'flex items-center justify-center gap-2 border-b border-semantic-at-risk bg-semantic-at-risk-bg px-4 py-1.5 text-xs font-medium text-semantic-at-risk'
-              : 'sr-only'
+            ? `${SHEET} border-brand-primary/40 bg-brand-primary/5 text-neutral-text-primary`
+            : 'sr-only'
       }
     >
       {attentionOnly && (
