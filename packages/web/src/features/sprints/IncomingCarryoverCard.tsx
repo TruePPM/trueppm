@@ -1,6 +1,7 @@
 import { useIncomingCarryover } from '@/hooks/useSprints';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { CheckIcon } from '@/components/Icons';
+import { sprintPoints } from './sprintMath';
 
 interface Props {
   /** The PLANNED sprint whose incoming carryover we preview. */
@@ -28,7 +29,7 @@ export function IncomingCarryoverCard({ sprintId, currentSprintShortId }: Props)
 
   const { prior_sprint, tasks } = data;
   const rolledPoints = tasks.reduce(
-    (sum, t) => (t.pulled_in_to_current ? sum + (t.story_points ?? 0) : sum),
+    (sum, t) => (t.pulled_in_to_current ? sum + sprintPoints(t) : sum),
     0,
   );
 

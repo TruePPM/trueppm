@@ -1798,6 +1798,10 @@ def test_incoming_carryover_lists_prior_unfinished_with_pulled_flag(
     by_id = {t["short_id"]: t for t in body["tasks"]}
     assert by_id["T-1"]["pulled_in_to_current"] is True
     assert by_id["T-2"]["pulled_in_to_current"] is False
+    # #5399: the live task's type rides along so clients can count an epic as zero;
+    # a hard-deleted task's row carries none.
+    assert by_id["T-1"]["type"] == "task"
+    assert by_id["T-2"]["type"] is None
     assert by_id["T-2"]["id"] is None  # hard-deleted task → denormalized row survives
     code = Project.objects.get(pk=planned.project_id).code
     assert body["prior_sprint"]["qualified_id"] == format_qualified_ref(

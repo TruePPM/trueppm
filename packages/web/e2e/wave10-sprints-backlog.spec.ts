@@ -896,4 +896,76 @@ test.describe('Wave 10 — Planned sprint backlog handoff (#2670, formerly #1347
     await expect(page.getByRole('dialog', { name: /Pull stories into/i })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/sprints`));
   });
+
+  // #5402: the pull answers like a task update (ADR-0101) — a 400 guardrail_blocked
+  // for an Owner BLOCK, a 200 with `warnings` for a WARN rule. Both used to vanish
+  // into the generic error path / be dropped.
+  async function mockRetroCarryover(
+    page: import('@playwright/test').Page,
+    pullResponse: { status: number; body: unknown },
+  ) {
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/retrospective/carryover/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            {
+              action_item_id: 'ai-1',
+              text: 'Write the runbook',
+              from_retro_id: 'r-1',
+              from_sprint_id: 'sp-prev',
+              from_sprint_short_id: 'S0',
+              promoted_task_id: 't-1',
+              promoted_task_status: 'NOT_STARTED',
+              promoted_task_short_id: 'RB-01',
+              age_days: 3,
+              assignee_id: null,
+              assignee_username: null,
+              story_points: 2,
+            },
+          ],
+        }),
+      }),
+    );
+    await page.route('**/retrospective/action-items/ai-1/pull-to-sprint/', (route) =>
+      route.fulfill({
+        status: pullResponse.status,
+        contentType: 'application/json',
+        body: JSON.stringify(pullResponse.body),
+      }),
+    );
+  }
+
+  test('a pull blocked by an Owner guardrail shows the rule message (#5402)', async ({ page }) => {
+    await setupPlanned(page);
+    await mockRetroCarryover(page, {
+      status: 400,
+      body: {
+        code: 'guardrail_blocked',
+        rule: 'task_outside_sprint_window',
+        detail: 'This task falls outside the sprint window.',
+        suggested_action: 'remove_from_sprint',
+      },
+    });
+    await page.goto(BASE_URL);
+    await page.getByRole('button', { name: /^Pull to / }).click();
+    await expect(page.getByText('This task falls outside the sprint window.')).toBeVisible();
+  });
+
+  test('a pull that trips a WARN guardrail shows the warning (#5402)', async ({ page }) => {
+    await setupPlanned(page);
+    await mockRetroCarryover(page, {
+      status: 200,
+      body: {
+        task: { id: 't-1', short_id: 'RB-01', name: 'Write the runbook', status: 'NOT_STARTED' },
+        warnings: [
+          { rule: 'task_outside_sprint_window', detail: 'Task dates fall outside this sprint.' },
+        ],
+      },
+    });
+    await page.goto(BASE_URL);
+    await page.getByRole('button', { name: /^Pull to / }).click();
+    await expect(page.getByText('Task dates fall outside this sprint.')).toBeVisible();
+  });
 });

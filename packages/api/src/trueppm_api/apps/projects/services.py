@@ -1500,7 +1500,12 @@ _CARRY_OVER_INCOMPLETE_STATUSES = ("BACKLOG", "NOT_STARTED", "IN_PROGRESS", "REV
 _DECOMMITTED_ON_CARRY_OVER_TO_BACKLOG = ("NOT_STARTED", "ON_HOLD")
 
 
-def apply_carry_over(sprint: Any, carry_over_to: str) -> list[str]:
+def apply_carry_over(
+    sprint: Any,
+    carry_over_to: str,
+    *,
+    warnings_out: list[dict[str, Any]] | None = None,
+) -> list[str]:
     """Reassign incomplete tasks per the carry-over policy.
 
     Called from inside ``close_sprint`` after ``completed_*`` is snapshotted and the
@@ -1532,11 +1537,28 @@ def apply_carry_over(sprint: Any, carry_over_to: str) -> list[str]:
     Nothing is lost in either direction regardless: ``snapshot_sprint_task_outcomes``
     runs *before* this and records every task's pre-close ``final_status``.
 
+    **A sprint target runs the ADR-0101 guardrails per task (#5401).** The move used to be
+    a bare FK write that skipped the evaluator ``TaskSerializer`` applies to every other
+    user-initiated assignment, so a close could land a task outside the target's window
+    past an Owner BLOCK, or carry a task that has since become a phase. Refusing the
+    whole close over one row would strand the sprint, so each task is judged alone:
+    clean and WARN-level tasks carry; a task that trips a BLOCK (or the unconditional
+    phase rule) stays in the closing sprint. Every tripped rule is appended to
+    ``warnings_out`` as ``{task_id, task_name, rule, detail, blocked}`` so the close
+    request can report it. Backlog moves are a de-commitment and are not evaluated.
+
     Returns the IDs of the tasks that were moved, so the caller can broadcast a
     single ``tasks_bulk_mutated`` event — without it, connected clients keep
     showing the carried-over tasks under the just-closed sprint until a refetch.
     """
-    from trueppm_api.apps.projects.models import Task, TaskStatus
+    from rest_framework.exceptions import ValidationError as DRFValidationError
+
+    from trueppm_api.apps.projects.models import Sprint, Task, TaskStatus
+    from trueppm_api.apps.projects.serializers import (
+        GUARDRAIL_WARNING_COPY,
+        GuardrailBlockedError,
+        TaskSerializer,
+    )
 
     if carry_over_to == "none":
         return []
@@ -1562,11 +1584,62 @@ def apply_carry_over(sprint: Any, carry_over_to: str) -> list[str]:
 
     # Otherwise treat as a UUID string referencing another sprint in the same
     # project. Caller is expected to have validated this upstream.
+    target = Sprint.objects.get(pk=carry_over_to)
+    evaluator = TaskSerializer()
     for task in incomplete:
+        blocked_rule: str | None = None
+        blocked_detail = ""
+        tripped: list[str] = []
+        try:
+            tripped = evaluator._evaluate_task_guardrails(task, target)
+        except GuardrailBlockedError as exc:
+            blocked_rule, blocked_detail = exc.rule, exc.message
+        except DRFValidationError:
+            # Phase in sprint (ADR-0293): unconditional, not owner-escalatable.
+            blocked_rule = "phase_in_sprint"
+            blocked_detail = GUARDRAIL_WARNING_COPY["phase_in_sprint"]
+        if blocked_rule is not None:
+            if warnings_out is not None:
+                warnings_out.append(
+                    {
+                        "task_id": str(task.pk),
+                        "task_name": task.name,
+                        "rule": blocked_rule,
+                        "detail": blocked_detail,
+                        "blocked": True,
+                    }
+                )
+            continue
+        if warnings_out is not None:
+            warnings_out.extend(
+                {
+                    "task_id": str(task.pk),
+                    "task_name": task.name,
+                    "rule": rule,
+                    "detail": GUARDRAIL_WARNING_COPY.get(rule, ""),
+                    "blocked": False,
+                }
+                for rule in tripped
+            )
         task.sprint_id = carry_over_to
         task.save(update_fields=["sprint"])
         moved_ids.append(str(task.pk))
     return moved_ids
+
+
+def drop_blocked_carry_outcomes(sprint: Any, blocked_task_ids: list[str]) -> None:
+    """Flip the snapshot rows of tasks a carry-over left behind from carried to dropped.
+
+    The snapshot runs before the carry-over and optimistically marks every incomplete
+    task carried; a task the ADR-0101 guardrails refused stays in ``sprint``, so its
+    row must not claim a destination (#5401). Shared by the live close and seed replay.
+    """
+    from trueppm_api.apps.projects.models import SprintTaskDisposition, SprintTaskOutcome
+
+    if blocked_task_ids:
+        SprintTaskOutcome.objects.filter(sprint=sprint, task_id__in=blocked_task_ids).update(
+            disposition=SprintTaskDisposition.DROPPED, next_sprint=None
+        )
 
 
 def snapshot_sprint_task_outcomes(sprint: Any, *, carry_over_to: str) -> None:
@@ -1705,6 +1778,7 @@ def incoming_carryover(sprint: Any) -> dict[str, Any]:
                 ),
                 "name": o.task_title,
                 "story_points": o.story_points,
+                "type": live.type if live is not None else None,
                 "pulled_in_to_current": bool(live is not None and live.sprint_id == sprint.pk),
             }
         )

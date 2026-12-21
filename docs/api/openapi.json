@@ -81925,6 +81925,40 @@
                 "description": "* `dependencies` - Dependencies",
                 "x-trueppm-enum": "open"
             },
+            "CarryOverWarning": {
+                "type": "object",
+                "description": "One ADR-0101 guardrail verdict from a sprint close's carry-over (#5401).\n\n``blocked`` rows stayed in the closed sprint; the rest carried with a warning.\nKeys mirror what ``services.apply_carry_over`` writes into ``warnings_out``.",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "task_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "rule": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "detail": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "blocked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "blocked",
+                    "detail",
+                    "rule",
+                    "task_id",
+                    "task_name"
+                ]
+            },
             "CascadeClassificationOperation": {
                 "type": "object",
                 "description": "Adds ``is_undoable`` and ``undo_blocked_reason`` to a batch ledger serializer.\n\nSubclasses implement :meth:`status_block_reason` — the one check that differs per\nledger — and list both field names in ``Meta.fields``. The role and archived\nchecks are shared because every batch undo enforces the same two\n(``role_can_undo_batch_operation`` and ``IsProjectNotArchived``).",
@@ -86704,6 +86738,11 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "type": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "pulled_in_to_current": {
                         "type": "boolean",
                         "readOnly": true
@@ -86716,7 +86755,8 @@
                     "qualified_id",
                     "short_id",
                     "short_id_display",
-                    "story_points"
+                    "story_points",
+                    "type"
                 ]
             },
             "InputRefusalError": {
@@ -111887,10 +111927,18 @@
                     "terminal": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "carry_over_warnings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CarryOverWarning"
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "attempt_count",
+                    "carry_over_warnings",
                     "completed_at",
                     "error_message",
                     "failure_reason",

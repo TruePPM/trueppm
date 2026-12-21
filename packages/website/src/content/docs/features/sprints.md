@@ -168,6 +168,19 @@ keeps the epic's points in its activation commitment; see the
 [0.5 upgrade notes](/getting-started/upgrade/#sprints-active-during-the-upgrade-that-hold-an-epic).
 :::
 
+:::note[Ships in 0.5]
+From 0.5, a close that carries to a sprint runs the sprint-composition guardrails on each
+task, the same rules a manual assignment hits. Tasks that pass, including ones that only
+trip a warning, carry. A task that trips a rule the project Owner escalated to block, or
+that has become a phase, stays in the closing sprint and its snapshot row reads
+`dropped`. The close never fails for it. `GET /api/v1/sprints/{id}/close-request/` returns
+each verdict in `carry_over_warnings` (`task_id`, `task_name`, `rule`, `detail`,
+`blocked`), and the Sprints page shows them in a toast when the close completes. The
+`incoming_carryover` payload also gains a per-task `type`, so an epic adds no points to the
+incoming total. Pulling a retro action item into a sprint likewise shows a blocked rule
+or warning, and pulling a task out of an active sprint records a scope removal.
+:::
+
 The two moving policies are deliberately **not** symmetric:
 
 | `carry_over_to` | Sprint | Status |

@@ -890,6 +890,7 @@ def _apply_sprint_close(beat: _Beat, ctx: ReplayContext) -> None:
         return
 
     from trueppm_api.apps.projects.services import (
+        drop_blocked_carry_outcomes,
         snapshot_completed_metrics,
         snapshot_sprint_task_outcomes,
     )
@@ -926,7 +927,14 @@ def _apply_sprint_close(beat: _Beat, ctx: ReplayContext) -> None:
         _restore_sprint_outcomes(sprint, beat.data["outcomes"], ctx)
     else:
         snapshot_sprint_task_outcomes(sprint, carry_over_to=carry_over_to)
-    carried_task_ids = _replay_carry_over(sprint, carry_over_to, beat.when, beat.actor)
+    blocked_ids: list[str] = []
+    carried_task_ids = _replay_carry_over(
+        sprint, carry_over_to, beat.when, beat.actor, blocked_out=blocked_ids
+    )
+    if beat.data.get("outcomes") is None:
+        # Mirror the live close: the snapshot marked a left-behind phase carried.
+        # Recorded outcomes (the restore branch) already carry their own dispositions.
+        drop_blocked_carry_outcomes(sprint, blocked_ids)
     _notify_carry_over(sprint, carry_over_to, carried_task_ids, beat)
 
     compute_velocity_suggestions(sprint.pk)
@@ -975,8 +983,20 @@ def _restore_sprint_outcomes(
         SprintTaskOutcome.objects.bulk_create(rows, ignore_conflicts=True)
 
 
-def _replay_carry_over(sprint: Sprint, carry_over_to: str, when: datetime, actor: Any) -> list[str]:
-    """Mirror ``services.apply_carry_over`` (ADR-0176) with a backdated write.
+def _replay_carry_over(
+    sprint: Sprint,
+    carry_over_to: str,
+    when: datetime,
+    actor: Any,
+    blocked_out: list[str] | None = None,
+) -> list[str]:
+    """Mirror the move ``services.apply_carry_over`` makes (ADR-0176), backdated.
+
+    Unlike the live service this deliberately skips the ADR-0101 guardrail
+    evaluation (#5401): a seed replays history that already happened, so there is
+    no prior Owner BLOCK to bypass. The one exception is the unconditional
+    phase rule: a task with structural children is never carried to a sprint,
+    matching live behavior.
 
     The real close's ``task.save()`` has no beat to backdate to — correct
     there, timestamped wrong here (#3488): a replayed carry-over must date the
@@ -990,6 +1010,7 @@ def _replay_carry_over(sprint: Sprint, carry_over_to: str, when: datetime, actor
     ``task.moved_sprint`` notification (#3489) against exactly the set this
     call actually carried.
     """
+    from trueppm_api.apps.projects.serializers import is_phase_task
     from trueppm_api.apps.projects.services import (
         _CARRY_OVER_INCOMPLETE_STATUSES,
         _DECOMMITTED_ON_CARRY_OVER_TO_BACKLOG,
@@ -1003,6 +1024,13 @@ def _replay_carry_over(sprint: Sprint, carry_over_to: str, when: datetime, actor
     )
     carried_ids: list[str] = []
     for task in incomplete:
+        # Guardrails are not evaluated in replay, but the phase rule is
+        # unconditional live (ADR-0293): a phase stays in the closing sprint,
+        # exactly as ``apply_carry_over`` leaves a blocked one.
+        if carry_over_to != "backlog" and is_phase_task(task):
+            if blocked_out is not None:
+                blocked_out.append(str(task.pk))
+            continue
         fields = ["sprint"]
         if carry_over_to == "backlog":
             task.sprint = None

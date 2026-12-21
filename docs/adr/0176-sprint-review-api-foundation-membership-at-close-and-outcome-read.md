@@ -84,6 +84,11 @@ the sprint at the instant of close (i.e. linked to the sprint *before*
 `apply_carry_over` runs). It is an **immutable historical snapshot** of the
 closing membership set.
 
+*Exception (#5401):* inside the close transaction, before commit, `apply_carry_over`
+evaluates the ADR-0101 guardrails per task, and a blocked carry flips that task's row
+from `carried` to `dropped`. Committed rows are therefore consistent with where each
+task actually landed, and a row is never changed once the close commits.
+
 ```
 class SprintTaskDisposition(models.TextChoices):
     COMPLETED = "completed", "Completed in sprint"

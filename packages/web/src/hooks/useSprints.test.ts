@@ -34,6 +34,7 @@ import {
   useSprintRetroPrior,
   usePromoteRetroActionItem,
   usePullCarryoverToSprint,
+  carryOverWarningMessage,
   useProjectRetroCarryover,
   useAcceptSuggestion,
   useDeclineSuggestion,
@@ -41,6 +42,7 @@ import {
 } from './useSprints';
 import type { SprintRetroResponse, SprintCloseRequestState } from './useSprints';
 import type { ApiSprint } from '@/types';
+import { useToastStore } from '@/components/Toast/toastStore';
 
 const getMock = vi.hoisted(() => vi.fn());
 const postMock = vi.hoisted(() => vi.fn());
@@ -802,6 +804,57 @@ describe('sprint retrospective', () => {
     );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['sprint-backlog'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project'] });
+  });
+
+  it('usePullCarryoverToSprint toasts the blocked rule on a 400 guardrail_blocked (#5402)', async () => {
+    useToastStore.setState({ transient: null, action: null, pending: null });
+    postMock.mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          code: 'guardrail_blocked',
+          rule: 'task_outside_sprint_window',
+          detail: 'This task falls outside the sprint window.',
+          suggested_action: 'remove_from_sprint',
+        },
+      },
+    });
+    const { result } = renderHook(() => usePullCarryoverToSprint('sp-1'), { wrapper: makeWrapper(qc) });
+    result.current.mutate({ itemId: 'ai-1', targetSprintId: 'sp-2' });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    const shown = useToastStore.getState().transient;
+    expect(shown?.message).toBe('This task falls outside the sprint window.');
+    expect(shown?.variant).toBe('error');
+  });
+
+  it('usePullCarryoverToSprint toasts WARN guardrail details from a successful pull (#5402)', async () => {
+    useToastStore.setState({ transient: null, action: null, pending: null });
+    postMock.mockResolvedValueOnce({
+      data: {
+        task: { id: 't-1' },
+        warnings: [
+          { rule: 'task_outside_sprint_window', detail: 'Outside the sprint window.' },
+          { rule: 'dropped_fields', detail: 'ignored' },
+        ],
+      },
+    });
+    const { result } = renderHook(() => usePullCarryoverToSprint('sp-1'), { wrapper: makeWrapper(qc) });
+    result.current.mutate({ itemId: 'ai-1', targetSprintId: 'sp-2' });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(useToastStore.getState().transient?.message).toBe('Outside the sprint window.');
+  });
+
+  it('carryOverWarningMessage names blocked and warned tasks, and is null when empty (#5401)', () => {
+    expect(carryOverWarningMessage([], 'S1')).toBeNull();
+    const msg = carryOverWarningMessage(
+      [
+        { task_id: 'a', task_name: 'Phase', rule: 'phase_in_sprint', detail: 'is a phase', blocked: true },
+        { task_id: 'b', task_name: 'Late', rule: 'task_outside_sprint_window', detail: 'outside', blocked: false },
+      ],
+      'S1',
+    );
+    expect(msg).toContain('1 task stayed in S1: Phase (is a phase)');
+    expect(msg).toContain('Late carried over: outside');
   });
 });
 

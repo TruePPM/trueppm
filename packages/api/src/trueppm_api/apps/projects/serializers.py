@@ -7375,37 +7375,28 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         WBS/phase rules by construction (``wbs_path`` is null), but are still caught
         by ``recurring_in_sprint``.
         """
-        from trueppm_api.apps.projects.models import (
-            Task as TaskModel,
-        )
 
         wbs_path = task.wbs_path
         is_phase = bool(wbs_path) and re.fullmatch(r"\d+", str(wbs_path)) is not None
         has_children = False
-        has_structural_child = False
         if wbs_path:
             # A task is a summary if any non-deleted task has a wbs_path one or more
             # levels deeper, i.e. starting with "<this path>.". Uses the ltree
             # ``descendant`` lookup (``<@``) so the GiST index on ``wbs_path`` applies.
-            descendants = TaskModel.objects.filter(
-                project_id=task.project_id,
-                is_deleted=False,
-                wbs_path__descendant=str(wbs_path),
-            ).exclude(pk=task.pk)
+            descendants = task_descendants(task)
             has_children = descendants.exists()
             # A *structural* child is a real WBS task, not a drawer-created subtask
             # (``is_subtask=True``). This is the reconciliation the epic (#1752) asks
             # for: `is_phase` above only recognises a WBS L1 root (``^\d+$``), but a
             # mid-tree summary that owns real (non-subtask) children is *also* a
             # phase-rollup. Committing either to a sprint double-counts velocity, so
-            # the hard block below keys off ``has_structural_child`` (the broad
+            # the hard block below keys off ``is_phase_task`` (the broad
             # definition) rather than the narrow L1-root ``is_phase``. Sibling issue
             # #1753 adds a first-class ``is_phase`` annotation; until it lands on main
             # we compute the structural-child probe independently here. The
             # leaf-with-subtasks summary case (children are ``is_subtask=True``) is
             # deliberately excluded so it keeps its legitimate ``summary_in_sprint``
             # warn behaviour and is never hard-blocked.
-            has_structural_child = descendants.filter(is_subtask=False).exists()
 
         # Hard invariant (ADR-0293, supersedes the ADR-0101 warn default for phases):
         # committing a phase — a non-subtask task with >= 1 structural (non-subtask)
@@ -7414,7 +7405,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         # as a standard DRF field error on ``sprint`` carrying the stable machine code
         # ``phase_in_sprint_forbidden`` (agent/MCP-safe API contract, ADR-0112). The
         # softer WARN/BLOCK guardrail path below still handles summary/window/recurring.
-        if not task.is_subtask and has_structural_child:
+        if is_phase_task(task):
             raise serializers.ValidationError(
                 {
                     "sprint": serializers.ErrorDetail(
@@ -12554,6 +12545,9 @@ class IncomingCarryoverTaskSerializer(serializers.Serializer[dict[str, Any]]):
     qualified_id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     story_points = serializers.IntegerField(read_only=True, allow_null=True)
+    # The live task's type, so a client can count an epic as zero points (#1781, #5399).
+    # Null when the task was hard-deleted: the outcome snapshot stores no type.
+    type = serializers.CharField(read_only=True, allow_null=True)
     pulled_in_to_current = serializers.BooleanField(read_only=True)
 
 
@@ -12968,6 +12962,30 @@ class SprintDailyDeltaSerializer(serializers.Serializer[dict[str, Any]]):
     sprint_load = SprintLoadSerializer()
 
 
+def task_descendants(task: Any) -> Any:
+    """Non-deleted tasks nested under ``task`` in the WBS (ltree ``<@``, GiST-indexed)."""
+    from trueppm_api.apps.projects.models import Task as TaskModel
+
+    if not task.wbs_path:
+        return TaskModel.objects.none()
+    return TaskModel.objects.filter(
+        project_id=task.project_id,
+        is_deleted=False,
+        wbs_path__descendant=str(task.wbs_path),
+    ).exclude(pk=task.pk)
+
+
+def is_phase_task(task: Any) -> bool:
+    """True for a non-subtask task with >= 1 structural (non-subtask) child.
+
+    The single definition of the unconditional ``phase_in_sprint`` rule (ADR-0293):
+    ``TaskSerializer._evaluate_task_guardrails`` computes its hard block through this
+    function, and the seed replay calls it too, so the two cannot drift. A parent whose
+    only children are ``is_subtask=True`` is not a phase.
+    """
+    return not task.is_subtask and task_descendants(task).filter(is_subtask=False).exists()
+
+
 class SprintCloseRequestSerializer(serializers.Serializer[dict[str, Any]]):
     """Validate the body for ``POST /api/sprints/{id}/close/``."""
 
@@ -12988,6 +13006,20 @@ class SprintCloseRequestSerializer(serializers.Serializer[dict[str, Any]]):
                 "carry_over_to must be 'backlog', 'none', or a sprint UUID."
             ) from exc
         return value
+
+
+class CarryOverWarningSerializer(serializers.Serializer[Any]):
+    """One ADR-0101 guardrail verdict from a sprint close's carry-over (#5401).
+
+    ``blocked`` rows stayed in the closed sprint; the rest carried with a warning.
+    Keys mirror what ``services.apply_carry_over`` writes into ``warnings_out``.
+    """
+
+    task_id = serializers.UUIDField(read_only=True)
+    task_name = serializers.CharField(read_only=True)
+    rule = serializers.CharField(read_only=True)
+    detail = serializers.CharField(read_only=True)
+    blocked = serializers.BooleanField(read_only=True)
 
 
 class SprintCloseRequestStateSerializer(serializers.Serializer[Any]):
@@ -13031,6 +13063,8 @@ class SprintCloseRequestStateSerializer(serializers.Serializer[Any]):
     completed_at = serializers.DateTimeField(read_only=True, allow_null=True)
     next_attempt_at = serializers.DateTimeField(read_only=True, allow_null=True)
     terminal = serializers.SerializerMethodField()
+    # ADR-0101 verdicts from the carry-over (#5401); ``blocked`` rows stayed behind.
+    carry_over_warnings = CarryOverWarningSerializer(many=True, read_only=True)
 
     @extend_schema_field(serializers.BooleanField())
     def get_terminal(self, obj: Any) -> bool:

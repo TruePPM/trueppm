@@ -7392,6 +7392,11 @@ class SprintTaskOutcome(models.Model):
     destroyed at close: carried-over tasks move to the next sprint, dropped tasks
     move to the backlog, and the only trace is ``HistoricalTask`` for 90 days.
 
+    The one exception to immutability: inside the close transaction, before commit,
+    a carry that ``apply_carry_over`` blocks on an ADR-0101 guardrail (#5401) flips
+    that row from ``carried`` to ``dropped``, so committed rows always match where
+    each task actually landed.
+
     Denormalized (``task_short_id`` / ``task_title`` / ``story_points`` /
     ``final_status``) so the review survives the FK move, the 90-day history
     window, and even a later hard-delete of the task (``task`` FK is SET_NULL).
@@ -7682,6 +7687,11 @@ class SprintCloseRequest(models.Model):
         blank=True,
         default="",
     )
+    # ADR-0101 guardrail verdicts from the close-time carry-over (#5401): one entry
+    # per tripped rule, ``{task_id, task_name, rule, detail, blocked}``. ``blocked``
+    # entries are tasks that stayed in the closed sprint; the rest carried with a
+    # WARN. Empty for a backlog/none close and until the close completes.
+    carry_over_warnings = models.JSONField(default=list, blank=True)
     attempt_count = models.PositiveIntegerField(default=0)
     # The retry clock, and the single source of truth for whether a FAILED row is
     # done (#2894). The invariant is one line: **null means no further attempt

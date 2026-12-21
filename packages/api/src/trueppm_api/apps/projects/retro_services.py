@@ -317,8 +317,15 @@ def pull_carryover_item_to_sprint(
 
         tripped = TaskSerializer()._evaluate_task_guardrails(task, target_locked)
 
+        old_sprint_id = task.sprint_id
         task.sprint = target_locked
         task.save(update_fields=["sprint", "server_version"])
+        # A promoted task may already sit in an ACTIVE sprint (moved there by the
+        # board or a PATCH); pulling it into this PLANNED sprint is then a scope
+        # removal, recorded exactly as ``TaskViewSet.perform_update`` does (#5403).
+        from trueppm_api.apps.projects.services import maybe_record_scope_removal
+
+        maybe_record_scope_removal(task, old_sprint_id, actor)
         task.tripped_guardrails = tripped  # type: ignore[attr-defined]
 
         sprint_id = str(target_locked.pk)
