@@ -9,11 +9,14 @@ no guard, so a rename stayed green in OSS CI and broke the far side silently:
   ``TypeError``, ``dispatch_extension_signal()`` logs and swallows it, and the
   Enterprise feature goes dead with both repos green. The kwargs are read from the
   call sites by AST, so the manifest tracks what is really sent, not what a
-  docstring says.
+  docstring says. Every site is compared on its own: a union across sites would
+  hide a kwarg dropped from one of them.
 * **``register_*`` seams.** Enterprise calls these by name and position at startup.
 * **Consumer-originated WebSocket frames.** ``resync_required`` and the
   ``replayed`` envelope key are sent by ``sync/consumers.py`` itself, never through
   ``broadcast_board_event()``, so the broadcast freeze scan never sees them.
+  Each frame's envelope and payload keys are frozen per send site, and a raw
+  ``self.send()``, which the frame scan cannot read, is refused.
 * **Provider registries.** Enterprise imports each registry object by name and calls
   ``register()`` on it. The catalog test checks the names only against the docs page,
   so a rename that edits both stays green there.
@@ -117,12 +120,21 @@ FROZEN_REGISTER_SEAMS: dict[str, tuple[str, ...]] = {
     "apps.sync.sequence:register_sequence_receivers": (),
 }
 
-#: ``event_type`` values ``sync/consumers.py`` sends directly (not via broadcast).
-FROZEN_CONSUMER_FRAME_TYPES: frozenset[str] = frozenset({"resync_required"})
+_ENVELOPE = frozenset({"event_type", "payload", "protocol_version", "seq"})
 
-#: Every envelope key a consumer-originated frame carries, ``replayed`` included.
-FROZEN_CONSUMER_ENVELOPE_KEYS: frozenset[str] = frozenset(
-    {"event_type", "payload", "protocol_version", "replayed", "seq"}
+#: ``frame -> (envelope keys, payload keys)`` for every ``send_json`` in
+#: ``sync/consumers.py``. The frame is its literal ``event_type``, or ``relay:<name>``
+#: when type and payload are both forwarded from ``<name>``; a relayed payload belongs
+#: to the broadcast event, so its keys are not frozen here (``None``).
+FROZEN_CONSUMER_FRAMES: dict[str, tuple[frozenset[str], frozenset[str] | None]] = {
+    "relay:event": (_ENVELOPE, None),
+    "relay:row": (_ENVELOPE | {"replayed"}, None),
+    "resync_required": (_ENVELOPE, frozenset({"latest_seq"})),
+}
+
+#: Every WebSocket consumer class. A new one sends frames the scan above does not read.
+FROZEN_CONSUMER_CLASSES: frozenset[str] = frozenset(
+    {"apps.sync.consumers:ProjectConsumer", "asgi:_CloseConsumer"}
 )
 
 
@@ -157,69 +169,122 @@ def _callee_name(node: ast.expr) -> str | None:
     return None
 
 
+def _targets(node: ast.Assign | ast.AnnAssign) -> list[ast.expr]:
+    return node.targets if isinstance(node, ast.Assign) else [node.target]
+
+
 def declared_signals(source: str) -> set[str]:
     """Module-level names bound to ``Signal()`` / ``django.dispatch.Signal()``."""
     names: set[str] = set()
     for node in ast.parse(source).body:
-        if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)):
+        if not (isinstance(node, ast.Assign | ast.AnnAssign) and isinstance(node.value, ast.Call)):
             continue
         if _callee_name(node.value.func) != "Signal":
             continue
-        names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        names.update(t.id for t in _targets(node) if isinstance(t, ast.Name))
     return names
 
 
-def _dict_literal_keys(tree: ast.Module) -> dict[str, set[str]]:
-    """``name -> constant keys`` for every ``name = {...}`` in the module."""
-    out: dict[str, set[str]] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
-            keys = {
-                k.value
-                for k in node.value.keys
-                if isinstance(k, ast.Constant) and isinstance(k.value, str)
-            }
-            for t in node.targets:
-                if isinstance(t, ast.Name):
-                    out.setdefault(t.id, set()).update(keys)
-    return out
+def _splat_keys(scope: ast.AST | None, name: str) -> set[str]:
+    """Keys of ``**name``, when the enclosing function builds it as one dict literal.
 
-
-def dispatched_kwargs(source: str, signals: set[str]) -> dict[str, set[str]]:
-    """``signal -> kwargs`` from ``dispatch_extension_signal(sig, ...)`` and ``sig.send(...)``.
-
-    A ``**payload`` splat is resolved to the keys of a ``payload = {...}`` literal in
-    the same module; anything else is recorded as ``SPLAT`` and fails the freeze.
+    Anything else (no literal, two assignments, a later mutation, a non-constant key,
+    a nested ``**``) is ``SPLAT``: the keys sent cannot be known from the source.
     """
-    found: dict[str, set[str]] = {}
+    if scope is None:
+        return {SPLAT}
+    values: list[ast.expr | None] = []
+    for node in ast.walk(scope):
+        if isinstance(node, ast.Assign | ast.AnnAssign):
+            values += [node.value for t in _targets(node) if _callee_name(t) == name]
+        if (
+            isinstance(node, ast.Subscript)
+            and not isinstance(node.ctx, ast.Load)
+            and _callee_name(node.value) == name
+        ):
+            return {SPLAT}
+        if isinstance(node, ast.AugAssign) and _callee_name(node.target) == name:
+            return {SPLAT}
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr in {"clear", "pop", "popitem", "setdefault", "update"}
+            and _callee_name(node.value) == name
+        ):
+            return {SPLAT}
+    if len(values) != 1 or not isinstance(values[0], ast.Dict):
+        return {SPLAT}
+    return _literal_keys(values[0])
+
+
+def _literal_keys(node: ast.Dict) -> set[str]:
+    return {
+        k.value if isinstance(k, ast.Constant) and isinstance(k.value, str) else SPLAT
+        for k in node.keys
+    }
+
+
+def dispatched_kwargs(source: str, signals: set[str]) -> dict[str, list[frozenset[str]]]:
+    """``signal -> kwargs of each dispatch site``, ``sender`` excluded.
+
+    Sites are ``dispatch_extension_signal(sig, ...)`` and ``sig.send(...)``. A helper
+    call whose signal is not a declared name is filed under ``SPLAT``, so it fails the
+    freeze instead of being skipped.
+    """
+    found: dict[str, list[frozenset[str]]] = {}
     tree = ast.parse(source)
-    literals = _dict_literal_keys(tree)
+    scopes: dict[ast.AST, ast.AST] = {}
+    # ast.walk is breadth-first, so an inner function overwrites its outer one.
+    for fn in ast.walk(tree):
+        if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+            scopes.update(dict.fromkeys(ast.walk(fn), fn))
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         func = node.func
-        signal: str | None = None
-        if _callee_name(func) == "dispatch_extension_signal" and node.args:
-            signal = _callee_name(node.args[0])
+        if _callee_name(func) == "dispatch_extension_signal":
+            signal = _callee_name(node.args[0]) if node.args else None
+            if signal not in signals:
+                signal = SPLAT
         elif (
             isinstance(func, ast.Attribute)
             and func.attr in {"send", "send_robust"}
             and _callee_name(func.value) in signals
         ):
             signal = _callee_name(func.value)
-        if signal not in signals:
+        else:
             continue
-        keys = found.setdefault(signal, set())
+        keys: set[str] = set()
         for kw in node.keywords:
             if kw.arg is None:
-                name = kw.value.id if isinstance(kw.value, ast.Name) else None
-                keys.update(literals.get(name, {SPLAT}) if name else {SPLAT})
+                if isinstance(kw.value, ast.Name):
+                    keys |= _splat_keys(scopes.get(node), kw.value.id)
+                else:
+                    keys.add(SPLAT)
             elif kw.arg != "sender":
                 keys.add(kw.arg)
+        found.setdefault(str(signal), []).append(frozenset(keys))
     return found
 
 
-def _param_names(node: ast.FunctionDef) -> tuple[str, ...]:
+def signal_drift(
+    frozen: dict[str, frozenset[str]], sites: dict[str, list[frozenset[str]]]
+) -> list[str]:
+    """Compare every dispatch site with the manifest; ``sites`` has every declared signal."""
+    out = [f"removed or renamed: {s}" for s in sorted(frozen.keys() - sites.keys())]
+    out += [f"added or unreadable: {s} = {sites[s]!r}" for s in sorted(sites.keys() - frozen)]
+    for signal in sorted(frozen.keys() & sites.keys()):
+        expected = frozen[signal]
+        if not sites[signal] and expected:
+            out.append(f"no dispatch site left: {signal}")
+        out += [
+            f"changed: {signal}: frozen {sorted(expected)}, one site sends {sorted(keys)}"
+            for keys in sites[signal]
+            if keys != expected
+        ]
+    return out
+
+
+def _param_names(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[str, ...]:
     a = node.args
     params = [p.arg for p in (*a.posonlyargs, *a.args, *a.kwonlyargs)]
     if a.vararg:
@@ -233,12 +298,12 @@ def provider_registries(source: str, module: str) -> dict[str, str]:
     """Module-level ``NAME = <Registry class>(...)`` assignments."""
     out: dict[str, str] = {}
     for node in ast.parse(source).body:
-        if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)):
+        if not (isinstance(node, ast.Assign | ast.AnnAssign) and isinstance(node.value, ast.Call)):
             continue
         cls = _callee_name(node.value.func)
         if cls not in _REGISTRY_CLASSES:
             continue
-        out.update({f"{module}:{t.id}": cls for t in node.targets if isinstance(t, ast.Name)})
+        out.update({f"{module}:{t.id}": cls for t in _targets(node) if isinstance(t, ast.Name)})
     return out
 
 
@@ -249,7 +314,7 @@ def registry_register_methods(source: str, module: str) -> dict[str, tuple[str, 
         for node in ast.parse(source).body
         if isinstance(node, ast.ClassDef) and node.name in _REGISTRY_CLASSES
         for item in node.body
-        if isinstance(item, ast.FunctionDef) and item.name == "register"
+        if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef) and item.name == "register"
     }
 
 
@@ -257,38 +322,118 @@ def register_seams(source: str, module: str) -> dict[str, tuple[str, ...]]:
     """Module-level public ``def register_*`` and their parameter names, in order."""
     seams: dict[str, tuple[str, ...]] = {}
     for node in ast.parse(source).body:
-        if isinstance(node, ast.FunctionDef) and node.name.startswith("register_"):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith(
+            "register_"
+        ):
             seams[f"{module}:{node.name}"] = _param_names(node)
     return seams
 
 
-def consumer_frames(source: str) -> tuple[set[str], set[str]]:
-    """``(event_type literals, envelope keys)`` of dict literals passed to ``send_json``.
+Frame = tuple[str, frozenset[str], frozenset[str] | None]
+
+
+def _relay_source(value: ast.expr | None, key: str) -> str | None:
+    """``x`` when ``value`` is exactly ``x.get("<key>")`` or ``x["<key>"]`` for a relay name."""
+    name: str | None = None
+    arg: ast.expr | None = None
+    if (
+        isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Attribute)
+        and value.func.attr == "get"
+        and len(value.args) == 1
+        and not value.keywords
+    ):
+        name, arg = _callee_name(value.func.value), value.args[0]
+        allowed = "event"
+    elif isinstance(value, ast.Subscript):
+        name, arg = _callee_name(value.value), value.slice
+        allowed = "row"
+    else:
+        return None
+    if name == allowed and isinstance(arg, ast.Constant) and arg.value == key:
+        return name
+    return None
+
+
+def consumer_frames(source: str) -> list[Frame]:
+    """``(frame, envelope keys, payload keys)`` for every ``send_json`` call.
 
     Anything the scan cannot read (a non-literal frame, a ``**`` splat, a computed
-    key, an ``event_type`` named by a variable or constant) is recorded as ``SPLAT``,
-    so it fails the freeze instead of passing unseen. ``event.get(...)`` and
-    ``row[...]`` relay a broadcast type, which ``FROZEN_WS_EVENT_TYPES`` owns.
+    key, an ``event_type`` or payload that is neither a literal nor one of the two
+    relays) is recorded as ``SPLAT``, so it fails the freeze instead of passing unseen.
+    The relays are ``event.get(...)`` and ``row[...]``, which forward a broadcast type
+    that ``FROZEN_WS_EVENT_TYPES`` owns.
     """
-    types: set[str] = set()
-    keys: set[str] = set()
+    frames: list[Frame] = []
     for node in ast.walk(ast.parse(source)):
         if not (isinstance(node, ast.Call) and _callee_name(node.func) == "send_json"):
             continue
         if not (node.args and isinstance(node.args[0], ast.Dict)):
-            types.add(SPLAT)
-            keys.add(SPLAT)
+            frames.append((SPLAT, frozenset({SPLAT}), None))
             continue
-        for k, v in zip(node.args[0].keys, node.args[0].values, strict=True):
-            if not (isinstance(k, ast.Constant) and isinstance(k.value, str)):
-                keys.add(SPLAT)
-                continue
-            keys.add(k.value)
-            if k.value == "event_type" and isinstance(v, ast.Constant):
-                types.add(v.value)
-            elif k.value == "event_type" and isinstance(v, ast.Name | ast.Attribute):
-                types.add(SPLAT)
-    return types, keys
+        literal = node.args[0]
+        fields = {
+            k.value: v
+            for k, v in zip(literal.keys, literal.values, strict=True)
+            if isinstance(k, ast.Constant) and isinstance(k.value, str)
+        }
+        event_type, payload = fields.get("event_type"), fields.get("payload")
+        frame = SPLAT
+        payload_keys: frozenset[str] | None = frozenset({SPLAT})
+        relay = _relay_source(event_type, "event_type")
+        if relay:
+            frame = f"relay:{relay}"
+            if _relay_source(payload, "payload") == relay:
+                payload_keys = None
+        elif isinstance(event_type, ast.Constant) and isinstance(event_type.value, str):
+            frame = event_type.value
+            if isinstance(payload, ast.Dict):
+                payload_keys = frozenset(_literal_keys(payload))
+        frames.append((frame, frozenset(_literal_keys(literal)), payload_keys))
+    return frames
+
+
+def consumer_frame_drift(frames: list[Frame]) -> list[str]:
+    """Compare every send site with the manifest, so one site cannot hide behind another."""
+    out = [
+        f"frame no longer sent: {name}"
+        for name in sorted(FROZEN_CONSUMER_FRAMES.keys() - {f[0] for f in frames})
+    ]
+    out += [
+        f"changed: {name}: envelope {sorted(envelope)}, payload "
+        f"{None if payload is None else sorted(payload)}"
+        for name, envelope, payload in frames
+        if FROZEN_CONSUMER_FRAMES.get(name) != (envelope, payload)
+    ]
+    return out
+
+
+def raw_sends(source: str) -> list[int]:
+    """Lines that send to the socket without ``send_json``, unseen by ``consumer_frames``."""
+    return [
+        node.lineno
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in {"send", "base_send", "websocket_send"}
+        and (
+            _callee_name(node.func.value) == "self"
+            or (
+                isinstance(node.func.value, ast.Call)
+                and _callee_name(node.func.value.func) == "super"
+            )
+        )
+    ]
+
+
+def consumer_classes(source: str, module: str) -> set[str]:
+    """Classes deriving from a ``*Consumer`` base."""
+    return {
+        f"{module}:{node.name}"
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.ClassDef)
+        and any((_callee_name(base) or "").endswith("Consumer") for base in node.bases)
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -304,16 +449,16 @@ def _module(path: Path) -> str:
     return ".".join(path.relative_to(SRC).with_suffix("").parts)
 
 
-def _tree_signal_manifest() -> dict[str, frozenset[str]]:
+def _tree_signal_sites() -> dict[str, list[frozenset[str]]]:
     sources = _sources()
     signals: set[str] = set()
     for text in sources.values():
         signals |= declared_signals(text)
-    kwargs: dict[str, set[str]] = {s: set() for s in signals}
+    sites: dict[str, list[frozenset[str]]] = {s: [] for s in signals}
     for text in sources.values():
         for sig, keys in dispatched_kwargs(text, signals).items():
-            kwargs[sig] |= keys
-    return {s: frozenset(k) for s, k in kwargs.items()}
+            sites.setdefault(sig, []).extend(keys)
+    return sites
 
 
 def _tree_register_manifest() -> dict[str, tuple[str, ...]]:
@@ -347,11 +492,11 @@ _HOW = (
 
 
 def test_extension_signal_names_and_kwargs_are_frozen() -> None:
-    live = _tree_signal_manifest()
-    assert not any(SPLAT in v for v in live.values()), (
+    sites = _tree_signal_sites()
+    assert not any(SPLAT in keys for group in sites.values() for keys in group), (
         "a dispatch site splats **kwargs, so its payload cannot be frozen; pass keywords"
     )
-    drift = _diff(dict(FROZEN_EXTENSION_SIGNALS), dict(live))
+    drift = signal_drift(FROZEN_EXTENSION_SIGNALS, sites)
     assert not drift, "\n".join(drift) + _HOW
 
 
@@ -372,16 +517,25 @@ def test_provider_registries_are_frozen() -> None:
 
 
 def test_consumer_originated_frames_are_frozen() -> None:
-    types, keys = consumer_frames(CONSUMERS.read_text())
-    assert types == FROZEN_CONSUMER_FRAME_TYPES, f"frame types drifted: {sorted(types)}{_HOW}"
-    assert keys == FROZEN_CONSUMER_ENVELOPE_KEYS, f"envelope keys drifted: {sorted(keys)}{_HOW}"
+    drift = consumer_frame_drift(consumer_frames(CONSUMERS.read_text()))
+    assert not drift, "\n".join(drift) + _HOW
+
+
+def test_consumers_send_only_through_send_json() -> None:
+    classes: set[str] = set()
+    for path, text in _sources().items():
+        found = consumer_classes(text, _module(path))
+        classes |= found
+        if found:
+            assert not raw_sends(text), f"{path.name}: use send_json, lines {raw_sends(text)}"
+    assert classes == FROZEN_CONSUMER_CLASSES, f"consumer classes drifted: {sorted(classes)}{_HOW}"
 
 
 def test_consumer_frame_types_do_not_collide_with_broadcast_events() -> None:
     """A consumer frame reusing a broadcast name would be two contracts behind one name."""
     from tests.apps.sync.test_broadcast import FROZEN_WS_EVENT_TYPES
 
-    assert not (FROZEN_CONSUMER_FRAME_TYPES & set(FROZEN_WS_EVENT_TYPES))
+    assert not (FROZEN_CONSUMER_FRAMES.keys() & set(FROZEN_WS_EVENT_TYPES))
 
 
 # ---------------------------------------------------------------------------
@@ -392,17 +546,64 @@ def test_consumer_frame_types_do_not_collide_with_broadcast_events() -> None:
 def test_negative_control_signal_kwarg_rename_is_seen() -> None:
     text = (SRC / "apps" / "projects" / "models.py").read_text()
     signals = {"task_status_changed"}
-    assert "old_status" in dispatched_kwargs(text, signals)["task_status_changed"]
+    assert all("old_status" in k for k in dispatched_kwargs(text, signals)["task_status_changed"])
     mutated = text.replace("old_status=", "previous_status=")
-    assert "old_status" not in dispatched_kwargs(mutated, signals)["task_status_changed"]
+    assert not any(
+        "old_status" in k for k in dispatched_kwargs(mutated, signals)["task_status_changed"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("module", "signal", "kwarg"),
+    [
+        ("services.py", "sprint_scope_changed", "scope_change="),
+        ("models.py", "risk_changed", "action="),
+    ],
+)
+def test_negative_control_kwarg_dropped_at_one_of_several_sites_is_seen(
+    module: str, signal: str, kwarg: str
+) -> None:
+    text = (SRC / "apps" / "projects" / module).read_text()
+    live = dispatched_kwargs(text, {signal})[signal]
+    assert len(live) > 1
+    # Rename the kwarg in the last dispatch of this signal only.
+    head, marker, tail = text.rpartition(f"{signal},")
+    mutated = head + marker + tail.replace(kwarg, "renamed_" + kwarg, 1)
+    frozen = {signal: FROZEN_EXTENSION_SIGNALS[signal]}
+    assert not signal_drift(frozen, {signal: live})
+    # Only this signal is declared here, so the file's other signals file under SPLAT.
+    renamed = dispatched_kwargs(mutated, {signal})[signal]
+    assert len(signal_drift(frozen, {signal: renamed})) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "payload = {}\n    payload['a'] = 1",
+        "payload = {'a': 1}\n    payload.update(extra)",
+        "payload = {**base}",
+        "payload = build()",
+        "pass",
+    ],
+)
+def test_negative_control_unreadable_splat_is_seen(body: str) -> None:
+    source = f"def f():\n    {body}\n    dispatch_extension_signal(sig, sender=None, **payload)\n"
+    assert SPLAT in dispatched_kwargs(source, {"sig"})["sig"][0]
+
+
+def test_negative_control_unresolvable_signal_is_seen() -> None:
+    source = "dispatch_extension_signal(pick(), sender=None, a=1)\n"
+    assert signal_drift({}, dispatched_kwargs(source, {"sig"}))
 
 
 def test_negative_control_splat_payload_key_rename_is_seen() -> None:
     text = (SRC / "apps" / "webhooks" / "tasks.py").read_text()
     signals = {"webhook_auto_deactivated"}
-    assert "webhook_id" in dispatched_kwargs(text, signals)["webhook_auto_deactivated"]
+    (live,) = dispatched_kwargs(text, signals)["webhook_auto_deactivated"]
+    assert "webhook_id" in live
     mutated = text.replace('"webhook_id":', '"hook_id":')
-    assert "webhook_id" not in dispatched_kwargs(mutated, signals)["webhook_auto_deactivated"]
+    (renamed,) = dispatched_kwargs(mutated, signals)["webhook_auto_deactivated"]
+    assert "webhook_id" not in renamed
 
 
 def test_negative_control_signal_rename_is_seen() -> None:
@@ -422,12 +623,20 @@ def test_negative_control_register_signature_change_is_seen() -> None:
     assert _diff(dict(live), dict(mutated))
 
 
-def test_negative_control_consumer_frame_rename_is_seen() -> None:
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('"resync_required"', '"resync_needed"'),
+        ('"replayed": True', '"is_replay": True'),
+        ('{"latest_seq": head}', '{"head_seq": head}'),
+        # One site of three: a union across sites would not see it.
+        ('"seq": row["seq"],', ""),
+    ],
+)
+def test_negative_control_consumer_frame_change_is_seen(old: str, new: str) -> None:
     text = CONSUMERS.read_text()
-    types, _ = consumer_frames(text.replace('"resync_required"', '"resync_needed"'))
-    assert types != FROZEN_CONSUMER_FRAME_TYPES
-    _, keys = consumer_frames(text.replace('"replayed": True', '"is_replay": True'))
-    assert keys != FROZEN_CONSUMER_ENVELOPE_KEYS
+    assert old in text
+    assert consumer_frame_drift(consumer_frames(text.replace(old, new, 1)))
 
 
 @pytest.mark.parametrize(
@@ -437,14 +646,28 @@ def test_negative_control_consumer_frame_rename_is_seen() -> None:
         '{**base, "seq": None}',
         "{key: 1}",
         '{"event_type": RESYNC, "seq": None}',
+        '{"event_type": f"{kind}_required"}',
+        '{"event_type": "a" if flag else "b"}',
+        '{"event_type": str(kind)}',
+        '{"event_type": "resync_" + suffix}',
+        '{"event_type": event.get("kind"), "payload": event.get("payload")}',
+        '{"event_type": event.get("event_type", "x"), "payload": event.get("payload")}',
+        '{"event_type": "resync_required", "payload": body}',
     ],
 )
 def test_negative_control_unreadable_consumer_frame_is_seen(frame: str) -> None:
-    text = (
-        CONSUMERS.read_text() + f"\n\nasync def _extra(self):\n    await self.send_json({frame})\n"
-    )
-    types, keys = consumer_frames(text)
-    assert SPLAT in types | keys
+    text = f"async def _extra(self):\n    await self.send_json({frame})\n"
+    ((name, envelope, payload),) = consumer_frames(text)
+    assert SPLAT in {name} | envelope | (payload or frozenset())
+
+
+@pytest.mark.parametrize(
+    "call",
+    ["self.send(text_data=body)", "super().send(text_data=body)", "self.base_send(message)"],
+)
+def test_negative_control_raw_send_is_seen(call: str) -> None:
+    text = CONSUMERS.read_text() + f"\n\nasync def _extra(self):\n    await {call}\n"
+    assert raw_sends(text)
 
 
 @pytest.mark.parametrize(

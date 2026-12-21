@@ -349,12 +349,15 @@ A surface a client, an operator or the Enterprise repo builds against needs a gu
 | REST paths and schema components | `api:schema-drift` + `scripts/check-schema-regression.py` (presence only) |
 | Generated SDK names (enum components, component names, operationIds) | `packages/api/tests/test_openapi_sdk_names.py` |
 | Broadcast WebSocket event types | `FROZEN_WS_EVENT_TYPES` in `packages/api/tests/apps/sync/test_broadcast.py` |
-| Consumer-originated WebSocket frames and envelope keys | `packages/api/tests/test_public_contract_surfaces.py` |
-| Extension signal names and the kwargs their dispatch sites send | same file |
+| Consumer-originated WebSocket frames, their envelope and payload keys | `packages/api/tests/test_public_contract_surfaces.py` (close codes are not frozen) |
+| Extension signal names and the kwargs each dispatch site sends | same file |
 | `register_*` seam names and parameters | same file |
 | MCP tool names and parameter names | `packages/mcp/tests/test_tool_surface_freeze.py` |
 | Webhook event types | the capped webhook catalog |
 | Provider registry object names (`apps/integrations`, `WORKFLOWS`) and their `register()` parameters | `packages/api/tests/test_public_contract_surfaces.py` (handler base-class method signatures are not frozen) |
+| Frontend `SlotId` slots | the "Slot contract freeze" tests in `packages/web/src/lib/widget-registry.test.ts` |
+| Backend composition names (settings app lists, `ROOT_URLCONF`, `ASGI_APPLICATION`, `urlpatterns`, `_API_V1_PREFIX`) | `packages/api/tests/test_enterprise_composition_contract.py` (`DJANGO_SETTINGS_MODULE` is not pinned) |
+| Write-side `*_CONTRACT_VERSION` seams | the version values only: `test_guardrail_policy_source.py`, `test_cost.py` under `packages/api/tests/apps/projects/`; entrypoint names and signatures: none |
 | Operator env vars and Helm values keys | none automated; the grep above |
 
 ## Key Architectural Constraints
