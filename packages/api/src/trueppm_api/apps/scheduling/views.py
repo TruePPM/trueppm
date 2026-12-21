@@ -134,6 +134,7 @@ from trueppm_api.apps.scheduling.services import (
 )
 from trueppm_api.apps.scheduling.telemetry import monte_carlo_span
 from trueppm_api.core.dateparse import parse_date, parse_datetime
+from trueppm_api.core.query_params import normalize_instant
 from trueppm_api.workflows.consumers.requeue_failed_task import WORKFLOW_NAME as REQUEUE_WORKFLOW
 from trueppm_api.workflows.services import in_flight_idempotency_keys, start_workflow
 
@@ -2391,7 +2392,7 @@ class ForecastSnapshotListView(ListAPIView[ProjectForecastSnapshot]):
             dt = _datetime(d.year, d.month, d.day)
         if timezone.is_naive(dt):
             dt = timezone.make_aware(dt)
-        return dt
+        return normalize_instant(dt)
 
 
 class FailedTaskPagination(PageNumberPagination):
@@ -2498,9 +2499,13 @@ class FailedTaskViewSet(IdempotencyMixin, ListModelMixin, RetrieveModelMixin, Ge
 
         failed_after = parse_datetime(self.request.query_params.get("failed_after", ""))
         if failed_after is not None:
+            failed_after = normalize_instant(failed_after)
+        if failed_after is not None:
             qs = qs.filter(last_failed_at__gte=failed_after)
 
         failed_before = parse_datetime(self.request.query_params.get("failed_before", ""))
+        if failed_before is not None:
+            failed_before = normalize_instant(failed_before)
         if failed_before is not None:
             qs = qs.filter(last_failed_at__lte=failed_before)
 

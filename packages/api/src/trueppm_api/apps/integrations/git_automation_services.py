@@ -35,6 +35,7 @@ from django.utils.dateparse import parse_datetime
 
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.projects.models import Task, TaskStatus
+from trueppm_api.core.query_params import normalize_instant
 
 from .git_webhook_auth import GIT_EVENT_PR_MERGED, GIT_EVENT_PR_OPENED, PROVIDER_GITHUB
 from .models import BoardAutomation, TaskLink
@@ -182,6 +183,10 @@ def _is_stale_event(task: Task, event: str, occurred_at: str | None) -> bool:
         return False
     if when is None or timezone.is_naive(when):
         return False
+    bounded = normalize_instant(when)
+    if bounded is None:
+        return False
+    when = bounded
     return bool(
         task.history.filter(
             history_change_reason__in=_SUPERSEDING_REASONS[event], history_date__gt=when

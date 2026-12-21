@@ -433,9 +433,10 @@ within that scope does gate: `MUTATION_MIN` is 0.95 against observed nightly sco
 
 Mutation testing lands on the first two engine modules in 0.5, `engine/calendar_math.py`
 and `engine/digraph.py`, which every date and ordering computation runs through, scored
-under a separate engine floor that is not set yet, so the engine shard reports its score
-and gates nothing until a later change sets it ([#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468),
-[#4687](https://gitlab.com/trueppm/trueppm/-/issues/4687)). The forward and backward
+under a separate engine floor: `MUTATION_ENGINE_MIN` is 0.90, set from two complete
+nightly runs (2026-12-17 and 2026-12-19) that each scored 91.0% (657 of 722 mutants
+killed or timed out, 65 survivors). The 65 survivors are not yet triaged
+([#5377](https://gitlab.com/trueppm/trueppm/-/issues/5377)). The forward and backward
 passes, milestones, validation, and Monte Carlo will stay outside the mutated set in 0.5;
 the [conformance page](/architecture/scheduler-conformance/) lists the exact set.
 
@@ -447,7 +448,6 @@ the [conformance page](/architecture/scheduler-conformance/) lists the exact set
   Monte Carlo. For those, rely on the conformance suite and the reproducible README
   values described above, and run the published package against your own schedules.
 - **Tracked:** the remaining `engine/` modules are phase-2 scope on
-  [#2468](https://gitlab.com/trueppm/trueppm/-/issues/2468) and
   [#5377](https://gitlab.com/trueppm/trueppm/-/issues/5377).
 
 ## Reporting a new one

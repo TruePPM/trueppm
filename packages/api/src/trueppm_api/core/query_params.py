@@ -23,6 +23,28 @@ def require_known_value(name: str, value: str, allowed: Iterable[str]) -> None:
         raise ValidationError({name: f"Unknown value. Valid values: {', '.join(allowed)}."})
 
 
+# A margin inside year 1..9999 so a later timezone conversion in the database cannot
+# step outside the range it supports.
+_MIN_INSTANT = datetime.datetime(1, 1, 3, tzinfo=datetime.UTC)
+_MAX_INSTANT = datetime.datetime(9998, 12, 30, tzinfo=datetime.UTC)
+
+
+def normalize_instant(value: datetime.datetime) -> datetime.datetime | None:
+    """Return an aware *value* as UTC, or ``None`` when Postgres could not take it.
+
+    Postgres rejects a timestamptz literal with an offset beyond its supported range
+    (``+23:59``) or a year outside 1..9999 once the offset is applied, both as a
+    DataError (a 500) at queryset evaluation. Every request-derived datetime that
+    reaches a ``filter(...)`` goes through here; the caller decides whether ``None``
+    is a 400 (strict filters) or "ignore the bound" (lenient ones).
+    """
+    try:
+        utc = value.astimezone(datetime.UTC)
+    except (OverflowError, ValueError):
+        return None
+    return utc if _MIN_INSTANT <= utc <= _MAX_INSTANT else None
+
+
 def parse_datetime_param(name: str, value: str) -> datetime.datetime:
     """Parse a date/datetime filter value into an aware datetime, or answer 400.
 
@@ -39,4 +61,7 @@ def parse_datetime_param(name: str, value: str) -> datetime.datetime:
         parsed = datetime.datetime.combine(day, datetime.time.min)
     if timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed)
-    return parsed
+    bounded = normalize_instant(parsed)
+    if bounded is None:
+        raise ValidationError({name: f"Datetime {value!r} is out of range."})
+    return bounded

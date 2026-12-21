@@ -22,7 +22,7 @@ from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
 from trueppm_api.apps.agents.serializers import AgentActionSerializer
 from trueppm_api.apps.projects.models import Project
 from trueppm_api.core.dateparse import parse_datetime
-from trueppm_api.core.query_params import require_known_value
+from trueppm_api.core.query_params import normalize_instant, require_known_value
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -154,6 +154,8 @@ class AgentActionViewSet(viewsets.ReadOnlyModelViewSet):  # type: ignore[type-ar
             # 500ing or emptying the list — a lenient time-window filter, unlike the strict
             # UUID filters above where a bad id can only be a client bug.
             parsed_since = parse_datetime(since)
+            if parsed_since is not None:
+                parsed_since = normalize_instant(parsed_since)
             if parsed_since is not None:
                 qs = qs.filter(occurred_at__gte=parsed_since)
 
