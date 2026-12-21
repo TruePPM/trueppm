@@ -24,8 +24,10 @@ not match, so a bare ``pytest`` never runs it. Name the file::
 
 ``TRUEPPM_BENCH_PAGE_SIZE_WALKS`` sets the measured walks per page size (default 10,
 after 2 warm-up walks, the two sizes interleaved). ``TRUEPPM_BENCH_PAGE_SIZE_JSON``
-names a file to also write the numbers to. It asserts no time budget, only that every
-walk reads every task.
+names a file to also write the numbers to. ``TRUEPPM_BENCH_PAGE_SIZE_TASKS`` sets the
+seeded project size (default 5,000). It also records the SQL statements one whole-project
+read issues on each path (``queries_per_walk``), the cost that does not depend on the host.
+It asserts no time budget, only that every walk reads every task.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from urllib.parse import urlsplit
 import pytest
 from django.core.management import call_command
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.projects.management.commands.seed_capacity import (
@@ -48,7 +51,7 @@ from trueppm_api.apps.projects.management.commands.seed_capacity import (
 )
 from trueppm_api.apps.projects.models import Project, Task
 
-TASKS = 5_000
+TASKS = int(os.environ.get("TRUEPPM_BENCH_PAGE_SIZE_TASKS", "5000"))
 WARMUP_WALKS = 2
 
 
@@ -124,9 +127,15 @@ def test_task_page_size_at_5k(monkeypatch: pytest.MonkeyPatch) -> None:
             page_bytes[page_size] += sizes
             totals[page_size].append(sum(times))
             requests_per_walk[page_size] = len(times)
+    queries_per_walk: dict[int, int] = {}
+    for page_size in sizes_under_test:
+        with CaptureQueriesContext(connection) as captured:
+            _walk(client, pid, page_size)
+        queries_per_walk[page_size] = len(captured.captured_queries)
     for page_size in sizes_under_test:
         results[f"page_size_{page_size}"] = {
             "requests_per_walk": requests_per_walk[page_size],
+            "queries_per_walk": queries_per_walk[page_size],
             "per_request": _summary(per_request[page_size], page_bytes[page_size]),
             "walk_p50_ms": statistics.median(totals[page_size]),
             "walk_p95_ms": _pct(totals[page_size], 0.95),
@@ -145,6 +154,9 @@ def test_task_page_size_at_5k(monkeypatch: pytest.MonkeyPatch) -> None:
         assert len(response.json()["results"]) == live
         boot_bytes.append(len(response.content))
     results["schedule_bootstrap"] = _summary(boot_ms, boot_bytes)
+    with CaptureQueriesContext(connection) as captured:
+        client.get(boot_url)
+    results["schedule_bootstrap"]["queries_per_walk"] = len(captured.captured_queries)
     results["load_avg_end"] = os.getloadavg()
 
     print("\n" + json.dumps(results, indent=2, sort_keys=True))

@@ -1,0 +1,152 @@
+{
+  "gates": {
+    "p95_ms": 2000.0,
+    "error_rate": 0.01,
+    "control_p95_ms": 150.0
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu_count": 18,
+    "chip_model": "Apple M5 Pro",
+    "performance_cores": 6,
+    "efficiency_cores": 12,
+    "load_avg_at_finish": [
+      19.04,
+      16.69,
+      12.8
+    ],
+    "docker": {
+      "cpus": 18,
+      "mem_total_mib": 7931,
+      "swap_total_mib": 1023
+    },
+    "note": "Shared developer workstation, not an idle host. Every step carries its own control measurement and load average; steps flagged `contaminated` were measured while the host was busy and must not be published as capacity numbers."
+  },
+  "git_sha": "c3425694d27a9e58afb3e940c0d014563b902e32",
+  "base_url": "http://127.0.0.1:28000",
+  "dimensions": [
+    {
+      "dimension": "full_project_load",
+      "description": "Every page of the task list for one project, fetched serially. This is a lower bound on the server cost of the first bar, which also waits for every dependency. Measures the bootstrap read (CAPACITY_FULL_LOAD_PAGINATION); `bootstrap` is one unpaginated request, not a walk.",
+      "steps": [
+        {
+          "step": 100,
+          "label": "100 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 45.5,
+          "p95_ms": 54.4,
+          "p99_ms": 117.8,
+          "max_ms": 117.8,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 35.7,
+          "load_avg": 20.7,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 250,
+          "label": "250 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 62.0,
+          "p95_ms": 155.1,
+          "p99_ms": 155.5,
+          "max_ms": 155.5,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 115.0,
+          "load_avg": 20.41,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 500,
+          "label": "500 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 88.6,
+          "p95_ms": 177.5,
+          "p99_ms": 185.4,
+          "max_ms": 185.4,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 31.7,
+          "load_avg": 19.76,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 1000,
+          "label": "1000 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 237.8,
+          "p95_ms": 269.7,
+          "p99_ms": 272.6,
+          "max_ms": 272.6,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 48.7,
+          "load_avg": 19.21,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 2000,
+          "label": "2000 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 331.8,
+          "p95_ms": 394.0,
+          "p99_ms": 414.6,
+          "max_ms": 414.6,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 32.5,
+          "load_avg": 17.9,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        },
+        {
+          "step": 4000,
+          "label": "4000 tasks \u2014 full load",
+          "n": 21,
+          "p50_ms": 629.9,
+          "p95_ms": 751.2,
+          "p99_ms": 814.2,
+          "max_ms": 814.2,
+          "error_rate": 0.0,
+          "breached": false,
+          "status_histogram": {
+            "200": 21
+          },
+          "control_p95_ms": 37.8,
+          "load_avg": 19.04,
+          "contaminated": false,
+          "attempts": 1,
+          "notes": ""
+        }
+      ],
+      "ceiling": null,
+      "constraint": "#2277 \u2014 no windowing; the client holds the entire task set"
+    }
+  ]
+}

@@ -668,3 +668,79 @@ def test_measure_step_token_refresh_failure_is_a_contaminated_attempt(
     assert result.contaminated
     assert "token refresh failed" in result.notes
     assert result.status_histogram == {"0": 1}
+
+
+# ── full_load: the slim Schedule bootstrap (#3382) ─────────────────────────
+
+
+def test_full_load_bootstrap_mode_reads_the_slim_route_once_per_sample(
+    capacity: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`bootstrap` times ONE `GET /schedule-tasks/` per sample, never the paged list."""
+    monkeypatch.setattr(capacity, "FULL_LOAD_PAGINATION", "bootstrap")
+    h = _FullLoadHarness(capacity, monkeypatch, status=200)
+    urls: list[str] = []
+    fake_get = capacity.requests.get
+
+    def recording_get(url: str, headers: dict[str, str], timeout: int) -> Any:
+        urls.append(url)
+        return fake_get(url, headers=headers, timeout=timeout)
+
+    monkeypatch.setattr(capacity.requests, "get", recording_get)
+    h.run()
+    assert h.sample_requests == capacity.FULL_LOAD_SAMPLES
+    assert len(urls) == capacity.WARMUP_REQUESTS + capacity.FULL_LOAD_SAMPLES
+    assert {u.split("?")[0] for u in urls} == {f"{capacity.BASE_URL}/api/v1/schedule-tasks/"}
+    assert all(u.endswith("?project=pid") for u in urls)
+    assert all(s.ok and s.status == 200 for s in h.samples)
+
+
+def test_full_load_bootstrap_ceiling_refusal_is_a_400_not_a_latency(
+    capacity: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Past the route's ceiling the 400 must show in the histogram as a refusal."""
+    monkeypatch.setattr(capacity, "FULL_LOAD_PAGINATION", "bootstrap")
+    h = _FullLoadHarness(capacity, monkeypatch, status=400)
+    urls: list[str] = []
+    fake_get = capacity.requests.get
+
+    def recording_get(url: str, headers: dict[str, str], timeout: int) -> Any:
+        urls.append(url)
+        return fake_get(url, headers=headers, timeout=timeout)
+
+    monkeypatch.setattr(capacity.requests, "get", recording_get)
+    result = h.run()
+    assert urls
+    assert {u.split("?")[0] for u in urls} == {f"{capacity.BASE_URL}/api/v1/schedule-tasks/"}
+    assert all(s.status == 400 and not s.ok for s in h.samples)
+    assert result.steps[0].status_histogram == {"400": capacity.FULL_LOAD_SAMPLES}
+
+
+def test_full_load_bootstrap_timeout_is_status_zero(
+    capacity: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(capacity, "FULL_LOAD_PAGINATION", "bootstrap")
+    h = _FullLoadHarness(capacity, monkeypatch, status=200)
+
+    urls: list[str] = []
+
+    def boom(url: str, *_a: Any, **_kw: Any) -> None:
+        urls.append(url)
+        raise capacity.requests.ConnectionError("timed out")
+
+    monkeypatch.setattr(capacity.requests, "get", boom)
+    h.run()
+    assert {s.status for s in h.samples} == {0}
+    assert urls
+    assert {u.split("?")[0] for u in urls} == {f"{capacity.BASE_URL}/api/v1/schedule-tasks/"}
+
+
+def test_full_load_rejects_an_unknown_mode(
+    capacity: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A typo once fell through to the page-number walk under the wrong label."""
+    monkeypatch.setattr(capacity, "FULL_LOAD_PAGINATION", "keysett")
+    h = _FullLoadHarness(capacity, monkeypatch, status=200)
+    with pytest.raises(ValueError, match="CAPACITY_FULL_LOAD_PAGINATION"):
+        h.run()
+    assert h.requests_made == 0

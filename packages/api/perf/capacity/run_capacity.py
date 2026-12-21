@@ -44,9 +44,13 @@ from urllib.parse import urlsplit
 import requests
 
 BASE_URL = "http://127.0.0.1:28000"
-#: Which task-list walk `full_project_load` measures: `keyset` (the Schedule's read
-#: since #3381) or `offset` (page-number, for comparison with older results).
+#: Which whole-project read `full_project_load` measures: `keyset` (the Schedule's
+#: full-row walk since #3381), `offset` (page-number, for comparison with older
+#: results) or `bootstrap` (the one-request slim projection the Schedule paints its
+#: first frame from, `GET /schedule-tasks/`, #3382). A cold Schedule load issues the
+#: bootstrap AND the keyset walk, so its server cost is the two figures added.
 FULL_LOAD_PAGINATION_ENV = "CAPACITY_FULL_LOAD_PAGINATION"
+FULL_LOAD_MODES = ("keyset", "offset", "bootstrap")
 FULL_LOAD_PAGINATION = os.environ.get(FULL_LOAD_PAGINATION_ENV, "keyset")
 OWNER_EMAIL = "capacity@trueppm.local"
 
@@ -588,14 +592,65 @@ def report(step: StepResult) -> None:
     )
 
 
+def _bootstrap_read(pid: str, client: Client, start: float) -> Sample:
+    """One `GET /schedule-tasks/` — the Schedule's slim first-paint read (#3382).
+
+    Unpaginated by design: it answers the whole project or refuses. A project above
+    the route's ceiling answers `400 schedule_too_large`, which is recorded as a
+    failed 400 sample so the step's `status_histogram` names the refusal instead of
+    reporting it as a latency. That breach is the route's configured ceiling, not a
+    measured capacity limit, and must not be published as one.
+    """
+    try:
+        r = requests.get(
+            f"{BASE_URL}/api/v1/schedule-tasks/?project={pid}",
+            headers=client.headers,
+            timeout=180,
+        )
+    except requests.RequestException:
+        # Same convention as `Client.timed`: a timeout is status 0.
+        return Sample(ms=(time.perf_counter() - start) * 1000, status=0, ok=False)
+    return Sample(
+        ms=(time.perf_counter() - start) * 1000,
+        status=r.status_code,
+        ok=r.status_code < 400,
+    )
+
+
 def dimension_full_load(steps: Iterable[int]) -> DimensionResult:
     """The whole-project read the Schedule actually performs (#2277)."""
+    # What each mode's number means for the Schedule. Since #3382 the first bar comes
+    # from the bootstrap read; the full-row walk runs after it, so it is not what the
+    # first bar waits for (the first bar also waits for the dependency walk, which
+    # this harness does not time).
+    _FULL_LOAD_MEANING = {
+        "bootstrap": (
+            "This is a lower bound on the server cost of the first bar, which also "
+            "waits for every dependency."
+        ),
+        "keyset": (
+            "This is the full-row read the Schedule issues after the bootstrap, so it "
+            "is not what the first bar waits for."
+        ),
+        "offset": (
+            "This is the full-row read the Schedule issues after the bootstrap, so it "
+            "is not what the first bar waits for."
+        ),
+    }
+    if FULL_LOAD_PAGINATION not in FULL_LOAD_MODES:
+        # A typo used to fall through to the page-number walk and publish it under
+        # the wrong label; refuse instead.
+        raise ValueError(
+            f"{FULL_LOAD_PAGINATION_ENV}={FULL_LOAD_PAGINATION!r}: expected one of "
+            f"{', '.join(FULL_LOAD_MODES)}"
+        )
     result = DimensionResult(
         dimension="full_project_load",
         description=(
-            "Every page of the task list for one project, fetched serially — the "
-            "total the Schedule view pays before it can draw a single bar. Walks "
-            f"the {FULL_LOAD_PAGINATION} read ({FULL_LOAD_PAGINATION_ENV})."
+            "Every page of the task list for one project, fetched serially. "
+            f"{_FULL_LOAD_MEANING[FULL_LOAD_PAGINATION]} Measures "
+            f"the {FULL_LOAD_PAGINATION} read ({FULL_LOAD_PAGINATION_ENV}); "
+            "`bootstrap` is one unpaginated request, not a walk."
         ),
         constraint="#2277 — no windowing; the client holds the entire task set",
     )
@@ -614,6 +669,8 @@ def dimension_full_load(steps: Iterable[int]) -> DimensionResult:
                 # Untimed: no request was made to the endpoint under test.
                 return Sample(ms=0.0, status=0, ok=False)
             start = time.perf_counter()
+            if FULL_LOAD_PAGINATION == "bootstrap":
+                return _bootstrap_read(pid, client, start)
             page = 1
             ok = True
             status = 200
