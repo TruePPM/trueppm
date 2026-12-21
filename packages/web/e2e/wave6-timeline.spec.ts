@@ -523,3 +523,114 @@ test.describe('Schedule-not-run empty state', () => {
     await expect(page.getByText('Alice Kim')).not.toBeVisible();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Workspace availability baseline is the denominator (#5113, #542)
+// ---------------------------------------------------------------------------
+
+test.describe('Availability baseline', () => {
+  const ADMIN = {
+    id: 'u1',
+    username: 'alice',
+    display_name: 'Alice Kim',
+    initials: 'AK',
+    email: 'alice@example.com',
+    can_access_admin_settings: true,
+    workspace_role: 300,
+  };
+
+  test('lowering a member to 80% makes 90% of booked work overallocated on the project', async ({
+    page,
+  }) => {
+    await setup(page);
+    let member: Record<string, unknown> = {
+      id: 'u1',
+      name: 'Alice Kim',
+      initials: 'AK',
+      color: '#3E8C6D',
+      email: 'alice@example.com',
+      role: 'Admin',
+      role_value: 300,
+      groups: [],
+      project_count: 1,
+      last_active: '2h ago',
+      status: 'active',
+      sso: false,
+      two_fa: false,
+      availability_percent: 100,
+      availability_effective_from: null,
+      availability_effective_to: null,
+      availability_notes: '',
+    };
+    const json = (body: unknown) => ({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    });
+    await page.route('**/api/v1/auth/me/', (r) => r.fulfill(json(ADMIN)));
+    await page.route('**/api/v1/workspace/members/', (r) =>
+      r.fulfill(json({ next: null, previous: null, results: [member] })),
+    );
+    await page.route('**/api/v1/workspace/members/u1/', async (r) => {
+      member = { ...member, ...(r.request().postDataJSON() as Record<string, unknown>) };
+      await r.fulfill(json(member));
+    });
+    await page.route('**/api/v1/workspace/invites/', (r) =>
+      r.fulfill(json({ next: null, previous: null, results: [] })),
+    );
+    // Two 45% tasks on the same week: 90%, which fits full time and not 80%. The mock
+    // serves the capacity the server resolves from the saved baseline.
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/resource-allocation/**`, (r) => {
+      const percent = Number(member.availability_percent);
+      const capacity = {
+        max_units: (percent / 100).toFixed(2),
+        max_units_source: percent < 100 ? 'member_availability' : 'resource_default',
+      };
+      const task = (n: number) => ({
+        assignment_id: `asgn-${n}`,
+        id: `task-${n}`,
+        name: `Task ${n}`,
+        early_start: '2026-04-20',
+        early_finish: '2026-04-24',
+        scheduled_start: '2026-04-20',
+        units: '0.45',
+        status: 'NOT_STARTED',
+      });
+      return r.fulfill(
+        json({
+          ...FIXTURE_ALLOCATION,
+          resources: [
+            {
+              id: 'res-alice',
+              name: 'Alice Kim',
+              ...capacity,
+              capacity_periods: [{ start: null, end: null, ...capacity }],
+              tasks: [task(1), task(2)],
+            },
+          ],
+        }),
+      );
+    });
+
+    const openTimeline = async () => {
+      await page.goto(`/projects/${PROJECT_ID}/resources/allocation`);
+      await expect(page.getByText('Alice Kim')).toBeVisible({ timeout: 10_000 });
+    };
+
+    await openTimeline();
+    await expect(page.getByText('100% available')).toBeVisible();
+    await expect(page.getByText(/overallocated/i)).toHaveCount(0);
+
+    await page.goto('/settings/members');
+    const members = page.locator('[data-settings-section="members"]');
+    await members.getByRole('button', { name: /Availability for Alice Kim: 100%/ }).click();
+    const form = members.getByRole('form', { name: 'Availability for Alice Kim' });
+    await form.getByLabel('Availability (%)').fill('80');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form).toBeHidden();
+
+    await openTimeline();
+    await expect(page.getByText('80% available')).toBeVisible();
+    await expect(page.getByText(/1 resources\. 1 overallocated\./)).toBeAttached();
+  });
+});

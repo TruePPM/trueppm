@@ -287,24 +287,31 @@ class ProjectResource(VersionedModel):
 
     @property
     def effective_max_units(self) -> Decimal:
-        """The units of :attr:`effective_capacity`."""
+        """The units of :attr:`effective_capacity`: this person's capacity here today."""
         return self.effective_capacity.units
 
     @property
     def effective_capacity(self) -> EffectiveCapacity:
-        """The project-specific override if set, otherwise the resource default.
+        """Today's capacity here: the override or the resource default, capped by availability.
 
-        Delegates to :func:`trueppm_api.apps.resources.capacity.resolve_capacity`, the
-        single definition of this fallback (#1582) — the same one every per-project
-        capacity read applies, so no two surfaces can resolve it differently (#3574).
+        A roster row has no date window, so a dated availability baseline (#5113) is
+        read as of today. Delegates to
+        :func:`trueppm_api.apps.resources.capacity.resolve_capacity`, the single
+        definition of this fallback (#1582) — the same one every per-project capacity
+        read applies, so no two surfaces can resolve it differently (#3574).
         """
-        from trueppm_api.apps.resources.capacity import resolve_capacity
+        from django.utils import timezone
 
-        # ``self.resource`` is dereferenced ONLY when there is no override, so a
-        # roster row loaded without select_related does not trigger a query it does
-        # not need. The rule itself still lives in one place.
-        override = self.units_override
-        return resolve_capacity(override, None if override is not None else self.resource.max_units)
+        from trueppm_api.apps.resources.capacity import (
+            CapacityProfile,
+            resolve_capacity,
+            stored_baseline,
+        )
+
+        return CapacityProfile(
+            resolve_capacity(self.units_override, self.resource.max_units),
+            stored_baseline(self.resource),
+        ).on(timezone.localdate())
 
 
 class TaskSkillRequirement(VersionedModel):

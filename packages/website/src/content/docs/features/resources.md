@@ -270,6 +270,31 @@ fields are listed in the
 [resources API reference](/api/reference/resources/#project-resource-roster).
 :::
 
+## Workspace availability
+
+:::note[Ships in 0.5]
+In 0.4 a member's [availability baseline](/administration/workspace-settings/#availability-baseline)
+is stored and changes nothing on a project. This section describes 0.5.
+:::
+
+A workspace admin can record that someone is available for only part of full time, for
+example 80% from July to September. That baseline will **cap** the person's capacity:
+
+- **The lower figure wins; they are not multiplied.** Someone at 60% max units with a 60%
+  baseline is available 60%, not 36%. A 50% capacity override with an 80% baseline stays 50%.
+- **Only the days it covers count.** Both dates are inclusive and an empty date is open-ended.
+  A task before the baseline starts is measured against the usual capacity. Where a view
+  shows one percentage for a whole window, it is the lowest in that window.
+- **100% means "not set".** It never lowers a max units value above `1.0`. `0%` is a real
+  value: the person has no capacity on those days.
+- **It needs a linked person.** A resource with no user account has no baseline.
+
+It applies to every view listed above, to a program's resource contention, to load across
+projects and to the allocation check. Two 45% bookings on a person at 80% will be over
+capacity, where before they fit. The API says when the baseline set the number
+(`member_availability`). The note on the baseline is shown only with the workspace member,
+never on a project.
+
 The overallocation indicator on a task changes for a second reason: it compared every
 assignee against a flat 100%, with no capacity figure at all. From 0.4 it reads the same
 capacity as everything else, so a person whose **max units** is not `1.0` is affected even
@@ -394,7 +419,8 @@ A **booking** holds a share of one person's full time on one project, every week
 from a start date to an end date. A project has one booking per person. Send it
 with `?dry_run=1` to get the verdict without saving anything:
 
-- The ceiling is the person's own **max units**, so someone at `0.6` is over at 70%.
+- The ceiling is the person's own **max units**, so someone at `0.6` is over at 70%. A
+  lower [workspace availability](#workspace-availability) replaces it in the weeks it covers.
 - Each week is judged on its busiest day across every project, counting only the
   days of that week inside the booking's window. On a project, the booking and the
   person's assigned task units are not added together: the larger one counts.

@@ -11,7 +11,7 @@
  */
 
 import { useState, useCallback } from 'react';
-import { capacityHours } from '@/features/resource/resourceUtils';
+import { dayCapacityHours } from '@/features/resource/resourceUtils';
 import type { OverallocationTarget } from '@/features/resource/ResourceOverallocationDrawer';
 
 interface UseResolveOverallocationReturn {
@@ -28,8 +28,7 @@ export function useResolveOverallocation(): UseResolveOverallocationReturn {
   const [ariaMessage, setAriaMessage] = useState('');
 
   const openDrawer = useCallback((t: OverallocationTarget) => {
-    const capacity = capacityHours(t.hoursPerDay, t.maxUnits);
-    // load% is server-owned (#989); capacity stays local only for the over-hours math.
+    const capacity = dayCapacityHours(t.entry, t.hoursPerDay, t.maxUnits);
     const pct = Math.round(t.entry.load_pct);
     const overHours = Math.max(0, t.entry.hours - capacity).toFixed(1);
     setAriaMessage(

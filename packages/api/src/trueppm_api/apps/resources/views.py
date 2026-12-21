@@ -47,8 +47,8 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.projects.utilization import (
     Allocation,
-    peak_concurrent_units,
     resolve_working_calendar,
+    worst_capacity_breach,
 )
 from trueppm_api.apps.resources.capacity import capacity_fields, resource_capacity
 from trueppm_api.apps.resources.models import (
@@ -470,8 +470,8 @@ class ProjectResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Project
     filter_backends = [filters.OrderingFilter]
     queryset = (
         ProjectResource.objects.active()
-        .select_related("resource", "resource__calendar")
-        .prefetch_related("resource__skills__skill")
+        .select_related("resource", "resource__calendar", "resource__user")
+        .prefetch_related("resource__skills__skill", "resource__user__workspace_memberships")
     )
 
     def get_queryset(self) -> QuerySet[ProjectResource]:
@@ -486,8 +486,8 @@ class ProjectResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Project
         # ``resource_detail`` on every project's Team tab.
         qs = (
             ProjectResource.objects.active()
-            .select_related("resource", "resource__calendar")
-            .prefetch_related("resource__skills__skill")
+            .select_related("resource", "resource__calendar", "resource__user")
+            .prefetch_related("resource__skills__skill", "resource__user__workspace_memberships")
             .filter(project_id__in=member_project_ids)
             .order_by("resource__name")
         )
@@ -941,7 +941,8 @@ def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str,
     Overallocation is the **peak units the resource holds on any single working
     day** across non-COMPLETE, committed tasks in the project, compared against the
     resource's capacity **on this project** — the roster's ``units_override`` when
-    one is set, else ``resource.max_units`` (#3574). Comparing against the raw
+    one is set, else ``resource.max_units`` (#3574), capped by the member's
+    availability baseline on the days it covers (#5113). Comparing against the raw
     default told a half-time person they were fine at 80% while the heat map one
     click away read 160%. If the peak exceeds capacity a single warning entry is
     returned so the caller can include it in the 201 response without blocking the
@@ -954,7 +955,7 @@ def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str,
     sibling read — the heat map (``projects.utilization``), the board badge, the
     weekly digest — already windows by day, so the write-time warning was the one
     place in the product that did not ask whether the work overlaps. It now shares
-    the engine's own calendar resolution and ``peak_concurrent_units``, which means
+    the engine's own calendar resolution and ``worst_capacity_breach``, which means
     "resource calendar wins" and non-working days are not conflicts here either.
 
     A task whose only assignment signal is a bare ``Task.assignee`` (no
@@ -1049,11 +1050,12 @@ def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str,
         .first()
     )
     mask, exception_ranges = resolve_working_calendar(resource, project)
-    peak, peak_day = peak_concurrent_units(allocations, mask, exception_ranges)
+    breach = worst_capacity_breach(
+        allocations, mask, exception_ranges, resource_capacity(project_id, resource)
+    )
 
-    capacity = resource_capacity(project_id, resource)
-
-    if peak > capacity.units:
+    if breach is not None:
+        peak, peak_day, capacity = breach
         # Name the day when there is one. A peak carried entirely by undated
         # tasks has no day to point at, only a floor that applies to every day.
         when = f"on {peak_day.isoformat()}" if peak_day is not None else "on their busiest day"

@@ -81,7 +81,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
     # ── projects/{id}/utilization ─────────────────────────────────────────
     "load_pct": (
         "A person's booked hours on a working day divided by their capacity that day "
-        "(hours per day times their units on this project), as a percentage; "
+        "(hours per day times their units on this project, or their workspace "
+        "availability baseline where that is lower), as a percentage; "
         "non-working days and calendar time off carry no capacity and are omitted. "
         "An open task whose assignee holds no resource assignment on it counts as a "
         "full-time estimate on the resource linked to that person, and a day it "
@@ -253,7 +254,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "Load = booked ÷ capacity, time off removed: a person's booked days in a week, "
         "summed over the projects where you hold the Scheduler role or above and the "
         "project's team has shared its capacity signal with your role band, divided "
-        "by their default units on each working day of their own calendar (Monday to "
+        "by their default units, or their workspace availability baseline where that is "
+        "lower, on each working day of their own calendar (Monday to "
         "Friday when they have none), as a percentage. Bookings on other projects are "
         "not counted. An open task whose assignee holds no resource assignment on it "
         "counts as a full-time estimate, and a week it reaches is marked as including one."

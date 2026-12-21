@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-21), #3592. Extends the capacity resolution of #3574. Extended next by #5113.
+Accepted (2026-12-21), #3592. Extends the capacity resolution of #3574. Extended by #5113 (2026-12-21): decisions 8 to 11.
 
 ## Context
 
@@ -35,10 +35,10 @@ returns an `EffectiveCapacity(units, source)`. A read that emits a capacity emit
 | `project_override` | The roster's `units_override` on this project. `0` is a value. |
 | `resource_default` | The resource's own `max_units`. |
 | `assumed_full_time` | No resource or no stored capacity; 1.0 is assumed. |
+| `member_availability` | The workspace member's availability baseline, where it is lower (#5113). |
 
 It names the stored fact that set the number, not a rule or a priority. Under the API
-stability policy a new value on an open enum is Additive, so #5113 adds a value (for
-example `member_availability`) and no field.
+stability policy a new value on an open enum is Additive, so #5113 adds a value.
 
 **3. One field name.** `max_units_source` sits beside `max_units`. Where the units field
 has a prefix the source takes the same one: `effective_max_units_source` on the roster,
@@ -64,14 +64,54 @@ wrong for some of its days.
 `team_utilization_pct` and `me/active-sprints` sum several people, whose sources can
 differ. The per-person read each one summarizes explains it.
 
-**6. Cross-project reads.** `programs/{id}/resource-contention/` publishes `max_units`,
-so it publishes `resource_default`. `me/people-load/`, the schedule what-if and
-`allocations/check/` do not publish a `max_units`. Their denominator is stated in
-`definitions` or as `ceiling_pct`, and it is the one #5113 changes, so they are left to it.
+**6. Cross-project reads.** `programs/{id}/resource-contention/` publishes `max_units`
+and its source, never `project_override`. `me/people-load/`, the schedule what-if and
+`allocations/` do not publish a `max_units`. Their denominator is stated in `definitions`
+or as `ceiling_pct`.
 
 **7. MCP: the existing tools, no new one.** `get_resource_allocation`,
 `get_resource_contention` and `get_resource_utilization` return the source, and the last
 one the hours and capacity hours of each over-allocated day.
+
+**8. How the three inputs combine (#5113).**
+
+1. *Base*: `units_override` when set (`0` is a value), else `Resource.max_units`, else 1.0
+   assumed. A cross-project read skips the override, because it is one project's slice.
+2. *Cap*: on the days the member's baseline is in effect, capacity is
+   `min(base, availability_percent / 100)`.
+
+Every input is a share of full time, so they are compared and not multiplied: a person at
+60% whose contract is recorded in both places is at 60%, not 36%. This supersedes the
+workspace half of ADR-0190 Decision 4, which multiplied. On a tie the base keeps its
+source, since the baseline changed nothing. A baseline of 100 is the column default and
+cannot be told from "never set", so it states nothing and does not cut a `max_units`
+above 1. A baseline of 0 is a value.
+
+The baseline belongs to a `WorkspaceMembership`, so a resource with no `user` has none. A
+person with a baseline and no resource is capped from the assumed 1.0.
+
+**9. Dates make capacity a function of the day.** Bounds are inclusive and a null bound is
+open. A verdict is reached per day, against that day's capacity. A single figure for a
+window is the lowest capacity in it, and the roster's `effective_max_units` is today's.
+Undated work could land on any day, so it answers to every baseline that has not ended.
+The task flag asks whether any task the person holds is over on a day inside the baseline.
+
+**10. `capacity_periods` where the client computes the verdict.** Decision 2 expected no
+new field. `resource-allocation` and `resource-contention` leave the check to the client
+(ADR-0031), and one `max_units` for the window would flag days outside a dated baseline.
+Both publish `capacity_periods`: consecutive runs of `start`, `end`, `max_units` and
+`max_units_source` that cover every date. For the same reason the allocation check
+publishes `ceiling_pct` per week.
+
+**11. Who may see it.** `GET /workspace/members/` already returns every member's
+`availability_percent` and dates to any active workspace member, so the capacity that
+results from them discloses nothing new to a person who can open the project. Agent
+tokens reach these figures only through reads in the Resources area, and the task fields
+are stripped without it. `availability_notes` can hold a reason such as medical leave and
+is not published on any project surface.
+
+The per-project engagement window (`ProjectResource.availability_percent`, #5112) is a
+later input and is not combined here.
 
 ## Alternatives considered
 
@@ -81,6 +121,8 @@ one the hours and capacity hours of each over-allocated day.
 | A boolean `is_override` | Smallest | Cannot take a third source |
 | Publish only `units_override` beside `max_units` | No new vocabulary | Every client re-derives the fallback, which is the #1582 and #3574 defect |
 | The task's capacity as a SQL annotation | Same place as the flag | Every row of the hottest list pays two more subqueries to explain the few that are over |
+| Multiply the baseline into the base (ADR-0190) | Reads "80% of a half-time person" | Counts one part-time contract twice, which is the common way both get filled in |
+| Clip the window to one figure and drop `capacity_periods` | No new field | A baseline that starts in July flags work done in June |
 | An MCP roster tool | Reaches a person with no assignment | `project-resources/` is not readable by agent tokens; opening it is a trust-boundary change that needs its own threat model |
 
 ## Consequences
@@ -106,5 +148,5 @@ recorded. 5. AI boundary: PASS, single-project and descriptive; no recommendatio
 ### Durable Execution
 
 1. Broker-down behavior: N/A, read-only. 2. Drain task: N/A. 3. Orphan window: N/A.
-4. Service layer: `resources/capacity.py` (`resolve_capacity`, `project_capacities`,
-   `resource_capacity`, `project_user_capacities`).
+4. Service layer: `resources/capacity.py` (`resolve_capacity`, `CapacityProfile`,
+   `CapacityLookup`, `own_capacity`, `project_user_capacities`).

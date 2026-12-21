@@ -15,6 +15,8 @@ interface Props {
   taskIds: string[];
   hoursPerDay: number;
   maxUnits: number;
+  /** The server's denominator for this day; derived when an older server omits it. */
+  dayCapacity?: number;
   /** Server-owned per-day load% and band (#989) — rendered, not re-derived. */
   loadPct: number;
   loadBand: LoadColor;
@@ -28,14 +30,14 @@ export function LoadTooltip({
   taskIds,
   hoursPerDay,
   maxUnits,
+  dayCapacity,
   loadPct,
   loadBand,
   onClose,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  // Capacity is still derived locally for the "X h / Y h" breakdown display; the
-  // percentage and band come from the server so the verdict can't drift (#989).
-  const capacity = capacityHours(hoursPerDay, maxUnits);
+  // The percentage and band come from the server so the verdict can't drift (#989).
+  const capacity = dayCapacity ?? capacityHours(hoursPerDay, maxUnits);
   const pct = loadPct;
   const color = loadBand;
 

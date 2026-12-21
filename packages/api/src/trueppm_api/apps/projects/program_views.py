@@ -12,6 +12,7 @@ delete, role checks) is in :mod:`trueppm_api.apps.access.services` and
 
 from __future__ import annotations
 
+import datetime
 import json
 import uuid
 from collections.abc import Iterable
@@ -760,10 +761,18 @@ _UNDECLARE_FILTER_PARAMS = [
 ]
 
 
-def _group_contention_assignments(rows: Iterable[Any]) -> list[dict[str, Any]]:
+def _group_contention_assignments(
+    rows: Iterable[Any], window_start: datetime.date, window_end: datetime.date
+) -> list[dict[str, Any]]:
     """Group assignment rows into per-resource span dicts, each span tagged with its project."""
-    from trueppm_api.apps.resources.capacity import capacity_fields, resolve_capacity
+    from trueppm_api.apps.resources.capacity import (
+        capacity_fields,
+        capacity_periods,
+        member_baselines,
+        own_capacity,
+    )
 
+    baselines = member_baselines()
     resources_map: dict[str, dict[str, Any]] = {}
     for assignment in rows:
         resource = assignment.resource
@@ -773,12 +782,14 @@ def _group_contention_assignments(rows: Iterable[Any]) -> list[dict[str, Any]]:
             # ``ResourceSerializer.to_representation``, which is where the #891
             # harvest control lives, so echoing it here re-opened that control
             # to anyone who can reach a project they created themselves.
+            profile = own_capacity(resource, baselines)
             resources_map[rid] = {
                 "id": rid,
                 "name": resource.name,
                 # No single project's override applies across several projects (#3574),
                 # and the source says so rather than leaving it to the docs.
-                **capacity_fields(resolve_capacity(None, resource.max_units)),
+                **capacity_fields(profile.lowest(window_start, window_end)),
+                "capacity_periods": capacity_periods(profile),
                 "tasks": [],
             }
         task = assignment.task
@@ -2168,7 +2179,7 @@ class ProgramViewSet(
         does not level resources or cross a program boundary. Cross-program leveling and the
         portfolio heat map remain Enterprise. Overallocation detection is intentionally
         client-side (ADR-0031): the caller receives the merged spans and sums daily units
-        against each resource's ``max_units``.
+        against the ``capacity_periods`` entry covering each day.
 
         Bounded by ``_ALLOCATION_ASSIGNMENT_LIMIT`` assignment rows, cut on a resource
         boundary and disclosed as ``truncated`` / ``resource_count`` (ADR-1118) — the
@@ -2182,7 +2193,8 @@ class ProgramViewSet(
         overrides are slices of one person's time rather than additive capacities, so
         summing them would not produce a total ceiling either. The per-project reads
         (``ProjectViewSet.resource_allocation``, the utilization engine, the heat map,
-        the Overview card) all apply the override; this one states the whole person.
+        the Overview card) all apply the override; this one states the whole person,
+        capped by their workspace availability baseline on the days it covers (#5113).
 
         Windowed and rendered on the task's SPAN (``scheduled_start``..``early_finish``,
         ADR-0752), not on ``early_start``..``early_finish`` (#2677) — the same defect
@@ -2311,7 +2323,7 @@ class ProgramViewSet(
         rows, truncated, resource_count_for = _cap_assignments_at_resource_boundary(
             qs, _ALLOCATION_ASSIGNMENT_LIMIT
         )
-        resources_out = _group_contention_assignments(rows)
+        resources_out = _group_contention_assignments(rows, window_start, window_end)
         return Response(
             {
                 "program_id": str(program.id),

@@ -1800,9 +1800,13 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         source is why the capacity is what it is: ``project_override`` means this
         project gets only that share of the person, ``resource_default`` means it is
         the person's own capacity everywhere (``0.50`` is someone who works
-        half-time), and ``assumed_full_time`` means none is stored. Treat any other
-        value as a newer source and quote it. Only people assigned to a task in the
-        window are listed, so a missing person is not a person without capacity. For the
+        half-time), ``member_availability`` means a workspace admin recorded that the
+        person is available for only that share, and ``assumed_full_time`` means none is
+        stored. Treat any other value as a newer source and quote it. ``max_units`` is
+        the lowest capacity in the window; ``capacity_periods`` gives it by date, so
+        compare a day's units with the period that contains it. Only people assigned to a
+        task in the window are listed, so a missing person is not a person without
+        capacity. For the
         question "who is over-allocated?" use ``get_resource_utilization``, which returns
         the server's own verdict rather than leaving you to add up units.
         ``resource_count`` is the number of resources that matched; ``truncated: true``
@@ -1832,7 +1836,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Like ``get_resource_allocation``, with each span tagged by project. Only
         projects you are a member of contribute, so the absence of contention is not
         proof there is none. ``max_units`` is the person's own capacity, not a
-        per-project override (``max_units_source`` says so). ``resource_count`` is the
+        per-project override (``max_units_source`` and ``capacity_periods`` say so).
+        ``resource_count`` is the
         number that matched; ``truncated: true`` means some were left out whole, so say
         the answer covers a capped set, and narrow with ``resource_ids`` or a shorter
         window. One program only; cross-program leveling is Enterprise. Needs the Resource
@@ -1856,9 +1861,11 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Each resource has ``overallocated`` (any day above 100% of capacity) and,
         for those, ``overallocated_days`` with ``load_pct``, the arithmetic behind it
         (``hours`` booked against ``capacity_hours``, which is ``hours_per_day`` times
-        ``max_units``) and the task ids. ``max_units_source`` says whether that
-        capacity is this project's share of the person (``project_override``) or the
-        person's own (``resource_default``). Days
+        the capacity in effect that day) and the task ids. ``max_units`` is the lowest
+        capacity in the window and ``max_units_source`` says whether it is this project's
+        share of the person (``project_override``), the person's own
+        (``resource_default``) or their workspace availability
+        (``member_availability``). Days
         at or under capacity are omitted. ``includes_estimate`` means part of the
         load is estimated from a task's assignee with no explicit assignment.
         ``truncated: true`` means some resources' days were left out (their

@@ -336,7 +336,8 @@ class TestTaskFlagDenominator:
         user = User.objects.create_user(username="gone", password="pw")
         resource = Resource.objects.create(name="Gone", max_units=Decimal("0.5"), user=user)
         Task.objects.create(project=project, name="t", assignee=user)
-        assert project_user_capacities(project.pk)[user.pk] == resolve_capacity(None, Decimal(".5"))
+        profile = project_user_capacities(project.pk)[user.pk]
+        assert profile.base == resolve_capacity(None, Decimal(".5"))
         Resource.objects.filter(pk=resource.pk).update(is_deleted=True)
         assert user.pk not in project_user_capacities(project.pk)
 

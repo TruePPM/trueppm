@@ -497,9 +497,10 @@ def cache_version(project: Any) -> str:
     or date change keeps the row count, so their rows are digested in SQL
     (``md5(string_agg(... ORDER BY id))``) rather than fetched. The people-load
     figure also reads every ``Resource`` row's capacity (``max_units``, deletion,
-    calendar) and this project's roster, so both are digested on exactly those
-    columns: a capacity cut, a deactivated person, a calendar swap or a roster change
-    expires the key rather than serving a stale load figure and ``commit_mode``.
+    calendar), this project's roster and the workspace members' availability baselines
+    (#5113), so each is digested on exactly those columns: a capacity cut, a deactivated
+    person, a calendar swap, a roster change or an edited baseline expires the
+    key rather than serving a stale load figure and ``commit_mode``.
     Resources, like calendars, are marked install-wide, because the load scope reaches
     people booked on other projects.
 
@@ -507,7 +508,7 @@ def cache_version(project: Any) -> str:
     scope reads; the 60 s lifetime bounds those.
     """
     from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
-    from trueppm_api.apps.workspace.models import Workspace
+    from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership
 
     from .models import (
         Calendar,
@@ -534,6 +535,7 @@ def cache_version(project: Any) -> str:
         "workspace": Workspace._meta.db_table,
         "resource": Resource._meta.db_table,
         "roster": ProjectResource._meta.db_table,
+        "member": WorkspaceMembership._meta.db_table,
     }
     mark = "concat_ws('.', coalesce(max({a}server_version), 0), count(*))"
     digest = "concat_ws('.', count(*), md5(coalesce(string_agg({row}, ',' ORDER BY {a}id), '')))"
@@ -566,7 +568,9 @@ def cache_version(project: Any) -> str:
         "WHERE x.project_id = %(p)s AND y.project_id <> %(p)s), "
         f"(SELECT min(m.start_date) FROM {t['project']} m JOIN {t['project']} pj "
         "ON pj.program_id = m.program_id "
-        "WHERE pj.id = %(p)s AND NOT m.is_deleted AND m.lifecycle <> %(draft)s)"
+        "WHERE pj.id = %(p)s AND NOT m.is_deleted AND m.lifecycle <> %(draft)s), "
+        f"(SELECT {digest.format(row=_BASELINE_ROW, a='')} FROM {t['member']} "
+        "WHERE availability_percent < 100)"
     )
     with connection.cursor() as cursor:
         cursor.execute(sql, {"p": project.pk, "draft": ProjectLifecycle.DRAFT})  # nosemgrep
@@ -591,6 +595,14 @@ _RESOURCE_ROW = (
     "|| coalesce(calendar_id::text, '')"
 )
 _ROSTER_ROW = "id::text || ':' || resource_id::text || ':' || is_deleted::text"
+# Only members below 100% state anything (``capacity.member_baselines``), so a role change
+# or a login on a full-time member does not expire the key.
+_BASELINE_ROW = (
+    "id::text || ':' || user_id::text || ':' || is_deleted::text || ':' "
+    "|| availability_percent::text || ':' "
+    "|| coalesce(availability_effective_from::text, '') || ':' "
+    "|| coalesce(availability_effective_to::text, '')"
+)
 _EXCEPTION_ROW = (
     "id::text || ':' || calendar_id::text || ':' || exc_start::text || ':' || exc_end::text"
 )

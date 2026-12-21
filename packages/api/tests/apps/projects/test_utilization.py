@@ -49,6 +49,7 @@ from trueppm_api.apps.projects.utilization import (
     peak_concurrent_units,
     resolve_working_calendar,
 )
+from trueppm_api.apps.resources.capacity import CapacityProfile, resolve_capacity
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
 User = get_user_model()
@@ -1171,7 +1172,7 @@ class TestWeeklyUtilForResourceDirectly:
     def _row(self, hrs: float, max_units: str, mask: int, days: dict) -> dict:
         return {
             "hours_per_day": hrs,
-            "max_units": max_units,
+            "_capacity": CapacityProfile(resolve_capacity(None, Decimal(max_units))),
             "_mask": mask,
             "_exc_ranges": [],
             "_days": days,

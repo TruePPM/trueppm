@@ -177,8 +177,10 @@ from trueppm_api.apps.projects.task_bulk import (
     TASK_BULK_MAX_OWNERS,
 )
 from trueppm_api.apps.resources.capacity import (
+    CapacityProfile,
     CapacitySource,
     EffectiveCapacity,
+    capacity_periods_field,
     max_units_source_field,
     project_user_capacities,
     resolve_capacity,
@@ -4429,17 +4431,18 @@ class ProgramResourceContentionResourceSerializer(serializers.Serializer[dict[st
     """One resource row in :meth:`ProgramViewSet.resource_contention`'s ``resources`` list (#3652).
 
     ``email`` is deliberately absent (#3599) — see the view for why echoing it
-    here would reopen the #891 harvest control. ``max_units`` is the resource's
-    own default, never a per-project override (#3574; see the view docstring).
+    here would reopen the #891 harvest control. ``max_units`` is the
+    person's own capacity, never a per-project override (#3574; see the view docstring).
     """
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
     max_units = DecimalStringField(read_only=True)
     max_units_source = max_units_source_field(
-        "`resource_default` here: this read spans several projects, so no single "
+        "Never `project_override` here: this read spans several projects, so no single "
         "project's override applies."
     )
+    capacity_periods = capacity_periods_field()
     tasks = ProgramResourceContentionTaskSerializer(many=True, read_only=True)
 
 
@@ -5012,6 +5015,11 @@ class LabelCopyResultSerializer(serializers.Serializer[Any]):
 OVERALLOC_NONE = 0
 OVERALLOC_TRACKED = 1
 OVERALLOC_WITH_ESTIMATE = 2
+# The annotation packs two of those verdicts: ``own + RADIX * capped``. ``own`` measures
+# the owner's load against their undated capacity, ``capped`` against their availability
+# baseline on the days it covers (#5113). Either one flags the row; which one did decides
+# the capacity published beside the flag.
+OVERALLOC_BASELINE_RADIX = 3
 
 
 class _OverallocStateField(serializers.BooleanField):
@@ -5028,7 +5036,7 @@ class _OverallocStateField(serializers.BooleanField):
     def to_representation(self, value: Any) -> bool:
         if isinstance(value, bool):
             return value
-        return int(value) >= self.threshold
+        return max(divmod(int(value), OVERALLOC_BASELINE_RADIX)) >= self.threshold
 
 
 class PendingCommitmentSlipSerializer(serializers.Serializer[dict[str, Any]]):
@@ -5541,7 +5549,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "assignee_load_includes_estimate. Capacity is resolved in "
             "three steps: the roster units_override for the Resource that "
             "Resource.user links to the owner (0 included), else that Resource's "
-            "max_units, else 1.0 for an owner with no Resource row at all."
+            "max_units, else 1.0 for an owner with no Resource row at all. The "
+            "owner's workspace availability baseline caps it on the days it covers."
         ),
     )
     assignee_load_includes_estimate = _OverallocStateField(
@@ -5937,14 +5946,17 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         the few that are over; instead the first flagged row of a project loads that
         project's people once, cached in the serializer context for the whole page.
         """
-        if (getattr(task, "assignee_overalloc_state", None) or OVERALLOC_NONE) == OVERALLOC_NONE:
+        state = getattr(task, "assignee_overalloc_state", None) or OVERALLOC_NONE
+        if state == OVERALLOC_NONE:
             return None
         # ``context`` is typed as a read-only Mapping; DRF hands every child the root's dict.
         cache = cast("dict[str, Any]", self.context).setdefault("_owner_capacities", {})
         if task.project_id not in cache:
             cache[task.project_id] = project_user_capacities(task.project_id)
-        capacity: EffectiveCapacity | None = cache[task.project_id].get(_owner_user_id(task))
-        return capacity if capacity is not None else resolve_capacity(None, None)
+        profile: CapacityProfile | None = cache[task.project_id].get(_owner_user_id(task))
+        if profile is None:
+            return resolve_capacity(None, None)
+        return profile.capped if state >= OVERALLOC_BASELINE_RADIX else profile.base
 
     @extend_schema_field({**DECIMAL_STRING_SCHEMA, "nullable": True})
     def get_assignee_max_units(self, obj: Task) -> str | None:
@@ -12803,7 +12815,11 @@ class SprintCapacityMemberSerializer(serializers.Serializer[dict[str, Any]]):
     committed_hours = serializers.FloatField(read_only=True)
     available_hours = serializers.FloatField(
         read_only=True,
-        help_text="`max_units` x the sprint's `working_days` x `hours_per_day`.",
+        help_text=(
+            "`max_units` x the sprint's `working_days` x `hours_per_day`. When a dated "
+            "availability baseline starts or ends inside the sprint, `max_units` is the "
+            "lowest day's and these hours are summed day by day."
+        ),
     )
     ratio = serializers.FloatField(read_only=True)
     is_over = serializers.BooleanField(read_only=True)
@@ -16589,7 +16605,9 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
     capacity_hours = serializers.FloatField(
         read_only=True,
         help_text=(
-            "The denominator of `load_pct`: the row's `hours_per_day` x `max_units`. "
+            "The denominator of `load_pct`: the row's `hours_per_day` x the capacity in "
+            "effect that day. That capacity is the row's `max_units` except on a day "
+            "outside a dated availability baseline, where it is higher. "
             "0 means no capacity on this project; `load_pct` then reads 0 because the "
             "ratio is undefined, not because the person is idle."
         ),
@@ -16704,6 +16722,7 @@ class ProjectResourceAllocationResourceSerializer(serializers.Serializer[dict[st
     name = serializers.CharField(read_only=True)
     max_units = DecimalStringField(read_only=True)
     max_units_source = max_units_source_field()
+    capacity_periods = capacity_periods_field()
     tasks = ProjectResourceAllocationTaskSerializer(many=True, read_only=True)
 
 
@@ -16741,8 +16760,10 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
         child=serializers.FloatField(),
         read_only=True,
         help_text=(
-            "Capacity hours per week: hours per day x `max_units` x the week's working "
-            "days. A week at 0 has no capacity, and its `util` reads 0 for that reason."
+            "Capacity hours per week: hours per day x the capacity in effect, summed over "
+            "the week's working days. That capacity is `max_units` except in a week outside "
+            "a dated availability baseline, where it is higher. A week at 0 has no capacity, "
+            "and its `util` reads 0 for that reason."
         ),
     )
     util_includes_estimate = serializers.ListField(

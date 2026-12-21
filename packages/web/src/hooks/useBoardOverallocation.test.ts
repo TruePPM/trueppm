@@ -106,6 +106,53 @@ describe('useBoardOverallocation', () => {
     expect(result.current.overallocByPair.get('r1:t2')).toBeCloseTo(1.2, 5);
   });
 
+  it('measures each day against the capacity in effect that day (#5113)', () => {
+    const task = (n: string, start: string, end: string) => ({
+      assignment_id: `a${n}`,
+      id: `t${n}`,
+      name: n,
+      early_start: start,
+      early_finish: end,
+      scheduled_start: start,
+      units: '0.60',
+      status: 'IN_PROGRESS',
+    });
+    mocked.mockReturnValue({
+      data: {
+        project_id: 'p1',
+        window_start: '2026-04-01',
+        window_end: '2026-04-30',
+        resources: [
+          {
+            id: 'r1',
+            name: 'Pat',
+            max_units: '0.50',
+            capacity_periods: [
+              {
+                start: null,
+                end: '2026-04-12',
+                max_units: '1.00',
+                max_units_source: 'resource_default',
+              },
+              {
+                start: '2026-04-13',
+                end: null,
+                max_units: '0.50',
+                max_units_source: 'member_availability',
+              },
+            ],
+            tasks: [task('1', '2026-04-06', '2026-04-10'), task('2', '2026-04-13', '2026-04-17')],
+          },
+        ],
+      },
+      status: 'success',
+      error: null,
+    });
+    const { result } = renderHook(() => useBoardOverallocation('p1'));
+    expect([...result.current.overallocByPair.keys()]).toEqual(['r1:t2']);
+    expect(result.current.overallocByPair.get('r1:t2')).toBeCloseTo(1.2, 5);
+  });
+
   it('does not flag when sum stays at or below max_units', () => {
     mocked.mockReturnValue({
       data: {

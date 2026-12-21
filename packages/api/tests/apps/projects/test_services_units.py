@@ -245,6 +245,7 @@ def _sprint_ns(start: date, finish: date, *, calendar: Any = None) -> SimpleName
         pk=uuid.uuid4(),
         start_date=start,
         finish_date=finish,
+        project_id=None,
         project=SimpleNamespace(calendar=calendar),
     )
 
@@ -278,7 +279,17 @@ class TestCapacitySummaryFromRows:
         """5 working days × 1.0 units × 8 h = exactly the member's availability."""
         sprint = _sprint_ns(MONDAY, MONDAY + timedelta(days=4))
         rid = uuid.uuid4()
-        rows = [(rid, "Priya Raman", Decimal("1.0"), Decimal("1.0"), MONDAY, MONDAY + timedelta(4))]
+        rows = [
+            (
+                rid,
+                "Priya Raman",
+                None,
+                Decimal("1.0"),
+                Decimal("1.0"),
+                MONDAY,
+                MONDAY + timedelta(4),
+            )
+        ]
         summary = _summary_from_rows(sprint, rows)
         member = summary["members"][0]
         assert member["committed_hours"] == 40.0
@@ -292,7 +303,7 @@ class TestCapacitySummaryFromRows:
         """Two full-time assignments in one window overshoot the same availability."""
         sprint = _sprint_ns(MONDAY, MONDAY + timedelta(days=4))
         rid = uuid.uuid4()
-        row = (rid, "Sam Lee", Decimal("1.0"), Decimal("1.0"), MONDAY, MONDAY + timedelta(4))
+        row = (rid, "Sam Lee", None, Decimal("1.0"), Decimal("1.0"), MONDAY, MONDAY + timedelta(4))
         summary = _summary_from_rows(sprint, [row, row])
         member = summary["members"][0]
         assert member["committed_hours"] == 80.0
@@ -308,6 +319,7 @@ class TestCapacitySummaryFromRows:
             (
                 uuid.uuid4(),
                 "Out Of Window",
+                None,
                 Decimal("1.0"),
                 Decimal("1.0"),
                 MONDAY - timedelta(days=20),
@@ -321,7 +333,7 @@ class TestCapacitySummaryFromRows:
     def test_null_task_dates_fall_back_to_the_full_sprint_window(self) -> None:
         """Before CPM runs a task has no dates — it still books the whole sprint."""
         sprint = _sprint_ns(MONDAY, MONDAY + timedelta(days=4))
-        rows = [(uuid.uuid4(), "No Dates", None, Decimal("1.0"), None, None)]
+        rows = [(uuid.uuid4(), "No Dates", None, None, Decimal("1.0"), None, None)]
         summary = _summary_from_rows(sprint, rows)
         assert summary["members"][0]["committed_hours"] == 40.0
         # max_units NULL falls back to 1.0, so availability matches the commitment.
@@ -330,8 +342,8 @@ class TestCapacitySummaryFromRows:
     def test_members_are_sorted_by_name(self) -> None:
         sprint = _sprint_ns(MONDAY, MONDAY + timedelta(days=4))
         rows = [
-            (uuid.uuid4(), "Zoe", Decimal("1.0"), Decimal("0.5"), MONDAY, MONDAY),
-            (uuid.uuid4(), "Adam", Decimal("1.0"), Decimal("0.5"), MONDAY, MONDAY),
+            (uuid.uuid4(), "Zoe", None, Decimal("1.0"), Decimal("0.5"), MONDAY, MONDAY),
+            (uuid.uuid4(), "Adam", None, Decimal("1.0"), Decimal("0.5"), MONDAY, MONDAY),
         ]
         summary = _summary_from_rows(sprint, rows)
         assert [m["member_name"] for m in summary["members"]] == ["Adam", "Zoe"]

@@ -19,7 +19,7 @@ import { apiClient } from '@/api/client';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { statusLabel } from './HeatmapCellDrawer';
-import { capacityHours } from './resourceUtils';
+import { dayCapacityHours } from './resourceUtils';
 import type { UtilizationDayEntry } from './resourceUtils';
 
 export interface OverallocationTarget {
@@ -253,8 +253,7 @@ export function ResourceOverallocationDrawer({ projectId, target, isOpen, onClos
   // desktop shell and closeButtonRef bound to the display:none mobile copy.
   const isMobile = useBreakpoint() === 'sm';
 
-  const capacity = target ? capacityHours(target.hoursPerDay, target.maxUnits) : 0;
-  // load% is server-owned (#989); capacity stays local only for the over-hours math.
+  const capacity = target ? dayCapacityHours(target.entry, target.hoursPerDay, target.maxUnits) : 0;
   const pct = target ? target.entry.load_pct : 0;
   const overHours = target ? Math.max(0, target.entry.hours - capacity) : 0;
   const drawerTitle = target

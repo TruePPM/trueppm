@@ -6,6 +6,7 @@ import {
   parseUTCDate,
   formatISODate,
   addDays,
+  capacityOn,
   taskSpanStart,
   type AllocationResource,
   type AllocationTask,
@@ -75,11 +76,19 @@ function buildDayUnits(resource: AllocationResource): Map<string, number> {
   return dayUnits;
 }
 
-/** Peak load factor (max daily units / max_units) within a task's own window. */
-function peakFactor(task: AllocationTask, dayUnits: Map<string, number>, max: number): number {
+/**
+ * Peak load factor (daily units / that day's capacity) within a task's own window. A day
+ * with no capacity has no factor and is skipped.
+ */
+function peakFactor(
+  task: AllocationTask,
+  dayUnits: Map<string, number>,
+  resource: AllocationResource,
+): number {
   let peak = 0;
   eachDayInWindow(taskSpanStart(task) as string, task.early_finish as string, (iso) => {
-    const factor = (dayUnits.get(iso) ?? 0) / max;
+    const max = capacityOn(resource, iso);
+    const factor = max > 0 ? (dayUnits.get(iso) ?? 0) / max : 0;
     if (factor > peak) peak = factor;
   });
   return peak;
@@ -96,14 +105,11 @@ function computeOverallocByPair(
 ): Map<string, number> {
   const out = new Map<string, number>();
   for (const resource of resources) {
-    const max = Number.parseFloat(resource.max_units);
-    if (!Number.isFinite(max) || max <= 0) continue;
-
     const dayUnits = buildDayUnits(resource);
     for (const t of resource.tasks) {
       const spanStart = taskSpanStart(t);
       if (!spanStart || !t.early_finish) continue;
-      const peak = peakFactor(t, dayUnits, max);
+      const peak = peakFactor(t, dayUnits, resource);
       if (peak > threshold) {
         out.set(pairKey(resource.id, t.id), peak);
       }

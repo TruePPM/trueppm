@@ -99,6 +99,9 @@ class AllocationBreakingWeekSerializer(serializers.Serializer[dict[str, Any]]):
             "load you may not read; the figure is then null. Null otherwise."
         ),
     )
+    ceiling_pct = serializers.FloatField(
+        help_text="The person's capacity this week, the figure load_pct is judged against."
+    )
     contributions = AllocationContributionSerializer(many=True)
 
 
@@ -114,6 +117,9 @@ class AllocationWeekSerializer(serializers.Serializer[dict[str, Any]]):
             "`withheld` when the figure includes load on a project whose per-person "
             "load you may not read; the figure is then null. Null otherwise."
         ),
+    )
+    ceiling_pct = serializers.FloatField(
+        help_text="The person's capacity this week, the figure load_pct is judged against."
     )
     over = serializers.BooleanField(help_text="With this change, the week is over the ceiling.")
     breaks = serializers.BooleanField(
@@ -154,7 +160,13 @@ class AllocationVerdictSerializer(serializers.Serializer[dict[str, Any]]):
     """The server's verdict on a proposed booking."""
 
     fits = serializers.BooleanField()
-    ceiling_pct = serializers.FloatField()
+    ceiling_pct = serializers.FloatField(
+        help_text=(
+            "The person's lowest capacity in the window, as a percent of full time: "
+            "their own max_units, or their workspace availability baseline where that is "
+            "lower. Each week is judged against its own ceiling_pct."
+        )
+    )
     peak_pct = serializers.FloatField(allow_null=True)
     peak_reason = serializers.ChoiceField(
         choices=[WITHHELD],
@@ -430,7 +442,7 @@ class AllocationView(IdempotencyMixin, APIView):
                 body=(
                     f"A booking of {data['share_pct']}% from {data['start']} to {data['end']} "
                     # No load figure: it can include projects the booker cannot read.
-                    f"takes you over your ceiling of {verdict['ceiling_pct']}%, first in "
+                    f"takes you over your ceiling of {week['ceiling_pct']}%, first in "
                     f"the week of {week['week_start']}. "
                     f"Reason given: {row.overage_reason}"
                 ),

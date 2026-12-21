@@ -73,6 +73,7 @@ export function ResourceCell({
           taskIds={entry.tasks}
           hoursPerDay={hoursPerDay}
           maxUnits={maxUnits}
+          dayCapacity={entry.capacity_hours}
           loadPct={entry.load_pct}
           loadBand={color}
           onClose={() => setShowTooltip(false)}

@@ -855,6 +855,57 @@ def test_dependencies_none_refuses_driving_chain_and_derivation(world: dict[str,
 
 
 @pytest.mark.django_db
+def test_an_owners_capacity_follows_the_resources_area(world: dict[str, Any]) -> None:
+    """The capacity beside an over-allocation flag is resource data (#3592, #5113).
+
+    The field names are spelled out rather than read from ``RESOURCE_TASK_FIELDS``, so
+    dropping one from that tuple fails here. The row is over capacity, so the values
+    exist to leak, and they come from the owner's workspace availability baseline.
+    """
+    from decimal import Decimal
+
+    from trueppm_api.apps.projects.models import Task, TaskStatus
+    from trueppm_api.apps.resources.models import Resource, TaskResource
+    from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership
+
+    ana = _user("ana")
+    WorkspaceMembership.objects.create(
+        workspace=Workspace.load(), user=ana, availability_percent=40
+    )
+    task = Task.objects.create(
+        project=world["project"],
+        name="Wire",
+        duration=1,
+        status=TaskStatus.IN_PROGRESS,
+        early_start=date(2026, 4, 1),
+        early_finish=date(2026, 4, 1),
+    )
+    TaskResource.objects.create(
+        task=task, resource=Resource.objects.create(name="Ana", user=ana), units=Decimal("0.50")
+    )
+    agent = _bearer(world["raw"])
+    detail, listing = f"/api/v1/tasks/{task.id}/", f"/api/v1/tasks/?project={world['project'].id}"
+
+    def reads() -> list[dict[str, Any]]:
+        listed = agent.get(listing).data
+        rows = listed["results"] if isinstance(listed, dict) else listed
+        assert len(rows) == 1
+        return [agent.get(detail).data, rows[0]]
+
+    for row in reads():
+        assert (row["assignee_max_units"], row["assignee_max_units_source"]) == (
+            "0.40",
+            "member_availability",
+        )
+
+    _set_scope(world, resources="none")
+    for row in reads():
+        assert row["name"] == "Wire"
+        assert "assignee_max_units" not in row
+        assert "assignee_max_units_source" not in row
+
+
+@pytest.mark.django_db
 def test_task_assignments_follow_the_resources_area(world: dict[str, Any]) -> None:
     from decimal import Decimal
 

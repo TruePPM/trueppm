@@ -243,20 +243,32 @@ named after the capacity: `max_units_source` beside `max_units`,
 | `project_override` | The roster's `units_override` on this project, `0` included. The person may have time elsewhere. |
 | `resource_default` | The resource's own `max_units`. A `0.50` here is someone who works half-time. |
 | `assumed_full_time` | No resource or no stored capacity, so `1.0` is assumed. |
+| `member_availability` | The person's workspace availability baseline (`availability_percent`), because it is lower than the value above. |
+
+The capacity is the smaller of the first applicable value (`units_override`, else
+`max_units`, else `1.0`) and the baseline, on the days the baseline covers. A baseline of
+100 is the default and is ignored. A resource with no linked user has no baseline.
 
 It is an [open enum](/api/stability/#open-and-exhaustive-enums): accept a value you do not
-recognize. `resource-contention` spans several projects, so it always says
-`resource_default`.
+recognize. `resource-contention` spans several projects, so it never says
+`project_override`.
+
+A baseline can start or end inside the window you ask for. `max_units` is then the lowest
+capacity on any day of it, and `effective_max_units` on the roster is today's.
+`resource-allocation` and `resource-contention` leave the over-allocation check to the
+client, so each resource there will also carry `capacity_periods`: a list of `start`,
+`end` (inclusive, `null` when open), `max_units` and `max_units_source`, in order and
+covering every date. Compare each day's load with the period that contains it.
 
 A verdict about one person will also carry the figures it was computed from:
 
 | Read | Verdict | Computed from |
 |---|---|---|
-| `GET /projects/{id}/utilization/` | `days[].load_pct` | `days[].hours` ÷ `days[].capacity_hours` × 100. `capacity_hours` is `hours_per_day` × `max_units`. |
+| `GET /projects/{id}/utilization/` | `days[].load_pct` | `days[].hours` ÷ `days[].capacity_hours` × 100. `capacity_hours` is `hours_per_day` × the capacity in effect that day. |
 | `GET /projects/{id}/resources/heatmap/` | `util[]` | `util_hours[]` ÷ `util_capacity_hours[]` × 100, one entry per week |
 | `GET /projects/{id}/attention/`, `overallocation` items | the item | `peak_units` on `peak_date`, over `max_units`. All four keys are `null` on other item types. |
 | `POST /task-resources/`, `resource_overallocated` warning | the warning | `peak_units` on `peak_date`, over `max_units` |
-| `GET /sprints/{id}/capacity/` | `members[].is_over` | `committed_hours` over `available_hours`, which is `max_units` × `working_days` × `hours_per_day` |
+| `GET /sprints/{id}/capacity/` | `members[].is_over` | `committed_hours` over `available_hours`, which is `hours_per_day` × the capacity in effect on each working day, summed |
 | Task `assignee_is_overallocated` | the flag | Over `assignee_max_units`, which is `null` when the flag is `false` |
 
 `peak_date` is `null` when the load comes only from tasks with no schedule dates. A day or
@@ -329,8 +341,8 @@ Body: `project`, `resource`, `share_pct` (0 to 400; `0` removes the booking),
 reason is a `400`. A booking replaces the project's previous one for that person.
 
 A `200` returns `dry_run`, `saved`, `allocation_id` (the roster entry, or `null`)
-and `verdict`: `fits`, `ceiling_pct`, `peak_pct`, `weeks[]` (each with
-`load_pct`, `over` and `breaks`), `first_breaking_week` (with
+and `verdict`: `fits`, `ceiling_pct` (the lowest of the window), `peak_pct`, `weeks[]`
+(each with its own `ceiling_pct`, `load_pct`, `over` and `breaks`), `first_breaking_week` (with
 `contributions[]` of kind `this_change`, `other_project`, `other_work` or
 `time_off`), `resolutions` (`shorten`, `move`, `accept`; `null` when it fits),
 `as_of` and `definitions`. Only the days of each week inside the window are
@@ -382,7 +394,8 @@ first; each with `cells[]` of `week_start`, `load_pct`, `overallocated` and
 `reason`), `over_allocated_count`, a payload `reason` (`no_projects`,
 `no_people` or `all_withheld` when `people` is empty) and `definitions`. A week with no working time
 has `load_pct: null` and `reason: "no_capacity"`. Capacity is the person's
-catalog-wide `max_units`, not a roster override.
+catalog-wide `max_units`, or their availability baseline on the days it is lower, not a
+roster override.
 
 ## Teams
 

@@ -400,7 +400,14 @@ def test_days_outside_the_window_are_not_judged(world: dict[str, Any]) -> None:
     verdict = dry(world, share_pct=10, start=day(2), end=day(4)).data["verdict"]
     assert (verdict["fits"], verdict["peak_pct"]) == (True, 10.0)
     assert verdict["weeks"] == [
-        {"week_start": day(0), "load_pct": 10.0, "reason": None, "over": False, "breaks": False}
+        {
+            "week_start": day(0),
+            "load_pct": 10.0,
+            "ceiling_pct": 100.0,
+            "reason": None,
+            "over": False,
+            "breaks": False,
+        }
     ]
     assert save(world, share_pct=10, start=day(2), end=day(4)).status_code == 200
 
@@ -733,3 +740,64 @@ def test_concurrent_saves_cannot_jointly_exceed_the_ceiling(
     with ThreadPoolExecutor(max_workers=2) as pool:
         statuses = sorted(pool.map(book, [world["mine"], other]))
     assert statuses == [200, 409]
+
+
+# --- Availability baseline (#5113) -----------------------------------------
+
+
+def _baseline(world: dict[str, Any], percent: int, **bounds: Any) -> None:
+    from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership
+
+    WorkspaceMembership.objects.create(
+        workspace=Workspace.load(),
+        user=world["person"].user,
+        availability_percent=percent,
+        **bounds,
+    )
+
+
+@pytest.mark.parametrize(
+    ("percent", "share", "fits"),
+    [
+        (80, 60, False),  # the issue's case: 60 + 60 against 80
+        (80, 20, True),  # 60 + 20 reaches the baseline and does not pass it
+        (80, 30, False),  # 60 + 30 fits full time: only the baseline refuses it
+        (100, 30, True),
+    ],
+)
+def test_two_bookings_are_judged_against_the_availability_baseline(
+    world: dict[str, Any], percent: int, share: int, fits: bool
+) -> None:
+    ProjectResource.objects.filter(project=world["home"]).update(
+        share_pct=60, share_start=date(0), share_end=date(4)
+    )
+    _baseline(world, percent)
+    verdict = dry(world, share_pct=share, end=day(4)).json()["verdict"]
+    assert (verdict["fits"], verdict["ceiling_pct"]) == (fits, float(percent))
+    if not fits:
+        week = verdict["first_breaking_week"]
+        assert (week["load_pct"], week["ceiling_pct"]) == (60.0 + share, float(percent))
+        assert save(world, share_pct=share, end=day(4)).status_code == 409
+
+
+def test_a_dated_baseline_judges_only_the_weeks_it_covers(world: dict[str, Any]) -> None:
+    ProjectResource.objects.filter(project=world["theirs"]).delete()
+    # From the Saturday before week 2: week 1's working days are untouched.
+    _baseline(world, 50, availability_effective_from=date(5), availability_effective_to=date(11))
+    verdict = dry(world, share_pct=70).json()["verdict"]
+    assert [(w["ceiling_pct"], w["over"]) for w in verdict["weeks"]] == [
+        (100.0, False),
+        (50.0, True),
+        (100.0, False),
+    ]
+    assert verdict["ceiling_pct"] == 50.0
+    assert verdict["first_breaking_week"]["week_start"] == day(7)
+
+
+def test_the_overage_notice_names_the_ceiling_of_the_week_it_names(world: dict[str, Any]) -> None:
+    ProjectResource.objects.filter(project=world["theirs"]).delete()
+    _baseline(world, 50, availability_effective_from=date(14))
+    resp = save(world, share_pct=110, accept_overage=True, reason="Launch")
+    assert resp.status_code in (200, 201), resp.content
+    note = Notification.objects.get(recipient=world["person"].user)
+    assert "ceiling of 100.0%" in note.body
