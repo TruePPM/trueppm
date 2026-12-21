@@ -119,8 +119,9 @@ Flux and `helm template`.
   makes worker tasks wait for it; that is the migration's own cost, unchanged here.
 - **The redo cost of a retry.** A retry re-runs the whole migration that timed out,
   so a migration that runs a long backfill and then a schema statement on a busy
-  table repeats the backfill on every attempt. The budget is 600 s counted from the
-  command's start, advisory-lock wait included, so a migration whose single attempt
+  table repeats the backfill on every attempt. The budget is 600 s counted from when
+  the database first answers (the `--db-wait` before that is not counted; the
+  advisory-lock wait is), so a migration whose single attempt
   takes most of that budget gets one try in practice and then fails with the lock
   message. Data statements' row-lock waits are not bounded (Decision 1), so a
   backfill waiting for a worker's row waits, as it did before.

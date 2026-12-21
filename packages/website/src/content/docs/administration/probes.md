@@ -228,8 +228,8 @@ release's workers execute tasks. What changed is what their locks can do: the ap
 schema statement (`ALTER`, `CREATE`, `DROP`, `LOCK` and the like) inside a
 migration's transaction. A migration that cannot get its table lock in that time
 rolls back and is retried every 2 seconds, within the command's 600-second
-`--lock-timeout` budget (counted from the command's start, advisory-lock wait
-included), and a deadlock is retried the same way. A retry re-runs the whole
+`--lock-timeout` budget (counted from when the database first answers, so the
+`--db-wait` for it is not included, but the advisory-lock wait is), and a deadlock is retried the same way. A retry re-runs the whole
 migration, a backfill before the schema statement included. Data statements are
 not bounded: a backfill waiting for a row a worker holds waits, as before. So a
 worker transaction can delay the upgrade, but can no longer stall every query on a

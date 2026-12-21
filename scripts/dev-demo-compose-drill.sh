@@ -442,10 +442,22 @@ MIGRATION
     sleep 3
   done
 
-  log "restarting api; it must wait for the worker before migrating"
+  # Read only what the api printed AFTER the restart. The first boot already
+  # logged 'No Celery worker is running; migrating.' (fresh database, and
+  # depends_on holds `celery` back until api is healthy), so a whole-log grep
+  # would pass on a restart that skipped the drain entirely. The cut-off comes
+  # from the DAEMON's clock (`docker info`), the same clock that stamps each
+  # log line, because the drill's container and the dind daemon need not agree
+  # on the time. RFC3339Nano is a format `logs --since` accepts.
+  restart_since="$(docker info --format '{{.SystemTime}}' 2>&1)" \
+    || fail "could not read the Docker daemon's clock: ${restart_since}"
+  [[ "${restart_since}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$ ]] \
+    || fail "the Docker daemon reported an unexpected SystemTime '${restart_since}'"
+  log "restarting api (daemon time ${restart_since}); it must wait for the worker before migrating"
   compose restart api
   wait_healthy api
-  api_logs="$(compose logs --no-color api 2>&1)" || fail "could not read the api logs: ${api_logs}"
+  api_logs="$(compose logs --no-color --since "${restart_since}" api 2>&1)" \
+    || fail "could not read the api logs since ${restart_since}: ${api_logs}"
   grep -q 'Applying notifications.9999_drill_5428_restart_order' <<<"${api_logs}" \
     || fail "the restarted api did not apply the drill migration; the ordering check would be vacuous"
   grep -q 'No Celery worker is running; migrating.' <<<"${api_logs}" \
@@ -453,6 +465,11 @@ MIGRATION
   if grep -q 'Migrating alongside them' <<<"${api_logs}"; then
     fail "the restarted api migrated alongside a running worker (#5428)"
   fi
+  # The drain verdict must come before the migration it gates, not after it.
+  drain_line="$(grep -n 'No Celery worker is running; migrating.' <<<"${api_logs}" | sed -n 1p | cut -d: -f1)"
+  apply_line="$(grep -n 'Applying notifications.9999_drill_5428_restart_order' <<<"${api_logs}" | sed -n 1p | cut -d: -f1)"
+  [ "${drain_line}" -lt "${apply_line}" ] \
+    || fail "the restarted api applied the drill migration (line ${apply_line}) before its drain finished (line ${drain_line}) (#5428)"
 
   log "waiting for the worker to come back after the migration"
   deadline=$(( $(date +%s) + READY_TIMEOUT ))

@@ -133,8 +133,10 @@ if it cannot get one, so the api pod's `migrate` init container may log
 an error naming the lock after 10 minutes. New worker pods wait in `Init:0/1`
 until the migrations are applied. Neither changes what old worker code does
 against the new schema, and no operator step or values change is needed. On the
-development Compose stack, restarting `api` with new migrations now stops the
-`celery` worker first and restarts it afterwards. On the production Compose stack,
+development Compose stack, the `celery` worker now stops itself within about 5
+seconds of a new migration file reaching the source tree (after a `git pull`, say),
+before anything is restarted; it stays stopped until you restart `api`, which
+waits for it, migrates, and lets the worker start again. On the production Compose stack,
 `api-init` runs the same bounded `migrate_locked`; in our testing (Docker Compose
 v5.8.1) `up -d` stopped the running `celery` and `celery-beat` before starting the
 new `api-init`, giving each in-flight task Compose's default 10-second stop grace,
