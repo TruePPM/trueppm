@@ -66,6 +66,9 @@ the two skills separately.
 - [ ] `read_only_fields` covers server-computed values (`server_version`, CPM outputs)
 - [ ] User-controlled FK fields validate the related object belongs to the same project
 
+### Who receives the output
+- [ ] **A persisted job, artifact or download built with the requester's permissions is readable only by that requester** — the role matrix says who may create it; this row says who may read it. Check list, detail, download and de-duplication each: access keyed to the parent resource hands one caller's view to every role that can reach the parent.
+
 ### Gate parity across write paths
 - [ ] For every model with more than one write path (REST, sync upload, importers, service helpers), the create/update/delete role gate is identical on every path, or the difference is documented at both sites. A gate added to REST later (e.g. a plan-author check) is the usual source of drift; enumerate the writers by grepping `.objects.create(`/`.save(`/`.soft_delete(` for the model, not by recalling them.
 - [ ] **The permission class is the unit, not the endpoint.** For every permission class or `can_user_*` helper on a create/update/delete, grep its name across every non-REST writer of that model: sync upload, importers, bulk endpoints, MCP and agent tools, management commands. Zero hits outside the REST view means the gate exists on one path only. The model-writer grep above can miss these paths, because a sync or import path often creates rows through a helper that does not name the model at the call site. A comment claiming parity ("matches TaskViewSet create") is not evidence; diff the actual class lists.

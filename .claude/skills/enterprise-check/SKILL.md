@@ -293,6 +293,8 @@ These rules are **non-negotiable**:
 
 ### Every Enterprise affordance in the OSS UI is checked against rule 231
 
+**First confirm OSS does not already ship it.** Search the API URL routes, the models and the published docs for the capability's noun before accepting an Enterprise badge or a disabled Enterprise control. Record what you searched.
+
 Enumerate **every** render site of `<EnterpriseBadge>`, plus padlock icons, disabled-with-tooltip controls, and "upgrade"/"available in Enterprise" strings across `packages/web/src`. Grep the whole tree; do not check only the surfaces a diff touched. Check each site against `packages/web/CLAUDE.md` rule 231: an Enterprise affordance may appear only where the user reaches for something inherently cross-program or org-governing, never as a disabled option in a personal or one-team setting. Also check each site against any recorded decision for that specific control (search memory and the tracker). A badge that a decision said should "render nothing" is a finding even if rule 231 could be read to allow it. Report the denominator: N sites, M compliant.
 
 ### Extension points must isolate transaction state, not just exceptions

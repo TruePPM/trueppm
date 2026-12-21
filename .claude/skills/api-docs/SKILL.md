@@ -176,6 +176,8 @@ Regenerating `openapi.json` is not documenting the endpoint. Check each that app
   request/response shape and says nothing about which of the five roles may call the
   endpoint; if the rule is not written down, it is undocumented.
 - [ ] A new error `code` is added to `errors.md` (the machine-readable `code` is part
+- [ ] **Error codes are checked repo-wide, not per diff** — every `code` literal the source emits is documented (`make error-codes-check`; read its header for the shapes it cannot see and check those by hand).
+- [ ] **One refusal reason, one body shape** — every endpoint that emits the same reason returns the same code and the same body structure. Search for the code and compare each emitting site.
   of the stable surface; the `detail` prose is not)
 - [ ] A new or renamed WebSocket event type is in `websockets.md` **and** in
   `FROZEN_WS_EVENT_TYPES` (`packages/api/tests/apps/sync/test_broadcast.py`)
