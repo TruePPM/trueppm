@@ -277,7 +277,9 @@ function PaletteOption({
           // same-named sections apart, so it stays visible on a phone (#2322).
           <span
             className={`tppm-mono text-xs text-neutral-text-secondary ${
-              item.group === 'settings' || item.group === 'recentSettings' ? 'min-w-0 truncate' : 'hidden shrink-0 sm:inline'
+              item.group === 'settings' || item.group === 'recentSettings'
+                ? 'min-w-0 truncate'
+                : 'hidden shrink-0 sm:inline'
             }`}
           >
             {item.detail}
@@ -372,6 +374,9 @@ function PaletteResultsBody({
     return (
       <p className="px-4 py-6 text-center text-sm text-neutral-text-secondary">
         No matches for “{query}”.
+        <span className="mt-1 block text-xs">
+          Search covers tasks, people, epics, stories, milestones, projects, programs and settings.
+        </span>
       </p>
     );
   }
@@ -381,6 +386,13 @@ function PaletteResultsBody({
       {fallback && (
         <p className="px-3 pb-1 pt-2 text-sm text-neutral-text-secondary" role="note">
           No matches for “{query}” here — these views exist in other projects.
+        </p>
+      )}
+      {/* The server returned one page of more work-item matches, so a group can be
+      short without its own "Showing first N" cue firing (#3895). */}
+      {items.some((i) => i.moreOnServer) && (
+        <p className="px-3 pb-1 pt-2 text-xs text-neutral-text-secondary" role="note">
+          Not every matching work item is listed — add words to narrow your search.
         </p>
       )}
       {GROUP_ORDER.map((group) => (
@@ -578,7 +590,7 @@ export function CommandPalette() {
                 aria-controls="cmdk-listbox"
                 aria-activedescendant={activeItem ? `cmdk-opt-${activeItem.id}` : undefined}
                 aria-autocomplete="list"
-                placeholder="Search or jump to…"
+                placeholder="Search tasks, people, epics, projects, settings…"
                 value={query}
                 onKeyDown={onKeyDown}
                 onChange={(e) => {
@@ -596,7 +608,8 @@ export function CommandPalette() {
             Only shown cold (no query) when there is no project in context. */}
             {!currentProjectId && !query.trim() && (
               <p className="border-b border-neutral-border px-4 py-1.5 text-xs text-neutral-text-secondary">
-                Open a project to search its tasks and sprint.
+                Type to find tasks, people, epics, projects and settings. Open a project for its
+                sprint and labels.
               </p>
             )}
 

@@ -1015,7 +1015,7 @@ export function BacklogBand({
               <button
                 type="button"
                 onClick={onOpenCommandPalette}
-                aria-label="Open command palette to search everything"
+                aria-label="Open command palette to search tasks, people, epics, projects and settings"
                 title={`Open command palette (${formatChord('mod+k')})`}
                 className="tppm-mono text-xs text-neutral-text-disabled hover:text-neutral-text-primary
                   focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded-control px-0.5"

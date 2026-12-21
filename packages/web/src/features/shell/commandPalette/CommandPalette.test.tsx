@@ -409,15 +409,13 @@ describe('CommandPalette', () => {
     mockProjectId.mockReturnValue(undefined);
     open();
     render(<CommandPalette />);
-    expect(screen.getByText('Open a project to search its tasks and sprint.')).toBeInTheDocument();
+    expect(screen.getByText(/Open a project for its sprint and labels/)).toBeInTheDocument();
   });
 
   it('hides the off-project hint when a project is in context', () => {
     open();
     render(<CommandPalette />);
-    expect(
-      screen.queryByText('Open a project to search its tasks and sprint.'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Open a project for its sprint and labels/)).not.toBeInTheDocument();
   });
 });
 
@@ -627,5 +625,38 @@ describe('CommandPalette — project/program settings hint (#2322)', () => {
     mockProjectId.mockReturnValue(undefined);
     type('smtp');
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+});
+
+describe('CommandPalette — says what it searches (#3895)', () => {
+  const type = (value: string) =>
+    fireEvent.change(screen.getByRole('combobox'), { target: { value } });
+
+  it('names what it finds in the placeholder and the empty state', () => {
+    open();
+    render(<CommandPalette />);
+    expect(screen.getByRole('combobox')).toHaveAttribute(
+      'placeholder',
+      'Search tasks, people, epics, projects, settings…',
+    );
+    type('zzzz');
+    expect(screen.getByText(/Search covers tasks, people, epics/)).toBeInTheDocument();
+  });
+
+  it('says a partial server page is partial', () => {
+    mockItems = [
+      {
+        id: 'omni:task:a',
+        label: 'Pour deck',
+        group: 'omniTask',
+        tag: 'Task',
+        moreOnServer: true,
+        run: vi.fn(),
+      },
+    ];
+    open();
+    render(<CommandPalette />);
+    type('pour');
+    expect(screen.getByText(/Not every matching work item is listed/)).toBeInTheDocument();
   });
 });

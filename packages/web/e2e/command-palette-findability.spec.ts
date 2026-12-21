@@ -72,4 +72,18 @@ test.describe('Command palette findability', () => {
       dialog.getByRole('option', { name: /API rate limiting.*Read-only/ }),
     ).toBeVisible();
   });
+
+  test('is reachable by tap from the Schedule in shell v2 and says what it finds', async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.goto(`/projects/${PROJECT_ID}/schedule?ff=shell_v2`);
+    await page
+      .locator('header')
+      .getByRole('button', { name: 'Search tasks, people, epics, projects and settings' })
+      .click();
+    await expect(
+      page.getByRole('dialog', { name: 'Command palette' }).getByRole('combobox'),
+    ).toHaveAttribute('placeholder', /tasks, people, epics, projects, settings/);
+  });
 });

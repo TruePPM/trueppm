@@ -84,7 +84,7 @@ test.describe('command palette', () => {
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('Open a project to search its tasks and sprint.')).toBeVisible();
+    await expect(dialog.getByText(/Open a project for its sprint and labels/)).toBeVisible();
   });
 
   test('people tier: a typed query surfaces a person that deep-links to the pre-filtered catalog (#1940)', async ({
@@ -492,7 +492,7 @@ test.describe('command palette — phone quick-find (#1592)', () => {
 
     const trigger = page
       .locator('header')
-      .getByRole('button', { name: 'Search projects and tasks' });
+      .getByRole('button', { name: 'Search tasks, people, epics, projects and settings' });
     await expect(trigger).toBeVisible();
     const box = await trigger.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
@@ -512,7 +512,7 @@ test.describe('command palette — phone quick-find (#1592)', () => {
   }) => {
     await setup(page);
     await context.setOffline(true);
-    await page.locator('header').getByRole('button', { name: 'Search projects and tasks' }).click();
+    await page.locator('header').getByRole('button', { name: 'Search tasks, people, epics, projects and settings' }).click();
     await expect(
       page
         .getByRole('dialog', { name: 'Command palette' })

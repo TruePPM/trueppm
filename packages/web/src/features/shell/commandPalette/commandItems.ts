@@ -74,6 +74,8 @@ export interface CommandItem {
   badge?: string;
   /** Extra text folded into the match (e.g. a project's program name, a task's short id). */
   keywords?: string;
+  /** Set on server search rows when the server has matches beyond the page it sent. */
+  moreOnServer?: boolean;
   /** Marks an edition-gated destination so the UI can badge it. */
   gated?: boolean;
   /** Hex color for a leading swatch (label rows, #2334). The name is always the

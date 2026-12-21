@@ -618,7 +618,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   // floor — so a cold palette never fetches. The endpoint enforces access scope
   // server-side; the client only renders what it is handed.
   const omniEnabled = enabled && trimmedQuery.length > 0;
-  const { data: omniResults } = useOmniSearch(trimmedQuery, omniEnabled);
+  const { data: omniResults, hasMore: omniHasMore } = useOmniSearch(trimmedQuery, omniEnabled);
   // Find-by-key tier (#3888): a key or `PLAT-T-10` reference, resolved server-side.
   const resolvedRef = usePaletteRefLookup(trimmedQuery, enabled);
 
@@ -687,7 +687,10 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     // task drawer on the lens's own landing view (#2441) or the program backlog (an
     // intake item).
     const omniItems: CommandItem[] = omniEnabled
-      ? buildOmniSearchItems(omniResults ?? [], go, user?.role_context ?? 'unified')
+      ? buildOmniSearchItems(omniResults ?? [], go, user?.role_context ?? 'unified').map((i) => ({
+          ...i,
+          moreOnServer: omniHasMore,
+        }))
       : [];
     const epicItems = omniItems.filter((i) => i.group === 'epic');
     const storyItems = omniItems.filter((i) => i.group === 'story');
@@ -741,6 +744,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     people,
     peopleEnabled,
     omniResults,
+    omniHasMore,
     omniEnabled,
     resolvedRef,
     recentProjects,

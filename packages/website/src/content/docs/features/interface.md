@@ -161,6 +161,12 @@ a member of); a reference outside them reads "No matches", the same as one that 
 not exist. Until then, open the project and search its tasks by name.
 :::
 
+:::note[Ships in 0.5]
+The palette's placeholder, its opener buttons and its "No matches" state will name
+what it searches: tasks, people, epics, projects and settings. When the server has
+more work-item matches than it returned, the palette will say the list is partial.
+:::
+
 Type to filter; arrow keys move; Enter activates; Escape closes. The palette is a
 pop surface with a focus trap, so keyboard and screen-reader users get the same
 reach as a pointer.
