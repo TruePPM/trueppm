@@ -102,46 +102,104 @@ type _Unclassified = Exclude<SlotId, _ClassifiedSlot>;
 const _assertAllSlotsClassified: _Unclassified extends never ? true : false = true;
 void _assertAllSlotsClassified;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export interface SlotRegistration<T = ComponentType<any>> {
+/**
+ * Props each slot's host passes to a registered component, keyed by `SlotId`.
+ * `object` means the OSS host renders the component with NO props today, so a
+ * component that *requires* a prop cannot be registered there. Changing an
+ * entry is a breaking extension-point change: the enterprise repo's `tsc`
+ * cannot see this file's consumers, so the type is the only place a renamed
+ * prop is caught before it fails at render.
+ */
+export interface SlotPropsMap {
+  'project_overview.kpi_row': object;
+  'project_overview.hero_right': object;
+  'project_overview.below_hero': object;
+  'nav.portfolio_section': object;
+  'top_bar.context': object;
+  routes: object;
+  'resources_page.toolbar_end': object;
+  'resources_page.detail_managed_by': object;
+  'resources_page.create_form_extension': object;
+  'resources_heatmap.level_loads': object;
+  'task_detail.section': DrawerSectionProps;
+  'task_detail.external_links': object;
+  'project_settings.integrations': object;
+  'user_settings.connected_accounts': object;
+  'today_view.gate_status': object;
+}
+
+/**
+ * Context each slot's host passes to `canRender` / `isPopulated`, keyed by
+ * `SlotId`. `undefined` means the host passes no context for that slot.
+ */
+export interface SlotContextMap {
+  'project_overview.kpi_row': undefined;
+  'project_overview.hero_right': undefined;
+  'project_overview.below_hero': undefined;
+  'nav.portfolio_section': undefined;
+  'top_bar.context': undefined;
+  routes: undefined;
+  'resources_page.toolbar_end': undefined;
+  'resources_page.detail_managed_by': undefined;
+  'resources_page.create_form_extension': undefined;
+  'resources_heatmap.level_loads': undefined;
+  'task_detail.section': DrawerSectionContext;
+  'task_detail.external_links': undefined;
+  'project_settings.integrations': undefined;
+  'user_settings.connected_accounts': undefined;
+  'today_view.gate_status': undefined;
+}
+
+/** Fields shared by every slot registration. */
+export interface BaseSlotRegistration<P extends object, C> {
   /** Stable unique key for the registration. */
   id: string;
-  component: T;
+  component: ComponentType<P>;
   /** Lower priority values are rendered first. */
   priority: number;
   /**
-   * Optional display title. Required for `task_detail.section` registrations
-   * (ADR-0050) — used as the collapsible header label. Ignored by other slots.
-   */
-  title?: string;
-  /**
    * Optional predicate that hides the registration entirely when it returns
-   * false. The context shape is slot-specific; consumers cast as needed. Used
-   * by `task_detail.section` to gate Enterprise-only sections without OSS
-   * knowing about licensing rules.
+   * false. The context type is per slot ({@link SlotContextMap}).
    */
-  canRender?: (ctx: unknown) => boolean;
-  /**
-   * Optional predicate that reports whether this section has *content* for the
-   * current task (ADR-0605). Distinct from {@link canRender} (capability — "can
-   * this task type ever have this section"): `isPopulated` answers "does THIS
-   * task have data here right now". Only meaningful for `task_detail.section`.
-   * When it returns `false` the drawer's Details tab collapses the section out
-   * of the main flow and offers it under a single "Add detail" affordance
-   * instead of rendering an empty header (the #2315 empty-sprawl fix). A
-   * registration that omits it (every Enterprise section, and OSS sections whose
-   * emptiness can't be derived from the task) is always shown — backward-compatible.
-   */
-  isPopulated?: (ctx: unknown) => boolean;
-  /**
-   * Optional drawer tab grouping. Only meaningful for `task_detail.section`
-   * registrations (#962) — ignored by other slots. See {@link DrawerSectionTab}.
-   */
-  tab?: DrawerSectionTab;
+  canRender?: (ctx: C) => boolean;
 }
 
+/**
+ * The registration shape for each slot. Slot-specific options (`title`, `tab`,
+ * `isPopulated` for `task_detail.section`) live only on that slot's shape, so
+ * registering them against another slot is a compile error.
+ */
+export type SlotRegistrationMap = {
+  [S in keyof SlotPropsMap & keyof SlotContextMap]: S extends 'task_detail.section'
+    ? DrawerSectionRegistration
+    : BaseSlotRegistration<SlotPropsMap[S], SlotContextMap[S]>;
+};
+
+// Compile-time exhaustiveness: both maps must have exactly the SlotId keys, so a
+// new slot cannot be added without declaring its props and context.
+const _assertMapsCoverSlots: [SlotId] extends [keyof SlotPropsMap & keyof SlotContextMap]
+  ? [keyof SlotPropsMap] extends [SlotId]
+    ? true
+    : false
+  : false = true;
+void _assertMapsCoverSlots;
+
+/** The registration type accepted by `register()` and returned by `get()` for slot `S`. */
+export type SlotRegistrationFor<S extends SlotId> = SlotRegistrationMap[S];
+
+/**
+ * Loosely-typed storage form. Prefer {@link SlotRegistrationFor} at call sites;
+ * this exists only for the registry's internal heterogeneous map.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySlotRegistration = BaseSlotRegistration<any, any> & {
+  title?: string;
+  isPopulated?: (ctx: never) => boolean;
+  tab?: DrawerSectionTab;
+};
+
 export class WidgetRegistry {
-  private readonly slots = new Map<SlotId, SlotRegistration[]>();
+  private readonly slots = new Map<SlotId, AnySlotRegistration[]>();
 
   /**
    * Register a component for a named slot.
@@ -156,11 +214,11 @@ export class WidgetRegistry {
    * Registrations are sorted by priority (ascending) on each call so that
    * get() returns them in the correct render order without a sort at read time.
    */
-  register(slot: SlotId, reg: SlotRegistration): void {
+  register<S extends SlotId>(slot: S, reg: SlotRegistrationFor<S>): void {
     const existing = (this.slots.get(slot) ?? []).filter((r) => r.id !== reg.id);
     this.slots.set(
       slot,
-      [...existing, reg].sort((a, b) => a.priority - b.priority),
+      [...existing, reg as AnySlotRegistration].sort((a, b) => a.priority - b.priority),
     );
   }
 
@@ -168,8 +226,8 @@ export class WidgetRegistry {
    * Return all registrations for a slot in priority order.
    * Returns an empty array when no components have been registered.
    */
-  get(slot: SlotId): SlotRegistration[] {
-    return this.slots.get(slot) ?? [];
+  get<S extends SlotId>(slot: S): SlotRegistrationFor<S>[] {
+    return (this.slots.get(slot) ?? []) as SlotRegistrationFor<S>[];
   }
 }
 
@@ -241,7 +299,7 @@ export interface DrawerSectionContext {
   hasStructuralChildren?: boolean;
   /**
    * The full loaded task list and dependency-link list from the shared schedule
-   * cache (ADR-0605). Threaded so an {@link SlotRegistration.isPopulated}
+   * cache (ADR-0605). Threaded so an {@link DrawerSectionRegistration.isPopulated}
    * predicate can decide emptiness without firing the section's own query —
    * e.g. dependencies (any link touching the task) and summary-task estimates
    * (any descendant PERT). Both optional: a predicate that only needs `task`
@@ -254,7 +312,7 @@ export interface DrawerSectionContext {
 }
 
 /**
- * Typed alias of {@link SlotRegistration} for the `task_detail.section` slot.
+ * Registration shape for the `task_detail.section` slot.
  * `title` is required (used as the section header / tab label).
  *
  * Priority allocation (per ADR-0050) — OSS reserves multiples of 100:
@@ -263,16 +321,16 @@ export interface DrawerSectionContext {
  *  900 History · 1000 Baseline. Enterprise picks any non-multiple of 100
  *  between (e.g. 250 for Custom Fields).
  */
-export interface DrawerSectionRegistration extends Omit<
-  SlotRegistration<ComponentType<DrawerSectionProps>>,
-  'canRender' | 'isPopulated'
+export interface DrawerSectionRegistration extends BaseSlotRegistration<
+  DrawerSectionProps,
+  DrawerSectionContext
 > {
   title: string;
-  canRender?: (ctx: DrawerSectionContext) => boolean;
   /**
-   * Narrows {@link SlotRegistration.isPopulated} to the drawer context (ADR-0605).
-   * Returns whether this section has content for `ctx.task` — `false` collapses
-   * it behind the "Add detail" affordance; absent = always shown.
+   * Returns whether this section has content for `ctx.task` (ADR-0605) —
+   * `false` collapses it behind the "Add detail" affordance; absent = always
+   * shown. Distinct from `canRender` (capability): this is "does THIS task have
+   * data here right now".
    */
   isPopulated?: (ctx: DrawerSectionContext) => boolean;
   /**

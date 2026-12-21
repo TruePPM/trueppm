@@ -10,8 +10,21 @@ import type { Task } from '@/types';
 // Import registration side-effect. Re-importing after reset is not
 // straightforward with vitest module isolation, so we test the predicate
 // logic directly by reading the registered canRender function.
-import { registry } from '@/lib/widget-registry';
+import {
+  registry,
+  type DrawerSectionContext,
+  type DrawerSectionRegistration,
+} from '@/lib/widget-registry';
 import { registerOssDrawerSections } from '.';
+
+// The production drawer always supplies user + task; every other context field
+// is optional, so a test builds the full DrawerSectionContext from overrides.
+const ctx = (overrides: Partial<DrawerSectionContext>): DrawerSectionContext => ({
+  user: null,
+  task: null,
+  ...overrides,
+});
+const getSections = (): DrawerSectionRegistration[] => registry.get('task_detail.section');
 
 // Ensure sections are registered before assertions.
 beforeEach(() => {
@@ -38,23 +51,21 @@ const summaryTask = {
 
 describe('registerOssDrawerSections — Estimates canRender', () => {
   it('Estimates section renders for regular tasks', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const estimates = sections.find((s) => s.id === 'estimates');
     expect(estimates).toBeDefined();
-    const ctx = { user: null, task: regularTask };
-    expect(estimates!.canRender!(ctx)).toBe(true);
+    expect(estimates!.canRender!(ctx({ task: regularTask }))).toBe(true);
   });
 
   it('Estimates section is hidden for milestone tasks', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const estimates = sections.find((s) => s.id === 'estimates');
     expect(estimates).toBeDefined();
-    const ctx = { user: null, task: milestoneTask };
-    expect(estimates!.canRender!(ctx)).toBe(false);
+    expect(estimates!.canRender!(ctx({ task: milestoneTask }))).toBe(false);
   });
 
   it('Overview section has no canRender gate (visible for all tasks)', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const overview = sections.find((s) => s.id === 'overview');
     expect(overview).toBeDefined();
     expect(overview!.canRender).toBeUndefined();
@@ -63,7 +74,7 @@ describe('registerOssDrawerSections — Estimates canRender', () => {
 
 describe('registerOssDrawerSections — Activity section', () => {
   it('Activity section is registered at priority 600', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const activity = sections.find((s) => s.id === 'activity');
     expect(activity).toBeDefined();
     expect(activity!.priority).toBe(600);
@@ -73,7 +84,7 @@ describe('registerOssDrawerSections — Activity section', () => {
   // header must never repeat the name of the tab that contains it. The id stays
   // `activity` (persisted open state + the Enterprise registry contract key).
   it('the merged feed is titled "All events", never repeating its own tab name', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const activity = sections.find((s) => s.id === 'activity');
     expect(activity!.title).toBe('All events');
 
@@ -82,13 +93,13 @@ describe('registerOssDrawerSections — Activity section', () => {
   });
 
   it('Activity section has no canRender gate (visible for all task types)', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const activity = sections.find((s) => s.id === 'activity');
     expect(activity!.canRender).toBeUndefined();
   });
 
   it('Activity section renders before Estimates (600 < 800)', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const activity = sections.find((s) => s.id === 'activity');
     const estimates = sections.find((s) => s.id === 'estimates');
     expect(activity!.priority).toBeLessThan(estimates!.priority);
@@ -97,7 +108,7 @@ describe('registerOssDrawerSections — Activity section', () => {
 
 describe('registerOssDrawerSections — Attachments & Comments (ADR-0075, #310 #311)', () => {
   it('Attachments section registers at priority 400', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const attachments = sections.find((s) => s.id === 'attachments');
     expect(attachments).toBeDefined();
     expect(attachments!.priority).toBe(400);
@@ -105,7 +116,7 @@ describe('registerOssDrawerSections — Attachments & Comments (ADR-0075, #310 #
   });
 
   it('Comments section registers at priority 500', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const comments = sections.find((s) => s.id === 'comments');
     expect(comments).toBeDefined();
     expect(comments!.priority).toBe(500);
@@ -113,13 +124,13 @@ describe('registerOssDrawerSections — Attachments & Comments (ADR-0075, #310 #
   });
 
   it('Attachments and Comments have no canRender gate (visible for every task type)', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     expect(sections.find((s) => s.id === 'attachments')!.canRender).toBeUndefined();
     expect(sections.find((s) => s.id === 'comments')!.canRender).toBeUndefined();
   });
 
   it('Attachments precedes Comments precedes Activity (400 < 500 < 600)', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const attachments = sections.find((s) => s.id === 'attachments');
     const comments = sections.find((s) => s.id === 'comments');
     const activity = sections.find((s) => s.id === 'activity');
@@ -130,7 +141,7 @@ describe('registerOssDrawerSections — Attachments & Comments (ADR-0075, #310 #
 
 describe('registerOssDrawerSections — Related links (#2068)', () => {
   it('registers at priority 225 in the details tab, just after Dependencies', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const related = sections.find((s) => s.id === 'related-links');
     const dependencies = sections.find((s) => s.id === 'dependencies');
     expect(related).toBeDefined();
@@ -140,33 +151,33 @@ describe('registerOssDrawerSections — Related links (#2068)', () => {
   });
 
   it('has no canRender gate (visible for every task type)', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     expect(sections.find((s) => s.id === 'related-links')!.canRender).toBeUndefined();
   });
 });
 
 describe('registerOssDrawerSections — Sprint canRender', () => {
   it('Sprint section renders for regular leaf tasks', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const sprint = sections.find((s) => s.id === 'sprint');
     expect(sprint).toBeDefined();
-    expect(sprint!.canRender!({ task: regularTask })).toBe(true);
+    expect(sprint!.canRender!(ctx({ task: regularTask }))).toBe(true);
   });
 
   it('Sprint section is hidden for milestone tasks', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const sprint = sections.find((s) => s.id === 'sprint');
-    expect(sprint!.canRender!({ task: milestoneTask })).toBe(false);
+    expect(sprint!.canRender!(ctx({ task: milestoneTask }))).toBe(false);
   });
 
   it('Sprint section is hidden for summary tasks', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const sprint = sections.find((s) => s.id === 'sprint');
-    expect(sprint!.canRender!({ task: summaryTask })).toBe(false);
+    expect(sprint!.canRender!(ctx({ task: summaryTask }))).toBe(false);
   });
 
   it('Sprint section is registered at priority 150 (between Overview and Dependencies)', () => {
-    const sections = registry.get('task_detail.section');
+    const sections = getSections();
     const sprint = sections.find((s) => s.id === 'sprint');
     const overview = sections.find((s) => s.id === 'overview');
     const dependencies = sections.find((s) => s.id === 'dependencies');
@@ -176,23 +187,31 @@ describe('registerOssDrawerSections — Sprint canRender', () => {
 });
 
 describe('registerOssDrawerSections — isPopulated (progressive disclosure, ADR-0605)', () => {
-  const find = (id: string) => registry.get('task_detail.section').find((s) => s.id === id)!;
+  const find = (id: string) => getSections().find((s) => s.id === id)!;
 
   it('sprint is populated only when the task is assigned to a sprint', () => {
     const sprint = find('sprint');
-    expect(sprint.isPopulated!({ task: { ...regularTask, sprintId: 's1' } })).toBe(true);
-    expect(sprint.isPopulated!({ task: { ...regularTask, sprintId: null } })).toBe(false);
-    expect(sprint.isPopulated!({ task: { ...regularTask } })).toBe(false);
+    expect(sprint.isPopulated!(ctx({ task: { ...regularTask, sprintId: 's1' } }))).toBe(true);
+    expect(sprint.isPopulated!(ctx({ task: { ...regularTask, sprintId: null } }))).toBe(false);
+    expect(sprint.isPopulated!(ctx({ task: { ...regularTask } }))).toBe(false);
   });
 
   it('blocker is populated from blockedAgeSeconds, not the privacy-gated reason', () => {
     const blocker = find('blocker');
-    expect(blocker.isPopulated!({ task: { ...regularTask, blockedAgeSeconds: 120 } })).toBe(true);
+    expect(blocker.isPopulated!(ctx({ task: { ...regularTask, blockedAgeSeconds: 120 } }))).toBe(
+      true,
+    );
     // A flagged task whose reason is privacy-gated to undefined still counts.
     expect(
-      blocker.isPopulated!({ task: { ...regularTask, blockedAgeSeconds: 5, blockedReason: undefined } }),
+      blocker.isPopulated!(
+        ctx({
+          task: { ...regularTask, blockedAgeSeconds: 5, blockedReason: undefined },
+        }),
+      ),
     ).toBe(true);
-    expect(blocker.isPopulated!({ task: { ...regularTask, blockedAgeSeconds: null } })).toBe(false);
+    expect(blocker.isPopulated!(ctx({ task: { ...regularTask, blockedAgeSeconds: null } }))).toBe(
+      false,
+    );
   });
 
   it('dependencies is populated when any link edge touches the task (either direction)', () => {
@@ -202,56 +221,79 @@ describe('registerOssDrawerSections — isPopulated (progressive disclosure, ADR
       { id: 'l2', sourceId: 't2', targetId: 't3', type: 'FS' },
     ];
     // Incoming edge (t1 is a target).
-    expect(dependencies.isPopulated!({ task: regularTask, links })).toBe(true);
+    expect(dependencies.isPopulated!(ctx({ task: regularTask, links }))).toBe(true);
     // Outgoing-only edge (t1 is a source) — the case predecessorCount misses.
     expect(
-      dependencies.isPopulated!({
-        task: regularTask,
-        links: [{ id: 'l3', sourceId: 't1', targetId: 't4', type: 'FS' }],
-      }),
+      dependencies.isPopulated!(
+        ctx({
+          task: regularTask,
+          links: [{ id: 'l3', sourceId: 't1', targetId: 't4', type: 'FS' }],
+        }),
+      ),
     ).toBe(true);
     // No edge touches t1.
-    expect(dependencies.isPopulated!({ task: regularTask, links: [links[1]] })).toBe(false);
+    expect(dependencies.isPopulated!(ctx({ task: regularTask, links: [links[1]] }))).toBe(false);
     // Falls back to predecessorCount when the links cache is not threaded.
-    expect(dependencies.isPopulated!({ task: { ...regularTask, predecessorCount: 2 } })).toBe(true);
-    expect(dependencies.isPopulated!({ task: { ...regularTask, predecessorCount: 0 } })).toBe(false);
+    expect(dependencies.isPopulated!(ctx({ task: { ...regularTask, predecessorCount: 2 } }))).toBe(
+      true,
+    );
+    expect(dependencies.isPopulated!(ctx({ task: { ...regularTask, predecessorCount: 0 } }))).toBe(
+      false,
+    );
   });
 
   it('estimates is populated from a leaf PERT triple, or any descendant PERT on a summary', () => {
     const estimates = find('estimates');
     // Leaf with any PERT field set.
-    expect(estimates.isPopulated!({ task: { ...regularTask, optimisticDuration: 3 } })).toBe(true);
-    expect(estimates.isPopulated!({ task: regularTask })).toBe(false);
+    expect(estimates.isPopulated!(ctx({ task: { ...regularTask, optimisticDuration: 3 } }))).toBe(
+      true,
+    );
+    expect(estimates.isPopulated!(ctx({ task: regularTask }))).toBe(false);
     // Summary: populated iff a descendant carries PERT (walked via parentId).
     const tasks = [
       summaryTask, // t3
       { ...regularTask, id: 'child', parentId: 't3', mostLikelyDuration: 5 } as unknown as Task,
     ];
-    expect(estimates.isPopulated!({ task: summaryTask, tasks })).toBe(true);
-    expect(estimates.isPopulated!({ task: summaryTask, tasks: [summaryTask] })).toBe(false);
+    expect(estimates.isPopulated!(ctx({ task: summaryTask, tasks }))).toBe(true);
+    expect(estimates.isPopulated!(ctx({ task: summaryTask, tasks: [summaryTask] }))).toBe(false);
   });
 
   it('related-links is populated from the server hasRelatedLinks annotation (#2317)', () => {
     const related = find('related-links');
-    expect(related.isPopulated!({ task: { ...regularTask, hasRelatedLinks: true } })).toBe(true);
-    expect(related.isPopulated!({ task: { ...regularTask, hasRelatedLinks: false } })).toBe(false);
+    expect(related.isPopulated!(ctx({ task: { ...regularTask, hasRelatedLinks: true } }))).toBe(
+      true,
+    );
+    expect(related.isPopulated!(ctx({ task: { ...regularTask, hasRelatedLinks: false } }))).toBe(
+      false,
+    );
     // Absent annotation (task serialized off a path that bypasses the viewset)
     // must read as NOT populated — revealable, never expanded-and-empty.
-    expect(related.isPopulated!({ task: regularTask })).toBe(false);
+    expect(related.isPopulated!(ctx({ task: regularTask }))).toBe(false);
   });
 
   it('recurring is populated from the server hasRecurrence annotation (#2317)', () => {
     const recurring = find('recurring');
-    expect(recurring.isPopulated!({ task: { ...regularTask, hasRecurrence: true } })).toBe(true);
-    expect(recurring.isPopulated!({ task: { ...regularTask, hasRecurrence: false } })).toBe(false);
-    expect(recurring.isPopulated!({ task: regularTask })).toBe(false);
+    expect(recurring.isPopulated!(ctx({ task: { ...regularTask, hasRecurrence: true } }))).toBe(
+      true,
+    );
+    expect(recurring.isPopulated!(ctx({ task: { ...regularTask, hasRecurrence: false } }))).toBe(
+      false,
+    );
+    expect(recurring.isPopulated!(ctx({ task: regularTask }))).toBe(false);
   });
 
   it('every optional Details-tab section now declares a predicate (#2317)', () => {
     // The point of #2317: zero empty headers left on the Details tab. If a new
     // optional section lands without a predicate it will sit expanded-and-empty,
     // so this asserts the full set rather than the two ids it added.
-    for (const id of ['sprint', 'blocker', 'dependencies', 'related-links', 'recurring', 'estimates']) {
+    for (const id of [
+      'sprint',
+      'blocker',
+      'dependencies',
+      'related-links',
+      'recurring',
+      'estimates',
+    ]) {
       expect(find(id).isPopulated, `${id} is missing an isPopulated predicate`).toBeDefined();
     }
   });

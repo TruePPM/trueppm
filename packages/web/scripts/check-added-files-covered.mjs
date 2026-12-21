@@ -32,7 +32,7 @@ const PACKAGE_MARKER = '/packages/web/';
 // be exempt here, or every MR adding one would fail this check spuriously.
 const EXEMPT_PATTERNS = [
   /\.d\.ts$/,
-  /\.(test|spec)\.[cm]?[jt]sx?$/,
+  /\.(test|spec)(-d)?\.[cm]?[jt]sx?$/, // incl. `.test-d.ts` type tests (vitest's default coverage exclude covers them)
   /^src\/test\//,
   /^src\/api\/types\.ts$/, // openapi-typescript generated
   /^src\/features\/schedule\/engine\/GanttEngineStub\.ts$/, // test double
