@@ -149,12 +149,12 @@ reused, and a retry that arrives after the window re-runs the request.
 
 ## Client behavior
 
-In 0.5 the web app will keep one `Idempotency-Key` for a mutation that it resends on its
-own: every attempt of that mutation will carry the same key, and the next user action will
-get a new one. This will cover queue reorder and structural undo, which the web app
-retries automatically only after a `409` with `code: "conflict"` (a deadlock abort). A `422`
-key conflict will not be resent. Separately, the installable web app's offline outbox
-resends a queued time entry with the key it was given when it was logged.
+In 0.5 the web app will reuse one `Idempotency-Key` across the automatic retries of queue
+reorder and structural undo, which it retries only after a `409` with `code: "conflict"` (a
+deadlock abort). Every attempt of that mutation will carry the same key, the next user action
+will get a new one, and a `422` key conflict will not be resent. Separately, the installable web
+app's offline outbox will likewise resend a queued time entry with its original key. Offline
+status and blocker changes are resent without a key.
 
 The mobile client's auto-attach is separate work and has not shipped. Custom API
 integrations should generate one key per logical operation and reuse that same key across
