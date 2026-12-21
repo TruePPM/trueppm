@@ -4459,16 +4459,18 @@ def test_sign_off_pin_matches_the_worked_rule(project: RefProject, b_start: date
 def test_sign_off_without_a_link_hand_back_after_non_working_time_is_refused() -> None:
     """#5052: the #4690 reading (no ``live_link_on``, recorded day after a weekend) is
     the one sign-off shape the reference still refuses."""
+    project = _sign_off_case(_EPOCH, date(2026, 1, 12), 2)
     with pytest.raises(NotImplementedError, match="4690"):
-        reference_schedule(_sign_off_case(_EPOCH, date(2026, 1, 12), 2))
+        reference_schedule(project)
 
 
 def test_end_of_day_pin_on_a_non_working_day_is_refused() -> None:
     """#5406: an end-of-day pin on a day the milestone's own calendar does not work
     (Sat 01-10 on Monday to Friday) is refused, not answered, until its edge is
     decided; the generator does not draw it."""
+    project = _sign_off_case(_EPOCH, date(2026, 1, 10), 0, day_end=True)
     with pytest.raises(NotImplementedError, match=r"end-of-day.*#5406"):
-        reference_schedule(_sign_off_case(_EPOCH, date(2026, 1, 10), 0, day_end=True))
+        reference_schedule(project)
 
 
 #: A 25-task sparse network is ~4x the cost of a 6-task one per example, so every

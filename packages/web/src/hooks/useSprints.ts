@@ -1727,12 +1727,11 @@ export function usePullCarryoverToSprint(sprintId: string | null | undefined) {
       const sprintErr =
         typeof data === 'object' && data !== null ? (data as { sprint?: unknown }).sprint : null;
       const first: unknown = Array.isArray(sprintErr) ? sprintErr[0] : sprintErr;
-      const text =
-        typeof first === 'string'
-          ? first
-          : typeof first === 'object' && first !== null
-            ? (first as { message?: unknown }).message
-            : null;
+      const message =
+        typeof first === 'object' && first !== null
+          ? (first as { message?: unknown }).message
+          : null;
+      const text = typeof first === 'string' ? first : message;
       toast.error(typeof text === 'string' && text ? text : "That item couldn't be pulled in.");
     },
     onSuccess: (data) => {

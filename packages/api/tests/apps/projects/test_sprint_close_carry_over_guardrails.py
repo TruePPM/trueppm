@@ -179,7 +179,8 @@ def test_close_request_read_route_serializes_typed_warnings(
     assert str(warning["task_id"]) == str(phase.pk)
     assert warning["blocked"] is True
     assert warning["rule"] == "phase_in_sprint"
-    assert isinstance(warning["detail"], str) and warning["detail"]
+    assert isinstance(warning["detail"], str)
+    assert warning["detail"]
 
 
 @pytest.mark.django_db

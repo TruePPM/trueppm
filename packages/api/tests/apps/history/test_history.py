@@ -456,7 +456,8 @@ class TestTaskHistoryAPI:
         for url, key in ((base, None), (f"{base}?include=comments", "detail")):
             r = client.get(url)
             assert r.status_code == 200
-            assert "Grace" not in str(r.data) and "Hopper" not in str(r.data)
+            assert "Grace" not in str(r.data)
+            assert "Hopper" not in str(r.data)
             assert str(named.pk) not in {  # the raw id is withheld too
                 str(v) for rec in r.data["results"] for d in rec["diff"] for v in d.values()
             }
@@ -1837,7 +1838,8 @@ class TestResourceActivityStream:
             else:
                 assert e["detail"]["resource_name"] == "Hidden"
                 assert "resource_id" not in e["detail"]
-                assert "Ada" not in str(e) and "r1" not in str(e["detail"])
+                assert "Ada" not in str(e)
+                assert "r1" not in str(e["detail"])
         # The stored row is untouched (a copy was redacted, not the data).
         assert TaskActivityEvent.objects.filter(detail__resource_name="Ada").count() == 3
 

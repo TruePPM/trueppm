@@ -415,7 +415,7 @@ function useCloseAndRetro({
   // Once per request, so a refetch or a reload of the same terminal row does not re-toast.
   const announcedCloseRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!closeState || closeState.status !== 'COMPLETED') return;
+    if (closeState?.status !== 'COMPLETED') return;
     if (announcedCloseRef.current === closeState.id) return;
     announcedCloseRef.current = closeState.id;
     const message = carryOverWarningMessage(

@@ -136,17 +136,18 @@ export function changeDisplay(change: ChangelogChange): ChangeDisplay {
   if (isReference(change.field, change.new) || isReference(change.field, change.old)) {
     return { kind: 'label', label, text: `${label} changed` };
   }
+  // A side the server withheld is `old: null` with `old_display: "Hidden"` (#5083):
+  // show the marker, as the task drawer does, instead of reading it as "no old value".
+  let old: string | null = null;
+  if (change.old != null) {
+    old = clip(change.old_display ?? formatDiffValue(change.field, change.old));
+  } else if (change.old_display != null) {
+    old = clip(change.old_display);
+  }
   return {
     kind: 'value',
     label,
-    old:
-      // A side the server withheld is `old: null` with `old_display: "Hidden"` (#5083):
-      // show the marker, as the task drawer does, instead of reading it as "no old value".
-      change.old == null
-        ? change.old_display != null
-          ? clip(change.old_display)
-          : null
-        : clip(change.old_display ?? formatDiffValue(change.field, change.old)),
+    old,
     new: clip(change.new_display ?? formatDiffValue(change.field, change.new)),
   };
 }

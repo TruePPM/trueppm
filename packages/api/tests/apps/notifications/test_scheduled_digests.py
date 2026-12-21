@@ -866,7 +866,8 @@ def test_status_call_first_line_limit_is_exactly_140(length: int, kept_whole: bo
 def test_status_call_is_capped_and_absent_without_an_update():
     assert digests._status_call_text(None) == ""
     text = digests._status_call_text({"rag": "amber", "first_line": "x" * 300})
-    assert text.startswith("PM's call: Amber — ") and text.endswith("…")
+    assert text.startswith("PM's call: Amber — ")
+    assert text.endswith("…")
     assert len(text) < 170
     assert digests._status_call_text({"rag": "green", "first_line": ""}) == "PM's call: Green"
 
