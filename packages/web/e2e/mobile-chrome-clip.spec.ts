@@ -139,6 +139,12 @@ async function setup(page: Page, band: (typeof BANDS)[number], width = VIEWPORT_
       route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
     );
   }
+  // Accept and hold the project socket open (#5422). Unanswered, it fails three
+  // reconnects in a few seconds and the badge reads "Not live", whose name the
+  // sync-badge locator below does not match.
+  await page.routeWebSocket('**/ws/v1/projects/**', () => {
+    /* accept and hold open */
+  });
   await page.goto(`/projects/${PROJECT_ID}/overview`);
 }
 

@@ -38,6 +38,15 @@ async function setup(page: import('@playwright/test').Page) {
     tasks: [],
     statusSummary: { task_count: 0 },
   });
+  // Accept and hold the project socket open (#5422). With no socket the client
+  // reconnects on a jittered 1 s → 2 s backoff and the store reaches `stale`
+  // after STALE_AFTER_ATTEMPTS (3) failures, which the badge ranks above
+  // `synced` and shows as "Not live" (#2053). That is a few seconds of page
+  // time, so on a loaded runner the board finished rendering after the badge
+  // had already left "Synced" and the /Synced/ assertions found nothing.
+  await page.routeWebSocket('**/ws/v1/projects/**', () => {
+    /* accept and hold open */
+  });
 }
 
 test.describe('SyncStatusBadge (#374)', () => {

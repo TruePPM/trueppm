@@ -84,6 +84,17 @@ async function setup(page: import('@playwright/test').Page, plannedStart: string
       body: JSON.stringify({ count: 1, next: null, previous: null, results: FIXTURE_PROJECTS }),
     }),
   );
+  // The project DETAIL, not just the list (#5422). ProjectShell gates every
+  // project route on it and replaces the board with "This project isn't
+  // available" once the catch-all's 404 lands after TanStack's retry backoff,
+  // so under load the card was gone before the assertion polled for it.
+  await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(FIXTURE_PROJECTS[0]),
+    }),
+  );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/overview/`, (route) =>
     route.fulfill({
       status: 200,

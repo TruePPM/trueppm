@@ -99,6 +99,14 @@ async function setup(page: import('@playwright/test').Page) {
   await page.route('**/api/v1/projects/', (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: pj(FIXTURE_PROJECTS) }),
   );
+  // The project DETAIL, not just the list (#5422). ProjectShell gates every
+  // project route on it and swaps the page for "This project isn't available"
+  // once the catch-all's 404 lands after TanStack's retry backoff. The Grid
+  // renders from the list cache first, so a loaded runner saw the toolbar
+  // resolve and then detach mid-click for the rest of the 30 s timeout.
+  await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/`, (r) =>
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FIXTURE_PROJECTS[0]) }),
+  );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/overview/`, (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ schedule_health: 'on_track', spi: null, tasks_late_count: 0, critical_task_count: 1, total_tasks: 4, complete_tasks: 1, next_milestone: null, team_utilization_pct: null, owner_name: null, start_date: '2026-04-01' }) }),
   );
