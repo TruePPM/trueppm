@@ -113,6 +113,10 @@ ci:build-deploy-images:
         - nginx/demo.conf.template
         - scripts/demo-init-secrets.sh
         - scripts/dev-demo-compose-drill.sh
+        # The restart-ordering step (#5428) exercises these three directly.
+        - packages/api/src/trueppm_api/apps/access/management/commands/migrate_locked.py
+        - packages/api/src/trueppm_api/core/worker_schema_guard.py
+        - packages/api/src/trueppm_api/celery.py
         - .gitlab/ci/deploy-drills.yml
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: *deploy-drill-paths

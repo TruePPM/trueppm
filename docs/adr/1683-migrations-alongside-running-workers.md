@@ -59,10 +59,19 @@ Flux and `helm template`.
 
 ## Decision
 
-1. **`migrate_locked` bounds lock waits.** Every statement a migration runs inside its
-   transaction is preceded by `SET LOCAL lock_timeout = '<n>s'`
-   (`--ddl-lock-timeout`, default 5 s), installed with a Django execute wrapper. A
-   migration that cannot get its lock within 5 s fails with `LockNotAvailable`, its
+1. **`migrate_locked` bounds table-lock waits.** Every schema statement a migration
+   runs inside its transaction (one starting `ALTER`, `CREATE`, `DROP`, `LOCK`,
+   `TRUNCATE`, `COMMENT`, `REINDEX`, `CLUSTER`, `REFRESH`, `GRANT`, `REVOKE` or `DO`,
+   `RunSQL` included) is preceded by `SET LOCAL lock_timeout = '<n>s'`
+   (`--ddl-lock-timeout`, default 5 s) and followed by `SET LOCAL lock_timeout TO
+   DEFAULT`, installed with a Django execute wrapper that sends both on the raw
+   psycopg connection (the wrapped cursor is a server-side cursor under
+   `QuerySet.iterator()`, where a `SET` is a syntax error). Data statements (a
+   `RunPython` backfill's `SELECT`/`UPDATE`) stay unbounded: a row-lock wait does not
+   queue other queries behind an ACCESS EXCLUSIVE request, and bounding it would turn
+   a backfill that waits a few seconds for a worker's row into a rollback and a full
+   redo. A migration that cannot get its table lock within 5 s fails with
+   `LockNotAvailable`, its
    transaction rolls back (Django applies each PostgreSQL migration atomically), and
    the command re-runs `migrate` after 2 s. A deadlock PostgreSQL resolves by
    cancelling the migration is retried the same way. Retries share the existing
@@ -108,6 +117,25 @@ Flux and `helm template`.
   covers them the same way, and orders them no more than it orders the workers.
 - **A migration that blocks the workers.** A long data migration holding row locks
   makes worker tasks wait for it; that is the migration's own cost, unchanged here.
+- **The redo cost of a retry.** A retry re-runs the whole migration that timed out,
+  so a migration that runs a long backfill and then a schema statement on a busy
+  table repeats the backfill on every attempt. The budget is 600 s counted from the
+  command's start, advisory-lock wait included, so a migration whose single attempt
+  takes most of that budget gets one try in practice and then fails with the lock
+  message. Data statements' row-lock waits are not bounded (Decision 1), so a
+  backfill waiting for a worker's row waits, as it did before.
+- **A schema change the classifier cannot see.** DDL reached through a function call
+  in a data statement (`SELECT some_function()` that alters a table) does not start
+  with a schema keyword and waits unbounded, as before this ADR.
+- **The production Compose upgrade** (`docker compose -f docker-compose.prod.yml pull
+  && up -d`). `api-init` runs `migrate_locked`, so the bound applies. `celery` and
+  `celery-beat` declare `depends_on: api-init: condition: service_completed_successfully`;
+  in a probe on Docker Compose v5.8.1, `up -d` stopped the running dependent
+  container before it started the new `api-init` and started the new dependent after
+  `api-init` exited, so migrations did not overlap the previous worker. The old
+  worker gets Compose's default 10 s stop grace (no `stop_grace_period` is set on
+  `celery`) to finish its tasks. That ordering is Compose's convergence behavior, not
+  something this ADR adds, and it is unverified on other Compose versions.
 - **Manual `manage.py migrate`** keeps Django's semantics, with no bound (the reason
   `migrate_locked` is a separate command, #3188).
 - **Beat** is not stopped on Compose: it only enqueues, so its ticks wait in Valkey
@@ -137,4 +165,6 @@ Flux and `helm template`.
 - **Checks.** `helm-structure-check.sh` asserts every worker Deployment (default,
   demo, heavy) carries the gate; `test_dev_compose_migration_order.py` asserts the
   three pieces of Compose wiring; `test_migrate_locked_running_workers.py` proves a
-  real lock conflict times out and is retried.
+  real lock conflict times out and is retried, that a data statement's row-lock wait
+  is not bounded, and that real migrations whose `RunPython` uses `.iterator()`
+  (server-side cursors) apply under the wrapper.

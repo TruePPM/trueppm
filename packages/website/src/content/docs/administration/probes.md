@@ -225,9 +225,13 @@ The gate holds new pods only. A RollingUpdate keeps each old worker pod until it
 replacement is Ready, so an upgrade's migrations still run while the previous
 release's workers execute tasks. What changed is what their locks can do: the api's
 `migrate_locked` sets a 5-second `lock_timeout` (`--ddl-lock-timeout`) on every
-statement inside a migration's transaction. A migration that cannot get its table
-lock in that time rolls back and is retried every 2 seconds, within the command's
-600-second `--lock-timeout` budget, and a deadlock is retried the same way. So a
+schema statement (`ALTER`, `CREATE`, `DROP`, `LOCK` and the like) inside a
+migration's transaction. A migration that cannot get its table lock in that time
+rolls back and is retried every 2 seconds, within the command's 600-second
+`--lock-timeout` budget (counted from the command's start, advisory-lock wait
+included), and a deadlock is retried the same way. A retry re-runs the whole
+migration, a backfill before the schema statement included. Data statements are
+not bounded: a backfill waiting for a row a worker holds waits, as before. So a
 worker transaction can delay the upgrade, but can no longer stall every query on a
 table behind a queued `ALTER TABLE`, or crash-loop the `migrate` init container with
 a deadlock. The api pod logs `retrying` for each attempt. It does not protect old

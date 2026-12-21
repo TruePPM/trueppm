@@ -134,7 +134,11 @@ an error naming the lock after 10 minutes. New worker pods wait in `Init:0/1`
 until the migrations are applied. Neither changes what old worker code does
 against the new schema, and no operator step or values change is needed. On the
 development Compose stack, restarting `api` with new migrations now stops the
-`celery` worker first and restarts it afterwards. See
+`celery` worker first and restarts it afterwards. On the production Compose stack,
+`api-init` runs the same bounded `migrate_locked`; in our testing (Docker Compose
+v5.8.1) `up -d` stopped the running `celery` and `celery-beat` before starting the
+new `api-init`, giving each in-flight task Compose's default 10-second stop grace,
+but that ordering comes from Compose itself and was not checked on other versions. See
 [Probes](/administration/probes/#celery-beat) and ADR-1683.
 
 **Breaking config: the egress allow-list is now per surface.**
@@ -1488,7 +1492,7 @@ docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-The `api-init` service runs `migrate --noinput` before the API starts. Watch it complete:
+The `api-init` service runs `manage.py migrate_locked` (Django's `migrate` behind an advisory lock) before the API starts. Watch it complete:
 
 ```bash
 docker compose -f docker-compose.prod.yml logs -f api-init
