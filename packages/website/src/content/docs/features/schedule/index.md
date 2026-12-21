@@ -147,6 +147,14 @@ tasks you can edit get a one-tap complete. The Monte Carlo forecast card stays
 pinned at the bottom. This is a read-and-navigate surface — reschedule and
 drag-to-plan stay on the desktop canvas.
 
+### Quick-add on a phone
+
+:::note[Ships in 0.5]
+The phone quick-add ships in 0.5. In the current release, add items on a phone with the **+ Task** button, which opens the full form.
+:::
+
+In 0.5, people who can edit the plan will see a quick-add row above the phone's list. Type a name, optionally a duration (`3`, `3d` or `2w`; blank means one day), and press Enter or tap **Add**. The fields will clear and the cursor will return to the name, ready for the next one. New rows are created at the top level with no start date, so they will collect in the **Unscheduled** tray. The row will not queue work offline: without a connection it will keep your text and say so.
+
 ## Redesigned toolbar and legend
 
 :::note[Ships in 0.5]

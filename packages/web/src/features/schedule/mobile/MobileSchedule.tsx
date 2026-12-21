@@ -33,6 +33,7 @@ import {
   type BarGeometry,
   type ScheduleWindow,
 } from './mobileScheduleGeometry';
+import { MobileQuickAdd } from './MobileQuickAdd';
 
 const UNSCHEDULED_COLLAPSED_KEY = 'trueppm.mobile.schedule.unscheduled.collapsed';
 
@@ -88,9 +89,9 @@ export interface MobileScheduleProps {
  * below `md`. Modeled on the `MobileBoard` reflow (web-rule 193): a dedicated
  * tree gated behind `isMobile`, never a restyle of the canvas.
  *
- * Read/navigate only — a row tap opens the shared `TaskDetailDrawer` (via
+ * Mostly read/navigate: a row tap opens the shared `TaskDetailDrawer` (via
  * `scheduleStore.selectedTaskId`) for online, `canEdit`-gated edits; leaf rows
- * offer a one-tap complete (web-rule 184). Scheduling and drag are delegated to
+ * offer a one-tap complete (web-rule 184), and authors get a quick-add (#1634). Scheduling and drag are delegated to
  * the drawer; offline writes are deferred to the native app (ADR-0348).
  */
 export function MobileSchedule({
@@ -292,6 +293,15 @@ export function MobileSchedule({
           message="This project is configured as Agile, but it already has a schedule — these dates stay reachable even though they sit outside its workflow."
         />
       )}
+      {/* Same gate as "+ Task" (#1634); absent where the body says this view
+          does not apply or could not load. */}
+      {projectId &&
+        !readOnly &&
+        !isLoading &&
+        !error &&
+        !(tasks.length === 0 && effectiveMethodology === 'AGILE') && (
+          <MobileQuickAdd key={projectId} projectId={projectId} />
+        )}
       <UnscheduledTray tasks={unscheduled} onOpen={(id) => setSelectedTaskId(id)} />
       {v2 && !isLoading && !error && listTasks.length > 0 && (
         <div className="flex-shrink-0 border-b border-neutral-border bg-neutral-surface px-4 py-1.5">
@@ -630,8 +640,12 @@ function UnscheduledTray({ tasks, onOpen }: TrayProps) {
           {tasks.length}
         </span>
       </button>
+      {/* Capped so a run of quick-adds (#1634) cannot push the timeline off screen. */}
       {!collapsed && (
-        <ul id="mobile-unscheduled-list" className="divide-y divide-neutral-border">
+        <ul
+          id="mobile-unscheduled-list"
+          className="max-h-[30vh] divide-y divide-neutral-border overflow-y-auto"
+        >
           {tasks.map((task) => (
             <li key={task.id}>
               <button

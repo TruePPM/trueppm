@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { setupTaskStore } from './fixtures/task-store';
 import type { Page } from '@playwright/test';
 
 /**
@@ -105,7 +106,13 @@ async function gotoMobileSchedule(
         next: null,
         previous: null,
         results: [
-          { id: PROJECT_ID, name: 'Mobile Sched', description: '', start_date: '2026-01-01', calendar: 'default' },
+          {
+            id: PROJECT_ID,
+            name: 'Mobile Sched',
+            description: '',
+            start_date: '2026-01-01',
+            calendar: 'default',
+          },
         ],
       }),
     ),
@@ -119,6 +126,7 @@ async function gotoMobileSchedule(
         start_date: '2026-01-01',
         calendar: 'default',
         estimation_mode: 'open',
+        can_author: true,
         agile_features: false,
         methodology: 'HYBRID',
         effective_methodology: 'HYBRID',
@@ -178,20 +186,26 @@ async function gotoMobileSchedule(
       }),
     ),
   );
-  await page.route(`**/api/v1/projects/${PROJECT_ID}/attention/`, (r) => r.fulfill(json({ items: [] })));
-  await page.route(`**/api/v1/projects/${PROJECT_ID}/my-tasks/`, (r) => r.fulfill(json({ tasks: [] })));
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/attention/`, (r) =>
+    r.fulfill(json({ items: [] })),
+  );
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/my-tasks/`, (r) =>
+    r.fulfill(json({ tasks: [] })),
+  );
   await page.route('**/api/v1/tasks/**', (r) =>
     r.fulfill(json({ count: tasks.length, next: null, previous: null, results: tasks })),
   );
   await page.route('**/api/v1/dependencies/**', (r) => r.fulfill(json(page0)));
-  await page.route('**/api/v1/ws/ticket/', (r) => r.fulfill(json({ ticket: 'e2e', expires_in: 30 })));
-  await page.route('**/api/v1/auth/token/refresh/', (r) => r.fulfill(json({ access: 'e2e-token' })));
+  await page.route('**/api/v1/ws/ticket/', (r) =>
+    r.fulfill(json({ ticket: 'e2e', expires_in: 30 })),
+  );
+  await page.route('**/api/v1/auth/token/refresh/', (r) =>
+    r.fulfill(json({ access: 'e2e-token' })),
+  );
   await page.route('**/api/v1/auth/me/', (r) =>
-    r.fulfill(json({ id: 'u1', email: 'e2e@example.com'})),
+    r.fulfill(json({ id: 'u1', email: 'e2e@example.com' })),
   );
-  await page.route('**/api/v1/workspace/', (r) =>
-    r.fulfill(json({ name: 'E2E', })),
-  );
+  await page.route('**/api/v1/workspace/', (r) => r.fulfill(json({ name: 'E2E' })));
   await page.route('**/api/v1/programs/**', (r) => r.fulfill(json(page0)));
   await page.route('**/api/v1/projects/*/members/**', (r) => r.fulfill(json([])));
   await page.route('**/api/v1/projects/*/sprints/**', (r) => r.fulfill(json(page0)));
@@ -269,6 +283,36 @@ test.describe('Mobile Schedule surface (#1671)', () => {
 
     await page.getByRole('button', { name: /Mark Backend build complete/i }).click();
     await expect.poll(() => patchBody).toEqual({ status: 'COMPLETE' });
+  });
+
+  test('quick-add captures rows one after another with Enter (#1634)', async ({ page }) => {
+    await gotoMobileSchedule(page);
+    const store = await setupTaskStore(page, {
+      tasks: TASKS,
+      // A new row has no committed start, so it lands in the Unscheduled tray.
+      applyPatch: (body, row) => ({ ...row, ...body }),
+    });
+    const name = page.getByRole('textbox', { name: 'Item name' });
+    await expect(name).toBeVisible({ timeout: 10_000 });
+
+    await name.fill('Order rebar');
+    await page.getByRole('textbox', { name: 'Duration' }).fill('3d');
+    await name.press('Enter');
+    await expect(page.getByText('Added Order rebar')).toBeVisible();
+    await expect(name).toHaveValue('');
+    await expect(name).toBeFocused();
+
+    await name.fill('Book crane');
+    await name.press('Enter');
+    await expect(page.getByText('Added Book crane')).toBeVisible();
+    expect(store.creates.map((c) => [c.name, c.duration])).toEqual([
+      ['Order rebar', 3],
+      ['Book crane', 1],
+    ]);
+
+    const box = await page.getByRole('button', { name: 'Add', exact: true }).boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(VIEWPORT.width);
   });
 
   test('renders the empty state for a project with no tasks', async ({ page }) => {

@@ -162,6 +162,13 @@ export const ROW_VOCABULARY = {
     phaseHasNoRows: lock('This phase has no items yet'),
   },
 
+  /** **The phone quick-add** (#1634): creates rows before any type is declared. */
+  quickAdd: {
+    formLabel: lock('Quick add item'),
+    nameLabel: lock('Item name'),
+    namePlaceholder: lock('New item name'),
+  },
+
   /**
    * **The outline itself.** Its accessible name is the container's claim about
    * everything inside it, so a treegrid called "Task list" — which is what both
