@@ -6,21 +6,18 @@
  *    capability lives (an in-app page, a docs guide, or — for the task-level
  *    cloud-file preview — the task itself).
  *  - "Coming soon" — connectors still on the roadmap, with the tracking issue
- *    and the target milestone straight from `roadmap.md` / the tracker.
+ *    and the target milestone.
+ *
+ * Both lists derive from `connectorManifest.ts`.
  *
  * Shared by the project- and program-scoped Integrations pages, which are
  * documented visual mirrors. A contributor or program manager landing on an
  * Integrations surface looking for Jira/GitHub sync (VoC 2026-05-21, Priya
  * hard-NO) sees both what already works and what is coming, instead of reading
  * the absence of connectors as "this product does not do this".
- *
- * This list is HAND-MAINTAINED: when a "Coming soon" connector ships, move it to
- * "Available now" (or drop it) and correct any milestone tags. It drifted badly
- * once (#1622 — three shipped connectors were still advertised as "coming" and
- * two future ones carried already-released 0.2/0.3 tags); binding it to a source
- * of truth so drift is structurally impossible is tracked in #1623.
  */
 
+import { CONNECTORS, type PlannedConnector, type ShippedConnector } from './connectorManifest';
 import { SettingsCard } from './SettingsShell';
 
 /** Which Integrations page is rendering the card. */
@@ -28,90 +25,8 @@ export type ConnectorScope = 'project' | 'program';
 
 const ISSUE_URL_BASE = 'https://gitlab.com/trueppm/trueppm/-/issues/';
 
-/** A shipped connector, optionally pointing to where the capability lives. */
-type AvailableConnector = {
-  name: string;
-  description: string;
-  /**
-   * Where to go to use it. `external` links open the published docs site in a
-   * new tab (rule 212 — never an in-app docs route); in-app links route
-   * within the SPA. Omitted when the capability has no destination of its own
-   * (the cloud-file preview lives on the task, so linking anywhere is wrong).
-   */
-  link?: { label: string; href: string; external: boolean };
-  /**
-   * The capability is configured per project only. The program view omits it:
-   * advertising a connector on a page that offers no way to set it up is a
-   * dead end (#3254).
-   */
-  projectOnly?: boolean;
-};
-
-const AVAILABLE_CONNECTORS: AvailableConnector[] = [
-  {
-    name: 'Inbound Jira / Linear / GitHub task-sync',
-    // Direction matters and this line had it backwards for two audits running
-    // (#2882): the endpoint is PUSH-only. The operator mints a project API token
-    // and their tracker POSTs to /projects/{id}/task-sync/ — TruePPM never reaches
-    // out, fetches, or polls anything. "Pull … into this project" described a
-    // capability that does not exist and sent operators looking for a Connect
-    // button. Keep the verb on the tracker, not on us.
-    description:
-      'Let your tracker push issues and status changes into a project with a project API token.',
-    link: {
-      label: 'Set-up guide',
-      href: 'https://docs.trueppm.com/features/inbound-task-sync',
-      external: true,
-    },
-  },
-  {
-    projectOnly: true,
-    name: 'Git-event card automation (GitHub / GitLab)',
-    description:
-      'Point a repository webhook at a project and a linked pull/merge request moves its card to Review, then Complete.',
-    link: {
-      label: 'Set-up guide',
-      href: 'https://docs.trueppm.com/administration/git-event-automation',
-      external: true,
-    },
-  },
-  {
-    name: 'Personal connected accounts',
-    description: 'Per-user credentials for connectors that authenticate as you.',
-    link: {
-      label: 'Manage accounts',
-      href: '/me/settings/connected-accounts',
-      external: false,
-    },
-  },
-  {
-    name: 'Drive / Box / Dropbox URL preview',
-    description: 'Paste a cloud-file link on any task for an inline preview — no account needed.',
-  },
-];
-
-/** A connector still on the roadmap, with its tracking issue(s) and milestone. */
-type RoadmapConnector = {
-  name: string;
-  description: string;
-  issues: number[];
-  milestone: string;
-};
-
-const ROADMAP_CONNECTORS: RoadmapConnector[] = [
-  {
-    name: 'Calendar export (Google Calendar / Outlook)',
-    description: 'Publish milestones and deadlines to your team calendar.',
-    issues: [570],
-    milestone: '0.6',
-  },
-  {
-    name: 'Zoom / Meet / Teams meeting links on milestones',
-    description: 'Attach meeting links directly to schedule milestones.',
-    issues: [572],
-    milestone: '0.6',
-  },
-];
+const AVAILABLE_CONNECTORS = CONNECTORS.filter((c): c is ShippedConnector => c.status === 'shipped');
+const ROADMAP_CONNECTORS = CONNECTORS.filter((c): c is PlannedConnector => c.status === 'planned');
 
 const SECTION_HEADER =
   'text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary';
