@@ -8,7 +8,14 @@
  *  - per-section role="status" empty rows (never hide one while the other fills)
  *  - backlog chips carry the dashed left edge + readiness label variant
  */
-import { act, screen, within, waitFor, fireEvent, render as rtlRender } from '@testing-library/react';
+import {
+  act,
+  screen,
+  within,
+  waitFor,
+  fireEvent,
+  render as rtlRender,
+} from '@testing-library/react';
 import { renderWithProviders as render } from '@/test/utils';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -93,7 +100,9 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   // The reveal-bridge test writes revealGutterSprint into the global zustand
   // store; without a reset it force-expands a collapsed tray in later tests.
-  useScheduleStore.setState({ revealGutterSprint: null, scheduleActionToast: null });
+  act(() => {
+    useScheduleStore.setState({ revealGutterSprint: null, scheduleActionToast: null });
+  });
 });
 
 describe('UnscheduledGutter — two-section tray', () => {
@@ -136,9 +145,7 @@ describe('UnscheduledGutter — two-section tray', () => {
     renderGutter([makeTask({ id: 'b', status: 'BACKLOG' })]);
 
     const todoSection = screen.getByRole('group', { name: /To do, unscheduled, 0 tasks/i });
-    expect(within(todoSection).getByRole('status')).toHaveTextContent(
-      'No unscheduled To Do tasks',
-    );
+    expect(within(todoSection).getByRole('status')).toHaveTextContent('No unscheduled To Do tasks');
   });
 
   it('gives backlog chips a dashed left edge and a readiness label (rule 133)', () => {
@@ -166,7 +173,15 @@ describe('UnscheduledGutter — two-section tray', () => {
 describe('UnscheduledGutter — sprint-assigned backlog groups (#1790)', () => {
   it('groups sprint-assigned backlog under its target sprint with an honest header', () => {
     renderGutter(
-      [makeTask({ id: 'sb', name: 'Contact dedupe', status: 'BACKLOG', sprintId: 's3', storyPoints: 5 })],
+      [
+        makeTask({
+          id: 'sb',
+          name: 'Contact dedupe',
+          status: 'BACKLOG',
+          sprintId: 's3',
+          storyPoints: 5,
+        }),
+      ],
       [makeSprint({ id: 's3', name: 'Build Sprint 3', state: 'PLANNED' })],
     );
 
@@ -214,7 +229,9 @@ describe('UnscheduledGutter — sprint-assigned backlog groups (#1790)', () => {
       [makeTask({ id: 'sb', name: 'Stretch item', status: 'BACKLOG', sprintId: 's2' })],
       [makeSprint({ id: 's2', name: 'Build Sprint 2', state: 'ACTIVE' })],
     );
-    const group = screen.getByRole('group', { name: /Targeted for Build Sprint 2, active, read-only/i });
+    const group = screen.getByRole('group', {
+      name: /Targeted for Build Sprint 2, active, read-only/i,
+    });
     expect(within(group).getByText('not yet started — not scheduled')).toBeInTheDocument();
   });
 
@@ -229,7 +246,9 @@ describe('UnscheduledGutter — sprint-assigned backlog groups (#1790)', () => {
 
 describe('UnscheduledGutter — reveal bridge (#1798)', () => {
   beforeEach(() => {
-    useScheduleStore.setState({ revealGutterSprint: null });
+    act(() => {
+      useScheduleStore.setState({ revealGutterSprint: null });
+    });
   });
 
   it('expands the collapsed tray and scrolls the requested sprint group into view', async () => {
@@ -300,9 +319,7 @@ describe('UnscheduledGutter — the count is a control', () => {
   it('falls back to a plain count — never a disabled button — with no handler', () => {
     renderGutter(rows);
 
-    expect(
-      screen.queryByRole('button', { name: /Go to the next unscheduled item/i }),
-    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /Go to the next unscheduled item/i })).toBeNull();
     expect(screen.getByText('(2)')).toBeInTheDocument();
     // Nothing in the header strip is a disabled control.
     for (const btn of screen.getAllByRole('button')) {
@@ -333,9 +350,7 @@ describe('UnscheduledGutter — the count is a control', () => {
 
   it('does not offer the walk when there is nothing to walk to', () => {
     renderGutter([], undefined, undefined, vi.fn());
-    expect(
-      screen.queryByRole('button', { name: /Go to the next unscheduled item/i }),
-    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /Go to the next unscheduled item/i })).toBeNull();
   });
 
   /**
@@ -440,9 +455,7 @@ describe('UnscheduledGutter — collapse / empty header states', () => {
     expect(screen.queryByText('(0)')).toBeNull();
     expect(screen.queryByText(/^Unscheduled$/)).toBeNull();
     // The caption this issue deleted must not come back by another route.
-    expect(
-      screen.queryByText('All To Do and Backlog tasks have planned dates'),
-    ).toBeNull();
+    expect(screen.queryByText('All To Do and Backlog tasks have planned dates')).toBeNull();
     // No toggle either — there is nothing behind it to disclose.
     expect(screen.queryByRole('button', { name: /unscheduled tasks$/i })).toBeNull();
     expect(screen.queryByText(/To Do · Unscheduled/)).toBeNull();
@@ -523,9 +536,7 @@ describe('UnscheduledGutter — collapse / empty header states', () => {
 
     // Tray hidden on first paint; the control invites expansion.
     expect(screen.queryByText('To Do · Unscheduled (1)')).toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Expand unscheduled tasks' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand unscheduled tasks' })).toBeInTheDocument();
   });
 
   it('auto-expands the first time tasks appear (0 → N)', () => {
@@ -642,7 +653,9 @@ describe('UnscheduledGutter — one-click quick actions (#3064)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actions for No dates' }));
 
     expect(await screen.findByRole('menuitem', { name: /Start today/ })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Start at the earliest/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: /Start at the earliest/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('commits the CPM start in one click, with no date entry', async () => {
@@ -676,7 +689,7 @@ describe('UnscheduledGutter — one-click quick actions (#3064)', () => {
     );
   });
 
-  it('sends only planned_start — the status transition stays the server\'s call (#336)', async () => {
+  it("sends only planned_start — the status transition stays the server's call (#336)", async () => {
     renderGutter([
       makeTask({ id: 'q6', name: 'Wire shape', status: 'NOT_STARTED', start: '2026-09-07' }),
     ]);
@@ -751,12 +764,12 @@ describe('UnscheduledGutter — one-click quick actions (#3064)', () => {
   });
 
   it('offers no quick actions on a backlog chip — that path owns its own dialog', () => {
-    renderGutter([
-      makeTask({ id: 'q9', name: 'Spike', status: 'BACKLOG', start: '2026-09-07' }),
-    ]);
+    renderGutter([makeTask({ id: 'q9', name: 'Spike', status: 'BACKLOG', start: '2026-09-07' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Spike' }));
 
-    expect(screen.queryByRole('menuitem', { name: /Start at the earliest/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: /Start at the earliest/ }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /Start today/ })).not.toBeInTheDocument();
   });
 
@@ -783,7 +796,9 @@ describe('UnscheduledGutter — backlog Schedule… dialog (rule 135)', () => {
     fireEvent.click(trigger);
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading', { name: /Add .*Spike auth.* to a/ })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('heading', { name: /Add .*Spike auth.* to a/ }),
+    ).toBeInTheDocument();
 
     // Cancel closes it (focus-return is the caller's contract). The dialog has
     // both a ✕ icon button and a footer button that share the "Cancel" name;
@@ -1035,7 +1050,9 @@ describe('UnscheduledGutter — sprint group edge cases', () => {
     // The task references a sprint the caller did not supply (out-of-window or
     // not yet loaded): no name, no state word, no date window — and the
     // conservative "not yet started" sub-note rather than "pending team plan".
-    renderGutter([makeTask({ id: 'sb', name: 'Orphan item', status: 'BACKLOG', sprintId: 'ghost' })]);
+    renderGutter([
+      makeTask({ id: 'sb', name: 'Orphan item', status: 'BACKLOG', sprintId: 'ghost' }),
+    ]);
 
     const group = screen.getByRole('group', { name: /Targeted for Sprint/i });
     expect(within(group).getByText('Targeted: Sprint')).toBeInTheDocument();
@@ -1235,10 +1252,7 @@ describe('UnscheduledGutter — bulk "Schedule N…" button (#2987)', () => {
 
   it('leaves the visible label as the accessible name when nothing is excluded', () => {
     renderGutter(
-      [
-        makeTask({ id: 'a', status: 'NOT_STARTED' }),
-        makeTask({ id: 'b', status: 'BACKLOG' }),
-      ],
+      [makeTask({ id: 'a', status: 'NOT_STARTED' }), makeTask({ id: 'b', status: 'BACKLOG' })],
       undefined,
       vi.fn(),
     );
@@ -1280,16 +1294,34 @@ describe('UnscheduledGutter — offline guard on bulk schedule (#2987, rule 29)'
 describe('UnscheduledGutter — sprint rows follow dates_locked_by_sprint (#4938)', () => {
   it('keeps a row the server locks in the read-only sprint group', () => {
     renderGutter(
-      [makeTask({ id: 'sb', name: 'Locked idea', status: 'BACKLOG', sprintId: 's2', datesLockedBySprint: true })],
+      [
+        makeTask({
+          id: 'sb',
+          name: 'Locked idea',
+          status: 'BACKLOG',
+          sprintId: 's2',
+          datesLockedBySprint: true,
+        }),
+      ],
       [makeSprint({ id: 's2', name: 'Build Sprint 2', state: 'ACTIVE' })],
     );
-    const group = screen.getByRole('group', { name: /Targeted for Build Sprint 2, active, read-only/i });
+    const group = screen.getByRole('group', {
+      name: /Targeted for Build Sprint 2, active, read-only/i,
+    });
     expect(within(group).getByText('Locked idea')).toBeInTheDocument();
   });
 
   it('moves a sprint row the server does not lock into the datable sections', () => {
     renderGutter(
-      [makeTask({ id: 'sb', name: 'Datable idea', status: 'BACKLOG', sprintId: 's2', datesLockedBySprint: false })],
+      [
+        makeTask({
+          id: 'sb',
+          name: 'Datable idea',
+          status: 'BACKLOG',
+          sprintId: 's2',
+          datesLockedBySprint: false,
+        }),
+      ],
       [makeSprint({ id: 's2', name: 'Build Sprint 2', state: 'ACTIVE' })],
     );
     expect(screen.queryByRole('group', { name: /Targeted for Build Sprint 2/i })).toBeNull();
@@ -1301,10 +1333,20 @@ describe('UnscheduledGutter — sprint rows follow dates_locked_by_sprint (#4938
     'keeps a %s sprint read-only even though the server field does not lock it',
     (state) => {
       renderGutter(
-        [makeTask({ id: 'sb', name: 'Closed idea', status: 'BACKLOG', sprintId: 's1', datesLockedBySprint: false })],
+        [
+          makeTask({
+            id: 'sb',
+            name: 'Closed idea',
+            status: 'BACKLOG',
+            sprintId: 's1',
+            datesLockedBySprint: false,
+          }),
+        ],
         [makeSprint({ id: 's1', name: 'Build Sprint 1', state })],
       );
-      const group = screen.getByRole('group', { name: /Targeted for Build Sprint 1, .*read-only/i });
+      const group = screen.getByRole('group', {
+        name: /Targeted for Build Sprint 1, .*read-only/i,
+      });
       expect(within(group).getByText('Closed idea')).toBeInTheDocument();
       expect(within(group).getByText('sprint closed — not scheduled')).toBeInTheDocument();
     },

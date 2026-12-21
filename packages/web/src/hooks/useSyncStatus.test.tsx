@@ -3,7 +3,7 @@
  * be counted as an offline-pending write nor drive the global sync badge, while
  * a 5xx (possibly transient) still does.
  */
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import {
   QueryClient,
   QueryClientProvider,
@@ -75,7 +75,11 @@ describe('useSyncStatus — online client-rejection exclusion (#1945)', () => {
 
 describe('useSyncStatus — live-update degradation surfaces as stale (#2053)', () => {
   // The WS connection store is a module singleton; restore it after each case.
-  afterEach(() => useWsConnectionStore.setState({ state: 'connecting', reconnectAttempts: 0 }));
+  afterEach(() =>
+    act(() => {
+      useWsConnectionStore.setState({ state: 'connecting', reconnectAttempts: 0 });
+    }),
+  );
 
   it.each([
     { socketState: 'stale', expected: 'stale', label: 'the socket is prolonged-down (stale)' },
@@ -87,14 +91,20 @@ describe('useSyncStatus — live-update degradation surfaces as stale (#2053)', 
       label: 'the socket is in a transient state (reconnecting)',
     },
   ] as const)('derives $expected when $label', ({ socketState, expected }) => {
-    useWsConnectionStore.setState({ state: socketState });
+    act(() => {
+      useWsConnectionStore.setState({ state: socketState });
+    });
     const { result } = renderHook(() => useSyncStatus(), { wrapper: wrapper(makeQC()) });
     expect(result.current.status.kind).toBe(expected);
   });
 });
 
 describe('useSyncStatus — read-only demo has no socket by design (#4048)', () => {
-  afterEach(() => useWsConnectionStore.setState({ state: 'connecting', reconnectAttempts: 0 }));
+  afterEach(() =>
+    act(() => {
+      useWsConnectionStore.setState({ state: 'connecting', reconnectAttempts: 0 });
+    }),
+  );
 
   it.each([
     { demo: true, expected: 'synced' },
@@ -104,7 +114,9 @@ describe('useSyncStatus — read-only demo has no socket by design (#4048)', () 
     ({ demo, expected }) => {
       const qc = makeQC();
       qc.setQueryData(['edition'], { edition: 'community', demo_read_only: demo });
-      useWsConnectionStore.setState({ state: 'failed' });
+      act(() => {
+        useWsConnectionStore.setState({ state: 'failed' });
+      });
       const { result } = renderHook(() => useSyncStatus(), { wrapper: wrapper(qc) });
       expect(result.current.status.kind).toBe(expected);
     },
@@ -202,7 +214,11 @@ describe('getPendingWriteCount — the real count behind the chunk-reload guard 
 });
 
 describe('useSyncStatus — the persistent PWA outbox (ADR-1523 §6)', () => {
-  afterEach(() => useOutboxStore.setState({ entries: [] }));
+  afterEach(() =>
+    act(() => {
+      useOutboxStore.setState({ entries: [] });
+    }),
+  );
 
   function outboxEntry(id: string, state: OutboxEntry['state']): OutboxEntry {
     return {
@@ -251,7 +267,11 @@ describe('useSyncStatus — the persistent PWA outbox (ADR-1523 §6)', () => {
 
   it('reports dead letters separately, outside the status the badge Retry acts on', () => {
     useOutboxStore.setState({
-      entries: [outboxEntry('a', 'failed'), outboxEntry('b', 'expired'), outboxEntry('c', 'synced')],
+      entries: [
+        outboxEntry('a', 'failed'),
+        outboxEntry('b', 'expired'),
+        outboxEntry('c', 'synced'),
+      ],
     });
     const { result } = renderHook(() => useSyncStatus(), { wrapper: wrapper(makeQC()) });
     expect(result.current.status.kind).toBe('synced');

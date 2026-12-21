@@ -7,7 +7,7 @@
  * now" and the eight surfaces start diverging again. Asserting the navigation
  * pins the contract at the seam every demoted caller shares.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -30,7 +30,9 @@ function renderDispatcher() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useCreateIntentStore.setState({ intent: null });
+  act(() => {
+    useCreateIntentStore.setState({ intent: null });
+  });
 });
 
 describe('a task intent is demoted to the Designer', () => {
@@ -44,9 +46,7 @@ describe('a task intent is demoted to the Designer', () => {
 
   it('routes a milestone intent to the same place with its own intent', async () => {
     renderDispatcher();
-    useCreateIntentStore
-      .getState()
-      .open({ kind: 'task', projectId: 'p1', isMilestone: true });
+    useCreateIntentStore.getState().open({ kind: 'task', projectId: 'p1', isMilestone: true });
 
     await waitFor(() => expect(screen.getByText('schedule')).toBeInTheDocument());
   });

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
@@ -140,7 +140,7 @@ describe('WorkspaceDangerPage (#641 wired)', () => {
       fireEvent.click(del);
       expect(deleteMutate).toHaveBeenCalledWith('Acme', expect.anything());
     } finally {
-      setFeatureFlag('shell_v2', false);
+      act(() => setFeatureFlag('shell_v2', false));
     }
   });
 });

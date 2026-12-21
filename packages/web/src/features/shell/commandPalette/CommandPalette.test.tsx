@@ -81,11 +81,12 @@ let mockOnline = true;
 vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => mockOnline }));
 
 function open() {
-  useCommandPaletteStore.getState().setOpen(true);
+  act(() => useCommandPaletteStore.getState().setOpen(true));
 }
 
 afterEach(() => {
-  useCommandPaletteStore.getState().setOpen(false);
+  // Still mounted here (RTL cleanup runs later), so close it inside act() (#3443).
+  act(() => useCommandPaletteStore.getState().setOpen(false));
   vi.clearAllMocks();
   // clearAllMocks wipes the implementation too — restore the in-context default.
   mockProjectId.mockReturnValue('p1');

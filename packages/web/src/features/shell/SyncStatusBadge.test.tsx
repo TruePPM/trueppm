@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SyncStatusView } from '@/hooks/useSyncStatus';
 import { SyncStatusBadge } from './SyncStatusBadge';
@@ -72,7 +72,9 @@ describe('SyncStatusBadge', () => {
     // degraded cue instead of a falsely-reassuring "Synced".
     mockView = viewFor({ status: { kind: 'stale', lastSyncAt: null } });
     render(<SyncStatusBadge />);
-    expect(screen.getByRole('button', { name: /Live updates are disconnected/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Live updates are disconnected/ }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Not live')).toBeInTheDocument();
   });
 
@@ -102,7 +104,12 @@ describe('SyncStatusBadge', () => {
 
   it('shows the last error detail in the modal', () => {
     mockView = viewFor({
-      status: { kind: 'error', errorCount: 1, lastError: '409 conflict on Alpha', lastSyncAt: null },
+      status: {
+        kind: 'error',
+        errorCount: 1,
+        lastError: '409 conflict on Alpha',
+        lastSyncAt: null,
+      },
       lastError: '409 conflict on Alpha',
       pendingWrites: [{ id: 9, label: 'Save task', state: 'failed' }],
     });
@@ -135,7 +142,9 @@ describe('SyncStatusBadge', () => {
   });
 
   it('explains a refused live channel in the modal, neutrally (#4412)', () => {
-    useWsConnectionStore.setState({ state: 'refused' });
+    act(() => {
+      useWsConnectionStore.setState({ state: 'refused' });
+    });
     try {
       render(<SyncStatusBadge />);
       // Not a fault: the badge itself stays Synced.
@@ -144,18 +153,24 @@ describe('SyncStatusBadge', () => {
       expect(within(dialog).getByText('No live updates')).toBeInTheDocument();
       expect(within(dialog).getByText(/refresh every 5 minutes/)).toBeInTheDocument();
     } finally {
-      useWsConnectionStore.setState({ state: 'connecting' });
+      act(() => {
+        useWsConnectionStore.setState({ state: 'connecting' });
+      });
     }
   });
 
   it('shows no live-updates note when the channel is live', () => {
-    useWsConnectionStore.setState({ state: 'live' });
+    act(() => {
+      useWsConnectionStore.setState({ state: 'live' });
+    });
     try {
       render(<SyncStatusBadge />);
       fireEvent.click(screen.getByRole('button', { name: /Synced/ }));
       expect(screen.queryByText('No live updates')).not.toBeInTheDocument();
     } finally {
-      useWsConnectionStore.setState({ state: 'connecting' });
+      act(() => {
+        useWsConnectionStore.setState({ state: 'connecting' });
+      });
     }
   });
 });

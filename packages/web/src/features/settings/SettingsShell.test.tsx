@@ -259,7 +259,9 @@ describe('<SettingsShell>', () => {
     renderShell();
     act(() => {
       registerSection({ dirty: true });
-      useSettingsSaveStore.setState({ saveError: 'Network down' });
+      act(() => {
+        useSettingsSaveStore.setState({ saveError: 'Network down' });
+      });
     });
     expect(screen.getByText('Network down')).toBeInTheDocument();
     expect(screen.queryByText('You have unsaved changes')).not.toBeInTheDocument();
@@ -696,7 +698,9 @@ describe('<SettingsShell>', () => {
       renderShell();
       act(() => {
         registerSection({ dirty: true });
-        useSettingsSaveStore.setState({ lastSavedAt: Date.now() });
+        act(() => {
+          useSettingsSaveStore.setState({ lastSavedAt: Date.now() });
+        });
       });
       expect(screen.queryByTestId('settings-saved-footer')).not.toBeInTheDocument();
       expect(screen.getByText('You have unsaved changes')).toBeInTheDocument();
@@ -1163,7 +1167,9 @@ describe('<SettingsShell> unload & keyboard guards', () => {
     renderShell();
     act(() => {
       registerSection({ dirty: true });
-      useSettingsSaveStore.setState({ isSaving: true });
+      act(() => {
+        useSettingsSaveStore.setState({ isSaving: true });
+      });
     });
     expect(unloadBlocked()).toBe(false);
   });
@@ -1197,7 +1203,9 @@ describe('<SettingsShell> in-flight save state', () => {
   function startSaving() {
     act(() => {
       registerSection({ dirty: true });
-      useSettingsSaveStore.setState({ isSaving: true });
+      act(() => {
+        useSettingsSaveStore.setState({ isSaving: true });
+      });
     });
   }
 
@@ -1566,7 +1574,9 @@ describe('<SettingsShell> deferred effects', () => {
       vi.setSystemTime(t0);
       renderShell();
       act(() => {
-        useSettingsSaveStore.setState({ lastSavedAt: t0 });
+        act(() => {
+          useSettingsSaveStore.setState({ lastSavedAt: t0 });
+        });
       });
       expect(screen.getByText('just now')).toBeInTheDocument();
       act(() => {
@@ -1943,7 +1953,7 @@ describe('<SettingsShell> under shell_v2 (#4800)', () => {
     mockBreakpoint = 'lg';
     setFeatureFlag('shell_v2', true);
   });
-  afterEach(() => setFeatureFlag('shell_v2', false));
+  afterEach(() => act(() => setFeatureFlag('shell_v2', false)));
 
   it('puts Personal first in the scope switch, pointing at /me/settings/general', () => {
     renderShell();
@@ -1953,7 +1963,7 @@ describe('<SettingsShell> under shell_v2 (#4800)', () => {
   });
 
   it('is absent with the flag off (v1 unchanged)', () => {
-    setFeatureFlag('shell_v2', false);
+    act(() => setFeatureFlag('shell_v2', false));
     renderShell();
     expect(screen.queryByRole('button', { name: 'Personal' })).not.toBeInTheDocument();
   });

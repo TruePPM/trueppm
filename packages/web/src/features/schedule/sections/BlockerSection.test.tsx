@@ -61,15 +61,21 @@ function seedPending(op: Partial<QueuedBlockerOp>) {
     queuedAt: 100,
     ...op,
   };
-  useBlockerOutboxStore.setState({ opsByTask: { [full.taskId]: full } });
+  act(() => {
+    useBlockerOutboxStore.setState({ opsByTask: { [full.taskId]: full } });
+  });
 }
 
 afterEach(() => {
   vi.clearAllMocks();
   TASKS = [];
   onlineState.value = true;
-  useBlockerOutboxStore.setState({ opsByTask: {}, hydrated: false, lastSynced: null });
-  useDrawerSectionStore.setState({ overrides: {}, revealed: {} });
+  act(() => {
+    useBlockerOutboxStore.setState({ opsByTask: {}, hydrated: false, lastSynced: null });
+  });
+  act(() => {
+    useDrawerSectionStore.setState({ overrides: {}, revealed: {} });
+  });
 });
 
 function renderSection(canEdit = false) {
@@ -212,9 +218,7 @@ describe('BlockerSection — offline (ADR-0247)', () => {
     fireEvent.click(screen.getByRole('button', { name: /flag as blocked/i }));
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'inspector no-show' } });
     // Both the form and the flagged-state action rows advertise the offline behavior.
-    expect(
-      screen.getAllByText(/saved and synced when you reconnect/i).length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/saved and synced when you reconnect/i).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Flag blocked' }));
     // No live PATCH offline; the durable queue owns the write.
     expect(mutate).not.toHaveBeenCalled();
@@ -511,7 +515,13 @@ describe('BlockerSection — flag form lifecycle', () => {
 
   it('trims the reason and sends the chosen soft link when flagging', () => {
     TASKS = [
-      { id: 'task-1', name: 'Build login', blockedAgeSeconds: null, blockedReason: '', blockerType: '' },
+      {
+        id: 'task-1',
+        name: 'Build login',
+        blockedAgeSeconds: null,
+        blockedReason: '',
+        blockerType: '',
+      },
       { id: 't9', name: 'Permit approval' },
     ];
     renderWith({ canEdit: true });
