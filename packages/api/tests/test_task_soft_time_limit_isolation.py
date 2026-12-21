@@ -51,6 +51,10 @@ _NON_LOOP_HELPERS = {
 #   - finalize-then-raise: re-raising in place would leave a run record half
 #     written, so the handler finalizes first and the signal is raised afterwards.
 _EXEMPT: dict[tuple[str, str], tuple[int, str]] = {
+    ("apps/access/management/commands/migrate_locked.py", "_drain_workers"): (
+        1,
+        "management command, never a task: the Celery ping probe",
+    ),
     ("apps/agents/deferred.py", "drain_agent_actions"): (1, "request-path drain"),
     ("apps/integrations/me_work.py", "_maybe_enqueue_on_open_refresh"): (1, "request path"),
     ("apps/notifications/email_health.py", "_txt_records"): (2, "admin request path (DNS)"),
@@ -65,6 +69,10 @@ _EXEMPT: dict[tuple[str, str], tuple[int, str]] = {
     ("apps/sync/conflict.py", "_payload_changed_fields"): (2, "request path, no I/O"),
     ("apps/sync/consumers.py", "_presence_keepalive"): (1, "ASGI consumer, not a worker"),
     ("core/idempotent.py", "_run"): (1, "lock-extender thread; signal fires on main thread"),
+    ("core/worker_schema_guard.py", "_guard_loop"): (
+        1,
+        "daemon thread in the worker process, never a task; signal fires on the main thread",
+    ),
     ("apps/observability/tasks.py", "_execute_run"): (
         1,
         "finalizes the PurgeRun (PARTIAL/FAILED) with the tables so far, then re-raises",
