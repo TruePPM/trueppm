@@ -89,8 +89,9 @@ FROZEN_EXTENSION_SIGNALS: dict[str, frozenset[str]] = {
     ),
 }
 
-#: ``module:register_name -> parameter names, in order``. Enterprise calls these at
-#: startup; a renamed parameter breaks a keyword call, a reordered one a positional one.
+#: ``module:register_name -> signature`` as ``_param_names`` renders it. Enterprise
+#: calls these at startup; a renamed parameter breaks a keyword call, a reordered one a
+#: positional one, and a new ``*`` or a lost ``=`` (default) breaks either.
 FROZEN_REGISTER_SEAMS: dict[str, tuple[str, ...]] = {
     "apps.observability.otel.provider:register_provider_hook": ("hook",),
     "apps.profiles.services:register_portfolio_access_provider": ("access", "path"),
@@ -147,7 +148,7 @@ FROZEN_PROVIDER_REGISTRIES: dict[str, str] = {
     "workflows.registry:WORKFLOWS": "WorkflowRegistry",
 }
 
-#: ``module:Class.register -> parameter names`` (``self`` included).
+#: ``module:Class.register -> signature`` as ``_param_names`` renders it (``self`` included).
 FROZEN_REGISTRY_REGISTER_METHODS: dict[str, tuple[str, ...]] = {
     "apps.integrations.registry:ProviderRegistry.register": ("self", "key", "handler"),
     "workflows.registry:WorkflowRegistry.register": ("self", "definition"),
@@ -285,10 +286,26 @@ def signal_drift(
 
 
 def _param_names(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[str, ...]:
+    """Parameters as ``inspect.Signature`` lays them out: ``/`` and ``*`` separators,
+    and a trailing ``=`` on each parameter that has a default.
+
+    Making a parameter keyword-only or positional-only, or dropping its default,
+    breaks an Enterprise call without renaming anything. Default values are not frozen.
+    """
     a = node.args
-    params = [p.arg for p in (*a.posonlyargs, *a.args, *a.kwonlyargs)]
+    positional = [*a.posonlyargs, *a.args]
+    first_default = len(positional) - len(a.defaults)
+    params = [p.arg + ("=" if i >= first_default else "") for i, p in enumerate(positional)]
+    if a.posonlyargs:
+        params.insert(len(a.posonlyargs), "/")
     if a.vararg:
         params.append("*" + a.vararg.arg)
+    elif a.kwonlyargs:
+        params.append("*")
+    params += [
+        p.arg + ("" if default is None else "=")
+        for p, default in zip(a.kwonlyargs, a.kw_defaults, strict=True)
+    ]
     if a.kwarg:
         params.append("**" + a.kwarg.arg)
     return tuple(params)
@@ -621,6 +638,25 @@ def test_negative_control_register_signature_change_is_seen() -> None:
         text.replace("def register_surface(surface", "def register_surface(name"), module
     )
     assert _diff(dict(live), dict(mutated))
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("surface, current_version", "*, surface, current_version"),
+        ("surface, current_version", "surface, /, current_version"),
+        ("surface, current_version=1", "surface, current_version"),
+        ("surface, current_version", "surface, current_version=1"),
+        ("surface, *, current_version=1", "surface, *, current_version"),
+    ],
+)
+def test_negative_control_register_parameter_kind_or_default_change_is_seen(
+    before: str, after: str
+) -> None:
+    def scan(params: str) -> dict[str, object]:
+        return dict(register_seams(f"def register_surface({params}): ...\n", "m"))
+
+    assert _diff(scan(before), scan(after))
 
 
 @pytest.mark.parametrize(
