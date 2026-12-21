@@ -2485,6 +2485,90 @@ def _build_bayside_v20() -> dict:
 # ---------------------------------------------------------------------------
 
 
+def _helios_story(
+    i: int,
+    name: str,
+    override: dict[str, object],
+    labels: dict[str, list[str]],
+    links: dict[str, list[dict[str, str]]],
+) -> dict:
+    """Build-phase story ``2.<i>``: the formula placement, then its override."""
+    sidx = i % 3
+    state = ["COMPLETED", "ACTIVE", "PLANNED"][sidx]
+    status = {
+        "COMPLETED": "COMPLETE",
+        "ACTIVE": "IN_PROGRESS",
+        "PLANNED": "BACKLOG",
+    }[state]
+    points = override.get("story_points", [3, 5, 8][i % 3])
+    story = {
+        "wbs_path": f"2.{i}",
+        "name": name,
+        "type": "story",
+        "status": status,
+        "percent_complete": {
+            "COMPLETE": 100.0,
+            "IN_PROGRESS": 40.0,
+            "BACKLOG": 0.0,
+        }[status],
+        "story_points": points,
+        # A working-day duration so the story has real width on the schedule
+        # once the sprint-window floor (ADR-0168) positions it — without one a
+        # story defaults to a 1-day sliver. Scaled ~points/2 and kept inside the
+        # ~10-working-day sprint so the parallel stories all fit their window.
+        "duration": {2: 2, 3: 2, 5: 3, 8: 5}[points],
+        # Two engineers share the build; the timeline then load-balances a
+        # couple of stories between them as sprints fill up.
+        "assignee": ["mei", "nadia"][i % 2],
+        "sprint": f"he-sprint-{sidx + 1}",
+        "delivery_mode": "scrum",
+        "governance_class": "flow",
+    }
+    story.update(override)
+    if story.get("sprint") is None:
+        del story["sprint"]
+    if f"2.{i}" in labels:
+        story["labels"] = labels[f"2.{i}"]
+    if f"2.{i}" in links:
+        story["links"] = links[f"2.{i}"]
+    return story
+
+
+def _add_helios_cutover(tasks: list, deps: list, opens_on: str) -> None:
+    """Append the cutover tasks ``6.1``-``6.3`` and their FS chain."""
+    cutover = [
+        # (name, duration, optimistic, pessimistic)
+        ("Production data migration", 4, 3, 12),
+        ("User acceptance testing", 5, 4, 15),
+        ("Go-live readiness review", 2, 1, 6),
+    ]
+    for i, (name, ml, opt, pess) in enumerate(cutover, start=1):
+        wbs = f"6.{i}"
+        row: dict[str, object] = {
+            "wbs_path": wbs,
+            "name": name,
+            "status": "NOT_STARTED",
+            "duration": ml,
+            "estimate": {"optimistic": opt, "most_likely": ml, "pessimistic": pess},
+            "governance_class": "gated",
+            "delivery_mode": "waterfall",
+            "assignee": "ivan",
+        }
+        if i == 1:
+            # Opens after Build Sprint 3 closes (D(101)).
+            row["planned_start"] = opens_on
+        tasks.append(row)
+        if i > 1:
+            deps.append(
+                {
+                    "predecessor": f"6.{i - 1}",
+                    "successor": wbs,
+                    "dep_type": "FS",
+                    "lag": 0,
+                }
+            )
+
+
 def _build_helios_v20() -> dict:
     ns = "helios"
     tasks, deps = [], []
@@ -2715,7 +2799,6 @@ def _build_helios_v20() -> dict:
             "target_milestone": "4",
         },
     ]
-    states = ["COMPLETED", "ACTIVE", "PLANNED"]
     # Final-state overrides by wbs (#1784), on top of the formula placement, so
     # sprint aggregates reconcile with member stories: Sprint 1 varies its points
     # (COMPLETE sum 21); Sprint 2 reads as a mid-flight board (a completed
@@ -2780,46 +2863,15 @@ def _build_helios_v20() -> dict:
         },
     }
     for i, name in enumerate(stories, start=1):
-        sidx = i % 3
-        state = states[sidx]
-        status = {
-            "COMPLETED": "COMPLETE",
-            "ACTIVE": "IN_PROGRESS",
-            "PLANNED": "BACKLOG",
-        }[state]
-        override = overrides.get(f"2.{i}", {})
-        points = override.get("story_points", [3, 5, 8][i % 3])
-        story = {
-            "wbs_path": f"2.{i}",
-            "name": name,
-            "type": "story",
-            "status": status,
-            "percent_complete": {
-                "COMPLETE": 100.0,
-                "IN_PROGRESS": 40.0,
-                "BACKLOG": 0.0,
-            }[status],
-            "story_points": points,
-            # A working-day duration so the story has real width on the schedule
-            # once the sprint-window floor (ADR-0168) positions it — without one a
-            # story defaults to a 1-day sliver. Scaled ~points/2 and kept inside the
-            # ~10-working-day sprint so the parallel stories all fit their window.
-            "duration": {2: 2, 3: 2, 5: 3, 8: 5}[points],
-            # Two engineers share the build; the timeline then load-balances a
-            # couple of stories between them as sprints fill up.
-            "assignee": ["mei", "nadia"][i % 2],
-            "sprint": f"he-sprint-{sidx + 1}",
-            "delivery_mode": "scrum",
-            "governance_class": "flow",
-        }
-        story.update(override)
-        if story.get("sprint") is None:
-            del story["sprint"]
-        if f"2.{i}" in helios_task_labels:
-            story["labels"] = helios_task_labels[f"2.{i}"]
-        if f"2.{i}" in helios_task_links:
-            story["links"] = helios_task_links[f"2.{i}"]
-        tasks.append(story)
+        tasks.append(
+            _helios_story(
+                i,
+                name,
+                overrides.get(f"2.{i}", {}),
+                helios_task_labels,
+                helios_task_links,
+            )
+        )
     # cross-phase dependency: the data-migration story depends on the planning data-model task
     deps.append({"predecessor": "1.5", "successor": "2.17", "dep_type": "FS", "lag": 0})
 
@@ -2851,37 +2903,7 @@ def _build_helios_v20() -> dict:
             "delivery_mode": "waterfall",
         }
     )
-    cutover = [
-        # (name, duration, optimistic, pessimistic)
-        ("Production data migration", 4, 3, 12),
-        ("User acceptance testing", 5, 4, 15),
-        ("Go-live readiness review", 2, 1, 6),
-    ]
-    for i, (name, ml, opt, pess) in enumerate(cutover, start=1):
-        wbs = f"6.{i}"
-        row: dict[str, object] = {
-            "wbs_path": wbs,
-            "name": name,
-            "status": "NOT_STARTED",
-            "duration": ml,
-            "estimate": {"optimistic": opt, "most_likely": ml, "pessimistic": pess},
-            "governance_class": "gated",
-            "delivery_mode": "waterfall",
-            "assignee": "ivan",
-        }
-        if i == 1:
-            # Opens after Build Sprint 3 closes (D(101)).
-            row["planned_start"] = D(102)
-        tasks.append(row)
-        if i > 1:
-            deps.append(
-                {
-                    "predecessor": f"6.{i - 1}",
-                    "successor": wbs,
-                    "dep_type": "FS",
-                    "lag": 0,
-                }
-            )
+    _add_helios_cutover(tasks, deps, D(102))
     # The production run executes the migration the build rehearsed.
     deps.append({"predecessor": "2.17", "successor": "6.1", "dep_type": "FS", "lag": 0})
     deps.append({"predecessor": "2.19", "successor": "6.1", "dep_type": "FS", "lag": 0})

@@ -87,27 +87,31 @@ def _triple(
     }
 
 
+def _apply_plan(project: dict[str, Any], plan: dict[str, Any]) -> None:
+    """Apply one :data:`_PLAN` entry to its project, in place."""
+    tasks = {t["wbs_path"]: t for t in project["tasks"]}
+    for wbs, spec in plan["estimates"].items():
+        task = tasks[wbs]
+        duration, optimistic, pessimistic = spec or (None, None, None)
+        if duration:
+            task["duration"] = duration
+        elif "estimate" in task:
+            continue
+        task["estimate"] = _triple(task["duration"], optimistic, pessimistic)
+    for wbs in plan.get("drop_start", []):
+        tasks[wbs].pop("planned_start", None)
+    for wbs, start in plan.get("set_start", {}).items():
+        tasks[wbs]["planned_start"] = start
+    for pred, succ in plan.get("dependencies", []):
+        project["dependencies"].append(
+            {"predecessor": pred, "successor": succ, "dep_type": "FS", "lag": 0}
+        )
+
+
 def apply_forecast_spread(seed: dict[str, Any], file_key: str) -> dict[str, Any]:
     """Apply this file's :data:`_PLAN` entries to a built seed document and return it."""
     for project in seed["projects"]:
         plan = _PLAN.get((file_key, project["slug"]))
-        if plan is None:
-            continue
-        tasks = {t["wbs_path"]: t for t in project["tasks"]}
-        for wbs, spec in plan["estimates"].items():
-            task = tasks[wbs]
-            duration, optimistic, pessimistic = spec or (None, None, None)
-            if duration:
-                task["duration"] = duration
-            elif "estimate" in task:
-                continue
-            task["estimate"] = _triple(task["duration"], optimistic, pessimistic)
-        for wbs in plan.get("drop_start", []):
-            tasks[wbs].pop("planned_start", None)
-        for wbs, start in plan.get("set_start", {}).items():
-            tasks[wbs]["planned_start"] = start
-        for pred, succ in plan.get("dependencies", []):
-            project["dependencies"].append(
-                {"predecessor": pred, "successor": succ, "dep_type": "FS", "lag": 0}
-            )
+        if plan is not None:
+            _apply_plan(project, plan)
     return seed
