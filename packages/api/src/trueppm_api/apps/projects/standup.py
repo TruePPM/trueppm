@@ -37,6 +37,7 @@ from trueppm_api.apps.projects.utilization import (
     _exception_ranges,
     _raw_calendar,
 )
+from trueppm_api.apps.scheduling.services import project_zone
 
 if TYPE_CHECKING:
     from trueppm_api.apps.projects.models import Project, Sprint
@@ -214,7 +215,8 @@ def _last_working_day_start(project: Project, sprint: Sprint, now: _dt.datetime)
 
     from trueppm_scheduler import InvalidScheduleInput, previous_working_day
 
-    today = timezone.localdate(now)
+    zone = project_zone(project)
+    today = timezone.localdate(now, timezone=zone)
     # The engine's walk (#5009) over the RAW ``project.calendar`` mask + exceptions, not
     # ``compose_project_calendar()`` — widening it to layers is a behavior change.
     # A calendar with no working day in the last _MAX_BACK_SCAN_DAYS stops at that
@@ -225,9 +227,7 @@ def _last_working_day_start(project: Project, sprint: Sprint, now: _dt.datetime)
     except InvalidScheduleInput:
         day = floor
 
-    start = timezone.make_aware(
-        _dt.datetime.combine(day, _dt.time.min), timezone.get_current_timezone()
-    )
+    start = timezone.make_aware(_dt.datetime.combine(day, _dt.time.min), zone)
     activated = sprint.activated_at
     if activated is not None and activated > start:
         return activated

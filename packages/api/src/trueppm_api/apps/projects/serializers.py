@@ -182,6 +182,7 @@ from trueppm_api.apps.resources.services import (
     rostered_resource_ids,
     task_is_summary,
 )
+from trueppm_api.apps.scheduling.services import project_today, project_todays
 from trueppm_api.core.schema_fields import ArbitraryValueMapField, DecimalStringField
 
 User = get_user_model()
@@ -199,6 +200,18 @@ _CREATE_ONLY_FIELD_MSG = "This field is only accepted when creating a project."
 
 
 _UNSET: Any = object()
+
+
+def _context_today(context: dict[str, Any], project_id: Any, project: Any = None) -> date:
+    """``project_today`` resolved once per project per response, cached on the context."""
+    cache = context.setdefault("_project_todays", {})
+    if project_id not in cache:
+        if project is None:
+            cache.update(project_todays([project_id]))
+            cache.setdefault(project_id, project_today(None))
+        else:
+            cache[project_id] = project_today(project)
+    return cast("date", cache[project_id])
 
 
 class CommitProjectResultSerializer(serializers.Serializer[dict[str, Any]]):
@@ -7840,7 +7853,9 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             return None
         # Floor a same-day baseline at 1 day so a 1-day task's SPI isn't suppressed.
         duration_days = max((baseline_finish - baseline_start).days, 1)
-        elapsed_days = (timezone.localdate() - baseline_start).days
+        elapsed_days = (
+            _context_today(cast("dict[str, Any]", self.context), obj.project_id) - baseline_start
+        ).days
         if elapsed_days <= 0:
             return None  # hasn't started per baseline
         planned_pct = min(100.0, elapsed_days / duration_days * 100.0)
@@ -14288,7 +14303,7 @@ class MeWorkActiveSprintSerializer(serializers.Serializer[Any]):
         return str(obj.project.name)
 
     def get_days_remaining(self, obj: Any) -> int:
-        today = timezone.localdate()
+        today = _context_today(cast("dict[str, Any]", self.context), obj.project_id, obj.project)
         return max(0, int((obj.finish_date - today).days))
 
 

@@ -22,12 +22,13 @@ swallow one, and receivers are required to be idempotent.
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
 from typing import Any
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.core.cache import cache
-from django.utils import timezone
 
+from trueppm_api.apps.scheduling.services import project_today
 from trueppm_api.core.extension_signals import dispatch_extension_signal
 
 from .forecast_staleness import forecast_staleness_from_run
@@ -76,14 +77,14 @@ def notify_if_forecast_stale(project_id: Any) -> bool:
         ).first()
         if run is None:
             return False
-        current, recalculated_at = Project.objects.filter(pk=project_id).values_list(
-            "last_sync_version", "recalculated_at"
-        ).first() or (None, None)
+        current, recalculated_at, zone_name = Project.objects.filter(pk=project_id).values_list(
+            "last_sync_version", "recalculated_at", "timezone"
+        ).first() or (None, None, "")
         facts = forecast_staleness_from_run(
             run,
             plan_version_current=current,
             recalculated_at=recalculated_at,
-            today=timezone.localdate(),
+            today=project_today(SimpleNamespace(timezone=zone_name)),
             ignore_epoch=True,
         )
         if facts["forecast_staleness"] not in _SIGNALED:

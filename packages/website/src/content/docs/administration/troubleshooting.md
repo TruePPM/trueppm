@@ -432,7 +432,7 @@ reach and the first few ids:
 
 | Sweep | Schedule | Soft limit | Log text |
 |---|---|---|---|
-| Sprint burndown snapshots | nightly | 120 s | `update_sprint_burndown_snapshots: soft time limit exceeded; N item(s) not processed (first: ...)` |
+| Sprint burndown snapshots | nightly; hourly in 0.5 | 120 s | `update_sprint_burndown_snapshots: soft time limit exceeded; N item(s) not processed (first: ...)` |
 | Recurring task occurrences | hourly | 120 s | `generate_recurring_occurrences: soft time limit exceeded; N item(s) not processed (first: ...)` |
 | Daily forecast floor | nightly | 110 s | `capture_daily_forecast_floor: soft time limit exceeded; N project(s) not processed (first: ...)` |
 | Weekly digests | hourly | 280 s | `send_due_digests: soft time limit exceeded; N user(s) not processed for <event> (first: <ids>)` |

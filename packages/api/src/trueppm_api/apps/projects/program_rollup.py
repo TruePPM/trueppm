@@ -80,6 +80,12 @@ from trueppm_api.apps.projects.models import (
     Task,
     TaskStatus,
 )
+from trueppm_api.apps.scheduling.services import (
+    ids_by_today,
+    project_today,
+    project_todays,
+    today_q,
+)
 
 # KPIs without a per-project source yet (ADR-0088). The reason string is stable
 # so the web layer and #673's preview can branch on it.
@@ -169,7 +175,6 @@ def compute_program_rollup(
     writes, safe to call on every GET.
     """
     as_of = timezone.now()
-    today = timezone.localdate()
     policy = program.rollup_aggregation_policy or AggregationPolicy.WORST.value
     enabled = list(program.rollup_enabled_kpis or [])
 
@@ -202,7 +207,7 @@ def compute_program_rollup(
     # schedule_health per project is always needed: it is both a KPI and the
     # source of the headline program health dot (ADR-0088). Also drives the weekly
     # program-health digest.
-    schedule_health_by_project = _schedule_health_by_project(project_ids, today, spi_out=spi_out)
+    schedule_health_by_project = _schedule_health_by_project(project_ids, spi_out=spi_out)
     if schedule_bands_out is not None:
         schedule_bands_out.update(schedule_health_by_project)
     program_health = _reduce_health(
@@ -212,7 +217,6 @@ def compute_program_rollup(
     kpis = _kpi_entries(
         enabled,
         project_ids,
-        today=today,
         policy=effective_policy,
         weights=task_weights,
         cost_kpis=cost_kpis,
@@ -247,7 +251,6 @@ def _kpi_entries(
     enabled: list[str],
     project_ids: list[Any],
     *,
-    today: datetime.date,
     policy: str,
     weights: dict[Any, float],
     cost_kpis: dict[str, dict[str, Any]],
@@ -271,7 +274,7 @@ def _kpi_entries(
         # pass serves both.
         RollupKpi.SCHEDULE_HEALTH.value: lambda: band_entry(schedule_bands, REASON_NO_PLANNED_WORK),
         RollupKpi.MILESTONE_HEALTH.value: lambda: band_entry(
-            _milestone_health_by_project(project_ids, today), REASON_NO_MILESTONES
+            _milestone_health_by_project(project_ids), REASON_NO_MILESTONES
         ),
         RollupKpi.CRITICAL_TASKS.value: lambda: {
             "available": True,
@@ -419,7 +422,8 @@ def p80_completion_entry(project_ids: list[Any]) -> dict[str, Any]:
                 pk__in=list(latest)
             ).values_list("pk", "last_sync_version", "recalculated_at")
         }
-        today = timezone.localdate()
+        # ``latest`` is keyed by the id as a string.
+        todays = {str(pk): day for pk, day in project_todays(list(latest)).items()}
         stale_ids = []
         for pid, row in latest.items():
             version_now, recalculated_at = plans.get(pid, (None, None))
@@ -431,7 +435,7 @@ def p80_completion_entry(project_ids: list[Any]) -> dict[str, Any]:
                 row,
                 plan_version_current=version_now,
                 recalculated_at=recalculated_at,
-                today=today,
+                today=todays.get(str(pid)) or project_today(None),
             )["forecast_staleness"]
             if state in _STALE_FORECAST_STATES:
                 stale_ids.append(pid)
@@ -589,12 +593,10 @@ def program_project_rows(
         bands, spi_by_project = schedule_bands, spi_detail
     else:
         spi_by_project = {}
-        bands = _schedule_health_by_project(
-            readable_ids, timezone.localdate(), spi_out=spi_by_project
-        )
+        bands = _schedule_health_by_project(readable_ids, spi_out=spi_by_project)
     # Same grouped read the program's project list uses, so the row's count and that
     # list's at-risk sort agree. Absent from the dict means no qualifying task: zero.
-    at_risk_counts = drift_counts_by_project(readable_ids, timezone.localdate())
+    at_risk_counts = drift_counts_by_project(readable_ids)
     latest_updates = {
         u.project_id: u
         for u in StatusUpdate.objects.filter(project_id__in=readable_ids)
@@ -847,7 +849,6 @@ def top_contributing_project(program: Program, user: Any) -> dict[str, Any] | No
     when there is none or every one's band is ``unknown`` (no data to attribute
     the program's state to).
     """
-    today = timezone.localdate()
     # Drafts are excluded (#2962/#3128) for the same reason as compute_program_rollup
     # above, and one more: this function names ONE project in the weekly program-health
     # email. Attributing a program's health to a plan nobody has committed to would
@@ -866,7 +867,7 @@ def top_contributing_project(program: Program, user: Any) -> dict[str, Any] | No
     )
     if not project_ids:
         return None
-    return worst_project(project_ids, _schedule_health_by_project(project_ids, today))
+    return worst_project(project_ids, _schedule_health_by_project(project_ids))
 
 
 def worst_project(project_ids: list[Any], bands: dict[Any, str]) -> dict[str, Any] | None:
@@ -916,7 +917,9 @@ def worst_project(project_ids: list[Any], bands: dict[Any, str]) -> dict[str, An
     return {"id": worst_id, "name": names.get(worst_id, ""), "health": worst_band}
 
 
-def next_program_milestone(project_ids: list[Any], today: datetime.date) -> dict[str, Any] | None:
+def next_program_milestone(
+    project_ids: list[Any], today: datetime.date | None = None
+) -> dict[str, Any] | None:
     """The soonest milestone across ``project_ids`` that is due today or later (#4855).
 
     The program twin of the project Overview's ``next_milestone``
@@ -925,17 +928,19 @@ def next_program_milestone(project_ids: list[Any], today: datetime.date) -> dict
     a live milestone task whose forecast finish (``early_finish``) is today or later,
     the earliest first. Ties break by project name, then milestone name, so the answer
     is stable. ``project_ids`` is the projects the caller is a member of; a milestone
-    on any other project is a per-project figure the caller may not read. One query.
+    on any other project is a per-project figure the caller may not read. ``today``
+    defaults to each project's own clock, so the query count does not grow with the
+    number of projects.
     """
     if not project_ids:
         return None
+    due = (
+        Q(early_finish__gte=today)
+        if today is not None
+        else today_q(project_todays(project_ids), "early_finish__gte")
+    )
     row = (
-        Task.objects.filter(
-            project_id__in=project_ids,
-            is_deleted=False,
-            is_milestone=True,
-            early_finish__gte=today,
-        )
+        Task.objects.filter(due, project_id__in=project_ids, is_deleted=False, is_milestone=True)
         .order_by("early_finish", "project__name", "name", "id")
         .values("id", "name", "early_finish", "project_id", "project__name")
         .first()
@@ -943,7 +948,7 @@ def next_program_milestone(project_ids: list[Any], today: datetime.date) -> dict
     if row is None:
         return None
     finish = row["early_finish"]
-    # Never None: the filter above requires early_finish >= today.
+    # Never None: the filter above requires early_finish on or after a today.
     assert finish is not None
     return {
         "id": str(row["id"]),
@@ -1141,7 +1146,7 @@ def task_percent_complete_rollup_expr(*, subtasks_only: bool = False) -> RawSQL:
 
 
 def drift_counts_by_project(
-    project_ids: Collection[Any], today: datetime.date
+    project_ids: Collection[Any], today: datetime.date | None = None
 ) -> dict[Any, tuple[int, int]]:
     """project_id → ``(overdue_count, at_risk_count)`` for the program's project roster.
 
@@ -1175,6 +1180,11 @@ def drift_counts_by_project(
     if not project_ids:
         return {}
     incomplete = ~Q(status=TaskStatus.COMPLETE)
+    late = (
+        Q(early_finish__lt=today)
+        if today is not None
+        else today_q(project_todays(project_ids), "early_finish__lt")
+    )
     # Task.committed, not Task.objects: backlog cards, epics and recurring templates
     # carry no schedule (ADR-1152), so they can be neither overdue nor at risk. This is
     # the same population as the project overview's late count (#3676).
@@ -1186,12 +1196,12 @@ def drift_counts_by_project(
         # contribute to either Count below no matter what _is_phase turns out
         # to be is excluded first, so the per-row ltree EXISTS only runs for
         # rows whose answer can matter.
-        .filter(Q(early_finish__lt=today) | (Q(total_float__isnull=False) & Q(total_float__lte=5)))
+        .filter(late | (Q(total_float__isnull=False) & Q(total_float__lte=5)))
         .annotate(_is_phase=task_is_cpm_rollup_expr())
         .filter(_is_phase=False, is_subtask=False)
         .values("project_id")
         .annotate(
-            overdue=Count("id", filter=Q(early_finish__lt=today)),
+            overdue=Count("id", filter=late),
             at_risk=Count("id", filter=Q(total_float__isnull=False) & Q(total_float__lte=5)),
         )
     )
@@ -1409,7 +1419,7 @@ def spi_health_band(spi: float) -> str:
 
 def _schedule_health_by_project(
     project_ids: list[Any],
-    today: datetime.date,
+    today: datetime.date | None = None,
     *,
     spi_out: dict[Any, tuple[float | None, str | None]] | None = None,
 ) -> dict[Any, str]:
@@ -1417,10 +1427,15 @@ def _schedule_health_by_project(
 
     Counts come from :func:`spi_counts_by_project`, the same function the project
     overview uses. A project with no due-by-today work is ``unknown`` and is
-    excluded from the program reduce.
+    excluded from the program reduce. ``today`` defaults to each project's own clock.
     """
     basis: dict[Any, str] = {}
-    counts = spi_counts_by_project(project_ids, today, basis_out=basis)
+    counts: dict[Any, tuple[int, int]] = {}
+    groups = (
+        {today: project_ids} if today is not None else ids_by_today(project_todays(project_ids))
+    )
+    for day, ids in groups.items():
+        counts.update(spi_counts_by_project(ids, day, basis_out=basis))
     out: dict[Any, str] = {}
     for pid in project_ids:
         planned, complete = counts.get(pid, (0, 0))
@@ -1454,7 +1469,9 @@ def _milestone_band(milestones: list[Any], today: datetime.date, soon: datetime.
     return band
 
 
-def _milestone_health_by_project(project_ids: list[Any], today: datetime.date) -> dict[Any, str]:
+def _milestone_health_by_project(
+    project_ids: list[Any], today: datetime.date | None = None
+) -> dict[Any, str]:
     """project_id → milestone health band from milestone task dates.
 
     critical if any milestone is overdue and not complete; at_risk if any
@@ -1470,9 +1487,13 @@ def _milestone_health_by_project(project_ids: list[Any], today: datetime.date) -
     ).values("project_id", "early_finish", "status", "percent_complete"):
         grouped[r["project_id"]].append(r)
 
-    # engine-boundary-ok: calendar bookkeeping, not schedule math
-    soon = today + datetime.timedelta(days=7)
-    return {pid: _milestone_band(ms, today, soon) for pid, ms in grouped.items()}
+    todays = dict.fromkeys(project_ids, today) if today is not None else project_todays(project_ids)
+    out: dict[Any, str] = {}
+    for pid, ms in grouped.items():
+        day = todays.get(pid) or project_today(None)
+        # engine-boundary-ok: calendar bookkeeping, not schedule math
+        out[pid] = _milestone_band(ms, day, day + datetime.timedelta(days=7))
+    return out
 
 
 def _baseline_variance_by_project(project_ids: list[Any]) -> dict[Any, float]:

@@ -16,6 +16,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from trueppm_api.apps.scheduling.services import project_today, project_zone
 from trueppm_api.apps.timetracking.models import (
     ActiveTimer,
     TimeEntry,
@@ -88,8 +89,8 @@ def log_time(
     """Create a logged :class:`TimeEntry`.
 
     ``user`` is the server-set owner (never client-supplied); the caller resolves it
-    from ``request.user``. ``entry_date`` defaults to the caller's local "today"
-    (``timezone.localdate()``), matching ``/me/work``'s today bucket. ``task`` is
+    from ``request.user``. ``entry_date`` defaults to "today" on the task's project clock
+    (the workspace's for non-project time), matching ``/me/work``'s buckets. ``task`` is
     ``None`` only for non-project time; the serializer has already required a
     non-project ``category`` for it.
     """
@@ -97,7 +98,7 @@ def log_time(
         user=user,
         task=task,
         minutes=minutes,
-        entry_date=entry_date or timezone.localdate(),
+        entry_date=entry_date or project_today(task.project if task is not None else None),
         note=note,
         source=source,
         category=category,
@@ -138,7 +139,7 @@ def start_timer(*, user: _User, task: Task, note: str = "") -> tuple[ActiveTimer
             _project_is_archived_now(existing_project_id)
             or not _member_can_still_log_time(user, existing_project_id)
             # ADR-1495 §3: the prior timer's week was approved while it ran.
-            or week_is_approved(user.pk, timezone.localdate(existing.started_at), lock=True)
+            or week_is_approved(user.pk, _timer_date(existing), lock=True)
         ):
             existing.delete()
         else:
@@ -200,7 +201,7 @@ def stop_timer(*, user: _User) -> TimeEntry | str | None:
     if _project_is_archived_now(project_id) or not _member_can_still_log_time(user, project_id):
         timer.delete()
         return None
-    if week_is_approved(user.pk, timezone.localdate(timer.started_at), lock=True):
+    if week_is_approved(user.pk, _timer_date(timer), lock=True):
         # The timer's week was approved while it ran (ADR-1495 §3). The approved week
         # is read-only, so the elapsed time cannot be logged into it; discard the timer
         # rather than raise, for the same reason as the lapsed-access branch above, and
@@ -210,6 +211,11 @@ def stop_timer(*, user: _User) -> TimeEntry | str | None:
     return _finalize(timer)
 
 
+def _timer_date(timer: ActiveTimer) -> date:
+    """The day the timer started, on its task's project clock."""
+    return timezone.localdate(timer.started_at, timezone=project_zone(timer.task.project))
+
+
 def _finalize(timer: ActiveTimer) -> TimeEntry:
     """Convert a running timer into a logged ``TimeEntry`` and delete the timer row.
 
@@ -217,7 +223,7 @@ def _finalize(timer: ActiveTimer) -> TimeEntry:
     timer still logs something) and **capped** at the stale ceiling so a timer left
     running over a weekend logs the ceiling, not thousands of minutes. The cap is also
     clamped to the model's 1440-minute maximum to preserve the row invariant even if the
-    ceiling is misconfigured above 24 h. The entry dates to ``localdate(started_at)`` so
+    ceiling is misconfigured above 24 h. The entry dates to :func:`_timer_date` so
     a timer crossing midnight is attributed to the day the work started. Must be called
     inside a transaction (``start_timer`` / ``stop_timer`` provide it).
     """
@@ -228,7 +234,7 @@ def _finalize(timer: ActiveTimer) -> TimeEntry:
         user_id=timer.user_id,
         task_id=timer.task_id,
         minutes=minutes,
-        entry_date=timezone.localdate(timer.started_at),
+        entry_date=_timer_date(timer),
         note=timer.note,
         source=TimeEntrySource.TIMER,
     )

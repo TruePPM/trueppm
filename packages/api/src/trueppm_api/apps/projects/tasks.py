@@ -853,27 +853,40 @@ def _warn_sweep_truncated(task_name: str, unreached: list[object]) -> None:
     name="projects.update_sprint_burndown_snapshots",
 )
 def update_sprint_burndown_snapshots(self: object) -> None:
-    """Write yesterday's burndown row for every ACTIVE sprint.
+    """Fill yesterday's burndown row for every ACTIVE sprint that has none.
 
-    Beat: 01:00 UTC daily. Real-time UPSERTs from the task_status_changed
-    signal cover today's row; this Beat task fills in days where no status
-    changed (and therefore no signal fired).
+    Beat: hourly. Real-time UPSERTs from the task_status_changed signal cover
+    today's row; this Beat task fills in days where no status changed (and therefore
+    no signal fired). "Yesterday" is the day before today on each sprint's project
+    clock, and an existing row is never overwritten: it holds that day's state.
     """
     from trueppm_api.apps.projects.models import Sprint, SprintState
     from trueppm_api.apps.projects.services import upsert_burndown_for_sprint
+    from trueppm_api.apps.scheduling.services import project_today, workspace_clock
 
-    yesterday = timezone.localdate() - timedelta(days=1)
+    # "Yesterday" is per project (#5385), so the sweep runs hourly and only fills a
+    # missing row: the first run after a project's midnight closes its day.
+    clock = workspace_clock()
     # Deterministic order plus a resume cursor: a truncated run saves the last
     # completed sprint so the next run starts after it and wraps (#4420), instead of
     # re-cutting the same tail forever. The WARNING names the unreached sprints.
     sprints = rotate_after_cursor(
         "update_sprint_burndown_snapshots",
-        list(Sprint.objects.filter(state=SprintState.ACTIVE, is_deleted=False).order_by("pk")),
+        list(
+            Sprint.objects.filter(state=SprintState.ACTIVE, is_deleted=False)
+            .select_related("project")
+            .order_by("pk")
+        ),
         lambda s: s.pk,
     )
     for index, sprint in enumerate(sprints):
         try:
-            upsert_burndown_for_sprint(sprint, snapshot_date=yesterday)
+            today = project_today(sprint.project, workspace=clock)
+            upsert_burndown_for_sprint(
+                sprint,
+                snapshot_date=today - timedelta(days=1),  # engine-boundary-ok: calendar day
+                overwrite=False,
+            )
         except SoftTimeLimitExceeded:
             # Per-item fault isolation must not swallow the task-level time limit:
             # an `except Exception` below would log this as one sprint's failure and

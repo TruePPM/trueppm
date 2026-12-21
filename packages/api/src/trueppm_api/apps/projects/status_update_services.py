@@ -39,6 +39,7 @@ from trueppm_api.apps.projects.models import (
     Task,
     TaskStatus,
 )
+from trueppm_api.apps.scheduling.services import project_zone
 from trueppm_api.apps.workspace.serializers import display_name_for
 
 logger = logging.getLogger(__name__)
@@ -328,7 +329,8 @@ def _counts(
                 None, as_of, "status_update.slipped_since_previous", "no_previous_update"
             ),
         }
-    since = timezone.localdate(previous.posted_at)
+    # Compared with actual_finish, which is a date on the project's clock.
+    since = timezone.localdate(previous.posted_at, timezone=project_zone(project))
     completed = (
         Task.committed.filter(project=project, status=TaskStatus.COMPLETE, actual_finish__gte=since)
         .annotate(_is_phase=task_is_phase_expr())

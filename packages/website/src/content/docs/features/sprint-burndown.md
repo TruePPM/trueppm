@@ -1,6 +1,7 @@
 ---
 title: Sprint burndown
 description: Actual vs ideal burn line, scope-add markers, today line, and forecast close date.
+documentedFor: "0.5"
 ---
 
 This is for anyone tracking how a sprint is progressing — the Scrum Master watching for trouble, or a PM checking whether the team is on pace. A **burndown chart** tracks how much work is left in the current sprint, day by day, against how much should be left if the team stays on pace — so a chart that trends toward zero on schedule means the sprint is healthy, and one trailing above the line means work is falling behind. The chart shows the Actual line (solid), the Ideal pace line (dashed), amber dots marking days when new work was added mid-sprint, and a vertical line marking today — with a trending callout below the chart and a forecast close date to the right.
@@ -41,6 +42,10 @@ A **Burn down / Burn up / Combined** toggle sits on the chart card. **Burn up** 
 The ideal line is computed client-side from `committed_points`; the API does not return it.
 
 ## Where the data comes from
+
+:::note[Ships in 0.5]
+In 0.5 a snapshot day will follow the project's own timezone, not the server's. The Beat task will run hourly and write a project's previous day only when that day has no row. The current release runs it once a day at 01:00 UTC.
+:::
 
 - `SprintBurnSnapshot` rows are written daily at 01:00 UTC by the `update_sprint_burndown_snapshots` Beat task.
 - Real-time UPSERTs fire from the `task_status_changed` signal whenever a task in the active sprint changes status — today's row stays current without waiting for the nightly job.
