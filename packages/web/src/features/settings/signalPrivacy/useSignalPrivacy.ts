@@ -82,7 +82,7 @@ export interface SignalPair {
 }
 
 /** Terminal + open states of a ceiling-raise proposal (mirrors CeilingRaiseStatus, issue 930). */
-export type CeilingRaiseStatus = 'open' | 'ratified' | 'rejected' | 'expired';
+export type CeilingRaiseStatus = 'open' | 'ratified' | 'rejected' | 'expired' | 'superseded';
 
 /** Ratification choices a team member can cast (ADR-0104 Amendment A). */
 export type CeilingVoteChoice = 'approve' | 'reject';
@@ -95,7 +95,8 @@ export interface CeilingVote {
 }
 
 /**
- * A ceiling-raise ratification proposal with its live tally (ADR-0104 Amendment A / issue 930).
+ * A ceiling-raise ratification proposal with its tally (ADR-0104 Amendment A / issue 930).
+ * The counts are live while the proposal is open and frozen once it is resolved.
  *
  * `proposed_by` and each `votes[].voter` are user ids, not display names — the panel
  * deliberately attributes by "you" + counts rather than naming voters (name-level
@@ -115,6 +116,8 @@ export interface CeilingProposal {
   reject_count: number;
   eligible_count: number;
   threshold: number;
+  /** Cast votes left out of the counts because the voter is no longer eligible. */
+  disregarded_vote_count: number;
   your_vote: CeilingVoteChoice | null;
   can_vote: boolean;
   votes: CeilingVote[];

@@ -743,7 +743,7 @@ def _emit_proposal_changed(proposal: SignalCeilingRaiseProposal) -> None:
 
 
 def _resolve_proposal(
-    proposal: SignalCeilingRaiseProposal, new_status: str
+    proposal: SignalCeilingRaiseProposal, new_status: str, voter_ids: set[Any] | None = None
 ) -> SignalCeilingRaiseProposal:
     """Move an OPEN proposal to a terminal state; apply the raise only on RATIFIED.
 
@@ -752,10 +752,17 @@ def _resolve_proposal(
     the ceiling by other means never gets a surprise double-jump, and a ratification can
     never *lower* a ceiling (Amendment A.4). Every terminal state emits the lifecycle
     signal on commit. Must be called under a row lock on ``proposal``.
+
+    This is the only way out of OPEN, so it is also where the tally is frozen. A caller
+    that has just decided on a roster passes it as ``voter_ids``, so the snapshot is
+    the arithmetic that decided the outcome and not a second, later roster read.
     """
+    if voter_ids is None:
+        voter_ids = _team_voter_ids(proposal.project_id)
+    proposal.resolution_tally = _live_tally(proposal, voter_ids)
     proposal.status = new_status
     proposal.resolved_at = timezone.now()
-    proposal.save(update_fields=["status", "resolved_at"])
+    proposal.save(update_fields=["status", "resolved_at", "resolution_tally"])
     if new_status == CeilingRaiseStatus.RATIFIED:
         policy = get_or_create_policy(proposal.project)
         current = policy.ceiling_of(proposal.signal_key)
@@ -790,6 +797,7 @@ def _count_current_votes(
     can only ever reach an OPEN proposal — :func:`_tally_and_maybe_apply` returns
     immediately once the status is terminal and a ratified raise is never revisited —
     so no offboarding can retroactively flip a decision that has already been applied.
+    A terminal proposal's displayed counts are frozen too (:func:`_resolve_proposal`).
     """
     approve = 0
     reject = 0
@@ -820,13 +828,13 @@ def _tally_and_maybe_apply(proposal: SignalCeilingRaiseProposal) -> SignalCeilin
     threshold = ratification_threshold(eligible)
     approve, reject, _disregarded = _count_current_votes(proposal, voter_ids)
     if approve >= threshold:
-        return _resolve_proposal(proposal, CeilingRaiseStatus.RATIFIED)
+        return _resolve_proposal(proposal, CeilingRaiseStatus.RATIFIED, voter_ids)
     # Approval can no longer reach the bar (even every remaining member voting yes
     # falls short) — reject early rather than wait out the timeout. Guarded on a
     # non-empty roster: with no eligible voters yet the proposal stays OPEN (it will
     # expire) rather than auto-rejecting on a vacuous "unreachable" check.
     if eligible > 0 and reject > eligible - threshold:
-        return _resolve_proposal(proposal, CeilingRaiseStatus.REJECTED)
+        return _resolve_proposal(proposal, CeilingRaiseStatus.REJECTED, voter_ids)
     return proposal
 
 
@@ -1018,7 +1026,12 @@ def live_open_proposals(project_id: Any) -> dict[str, SignalCeilingRaiseProposal
 def proposal_tally(
     proposal: SignalCeilingRaiseProposal, voter_ids: set[Any] | None = None
 ) -> dict[str, int]:
-    """Current approve/reject/eligible/threshold counts for a proposal (read).
+    """Approve/reject/eligible/threshold counts for a proposal (read).
+
+    An OPEN proposal is tallied against the current roster. A resolved one returns the
+    counts frozen when it was resolved (``resolution_tally``), so a later departure
+    cannot make a ratified proposal read as short of its own bar. Rows resolved before
+    the snapshot existed have none and are still tallied live.
 
     Pass ``voter_ids`` (the precomputed roster, identical across a project's proposals)
     to avoid one roster query per proposal when serializing a list.
@@ -1031,8 +1044,15 @@ def proposal_tally(
     the project", and cannot tell a member their own vote has stopped counting. It is
     the count of cast votes whose caster is no longer eligible — normally 0.
     """
+    if proposal.status != CeilingRaiseStatus.OPEN and proposal.resolution_tally is not None:
+        return dict(proposal.resolution_tally)
     if voter_ids is None:
         voter_ids = _team_voter_ids(proposal.project_id)
+    return _live_tally(proposal, voter_ids)
+
+
+def _live_tally(proposal: SignalCeilingRaiseProposal, voter_ids: set[Any]) -> dict[str, int]:
+    """The tally of ``proposal``'s votes against the roster ``voter_ids``."""
     eligible = len(voter_ids)
     approve, reject, disregarded = _count_current_votes(proposal, voter_ids)
     return {

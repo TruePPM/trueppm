@@ -34,6 +34,7 @@ const OUTCOME: Record<Exclude<CeilingRaiseStatus, 'open'>, { glyph: ReactNode; l
     cls: 'text-semantic-critical',
   },
   expired: { glyph: '⋯', label: 'Expired', cls: 'text-neutral-text-disabled' },
+  superseded: { glyph: '⋯', label: 'Superseded', cls: 'text-neutral-text-secondary' },
 };
 
 interface CeilingDecisionHistoryProps {

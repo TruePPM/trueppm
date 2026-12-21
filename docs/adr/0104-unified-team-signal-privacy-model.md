@@ -337,9 +337,16 @@ None of that makes it impossible — an actor who controls the electorate defeat
 
 `signal.ceiling_proposal_resolved` keeps its §B.2 union with **the proposer**, applied *after* the eligibility floor. §B.2 chose that union specifically so "a proposer who has since left the team learns their own proposal's fate"; a departed proposer is the case it was written for, and Amendment C keeps it rather than repealing it as a side effect. The copy is governance metadata the proposer authored (which signal, from→to ceiling, outcome) and never the gated signal value, so the carve-out costs nothing the §2 ladder protects.
 
-### C.5 — Known read-side property (not introduced here, not fixed here)
+### C.5 — Read-side property (closed by #3431)
 
-`proposal_tally` recomputes against the current roster on **every** read, including reads of an already-resolved proposal. A `RATIFIED` proposal whose team has since shrunk therefore *displays* counts that no longer reach its own threshold. This predates the amendment — `_count_current_votes` has always been live — and C.3(3) is why it is only a display artifact: the authoritative record is the `status` plus the vote rows, and the raise has been applied. Snapshotting `eligible_count` / `threshold` onto the proposal at resolution would fix the display, and needs two fields and a migration; it is out of scope here and filed separately (#3431) rather than smuggled into a governance amendment.
+As first written, `proposal_tally` recomputed against the current roster on **every** read, including reads of an already-resolved proposal, so a `RATIFIED` proposal whose team had since shrunk displayed counts that no longer reached its own threshold.
+
+**Closed in 0.5.** `_resolve_proposal`, the only way out of `OPEN` (ratified, rejected, withdrawn, superseded, expired), now stores the tally in `SignalCeilingRaiseProposal.resolution_tally`: `approve_count`, `reject_count`, `eligible_count`, `threshold` and `disregarded_vote_count`. A terminal proposal is served from it; an `OPEN` one is still tallied live, so C.3 is unchanged.
+
+- **All five counts, not only the two on the denominator side.** Freezing `eligible_count` / `threshold` alone would leave the approvals live, and offboarding an approver would still produce "1 of a bar of 2" on a ratified proposal.
+- **Counts, not roster membership.** Who was eligible is not stored. The counts are enough to make the audit surface reconcile with its outcome; a per-resolution list of user ids is new personal data with its own retention question, and is not reconstructable from these counts.
+- **No backfill.** Rows resolved before the column existed hold `NULL` and keep the live read. The roster they were decided against was never recorded.
+- **Expiry is lazy (A.3).** An expired proposal freezes the roster at the write that expires it, which can be later than `expires_at`.
 
 ### C.6 — Not addressed here, and why
 

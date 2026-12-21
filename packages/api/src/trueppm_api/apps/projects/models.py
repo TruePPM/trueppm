@@ -8810,6 +8810,12 @@ class SignalCeilingRaiseProposal(models.Model):
     # set on open to created_at + SIGNAL_CEILING_PROPOSAL_TTL_HOURS (Amendment A.3).
     expires_at = models.DateTimeField()
     resolved_at = models.DateTimeField(null=True, blank=True)
+    # The counts the proposal was decided against (approve/reject/eligible/threshold/
+    # disregarded), frozen when it leaves OPEN so the audit trail keeps reconciling
+    # with its outcome after the roster moves (ADR-0104 C.5). Null while OPEN, and on
+    # rows resolved before this column existed: those are still tallied live, because
+    # the roster they were decided against was never recorded and is not guessed.
+    resolution_tally = models.JSONField(null=True, blank=True, editable=False)
 
     class Meta:
         db_table = "projects_signal_ceiling_proposal"

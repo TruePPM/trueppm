@@ -28,6 +28,7 @@ function proposal(over: Partial<CeilingProposal> = {}): CeilingProposal {
     reject_count: 0,
     eligible_count: 5,
     threshold: 3,
+    disregarded_vote_count: 0,
     your_vote: 'approve',
     can_vote: true,
     votes: [],
@@ -47,6 +48,17 @@ describe('CeilingDecisionHistory', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     // enabled flag (2nd arg) is false until expanded.
     expect(useCeilingProposalsMock).toHaveBeenCalledWith('proj-1', false);
+  });
+
+  it('renders a proposal superseded by a lowered ceiling', async () => {
+    const user = userEvent.setup();
+    useCeilingProposalsMock.mockReturnValue({
+      data: [proposal({ id: 's1', status: 'superseded' })],
+      isLoading: false,
+    });
+    renderWithProviders(<CeilingDecisionHistory projectId="proj-1" />);
+    await user.click(screen.getByRole('button', { name: /Decision history/ }));
+    expect(screen.getByText('Superseded')).toBeInTheDocument();
   });
 
   it('lists resolved decisions and hides still-open ones when expanded', async () => {

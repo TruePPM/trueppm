@@ -19,6 +19,7 @@ function proposal(over: Partial<CeilingProposal> = {}): CeilingProposal {
     reject_count: 0,
     eligible_count: 3,
     threshold: 2,
+    disregarded_vote_count: 0,
     your_vote: null,
     can_vote: true,
     votes: [],
@@ -27,6 +28,27 @@ function proposal(over: Partial<CeilingProposal> = {}): CeilingProposal {
 }
 
 describe('CeilingVoteControl', () => {
+  it('says nothing about uncounted votes when there are none', () => {
+    render(<CeilingVoteControl proposal={proposal()} onVote={vi.fn()} />);
+    expect(screen.queryByText(/not counted/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [1, '1 vote not counted: the voter is no longer on the team.'],
+    [2, '2 votes not counted: the voters are no longer on the team.'],
+  ])('explains %i uncounted vote(s), to voters and read-only viewers', (count, copy) => {
+    for (const can_vote of [true, false]) {
+      const { unmount } = render(
+        <CeilingVoteControl
+          proposal={proposal({ disregarded_vote_count: count, can_vote })}
+          onVote={vi.fn()}
+        />,
+      );
+      expect(screen.getByText(copy)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it('renders the authoritative tally text', () => {
     render(<CeilingVoteControl proposal={proposal()} onVote={vi.fn()} />);
     expect(screen.getByText('1 / 2')).toBeInTheDocument();

@@ -82395,7 +82395,7 @@
             },
             "CeilingProposal": {
                 "type": "object",
-                "description": "A ceiling-raise ratification proposal with its live tally (ADR-0104 Amendment A).",
+                "description": "A ceiling-raise ratification proposal with its tally (ADR-0104 Amendment A).\n\nThe tally is live while the proposal is open and frozen once it is resolved.",
                 "properties": {
                     "id": {
                         "type": "string"

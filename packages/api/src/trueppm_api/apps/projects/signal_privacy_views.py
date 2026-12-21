@@ -86,7 +86,10 @@ class CeilingVoteSerializer(serializers.Serializer[Any]):
 
 
 class CeilingProposalSerializer(serializers.Serializer[Any]):
-    """A ceiling-raise ratification proposal with its live tally (ADR-0104 Amendment A)."""
+    """A ceiling-raise ratification proposal with its tally (ADR-0104 Amendment A).
+
+    The tally is live while the proposal is open and frozen once it is resolved.
+    """
 
     id = serializers.CharField()
     signal = serializers.CharField()
@@ -102,8 +105,9 @@ class CeilingProposalSerializer(serializers.Serializer[Any]):
     eligible_count = serializers.IntegerField()
     threshold = serializers.IntegerField()
     # Amendment C: eligibility is evaluated at tally time, so the counts above can move
-    # when the roster does. This says how many cast votes are no longer counted, so a
-    # shrinking tally is explainable rather than mysterious. Normally 0.
+    # when the roster does while the proposal is open (they freeze once it resolves).
+    # This says how many cast votes are not counted, so a shrinking tally is
+    # explainable rather than mysterious. Normally 0.
     disregarded_vote_count = serializers.IntegerField()
     your_vote = serializers.CharField(allow_null=True)
     can_vote = serializers.BooleanField()
