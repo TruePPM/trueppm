@@ -32,6 +32,7 @@ from trueppm_api.apps.projects.board_activity import (
 )
 from trueppm_api.apps.projects.models import Project
 from trueppm_api.core.dateparse import parse_datetime
+from trueppm_api.core.query_params import normalize_instant
 
 # ---------------------------------------------------------------------------
 # Serializers (response schema for drf-spectacular)
@@ -94,7 +95,12 @@ def _parse_dt(raw: str | None, field: str) -> Any:
         raise ValidationError({field: f"Invalid datetime '{raw}' (expected ISO 8601)."})
     if timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
-    return parsed
+    bounded = normalize_instant(parsed)
+    if bounded is None:
+        from rest_framework.exceptions import ValidationError
+
+        raise ValidationError({field: f"Datetime '{raw}' is out of range."})
+    return bounded
 
 
 class BoardActivityView(APIView):

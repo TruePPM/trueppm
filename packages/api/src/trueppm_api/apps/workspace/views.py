@@ -113,6 +113,7 @@ from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutof
 from trueppm_api.core.dateparse import parse_date, parse_datetime
 from trueppm_api.core.export_downloads import stream_export_job_or_error
 from trueppm_api.core.openapi import CURSOR_PAGINATION_PARAMETERS, state_refusal_400
+from trueppm_api.core.query_params import normalize_instant
 
 # Typed-confirmation header for the destructive workspace delete (ADR-0174). Its
 # value must equal the workspace name exactly — the web danger page sends it.
@@ -2214,7 +2215,10 @@ def _parse_audit_bound(value: str) -> Any:
         parsed = _datetime.datetime.combine(as_date, _datetime.time.min)
     if timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed)
-    return parsed
+    bounded = normalize_instant(parsed)
+    if bounded is None:
+        raise ValidationError({"detail": f"Date/time value out of range: {value!r}."})
+    return bounded
 
 
 class WorkspaceAuditEventListView(APIView):
