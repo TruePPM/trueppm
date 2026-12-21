@@ -143,6 +143,9 @@ function isDateOnlyChange(a: Task, b: Task): boolean {
   return true;
 }
 
+/** Finger travel (CSS px) beyond which a touch is a pan or drag, not a tap. */
+const TAP_SLOP_PX = 8;
+
 export class GanttEngineImpl implements GanttEngine {
   // ── Canvas elements and contexts ──────────────────────────────────────────
   private readonly _container: HTMLDivElement;
@@ -239,6 +242,8 @@ export class GanttEngineImpl implements GanttEngine {
   // fingers pinch-zoom the timeline (rule 66). All active touch points are
   // tracked so the second finger can switch a pan into a pinch.
   private readonly _activeTouches = new Map<number, { x: number; y: number }>();
+  /** A touch that may still turn out to be a tap (#481). */
+  private _tap: { pointerId: number; x: number; y: number; taskId: string | null } | null = null;
   /** Live pinch gesture: the span + zoom captured when the second finger landed. */
   private _pinch: {
     startDist: number;
@@ -1673,8 +1678,7 @@ export class GanttEngineImpl implements GanttEngine {
     } else if (task.isSummary) {
       drawSummaryBar(ctx, task, rowIndex, this._scales, this._scrollLeft, isSelected);
       // After the bar: the fill would otherwise paint over the slip whisker (#5065).
-      const slipBaseline =
-        this._chartOptions.showBaselineBars && this._baselineDates?.get(task.id);
+      const slipBaseline = this._chartOptions.showBaselineBars && this._baselineDates?.get(task.id);
       if (slipBaseline) {
         drawBaselineSummarySlip(ctx, task, slipBaseline, rowIndex, this._scales, this._scrollLeft);
       }
@@ -1832,6 +1836,15 @@ export class GanttEngineImpl implements GanttEngine {
     const isTouch = e.pointerType === 'touch';
     const zone = this._hitIndex.query(x, y, isTouch);
 
+    if (isTouch) {
+      this._tap = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        taskId: zone?.taskId ?? null,
+      };
+    }
+
     // A bar hit falls through to the drag path, so dragging a bar still moves it.
     if (isTouch && !zone) {
       this._tryBeginTouchPan(e);
@@ -1943,6 +1956,10 @@ export class GanttEngineImpl implements GanttEngine {
   }
 
   private readonly _onPointerMove = (e: PointerEvent): void => {
+    const tap = this._tap;
+    if (tap && tap.pointerId === e.pointerId) {
+      if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP_PX) this._tap = null;
+    }
     // Gesture precedence, first claimant wins: pinch > pan > drag-to-link > bar
     // drag / hover. Each stage returns true when it consumed the event.
     if (this._handlePinchMove(e)) return;
@@ -2103,6 +2120,7 @@ export class GanttEngineImpl implements GanttEngine {
       this._panFSM.reset();
       this._panning = false;
     }
+    this._tap = null;
     // If the first finger had grabbed a bar, abort that drag cleanly.
     this.cancelDrag();
     const [a, b] = [...this._activeTouches.values()];
@@ -2124,11 +2142,20 @@ export class GanttEngineImpl implements GanttEngine {
       if (this._pinch && this._activeTouches.size < 2) this._pinch = null;
     }
 
+    // A finger that started a bar drag is not a tap, even inside the tap slop.
+    const tap = this._tap?.pointerId === e.pointerId ? this._tap : null;
+    this._tap = null;
+    const dragged = this._dragFSM.state !== 'IDLE' && this._dragFSM.state !== 'HOVER_WAIT';
+    this._endGesture(e);
+    if (tap && !dragged) this._emit('task-tap', { taskId: tap.taskId });
+  };
+
+  private _endGesture(e: PointerEvent): void {
     // Same precedence as pointer-down: pan end > link drop > bar drag end.
     if (this._endPan(e)) return;
     if (this._endLinkDrag(e)) return;
     this._endBarDrag(e);
-  };
+  }
 
   /** Pan end (#491). Returns true when a pan was in progress and consumed the up. */
   private _endPan(e: PointerEvent): boolean {
@@ -2220,6 +2247,7 @@ export class GanttEngineImpl implements GanttEngine {
   }
 
   private readonly _onPointerCancel = (e: PointerEvent): void => {
+    this._tap = null;
     if (e.pointerType === 'touch') {
       this._activeTouches.delete(e.pointerId);
       if (this._pinch && this._activeTouches.size < 2) this._pinch = null;

@@ -191,8 +191,9 @@ import { GanttIcon, FilePdfIcon } from '@/components/Icons';
 import { useExportMsProject } from '@/hooks/useMsProjectImportExport';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import type { Methodology, Task } from '@/types';
-import type { ReactNode } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { useDependencyHover } from './useDependencyHover';
+import { useTapPin } from './useTapPin';
 import { buildChainAdjacency, resolveChain } from './dependencyChain';
 import { countSprintCommitted } from './sprintBlastRadius';
 import { SprintBlastChip } from './SprintBlastChip';
@@ -1175,7 +1176,11 @@ export function ScheduleView() {
   // `useDependencyHover` coalesces through rAF and resolves predecessor +
   // successor sets via BFS over the unfiltered link graph.
   const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
-  const hoverChain = useDependencyHover(hoveredTaskId, allLinks, allTasks);
+  // Touch has no hover: a tap pins the same chain (#481). Hover wins while present.
+  const { pinnedTaskId, tap, clearPin, onHover, onOutlineClickCapture } =
+    useTapPin(setHoveredTaskId);
+  const chainOriginId = hoveredTaskId ?? pinnedTaskId;
+  const hoverChain = useDependencyHover(chainOriginId, allLinks, allTasks);
 
   // Sprint blast-radius hint (#480): read-only, never gates an action.
   const hoverSprintDownstream = useMemo(
@@ -1207,6 +1212,9 @@ export function ScheduleView() {
       setHoveredTaskId(null);
     }
   }, [hoveredTaskId, allTasks]);
+  useEffect(() => {
+    if (pinnedTaskId && !allTasks.some((t) => t.id === pinnedTaskId)) clearPin();
+  }, [pinnedTaskId, allTasks, clearPin]);
 
   // URL-synced view state (issue #2046). Zoom/view-mode/column-widths already
   // persist (rule 43) but the display filters below were session-ephemeral — so
@@ -1765,9 +1773,17 @@ export function ScheduleView() {
   // the chain identically.
   useEffect(() => {
     if (!engine) return;
-    const off = engine.on('task-hover', ({ taskId }) => setHoveredTaskId(taskId));
+    const off = engine.on('task-hover', ({ taskId }) => onHover(taskId));
     return off;
-  }, [engine]);
+  }, [engine, onHover]);
+
+  // Canvas-side tap (#481). Unpinning also drops the selection ring the tap drew.
+  useEffect(() => {
+    if (!engine) return;
+    return engine.on('task-tap', ({ taskId }) => {
+      if (tap(taskId) === null) engine.selectTask(null);
+    });
+  }, [engine, tap]);
 
   // Canvas double-click opens the task detail drawer. The bar cursor is `grab`
   // (rule 84), so the timeline reads as drag-only; double-click is the
@@ -4596,6 +4612,7 @@ export function ScheduleView() {
     out['escape'] = () => {
       if (document.querySelector('[role="menu"][aria-label="Row actions"]')) return;
       setHoveredTaskId(null);
+      clearPin();
       setFocusModeEnabled(false);
       setSelectedTaskId(null);
       engine?.setHoverChain(null);
@@ -4817,6 +4834,7 @@ export function ScheduleView() {
     pasteMany,
     handleClassifyRequest,
     bulkEdit,
+    clearPin,
   ]);
   useScheduleKeyboard(keyBindings);
 
@@ -5408,8 +5426,9 @@ export function ScheduleView() {
         toggleExpand={toggleExpand}
         focusChainIds={focusChainIds}
         depChipsById={depChipsById}
-        setHoveredTaskId={setHoveredTaskId}
-        hoveredTaskId={hoveredTaskId}
+        setHoveredTaskId={onHover}
+        hoveredTaskId={chainOriginId}
+        onOutlineClickCapture={onOutlineClickCapture}
         handleAddDependencyRequest={handleAddDependencyRequest}
         sprintsById={sprintsById}
         getSprintDownstream={getSprintDownstream}
@@ -5661,6 +5680,7 @@ export function ScheduleView() {
         selectedTaskId={selectedTaskId}
         setSelectedTaskId={setSelectedTaskId}
         setHoveredTaskId={setHoveredTaskId}
+        clearPin={clearPin}
         engine={engine}
         buildModeActive={buildModeActive}
         cheatsheetOpen={cheatsheetOpen}
@@ -5813,6 +5833,7 @@ interface ScheduleOverlayLayerProps {
   selectedTaskId: string | null;
   setSelectedTaskId: (id: string | null) => void;
   setHoveredTaskId: (id: string | null) => void;
+  clearPin: () => void;
   engine: GanttEngine | null;
   buildModeActive: boolean;
   cheatsheetOpen: boolean;
@@ -5885,6 +5906,7 @@ function ScheduleOverlayLayer({
   selectedTaskId,
   setSelectedTaskId,
   setHoveredTaskId,
+  clearPin,
   engine,
   buildModeActive,
   cheatsheetOpen,
@@ -6204,6 +6226,7 @@ function ScheduleOverlayLayer({
             // chain. Tie hover-clear to the drawer's close path so closing
             // via Esc, X, or click-outside all revert the canvas highlights.
             setHoveredTaskId(null);
+            clearPin();
             engine?.setHoverChain(null);
             // Also clear the engine's selection ring on connected arrows.
             engine?.selectTask(null);
@@ -7440,6 +7463,7 @@ interface ScheduleMainAreaProps {
   sprintsById: ComponentProps<typeof TaskListPanel>['sprintsById'];
   getSprintDownstream: (taskId: string) => number;
   hoverSprintDownstream: number;
+  onOutlineClickCapture: (e: ReactMouseEvent<HTMLElement>) => void;
   visiblePhaseInWaitingIds: Set<string>;
   handleAddPhaseFirstChild: (phaseTaskId: string) => void;
   pendingAutoEditId: string | null;
@@ -7754,6 +7778,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     sprintsById,
     getSprintDownstream,
     hoverSprintDownstream,
+    onOutlineClickCapture,
     visiblePhaseInWaitingIds,
     handleAddPhaseFirstChild,
     pendingAutoEditId,
@@ -7874,7 +7899,11 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
           message="This project is configured as Agile, but it already has a schedule — these dates stay reachable even though they sit outside its workflow."
         />
       )}
-      <div className="relative flex flex-1 overflow-hidden" ref={setTimelineContainer}>
+      <div
+        className="relative flex flex-1 overflow-hidden"
+        ref={setTimelineContainer}
+        onClickCapture={onOutlineClickCapture}
+      >
         {/* ONE outline, on BOTH surfaces (#2960). Grid and Timeline are two
             surfaces over the same row model: the same `visibleTasks`, the same
             `expandedIds`, the same markup. Timeline differs only in the column

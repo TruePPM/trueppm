@@ -134,6 +134,7 @@ The editable cells in v1 are **Task name**, **Duration**, and **% complete**. St
 | Action | Result |
 |---|---|
 | Hover a row | Reveals its dependency chain — predecessors highlight blue, successors highlight green |
+| Tap a row (touch) | Ships in 0.5: will pin the same chain, since touch has no hover. Tapping it again, or empty space, will clear it |
 | Right-click | Opens the row menu, where **Add dependency** opens a task picker |
 
 ## Inline authoring tokens
