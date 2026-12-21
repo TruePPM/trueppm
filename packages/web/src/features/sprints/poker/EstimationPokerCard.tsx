@@ -1,6 +1,6 @@
 /**
  * Estimation poker card (ADR-0179, issue 863) — the sprint-planning right-rail surface that
- * sizes unestimated candidates in-place: open a round, vote on a Fibonacci card, reveal
+ * sizes unestimated candidates in-place: open a round, vote on a card from the project's estimation scale, reveal
  * simultaneously, discuss the outlier, and commit the agreed Task.story_points.
  *
  * Renders only when the sprint is PLANNED and there is at least one unestimated candidate
@@ -10,9 +10,11 @@
 
 import { WarningIcon } from '@/components/Icons';
 import { useMemo, useState } from 'react';
+import type { EstimationScale } from '@/api/types';
+import { formatStoryPoints, storyPointsUnit } from '@/lib/storyPoints';
 import type { PokerSession } from '@/types';
-import { POKER_CARDS, outlierValue } from './pokerOutlier';
-import { FibonacciCardRow } from './FibonacciCardRow';
+import { outlierValue } from './pokerOutlier';
+import { PokerCardRow } from './PokerCardRow';
 import {
   useCancelPoker,
   useCastVote,
@@ -30,7 +32,7 @@ interface Candidate {
 }
 
 /** Most-common revealed numeric vote (the consensus default); ties resolve to the higher
- * card so the estimate errs toward caution. Returns a Fibonacci card or null. */
+ * card so the estimate errs toward caution. Returns a voted value or null. */
 function consensusDefault(session: PokerSession): number | null {
   const counts = new Map<number, number>();
   for (const v of session.votes) {
@@ -38,9 +40,8 @@ function consensusDefault(session: PokerSession): number | null {
   }
   let best: number | null = null;
   let bestCount = 0;
-  for (const card of POKER_CARDS) {
-    const c = counts.get(card) ?? 0;
-    if (c >= bestCount && c > 0) {
+  for (const [card, c] of [...counts].sort((a, b) => a[0] - b[0])) {
+    if (c >= bestCount) {
       best = card;
       bestCount = c;
     }
@@ -52,7 +53,9 @@ export function EstimationPokerCard({
   sprintId,
   candidates,
   canFacilitate,
+  scale,
 }: {
+  scale: EstimationScale;
   sprintId: string;
   candidates: Candidate[];
   canFacilitate: boolean;
@@ -66,10 +69,7 @@ export function EstimationPokerCard({
   const cancel = useCancelPoker();
 
   const liveSession = sessions[0] ?? null;
-  const unestimated = useMemo(
-    () => candidates.filter((c) => c.story_points == null),
-    [candidates],
-  );
+  const unestimated = useMemo(() => candidates.filter((c) => c.story_points == null), [candidates]);
   // The next candidate to size: the first unestimated task without a live round.
   const liveTaskIds = new Set(sessions.map((s) => s.task.id));
   const nextCandidate = unestimated.find((c) => !liveTaskIds.has(c.id)) ?? null;
@@ -88,7 +88,12 @@ export function EstimationPokerCard({
       <h3 className="text-sm font-semibold text-neutral-text-primary">Estimation poker</h3>
 
       {isLoading ? (
-        <div className="h-16 rounded bg-neutral-surface motion-safe:animate-pulse" role="status" aria-label="Loading estimation session" aria-busy="true" />
+        <div
+          className="h-16 rounded bg-neutral-surface motion-safe:animate-pulse"
+          role="status"
+          aria-label="Loading estimation session"
+          aria-busy="true"
+        />
       ) : !liveSession ? (
         <IdleBody
           unestimatedCount={unestimated.length}
@@ -99,6 +104,7 @@ export function EstimationPokerCard({
         />
       ) : liveSession.state === 'open' ? (
         <OpenVotingBody
+          scale={scale}
           session={liveSession}
           canFacilitate={canFacilitate}
           onVote={(card) => vote.mutate({ sprintId, sessionId: liveSession.id, value: card })}
@@ -109,6 +115,7 @@ export function EstimationPokerCard({
         />
       ) : (
         <RevealBody
+          scale={scale}
           session={liveSession}
           canFacilitate={canFacilitate}
           commitChoice={commitChoice ?? consensusDefault(liveSession)}
@@ -165,9 +172,10 @@ function IdleBody({
   );
 }
 
-/** Open-voting state — the Fibonacci card row plus the live vote tally, and the
+/** Open-voting state — the card row plus the live vote tally, and the
  *  facilitator's Reveal / Cancel controls. */
 function OpenVotingBody({
+  scale,
   session,
   canFacilitate,
   onVote,
@@ -176,6 +184,7 @@ function OpenVotingBody({
   revealDisabled,
   cancelDisabled,
 }: {
+  scale: EstimationScale;
   session: PokerSession;
   canFacilitate: boolean;
   onVote: (card: number | null) => void;
@@ -189,7 +198,8 @@ function OpenVotingBody({
       <p className="text-sm text-neutral-text-primary">
         Sizing: <span className="font-medium">{session.task.name}</span>
       </p>
-      <FibonacciCardRow
+      <PokerCardRow
+        scale={scale}
         value={session.my_vote ? session.my_vote.value : undefined}
         onSelect={onVote}
       />
@@ -224,7 +234,15 @@ function OpenVotingBody({
   );
 }
 
+/** "M" under T-shirt, "5 points" otherwise (including off-scale values). */
+function commitLabel(value: number | null, scale: EstimationScale): string {
+  if (value === null) return '—';
+  const text = formatStoryPoints(value, scale);
+  return storyPointsUnit(value, scale) === '' ? text : `${text} points`;
+}
+
 function RevealBody({
+  scale,
   session,
   canFacilitate,
   commitChoice,
@@ -233,6 +251,7 @@ function RevealBody({
   onReopen,
   committing,
 }: {
+  scale: EstimationScale;
   session: PokerSession;
   canFacilitate: boolean;
   commitChoice: number | null;
@@ -241,7 +260,10 @@ function RevealBody({
   onReopen: () => void;
   committing: boolean;
 }) {
-  const outlier = outlierValue(session.votes.map((v) => v.value));
+  const outlier = outlierValue(
+    session.votes.map((v) => v.value),
+    scale,
+  );
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-neutral-text-primary">
@@ -251,7 +273,7 @@ function RevealBody({
         {session.votes.map((v, i) => (
           <li key={i} className="flex items-baseline gap-2 text-sm">
             <span className="tppm-mono w-8 shrink-0 text-neutral-text-primary">
-              {v.value ?? '?'}
+              {v.value === null ? '?' : formatStoryPoints(v.value, scale)}
             </span>
             <span className="text-neutral-text-secondary">
               {v.voter?.display_name ?? 'Unknown'}
@@ -266,12 +288,19 @@ function RevealBody({
       </ul>
       {outlier !== null && (
         <p className="text-xs text-semantic-critical italic">
-          <WarningIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" /> Outlier at {outlier} — worth a quick conversation before committing.
+          <WarningIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" />{' '}
+          Outlier at {formatStoryPoints(outlier, scale)} — worth a quick conversation before
+          committing.
         </p>
       )}
       {canFacilitate ? (
         <div className="flex flex-col gap-2">
-          <FibonacciCardRow value={commitChoice} onSelect={onPick} groupLabel="Agreed estimate" />
+          <PokerCardRow
+            scale={scale}
+            value={commitChoice}
+            onSelect={onPick}
+            groupLabel="Agreed estimate"
+          />
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -281,7 +310,7 @@ function RevealBody({
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
                 disabled:opacity-50"
             >
-              {committing ? 'Committing…' : `Commit · ${commitChoice ?? '—'} points`}
+              {committing ? 'Committing…' : `Commit · ${commitLabel(commitChoice, scale)}`}
             </button>
             <button
               type="button"
@@ -295,7 +324,9 @@ function RevealBody({
           </div>
         </div>
       ) : (
-        <p className="text-xs text-neutral-text-secondary">Waiting for the facilitator to commit.</p>
+        <p className="text-xs text-neutral-text-secondary">
+          Waiting for the facilitator to commit.
+        </p>
       )}
     </div>
   );

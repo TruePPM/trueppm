@@ -1296,6 +1296,7 @@ function SelectedSprintCards({
   projectTasks: Task[] | undefined;
 }) {
   const isSelectedPlanned = selectedSprint.id === plannedSprint?.id;
+  const estimationScale = useProject(projectId).data?.effective_estimation_scale ?? 'fibonacci';
   return (
     <>
       {/* PLANNED (#495/#866) — the planning bridge banner (draft goal ↔
@@ -1315,6 +1316,7 @@ function SelectedSprintCards({
             sprintId={selectedSprint.id}
             candidates={isSelectedPlanned ? plannedBacklogTasks : []}
             canFacilitate={canManageScope}
+            scale={estimationScale}
           />
         </>
       ) : (

@@ -1,11 +1,17 @@
 ---
 title: Estimation poker
-description: Size unestimated stories together during sprint planning — Fibonacci voting, simultaneous reveal, outlier surfacing, and a one-click commit to story points.
+documentedFor: "0.5"
+description: Size unestimated stories together during sprint planning — card voting, simultaneous reveal, outlier surfacing, and a one-click commit to story points.
 ---
 
 Size the backlog where you plan it. Estimation poker is a right-rail card on the **planning**
 sprint that lets a team resolve unestimated stories in-place — no tabbing out to a separate
 poker app and copying numbers back by hand.
+
+:::note[Ships in 0.5]
+In the current release the deck is always Fibonacci. From 0.5 the deck will follow the
+project's estimation scale.
+:::
 
 ## How it works
 
@@ -14,12 +20,12 @@ poker** card appears in the planning workspace.
 
 1. **Open a round.** A facilitator — a Scrum Master, Product Owner, or project admin —
    starts poker on the next unestimated candidate.
-2. **Vote.** Each team member picks a Fibonacci card (1 / 2 / 3 / 5 / 8 / 13 / 21, or "?"
-   for unsure). Votes are **hidden** while the round is open — you see only how many people
+2. **Vote.** Each team member picks a card from the project's estimation scale
+   (Fibonacci, Linear, or T-shirt sizes), or "?" for unsure. Votes are **hidden** while the round is open — you see only how many people
    have voted, never who voted what, so nobody anchors on the first number called out.
 3. **Reveal.** The facilitator reveals all votes at once. Every card is shown side by side.
 4. **Discuss the outlier.** When the spread is wide — the highest and lowest votes diverge by
-   at least two cards — the card surfaces an **outlier** prompt, the cue to ask "why are we 3
+   at least two cards on the project's scale — the card surfaces an **outlier** prompt, the cue to ask "why are we 3
    versus 13?" before settling.
 5. **Commit.** The facilitator commits the agreed value (defaulting to the team's
    most-common vote). Committing writes the number straight to the story's **story points**
@@ -39,7 +45,9 @@ sprint), and individual votes are never aggregated into a per-person history.
 
 - Poker runs on a **planning** sprint, before activation, so committing an estimate sets the
   story's initial size rather than changing scope mid-sprint.
-- Only the Fibonacci scale is offered — the scale most teams already use.
+- T-shirt cards show sizes (XS to XL); the recorded value is the mapped number.
+- The server will record only 1, 2, 3, 5, 8, 13, and 21. On a Linear project, the
+  4, 6, 7, 9, and 10 cards will be refused with an error.
 - The committed value is the story's actual story-points value — the same number
   the [sprint backlog](/features/sprint-backlog/) and [velocity](/features/velocity/)
   read, so there's no separate re-entry step.

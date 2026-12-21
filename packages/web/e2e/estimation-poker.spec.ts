@@ -260,7 +260,7 @@ test.describe('Estimation poker — golden path', () => {
     await expect(card.getByText('Sizing:')).toHaveCount(0);
   });
 
-  test('the Fibonacci row is a keyboard-navigable radiogroup', async ({ page }) => {
+  test('the card row is a keyboard-navigable radiogroup', async ({ page }) => {
     await setup(page);
     await page.goto(BASE_URL);
     const card = page.getByRole('region', { name: 'Estimation poker' });
@@ -268,5 +268,16 @@ test.describe('Estimation poker — golden path', () => {
       timeout: 10_000,
     });
     await expect(card.getByRole('radio', { name: 'Unsure' })).toBeVisible();
+  });
+
+  test('a T-shirt project deals size cards', async ({ page }) => {
+    await setup(page);
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) =>
+      r.fulfill(json({ ...PROJECT_DETAIL, effective_estimation_scale: 'tshirt' })),
+    );
+    await page.goto(BASE_URL);
+    const card = page.getByRole('region', { name: 'Estimation poker' });
+    await expect(card.getByRole('radio', { name: 'M, 3 points' })).toBeVisible({ timeout: 10_000 });
+    await expect(card.getByRole('radio', { name: '13 points' })).toHaveCount(0);
   });
 });
