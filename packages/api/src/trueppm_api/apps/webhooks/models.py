@@ -74,6 +74,15 @@ class WebhookEventType(models.TextChoices):
     CHANGESET_ENTRY_ADDED = "changeset.entry_added", "Changeset Entry Added"
     CHANGESET_ENTRY_REASONED = "changeset.entry_reasoned", "Changeset Entry Reasoned"
     BASELINE_KEPT = "baseline.kept", "Baseline Kept"
+    # ADR-1687 / #3462: record-keeping events an integrator otherwise has to poll
+    # for. Payloads are ids (plus status enums) only, because the REST reads of
+    # these objects are narrower than what a webhook receiver can see.
+    TIME_ENTRY_LOGGED = "time_entry.logged", "Time Entry Logged"
+    RESOURCE_ASSIGNED = "resource.assigned", "Resource Assigned"
+    RESOURCE_UNASSIGNED = "resource.unassigned", "Resource Unassigned"
+    DECISION_RECORDED = "decision.recorded", "Decision Recorded"
+    # Program-scoped: a backlog item belongs to a program, never to a project.
+    BACKLOG_ITEM_STATUS_CHANGED = "backlog_item.status_changed", "Backlog Item Status Changed"
 
 
 ALL_WEBHOOK_EVENTS = [e.value for e in WebhookEventType]
@@ -83,13 +92,19 @@ ALL_WEBHOOK_EVENTS = [e.value for e in WebhookEventType]
 # domain events), then 19→20 by ADR-1485 for schedule.finish_changed, then 20→26 by
 # ADR-1485 D6 (schedule.change_undone, sprint.scope_change_requested) and ADR-1477 /
 # #5121 (changeset.opened, changeset.entry_added, changeset.entry_reasoned,
-# baseline.kept), then 26→27 by sprint.commitment_at_risk (ADR-1485 D6, #5127).
-# Adding a 28th event requires its own ADR — this is the gate
+# baseline.kept), then 26→27 by sprint.commitment_at_risk (ADR-1485 D6, #5127),
+# then 27→32 by ADR-1687 (time entry, resource assignment, decision, backlog item).
+# Adding a 33rd event requires its own ADR — this is the gate
 # against the per-customer event proliferation that is the explicit Enterprise
 # upsell. These are all first-party domain events, not custom/user-defined events,
 # so the upsell line is unaffected. ``test_event_type_cap`` fails loudly if
 # WebhookEventType drifts from this number.
-OSS_WEBHOOK_EVENT_CAP = 27
+OSS_WEBHOOK_EVENT_CAP = 32
+
+# Events whose object belongs to a program and no project (ADR-1687): only a
+# program-scoped webhook can ever receive them, so a project webhook may not
+# subscribe.
+PROGRAM_ONLY_EVENTS = frozenset({"backlog_item.status_changed"})
 
 # Reserved, non-domain event type used by the "Send test" action (#2884). It is
 # deliberately NOT a WebhookEventType member: no subscription can select it and

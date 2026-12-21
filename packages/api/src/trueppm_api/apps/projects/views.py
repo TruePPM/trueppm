@@ -14360,16 +14360,23 @@ class ProjectPresenceView(APIView):
 
 
 def _dispatch_webhooks(
-    project_id: str,
+    project_id: str | None,
     event_type: str,
     payload: dict[str, Any],
     *,
     enqueue_on_commit: bool = False,
+    program_id: uuid.UUID | None = None,
 ) -> None:
     """Enqueue webhook deliveries for matching subscriptions."""
     from trueppm_api.apps.webhooks.dispatch import dispatch_webhooks
 
-    dispatch_webhooks(project_id, event_type, payload, enqueue_on_commit=enqueue_on_commit)
+    dispatch_webhooks(
+        project_id,
+        event_type,
+        payload,
+        enqueue_on_commit=enqueue_on_commit,
+        program_id=program_id,
+    )
 
 
 def _record_project_audit_event(
@@ -25356,6 +25363,10 @@ class TaskNoteViewSet(
         note = self.get_object()
         note.decision = not note.decision
         note.save(update_fields=["decision"])
+        if note.decision:
+            from trueppm_api.apps.projects.services import announce_decision
+
+            announce_decision(note.pk, project_pk, note.task_id)
         # Snapshot plain values BEFORE the on_commit lambda (broadcast-check H-1). The
         # event carries no note body — a board event is never a place to read note text
         # (ADR-0124 privacy idiom); the Decisions list itself is REST-gated.

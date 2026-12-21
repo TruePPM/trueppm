@@ -246,6 +246,7 @@ def _convert_locked_item(
     # server_version is bumped automatically by VersionedModel.save() (it is
     # stripped from update_fields and incremented via F()), so it is omitted here.
     item.save(update_fields=["status", "pulled_task", "pulled_at", "pulled_by"])
+    announce_backlog_status(item, BacklogItemStatus.PROPOSED)
 
     return task, new_label_ids
 
@@ -384,6 +385,29 @@ def _coin_label(
     return label, True
 
 
+def announce_backlog_status(item: BacklogItem, previous_status: str) -> None:
+    """``backlog_item.status_changed`` to the program's webhooks (ADR-1687).
+
+    No-op when the status did not move. Ids and enums only, no title.
+    """
+    if item.status == previous_status:
+        return
+    from trueppm_api.apps.projects.views import _dispatch_webhooks
+
+    _dispatch_webhooks(
+        None,
+        "backlog_item.status_changed",
+        {
+            "id": str(item.pk),
+            "program": str(item.program_id),
+            "status": item.status,
+            "previous_status": previous_status,
+        },
+        enqueue_on_commit=True,
+        program_id=item.program_id,
+    )
+
+
 def reset_pulled_item_on_task_delete(task_id: str) -> None:
     """Reset a BacklogItem to PROPOSED when its pulled Task is (soft-)deleted.
 
@@ -404,3 +428,4 @@ def reset_pulled_item_on_task_delete(task_id: str) -> None:
     item.pulled_by = None
     # server_version auto-bumps in VersionedModel.save() — omitted from update_fields.
     item.save(update_fields=["status", "pulled_task", "pulled_at", "pulled_by"])
+    announce_backlog_status(item, BacklogItemStatus.PULLED)

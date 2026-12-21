@@ -608,6 +608,11 @@ configured webhook endpoints:
 | `risk.closed` | No WS broadcast under this name. Fires on the transition into CLOSED (ADR-0206). |
 | `baseline.captured` | No WS broadcast under this name (a generic `baseline_created` WS event exists). First-party domain event (ADR-0206). |
 | `comment.created` | No WS broadcast under this name (a generic `task_comment_created` WS event exists). Carries no comment body (ADR-0206). |
+| `time_entry.logged` | No WS broadcast. Ids only (ADR-1687). Ships in 0.5. |
+| `resource.assigned` | No WS broadcast under this name (an `assignment_created` WS event exists). Ships in 0.5. |
+| `resource.unassigned` | No WS broadcast under this name (an `assignment_deleted` WS event exists). Ships in 0.5. |
+| `decision.recorded` | No WS broadcast under this name. A note entered the Decisions log (ADR-1687). Ships in 0.5. |
+| `backlog_item.status_changed` | No WS broadcast. Program webhooks only (ADR-1687). Ships in 0.5. |
 
 The OSS webhook event set is capped at 19 events: `task.created`,
 `task.updated`, `task.deleted`, `dependency.created`, `dependency.deleted`,
@@ -620,5 +625,8 @@ risk/baseline/comment domain events were added in ADR-0206, raising it from 14 t
 19. In 0.5, ADR-1485 will add `schedule.finish_changed`, `schedule.change_undone`,
 `sprint.scope_change_requested` and `sprint.commitment_at_risk`, and ADR-1477
 `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned` and
-`baseline.kept`, raising it to 27. Adding a 28th event requires its own ADR — the cap is the gate against per-customer
+`baseline.kept`, raising it to 27.
+ADR-1687 will add `time_entry.logged`, `resource.assigned`, `resource.unassigned`,
+`decision.recorded` and `backlog_item.status_changed` in 0.5, raising it to 32.
+Adding a 33rd event requires its own ADR — the cap is the gate against per-customer
 event proliferation.

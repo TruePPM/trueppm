@@ -53,7 +53,8 @@ User = get_user_model()
 # +7 since ADR-1477 §2: a pull into a committed plan records one changeset entry.
 # +3 since the recompute outbox row is written in the originating transaction: the
 # pending-row INSERT runs inside its own savepoint (savepoint, insert, release).
-_PULL_QUERY_BOUND = 40
+# +1 since ADR-1687: the pull looks up the program webhooks for the status change.
+_PULL_QUERY_BOUND = 41
 
 
 # ---------------------------------------------------------------------------

@@ -113,7 +113,7 @@ Point a `slack`-format webhook at a Slack/Discord/Mattermost incoming-webhook UR
 
 ## Event types
 
-OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add eight more: `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned` and `baseline.kept`, for 27:
+OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add thirteen more: `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded` and `backlog_item.status_changed`, for 32:
 
 | Event | When fired |
 |-------|-----------|
@@ -144,6 +144,11 @@ OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add eight mor
 | `risk.closed` | A risk transitions into status CLOSED |
 | `baseline.captured` | A baseline snapshot is captured — manually, or automatically by [committing the plan](/features/baselines/#committing-the-plan). Its `source` field distinguishes the two: `"commit"` for the automatic `Baseline v1`, `"api"` for a later manual capture |
 | `comment.created` | A comment is added to a task (every comment; no body in the payload) |
+| `time_entry.logged` | Time is logged on a task, by manual entry or a stopped timer (ships in 0.5) |
+| `resource.assigned` | A resource is assigned to a task (ships in 0.5) |
+| `resource.unassigned` | A resource is removed from a task (ships in 0.5) |
+| `decision.recorded` | A task note enters the Decisions log (ships in 0.5) |
+| `backlog_item.status_changed` | A program backlog item changes status. **Program webhooks only** (ships in 0.5) |
 
 `schedule.recalculated` carries `project`, `project_finish` (an ISO date, `null` for a project with no schedulable work), `critical_path` (the ids of every critical task in the project, in schedule order) and `status_date` (the data date the run was computed against, an ISO date; `null` for a project with no schedulable work). The full `critical_path` list is delivered here and not on the WebSocket channel, which carries only a count. In 0.4, a project whose program held an accepted cross-project link received only `project` and `project_finish`; from 0.5 every project will receive the same four fields, and in a program with such a link `critical_path` is the project's own part of the program-wide critical path.
 
@@ -161,6 +166,15 @@ These payloads carry ids, enums, counts and dates, with no names beyond the acto
 - `sprint.scope_changed` and `sprint.scope_change_requested` carry `id` (the scope-change row), `sprint`, `project`, `task`, `status` (`pending`, `accepted` or `rejected`; from 0.5 also `recorded`, a removal, which needs no decision, and `reverted`, a row that no longer applies), `kind` (`injection`, an item added to an active sprint, `slip`, a date change that would move committed work past the sprint's end, or, from 0.5, `removal`, a committed task deleted, taken out of, or moved out of an active sprint), `goal_impact`, `requested_by` and `decided_by` (user ids; `decided_by` is `null` until someone decides), `added_at` and `source`. A slip also carries `batch_id`, `proposed_start`, `proposed_finish` and `proposed_duration`. `sprint.scope_changed` adds `closed_by`: `"person"` when someone accepted or rejected the request, `"system"` when TruePPM closed a pending slip itself (superseded by the same requester's newer proposal, found stale when someone accepted it, closed because another slip on the task was accepted, or closed with the sprint). A system closure has `status` `rejected` and `decided_by` `null`, so every slip that sent `sprint.scope_change_requested` also sends a closing `sprint.scope_changed`. A pending *injection* that the sprint close rejects or carries over sends no closing event yet (#5153): a rejected one stays `rejected` on the closed sprint, and a carried one stays `pending` on the closed sprint while a new pending request opens on the next sprint under a new `id` with its own `sprint.scope_change_requested`. A consumer mirroring requests should treat any request still open on a closed sprint as ended when it sees `sprint.closed`. A `removal` has `requested_by` set to whoever removed the task, `closed_by` `"person"` (or `"system"` when no user made the change), and `decided_by` `null`.
 - `sprint.commitment_at_risk` carries `project`, `sprint`, `sprint_finish_date`, `task_count` and a `tasks` list of `{task, finish, working_days_after_sprint_end}`. It carries no task names. One event covers every task a single check newly found at risk.
 - `sprint.scope_change_requested` carries no item name. `sprint.scope_changed` keeps its `item_name` field, which it has carried since 0.3, so existing subscribers keep working.
+::::
+
+::::note[Ships in 0.5: time, assignment, decision and backlog payloads]
+These payloads carry ids, plus the status values for the backlog event. Read the object through the REST API for anything else, subject to your own role.
+
+- `time_entry.logged` carries `id`, `project` and `task`. It does not say who logged the time or how long it was: the API serves a time entry only to the person who logged it, so a webhook does not widen that. Editing or deleting an entry sends nothing, and time logged outside a project (leave, admin) has no project to send it to.
+- `resource.assigned` and `resource.unassigned` carry `id` (the assignment), `project`, `task` and `resource`. Moving an assignment to a different resource sends both; changing only the allocation sends nothing. Assignments removed because their task, resource or project was deleted, and assignments created by an MS Project or sample-data import of a whole project, send nothing.
+- `decision.recorded` carries `id` (the note), `project` and `task`, never the note text. It fires when a note is flagged as a decision, or when a scope decision with a reason creates one. Unflagging sends nothing. The program decision log is not covered.
+- `backlog_item.status_changed` carries `id`, `program`, `status` and `previous_status` (`proposed`, `pulled` or `archived`). A backlog item belongs to a program and not to a project, so only a program webhook receives it, and the API refuses the event on a project webhook. Creating or deleting an item sends nothing.
 ::::
 
 All of them are selectable from the **Integrations** settings page as well as the API. A single PATCH that both reassigns a task and moves its date fires `task.updated` **plus** the specific events — subscribe to whichever you want.

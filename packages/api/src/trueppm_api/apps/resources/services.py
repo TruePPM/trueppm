@@ -349,6 +349,22 @@ def _plan_owner_writes(task: Task, owners: list[dict[str, object]], actor: Any) 
     )
 
 
+def announce_assignment(
+    event_type: str, *, assignment_id: str, project_id: str, task_id: str, resource_id: str
+) -> None:
+    """``resource.assigned`` / ``resource.unassigned`` webhook (ADR-1687). Ids only.
+
+    Call from ``transaction.on_commit``.
+    """
+    from trueppm_api.apps.projects.views import _dispatch_webhooks
+
+    _dispatch_webhooks(
+        project_id,
+        event_type,
+        {"id": assignment_id, "project": project_id, "task": task_id, "resource": resource_id},
+    )
+
+
 def apply_task_owners(
     task: Task, owners: list[dict[str, object]], *, actor: Any = None, broadcast: bool = True
 ) -> list[TaskResource]:
@@ -489,6 +505,23 @@ def apply_task_owners(
 
     written = plan.written
     events = plan.events
+
+    # Independent of ``broadcast``: that flag only dedupes WebSocket traffic.
+    resource_by_id = {str(row.pk): str(row.resource_id) for row in plan.upserts}
+    added = [(aid, resource_by_id[aid]) for kind, aid in events if kind == "assignment_created"]
+    if added:
+
+        def _webhooks(pid: str = str(task.project_id), tid: str = str(task.pk)) -> None:
+            for assignment_id, resource_id in added:
+                announce_assignment(
+                    "resource.assigned",
+                    assignment_id=assignment_id,
+                    project_id=pid,
+                    task_id=tid,
+                    resource_id=resource_id,
+                )
+
+        transaction.on_commit(_webhooks)
 
     if events and broadcast:
         project_id = str(task.project_id)
