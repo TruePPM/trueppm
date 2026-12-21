@@ -258,7 +258,9 @@ test.describe('Board queue layout (epic #361 child D, issue #384)', () => {
     });
   });
 
-  test('a reorder resent after a deadlock 409 reuses its Idempotency-Key', async ({ page }) => {
+  test('a reorder resent after a deadlock 409 reuses its Idempotency-Key', async ({
+    page,
+  }) => {
     await setup(page, [SUMMARY_TASK, NEXT_UP_A, NEXT_UP_B]);
 
     // Stands in for the server: the first send is a deadlock victim (rolled back).

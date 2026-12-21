@@ -163,9 +163,7 @@ describe('useSprints', () => {
 
   it('fetches the project sprint list and unwraps paginated results', async () => {
     const sprints = [sprint({ id: 'a' }), sprint({ id: 'b' })];
-    getMock.mockResolvedValueOnce({
-      data: { count: 2, next: null, previous: null, results: sprints },
-    });
+    getMock.mockResolvedValueOnce({ data: { count: 2, next: null, previous: null, results: sprints } });
 
     const { result } = renderHook(() => useSprints('proj-1'), { wrapper: makeWrapper(qc) });
 
@@ -260,12 +258,7 @@ describe('useActiveSprint', () => {
 
   it('returns null when no sprint is ACTIVE', async () => {
     getMock.mockResolvedValueOnce({
-      data: {
-        count: 1,
-        next: null,
-        previous: null,
-        results: [sprint({ id: 'p', state: 'PLANNED' })],
-      },
+      data: { count: 1, next: null, previous: null, results: [sprint({ id: 'p', state: 'PLANNED' })] },
     });
 
     const { result } = renderHook(() => useActiveSprint('proj-1'), { wrapper: makeWrapper(qc) });
@@ -359,9 +352,7 @@ describe('useSprintMutations', () => {
   });
 
   it('activateSprint POSTs an empty body to the activate action', async () => {
-    postMock.mockResolvedValueOnce({
-      data: { ...sprint({ id: 'sp-9', state: 'ACTIVE' }), warnings: [] },
-    });
+    postMock.mockResolvedValueOnce({ data: { ...sprint({ id: 'sp-9', state: 'ACTIVE' }), warnings: [] } });
 
     const { result } = renderHook(() => useSprintMutations('proj-1'), { wrapper: makeWrapper(qc) });
     result.current.activateSprint.mutate('sp-9');
@@ -400,9 +391,10 @@ describe('sprint read cache window', () => {
           : { count: 0, next: null, previous: null, results: [] },
       }),
     );
-    const first = renderHook(() => ({ s: useSprints('proj-1'), b: useSprintBurndown('sp-1') }), {
-      wrapper: makeWrapper(qc),
-    });
+    const first = renderHook(
+      () => ({ s: useSprints('proj-1'), b: useSprintBurndown('sp-1') }),
+      { wrapper: makeWrapper(qc) },
+    );
     await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(first.result.current.s.isLoading).toBe(false));
     first.unmount();
@@ -431,11 +423,9 @@ describe('sprint read cache window', () => {
       ([f]) => typeof (f as { predicate?: unknown })?.predicate === 'function',
     );
     expect(predicateCalls).toHaveLength(2);
-    const pred = (
-      predicateCalls[0][0] as unknown as {
-        predicate: (q: { queryKey: unknown[] }) => boolean;
-      }
-    ).predicate;
+    const pred = (predicateCalls[0][0] as unknown as {
+      predicate: (q: { queryKey: unknown[] }) => boolean;
+    }).predicate;
     expect(pred({ queryKey: ['sprint', 'sp-1', 'burndown'] })).toBe(true);
     expect(pred({ queryKey: ['sprint', 'sp-1', 'capacity'] })).toBe(false);
   });
@@ -461,9 +451,7 @@ describe('sprint GET reads', () => {
   });
 
   it('useSprintCapacity fetches per-person capacity', async () => {
-    getMock.mockResolvedValueOnce({
-      data: { members: [], totals: {}, working_days: 10, hours_per_day: 6 },
-    });
+    getMock.mockResolvedValueOnce({ data: { members: [], totals: {}, working_days: 10, hours_per_day: 6 } });
     const { result } = renderHook(() => useSprintCapacity('sp-1'), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith('/sprints/sp-1/capacity/');
@@ -478,18 +466,14 @@ describe('sprint GET reads', () => {
 
   it('useSprintScopeChanges fetches the scope-change audit', async () => {
     getMock.mockResolvedValueOnce({ data: { summary: {}, events: [] } });
-    const { result } = renderHook(() => useSprintScopeChanges('sp-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(() => useSprintScopeChanges('sp-1'), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith('/sprints/sp-1/scope-changes/');
   });
 
   it('useSprintDurationChanges fetches duration-change events', async () => {
     getMock.mockResolvedValueOnce({ data: { events: [] } });
-    const { result } = renderHook(() => useSprintDurationChanges('sp-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(() => useSprintDurationChanges('sp-1'), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith('/sprints/sp-1/duration-events/');
   });
@@ -510,9 +494,7 @@ describe('sprint GET reads', () => {
 
   it('useProjectRetroCarryover unwraps the items array', async () => {
     getMock.mockResolvedValueOnce({ data: { items: [{ action_item_id: 'ai-1' }] } });
-    const { result } = renderHook(() => useProjectRetroCarryover('proj-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(() => useProjectRetroCarryover('proj-1'), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith('/projects/proj-1/retrospective/carryover/');
     expect(result.current.data).toEqual([{ action_item_id: 'ai-1' }]);
@@ -531,17 +513,16 @@ describe('enabled-gated GET reads', () => {
   });
 
   it('useProjectForecast is suppressed when enabled:false is passed', () => {
-    const { result } = renderHook(() => useProjectForecast('proj-1', { enabled: false }), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(
+      () => useProjectForecast('proj-1', { enabled: false }),
+      { wrapper: makeWrapper(qc) },
+    );
     expect(result.current.fetchStatus).toBe('idle');
     expect(getMock).not.toHaveBeenCalled();
   });
 
   it('useProjectForecast fetches when enabled defaults to true', async () => {
-    getMock.mockResolvedValueOnce({
-      data: { velocity: {}, remaining_committed_points: 0, milestones: [] },
-    });
+    getMock.mockResolvedValueOnce({ data: { velocity: {}, remaining_committed_points: 0, milestones: [] } });
     const { result } = renderHook(() => useProjectForecast('proj-1'), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith('/projects/proj-1/forecast/');
@@ -555,9 +536,10 @@ describe('enabled-gated GET reads', () => {
   });
 
   it('useSprintForecast is suppressed when enabled:false', () => {
-    const { result } = renderHook(() => useSprintForecast('proj-1', { enabled: false }), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(
+      () => useSprintForecast('proj-1', { enabled: false }),
+      { wrapper: makeWrapper(qc) },
+    );
     expect(result.current.fetchStatus).toBe('idle');
   });
 
@@ -568,9 +550,10 @@ describe('enabled-gated GET reads', () => {
     expect(getMock).toHaveBeenCalledWith('/sprints/sp-1/outcome/');
 
     vi.clearAllMocks();
-    const { result: off } = renderHook(() => useSprintOutcome('sp-1', { enabled: false }), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result: off } = renderHook(
+      () => useSprintOutcome('sp-1', { enabled: false }),
+      { wrapper: makeWrapper(qc) },
+    );
     expect(off.current.fetchStatus).toBe('idle');
     expect(getMock).not.toHaveBeenCalled();
   });
@@ -578,19 +561,16 @@ describe('enabled-gated GET reads', () => {
   it('useSprintDailyDelta passes a since window when provided, else undefined', async () => {
     getMock.mockResolvedValue({ data: { sprint_id: 'sp-1' } });
 
-    const { result } = renderHook(() => useSprintDailyDelta('sp-1', { since: '2026-05-01' }), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(
+      () => useSprintDailyDelta('sp-1', { since: '2026-05-01' }),
+      { wrapper: makeWrapper(qc) },
+    );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(getMock).toHaveBeenCalledWith('/sprints/sp-1/daily-delta/', {
-      params: { since: '2026-05-01' },
-    });
+    expect(getMock).toHaveBeenCalledWith('/sprints/sp-1/daily-delta/', { params: { since: '2026-05-01' } });
 
     vi.clearAllMocks();
     getMock.mockResolvedValue({ data: { sprint_id: 'sp-1' } });
-    const { result: noSince } = renderHook(() => useSprintDailyDelta('sp-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result: noSince } = renderHook(() => useSprintDailyDelta('sp-1'), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(noSince.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith('/sprints/sp-1/daily-delta/', { params: undefined });
   });
@@ -598,27 +578,25 @@ describe('enabled-gated GET reads', () => {
   it('useFlowMetrics sends a window param only when supplied', async () => {
     getMock.mockResolvedValue({ data: { window_days: 30 } });
 
-    const { result } = renderHook(() => useFlowMetrics('proj-1', { window: 14 }), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(
+      () => useFlowMetrics('proj-1', { window: 14 }),
+      { wrapper: makeWrapper(qc) },
+    );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(getMock).toHaveBeenCalledWith('/projects/proj-1/flow-metrics/', {
-      params: { window: 14 },
-    });
+    expect(getMock).toHaveBeenCalledWith('/projects/proj-1/flow-metrics/', { params: { window: 14 } });
 
     vi.clearAllMocks();
     getMock.mockResolvedValue({ data: { window_days: 30 } });
-    const { result: noWin } = renderHook(() => useFlowMetrics('proj-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result: noWin } = renderHook(() => useFlowMetrics('proj-1'), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(noWin.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith('/projects/proj-1/flow-metrics/', undefined);
   });
 
   it('useFlowMetrics is suppressed when enabled:false', () => {
-    const { result } = renderHook(() => useFlowMetrics('proj-1', { enabled: false }), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(
+      () => useFlowMetrics('proj-1', { enabled: false }),
+      { wrapper: makeWrapper(qc) },
+    );
     expect(result.current.fetchStatus).toBe('idle');
   });
 });
@@ -642,9 +620,7 @@ describe('sprint-review outcome mutations', () => {
     result.current.mutate({ outcomeId: 'o-1', demoReady: true });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(postMock).toHaveBeenCalledWith('/sprint-task-outcomes/o-1/toggle-demo/', {
-      demo_ready: true,
-    });
+    expect(postMock).toHaveBeenCalledWith('/sprint-task-outcomes/o-1/toggle-demo/', { demo_ready: true });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['sprint', 'sp-1', 'outcome'] });
   });
 
@@ -667,9 +643,7 @@ describe('sprint-review outcome mutations', () => {
     result.current.mutate({ outcomeId: 'o-1', presenter: 'Sam' });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(postMock).toHaveBeenCalledWith('/sprint-task-outcomes/o-1/set-presenter/', {
-      presenter: 'Sam',
-    });
+    expect(postMock).toHaveBeenCalledWith('/sprint-task-outcomes/o-1/set-presenter/', { presenter: 'Sam' });
   });
 
   it('useSetReviewNote POSTs the contributor note', async () => {
@@ -683,9 +657,7 @@ describe('sprint-review outcome mutations', () => {
   });
 
   it('useFlagForBacklog POSTs an empty body and invalidates the outcome read', async () => {
-    postMock.mockResolvedValueOnce({
-      data: { id: 'o-1', flagged_to_backlog: true, task_id: 't-1' },
-    });
+    postMock.mockResolvedValueOnce({ data: { id: 'o-1', flagged_to_backlog: true, task_id: 't-1' } });
     const invalidate = vi.spyOn(qc, 'invalidateQueries');
 
     const { result } = renderHook(() => useFlagForBacklog('sp-1'), { wrapper: makeWrapper(qc) });
@@ -766,9 +738,7 @@ describe('sprint retrospective', () => {
 
     vi.clearAllMocks();
     getMock.mockRejectedValueOnce(notFound());
-    const { result: missing } = renderHook(() => useSprintRetroPrior('sp-2'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result: missing } = renderHook(() => useSprintRetroPrior('sp-2'), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(missing.current.isSuccess).toBe(true));
     expect(missing.current.data).toBeNull();
   });
@@ -798,9 +768,7 @@ describe('sprint retrospective', () => {
     patchMock.mockResolvedValueOnce({ data: { ...fullRetro, team_visibility: 'project' } });
     const invalidate = vi.spyOn(qc, 'invalidateQueries');
 
-    const { result } = renderHook(() => useUpdateRetroVisibility('sp-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(() => useUpdateRetroVisibility('sp-1'), { wrapper: makeWrapper(qc) });
     result.current.mutate('project');
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -812,9 +780,7 @@ describe('sprint retrospective', () => {
     postMock.mockResolvedValueOnce({ data: { task: { id: 't-1' } } });
     const invalidate = vi.spyOn(qc, 'invalidateQueries');
 
-    const { result } = renderHook(() => usePromoteRetroActionItem('sp-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(() => usePromoteRetroActionItem('sp-1'), { wrapper: makeWrapper(qc) });
     result.current.mutate('ai-1');
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -829,9 +795,7 @@ describe('sprint retrospective', () => {
     postMock.mockResolvedValueOnce({ data: { task: { id: 't-1' } } });
     const invalidate = vi.spyOn(qc, 'invalidateQueries');
 
-    const { result } = renderHook(() => usePullCarryoverToSprint('sp-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(() => usePullCarryoverToSprint('sp-1'), { wrapper: makeWrapper(qc) });
     result.current.mutate({ itemId: 'ai-1', targetSprintId: 'sp-2' });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -856,9 +820,7 @@ describe('sprint retrospective', () => {
         },
       },
     });
-    const { result } = renderHook(() => usePullCarryoverToSprint('sp-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(() => usePullCarryoverToSprint('sp-1'), { wrapper: makeWrapper(qc) });
     result.current.mutate({ itemId: 'ai-1', targetSprintId: 'sp-2' });
     await waitFor(() => expect(result.current.isError).toBe(true));
     const shown = useToastStore.getState().transient;
@@ -877,9 +839,7 @@ describe('sprint retrospective', () => {
         ],
       },
     });
-    const { result } = renderHook(() => usePullCarryoverToSprint('sp-1'), {
-      wrapper: makeWrapper(qc),
-    });
+    const { result } = renderHook(() => usePullCarryoverToSprint('sp-1'), { wrapper: makeWrapper(qc) });
     result.current.mutate({ itemId: 'ai-1', targetSprintId: 'sp-2' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(useToastStore.getState().transient?.message).toBe('Outside the sprint window.');
@@ -889,20 +849,8 @@ describe('sprint retrospective', () => {
     expect(carryOverWarningMessage([], 'S1')).toBeNull();
     const msg = carryOverWarningMessage(
       [
-        {
-          task_id: 'a',
-          task_name: 'Phase',
-          rule: 'phase_in_sprint',
-          detail: 'is a phase',
-          blocked: true,
-        },
-        {
-          task_id: 'b',
-          task_name: 'Late',
-          rule: 'task_outside_sprint_window',
-          detail: 'outside',
-          blocked: false,
-        },
+        { task_id: 'a', task_name: 'Phase', rule: 'phase_in_sprint', detail: 'is a phase', blocked: true },
+        { task_id: 'b', task_name: 'Late', rule: 'task_outside_sprint_window', detail: 'outside', blocked: false },
       ],
       'S1',
     );
@@ -1064,12 +1012,7 @@ describe('sprint query gating and failure paths', () => {
 
   it('useActiveSprint reports loading with a null sprint until the list arrives', async () => {
     getMock.mockResolvedValueOnce({
-      data: {
-        count: 1,
-        next: null,
-        previous: null,
-        results: [sprint({ id: 'live', state: 'ACTIVE' })],
-      },
+      data: { count: 1, next: null, previous: null, results: [sprint({ id: 'live', state: 'ACTIVE' })] },
     });
 
     const { result } = renderHook(() => useActiveSprint('proj-1'), { wrapper: makeWrapper(qc) });
@@ -1098,12 +1041,7 @@ describe('sprint query gating and failure paths', () => {
     // The polarity pair for the test above, pinned beside it: same `null`
     // sprint, different verdict — one is a fact, the other is an unknown.
     getMock.mockResolvedValueOnce({
-      data: {
-        count: 1,
-        next: null,
-        previous: null,
-        results: [sprint({ id: 'p', state: 'PLANNED' })],
-      },
+      data: { count: 1, next: null, previous: null, results: [sprint({ id: 'p', state: 'PLANNED' })] },
     });
 
     const { result } = renderHook(() => useActiveSprint('proj-1'), { wrapper: makeWrapper(qc) });
