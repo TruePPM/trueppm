@@ -7,7 +7,7 @@
  * `trueppm_enterprise`.
  *
  * Priority allocation (multiples of 100 reserved for OSS):
- *   100 Overview · 125 Actual dates (ADR-1153, #3529) · 200 Dependencies
+ *   100 Overview · 125 Actual dates (ADR-1153, #3529) · 150 Log time (#1669) · 200 Dependencies
  *   225 Related tasks (#2068) · 300 Subtasks (#308)
  *   400 Attachments (#310) · 450 External links (#637) · 480 Notes (#740)
  *   500 Comments (issue 311) · 600 Activity (issue 307 + issue 874 history, unified issue 869) · 700 Recurring (issue 312)
@@ -36,6 +36,7 @@ import { ActivityTimeline } from '../ActivityTimeline';
 import { RecurrenceSection } from './RecurrenceSection';
 import { EstimatesSection } from './EstimatesSection';
 import { BaselineSection } from './BaselineSection';
+import { LogTimeSection } from './LogTimeSection';
 
 // ---------------------------------------------------------------------------
 // Progressive-disclosure predicates (ADR-0605, #2315)
@@ -200,6 +201,17 @@ export function registerOssDrawerSections(): void {
     // stays behind useTaskRelations' lazy query (ADR-0050); this only reports
     // emptiness (ADR-0605).
     isPopulated: (ctx) => ctxTask(ctx).hasRelatedLinks === true,
+  });
+
+  // Time logging (#1669). Fails closed: `canLogTime` is the server's verdict and
+  // rows that predate the field never offer the action.
+  registry.register('task_detail.section', {
+    id: 'log-time',
+    title: 'Log time',
+    component: LogTimeSection,
+    priority: 150,
+    tab: 'details',
+    canRender: (ctx) => (ctx as { task: Task }).task.canLogTime === true,
   });
 
   registry.register('task_detail.section', {

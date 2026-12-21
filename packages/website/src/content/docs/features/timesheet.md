@@ -65,6 +65,12 @@ Logging shows a success toast with **Undo**, matching the timer's confirmation p
 `useCreateTimeEntry` mutation backs both surfaces, so the experience of logging time is identical
 whichever entry point you used.
 
+:::note[Ships in 0.5]
+You will also be able to log time from a task's detail page and drawer: a **Log time** section
+will record hours, date, and a note against that task. It will appear only when you are allowed
+to log time on it, and it will be disabled in the read-only demo.
+:::
+
 ## The weekly grid
 
 Open the grid from **Timesheet** in the sidebar's Personal group, or go straight to
