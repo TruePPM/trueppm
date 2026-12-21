@@ -103,8 +103,9 @@ services:
     # schema guard below stops itself as soon as it sees the same pending
     # migrations. depends_on orders a first boot only; this orders a
     # `docker compose restart api` or `up -d --build api` with new migrations
-    # too. migrate_locked also bounds every migration's lock wait and retries a
-    # lock timeout or deadlock itself (ADR-1683).
+    # too. migrate_locked also bounds each schema statement's lock wait (data
+    # statements are not bounded) and retries a lock timeout or deadlock
+    # itself (ADR-1683).
     command: >
       sh -c "
         . /secrets/env &&
