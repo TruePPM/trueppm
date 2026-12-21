@@ -1321,6 +1321,26 @@ cmd_prune() {
   say "Pruned: $pruned. Skipped (had local work): $skipped. Kept: $kept."
 }
 
+# Shared-venv health (#2981). Worktrees symlink packages/api/.venv to the main
+# checkout's, so `uv sync` (without --extra dev) or `uv run` from ANY worktree
+# rewrites the venv every worktree uses: it prunes pytest/ruff/mypy and repoints
+# the editable trueppm_api install, and the breakage surfaces in a session that
+# never ran the command. Prints one problem per line; empty output = healthy.
+shared_venv_problems() { # shared_venv_problems <venv-dir> <main-checkout-root>
+  local venv="$1" root="$2" tool pth want
+  [[ -d "$venv" ]] || return 0
+  for tool in pytest ruff mypy; do
+    [[ -e "$venv/bin/$tool" ]] || echo "missing $tool (the dev extra was pruned; a 'uv sync' without --extra dev ran against the shared venv)"
+  done
+  want="$root/packages/api/src"
+  for pth in "$venv"/lib/python*/site-packages/_editable_impl_trueppm_api.pth; do
+    [[ -e "$pth" ]] || continue
+    if ! grep -qxF "$want" "$pth"; then
+      echo "editable trueppm_api points at $(head -n1 "$pth"), not $want (a 'uv sync' ran from a worktree)"
+    fi
+  done
+}
+
 cmd_doctor() {
   say "TruePPM worktree health"
   say "======================="
@@ -1354,6 +1374,16 @@ cmd_doctor() {
     else
       warn "  COMPOSE_PROJECT_NAME is '${COMPOSE_PROJECT_NAME:-}', expected '${COMPOSE_PROJECT_NAME_DEFAULT}'; pre-push won't find the shared docker stack. Run: source .envrc — and if .envrc still says 'trueppm' (pre-#3928 worktree), edit it to export COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME_DEFAULT}"
     fi
+  fi
+
+  # Shared venv health (#2981): the write-side of the symlinked .venv.
+  local venv_problems
+  venv_problems="$(shared_venv_problems "$REPO_ROOT/packages/api/.venv" "$REPO_ROOT")"
+  if [[ -n "$venv_problems" ]]; then
+    while IFS= read -r line; do warn "  shared venv: $line"; done <<<"$venv_problems"
+    warn "  repair from the MAIN checkout: cd packages/api && uv sync --extra dev"
+  elif [[ -d "$REPO_ROOT/packages/api/.venv" ]]; then
+    ok "  shared venv has pytest/ruff/mypy and a main-checkout editable install"
   fi
 
   # Docker stack reachable? Check that the API container is up by name

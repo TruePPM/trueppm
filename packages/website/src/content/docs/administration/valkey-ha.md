@@ -235,7 +235,7 @@ Self-hosting is free either way; the difference is **license terms, not money**.
 
 - **Valkey** is BSD-3-Clause under the Linux Foundation, forked from Redis 7.2.4.
   It is unambiguously open source, and it is what TruePPM ships
-  (`valkey/valkey:8-alpine`). There is no license conversation to have.
+  (`valkey/valkey:8`). There is no license conversation to have.
 - **Redis 7.4 and later** moved to RSALv2 / SSPLv1 — source-available, not
   OSI-approved open source. You may still self-host it at no cost; the restriction
   targets offering it as a managed service to third parties.

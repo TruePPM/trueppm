@@ -240,6 +240,7 @@ yourself first whether finishing what you started would be cheaper.
 
 - Both symlinks resolve to existing targets
 - `COMPOSE_PROJECT_NAME` is set in the current shell
+- The shared API venv still has `pytest`, `ruff` and `mypy` and its editable `trueppm_api` install points at the main checkout (a `uv sync` run from a worktree breaks both, #2981)
 - The shared `trueppm-dev-api-1` Docker container is running
 - No orphaned test databases (see [Test databases](#test-databases))
 

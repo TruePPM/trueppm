@@ -94,7 +94,7 @@ longer matches the generator.
 
 Mutated modules: `models.py`, `derive.py`, `cli.py`, `engine/calendar_math.py`, `engine/digraph.py`. Engine modules mutated: `calendar_math.py`, `digraph.py`; not mutated: `backward.py`, `cpm.py`, `errors.py`, `forward.py`, `graph.py`, `limits.py`, `milestones.py`, `montecarlo/*`, `replay.py`, `results.py`, `summary.py`, `validate.py`.
 
-Score floors: `MUTATION_MIN` 0.95 over the non-engine modules, enforced by `scheduler:mutation`; `MUTATION_ENGINE_MIN` 0 over the mutated `engine/` modules, enforced by `scheduler:mutation:engine`, not yet set from a measurement, so it reports and does not gate.
+Score floors: `MUTATION_MIN` 0.95 over the non-engine modules, enforced by `scheduler:mutation`; `MUTATION_ENGINE_MIN` 0.90 over the mutated `engine/` modules, enforced by `scheduler:mutation:engine`, set from a measurement on 2026-12-19.
 
 <!-- generated:end -->
 

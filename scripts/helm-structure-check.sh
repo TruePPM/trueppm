@@ -2496,6 +2496,9 @@ cnpg_render="$(helm template trueppm "$CHART" "${cnpg_args[@]}")"
 cnpg_cluster="$(yq eval 'select(.kind == "Cluster" and .apiVersion == "postgresql.cnpg.io/v1") | .metadata.name + ":" + (.spec.instances | tostring) + ":" + (.spec.minSyncReplicas | tostring) + ":" + .metadata.annotations["helm.sh/resource-policy"]' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
 [ "$cnpg_cluster" = "trueppm-pg:3:1:keep" ] \
   || fail "operator mode Cluster is '$cnpg_cluster', want trueppm-pg:3:1:keep — 3 instances, one synchronous standby, kept on uninstall (#3403)"
+cnpg_image="$(yq eval 'select(.kind == "Cluster") | .spec.imageName' - <<<"$cnpg_render")"
+grep -qE '^ghcr\.io/cloudnative-pg/postgresql:[^@]+@sha256:[0-9a-f]{64}$' <<<"$cnpg_image" \
+  || fail "operator mode Cluster imageName is not pinned by digest (#1733)"
 cnpg_ext="$(yq eval 'select(.kind == "Cluster") | .spec.bootstrap.initdb.postInitApplicationSQL | join(";")' - <<<"$cnpg_render" | grep -v '^---$' | grep -v '^$')"
 for ext in ltree pg_trgm btree_gist; do
   grep -q "CREATE EXTENSION IF NOT EXISTS ${ext}" <<<"$cnpg_ext" \
@@ -3306,6 +3309,39 @@ for f in api/deployment celery-worker/deployment celery-beat/deployment; do
   grep -q 'checksum/secret:' <<<"$(helm template trueppm "$CHART" --set image.tag=latest --show-only "templates/$f.yaml" 2>&1)" \
     || fail "templates/$f.yaml carries no checksum/secret annotation (#3405)"
 done
+# 13. Every third-party image the chart can pull is pinned by digest (#1733).
+#     A floating tag (`postgres:16-alpine`) can be re-pointed upstream under a
+#     running install; the first-party api/web images are exempt because they follow
+#     .Chart.AppVersion. Render every optional pull surface — bundled postgresql +
+#     valkey, the backup CronJob and its S3 upload container, the `helm test`
+#     hooks, and PgBouncer — and fail on any non-first-party container image
+#     without an @sha256: digest. The expected-repository list guards the
+#     denominator, so a surface that silently stops rendering cannot pass vacuously.
+#     (The CNPG Cluster's spec.imageName is asserted in 12c-2.)
+pin_bundled="$(helm template trueppm "$CHART" --set image.tag=latest \
+  --set backup.enabled=true --set backup.s3.enabled=true --set backup.s3.bucket=structurecheck \
+  --set backup.s3.existingSecret=bk \
+  | yq ea '[.. | select(has("image") and has("name")) | .image] | .[]' \
+  | grep -v '^null$' | sort -u)"
+pin_pgb="$(helm template trueppm "$CHART" "${pgb_base[@]}" "${pgb_on[@]}" \
+  | yq ea '[.. | select(has("image") and has("name")) | .image] | .[]' \
+  | grep -v '^null$' | sort -u)"
+pin_images="$pin_bundled
+$pin_pgb"
+for want_repo in '^postgres:' '^valkey/valkey:' '^amazon/aws-cli:' '^curlimages/curl:' '^edoburu/pgbouncer@'; do
+  grep -qE -- "$want_repo" <<<"$pin_images" \
+    || fail "the digest-pin render produced no image matching '$want_repo' — the surface stopped rendering, so this check proved nothing (#1733)"
+done
+unpinned=""
+while IFS= read -r img; do
+  [ -n "$img" ] || continue
+  case "$img" in "${API_REPO}:"*|"${WEB_REPO}:"*) continue ;; esac
+  grep -qE '@sha256:[0-9a-f]{64}$' <<<"$img" || unpinned="$unpinned $img"
+done <<EOF2
+$pin_images
+EOF2
+[ -z "$unpinned" ] || fail "third-party image(s) not pinned by @sha256: digest:${unpinned} — a floating tag can be re-pointed under a running install (#1733)"
+
 echo "helm structure check GREEN:"
 echo "  - init order: migrate -> bootstrap"
 echo "  - operator envFrom secret reaches all $env_checked containers that import settings.prod"
@@ -3357,4 +3393,5 @@ echo "  - celery queues (#2276): the default worker consumes --queues=celery,hea
 echo "  - pgbouncer (#2275): absent by default; refuses the bundled database and a missing upstream; digest-pinned image, transaction pool_mode, per-connection jit=off; TRUEPPM_DB_TRANSACTION_POOLING set on api/worker/beat only when enabled; no client TLS by default, client_tls_sslmode=require plus the mounted cert/key with pgbouncer.tls.existingSecret; a NetworkPolicy admits only the datastore clients (heavy worker included when enabled) on 6432"
 echo "  - secret contract (#3405, #4043): fresh install renders the admin bootstrap Secret and the bootstrap init container (only) reads it, optional; an upgrade never mints one; admin.existingSecret is a required ref; the generated password renders nowhere else; externalSecrets defaults to external-secrets.io/v1, refuses without the CRD (naming externalSecrets.apiVersion and the v1beta1 fallback), honors a v1beta1 override, and otherwise targets the app Secret, which leads envFrom on every settings-importing container; checksum/secret is stable, moves with the connection Secret, and podAnnotations reach the pods; a fully externalized release (admin.existingSecret set) renders no credential, and without admin.existingSecret the bootstrap password does render; NOTES keys the admin notice on the RENDERED Secret (install: kubectl get secret + reinstall warning; --is-upgrade: no Secret, both causes named, changepassword), names the existingSecret dependency, and the boot guard teaches appSecret.existingSecret"
 echo "  - ingress edge rate limit (#5170): off by default (no limit Ingress, no limit-rps); enabled without ingress.rateLimit.clientAddress refuses to render; with it, <release>-auth-limit carries the compose trueppm_auth regex verbatim and <release>-ws-limit covers /ws/, both on the API Service for the default hosts and on the web Service for an all-web host, with the chart's limit-rps winning over an ingress.annotations one, use-regex, and ingress.annotations' proxy-read-timeout carried"
+echo "  - every third-party image the chart pulls (bundled postgresql/valkey, backup, aws-cli upload, helm-test curl, pgbouncer) is pinned by @sha256 digest (#1733)"
 echo "  - postgresql.mode (#3403, ADR-1542): unset follows postgresql.enabled and the explicit bundled/external spellings render identically; operator renders a CNPG Cluster (3 instances, 1 synchronous standby, resource-policy keep, ltree/pg_trgm/btree_gist in bootstrap) only with the CRD, wires DATABASE_URL from the operator's app Secret uri by reference with sslmode=require on api/worker/beat, keeps every database key out of the chart's connection Secret, never auto-sets TRUEPPM_ALLOW_UNENCRYPTED_DB, drops the bundled StatefulSet, renders an ingress NetworkPolicy (clients 5432, peers 5432/8000, operator namespace 8000) and a ScheduledBackup only with backup.enabled; nine refusals each name their own guard"
