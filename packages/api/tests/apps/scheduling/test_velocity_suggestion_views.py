@@ -98,6 +98,30 @@ def test_list_returns_only_member_projects(
 
 
 @pytest.mark.django_db
+def test_removed_member_loses_list_and_retrieve(
+    project: Project, suggestion: VelocitySuggestion
+) -> None:
+    """#819: a soft-deleted membership row must not keep the read path open.
+
+    Removal keeps the row with ``is_deleted=True``, so a queryset scoped on
+    ``ProjectMembership.filter(user=...)`` alone still lists the project's
+    suggestions to the removed user. No permission class backstops list/retrieve.
+    """
+    removed = User.objects.create_user(username="removed", password="pw")
+    membership = ProjectMembership.objects.create(project=project, user=removed, role=Role.ADMIN)
+    client = _client_for(removed)
+    assert client.get("/api/v1/velocity-suggestions/").json()["count"] == 1
+
+    membership.soft_delete()
+
+    listed = client.get("/api/v1/velocity-suggestions/")
+    assert listed.status_code == 200
+    assert listed.json()["count"] == 0
+    detail = client.get(f"/api/v1/velocity-suggestions/{suggestion.pk}/")
+    assert detail.status_code == 404
+
+
+@pytest.mark.django_db
 def test_list_filter_by_task(
     project: Project, sprint: Sprint, task: Task, suggestion: VelocitySuggestion
 ) -> None:

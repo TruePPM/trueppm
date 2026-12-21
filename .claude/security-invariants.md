@@ -17,9 +17,13 @@ line numbers. Paths are relative to `packages/api/src/trueppm_api/`.
 
 ## Rule 1: Workspace-wide authority comes only from a stored workspace role
 
-**Rule.** Exporting, destroying, or configuring something that spans projects requires a
-stored `WorkspaceRole` (or the install operator), never a role derived from project
-membership. Any account can create a project and so make itself its Owner.
+**Rule.** Exporting, destroying, or configuring something of workspace-wide or
+catalog-wide scope requires a stored `WorkspaceRole` (or the install operator), never a
+role derived from project membership. Any account can create a project and so make itself
+its Owner. A program spans projects too, but is the exception: its update, destroy and
+export are gated on the caller's program role
+(`apps/projects/program_views.py: ProgramViewSet.get_permissions`, `IsProgramAdmin` /
+`IsProgramOwner`).
 
 **Why.** A project-derived "org admin" is self-grantable, so a gate built on it is only
 `IsAuthenticated` (ADR-0034's #3600 amendment).
@@ -79,7 +83,9 @@ socket, and there is no per-recipient filter after the send.
 
 **Rule.** Writing assignments inline on a task is allowed exactly when the surrounding
 task write is (ADR-0774), and binds only people the project already knows. Every surface
-that accepts a task write applies its own endpoint gate and the same roster scoping.
+that accepts a task write applies its own endpoint gate and the same roster scoping. A
+file import may also create new resources, within its cap; it never binds an existing
+person the project does not know.
 
 **Why.** Because the field inherits the endpoint's gate, a new task-write surface with a
 weaker gate silently becomes a weaker assignment path. `Resource` is workspace-global,
@@ -91,6 +97,9 @@ so an unscoped id could bind a stranger.
 | REST bulk | `apps/projects/views.py: TaskBulkView` → `apps/projects/task_bulk.py` | `IsProjectPlanAuthor`, per-row `can_user_edit_task`; `TaskSerializer` |
 | Sync upload | `apps/sync/upload.py: apply_task_changes` | `can_user_author_plan` for a new row, `can_user_edit_task` otherwise; `TaskSerializer` |
 | MS Project import | `apps/msproject/views.py: MsProjectImportView` | `IsProjectAdmin`; `apps/msproject/importer.py: _build_people_index` binds only to this project's roster and members |
+| CSV/Excel import | `apps/csvimport/views.py: CsvImportView` → `apps/csvimport/tasks.py` | `IsProjectAdmin` (and `_require_project_import_role`); the shared `apps/msproject/importer.py: import_project` scoping |
+| Jira import | `apps/jiraimport/views.py: JiraImportView` → `apps/jiraimport/tasks.py` | `IsProjectAdmin` (and `_require_project_admin`); the shared `import_project` scoping |
+| Seed import (creates new projects) | `apps/projects/program_views.py: ProgramViewSet.import_seed` → `apps/projects/seed/importer.py: _assign_resources` | `IsAuthenticated`, caller owns the new program; no existing roster, so `_resolve_resources` creates fresh resources and `_resolve_accounts` drops pre-existing users other than the owner. The server-curated sample and operator command paths bind by their own payload |
 | Recurrence sweep (system) | `apps/projects/services.py` → `apps/resources/services.py: apply_task_owners` | no request principal; copies the template task's own assignments |
 | Dedicated assignment routes | `apps/resources/views.py: TaskResourceViewSet` | `CanAssignResource` (removal goes only through here) |
 
