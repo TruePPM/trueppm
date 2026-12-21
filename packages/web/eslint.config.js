@@ -206,6 +206,10 @@ export const NO_FOCUS_VISIBLE_ON_TRIGGER = [
 //     not reported — deeper nesting would need "no intermediate carries
 //     `min-w-0`", which esquery cannot express, and guessing at it is how a rule
 //     earns enough false positives to get switched off.
+//   · the container family reads only a `className` that is a string, a `{'…'}`
+//     string or a template's first quasi, on the box and on the child alike. One
+//     built with `.join(' ')`, `cn(...)` or a ternary is not reported, so such a
+//     box needs its own test.
 const FLEX_TRUNCATE_MESSAGE =
   '`flex-1 truncate` without `min-w-0` (rule 393). Inert while `truncate` sits on this element (overflow:hidden already zeroes min-width:auto), and load-bearing the moment the truncation moves to a child — keep the idiom uniform so that edit stays safe. Add `min-w-0`. If this genuinely is not a truncating flex child, add `// eslint-disable-next-line no-restricted-syntax` with a reason.';
 

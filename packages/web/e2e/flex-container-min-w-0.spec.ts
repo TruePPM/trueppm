@@ -5,13 +5,13 @@
  * This spec measures the CSS behavior in Chromium, on fixtures that mirror the classes
  * Tailwind emits (it mounts no app component):
  *
- *  - a `flex-1` container with a truncating child overflows; `min-w-0` clamps it
- *    (the shape of `BoardViewDropdown`'s saved-view button);
+ *  - a `flex-1` container with a truncating child overflows; `min-w-0` clamps it;
  *  - a `flex-1 overflow-y-auto` scroll region does not overflow without `min-w-0`
  *    (15 of the 18 sites #3508 listed);
  *  - a `relative flex-1` input wrapper whose truncating text sits in an out-of-flow
  *    dropdown does not overflow either (the two invite forms);
- *  - a truncating GRANDCHILD does overflow, and the lint rule cannot see it.
+ *  - a truncating GRANDCHILD does overflow, and the lint rule cannot see it
+ *    (the shape of `BoardViewDropdown`'s saved-view button).
  */
 import { test, expect } from '@playwright/test';
 
