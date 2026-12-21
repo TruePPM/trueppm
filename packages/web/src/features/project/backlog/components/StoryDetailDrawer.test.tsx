@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/utils';
 import type { Task } from '@/types';
@@ -278,5 +278,28 @@ describe('StoryDetailDrawer — save refusal (#3332)', () => {
     renderDrawer(makeStory());
     await user.type(screen.getByLabelText('Story title'), '!');
     expect(screen.queryByTestId('dialog-footer-error')).toBeNull();
+  });
+});
+
+describe('initial focus (#2917)', () => {
+  it('lands on story points for a just-created item, and on Close otherwise', async () => {
+    renderDrawer(makeStory());
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Close story detail' })).toHaveFocus(),
+    );
+    cleanup();
+    renderWithProviders(
+      <StoryDetailDrawer
+        projectId="p1"
+        story={makeStory()}
+        backlog={backlog}
+        canManageBacklog
+        onClose={vi.fn()}
+        focusPoints
+      />,
+    );
+    await vi.waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Story points' })).toHaveFocus(),
+    );
   });
 });

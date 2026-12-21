@@ -80,6 +80,8 @@ interface StoryDetailDrawerProps {
   backlog: ProductBacklog;
   canManageBacklog: boolean;
   onClose: () => void;
+  /** Land focus on the points picker instead of Close — set for a just-created item (#2917). */
+  focusPoints?: boolean;
 }
 
 export function StoryDetailDrawer({
@@ -88,6 +90,7 @@ export function StoryDetailDrawer({
   backlog,
   canManageBacklog,
   onClose,
+  focusPoints = false,
 }: StoryDetailDrawerProps) {
   const patchStory = usePatchStory(projectId);
   // The server's own refusal, not a hardcoded "Save failed" (#3332). A 403 on
@@ -144,9 +147,14 @@ export function StoryDetailDrawer({
   // (active on mobile) doesn't fight the dialog's trap for the same Tab cycle.
   const trapRef = useFocusTrap<HTMLDivElement>(isMobile && !guardOpen, undefined, setDor.isPending);
 
-  // Focus the close button when the drawer mounts/swaps stories.
+  // Focus the close button when the drawer mounts/swaps stories — or the points
+  // picker when this drawer opened off a create, so intake is one interaction (#2917).
+  const focusPointsRef = useRef(focusPoints);
   useEffect(() => {
-    const t = setTimeout(() => closeRef.current?.focus(), 50);
+    const t = setTimeout(() => {
+      const points = focusPointsRef.current ? document.getElementById('story-detail-points') : null;
+      (points ?? closeRef.current)?.focus();
+    }, 50);
     return () => clearTimeout(t);
   }, []);
 

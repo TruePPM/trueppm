@@ -392,7 +392,7 @@ describe('useQuickAddStory', () => {
     result.current.mutate({ name: 'New idea' });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(createBacklogStoryMock).toHaveBeenCalledWith('p1', 'New idea');
+    expect(createBacklogStoryMock).toHaveBeenCalledWith('p1', 'New idea', undefined);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: productBacklogKeys.root('p1') });
   });
 });

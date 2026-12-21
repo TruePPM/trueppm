@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, act, within } from '@testing-library/react';
+import { fireEvent, render, screen, act, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -303,8 +303,16 @@ vi.mock('./components/EpicDetailDrawer', () => ({
   ),
 }));
 vi.mock('./components/StoryDetailDrawer', () => ({
-  StoryDetailDrawer: ({ story, onClose }: { story: Task; onClose: () => void }) => (
-    <div data-testid="story-drawer">
+  StoryDetailDrawer: ({
+    story,
+    onClose,
+    focusPoints,
+  }: {
+    story: Task;
+    onClose: () => void;
+    focusPoints?: boolean;
+  }) => (
+    <div data-testid="story-drawer" data-focus-points={String(focusPoints)}>
       story-drawer-{story.name}
       <button type="button" onClick={onClose}>
         close-story
@@ -1134,8 +1142,50 @@ describe('Quick-add story', () => {
     const input = screen.getByRole('textbox', { name: 'Add a story' });
     await user.type(input, '  New story  {Enter}');
     expect(h.quickAddMutate).toHaveBeenCalledTimes(1);
-    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'New story' });
+    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'New story', type: 'story' });
     expect(input).toHaveValue('');
+  });
+
+  it('sends the type picked in the segmented control (#2917)', async () => {
+    const user = userEvent.setup();
+    setData(makeBacklog());
+    renderPage();
+    await user.click(screen.getByRole('radio', { name: 'Bug' }));
+    await user.type(screen.getByRole('textbox', { name: 'Add a bug' }), 'Login loops{Enter}');
+    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'Login loops', type: 'bug' });
+  });
+
+  it('opens the new item on story points, and hands focus back on close (#2917)', async () => {
+    const user = userEvent.setup();
+    const data = makeBacklog();
+    const created = data.ungrouped[0];
+    h.quickAddMutate.mockImplementationOnce(
+      (_vars: unknown, opts?: { onSuccess?: (id: string) => void }) =>
+        opts?.onSuccess?.(created.id),
+    );
+    setData(data);
+    renderPage();
+    const input = screen.getByRole('textbox', { name: 'Add a story' });
+    await user.type(input, 'Sized now{Enter}');
+    expect(screen.getByTestId('story-drawer')).toHaveAttribute('data-focus-points', 'true');
+    input.blur();
+    await user.click(screen.getByRole('button', { name: 'close-story' }));
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
+  it('Shift+Enter adds without opening the drawer (#2917)', async () => {
+    const user = userEvent.setup();
+    const data = makeBacklog();
+    h.quickAddMutate.mockImplementationOnce(
+      (_vars: unknown, opts?: { onSuccess?: (id: string) => void }) =>
+        opts?.onSuccess?.(data.ungrouped[0].id),
+    );
+    setData(data);
+    renderPage();
+    const input = screen.getByRole('textbox', { name: 'Add a story' });
+    await user.type(input, 'Next one{Shift>}{Enter}{/Shift}');
+    expect(screen.queryByTestId('story-drawer')).not.toBeInTheDocument();
+    expect(input).toHaveFocus();
   });
 
   it('does not commit an empty/whitespace title', async () => {

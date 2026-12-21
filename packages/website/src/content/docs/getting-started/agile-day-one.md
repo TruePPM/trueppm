@@ -1,6 +1,7 @@
 ---
 title: Agile day one — run your first sprint
 description: Backlog, plan, activate, standup, close and retro on your own project, in the UI, with no API calls.
+documentedFor: "0.5"
 ---
 
 This is the Scrum Master's first week on **your own** project, not the sample. For a
@@ -17,6 +18,12 @@ methodology is **Agile** or **Hybrid**. A Waterfall project hides Sprints. Check
 1. Open the project and select the **Backlog** view.
 2. Click **+ Add epic**, type the name in **New epic name**, and press Enter.
 3. Click **+ Add story** and name the story. Repeat for the rest.
+
+:::note[Ships in 0.5]
+In 0.5, Enter will open the new story so you can size it straight away. Press
+Shift+Enter to keep adding titles instead, or paste a list of titles into the field to
+add them all at once.
+:::
 
 ## 2. Make stories Ready
 

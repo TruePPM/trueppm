@@ -25,6 +25,7 @@ import {
   type EpicScalarPatch,
   type ReorderEntry,
 } from '../api';
+import type { QuickAddType } from '../quickAddTypes';
 import type { DorState } from '@/types';
 import type { ProductBacklog } from '../types';
 
@@ -244,11 +245,12 @@ export function useReparentStory(projectId: string | undefined) {
   });
 }
 
-/** Inline quick-add of a title-only backlog story (#921). */
+/** Inline quick-add of a title-only backlog item (#921, typed since #2917). */
 export function useQuickAddStory(projectId: string | undefined) {
   const invalidate = useInvalidate(projectId);
   return useMutation({
-    mutationFn: ({ name }: { name: string }) => createBacklogStory(projectId as string, name),
+    mutationFn: ({ name, type }: { name: string; type?: QuickAddType }) =>
+      createBacklogStory(projectId as string, name, type),
     onSuccess: invalidate,
   });
 }

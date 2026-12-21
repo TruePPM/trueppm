@@ -93,6 +93,10 @@ import { EpicHeader } from './components/EpicHeader';
 import { SprintCommitButton, type PlannedSprintRef } from './SprintCommitButton';
 import { SprintPlanningRail } from './SprintPlanningRail';
 import { StoryDetailDrawer } from './components/StoryDetailDrawer';
+import { QuickAddTypeSelector } from './components/QuickAddTypeSelector';
+import { useBacklogPaste } from './useBacklogPaste';
+import { quickAddNoun, type QuickAddType } from './quickAddTypes';
+import { PasteReceiptStrip } from '@/features/schedule/buildMode/pasteMany/PasteReceiptStrip';
 import { TypeBadge } from './components/TypeBadge';
 import { NotInSprintStrip } from './NotInSprintStrip';
 import { BacklogSeedingState } from './BacklogSeedingState';
@@ -665,6 +669,11 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   // focuses the inline quick-add (the create flow native to the backlog), then clears.
   // The header "Add story" button reuses the same focus path.
   const quickAddRef = useRef<HTMLInputElement>(null);
+  const [quickAddType, setQuickAddType] = useState<QuickAddType>('story');
+  // The item whose drawer a quick-add opened (#2917): it takes focus on story points,
+  // and closing it hands focus back to the quick-add.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const paste = useBacklogPaste(projectId);
   function focusQuickAdd() {
     quickAddRef.current?.focus();
     quickAddRef.current?.scrollIntoView({ block: 'nearest' });
@@ -682,6 +691,27 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   const [loadingFullBacklog, setLoadingFullBacklog] = useState(false);
   const [draft, setDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Read at response time by the quick-add's onSuccess, which closes over an old render.
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+
+  // ⌘Z / Ctrl+Z reverses a paste while its receipt is up. A field holding text keeps
+  // the browser's own undo.
+  const { undo: undoPaste, receipt: pasteReceipt } = paste;
+  useEffect(() => {
+    if (pasteReceipt?.canUndo !== true) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+      const t = e.target;
+      if ((t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) && t.value) return;
+      e.preventDefault();
+      undoPaste();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [pasteReceipt, undoPaste]);
 
   // Unified By-epic drag surface (ADR-0183): a single DndContext spans every
   // epic group + the ungrouped bucket. `activeId` is the dragged story; `overEpicId` is
@@ -1024,11 +1054,31 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
     setDor.mutate({ taskId: story.id, dor: story.dor === 'ready' ? 'refine' : 'ready' });
   }
 
-  function submitDraft() {
+  function submitDraft({ keepTyping = false }: { keepTyping?: boolean } = {}) {
     const name = draft.trim();
     if (!name) return;
     setDraft(''); // clear immediately so the PO can keep typing the next story
-    quickAdd.mutate({ name }, { onError: () => setDraft(name) });
+    draftRef.current = '';
+    quickAdd.mutate(
+      { name, type: quickAddType },
+      {
+        onSuccess: (id) => {
+          // Never pull focus from a next title already being typed, and never swap
+          // out an open drawer (its unsaved edits would go with it).
+          if (keepTyping || draftRef.current || selectedIdRef.current) return;
+          setCreatedId(id);
+          setSelectedId(id);
+        },
+        onError: () => setDraft(name),
+      },
+    );
+  }
+
+  function closeStoryDrawer() {
+    const fromQuickAdd = createdId !== null && createdId === selectedId;
+    setCreatedId(null);
+    setSelectedId(null);
+    if (fromQuickAdd) requestAnimationFrame(() => quickAddRef.current?.focus());
   }
 
   function rowsWithReadyLine(stories: Task[]): ReactNode {
@@ -1125,7 +1175,14 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
               + Add epic
             </Button>
           )}
-          <Button variant="primary" size="sm" onClick={focusQuickAdd}>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              setQuickAddType('story');
+              focusQuickAdd();
+            }}
+          >
             + Add story
           </Button>
           {/* The hybrid door (#3035, ADR-0800 §6) is on the row, not here.
@@ -1473,8 +1530,21 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
               </div>
             )}
 
-            {/* Quick-add (921): persistent title-only create pinned at the bottom. */}
-            <div className="flex items-center gap-2.5 rounded-control border-t border-neutral-border px-2 py-2.5 focus-within:ring-2 focus-within:ring-brand-primary">
+            {paste.receipt && (
+              <div className="pb-2">
+                <PasteReceiptStrip
+                  summary={paste.receipt.summary}
+                  isUndoing={paste.isUndoing}
+                  canUndo={paste.receipt.canUndo}
+                  onUndo={paste.undo}
+                  onKeep={paste.keep}
+                />
+              </div>
+            )}
+
+            {/* Quick-add (921): persistent title-only create pinned at the bottom.
+                A multi-line paste becomes one item per line (#2917). */}
+            <div className="flex flex-wrap items-center gap-2.5 rounded-control border-t border-neutral-border px-2 py-2.5 focus-within:ring-2 focus-within:ring-brand-primary">
               <span
                 className="flex w-[44px] justify-center text-neutral-text-secondary"
                 aria-hidden
@@ -1489,18 +1559,31 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    submitDraft();
+                    submitDraft({ keepTyping: e.shiftKey });
                   } else if (e.key === 'Escape') {
                     setDraft('');
                   }
                 }}
-                placeholder="Add a story…"
-                aria-label="Add a story"
-                className="flex-1 bg-transparent text-[13px] text-neutral-text-primary placeholder:text-neutral-text-secondary focus:outline-none"
+                onPaste={(e) => {
+                  if (paste.handlePaste(e.clipboardData.getData('text/plain'), quickAddType)) {
+                    e.preventDefault();
+                  }
+                }}
+                placeholder={`Add a ${quickAddNoun(quickAddType)}… or paste a list`}
+                aria-label={`Add a ${quickAddNoun(quickAddType)}`}
+                className="min-w-[160px] flex-1 bg-transparent text-[13px] text-neutral-text-primary placeholder:text-neutral-text-secondary focus:outline-none"
               />
               {draft.trim() && (
-                <span className="text-xs text-neutral-text-secondary">↵ to add</span>
+                <span className="text-xs text-neutral-text-secondary">
+                  ↵ add and estimate · ⇧↵ add another
+                </span>
               )}
+              {paste.isPasting && (
+                <span role="status" className="text-xs text-neutral-text-secondary">
+                  Pasting…
+                </span>
+              )}
+              <QuickAddTypeSelector value={quickAddType} onChange={setQuickAddType} />
             </div>
 
             {/* Not-in-a-sprint strip (#2734, ADR-0800) — the agile re-label of the
@@ -1533,7 +1616,8 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
           story={selectedStory}
           backlog={backlog}
           canManageBacklog={canManageBacklog}
-          onClose={() => setSelectedId(null)}
+          onClose={closeStoryDrawer}
+          focusPoints={selectedStory.id === createdId}
         />
       )}
 

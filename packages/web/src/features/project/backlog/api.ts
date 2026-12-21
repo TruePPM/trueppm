@@ -5,6 +5,7 @@
  */
 
 import { apiClient } from '@/api/client';
+import type { QuickAddType } from './quickAddTypes';
 import { mapTask, type ApiTask } from '@/hooks/useScheduleTasks';
 import type { AcceptanceCriterion, DorState, PrioritizationModel, TaskType } from '@/types';
 import type { Task } from '@/types';
@@ -284,16 +285,22 @@ export async function postReorderBacklog(
 }
 
 /**
- * Quick-add a title-only backlog story (#921). Posts status=BACKLOG / type=story; the
- * server leaves priority_rank null so the story sorts to the bottom of the backlog.
+ * Quick-add a title-only backlog item (#921). Posts status=BACKLOG with the chosen
+ * type (#2917); the server leaves priority_rank null so the item sorts to the bottom
+ * of the backlog. Returns the new id so the caller can open its drawer.
  */
-export async function createBacklogStory(projectId: string, name: string): Promise<void> {
-  await apiClient.post('/tasks/', {
+export async function createBacklogStory(
+  projectId: string,
+  name: string,
+  type: QuickAddType = 'story',
+): Promise<string> {
+  const res = await apiClient.post<{ id: string }>('/tasks/', {
     project: projectId,
     name,
     status: 'BACKLOG',
-    type: 'story',
+    type,
   });
+  return res.data.id;
 }
 
 /**

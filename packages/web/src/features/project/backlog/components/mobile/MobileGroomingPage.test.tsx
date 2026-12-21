@@ -318,7 +318,10 @@ describe('MobileGroomingPage (issue 1044)', () => {
     fireEvent.change(input, { target: { value: 'New groomable story' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(h.quickAddMutate).toHaveBeenCalledTimes(1);
-    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'New groomable story' });
+    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({
+      name: 'New groomable story',
+      type: 'story',
+    });
     // The sheet closes on success — the title input is gone.
     expect(screen.queryByLabelText('Story title')).not.toBeInTheDocument();
   });
