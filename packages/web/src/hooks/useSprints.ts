@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { fetchAllPages } from '@/api/pagination';
 import type { ApiSprint, MetricDefinitions, SprintState } from '@/types';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
 import { toast } from '@/components/Toast/toast';
@@ -75,6 +76,34 @@ export function useSprints(projectId: string | null | undefined): UseSprintsResu
     refetch: () => void query.refetch(),
   };
 }
+
+/**
+ * Every ACTIVE and PLANNED sprint on a project, across all pages.
+ *
+ * `useSprints` reads only page one, ordered by start date ascending, so on a
+ * project with more than a page of sprint history the live ones are not in it
+ * (#480). Keyed under `['sprints', projectId]` so lifecycle mutations and the
+ * sprint_* WS handlers invalidate it with the main list.
+ */
+export function useLiveSprints(projectId: string | null | undefined): ApiSprint[] {
+  const query = useQuery({
+    queryKey: ['sprints', projectId, 'live'],
+    queryFn: async () => {
+      const path = `/projects/${projectId}/sprints/`;
+      const pages = await Promise.all(
+        (['ACTIVE', 'PLANNED'] satisfies SprintState[]).map((state) =>
+          fetchAllPages<ApiSprint>(path, { state }),
+        ),
+      );
+      return pages.flat();
+    },
+    enabled: !!projectId,
+    staleTime: SPRINT_READ_STALE_MS,
+  });
+  return query.data ?? NO_SPRINTS;
+}
+
+const NO_SPRINTS: ApiSprint[] = [];
 
 export interface UseActiveSprintResult {
   sprint: ApiSprint | null;

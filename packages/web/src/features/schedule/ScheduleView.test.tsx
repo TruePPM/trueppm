@@ -281,6 +281,7 @@ vi.mock('@/hooks/useMonteCarloResult', () => ({
 }));
 vi.mock('@/hooks/useSprints', () => ({
   useSprints: () => ({ sprints: [], isLoading: false }),
+  useLiveSprints: () => [],
 }));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({

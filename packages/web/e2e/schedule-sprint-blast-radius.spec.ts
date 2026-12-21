@@ -73,6 +73,13 @@ const SPRINT = {
   updated_at: '2026-04-01T00:00:00Z',
 };
 
+const OLD_SPRINT = {
+  ...SPRINT,
+  id: '7d1f2c3a-0000-4000-8000-000000000001',
+  name: 'Sprint 1',
+  state: 'COMPLETED',
+};
+
 for (const shellV2 of [false, true]) {
   test.describe(`Schedule sprint blast-radius hint (shell_v2=${shellV2})`, () => {
     test.beforeEach(async ({ page }) => {
@@ -96,13 +103,22 @@ for (const shellV2 of [false, true]) {
         tasks: TASKS,
         dependencies: DEPENDENCIES,
       });
-      await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/**`, (route) =>
-        route.fulfill({
+      // The live sprint sits past the first page of the unfiltered list (oldest
+      // first), so only a ?state= read can find it.
+      await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/**`, (route) => {
+        const state = new URL(route.request().url()).searchParams.get('state');
+        const results = state === 'ACTIVE' ? [SPRINT] : state ? [] : [OLD_SPRINT];
+        return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ count: 1, next: null, previous: null, results: [SPRINT] }),
-        }),
-      );
+          body: JSON.stringify({
+            count: state ? results.length : 51,
+            next: null,
+            previous: null,
+            results,
+          }),
+        });
+      });
       await page.goto(`/projects/${PROJECT_ID}/schedule`);
     });
 

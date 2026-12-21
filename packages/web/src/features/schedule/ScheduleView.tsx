@@ -212,7 +212,7 @@ import { ScheduleCommitPopover } from './ScheduleCommitPopover';
 import { BeforeProjectStartDialog } from './BeforeProjectStartDialog';
 import { useScheduleCommit } from './useScheduleCommit';
 import { useProject } from '@/hooks/useProject';
-import { useSprints } from '@/hooks/useSprints';
+import { useLiveSprints, useSprints } from '@/hooks/useSprints';
 import { computeCadenceSegments, computeSprintBands, emptySprintWindows } from './sprintBands';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { SchedulePrintLayout } from './export/SchedulePrintLayout';
@@ -1164,13 +1164,18 @@ export function ScheduleView() {
   const { selectedForCap: selectedTaskIdForCap, scrollTargetForCap: scrollTargetIdForCap } =
     useCapExemptIds(shellV2 && !noStartOnly, capHiddenIdsRef);
 
-  // Sprint lookup for the Duplicate Undo affordance (#477).
+  // Sprint lookup for the Duplicate Undo affordance (#477) and the blast-radius
+  // hint (#480). The first page holds the oldest sprints, so the live ones are
+  // read separately and win over any stale copy in it.
   const { sprints } = useSprints(projectId);
+  const liveSprints = useLiveSprints(projectId);
   const sprintsById = useMemo(() => {
     const m = new Map<string, { id: string; name: string; state: string }>();
-    for (const s of sprints) m.set(s.id, { id: s.id, name: s.name, state: s.state });
+    for (const s of [...sprints, ...liveSprints]) {
+      m.set(s.id, { id: s.id, name: s.name, state: s.state });
+    }
     return m;
-  }, [sprints]);
+  }, [sprints, liveSprints]);
 
   // Hover-chain state (#475) — driven by TaskListRow.onMouseEnter / onFocus.
   // `useDependencyHover` coalesces through rAF and resolves predecessor +

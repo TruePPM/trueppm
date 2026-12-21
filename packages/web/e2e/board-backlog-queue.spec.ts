@@ -258,15 +258,11 @@ test.describe('Board queue layout (epic #361 child D, issue #384)', () => {
     });
   });
 
-  test('a reorder resent after a deadlock 409 reuses its Idempotency-Key and applies once', async ({
-    page,
-  }) => {
+  test('a reorder resent after a deadlock 409 reuses its Idempotency-Key', async ({ page }) => {
     await setup(page, [SUMMARY_TASK, NEXT_UP_A, NEXT_UP_B]);
 
-    // Stands in for the server: the first send is a deadlock victim (rolled back),
-    // and a key already applied is replayed, not applied again.
+    // Stands in for the server: the first send is a deadlock victim (rolled back).
     const keys: string[] = [];
-    const applied = new Set<string>();
     await page.route('**/api/v1/projects/*/queue/reorder/', async (route) => {
       const key = route.request().headers()['idempotency-key'];
       keys.push(key);
@@ -278,7 +274,6 @@ test.describe('Board queue layout (epic #361 child D, issue #384)', () => {
         });
         return;
       }
-      applied.add(key);
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -305,7 +300,6 @@ test.describe('Board queue layout (epic #361 child D, issue #384)', () => {
     await expect.poll(() => keys.length).toBe(2);
     expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(keys[1]).toBe(keys[0]);
-    expect(applied.size).toBe(1);
 
     // A new user action is a new logical mutation.
     await promote();

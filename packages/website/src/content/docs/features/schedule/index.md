@@ -144,8 +144,7 @@ path shows as a border cue plus a warning glyph (never colour alone), milestones
 render as an amber diamond, and tasks with no dates collect in a collapsible
 **Unscheduled** tray at the top. Tap any row to open its detail sheet; leaf
 tasks you can edit get a one-tap complete. The Monte Carlo forecast card stays
-pinned at the bottom. This is a read-and-navigate surface — reschedule and
-drag-to-plan stay on the desktop canvas.
+pinned at the bottom. Rescheduling and drag-to-plan stay on the desktop canvas.
 
 ### Quick-add on a phone
 

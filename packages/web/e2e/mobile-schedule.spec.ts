@@ -315,6 +315,23 @@ test.describe('Mobile Schedule surface (#1671)', () => {
     expect(box!.x + box!.width).toBeLessThanOrEqual(VIEWPORT.width);
   });
 
+  test('quick-add refuses an unreadable duration and keeps the text (#1634)', async ({ page }) => {
+    await gotoMobileSchedule(page);
+    const store = await setupTaskStore(page, { tasks: TASKS });
+    const name = page.getByRole('textbox', { name: 'Item name' });
+    await expect(name).toBeVisible({ timeout: 10_000 });
+
+    await name.fill('Order rebar');
+    const duration = page.getByRole('textbox', { name: 'Duration' });
+    await duration.fill('abc');
+    await name.press('Enter');
+
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(name).toHaveValue('Order rebar');
+    await expect(duration).toHaveValue('abc');
+    expect(store.creates).toEqual([]);
+  });
+
   test('renders the empty state for a project with no tasks', async ({ page }) => {
     await gotoMobileSchedule(page, []);
     await expect(page.getByRole('heading', { name: 'No items yet' })).toBeVisible({
