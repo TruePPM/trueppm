@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
 import type { ApiSprint, MetricDefinitions, SprintState } from '@/types';
+import type { CapacitySource } from '@/features/resource/resourceUtils';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
 import { toast } from '@/components/Toast/toast';
 import { parseGuardrailBlockedError, parseGuardrailWarnings } from '@/hooks/useTaskMutations';
@@ -264,6 +265,8 @@ export interface CapacityWarning {
   member_name?: string;
   committed_hours?: number;
   available_hours?: number;
+  max_units?: string;
+  max_units_source?: CapacitySource;
   suggested_commitment_points?: number;
 }
 
@@ -671,6 +674,8 @@ export interface SprintCapacityMember {
   member_id: string;
   member_name: string;
   initials: string;
+  max_units?: string;
+  max_units_source?: CapacitySource;
   committed_hours: number;
   available_hours: number;
   ratio: number;

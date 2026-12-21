@@ -597,7 +597,8 @@ _SCHEDULE_NOT_COMPUTED = "Schedule has not been computed. Run the scheduler firs
 # capacity (#3574). Stated once so the endpoints cannot describe it differently.
 BASIS = (
     "Capacity is the resource's figure ON THIS PROJECT: the roster's "
-    "units_override when one is set (0 included), else Resource.max_units."
+    "units_override when one is set (0 included), else Resource.max_units. "
+    "Where a row carries `max_units_source`, it says which one that was."
 )
 _MILESTONE_NO_CHILDREN = "A milestone is a single point and cannot have children."
 _NON_EMPTY_LIST_REQUIRED = "This field is required and must be a non-empty list."
@@ -3993,17 +3994,18 @@ class ProjectViewSet(
                 description=(
                     "Per-resource daily utilization: each resource row carries a "
                     "sparse `days` map keyed by working day (YYYY-MM-DD) to "
-                    "{hours, tasks, load_pct, load_health, overallocated} for the "
+                    "{hours, capacity_hours, tasks, load_pct, load_health, "
+                    "overallocated} for the "
                     "requested window. load_health is on_track | at_risk | critical "
                     "(>100% load), the same values as every health band; the "
                     "deprecated load_band carries the same verdict in its 0.4 "
                     "hyphenated spelling (on-track | at-risk | critical) until "
                     "0.6 at the earliest. Each resource also carries a top-level "
                     "overallocated flag (true if any day exceeds 100%). Each "
-                    "resource row also carries {max_units, hours_per_day, "
+                    "resource row also carries {max_units, max_units_source, hours_per_day, "
                     "calendar_id, calendar_differs_from_project}; per-day capacity "
-                    "is hours_per_day x max_units, the same denominator load_pct "
-                    "uses. " + BASIS
+                    "is hours_per_day x max_units, published per day as "
+                    "capacity_hours: load_pct is hours / capacity_hours x 100. " + BASIS
                 ),
             ),
             409: OpenApiResponse(
@@ -4161,7 +4163,8 @@ class ProjectViewSet(
                 description=(
                     "Per-resource task spans within the window. max_units is "
                     "project-effective: the roster's units_override if set, else "
-                    "Resource.max_units. resource_count is the number of resources "
+                    "Resource.max_units, and max_units_source says which. "
+                    "resource_count is the number of resources "
                     "in scope and truncated is true when the assignment cap "
                     "(ADR-1118) dropped whole resources from the list — the cut "
                     "always falls on a resource boundary, so every resource "
@@ -4225,7 +4228,11 @@ class ProjectViewSet(
         from django.db.models import DateField
         from django.db.models.functions import Coalesce
 
-        from trueppm_api.apps.resources.capacity import project_effective_units
+        from trueppm_api.apps.resources.capacity import (
+            capacity_fields,
+            project_capacities,
+            resolve_capacity,
+        )
         from trueppm_api.apps.resources.models import TaskResource
 
         project = self.get_object()
@@ -4233,7 +4240,7 @@ class ProjectViewSet(
         # This endpoint is scoped to ONE project, so the capacity it publishes is the
         # per-project one: the roster's ``units_override`` when set, else
         # ``Resource.max_units`` (#3574). One query for the whole roster.
-        roster_units = project_effective_units(project.pk)
+        roster_capacities = project_capacities(project.pk)
 
         # --- Resolve window bounds ---
         try:
@@ -4326,7 +4333,9 @@ class ProjectViewSet(
                 resources_map[rid] = {
                     "id": rid,
                     "name": resource.name,
-                    "max_units": str(roster_units.get(rid, resource.max_units)),
+                    **capacity_fields(
+                        roster_capacities.get(rid) or resolve_capacity(None, resource.max_units)
+                    ),
                     "tasks": [],
                 }
             task = assignment.task
@@ -4407,7 +4416,9 @@ class ProjectViewSet(
                 response=ProjectResourceHeatmapSerializer,
                 description=(
                     "Week x person utilization heatmap: integer percent per ISO "
-                    "week, against hours_per_day x max_units x working days. " + BASIS
+                    "week, against hours_per_day x max_units x working days, with "
+                    "both sides of the division beside it (util_hours, "
+                    "util_capacity_hours). " + BASIS
                 ),
             ),
             409: OpenApiResponse(
@@ -16201,6 +16212,13 @@ class ProjectAttentionView(APIView):
     # Maximum items returned per severity bucket — keeps the panel scannable.
     _MAX_PER_BUCKET = 3
 
+    _NO_CAPACITY: ClassVar[dict[str, None]] = {
+        "peak_units": None,
+        "peak_date": None,
+        "max_units": None,
+        "max_units_source": None,
+    }
+
     # Ceiling on the baseline-drift candidates compared in Python (#4197). The
     # working-time comparison needs the calendar, so the ordering and the
     # _MAX_PER_BUCKET cut moved out of SQL; this bounds the worst case. Critical
@@ -16226,7 +16244,9 @@ class ProjectAttentionView(APIView):
                     "estimated 1.0 for each open task assigned to the linked user "
                     "with no TaskResource row of theirs; when such an estimate covers "
                     "the peak day the detail says so ('includes N task(s) with no "
-                    "tracked units, assumed full-time')."
+                    "tracked units, assumed full-time'). The item also carries the "
+                    "arithmetic: peak_units (the load) on peak_date, against max_units "
+                    "from max_units_source. All four are null on every other type."
                 ),
                 examples=[
                     OpenApiExample(
@@ -16242,6 +16262,10 @@ class ProjectAttentionView(APIView):
                                     "date": "2026-02-10",
                                     "detail": "On critical path",
                                     "link_target": None,
+                                    "peak_units": None,
+                                    "peak_date": None,
+                                    "max_units": None,
+                                    "max_units_source": None,
                                 }
                             ]
                         },
@@ -16266,6 +16290,9 @@ class ProjectAttentionView(APIView):
             *self._baseline_drift_items(project),
             *self._overallocation_items(project),
         ]
+        # Every row carries the capacity keys so the item keeps one shape; only an
+        # overallocation has a denominator to publish.
+        items = [{**self._NO_CAPACITY, **item} for item in items]
         return Response({"items": items}, status=status.HTTP_200_OK)
 
     def _critical_late_items(self, project: Project, today: datetime.date) -> list[dict[str, Any]]:
@@ -16531,10 +16558,14 @@ class ProjectAttentionView(APIView):
             peak_concurrent_units,
             resolve_working_calendar,
         )
-        from trueppm_api.apps.resources.capacity import project_effective_units
+        from trueppm_api.apps.resources.capacity import (
+            capacity_fields,
+            project_capacities,
+            resolve_capacity,
+        )
         from trueppm_api.apps.resources.models import Resource, TaskResource
 
-        roster_units = project_effective_units(project.pk)
+        roster_capacities = project_capacities(project.pk)
         open_assignments = (
             # ``.active()`` (#3572): a deactivated person cannot be acted on, so
             # naming them in the attention bucket is an item nobody can clear.
@@ -16611,7 +16642,8 @@ class ProjectAttentionView(APIView):
                 continue
             mask, exception_ranges = resolve_working_calendar(res, cal_project)
             peak, peak_day = peak_concurrent_units(allocations.get(rid, []), mask, exception_ranges)
-            if peak <= roster_units.get(str(rid), res.max_units):
+            capacity = roster_capacities.get(str(rid)) or resolve_capacity(None, res.max_units)
+            if peak <= capacity.units:
                 continue
             # Disclose the estimate only when it is part of the PEAK: a bare task in
             # April says nothing about a week-1 peak made of tracked units. An undated
@@ -16638,8 +16670,14 @@ class ProjectAttentionView(APIView):
                     "task_name": res.name,
                     "assignee_name": None,
                     "date": None,
-                    "detail": f"Allocated {peak:.0%} — over capacity{estimate_note}",
+                    "detail": (
+                        f"Allocated {peak:.0%} — over capacity "
+                        f"({capacity.units:.0%} on this project){estimate_note}"
+                    ),
                     "link_target": None,
+                    "peak_units": f"{peak:.2f}",
+                    "peak_date": peak_day.isoformat() if peak_day is not None else None,
+                    **capacity_fields(capacity),
                 }
             )
             if len(out) >= self._MAX_PER_BUCKET:

@@ -51,6 +51,17 @@ async def test_server_truncation_is_carried(settings: Settings, tool: Any, path:
     assert "end" not in seen[0].url.params
 
 
+@pytest.mark.parametrize("tool", [_get_resource_allocation, _get_resource_contention])
+async def test_capacity_and_its_source_reach_the_client(settings: Settings, tool: Any) -> None:
+    """A zero capacity survives compaction: it is an answer, not an empty field."""
+    row = {**_resource("r1", 1), "max_units": "0.00", "max_units_source": "project_override"}
+    async with _client(settings, {"resources": [row]}, []) as client:
+        result = await tool(client, ID)
+
+    kept = result["resources"][0]
+    assert (kept["max_units"], kept["max_units_source"]) == ("0.00", "project_override")
+
+
 async def test_client_cap_drops_whole_resources_and_says_so(settings: Settings) -> None:
     body = {
         "resources": [_resource("r1", DEFAULT_MAX_ROWS), _resource("r2", 1)],
@@ -72,9 +83,18 @@ async def test_utilization_keeps_only_overallocated_days(settings: Settings) -> 
             {
                 "resource_id": "r1",
                 "resource_name": "Sam",
+                "max_units": "0.50",
+                "max_units_source": "project_override",
+                "hours_per_day": 8.0,
                 "overallocated": True,
                 "days": {
-                    "2026-03-02": {"load_pct": 160.0, "tasks": ["t"], "overallocated": True},
+                    "2026-03-02": {
+                        "load_pct": 160.0,
+                        "hours": 6.4,
+                        "capacity_hours": 4.0,
+                        "tasks": ["t"],
+                        "overallocated": True,
+                    },
                     "2026-03-03": {"load_pct": 80.0, "tasks": ["t"], "overallocated": False},
                 },
             }
@@ -84,8 +104,15 @@ async def test_utilization_keeps_only_overallocated_days(settings: Settings) -> 
         result = await _get_resource_utilization(client, ID)
 
     assert result["resources"][0]["overallocated_days"] == {
-        "2026-03-02": {"load_pct": 160.0, "tasks": ["t"]}
+        "2026-03-02": {"load_pct": 160.0, "hours": 6.4, "capacity_hours": 4.0, "tasks": ["t"]}
     }
+    # The verdict arrives with its denominator and where that came from (#3592).
+    row = result["resources"][0]
+    assert (row["max_units"], row["max_units_source"], row["hours_per_day"]) == (
+        "0.50",
+        "project_override",
+        8.0,
+    )
     assert result["truncated"] is False
 
 

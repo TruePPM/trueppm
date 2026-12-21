@@ -50,7 +50,7 @@ from trueppm_api.apps.projects.utilization import (
     peak_concurrent_units,
     resolve_working_calendar,
 )
-from trueppm_api.apps.resources.capacity import resource_effective_units
+from trueppm_api.apps.resources.capacity import capacity_fields, resource_capacity
 from trueppm_api.apps.resources.models import (
     Proficiency,
     ProjectResource,
@@ -935,7 +935,7 @@ def _compute_skill_fit(
 _BARE_ASSIGNEE_DEFAULT_UNITS = Decimal("1.0")
 
 
-def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str, str]]:
+def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str, str | None]]:
     """Return a warnings list if the resource is overallocated on active tasks.
 
     Overallocation is the **peak units the resource holds on any single working
@@ -1003,7 +1003,7 @@ def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str,
         for _task_id, units, span_start, span_end in assignment_rows
     ]
 
-    warnings: list[dict[str, str]] = []
+    warnings: list[dict[str, str | None]] = []
 
     # Bare-assignee fallback: only resources linked to a user account can be
     # correlated to Task.assignee at all.
@@ -1051,9 +1051,9 @@ def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str,
     mask, exception_ranges = resolve_working_calendar(resource, project)
     peak, peak_day = peak_concurrent_units(allocations, mask, exception_ranges)
 
-    capacity = resource_effective_units(project_id, resource)
+    capacity = resource_capacity(project_id, resource)
 
-    if peak > capacity:
+    if peak > capacity.units:
         # Name the day when there is one. A peak carried entirely by undated
         # tasks has no day to point at, only a floor that applies to every day.
         when = f"on {peak_day.isoformat()}" if peak_day is not None else "on their busiest day"
@@ -1063,8 +1063,12 @@ def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str,
                 "resource_id": str(resource.pk),
                 "resource_name": resource.name,
                 "detail": (
-                    f"{resource.name} is allocated {peak:.0%} {when} (capacity: {capacity:.0%})."
+                    f"{resource.name} is allocated {peak:.0%} {when} "
+                    f"(capacity: {capacity.units:.0%})."
                 ),
+                "peak_units": f"{peak:.2f}",
+                "peak_date": peak_day.isoformat() if peak_day is not None else None,
+                **capacity_fields(capacity),
             }
         )
     return warnings

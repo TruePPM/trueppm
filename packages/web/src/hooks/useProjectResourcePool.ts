@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { PaginatedResponse } from '@/api/types';
 import type { ProjectResource } from '@/types';
+import type { CapacitySource } from '@/features/resource/resourceUtils';
 
 interface ApiResourceSkill {
   id: string;
@@ -37,6 +38,7 @@ interface ApiProjectResource {
   role_title: string;
   units_override: string | null;
   effective_max_units: string;
+  effective_max_units_source?: CapacitySource;
   notes: string;
 }
 

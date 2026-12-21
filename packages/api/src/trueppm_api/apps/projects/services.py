@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
     from trueppm_api.apps.projects.models import Sprint
+    from trueppm_api.apps.resources.capacity import EffectiveCapacity
 
 logger = logging.getLogger(__name__)
 
@@ -382,7 +383,7 @@ def capacity_summary(sprint: Any) -> dict[str, Any]:
     same fold CPM and sprint generation use (8.0 default hours). ``pto_days`` is a
     placeholder zero until a dedicated time-off model lands.
     """
-    from trueppm_api.apps.resources.capacity import project_effective_units
+    from trueppm_api.apps.resources.capacity import project_capacities
     from trueppm_api.apps.resources.models import TaskResource
     from trueppm_api.apps.scheduling.calendars import project_sched_calendars
 
@@ -404,7 +405,7 @@ def capacity_summary(sprint: Any) -> dict[str, Any]:
     return _capacity_summary_from_rows(
         sprint,
         assignment_rows,
-        project_effective_units(sprint.project_id),
+        project_capacities(sprint.project_id),
         sched_calendar=project_sched_calendars([sprint.project_id]).get(str(sprint.project_id)),
     )
 
@@ -427,7 +428,7 @@ def capacity_summaries_for_sprints(sprints: Any) -> dict[Any, dict[str, Any]]:
     Returns a ``{sprint_pk: summary_dict}`` map; a sprint with no assignments
     maps to the same empty-totals shape :func:`capacity_summary` returns.
     """
-    from trueppm_api.apps.resources.capacity import projects_effective_units
+    from trueppm_api.apps.resources.capacity import projects_capacities
     from trueppm_api.apps.resources.models import TaskResource
     from trueppm_api.apps.scheduling.calendars import project_sched_calendars
 
@@ -456,7 +457,7 @@ def capacity_summaries_for_sprints(sprints: Any) -> dict[Any, dict[str, Any]]:
     # One roster query covering every project these sprints belong to, so applying
     # the per-project units_override (#3574) does not reintroduce the #1012 N+1.
     project_ids = {s.project_id for s in sprint_list}
-    roster_by_project = projects_effective_units(project_ids)
+    roster_by_project = projects_capacities(project_ids)
     calendars_by_project = project_sched_calendars(project_ids)
     return {
         sprint.pk: _capacity_summary_from_rows(
@@ -472,7 +473,7 @@ def capacity_summaries_for_sprints(sprints: Any) -> dict[Any, dict[str, Any]]:
 def _capacity_summary_from_rows(
     sprint: Any,
     assignment_rows: Any,
-    roster_units: dict[str, Decimal] | None = None,
+    roster_units: dict[str, EffectiveCapacity] | None = None,
     *,
     sched_calendar: Any | None = None,
 ) -> dict[str, Any]:
@@ -502,6 +503,8 @@ def _capacity_summary_from_rows(
         cal = compose_project_calendar(sprint.project)
     hours_per_day = float(cal.hours_per_day)
     working_days = _layered_working_days(cal, sprint.start_date, sprint.finish_date)
+    from trueppm_api.apps.resources.capacity import capacity_fields, resolve_capacity
+
     if working_days <= 0:
         return {
             "members": [],
@@ -535,12 +538,12 @@ def _capacity_summary_from_rows(
         # silently promote back to full time.
         effective = (roster_units or {}).get(str(resource_id))
         if effective is None:
-            effective = max_units if max_units is not None else Decimal("1.0")
+            effective = resolve_capacity(None, max_units)
         entry = by_resource.setdefault(
             resource_id,
             {
                 "name": resource_name,
-                "max_units": effective,
+                "capacity": effective,
                 "committed": Decimal("0"),
             },
         )
@@ -552,13 +555,16 @@ def _capacity_summary_from_rows(
     for resource_id, data in by_resource.items():
         # data["committed"] already encodes units × task_working_days per assignment.
         committed_hours = float(data["committed"]) * hours_per_day
-        available_hours = float(data["max_units"]) * working_days * hours_per_day
+        available_hours = float(data["capacity"].units) * working_days * hours_per_day
         ratio = committed_hours / available_hours if available_hours > 0 else 0.0
         members.append(
             {
                 "member_id": str(resource_id),
                 "member_name": data["name"],
                 "initials": _initials(data["name"]),
+                # available_hours = max_units × working_days × hours_per_day, the last
+                # two on the response's top level.
+                **capacity_fields(data["capacity"]),
                 "committed_hours": round(committed_hours, 2),
                 "available_hours": round(available_hours, 2),
                 "ratio": round(ratio, 4),
@@ -624,6 +630,8 @@ def capacity_check(sprint: Any) -> list[dict[str, Any]]:
                 "member_name": member["member_name"],
                 "committed_hours": committed_hours,
                 "available_hours": available_hours,
+                "max_units": member["max_units"],
+                "max_units_source": member["max_units_source"],
                 "suggested_commitment_points": suggested,
             }
         )

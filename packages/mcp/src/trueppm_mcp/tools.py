@@ -1044,7 +1044,11 @@ async def _get_resource_utilization(
     capped = False
     for row in data.get("resources") or []:
         days = {
-            day: {k: v[k] for k in ("load_pct", "tasks", "includes_estimate") if k in v}
+            day: {
+                k: v[k]
+                for k in ("load_pct", "hours", "capacity_hours", "tasks", "includes_estimate")
+                if k in v
+            }
             for day, v in (row.get("days") or {}).items()
             if v.get("overallocated")
         }
@@ -1054,6 +1058,8 @@ async def _get_resource_utilization(
                 "resource_id",
                 "resource_name",
                 "max_units",
+                "max_units_source",
+                "hours_per_day",
                 "overallocated",
                 "includes_estimate",
             )
@@ -1789,14 +1795,21 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
     ) -> dict[str, Any]:
         """Who is assigned to what, and when, on one project. Read-only.
 
-        Each resource carries ``max_units`` (capacity on this project) and its task
-        spans with ``units``. For the question "who is over-allocated?" use
-        ``get_resource_utilization``, which returns the server's own verdict rather
-        than leaving you to add up units. ``resource_count`` is the number of
-        resources that matched; ``truncated: true`` means some were left out whole,
-        so say the answer covers a capped set, and narrow with ``resource_ids`` or a
-        shorter window to get the rest. Needs the Resource Manager role or higher;
-        ``HTTP 409`` means the schedule has no computed dates yet.
+        Each resource carries ``max_units`` (capacity on this project, as a fraction
+        of full time), ``max_units_source`` and its task spans with ``units``. The
+        source is why the capacity is what it is: ``project_override`` means this
+        project gets only that share of the person, ``resource_default`` means it is
+        the person's own capacity everywhere (``0.50`` is someone who works
+        half-time), and ``assumed_full_time`` means none is stored. Treat any other
+        value as a newer source and quote it. Only people assigned to a task in the
+        window are listed, so a missing person is not a person without capacity. For the
+        question "who is over-allocated?" use ``get_resource_utilization``, which returns
+        the server's own verdict rather than leaving you to add up units.
+        ``resource_count`` is the number of resources that matched; ``truncated: true``
+        means some were left out whole, so say the answer covers a capped set, and narrow
+        with ``resource_ids`` or a shorter window to get the rest. Needs the
+        Resource Manager role or higher; ``HTTP 409`` means the schedule has no computed
+        dates yet.
 
         Args:
             project_id: The project's UUID.
@@ -1819,10 +1832,10 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Like ``get_resource_allocation``, with each span tagged by project. Only
         projects you are a member of contribute, so the absence of contention is not
         proof there is none. ``max_units`` is the person's own capacity, not a
-        per-project override. ``resource_count`` is the number that matched;
-        ``truncated: true`` means some were left out whole, so say the answer covers
-        a capped set, and narrow with ``resource_ids`` or a shorter window. One
-        program only; cross-program leveling is Enterprise. Needs the Resource
+        per-project override (``max_units_source`` says so). ``resource_count`` is the
+        number that matched; ``truncated: true`` means some were left out whole, so say
+        the answer covers a capped set, and narrow with ``resource_ids`` or a shorter
+        window. One program only; cross-program leveling is Enterprise. Needs the Resource
         Manager role or higher on the program.
 
         Args:
@@ -1841,7 +1854,11 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """Who is over-allocated on one project, as computed by the server. Read-only.
 
         Each resource has ``overallocated`` (any day above 100% of capacity) and,
-        for those, ``overallocated_days`` with ``load_pct`` and the task ids. Days
+        for those, ``overallocated_days`` with ``load_pct``, the arithmetic behind it
+        (``hours`` booked against ``capacity_hours``, which is ``hours_per_day`` times
+        ``max_units``) and the task ids. ``max_units_source`` says whether that
+        capacity is this project's share of the person (``project_override``) or the
+        person's own (``resource_default``). Days
         at or under capacity are omitted. ``includes_estimate`` means part of the
         load is estimated from a task's assignee with no explicit assignment.
         ``truncated: true`` means some resources' days were left out (their

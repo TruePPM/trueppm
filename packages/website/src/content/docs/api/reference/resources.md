@@ -234,6 +234,36 @@ Since 0.4 `effective_max_units` is the denominator behind
 `GET /sprints/{id}/capacity/`. Cross-project reads keep `Resource.max_units` — see
 the note under **Programs** above.
 
+From 0.5 every read that returns a capacity will also say where it came from, in a field
+named after the capacity: `max_units_source` beside `max_units`,
+`effective_max_units_source` on a roster entry, and `assignee_max_units_source` on a task.
+
+| Value | Meaning |
+|---|---|
+| `project_override` | The roster's `units_override` on this project, `0` included. The person may have time elsewhere. |
+| `resource_default` | The resource's own `max_units`. A `0.50` here is someone who works half-time. |
+| `assumed_full_time` | No resource or no stored capacity, so `1.0` is assumed. |
+
+It is an [open enum](/api/stability/#open-and-exhaustive-enums): accept a value you do not
+recognize. `resource-contention` spans several projects, so it always says
+`resource_default`.
+
+A verdict about one person will also carry the figures it was computed from:
+
+| Read | Verdict | Computed from |
+|---|---|---|
+| `GET /projects/{id}/utilization/` | `days[].load_pct` | `days[].hours` ÷ `days[].capacity_hours` × 100. `capacity_hours` is `hours_per_day` × `max_units`. |
+| `GET /projects/{id}/resources/heatmap/` | `util[]` | `util_hours[]` ÷ `util_capacity_hours[]` × 100, one entry per week |
+| `GET /projects/{id}/attention/`, `overallocation` items | the item | `peak_units` on `peak_date`, over `max_units`. All four keys are `null` on other item types. |
+| `POST /task-resources/`, `resource_overallocated` warning | the warning | `peak_units` on `peak_date`, over `max_units` |
+| `GET /sprints/{id}/capacity/` | `members[].is_over` | `committed_hours` over `available_hours`, which is `max_units` × `working_days` × `hours_per_day` |
+| Task `assignee_is_overallocated` | the flag | Over `assignee_max_units`, which is `null` when the flag is `false` |
+
+`peak_date` is `null` when the load comes only from tasks with no schedule dates. A day or
+week with a capacity of `0` still reads 0 percent; the zero capacity is what tells it from
+an idle one. Totals over several people (`/resources/summary/`, the Overview's
+`team_utilization_pct`) carry no source, because the people in them can differ.
+
 From 0.5 the over-allocation reads that key on a person will measure the load of the
 resources linked to that person through `Resource.user`, and will count an open task whose
 only assignment signal is `Task.assignee` (no `TaskResource` row) as a full-time estimate,

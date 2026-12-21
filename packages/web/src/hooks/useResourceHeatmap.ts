@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { AxiosError } from 'axios';
+import type { CapacitySource } from '@/features/resource/resourceUtils';
 
 export interface HeatmapResource {
   id: string;
@@ -9,7 +10,13 @@ export interface HeatmapResource {
   job_role: string;
   color: string;
   calendar_differs_from_project: boolean;
+  /** Capacity on this project, decimal string. Optional with the three below: older servers omit them. */
+  max_units?: string;
+  max_units_source?: CapacitySource;
   util: number[]; // integer percent per week, same length as `weeks`
+  /** Booked hours per week, and the capacity hours `util` divides them by. */
+  util_hours?: number[];
+  util_capacity_hours?: number[];
   /** Per week, whether `util` includes a full-time estimate for an open task whose assignee has no resource assignment of theirs (#4936). Optional: older servers omit it. */
   util_includes_estimate?: boolean[];
 }

@@ -762,6 +762,8 @@ _UNDECLARE_FILTER_PARAMS = [
 
 def _group_contention_assignments(rows: Iterable[Any]) -> list[dict[str, Any]]:
     """Group assignment rows into per-resource span dicts, each span tagged with its project."""
+    from trueppm_api.apps.resources.capacity import capacity_fields, resolve_capacity
+
     resources_map: dict[str, dict[str, Any]] = {}
     for assignment in rows:
         resource = assignment.resource
@@ -774,7 +776,9 @@ def _group_contention_assignments(rows: Iterable[Any]) -> list[dict[str, Any]]:
             resources_map[rid] = {
                 "id": rid,
                 "name": resource.name,
-                "max_units": str(resource.max_units),
+                # No single project's override applies across several projects (#3574),
+                # and the source says so rather than leaving it to the docs.
+                **capacity_fields(resolve_capacity(None, resource.max_units)),
                 "tasks": [],
             }
         task = assignment.task

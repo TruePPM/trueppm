@@ -15,6 +15,8 @@ from trueppm_api.apps.projects.models import Calendar, Project, Task, VersionedM
 if TYPE_CHECKING:
     from django.db.models import QuerySet
 
+    from trueppm_api.apps.resources.capacity import EffectiveCapacity
+
 #: THE single definition of "this row hangs off a resource that still counts" (#3572).
 #:
 #: Deactivating a resource (``DELETE /api/v1/resources/{id}/``) is catalog-only: the
@@ -285,19 +287,24 @@ class ProjectResource(VersionedModel):
 
     @property
     def effective_max_units(self) -> Decimal:
-        """Return the project-specific override if set, otherwise the resource default.
+        """The units of :attr:`effective_capacity`."""
+        return self.effective_capacity.units
 
-        Delegates to :func:`trueppm_api.apps.resources.capacity.effective_units`, the
+    @property
+    def effective_capacity(self) -> EffectiveCapacity:
+        """The project-specific override if set, otherwise the resource default.
+
+        Delegates to :func:`trueppm_api.apps.resources.capacity.resolve_capacity`, the
         single definition of this fallback (#1582) — the same one every per-project
         capacity read applies, so no two surfaces can resolve it differently (#3574).
         """
-        from trueppm_api.apps.resources.capacity import effective_units
+        from trueppm_api.apps.resources.capacity import resolve_capacity
 
         # ``self.resource`` is dereferenced ONLY when there is no override, so a
         # roster row loaded without select_related does not trigger a query it does
         # not need. The rule itself still lives in one place.
         override = self.units_override
-        return effective_units(override, None if override is not None else self.resource.max_units)
+        return resolve_capacity(override, None if override is not None else self.resource.max_units)
 
 
 class TaskSkillRequirement(VersionedModel):

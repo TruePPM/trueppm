@@ -13,6 +13,7 @@ from rest_framework import serializers
 
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import _membership_role
+from trueppm_api.apps.resources.capacity import max_units_source_field
 from trueppm_api.apps.resources.models import (
     ProjectResource,
     Resource,
@@ -410,6 +411,7 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
     resource = _active_resource_field()
     resource_detail = ResourceSerializer(source="resource", read_only=True)
     effective_max_units = serializers.SerializerMethodField()
+    effective_max_units_source = max_units_source_field(source="effective_capacity.source")
 
     class Meta:
         model = ProjectResource
@@ -422,6 +424,7 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
             "role_title",
             "units_override",
             "effective_max_units",
+            "effective_max_units_source",
             "notes",
             "engaged_from",
             "engaged_to",
@@ -442,6 +445,7 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
             "server_version",
             "resource_detail",
             "effective_max_units",
+            "effective_max_units_source",
             "share_pct",
             "share_start",
             "share_end",
@@ -588,7 +592,10 @@ class TaskResourceCreateResponseSerializer(TaskResourceSerializer):
             "Soft alerts about the assignment that was saved anyway (ADR-0028, ADR-0033), "
             "never blocks. Empty when there are none. Each entry carries a `code` or "
             "`type` naming the kind (`overallocation`, `skill_mismatch`) and a `detail` "
-            "sentence, plus kind-specific keys."
+            "sentence, plus kind-specific keys. `resource_overallocated` carries its "
+            "arithmetic: `peak_units` (the highest single-day load) on `peak_date` (null "
+            "when only undated tasks load the resource), against `max_units` from "
+            "`max_units_source`."
         ),
     )
 

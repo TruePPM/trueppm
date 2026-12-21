@@ -51,10 +51,13 @@ import datetime
 from collections import defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from decimal import Decimal
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models import DateField, Exists, OuterRef, Prefetch, Q
 from django.db.models.functions import Coalesce
+
+if TYPE_CHECKING:
+    from trueppm_api.apps.resources.capacity import EffectiveCapacity
 
 # weekday() returns 0=Mon, 1=Tue, …, 6=Sun.
 
@@ -352,6 +355,7 @@ def compute_utilization(
           # Capacity ON THIS PROJECT: the roster's units_override when one is set,
           # else Resource.max_units. Decimal as string for stable serialization.
           "max_units": str,
+          "max_units_source": str,   # which of the two it is (CapacitySource)
           "calendar_id": str | null,
           "calendar_differs_from_project": bool,
           "overallocated": bool,     # true if any day exceeds 100% load
@@ -359,8 +363,9 @@ def compute_utilization(
           "days": {
             "2026-03-03": {
               "hours": 6.4,
+              "capacity_hours": 8.0,       # hours_per_day × max_units
               "tasks": ["uuid", ...],
-              "load_pct": 80.0,            # hours / (hours_per_day × max_units) × 100
+              "load_pct": 80.0,            # hours / capacity_hours × 100
               "load_health": "on_track",   # on_track | at_risk | critical (web rule 91)
               "load_band": "on-track",     # deprecated 0.4 spelling of load_health (#4478)
               "overallocated": false,      # load_pct > 100
@@ -430,6 +435,7 @@ def compute_utilization(
             resource_estimated = resource_estimated or day["estimated"]
             days_out[key] = {
                 "hours": day["hours"],
+                "capacity_hours": round(capacity, 4),
                 "tasks": day["tasks"],
                 "load_pct": load_pct,
                 "load_health": band,
@@ -442,6 +448,7 @@ def compute_utilization(
                 "resource_id": row["resource_id"],
                 "resource_name": row["resource_name"],
                 "max_units": row["max_units"],
+                "max_units_source": row["max_units_source"],
                 # hours_per_day is the effective working hours for this resource
                 # after calendar resolution. The frontend divides actual load hours
                 # by (hours_per_day × max_units) to compute the % bar fill — and
@@ -533,7 +540,11 @@ def aggregate_utilization_weekly(
           "job_role": str,
           "color": str,
           "calendar_differs_from_project": bool,
+          "max_units": str,         # capacity on this project
+          "max_units_source": str,  # which stored fact it is (CapacitySource)
           "util": [80, 90, 100, 110, 120, ...],  # integer percent per week
+          "util_hours": [32.0, ...],             # booked hours, the numerator
+          "util_capacity_hours": [40.0, ...],    # capacity hours, the denominator
           # per week, whether a bare-assignee estimate is part of that percent
           "util_includes_estimate": [false, true, ...]
         }
@@ -568,7 +579,9 @@ def aggregate_utilization_weekly(
             "job_role": row["job_role"],
             "color": _resource_color(row["resource_id"]),
             "calendar_differs_from_project": row["calendar_differs_from_project"],
-            "util": _weekly_util_for_resource(row, week_dates),
+            "max_units": row["max_units"],
+            "max_units_source": row["max_units_source"],
+            **_weekly_util_for_resource(row, week_dates),
             "util_includes_estimate": _weekly_estimate_flags(row["_days"], week_dates),
         }
         for row in daily
@@ -624,8 +637,12 @@ def _weekly_estimate_flags(
 
 def _weekly_util_for_resource(
     row: dict[str, Any], week_dates: list[tuple[datetime.date, datetime.date]]
-) -> list[int]:
-    """Integer percent utilization per ISO week for one daily-engine resource row.
+) -> dict[str, list[Any]]:
+    """Utilization per ISO week for one daily-engine resource row, with its arithmetic.
+
+    Returns three lists, one entry per week: ``util`` (integer percent),
+    ``util_hours`` (booked) and ``util_capacity_hours`` (what it is divided by). A
+    week with no capacity reads 0 percent; its 0.0 capacity is what tells it from idle.
 
     Util percent = (weekly_hours / weekly_capacity) × 100, where weekly_capacity is
     hours_per_day × max_units × working_days_in_that_week (calendar-aware).
@@ -637,13 +654,21 @@ def _weekly_util_for_resource(
     exc_ranges = row["_exc_ranges"]
 
     util_by_week: list[int] = []
+    hours_by_week: list[float] = []
+    capacity_by_week: list[float] = []
     for wstart, wend in week_dates:
         weekly_hours = _sum_week_hours(row["_days"], wstart, wend)
         working_days = _count_working_days_in_range(mask, exc_ranges, wstart, wend)
         weekly_capacity = hrs * max_units * working_days
         util_pct = round(100 * weekly_hours / weekly_capacity) if weekly_capacity > 0 else 0
         util_by_week.append(util_pct)
-    return util_by_week
+        hours_by_week.append(round(weekly_hours, 4))
+        capacity_by_week.append(round(weekly_capacity, 4))
+    return {
+        "util": util_by_week,
+        "util_hours": hours_by_week,
+        "util_capacity_hours": capacity_by_week,
+    }
 
 
 @dataclasses.dataclass(frozen=True)
@@ -768,7 +793,7 @@ def _engine_rows_and_counts(
     ``resources/summary``), :func:`compute_team_utilization` (Overview KPI numerator),
     and the over-allocation digest.
     """
-    from trueppm_api.apps.resources.capacity import project_effective_units
+    from trueppm_api.apps.resources.capacity import project_capacities
     from trueppm_api.apps.resources.models import TaskResource
 
     project_cal = project.calendar
@@ -780,7 +805,7 @@ def _engine_rows_and_counts(
     # heat map, ``resources/summary``, the Overview KPI and the weekly digest all
     # read the rows it returns. Resolving the override anywhere else would let two
     # adjacent surfaces report different numbers for the same person (#3574).
-    roster_units = project_effective_units(project.pk)
+    roster_units = project_capacities(project.pk)
 
     # Window by the task's SPAN (scheduled_start..early_finish), not its
     # remaining-work window (early_start..early_finish) — see the module
@@ -921,15 +946,17 @@ def _init_resource_row(
     cal_differs: bool,
     mask: int,
     exc_ranges: list[tuple[datetime.date, datetime.date]],
-    effective_units: Decimal | None = None,
+    capacity: EffectiveCapacity | None = None,
 ) -> dict[str, Any]:
     """Build a fresh accumulator row for a resource (including internal `_` fields).
 
-    ``effective_units`` is the resource's capacity **on this project** — the roster's
+    ``capacity`` is the resource's capacity **on this project** — the roster's
     ``units_override`` when one is set, else ``Resource.max_units``. It is ``None``
     for a resource carrying assignments without a roster row, whose capacity is the
     resource default by definition.
     """
+    from trueppm_api.apps.resources.capacity import capacity_fields, resolve_capacity
+
     return {
         "resource_id": rid,
         "resource_name": resource.name,
@@ -938,7 +965,10 @@ def _init_resource_row(
         # consumer (load_pct, load_health, overallocated, the weekly heat map, the
         # Overview KPI, the client's % bar) divides by this one value, which is what
         # keeps them from disagreeing (#3574).
-        "max_units": str(effective_units if effective_units is not None else resource.max_units),
+        # ``max_units_source`` says which stored fact it is (ADR-1686).
+        **capacity_fields(
+            capacity if capacity is not None else resolve_capacity(None, resource.max_units)
+        ),
         "hours_per_day": hrs,
         "calendar_id": str(resource.calendar_id) if resource.calendar_id else None,
         "calendar_differs_from_project": cal_differs,
@@ -982,7 +1012,7 @@ def _accumulate_assignment(
     proj_mask: int,
     proj_exceptions: list[tuple[datetime.date, datetime.date]],
     proj_cal_id: Any,
-    roster_units: dict[str, Decimal] | None = None,
+    roster_units: dict[str, EffectiveCapacity] | None = None,
 ) -> None:
     """Fold one TaskResource assignment (or an :class:`_Estimate`) into ``resource_rows``."""
     resource = assignment.resource

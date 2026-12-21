@@ -51,11 +51,21 @@ export function taskSpanStart(task: AllocationTask): string | null {
   return task.scheduled_start ?? task.early_start;
 }
 
+/**
+ * Which stored fact a published `max_units` came from (ADR-1686): this project's roster
+ * override, the resource's own capacity, or full time assumed because neither exists.
+ * An open enum on the wire: a later server may send a value not listed here, so never
+ * switch on it exhaustively.
+ */
+export type CapacitySource = 'project_override' | 'resource_default' | 'assumed_full_time';
+
 export interface AllocationResource {
   id: string;
   name: string;
   /** Decimal string, e.g. "1.00" */
   max_units: string;
+  /** Optional: older servers omit it. */
+  max_units_source?: CapacitySource;
   tasks: AllocationTask[];
 }
 
@@ -85,6 +95,8 @@ export interface AllocationResponse {
 
 export interface UtilizationDayEntry {
   hours: number;
+  /** The denominator of `load_pct`: hours_per_day × max_units. Optional: older servers omit it. */
+  capacity_hours?: number;
   tasks: string[]; // task UUIDs
   /**
    * Server-owned load verdict (#989 / API-first #986): the API now computes the
@@ -107,6 +119,8 @@ export interface UtilizationResource {
   resource_name: string;
   /** Decimal string, e.g. "1.00" */
   max_units: string;
+  /** Optional: older servers omit it. */
+  max_units_source?: CapacitySource;
   /** Effective working hours per day after calendar resolution (e.g. 6.0 for part-time). */
   hours_per_day: number;
   calendar_id: string | null;

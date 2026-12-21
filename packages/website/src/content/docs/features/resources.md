@@ -260,6 +260,16 @@ Two things it deliberately does not change:
   project, holding no capacity here — and is never read as an absent override. Clear the
   field instead to fall back to the resource's max units.
 
+:::note[Ships in 0.5]
+In 0.4 the API returns a person's capacity on a project without saying which of the two
+values it is. From 0.5 it will name the source, so an integration or an assistant can tell
+"half on this project" from "works half-time", and it will return the hours behind each
+load percent. The **overallocated** row in the attention feed will state the capacity it
+measured against, for example "Allocated 60% — over capacity (50% on this project)". The
+fields are listed in the
+[resources API reference](/api/reference/resources/#project-resource-roster).
+:::
+
 The overallocation indicator on a task changes for a second reason: it compared every
 assignee against a flat 100%, with no capacity figure at all. From 0.4 it reads the same
 capacity as everything else, so a person whose **max units** is not `1.0` is affected even

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { AllocationParams } from '@/hooks/useResourceAllocation';
-import type { AllocationTask } from '@/features/resource/resourceUtils';
+import type { AllocationTask, CapacitySource } from '@/features/resource/resourceUtils';
 import type { AxiosError } from 'axios';
 
 /**
@@ -19,6 +19,8 @@ export interface ProgramAllocationResource {
   name: string;
   /** Decimal string, e.g. "1.00" */
   max_units: string;
+  /** Always `resource_default` here: no one project's override applies. */
+  max_units_source?: CapacitySource;
   tasks: ProgramAllocationTask[];
 }
 

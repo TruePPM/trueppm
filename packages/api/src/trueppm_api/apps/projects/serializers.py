@@ -176,6 +176,13 @@ from trueppm_api.apps.projects.task_bulk import (
     TASK_BULK_MAX_OPERATIONS,
     TASK_BULK_MAX_OWNERS,
 )
+from trueppm_api.apps.resources.capacity import (
+    CapacitySource,
+    EffectiveCapacity,
+    max_units_source_field,
+    project_user_capacities,
+    resolve_capacity,
+)
 from trueppm_api.apps.resources.models import TASK_ASSIGNMENT_ORDER, Resource, TaskResource
 from trueppm_api.apps.resources.services import (
     MAX_ASSIGNMENT_UNITS,
@@ -185,7 +192,11 @@ from trueppm_api.apps.resources.services import (
     task_is_summary,
 )
 from trueppm_api.apps.scheduling.services import project_today, project_todays, workspace_clock
-from trueppm_api.core.schema_fields import ArbitraryValueMapField, DecimalStringField
+from trueppm_api.core.schema_fields import (
+    DECIMAL_STRING_SCHEMA,
+    ArbitraryValueMapField,
+    DecimalStringField,
+)
 
 User = get_user_model()
 
@@ -4425,6 +4436,10 @@ class ProgramResourceContentionResourceSerializer(serializers.Serializer[dict[st
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
     max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field(
+        "`resource_default` here: this read spans several projects, so no single "
+        "project's override applies."
+    )
     tasks = ProgramResourceContentionTaskSerializer(many=True, read_only=True)
 
 
@@ -4749,6 +4764,27 @@ class _OwnerFirstAssignmentList(serializers.ListSerializer[Any]):
         if assignee_id is not None:
             rows = sorted(rows, key=lambda row: row.resource.user_id != assignee_id)
         return super().to_representation(rows)
+
+
+def _owner_user_id(task: Task) -> Any:
+    """The user the task's over-allocation flag describes (#5354, #5366).
+
+    The same person ``annotate_tasks_queryset``'s ``_overalloc_subject`` picks: the
+    assignee when they hold an assignment or nobody does, else the person linked to
+    the first assignment. Reads the ``ordered_assignments_prefetch()`` rows, so it
+    costs a list read no query.
+    """
+    if "assignments" in getattr(task, "_prefetched_objects_cache", {}):
+        rows = list(task.assignments.all())
+    else:
+        rows = list(task.assignments.select_related("resource").order_by(*TASK_ASSIGNMENT_ORDER))
+    assignee_id = task.assignee_id
+    # An unassigned task must not match a resource linked to nobody (NULL never equals
+    # NULL in the annotation either).
+    holds_one = assignee_id is not None and any(r.resource.user_id == assignee_id for r in rows)
+    if not rows or holds_one:
+        return assignee_id
+    return rows[0].resource.user_id
 
 
 class TaskAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
@@ -5522,6 +5558,19 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         ),
     )
 
+    assignee_max_units = serializers.SerializerMethodField(
+        help_text=(
+            "The capacity assignee_is_overallocated measured the owner against, as a "
+            "fraction of full time on this project. Null when that flag is false."
+        )
+    )
+    assignee_max_units_source = serializers.SerializerMethodField(
+        help_text=(
+            "Which stored fact assignee_max_units came from. Null when "
+            "assignee_is_overallocated is false."
+        )
+    )
+
     # Sprint → milestone rollup payload (ADR-0074). Populated only on milestone
     # tasks with at least one live targeting sprint; ``None`` otherwise. The
     # web Gantt and the sprint AdvancingToMilestoneCard both consume this as
@@ -5695,6 +5744,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "priority_rank",
             "assignee_is_overallocated",
             "assignee_load_includes_estimate",
+            "assignee_max_units",
+            "assignee_max_units_source",
             "sprint",
             "sprint_pending",
             "story_points",
@@ -5836,6 +5887,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "status_changed_at",
             "assignee_is_overallocated",
             "assignee_load_includes_estimate",
+            "assignee_max_units",
+            "assignee_max_units_source",
             # Seed provenance (ADR-0786 §5) — server-owned, and read-only for a
             # sharper reason than "the server writes it". A client that could set
             # ``edited_at`` could make a row it never touched survive B4's sweep;
@@ -5875,6 +5928,33 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "dor_blockers",
             "custom_fields",
         ]
+
+    def _owner_capacity(self, task: Task) -> EffectiveCapacity | None:
+        """The denominator behind a true ``assignee_is_overallocated``, else ``None``.
+
+        Only a flagged row resolves one. The task list is the hottest read there is,
+        and a second per-row capacity subquery would be paid by every row to explain
+        the few that are over; instead the first flagged row of a project loads that
+        project's people once, cached in the serializer context for the whole page.
+        """
+        if (getattr(task, "assignee_overalloc_state", None) or OVERALLOC_NONE) == OVERALLOC_NONE:
+            return None
+        # ``context`` is typed as a read-only Mapping; DRF hands every child the root's dict.
+        cache = cast("dict[str, Any]", self.context).setdefault("_owner_capacities", {})
+        if task.project_id not in cache:
+            cache[task.project_id] = project_user_capacities(task.project_id)
+        capacity: EffectiveCapacity | None = cache[task.project_id].get(_owner_user_id(task))
+        return capacity if capacity is not None else resolve_capacity(None, None)
+
+    @extend_schema_field({**DECIMAL_STRING_SCHEMA, "nullable": True})
+    def get_assignee_max_units(self, obj: Task) -> str | None:
+        capacity = self._owner_capacity(obj)
+        return None if capacity is None else f"{capacity.units:.2f}"
+
+    @extend_schema_field(serializers.ChoiceField(choices=CapacitySource.choices, allow_null=True))
+    def get_assignee_max_units_source(self, obj: Task) -> str | None:
+        capacity = self._owner_capacity(obj)
+        return None if capacity is None else capacity.source.value
 
     def _get_caller_role(self, project: Project | None) -> int | None:
         """Resolve the caller's project role, checking context before hitting the DB.
@@ -12399,7 +12479,8 @@ class SprintActivateResponseSerializer(SprintSerializer):
         help_text=(
             "Over-capacity warnings at activation, one per over-allocated member "
             "(`type: over_capacity`, `member_id`, `member_name`, `committed_hours`, "
-            "`available_hours`, `suggested_commitment_points`). A caller outside the "
+            "`available_hours`, `max_units`, `max_units_source`, "
+            "`suggested_commitment_points`). A caller outside the "
             "capacity signal's audience gets one identity-free "
             "`{type: over_capacity, detail_suppressed: true}` entry each instead. "
             "Activation succeeds regardless; empty when nothing is over capacity."
@@ -12717,8 +12798,13 @@ class SprintCapacityMemberSerializer(serializers.Serializer[dict[str, Any]]):
     member_id = serializers.UUIDField(read_only=True)
     member_name = serializers.CharField(read_only=True)
     initials = serializers.CharField(read_only=True)
+    max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field()
     committed_hours = serializers.FloatField(read_only=True)
-    available_hours = serializers.FloatField(read_only=True)
+    available_hours = serializers.FloatField(
+        read_only=True,
+        help_text="`max_units` x the sprint's `working_days` x `hours_per_day`.",
+    )
     ratio = serializers.FloatField(read_only=True)
     is_over = serializers.BooleanField(read_only=True)
 
@@ -16318,6 +16404,31 @@ class ProjectAttentionItemSerializer(serializers.Serializer[dict[str, Any]]):
     date = serializers.CharField(read_only=True, allow_null=True)
     detail = serializers.CharField(read_only=True, allow_null=True)
     link_target = serializers.CharField(read_only=True, allow_null=True)
+    peak_units = DecimalStringField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "On an `overallocation` item, the resource's highest single-day load as a "
+            "fraction of full time. Null on every other type."
+        ),
+    )
+    peak_date = serializers.DateField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "The day `peak_units` falls on. Null on every other type, and when the load "
+            "comes only from tasks with no schedule dates."
+        ),
+    )
+    max_units = DecimalStringField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "On an `overallocation` item, the capacity on this project that `peak_units` "
+            "exceeds. Null on every other type."
+        ),
+    )
+    max_units_source = max_units_source_field("Null on every other type.", allow_null=True)
 
 
 class ProjectAttentionSerializer(serializers.Serializer[dict[str, Any]]):
@@ -16475,8 +16586,18 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
     """
 
     hours = serializers.FloatField(read_only=True)
+    capacity_hours = serializers.FloatField(
+        read_only=True,
+        help_text=(
+            "The denominator of `load_pct`: the row's `hours_per_day` x `max_units`. "
+            "0 means no capacity on this project; `load_pct` then reads 0 because the "
+            "ratio is undefined, not because the person is idle."
+        ),
+    )
     tasks = serializers.ListField(child=serializers.CharField(), read_only=True)
-    load_pct = serializers.FloatField(read_only=True)
+    load_pct = serializers.FloatField(
+        read_only=True, help_text="`hours` / `capacity_hours` x 100, to one decimal place."
+    )
     load_health = serializers.ChoiceField(
         choices=["on_track", "at_risk", "critical"],
         read_only=True,
@@ -16509,6 +16630,7 @@ class ProjectUtilizationResourceSerializer(serializers.Serializer[dict[str, Any]
     resource_id = serializers.CharField(read_only=True)
     resource_name = serializers.CharField(read_only=True)
     max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field()
     hours_per_day = serializers.FloatField(read_only=True)
     calendar_id = serializers.CharField(read_only=True, allow_null=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)
@@ -16581,6 +16703,7 @@ class ProjectResourceAllocationResourceSerializer(serializers.Serializer[dict[st
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field()
     tasks = ProjectResourceAllocationTaskSerializer(many=True, read_only=True)
 
 
@@ -16604,7 +16727,24 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
     job_role = serializers.CharField(read_only=True, allow_null=True)
     color = serializers.CharField(read_only=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)
-    util = serializers.ListField(child=serializers.IntegerField(), read_only=True)
+    max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field()
+    util = serializers.ListField(
+        child=serializers.IntegerField(),
+        read_only=True,
+        help_text="Whole percent per week: `util_hours` / `util_capacity_hours` x 100.",
+    )
+    util_hours = serializers.ListField(
+        child=serializers.FloatField(), read_only=True, help_text="Booked hours, per week."
+    )
+    util_capacity_hours = serializers.ListField(
+        child=serializers.FloatField(),
+        read_only=True,
+        help_text=(
+            "Capacity hours per week: hours per day x `max_units` x the week's working "
+            "days. A week at 0 has no capacity, and its `util` reads 0 for that reason."
+        ),
+    )
     util_includes_estimate = serializers.ListField(
         child=serializers.BooleanField(),
         read_only=True,

@@ -138,6 +138,8 @@ RESOURCE_TASK_FIELDS: tuple[str, ...] = (
     "assignments",
     "assignee_is_overallocated",
     "assignee_load_includes_estimate",
+    "assignee_max_units",
+    "assignee_max_units_source",
 )
 
 #: Task fields that carry Dependencies data: the count of incoming edges is the edge
