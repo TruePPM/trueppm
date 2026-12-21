@@ -126,5 +126,7 @@ class TestReadmeSummaryFanOutStatement:
             tasks = [Task(id=i, name=i, duration=timedelta(days=1)) for i in "XSAB"]
             with pytest.raises(InvalidScheduleInput, match="into summary task"):
                 _engine.expand_summary_dependencies(
-                    tasks, [Dependency("X", "S", dep_type)], {"S": ["A", "B"]}
+                    tasks,
+                    [Dependency(predecessor_id="X", successor_id="S", dep_type=dep_type)],
+                    {"S": ["A", "B"]},
                 )

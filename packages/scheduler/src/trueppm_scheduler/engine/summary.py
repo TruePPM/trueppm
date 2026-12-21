@@ -37,7 +37,7 @@ from trueppm_scheduler.models import (
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class SummaryExpansion:
     """Result of expanding summary-task dependencies (see :func:`expand_summary_dependencies`).
 

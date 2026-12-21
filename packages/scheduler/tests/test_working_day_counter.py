@@ -39,8 +39,8 @@ def test_matches_scalar_default_weekends() -> None:
 def test_matches_scalar_with_exceptions() -> None:
     cal = Calendar(
         exceptions=[
-            DateRange(date(2026, 1, 5), date(2026, 1, 6)),
-            DateRange(date(2026, 1, 19), date(2026, 1, 19)),
+            DateRange(start=date(2026, 1, 5), end=date(2026, 1, 6)),
+            DateRange(start=date(2026, 1, 19), end=date(2026, 1, 19)),
         ]
     )
     _check(cal, date(2026, 1, 1), date(2026, 1, 31))
@@ -71,7 +71,7 @@ def _random_calendar(rng: random.Random) -> Calendar:
     exceptions = []
     for _ in range(rng.randint(0, 8)):
         start = base + timedelta(days=rng.randint(0, 120))
-        exceptions.append(DateRange(start, start + timedelta(days=rng.randint(0, 6))))
+        exceptions.append(DateRange(start=start, end=start + timedelta(days=rng.randint(0, 6))))
     return Calendar(working_days=rng.randint(1, 0b1111111), exceptions=exceptions)
 
 

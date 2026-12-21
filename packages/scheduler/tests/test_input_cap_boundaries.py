@@ -86,7 +86,10 @@ def _project(
 
 
 def _chain(tasks: list[Task]) -> list[Dependency]:
-    return [Dependency(a.id, b.id, DependencyType.FS) for a, b in pairwise(tasks)]
+    return [
+        Dependency(predecessor_id=a.id, successor_id=b.id, dep_type=DependencyType.FS)
+        for a, b in pairwise(tasks)
+    ]
 
 
 def _rejects(project: Project) -> None:
@@ -114,7 +117,11 @@ def _duration(field: str, n: int) -> Project:
 
 
 def _lag(n: int) -> Project:
-    deps = [Dependency("A", "B", DependencyType.FS, lag=timedelta(days=n))]
+    deps = [
+        Dependency(
+            predecessor_id="A", successor_id="B", dep_type=DependencyType.FS, lag=timedelta(days=n)
+        )
+    ]
     return _project([_task("A", 1), _task("B", 1)], deps)
 
 
@@ -140,7 +147,7 @@ def _dependency_count(n: int) -> Project:
         size += 1
     tasks = [_task(f"t{i}", 1) for i in range(size)]
     deps = [
-        Dependency(f"t{i}", f"t{j}", DependencyType.FS)
+        Dependency(predecessor_id=f"t{i}", successor_id=f"t{j}", dep_type=DependencyType.FS)
         for i in range(size)
         for j in range(i + 1, size)
     ][:n]
@@ -151,7 +158,9 @@ def _dependency_count(n: int) -> Project:
 def _exception_ranges(n: int) -> tuple[DateRange, ...]:
     """``n`` disjoint one-day closures, every other day, leaving the start day working."""
     return tuple(
-        DateRange(_MONDAY + timedelta(days=1 + 2 * i), _MONDAY + timedelta(days=1 + 2 * i))
+        DateRange(
+            start=_MONDAY + timedelta(days=1 + 2 * i), end=_MONDAY + timedelta(days=1 + 2 * i)
+        )
         for i in range(n)
     )
 
@@ -172,10 +181,10 @@ def _expansion_inputs(
     left = [f"p{i}" for i in range(500)]
     right = [f"s{i}" for i in range(500)]
     tasks = [_task(tid, 1) for tid in [*left, *right]]
-    deps = [Dependency("P", "S", DependencyType.FS)]
+    deps = [Dependency(predecessor_id="P", successor_id="S", dep_type=DependencyType.FS)]
     if extra_edge:  # one more leaf pair tips the summed estimate past the cap
         tasks += [_task("x1", 1), _task("x2", 1)]
-        deps.append(Dependency("x1", "x2", DependencyType.FS))
+        deps.append(Dependency(predecessor_id="x1", successor_id="x2", dep_type=DependencyType.FS))
     return tasks, deps, {"P": left, "S": right}
 
 
@@ -200,27 +209,27 @@ def _expansion_over_cap() -> None:
 def _snap_at_cap() -> None:
     """A closure run whose far edge is exactly ``MAX_CALENDAR_SCAN_DAYS`` away is crossed."""
     n = limits.MAX_CALENDAR_SCAN_DAYS
-    forward = Calendar(exceptions=[DateRange(_MONDAY, _MONDAY + timedelta(days=n - 1))])
+    forward = Calendar(exceptions=[DateRange(start=_MONDAY, end=_MONDAY + timedelta(days=n - 1))])
     assert _snap_to_working_day(_MONDAY, forward, forward=True) == _MONDAY + timedelta(days=n)
     # Backward from the run's last day to the working Monday just before it.
-    run = DateRange(_MONDAY + timedelta(days=1), _MONDAY + timedelta(days=n))
+    run = DateRange(start=_MONDAY + timedelta(days=1), end=_MONDAY + timedelta(days=n))
     origin = _MONDAY + timedelta(days=n)
     assert _snap_to_working_day(origin, Calendar(exceptions=[run]), forward=False) == _MONDAY
 
 
 def _snap_over_cap() -> None:
     n = limits.MAX_CALENDAR_SCAN_DAYS + 1
-    forward = Calendar(exceptions=[DateRange(_MONDAY, _MONDAY + timedelta(days=n - 1))])
+    forward = Calendar(exceptions=[DateRange(start=_MONDAY, end=_MONDAY + timedelta(days=n - 1))])
     with pytest.raises(InvalidScheduleInput):
         _snap_to_working_day(_MONDAY, forward, forward=True)
-    run = DateRange(_MONDAY + timedelta(days=1), _MONDAY + timedelta(days=n))
+    run = DateRange(start=_MONDAY + timedelta(days=1), end=_MONDAY + timedelta(days=n))
     with pytest.raises(InvalidScheduleInput):
         _snap_to_working_day(_MONDAY + timedelta(days=n), Calendar(exceptions=[run]), forward=False)
 
 
 def _mc_project_with_one_sf_edge() -> Project:
     """Two tasks joined by SF/lag-0: exactly one lag-delta array, one calendar."""
-    deps = [Dependency("A", "B", DependencyType.SF)]
+    deps = [Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.SF)]
     return _project([_task("A", 2), _task("B", 2)], deps)
 
 

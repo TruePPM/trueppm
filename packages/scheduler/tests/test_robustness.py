@@ -88,7 +88,7 @@ class TestDegenerateCalendar:
 
     def test_exceptions_blanketing_every_day_rejected(self) -> None:
         """A valid mask but exceptions covering the whole search window must not spin."""
-        cal = Calendar(exceptions=[DateRange(date(1900, 1, 1), date(2400, 1, 1))])
+        cal = Calendar(exceptions=[DateRange(start=date(1900, 1, 1), end=date(2400, 1, 1))])
         p = make_project([task("A", 1)], calendar=cal)
         with pytest.raises(InvalidScheduleInput, match="no working day within"):
             schedule(p)
@@ -102,7 +102,7 @@ class TestDegenerateCalendar:
         uncaught OverflowError — where schedule() raised a clean
         InvalidScheduleInput. The two engine entry points must reject identically.
         """
-        cal = Calendar(exceptions=[DateRange(date(1900, 1, 1), date(9999, 12, 31))])
+        cal = Calendar(exceptions=[DateRange(start=date(1900, 1, 1), end=date(9999, 12, 31))])
         p = make_project(
             [
                 task(
@@ -127,13 +127,13 @@ class TestDegenerateCalendar:
         (_finish_from_start / _build_working_day_index) is the backstop that keeps
         both engines from walking the date off its ceiling (OverflowError).
         """
-        cal = Calendar(exceptions=[DateRange(date(2026, 3, 3), date(9999, 12, 31))])
+        cal = Calendar(exceptions=[DateRange(start=date(2026, 3, 3), end=date(9999, 12, 31))])
         p = make_project([task("A", 3)], calendar=cal)
         with pytest.raises(InvalidScheduleInput, match="no working day within"):
             schedule(p)
 
     def test_working_day_at_start_then_blanket_rejected_in_monte_carlo(self) -> None:
-        cal = Calendar(exceptions=[DateRange(date(2026, 3, 3), date(9999, 12, 31))])
+        cal = Calendar(exceptions=[DateRange(start=date(2026, 3, 3), end=date(9999, 12, 31))])
         p = make_project(
             [
                 task(
@@ -202,7 +202,14 @@ class TestLagBounds:
     def test_lag_over_max_rejected(self) -> None:
         p = make_project(
             [task("A", 1), task("B", 1)],
-            [Dependency("A", "B", DependencyType.FS, lag=timedelta(days=MAX_LAG_DAYS + 1))],
+            [
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="B",
+                    dep_type=DependencyType.FS,
+                    lag=timedelta(days=MAX_LAG_DAYS + 1),
+                )
+            ],
         )
         with pytest.raises(InvalidScheduleInput, match="lag exceeds"):
             schedule(p)
@@ -210,7 +217,14 @@ class TestLagBounds:
     def test_negative_lag_under_min_rejected(self) -> None:
         p = make_project(
             [task("A", 1), task("B", 1)],
-            [Dependency("A", "B", DependencyType.FS, lag=timedelta(days=-(MAX_LAG_DAYS + 1)))],
+            [
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="B",
+                    dep_type=DependencyType.FS,
+                    lag=timedelta(days=-(MAX_LAG_DAYS + 1)),
+                )
+            ],
         )
         with pytest.raises(InvalidScheduleInput, match="lag exceeds"):
             schedule(p)
@@ -233,7 +247,10 @@ class TestDependencyCount:
         # fires before the per-edge loop, so these duplicate A→B edges are never
         # examined (nor reach cycle/duplicate-edge detection). That keeps the fixture
         # a cheap length-only construction, not a 100k-task graph.
-        deps = [Dependency("A", "B", DependencyType.FS) for _ in range(MAX_DEPENDENCIES + 1)]
+        deps = [
+            Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FS)
+            for _ in range(MAX_DEPENDENCIES + 1)
+        ]
         return make_project([task("A", 1), task("B", 1)], deps)
 
     def test_dependency_count_over_max_rejected_in_schedule(self) -> None:
@@ -647,7 +664,7 @@ class TestEmptyChildrenSummary:
         with pytest.raises(InvalidScheduleInput, match="empty children"):
             expand_summary_dependencies(
                 [task("A", 2), task("B", 2)],
-                [Dependency("S", "B")],
+                [Dependency(predecessor_id="S", successor_id="B")],
                 {"S": []},
             )
 
@@ -678,7 +695,12 @@ class TestMonteCarloLagDeltaCap:
         n = 60
         tasks = [task(str(i), 1) for i in range(n)]
         deps = [
-            Dependency(str(i), str(j), DependencyType.SF, lag=timedelta(0))
+            Dependency(
+                predecessor_id=str(i),
+                successor_id=str(j),
+                dep_type=DependencyType.SF,
+                lag=timedelta(0),
+            )
             for i in range(n)
             for j in range(i + 1, n)
         ]
@@ -701,7 +723,12 @@ class TestMonteCarloLagDeltaCap:
         n = 600  # Σlag = 600*601/2 ≈ 180k (< span cap); keys x span ≈ 7.8e7 (> cell cap)
         tasks = [task(str(i), 1) for i in range(n + 1)]
         deps = [
-            Dependency(str(i - 1), str(i), DependencyType.FS, lag=timedelta(days=i))
+            Dependency(
+                predecessor_id=str(i - 1),
+                successor_id=str(i),
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=i),
+            )
             for i in range(1, n + 1)
         ]
         p = make_project(tasks, deps)
@@ -721,8 +748,18 @@ class TestMonteCarloLagDeltaCap:
         """
         tasks = [task("A", 5), task("B", 3), task("C", 3)]
         deps = [
-            Dependency("A", "B", DependencyType.FS, lag=timedelta(days=2)),
-            Dependency("A", "C", DependencyType.FS, lag=timedelta(days=2)),
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            ),
+            Dependency(
+                predecessor_id="A",
+                successor_id="C",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            ),
         ]
         p = make_project(tasks, deps)
         det = schedule(p)
@@ -753,7 +790,11 @@ class TestMonteCarloMilestoneAtDateMin:
     ) -> None:
         p = make_project(
             [task("a", 0), task("b", succ_days)],
-            [Dependency("a", "b", dep_type, lag=timedelta(days=lag))],
+            [
+                Dependency(
+                    predecessor_id="a", successor_id="b", dep_type=dep_type, lag=timedelta(days=lag)
+                )
+            ],
             start=date.min,
         )
         with contextlib.suppress(InvalidScheduleInput):
@@ -768,7 +809,10 @@ class TestCycleErrorMessage:
         names = sorted({n for e in ids_edges for n in e})
         project = make_project(
             [Task(id=n, name=n, duration=timedelta(days=1)) for n in names],
-            [Dependency(a, b, DependencyType.FS) for a, b in ids_edges],
+            [
+                Dependency(predecessor_id=a, successor_id=b, dep_type=DependencyType.FS)
+                for a, b in ids_edges
+            ],
         )
         with pytest.raises(CyclicDependencyError) as exc_info:
             schedule(project)

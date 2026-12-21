@@ -88,7 +88,7 @@ def _matrix_project(
     milestone_calendar: str | None,
     status_date: date | None,
 ) -> Project:
-    m = Task("M", "M", timedelta(0))
+    m = Task(id="M", name="M", duration=timedelta(0))
     if state == "started-sat":
         m.actual_start = SAT
     elif state == "started-mon":
@@ -101,21 +101,25 @@ def _matrix_project(
         m.calendar_id = "mc"
         calendars = {"mc": _CALENDARS[milestone_calendar]}
     return Project(
-        "p",
-        "p",
-        MON,
-        [
-            Task("P", "P", timedelta(days=3)),
+        id="p",
+        name="p",
+        start_date=MON,
+        tasks=[
+            Task(id="P", name="P", duration=timedelta(days=3)),
             m,
-            Task("S", "S", timedelta(days=1)),
+            Task(id="S", name="S", duration=timedelta(days=1)),
             # Parallel work that ends later, so M carries float.
-            Task("L", "L", timedelta(days=12)),
+            Task(id="L", name="L", duration=timedelta(days=12)),
         ],
-        [
-            Dependency("P", "M", link_in, timedelta(days=lag_in)),
-            Dependency("M", "S", link_out, timedelta(days=lag_out)),
+        dependencies=[
+            Dependency(
+                predecessor_id="P", successor_id="M", dep_type=link_in, lag=timedelta(days=lag_in)
+            ),
+            Dependency(
+                predecessor_id="M", successor_id="S", dep_type=link_out, lag=timedelta(days=lag_out)
+            ),
         ],
-        _CALENDARS[calendar],
+        calendar=_CALENDARS[calendar],
         status_date=status_date,
         calendars=calendars,
     )
@@ -178,22 +182,25 @@ def _inherited_join(
     start of Thursday. The engine measured the float there but showed the late
     start on Friday, from the uncapped instant.
     """
-    t0 = Task("t0", "t", timedelta(days=35))
+    t0 = Task(id="t0", name="t", duration=timedelta(days=35))
     if t0_complete:
         t0.percent_complete = 100.0
-    join = Task("join", "t", timedelta(0), calendar_id=join_calendar)
+    join = Task(id="join", name="t", duration=timedelta(0), calendar_id=join_calendar)
     return Project(
-        "p",
-        "p",
-        date(2026, 3, 2),
-        [
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[
             t0,
-            Task("t1", "t", timedelta(0), planned_start=t1_pin),
-            Task("t2", "t", timedelta(0)),
+            Task(id="t1", name="t", duration=timedelta(0), planned_start=t1_pin),
+            Task(id="t2", name="t", duration=timedelta(0)),
             join,
         ],
-        [Dependency("t0", "join", t0_link), Dependency("t1", "join", t1_link)],
-        Calendar(),
+        dependencies=[
+            Dependency(predecessor_id="t0", successor_id="join", dep_type=t0_link),
+            Dependency(predecessor_id="t1", successor_id="join", dep_type=t1_link),
+        ],
+        calendar=Calendar(),
         calendars=dict(_JOIN_CALENDARS),
     )
 
@@ -269,20 +276,25 @@ def _lagged_out(pin: date | None = None, pred_pin: date | None = None) -> Projec
     link is what places M.
     """
     return Project(
-        "p",
-        "p",
-        MON,
-        [
-            Task("P", "P", timedelta(days=3), planned_start=pred_pin),
-            Task("M", "M", timedelta(0), planned_start=pin),
-            Task("S", "S", timedelta(days=1)),
-            Task("L", "L", timedelta(days=12)),
+        id="p",
+        name="p",
+        start_date=MON,
+        tasks=[
+            Task(id="P", name="P", duration=timedelta(days=3), planned_start=pred_pin),
+            Task(id="M", name="M", duration=timedelta(0), planned_start=pin),
+            Task(id="S", name="S", duration=timedelta(days=1)),
+            Task(id="L", name="L", duration=timedelta(days=12)),
         ],
-        [
-            Dependency("P", "M", DependencyType.SS),
-            Dependency("M", "S", DependencyType.FS, timedelta(days=3)),
+        dependencies=[
+            Dependency(predecessor_id="P", successor_id="M", dep_type=DependencyType.SS),
+            Dependency(
+                predecessor_id="M",
+                successor_id="S",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=3),
+            ),
         ],
-        Calendar(),
+        calendar=Calendar(),
     )
 
 

@@ -107,7 +107,7 @@ def test_dependency_from_dict_defaults_to_fs_with_no_lag() -> None:
     # Both keys are optional in the documented mapping; omitting them must yield
     # the dataclass defaults, not a parse error or a one-second lag.
     dep = Dependency.from_dict({"predecessor_id": "A", "successor_id": "B"})
-    assert dep == Dependency("A", "B")
+    assert dep == Dependency(predecessor_id="A", successor_id="B")
     assert dep.dep_type is DependencyType.FS
     assert dep.lag == timedelta()
 
@@ -199,10 +199,10 @@ def test_exception_index_is_served_from_cache_until_exceptions_change() -> None:
     # The O(log E) lookup (#1206) only pays off if the index is built once. A
     # mutant that never hits the cache still answers correctly — just rebuilds
     # on every is_working_day call — so identity is the observable.
-    cal = Calendar(exceptions=[DateRange(date(2026, 12, 24), date(2026, 12, 26))])
+    cal = Calendar(exceptions=[DateRange(start=date(2026, 12, 24), end=date(2026, 12, 26))])
     first = cal._exception_intervals()
     assert cal._exception_intervals() is first
-    cal.exceptions = [DateRange(date(2027, 1, 1), date(2027, 1, 1))]
+    cal.exceptions = [DateRange(start=date(2027, 1, 1), end=date(2027, 1, 1))]
     rebuilt = cal._exception_intervals()
     assert rebuilt is not first
     # Third array is the prefix sum of each run's mask-working-day count (#4176);
@@ -213,8 +213,8 @@ def test_exception_index_is_served_from_cache_until_exceptions_change() -> None:
 def test_exception_index_merges_adjacent_ranges_into_one_interval() -> None:
     cal = Calendar(
         exceptions=[
-            DateRange(date(2026, 12, 25), date(2026, 12, 28)),
-            DateRange(date(2026, 12, 22), date(2026, 12, 24)),
+            DateRange(start=date(2026, 12, 25), end=date(2026, 12, 28)),
+            DateRange(start=date(2026, 12, 22), end=date(2026, 12, 24)),
         ]
     )
     assert cal._exception_intervals() == (
@@ -230,8 +230,8 @@ def test_exception_index_keeps_a_one_day_gap_as_two_intervals() -> None:
     # itself a mask-working day, so the runs are NOT coalesced across it.
     cal = Calendar(
         exceptions=[
-            DateRange(date(2026, 12, 22), date(2026, 12, 23)),
-            DateRange(date(2026, 12, 25), date(2026, 12, 28)),
+            DateRange(start=date(2026, 12, 22), end=date(2026, 12, 23)),
+            DateRange(start=date(2026, 12, 25), end=date(2026, 12, 28)),
         ]
     )
     assert cal._exception_intervals() == (
@@ -255,8 +255,8 @@ def test_exception_index_rebuilds_when_working_days_changes() -> None:
     cal = Calendar(
         working_days=0b0011111,  # Mon-Fri
         exceptions=[
-            DateRange(date(2026, 12, 22), date(2026, 12, 23)),  # Tue-Wed
-            DateRange(date(2026, 12, 25), date(2026, 12, 28)),  # Fri-Mon
+            DateRange(start=date(2026, 12, 22), end=date(2026, 12, 23)),  # Tue-Wed
+            DateRange(start=date(2026, 12, 25), end=date(2026, 12, 28)),  # Fri-Mon
         ],
     )
     # Thursday 2026-12-24 sits in the gap and is a mask-working day under the
@@ -423,7 +423,7 @@ def test_require_str_accepts_a_string_and_ignores_a_missing_key() -> None:
     with pytest.raises(InvalidScheduleInput) as exc:
         Task.from_dict({"name": "a", "duration": 86400})
     assert str(exc.value) == (
-        "Invalid task document: Task.__init__() missing 1 required positional argument: 'id'"
+        "Invalid task document: Task.__init__() missing 1 required keyword-only argument: 'id'"
     )
 
 
@@ -472,9 +472,9 @@ from trueppm_scheduler.models import (  # noqa: E402
 )
 
 
-def _msg(fn: object, *args: object) -> str:
+def _msg(fn: object, *args: object, **kwargs: object) -> str:
     with pytest.raises(InvalidScheduleInput) as exc:
-        fn(*args)  # type: ignore[operator]
+        fn(*args, **kwargs)  # type: ignore[operator]
     return str(exc.value)
 
 
@@ -556,27 +556,27 @@ def test_validate_calendar_fields_exceptions_messages() -> None:
         _msg(_validate_calendar_fields, cal, "L")
         == "L exceptions must contain only DateRange instances (got str: 'x')."
     )
-    bad = DateRange(date(2026, 1, 2), date(2026, 1, 3))
+    bad = DateRange(start=date(2026, 1, 2), end=date(2026, 1, 3))
     object.__setattr__(bad, "start", "s")
     cal.exceptions = [bad]
     assert (
         _msg(_validate_calendar_fields, cal, "L")
         == "L exception start must be a date (got str: 's')."
     )
-    bad2 = DateRange(date(2026, 1, 2), date(2026, 1, 3))
+    bad2 = DateRange(start=date(2026, 1, 2), end=date(2026, 1, 3))
     object.__setattr__(bad2, "end", datetime(2026, 1, 3))
     cal.exceptions = [bad2]
     assert _msg(_validate_calendar_fields, cal, "L") == (
         "L exception end must be a date (got datetime: datetime.datetime(2026, 1, 3, 0, 0))."
     )
-    inv = DateRange(date(2026, 1, 2), date(2026, 1, 3))
+    inv = DateRange(start=date(2026, 1, 2), end=date(2026, 1, 3))
     object.__setattr__(inv, "end", date(2026, 1, 1))
     cal.exceptions = [inv]
     assert (
         _msg(_validate_calendar_fields, cal, "L")
         == "L exception end (2026-01-01) must be >= start (2026-01-02)."
     )
-    one_day = DateRange(date(2026, 1, 2), date(2026, 1, 2))
+    one_day = DateRange(start=date(2026, 1, 2), end=date(2026, 1, 2))
     cal.exceptions = [one_day]
     _validate_calendar_fields(cal, "L")  # end == start is legal
 
@@ -659,22 +659,22 @@ def test_validate_task_story_points_delivery_mode_calendar_id() -> None:
 
 
 def test_validate_dependency_fields_messages() -> None:
-    d = Dependency("a", "b")
+    d = Dependency(predecessor_id="a", successor_id="b")
     _validate_dependency_fields(d)
-    d = Dependency(1, "b")  # type: ignore[arg-type]
+    d = Dependency(predecessor_id=1, successor_id="b")  # type: ignore[arg-type]
     assert _msg(_validate_dependency_fields, d) == (
         "Dependency predecessor_id must be a string (got int: 1)."
     )
-    d = Dependency("a", None)  # type: ignore[arg-type]
+    d = Dependency(predecessor_id="a", successor_id=None)  # type: ignore[arg-type]
     assert _msg(_validate_dependency_fields, d) == (
         "Dependency successor_id must be a string (got NoneType: None)."
     )
-    d = Dependency("a", "b", dep_type="FS")  # type: ignore[arg-type]
+    d = Dependency(predecessor_id="a", successor_id="b", dep_type="FS")  # type: ignore[arg-type]
     allowed = ", ".join(t.value for t in DependencyType)
     assert _msg(_validate_dependency_fields, d) == (
         f"Invalid dependency type 'FS'; must be one of: {allowed}."
     )
-    d = Dependency("a", "b", lag=1)  # type: ignore[arg-type]
+    d = Dependency(predecessor_id="a", successor_id="b", lag=1)  # type: ignore[arg-type]
     assert _msg(_validate_dependency_fields, d) == (
         "Dependency 'a' → 'b' lag must be a timedelta (got int: 1)."
     )
@@ -729,7 +729,7 @@ def test_validate_project_scalar_fields_messages() -> None:
         "Project dependencies must be a list of Dependency (got tuple)."
     )
     p = _ok_project()
-    p.dependencies = [Dependency("a", "b"), 1]  # type: ignore[list-item]
+    p.dependencies = [Dependency(predecessor_id="a", successor_id="b"), 1]  # type: ignore[list-item]
     assert _msg(_validate_project_scalar_fields, p) == (
         "Project dependencies must be a list of Dependency (got list)."
     )
@@ -792,7 +792,7 @@ def test_validate_project_fields_labels_each_calendar_and_recurses() -> None:
     t.name = 1  # type: ignore[assignment]
     p = _ok_project(tasks=[t])
     assert _msg(_validate_project_fields, p) == "Task 'T' name must be a string (got int: 1)."
-    p = _ok_project(dependencies=[Dependency("a", "b", lag=3)])  # type: ignore[arg-type]
+    p = _ok_project(dependencies=[Dependency(predecessor_id="a", successor_id="b", lag=3)])  # type: ignore[arg-type]
     assert "lag must be a timedelta" in _msg(_validate_project_fields, p)
 
 
@@ -875,8 +875,13 @@ def test_parse_timedelta_error_messages_and_passthrough() -> None:
 
 
 def test_daterange_non_date_bound_messages() -> None:
-    assert _msg(DateRange, "x", date(2026, 1, 1)) == "DateRange start must be a date (got str)."
-    assert _msg(DateRange, date(2026, 1, 1), 5) == "DateRange end must be a date (got int)."
+    assert (
+        _msg(DateRange, start="x", end=date(2026, 1, 1))
+        == "DateRange start must be a date (got str)."
+    )
+    assert (
+        _msg(DateRange, start=date(2026, 1, 1), end=5) == "DateRange end must be a date (got int)."
+    )
 
 
 def test_task_from_dict_calendar_id_and_delivery_mode_messages() -> None:
@@ -965,7 +970,7 @@ def test_validate_rejects_none_for_required_timedeltas() -> None:
     assert _msg(_validate_task_fields, t) == (
         "Task 'T' duration must be a timedelta (got NoneType: None)."
     )
-    d = Dependency("a", "b")
+    d = Dependency(predecessor_id="a", successor_id="b")
     d.lag = None  # type: ignore[assignment]
     assert _msg(_validate_dependency_fields, d) == (
         "Dependency 'a' → 'b' lag must be a timedelta (got NoneType: None)."
@@ -983,8 +988,8 @@ def test_validate_project_calendar_type_name_in_message() -> None:
 def test_exception_run_is_none_before_the_first_run() -> None:
     cal = Calendar(
         exceptions=[
-            DateRange(date(2026, 3, 10), date(2026, 3, 11)),
-            DateRange(date(2026, 3, 20), date(2026, 3, 21)),
+            DateRange(start=date(2026, 3, 10), end=date(2026, 3, 11)),
+            DateRange(start=date(2026, 3, 20), end=date(2026, 3, 21)),
         ]
     )
     assert cal._exception_run(date(2026, 3, 1).toordinal()) is None
@@ -1003,8 +1008,8 @@ def test_exception_mask_days_empty_and_clipped_spans() -> None:
     # so the two runs coalesce into one 10-day closure with 10 working days).
     cal = Calendar(
         exceptions=[
-            DateRange(date(2026, 3, 9), date(2026, 3, 13)),
-            DateRange(date(2026, 3, 23), date(2026, 3, 27)),
+            DateRange(start=date(2026, 3, 9), end=date(2026, 3, 13)),
+            DateRange(start=date(2026, 3, 23), end=date(2026, 3, 27)),
         ]
     )
     o = date.toordinal
@@ -1019,9 +1024,9 @@ def test_exception_mask_days_empty_and_clipped_spans() -> None:
     # Spanning three runs exercises the prefix-sum middle term.
     three = Calendar(
         exceptions=[
-            DateRange(date(2026, 3, 2), date(2026, 3, 2)),
-            DateRange(date(2026, 3, 9), date(2026, 3, 10)),
-            DateRange(date(2026, 3, 16), date(2026, 3, 16)),
+            DateRange(start=date(2026, 3, 2), end=date(2026, 3, 2)),
+            DateRange(start=date(2026, 3, 9), end=date(2026, 3, 10)),
+            DateRange(start=date(2026, 3, 16), end=date(2026, 3, 16)),
         ]
     )
     assert three._exception_mask_days(o(date(2026, 3, 1)), o(date(2026, 3, 31))) == 4

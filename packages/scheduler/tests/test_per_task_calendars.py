@@ -68,7 +68,7 @@ def _cpm_fields(project: Project) -> dict[str, object]:
 def test_calendars_none_is_unchanged() -> None:
     """A project that declares no per-task calendars schedules exactly as before."""
     tasks = [_task("a", 6), _task("b", 3)]
-    deps = [Dependency("a", "b")]
+    deps = [Dependency(predecessor_id="a", successor_id="b")]
     base = schedule(Project(id="p", name="p", start_date=MON, tasks=tasks, dependencies=deps))
     # Explicit None registry — the resolver returns None and the fast path runs.
     withfield = schedule(
@@ -77,7 +77,7 @@ def test_calendars_none_is_unchanged() -> None:
             name="p",
             start_date=MON,
             tasks=[_task("a", 6), _task("b", 3)],
-            dependencies=[Dependency("a", "b")],
+            dependencies=[Dependency(predecessor_id="a", successor_id="b")],
             calendars=None,
         )
     )
@@ -100,10 +100,20 @@ def test_registry_calendar_equal_to_default_matches_fast_path() -> None:
             _task("d", 2, "wk" if use_registry else None),
         ]
         deps = [
-            Dependency("a", "b", DependencyType.FS, timedelta(days=2)),
-            Dependency("a", "c", DependencyType.SS),
-            Dependency("b", "d", DependencyType.FF, timedelta(days=1)),
-            Dependency("c", "d", DependencyType.SF),
+            Dependency(
+                predecessor_id="a",
+                successor_id="b",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            ),
+            Dependency(predecessor_id="a", successor_id="c", dep_type=DependencyType.SS),
+            Dependency(
+                predecessor_id="b",
+                successor_id="d",
+                dep_type=DependencyType.FF,
+                lag=timedelta(days=1),
+            ),
+            Dependency(predecessor_id="c", successor_id="d", dep_type=DependencyType.SF),
         ]
         return Project(
             id="p",
@@ -233,7 +243,7 @@ def test_fs_successor_starts_on_its_own_calendar() -> None:
         name="p",
         start_date=MON,
         tasks=[_task("pred", 5), _task("succ", 3, "seven")],
-        dependencies=[Dependency("pred", "succ")],
+        dependencies=[Dependency(predecessor_id="pred", successor_id="succ")],
         calendars={"seven": SEVEN},
     )
     r = _result(project)
@@ -253,7 +263,14 @@ def test_lag_is_counted_on_successor_calendar() -> None:
         name="p",
         start_date=MON,
         tasks=[_task("pred", 5, "seven"), _task("succ", 2)],
-        dependencies=[Dependency("pred", "succ", DependencyType.FS, timedelta(days=1))],
+        dependencies=[
+            Dependency(
+                predecessor_id="pred",
+                successor_id="succ",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=1),
+            )
+        ],
         calendars={"seven": SEVEN},
     )
     r = _result(project)
@@ -293,7 +310,14 @@ def _xcal(
         name="p",
         start_date=MON,
         tasks=[_task("pred", 5, pred_cal), _task("succ", 2, succ_cal)],
-        dependencies=[Dependency("pred", "succ", dep_type, timedelta(days=lag_days))],
+        dependencies=[
+            Dependency(
+                predecessor_id="pred",
+                successor_id="succ",
+                dep_type=dep_type,
+                lag=timedelta(days=lag_days),
+            )
+        ],
         calendars={"seven": SEVEN},
     )
     return _result(project)
@@ -359,7 +383,7 @@ def test_backward_pass_snaps_predecessor_late_dates_on_its_own_calendar() -> Non
         name="p",
         start_date=FRI,
         tasks=[_task("pred", 2, "seven"), _task("succ", 1)],
-        dependencies=[Dependency("pred", "succ")],
+        dependencies=[Dependency(predecessor_id="pred", successor_id="succ")],
         calendars={"seven": SEVEN},
     )
     r = _result(project)
@@ -400,7 +424,10 @@ def test_cross_calendar_chain_is_critical() -> None:
         name="p",
         start_date=MON,
         tasks=[_task("a", 4), _task("b", 3, "seven"), _task("c", 2)],
-        dependencies=[Dependency("a", "b"), Dependency("b", "c")],
+        dependencies=[
+            Dependency(predecessor_id="a", successor_id="b"),
+            Dependency(predecessor_id="b", successor_id="c"),
+        ],
         calendars={"seven": SEVEN},
     )
     result = schedule(project)
@@ -420,10 +447,10 @@ def test_slack_task_off_critical_path_has_float() -> None:
         start_date=MON,
         tasks=[_task("start", 1), _task("long", 10), _task("short", 2, "seven"), _task("end", 1)],
         dependencies=[
-            Dependency("start", "long"),
-            Dependency("start", "short"),
-            Dependency("long", "end"),
-            Dependency("short", "end"),
+            Dependency(predecessor_id="start", successor_id="long"),
+            Dependency(predecessor_id="start", successor_id="short"),
+            Dependency(predecessor_id="long", successor_id="end"),
+            Dependency(predecessor_id="short", successor_id="end"),
         ],
         calendars={"seven": SEVEN},
     )
@@ -492,7 +519,14 @@ def test_monte_carlo_matches_cpm_across_calendars(dep_type: DependencyType, lag_
         name="p",
         start_date=MON,
         tasks=[_task("a", 4), _task("b", 3, "seven")],
-        dependencies=[Dependency("a", "b", dep_type, timedelta(days=lag_days))],
+        dependencies=[
+            Dependency(
+                predecessor_id="a",
+                successor_id="b",
+                dep_type=dep_type,
+                lag=timedelta(days=lag_days),
+            )
+        ],
         calendars={"seven": SEVEN},
     )
     expected = schedule(project).project_finish
@@ -515,8 +549,18 @@ def test_monte_carlo_matches_cpm_both_edge_directions() -> None:
         start_date=MON,
         tasks=[_task("a", 4, "seven"), _task("b", 3), _task("c", 2, "seven")],
         dependencies=[
-            Dependency("a", "b", DependencyType.FS, timedelta(days=1)),
-            Dependency("b", "c", DependencyType.FS, timedelta(days=1)),
+            Dependency(
+                predecessor_id="a",
+                successor_id="b",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=1),
+            ),
+            Dependency(
+                predecessor_id="b",
+                successor_id="c",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=1),
+            ),
         ],
         calendars={"seven": SEVEN},
     )
@@ -617,7 +661,11 @@ def test_monte_carlo_completed_predecessor_constrains_across_calendars(
             _task("a", 4, percent_complete=100.0, actual_finish=sunday),
             _task("b", 3, "seven"),
         ],
-        dependencies=[Dependency("a", "b", dep_type, timedelta(days=1))],
+        dependencies=[
+            Dependency(
+                predecessor_id="a", successor_id="b", dep_type=dep_type, lag=timedelta(days=1)
+            )
+        ],
         calendars={"seven": SEVEN},
     )
     det = schedule(project)
@@ -642,7 +690,14 @@ def test_monte_carlo_completed_predecessor_on_seven_day_week_drives_weekday_succ
             _task("a", 5, "seven", percent_complete=100.0, actual_finish=saturday),
             _task("b", 3),
         ],
-        dependencies=[Dependency("a", "b", DependencyType.FS, timedelta(days=0))],
+        dependencies=[
+            Dependency(
+                predecessor_id="a",
+                successor_id="b",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=0),
+            )
+        ],
         calendars={"seven": SEVEN},
     )
     det = schedule(project)
@@ -698,7 +753,7 @@ def test_monte_carlo_per_task_calendars_are_seed_reproducible() -> None:
             ),
             _task("b", 3, "seven"),
         ],
-        dependencies=[Dependency("a", "b")],
+        dependencies=[Dependency(predecessor_id="a", successor_id="b")],
         calendars={"seven": SEVEN},
     )
     first = monte_carlo(project, runs=256, seed=42)
@@ -727,7 +782,7 @@ def test_monte_carlo_stochastic_band_brackets_the_cpm_finish() -> None:
             ),
             _task("b", 4, "seven"),
         ],
-        dependencies=[Dependency("a", "b")],
+        dependencies=[Dependency(predecessor_id="a", successor_id="b")],
         calendars={"seven": SEVEN},
     )
     cpm_finish = schedule(project).project_finish
@@ -743,14 +798,25 @@ def test_monte_carlo_registry_resolving_to_one_calendar_is_unchanged() -> None:
     project; the fast path keys on the resolved calendars, not the declaration.
     """
     tasks = [_task("a", 4), _task("b", 3)]
-    deps = [Dependency("a", "b", DependencyType.FS, timedelta(days=2))]
+    deps = [
+        Dependency(
+            predecessor_id="a", successor_id="b", dep_type=DependencyType.FS, lag=timedelta(days=2)
+        )
+    ]
     bare = Project(id="p", name="p", start_date=MON, tasks=tasks, dependencies=deps)
     with_registry = Project(
         id="p",
         name="p",
         start_date=MON,
         tasks=[_task("a", 4), _task("b", 3)],
-        dependencies=[Dependency("a", "b", DependencyType.FS, timedelta(days=2))],
+        dependencies=[
+            Dependency(
+                predecessor_id="a",
+                successor_id="b",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            )
+        ],
         calendars={"seven": SEVEN},  # declared, but no task opts in
     )
     a = monte_carlo(bare, runs=128, seed=17)
@@ -766,7 +832,7 @@ def test_monte_carlo_unknown_calendar_id_refused_like_schedule() -> None:
         name="p",
         start_date=MON,
         tasks=[_task("a", 4, "nope"), _task("b", 3, "seven")],
-        dependencies=[Dependency("a", "b")],
+        dependencies=[Dependency(predecessor_id="a", successor_id="b")],
         calendars={"seven": SEVEN},
     )
     with pytest.raises(InvalidScheduleInput) as from_schedule:
@@ -787,7 +853,7 @@ def test_round_trip_preserves_per_task_calendars() -> None:
         name="p",
         start_date=MON,
         tasks=[_task("a", 4), _task("b", 3, "seven")],
-        dependencies=[Dependency("a", "b")],
+        dependencies=[Dependency(predecessor_id="a", successor_id="b")],
         calendars={"seven": SEVEN},
     )
     restored = Project.from_dict(project.to_dict())

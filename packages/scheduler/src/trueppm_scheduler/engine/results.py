@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 
 @pickle_as_field_dict
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DrivingEdge:
     """A dependency that binds its successor or has zero relationship free float (#2095, #4704).
 
@@ -122,7 +122,7 @@ class DrivingEdge:
         }
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ScheduleResult:
     """Output of a CPM schedule calculation.
 
@@ -259,7 +259,7 @@ class ScheduleResult:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class TaskSensitivity:
     """How strongly one task's duration drives the project finish.
 
@@ -293,7 +293,7 @@ _Date = date  # ``Percentile.date`` shadows the name inside its own class body
 
 
 @pickle_as_field_dict
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Percentile:
     """One computed confidence level of a Monte Carlo finish distribution.
 
@@ -310,7 +310,7 @@ class Percentile:
 
 
 @pickle_as_field_dict
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TargetForecast:
     """The completion distribution of one task, from ``monte_carlo(targets=...)`` (#4135).
 
@@ -372,7 +372,7 @@ class TargetForecast:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True, eq=False)
+@dataclass(slots=True, eq=False, kw_only=True)
 class MonteCarloSamples:
     """The per-run matrices behind one simulation, for a caller's own analysis.
 
@@ -402,7 +402,7 @@ class MonteCarloSamples:
         return f"MonteCarloSamples(runs={len(self.durations)}, tasks={len(self.task_ids)})"
 
 
-@dataclass(init=False)
+@dataclass(init=False, kw_only=True)
 class MonteCarloResult:
     """Output of a Monte Carlo probabilistic schedule simulation.
 
@@ -432,8 +432,8 @@ class MonteCarloResult:
     calendar-day difference of the two shown days. The edge defaults to ``False``,
     the reading every finish had before #4079.
 
-    Construction accepts either the established ``p50``/``p80``/``p95`` keywords
-    (and the ``*_at_day_start`` flags), in their original positional order, or
+    Construction is keyword-only and accepts either the established
+    ``p50``/``p80``/``p95`` keywords (and the ``*_at_day_start`` flags) or
     ``percentiles=`` — not both. ``percentiles`` must contain at least levels 50,
     80 and 95 (a ``TypeError`` names any missing); further levels are kept but not
     emitted by :meth:`to_dict`.
@@ -489,6 +489,7 @@ class MonteCarloResult:
 
     def __init__(
         self,
+        *,
         project_id: str,
         runs: int,
         p50: date | None = None,
@@ -499,7 +500,6 @@ class MonteCarloResult:
         p50_at_day_start: bool = False,
         p80_at_day_start: bool = False,
         p95_at_day_start: bool = False,
-        *,
         percentiles: dict[int, Percentile] | None = None,
         velocity_saturated_runs: int = 0,
         velocity_fallback_reasons: tuple[str, ...] = (),
@@ -566,9 +566,9 @@ class MonteCarloResult:
                 raise TypeError("MonteCarloResult requires p50, p80 and p95 (or percentiles=)")
             assert p50 is not None and p80 is not None and p95 is not None
             levels = {
-                50: Percentile(p50, p50_at_day_start),
-                80: Percentile(p80, p80_at_day_start),
-                95: Percentile(p95, p95_at_day_start),
+                50: Percentile(date=p50, at_day_start=p50_at_day_start),
+                80: Percentile(date=p80, at_day_start=p80_at_day_start),
+                95: Percentile(date=p95, at_day_start=p95_at_day_start),
             }
         self.project_id = project_id
         self.runs = runs

@@ -418,7 +418,10 @@ def test_a_chain_of_fractions_adds_up_to_the_day_it_reaches() -> None:
     day nor the per-task ceiling is the work the run simulated.
     """
     tasks = [_task_4697(t, 5, (5, 5, 6)) for t in "ABC"]
-    deps = [Dependency("A", "B"), Dependency("B", "C")]
+    deps = [
+        Dependency(predecessor_id="A", successor_id="B"),
+        Dependency(predecessor_id="B", successor_id="C"),
+    ]
     project = _project_4697(tasks, deps)
     cpm = schedule(project).project_finish
     assert cpm == date(2026, 3, 20)
@@ -434,8 +437,12 @@ def test_zero_variance_still_lands_on_the_cpm_finish(dep_type: DependencyType, l
     """A run with no spread has whole offsets, which the day reading leaves where CPM put them."""
     tasks = [_task_4697(t, 5, (5, 5, 5)) for t in "ABC"]
     deps = [
-        Dependency("A", "B", dep_type=dep_type, lag=timedelta(days=lag)),
-        Dependency("B", "C", dep_type=dep_type, lag=timedelta(days=lag)),
+        Dependency(
+            predecessor_id="A", successor_id="B", dep_type=dep_type, lag=timedelta(days=lag)
+        ),
+        Dependency(
+            predecessor_id="B", successor_id="C", dep_type=dep_type, lag=timedelta(days=lag)
+        ),
     ]
     project = _project_4697(tasks, deps)
     mc = monte_carlo(project, runs=200, seed=1)
@@ -461,7 +468,9 @@ def _sweep_cell(state: str, dep_type: DependencyType) -> Project:
         a_kw["calendar_id"] = "six"
     a = _task_4697("A", 10, (10, 10, 11), **a_kw)
     b = _task_4697("B", 3)
-    return _project_4697([a, b], [Dependency("A", "B", dep_type=dep_type)], **kw)
+    return _project_4697(
+        [a, b], [Dependency(predecessor_id="A", successor_id="B", dep_type=dep_type)], **kw
+    )
 
 
 @pytest.mark.parametrize("dep_type", list(DependencyType))
@@ -493,8 +502,15 @@ def test_a_milestone_on_the_path_neither_adds_nor_drops_working_time(
     b = _task_4697("B", 5, (5, 5, 8), **kw)
     m = _task_4697("M", 0, **kw)
     extra: dict[str, object] = {"calendars": {"six": _SIX_DAY}} if calendar_id else {}
-    direct = _project_4697([a, b], [Dependency("A", "B")], **extra)
-    through = _project_4697([a, m, b], [Dependency("A", "M"), Dependency("M", "B")], **extra)
+    direct = _project_4697([a, b], [Dependency(predecessor_id="A", successor_id="B")], **extra)
+    through = _project_4697(
+        [a, m, b],
+        [
+            Dependency(predecessor_id="A", successor_id="M"),
+            Dependency(predecessor_id="M", successor_id="B"),
+        ],
+        **extra,
+    )
     one = monte_carlo(direct, runs=2_000, seed=1)
     two = monte_carlo(through, runs=2_000, seed=1)
     assert one.distribution == two.distribution

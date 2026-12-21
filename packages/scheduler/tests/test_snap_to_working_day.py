@@ -60,7 +60,7 @@ def _snap(d: date, cal: Calendar, *, forward: bool, label: str) -> date:
 
 
 def _closed(start: date, days: int) -> DateRange:
-    return DateRange(start, start + timedelta(days=days - 1))
+    return DateRange(start=start, end=start + timedelta(days=days - 1))
 
 
 class TestSnapDirection:

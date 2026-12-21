@@ -80,7 +80,9 @@ def _task(tid: str, days: int, **kwargs: object) -> Task:
 def _dep(
     pred: str, succ: str, dep_type: DependencyType = DependencyType.FS, lag: int = 0
 ) -> Dependency:
-    return Dependency(pred, succ, dep_type=dep_type, lag=timedelta(days=lag))
+    return Dependency(
+        predecessor_id=pred, successor_id=succ, dep_type=dep_type, lag=timedelta(days=lag)
+    )
 
 
 def _project(tasks: list[Task], deps: list[Dependency], **kwargs: object) -> Project:
@@ -1170,7 +1172,14 @@ def _tied_actual_start_cases() -> list[tuple[list[Task], list[Dependency]]]:
                 Task(id="A", name="A", duration=timedelta(days=3)),
                 Task(id="M", name="M", duration=timedelta(0), actual_start=date(2026, 3, 8)),
             ],
-            [Dependency("A", "M", dep_type=DependencyType.FF, lag=timedelta(days=3))],
+            [
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="M",
+                    dep_type=DependencyType.FF,
+                    lag=timedelta(days=3),
+                )
+            ],
         ),
         (
             [
@@ -1183,7 +1192,7 @@ def _tied_actual_start_cases() -> list[tuple[list[Task], list[Dependency]]]:
                 ),
                 Task(id="M", name="M", duration=timedelta(0), actual_start=date(2026, 3, 15)),
             ],
-            [Dependency("A", "M", dep_type=DependencyType.SS)],
+            [Dependency(predecessor_id="A", successor_id="M", dep_type=DependencyType.SS)],
         ),
     ]
 

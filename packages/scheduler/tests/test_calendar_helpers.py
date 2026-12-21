@@ -68,7 +68,7 @@ def _random_calendar(rng: random.Random) -> Calendar:
     exceptions = []
     for _ in range(rng.randint(0, 6)):
         lo = _BASE + timedelta(days=rng.randint(0, 120))
-        exceptions.append(DateRange(lo, lo + timedelta(days=rng.randint(0, 20))))
+        exceptions.append(DateRange(start=lo, end=lo + timedelta(days=rng.randint(0, 20))))
     return Calendar(working_days=mask, exceptions=exceptions)
 
 
@@ -104,7 +104,9 @@ def test_count_reaches_date_max_without_overflow() -> None:
 def test_count_reaches_date_max_with_exceptions() -> None:
     # date.max is a Friday: Mon-Fri of its week minus a Wednesday holiday is 4.
     friday = date.max
-    cal = Calendar(exceptions=[DateRange(friday - timedelta(days=2), friday - timedelta(days=2))])
+    cal = Calendar(
+        exceptions=[DateRange(start=friday - timedelta(days=2), end=friday - timedelta(days=2))]
+    )
     start = friday - timedelta(days=4)
     assert start.weekday() == 0 and friday.weekday() == 4  # hand count: 5 weekdays - 1 holiday
     assert working_day_count(start, friday, cal) == 4
@@ -113,7 +115,7 @@ def test_count_reaches_date_max_with_exceptions() -> None:
 def test_next_and_previous_skip_a_holiday_and_weekend() -> None:
     friday = date(2026, 11, 20)
     monday = date(2026, 11, 23)
-    cal = Calendar(exceptions=[DateRange(monday, monday)])
+    cal = Calendar(exceptions=[DateRange(start=monday, end=monday)])
     assert next_working_day(friday, cal) == date(2026, 11, 24)
     assert previous_working_day(date(2026, 11, 24), cal) == friday
     assert next_working_day(friday, cal, inclusive=True) == friday
@@ -128,7 +130,7 @@ def test_nth_working_day_counts_from_the_first_working_day() -> None:
 
 
 def test_degenerate_calendar_raises_the_documented_error() -> None:
-    blanket = DateRange(_BASE, _BASE + timedelta(days=MAX_CALENDAR_SCAN_DAYS + 10))
+    blanket = DateRange(start=_BASE, end=_BASE + timedelta(days=MAX_CALENDAR_SCAN_DAYS + 10))
     cal = Calendar(exceptions=[blanket])
     with pytest.raises(InvalidScheduleInput):
         next_working_day(_BASE, cal, inclusive=True)

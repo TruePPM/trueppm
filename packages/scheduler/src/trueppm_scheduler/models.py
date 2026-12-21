@@ -116,7 +116,7 @@ class DeliveryMode(enum.Enum):
 
 
 @pickle_as_field_dict
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DateRange:
     """A contiguous range of dates (inclusive on both ends).
 
@@ -187,7 +187,7 @@ class DateRange:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class Task:
     """A schedulable unit of work.
 
@@ -337,7 +337,7 @@ class Task:
         scheduled_start: Computed. Start of the task's whole span (ADR-0752): for
             an in-progress task this is where the work began, whereas
             ``early_start`` is where the remaining work begins. An input value is
-            overwritten. Declared last to keep positional construction stable.
+            overwritten.
         milestone_at_day_end: Computed. For a zero-duration milestone, ``True``
             when its instant is the end of the day it is shown on
             (``early_start``), ``False`` for the start of that day; always
@@ -424,15 +424,6 @@ class Task:
     # field here — it is always identical to ``early_finish`` (remaining work
     # ends when the task ends), so a second stored/computed date would just be
     # a copy; callers that want it read ``early_finish`` under that name.
-    #
-    # Declared LAST, out of its thematic group, on purpose (#2836). Field order
-    # in an exported, non-``kw_only`` dataclass is a positional contract for
-    # every PyPI consumer that constructs a ``Task`` positionally, and this field
-    # was originally inserted between ``late_finish`` and ``total_float`` — which
-    # silently re-bound the twelve fields after it with no ``TypeError``, because
-    # dataclasses do no runtime type validation. New fields append; they never
-    # slot in mid-sequence. ``tests/test_public_surface.py`` pins the order so the
-    # next insertion fails at test time rather than in a consumer's schedule.
     scheduled_start: date | None = None
 
     # Where a zero-duration milestone sits within the day it is shown on (#4079).
@@ -451,21 +442,15 @@ class Task:
     # end of a Friday and the start of the next Monday are the same point in
     # working time, so the shown day can hop a weekend with no working-time move:
     # never diff two shown days as a slip (#4178, see ``ScheduleResult``).
-    # Computed by the engine; an input value is ignored and overwritten. Appended
-    # last for the positional-order reason given on ``scheduled_start`` above
-    # (#2836).
+    # Computed by the engine; an input value is ignored and overwritten.
     milestone_at_day_end: bool = False
-    # Input only; see ``live_day_end_on`` under Attributes (#4525). Appended last for
-    # the same positional-order reason.
+    # Input only; see ``live_day_end_on`` under Attributes (#4525).
     live_day_end_on: date | None = None
-    # Input only; see ``zero_remaining`` under Attributes (ADR-1474, #4819). Appended
-    # last for the same positional-order reason.
+    # Input only; see ``zero_remaining`` under Attributes (ADR-1474, #4819).
     zero_remaining: bool = False
-    # Input only; see ``live_link_on`` under Attributes (#5089). Appended last for
-    # the same positional-order reason.
+    # Input only; see ``live_link_on`` under Attributes (#5089).
     live_link_on: date | None = None
-    # Computed; see ``milestone_link_on`` under Attributes (#5089). Appended last
-    # for the same positional-order reason.
+    # Computed; see ``milestone_link_on`` under Attributes (#5089).
     milestone_link_on: date | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -730,7 +715,7 @@ def _coerce_delivery_mode(d: dict[str, Any]) -> None:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class Dependency:
     """A precedence relationship between two tasks.
 
@@ -852,7 +837,7 @@ def _mask_days_between(lo: int, hi: int, mask: int) -> int:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class Calendar:
     """Defines working time for scheduling calculations.
 
@@ -1261,7 +1246,7 @@ class Calendar:
 # weakref_slot: schedule() keeps a weak reference to the Project for derive_value's
 # milestone replay cache (#4524); slots=True would otherwise drop __weakref__.
 @pickle_as_field_dict
-@dataclass(slots=True, weakref_slot=True)
+@dataclass(slots=True, weakref_slot=True, kw_only=True)
 class Project:
     """Top-level container for a scheduled project.
 
@@ -1329,7 +1314,6 @@ class Project:
     sprint_length_days: int | None = None
     status_date: date | None = None
     calendars: dict[str, Calendar] | None = None
-    # Appended last: field order is part of the public surface (#2836).
     children_map: dict[str, list[str]] | None = None
 
     def __repr__(self) -> str:

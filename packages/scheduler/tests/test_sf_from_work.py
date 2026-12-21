@@ -80,7 +80,12 @@ def _sf(
         calendar=Calendar(),
         tasks=tasks,
         dependencies=[
-            Dependency("A", "B", dep_type=DependencyType.SF, lag=timedelta(days=lag_days))
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.SF,
+                lag=timedelta(days=lag_days),
+            )
         ],
     )
     return {t.id: t for t in schedule(project).tasks}
@@ -163,8 +168,18 @@ def test_sf_from_work_matches_sf_from_a_milestone_at_the_same_instant(lag_days: 
             Task(id="C", name="C", duration=timedelta(days=2)),
         ],
         dependencies=[
-            Dependency("A", "B", dep_type=DependencyType.SF, lag=timedelta(days=lag_days)),
-            Dependency("M", "C", dep_type=DependencyType.SF, lag=timedelta(days=lag_days)),
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.SF,
+                lag=timedelta(days=lag_days),
+            ),
+            Dependency(
+                predecessor_id="M",
+                successor_id="C",
+                dep_type=DependencyType.SF,
+                lag=timedelta(days=lag_days),
+            ),
         ],
     )
     by = {t.id: t for t in schedule(project).tasks}
@@ -217,8 +232,18 @@ def test_a_monday_floor_held_milestone_counts_a_start_lag_from_saturday(
                 Task(id="C", name="C", duration=timedelta(days=2)),
             ],
             dependencies=[
-                Dependency("A", "B", dep_type=dep_type, lag=timedelta(days=lag_days)),
-                Dependency("M", "C", dep_type=dep_type, lag=timedelta(days=lag_days)),
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="B",
+                    dep_type=dep_type,
+                    lag=timedelta(days=lag_days),
+                ),
+                Dependency(
+                    predecessor_id="M",
+                    successor_id="C",
+                    dep_type=dep_type,
+                    lag=timedelta(days=lag_days),
+                ),
             ],
         )
         by = {t.id: t for t in schedule(project).tasks}
@@ -303,7 +328,14 @@ def test_sf_backward_pass_late_start_is_the_latest_start_that_holds_the_finish()
                 Task(id="B", name="B", duration=timedelta(days=2)),
                 Task(id="Z", name="Z", duration=timedelta(days=20)),
             ],
-            dependencies=[Dependency("A", "B", dep_type=DependencyType.SF, lag=timedelta(days=5))],
+            dependencies=[
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="B",
+                    dep_type=DependencyType.SF,
+                    lag=timedelta(days=5),
+                )
+            ],
         )
         return schedule(project)
 
@@ -358,10 +390,17 @@ def test_monte_carlo_matches_cpm_for_sf_from_work_at_the_index_start(
         Task(id="A", name="A", duration=timedelta(days=3)),
         Task(id="B", name="B", duration=timedelta(days=2)),
     ]
-    deps = [Dependency("A", "B", dep_type=DependencyType.SF, lag=timedelta(days=lag))]
+    deps = [
+        Dependency(
+            predecessor_id="A",
+            successor_id="B",
+            dep_type=DependencyType.SF,
+            lag=timedelta(days=lag),
+        )
+    ]
     if c_dur:
         tasks.append(Task(id="C", name="C", duration=timedelta(days=c_dur)))
-        deps.append(Dependency("B", "C"))
+        deps.append(Dependency(predecessor_id="B", successor_id="C"))
     project = Project(
         id="sf-mc",
         name="sf-mc",
@@ -405,7 +444,12 @@ def _schedule(
 
 
 def _sf_dep(pred: str, succ: str, lag_days: int = 0) -> Dependency:
-    return Dependency(pred, succ, dep_type=DependencyType.SF, lag=timedelta(days=lag_days))
+    return Dependency(
+        predecessor_id=pred,
+        successor_id=succ,
+        dep_type=DependencyType.SF,
+        lag=timedelta(days=lag_days),
+    )
 
 
 def _days(n: int) -> timedelta:
@@ -551,7 +595,9 @@ def test_a_binding_lead_on_an_sf_linked_task_may_sit_before_the_start() -> None:
         ],
         [
             _sf_dep("A", "C"),
-            Dependency("X", "C", dep_type=DependencyType.FS, lag=_days(-6)),
+            Dependency(
+                predecessor_id="X", successor_id="C", dep_type=DependencyType.FS, lag=_days(-6)
+            ),
         ],
     )
     c = {t.id: t for t in result.tasks}["C"]
@@ -564,7 +610,11 @@ def test_a_lead_on_a_task_with_no_sf_link_stays_floored() -> None:
     start: the same FS-6 lead holds C on Mon 03-02, exactly as before #4218."""
     result = _schedule(
         [Task(id="X", name="X", duration=_days(3)), Task(id="C", name="C", duration=_days(2))],
-        [Dependency("X", "C", dep_type=DependencyType.FS, lag=_days(-6))],
+        [
+            Dependency(
+                predecessor_id="X", successor_id="C", dep_type=DependencyType.FS, lag=_days(-6)
+            )
+        ],
     )
     c = {t.id: t for t in result.tasks}["C"]
     assert c.early_start == PROJECT_START
@@ -585,7 +635,9 @@ def test_a_non_binding_fs_lead_leaves_the_sf_placement_alone() -> None:
         ],
         [
             _sf_dep("A", "C"),
-            Dependency("X", "C", dep_type=DependencyType.FS, lag=_days(-10)),
+            Dependency(
+                predecessor_id="X", successor_id="C", dep_type=DependencyType.FS, lag=_days(-10)
+            ),
         ],
     )
     c = {t.id: t for t in result.tasks}["C"]
@@ -605,7 +657,7 @@ def _repro_4220(*, with_ss: bool, extra: list[Dependency] | None = None) -> dict
     """
     deps = [_sf_dep("A", "B"), _sf_dep("A", "D")]
     if with_ss:
-        deps.append(Dependency("B", "D", dep_type=DependencyType.SS))
+        deps.append(Dependency(predecessor_id="B", successor_id="D", dep_type=DependencyType.SS))
     result = _schedule(
         [
             Task(id="A", name="A", duration=_days(3)),
@@ -652,7 +704,7 @@ def test_no_non_binding_link_moves_an_sf_placed_task(
     then the project-start floor applies — never earlier than the SF placement.
     """
     base = _repro_4220(with_ss=False)["D"]
-    link = Dependency("B", "D", dep_type=dep_type, lag=_days(lag_days))
+    link = Dependency(predecessor_id="B", successor_id="D", dep_type=dep_type, lag=_days(lag_days))
     moved = _repro_4220(with_ss=False, extra=[link])["D"]
     assert (moved.early_start, moved.early_finish) == (base.early_start, base.early_finish)
 
@@ -665,7 +717,9 @@ def test_adding_a_non_sf_link_never_moves_a_task_earlier_and_lags_are_monotone()
     for dep_type in (DependencyType.FS, DependencyType.SS, DependencyType.FF):
         previous: date | None = None
         for lag in range(-12, 6):
-            link = Dependency("B", "D", dep_type=dep_type, lag=_days(lag))
+            link = Dependency(
+                predecessor_id="B", successor_id="D", dep_type=dep_type, lag=_days(lag)
+            )
             d = _repro_4220(with_ss=False, extra=[link])["D"]
             assert d.early_start is not None
             assert d.early_finish is not None
@@ -695,7 +749,12 @@ def test_a_shorter_sf_lag_never_finishes_work_later() -> None:
             ],
             [
                 _sf_dep("T0", "T2", lag),
-                Dependency("T1", "T2", dep_type=DependencyType.FF, lag=_days(-5)),
+                Dependency(
+                    predecessor_id="T1",
+                    successor_id="T2",
+                    dep_type=DependencyType.FF,
+                    lag=_days(-5),
+                ),
             ],
         )
         return {t.id: t for t in result.tasks}["T2"]
@@ -723,8 +782,12 @@ def test_an_upstream_sf_link_never_moves_a_downstream_task_later() -> None:
     def run(with_z: bool) -> dict[str, Task]:
         deps = [
             _sf_dep("A", "T"),
-            Dependency("X", "T", dep_type=DependencyType.FS, lag=_days(-7)),
-            Dependency("T", "S", dep_type=DependencyType.FS, lag=_days(5)),
+            Dependency(
+                predecessor_id="X", successor_id="T", dep_type=DependencyType.FS, lag=_days(-7)
+            ),
+            Dependency(
+                predecessor_id="T", successor_id="S", dep_type=DependencyType.FS, lag=_days(5)
+            ),
         ]
         if with_z:
             deps.append(_sf_dep("Z", "A"))
@@ -764,7 +827,7 @@ def test_a_milestone_with_a_non_binding_ss_link_stays_before_the_project_start()
         [
             _sf_dep("A", "B"),
             _sf_dep("A", "M"),
-            Dependency("B", "M", dep_type=DependencyType.SS),
+            Dependency(predecessor_id="B", successor_id="M", dep_type=DependencyType.SS),
         ],
     )
     m = {t.id: t for t in result.tasks}["M"]
@@ -786,7 +849,12 @@ def _mixed_project(fs_lag_days: int, c_days: int) -> Project:
         ],
         dependencies=[
             _sf_dep("A", "C"),
-            Dependency("X", "C", dep_type=DependencyType.FS, lag=_days(fs_lag_days)),
+            Dependency(
+                predecessor_id="X",
+                successor_id="C",
+                dep_type=DependencyType.FS,
+                lag=_days(fs_lag_days),
+            ),
         ],
     )
 
@@ -833,7 +901,11 @@ def test_the_data_date_still_floors_a_mixed_link_task(status_date: date, expecte
             Task(id="B", name="B", duration=_days(2)),
             Task(id="D", name="D", duration=_days(1)),
         ],
-        [_sf_dep("A", "B"), _sf_dep("A", "D"), Dependency("B", "D", dep_type=DependencyType.SS)],
+        [
+            _sf_dep("A", "B"),
+            _sf_dep("A", "D"),
+            Dependency(predecessor_id="B", successor_id="D", dep_type=DependencyType.SS),
+        ],
         status_date=status_date,
     )
     d = {t.id: t for t in result.tasks}["D"]
@@ -867,8 +939,12 @@ def test_monte_carlo_matches_cpm_for_a_mixed_link_task(ss_lag: int, expected: da
         dependencies=[
             _sf_dep("A", "B"),
             _sf_dep("A", "D"),
-            Dependency("B", "D", dep_type=DependencyType.SS, lag=_days(ss_lag)),
-            Dependency("D", "C", dep_type=DependencyType.FS, lag=_days(14)),
+            Dependency(
+                predecessor_id="B", successor_id="D", dep_type=DependencyType.SS, lag=_days(ss_lag)
+            ),
+            Dependency(
+                predecessor_id="D", successor_id="C", dep_type=DependencyType.FS, lag=_days(14)
+            ),
         ],
     )
     result = schedule(project)
@@ -931,7 +1007,9 @@ def test_monte_carlo_matches_cpm_before_the_project_start(status_date: date | No
         ],
         dependencies=[
             _sf_dep("A", "B"),
-            Dependency("B", "C", dep_type=DependencyType.FS, lag=_days(14)),
+            Dependency(
+                predecessor_id="B", successor_id="C", dep_type=DependencyType.FS, lag=_days(14)
+            ),
             _sf_dep("B", "D"),
         ],
     )
@@ -1112,7 +1190,9 @@ def test_a_milestone_predecessors_late_instant_is_the_raw_inverse() -> None:
                 Task(id="T", name="T", duration=_days(1), planned_start=date(2026, 3, 9)),
             ],
             [
-                Dependency("P", "M", dep_type=DependencyType.FS, lag=_days(1)),
+                Dependency(
+                    predecessor_id="P", successor_id="M", dep_type=DependencyType.FS, lag=_days(1)
+                ),
                 _sf_dep("M", "T", 3),
             ],
         )
@@ -1138,7 +1218,7 @@ def test_sf_into_a_milestone_counts_a_positive_lag_from_the_start(milestone: boo
     project = _pair(PROJECT_START, 2, milestone=milestone)
     project.tasks[1].duration = _days(0)
     project.tasks.append(Task(id="13", name="T3", duration=_days(1)))
-    project.dependencies.append(Dependency("12", "13"))
+    project.dependencies.append(Dependency(predecessor_id="12", successor_id="13"))
     by = {t.id: t for t in schedule(project).tasks}
     assert by["12"].early_start == date(2026, 3, 3)
     assert by["12"].milestone_at_day_end
@@ -1159,7 +1239,7 @@ def test_monte_carlo_matches_cpm_for_a_positive_sf_lag_from_a_monday(
     if into_milestone:
         project.tasks[1].duration = _days(0)
     project.tasks.append(Task(id="13", name="T3", duration=_days(10)))
-    project.dependencies.append(Dependency("12", "13"))
+    project.dependencies.append(Dependency(predecessor_id="12", successor_id="13"))
     result = schedule(project)
     mc = monte_carlo(project, runs=16, seed=5, max_runs=None, max_tasks=None)
     assert mc.p50 == mc.p80 == mc.p95 == result.project_finish

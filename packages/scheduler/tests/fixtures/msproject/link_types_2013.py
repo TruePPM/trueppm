@@ -110,14 +110,14 @@ def build_project() -> Project:
         Task(id="7", name="Empty Room Milestone", duration=timedelta(0)),
     ]
     dependencies = [
-        Dependency("1", "2", dep_type=DependencyType.FF),
-        Dependency("2", "3", dep_type=DependencyType.FS),
-        Dependency("3", "4", dep_type=DependencyType.SS),
-        Dependency("4", "5", dep_type=DependencyType.FS),
-        Dependency("3", "5", dep_type=DependencyType.FS),
-        Dependency("4", "6", dep_type=DependencyType.FS),
-        Dependency("5", "6", dep_type=DependencyType.SF),
-        Dependency("6", "7", dep_type=DependencyType.FS),
+        Dependency(predecessor_id="1", successor_id="2", dep_type=DependencyType.FF),
+        Dependency(predecessor_id="2", successor_id="3", dep_type=DependencyType.FS),
+        Dependency(predecessor_id="3", successor_id="4", dep_type=DependencyType.SS),
+        Dependency(predecessor_id="4", successor_id="5", dep_type=DependencyType.FS),
+        Dependency(predecessor_id="3", successor_id="5", dep_type=DependencyType.FS),
+        Dependency(predecessor_id="4", successor_id="6", dep_type=DependencyType.FS),
+        Dependency(predecessor_id="5", successor_id="6", dep_type=DependencyType.SF),
+        Dependency(predecessor_id="6", successor_id="7", dep_type=DependencyType.FS),
     ]
     return Project(
         id="link-types-2013",

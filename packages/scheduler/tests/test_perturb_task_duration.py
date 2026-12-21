@@ -382,7 +382,7 @@ def _in_progress_chain(pert: tuple[int, int, int] | None = None) -> Project:
         start_date=date(2027, 3, 1),  # Monday
         status_date=date(2027, 3, 1),
         tasks=[a, Task(id="B", name="B", duration=timedelta(days=3))],
-        dependencies=[Dependency("A", "B")],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         calendar=Calendar(),
     )
 
@@ -523,7 +523,7 @@ def test_an_exhausting_pull_in_moves_the_finish_earlier_by_exactly_the_remaining
         start_date=date(2027, 3, 1),
         status_date=status_date,
         tasks=[a, Task(id="B", name="B", duration=timedelta(days=3))],
-        dependencies=[Dependency("A", "B")],
+        dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         calendar=Calendar(),
     )
     remaining = duration_days - _elapsed_days(a)
@@ -595,7 +595,10 @@ def _milestone_chain(
             Task(id="M", name="M", duration=timedelta(days=duration_days), **fields),  # type: ignore[arg-type]
             Task(id="S", name="S", duration=timedelta(days=3)),
         ],
-        dependencies=[Dependency("P", "M"), Dependency("M", "S")],
+        dependencies=[
+            Dependency(predecessor_id="P", successor_id="M"),
+            Dependency(predecessor_id="M", successor_id="S"),
+        ],
         calendar=Calendar(),
     )
 
@@ -1161,8 +1164,10 @@ def _chain_with_link_out(
     return replace(
         baseline,
         dependencies=[
-            Dependency("P", "M"),
-            Dependency("M", "S", link, timedelta(days=lag_days)),
+            Dependency(predecessor_id="P", successor_id="M"),
+            Dependency(
+                predecessor_id="M", successor_id="S", dep_type=link, lag=timedelta(days=lag_days)
+            ),
         ],
     )
 

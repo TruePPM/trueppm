@@ -114,7 +114,9 @@ def _task(tid: str, days: int, **kwargs: object) -> Task:
 def _dep(
     pred: str, succ: str, dep_type: DependencyType = DependencyType.FS, lag: int = 0
 ) -> Dependency:
-    return Dependency(pred, succ, dep_type=dep_type, lag=timedelta(days=lag))
+    return Dependency(
+        predecessor_id=pred, successor_id=succ, dep_type=dep_type, lag=timedelta(days=lag)
+    )
 
 
 def _project(tasks: list[Task], deps: list[Dependency], **kwargs: object) -> Project:

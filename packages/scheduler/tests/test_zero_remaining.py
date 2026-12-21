@@ -107,15 +107,26 @@ def test_a_network_whose_only_instant_is_a_flagged_task_replays_its_instants() -
         name="p",
         start_date=start,
         tasks=[
-            Task("a", "a", timedelta(days=3)),
-            Task("z", "z", timedelta(days=4), percent_complete=50.0, zero_remaining=True),
-            Task("s", "s", timedelta(days=2)),
-            Task("u", "u", timedelta(days=5)),
+            Task(id="a", name="a", duration=timedelta(days=3)),
+            Task(
+                id="z",
+                name="z",
+                duration=timedelta(days=4),
+                percent_complete=50.0,
+                zero_remaining=True,
+            ),
+            Task(id="s", name="s", duration=timedelta(days=2)),
+            Task(id="u", name="u", duration=timedelta(days=5)),
         ],
         dependencies=[
-            Dependency("a", "z"),
-            Dependency("z", "s", DependencyType.SS, lag=timedelta(days=1)),
-            Dependency("z", "u", DependencyType.FF),
+            Dependency(predecessor_id="a", successor_id="z"),
+            Dependency(
+                predecessor_id="z",
+                successor_id="s",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=1),
+            ),
+            Dependency(predecessor_id="z", successor_id="u", dep_type=DependencyType.FF),
         ],
     )
     result = schedule(project)
@@ -136,7 +147,7 @@ def test_a_network_whose_only_instant_is_a_flagged_task_replays_its_instants() -
 def test_an_unstarted_task_perturbs_exactly_as_before() -> None:
     """An unstarted task keeps its sub-day seconds and an unset percentage, so a
     network that never sets the flag perturbs byte-identically (ADR-1474)."""
-    t = Task("a", "a", timedelta(days=5, hours=6))
+    t = Task(id="a", name="a", duration=timedelta(days=5, hours=6))
     project = Project(id="p", name="p", start_date=date(2027, 3, 1), tasks=[t])
     out = perturb_task_duration(project, "a", -2).tasks[0]
     assert out == replace(t, duration=timedelta(days=3, hours=6))
@@ -151,9 +162,17 @@ def test_a_milestone_and_a_completed_task_ignore_the_flag() -> None:
         Task(id="m", name="m", duration=timedelta(days=3), percent_complete=100.0),
     ):
         plain = Project(
-            id="p", name="p", start_date=start, tasks=[t, Task("s", "s", timedelta(days=2))]
+            id="p",
+            name="p",
+            start_date=start,
+            tasks=[t, Task(id="s", name="s", duration=timedelta(days=2))],
         )
-        plain = replace(plain, dependencies=[Dependency("m", "s", DependencyType.SS)])
+        plain = replace(
+            plain,
+            dependencies=[
+                Dependency(predecessor_id="m", successor_id="s", dep_type=DependencyType.SS)
+            ],
+        )
         flagged = replace(plain, tasks=[replace(t, zero_remaining=True), plain.tasks[1]])
         assert [x.early_start for x in schedule(flagged).tasks] == [
             x.early_start for x in schedule(plain).tasks
@@ -179,10 +198,16 @@ def _chain(link: DependencyType, lag: int, start: str, calendar_id: str | None) 
         name="p",
         start_date=date(2027, 3, 1),
         status_date=date(2027, 3, 8),
-        tasks=[Task("P", "P", timedelta(days=5)), m, Task("S", "S", timedelta(days=3))],
+        tasks=[
+            Task(id="P", name="P", duration=timedelta(days=5)),
+            m,
+            Task(id="S", name="S", duration=timedelta(days=3)),
+        ],
         dependencies=[
-            Dependency("P", "M"),
-            Dependency("M", "S", link, timedelta(days=lag)),
+            Dependency(predecessor_id="P", successor_id="M"),
+            Dependency(
+                predecessor_id="M", successor_id="S", dep_type=link, lag=timedelta(days=lag)
+            ),
         ],
         calendars={"mwf": _MWF},
     )
@@ -220,9 +245,9 @@ def _late_and_float_net(link: DependencyType, lag: int, succ_days: int, recorded
     instant, Monday 03-08 too. Standard Monday-to-Friday week, no holidays.
     """
     m = Task(
-        "M",
-        "M",
-        timedelta(days=5),
+        id="M",
+        name="M",
+        duration=timedelta(days=5),
         percent_complete=40,
         zero_remaining=True,
         actual_start=date(2027, 3, 8) if recorded else None,
@@ -232,8 +257,14 @@ def _late_and_float_net(link: DependencyType, lag: int, succ_days: int, recorded
         name="p",
         start_date=date(2027, 3, 1),
         status_date=date(2027, 3, 10),
-        tasks=[m, Task("S", "S", timedelta(days=succ_days)), Task("L", "L", timedelta(days=15))],
-        dependencies=[Dependency("M", "S", link, timedelta(days=lag))],
+        tasks=[
+            m,
+            Task(id="S", name="S", duration=timedelta(days=succ_days)),
+            Task(id="L", name="L", duration=timedelta(days=15)),
+        ],
+        dependencies=[
+            Dependency(predecessor_id="M", successor_id="S", dep_type=link, lag=timedelta(days=lag))
+        ],
     )
 
 

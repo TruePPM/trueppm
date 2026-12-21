@@ -77,7 +77,7 @@ def _work(tid: str, days: int, **kw: object) -> Task:
 
 
 def _dep(p: str, s: str, kind: DependencyType, lag: int = 0) -> Dependency:
-    return Dependency(p, s, kind, timedelta(days=lag))
+    return Dependency(predecessor_id=p, successor_id=s, dep_type=kind, lag=timedelta(days=lag))
 
 
 # ---------------------------------------------------------------------------

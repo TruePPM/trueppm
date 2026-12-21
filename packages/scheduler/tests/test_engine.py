@@ -80,8 +80,8 @@ class TestScheduleBasic:
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 3), task("C", "C", 2)],
             dependencies=[
-                Dependency("A", "B"),
-                Dependency("B", "C"),
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="C"),
             ],
         )
         r = schedule(p)
@@ -115,8 +115,8 @@ class TestScheduleBasic:
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 3), task("C", "C", 2)],
             dependencies=[
-                Dependency("A", "C"),
-                Dependency("B", "C"),
+                Dependency(predecessor_id="A", successor_id="C"),
+                Dependency(predecessor_id="B", successor_id="C"),
             ],
         )
         r = schedule(p)
@@ -147,7 +147,7 @@ class TestScheduleBasic:
         """
         a = task("A", "A", 5)
         b = task("B", "B", 2)
-        p = make_project([a, b], dependencies=[Dependency("A", "B")])
+        p = make_project([a, b], dependencies=[Dependency(predecessor_id="A", successor_id="B")])
 
         result = schedule(p)
 
@@ -202,7 +202,7 @@ class TestScheduleCalendar:
 
     def test_holiday_exception_skipped(self) -> None:
         """A 2-day task starting Monday with Tuesday as a holiday finishes Wednesday."""
-        cal = Calendar(exceptions=[DateRange(date(2026, 3, 3), date(2026, 3, 3))])
+        cal = Calendar(exceptions=[DateRange(start=date(2026, 3, 3), end=date(2026, 3, 3))])
         p = make_project([task("A", "A", 2)], calendar=cal)
         r = schedule(p)
         # Mon 2-Mar (day 1), Tue 3-Mar skipped (holiday), Wed 4-Mar (day 2) = finish Wed
@@ -219,7 +219,7 @@ class TestScheduleDependencyTypes:
         """FS with lag=2 days: successor starts 2 calendar days after predecessor finishes."""
         p = make_project(
             tasks=[task("A", "A", 3), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B", lag=timedelta(days=2))],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B", lag=timedelta(days=2))],
         )
         r = schedule(p)
         by_id = {t.id: t for t in r.tasks}
@@ -231,7 +231,9 @@ class TestScheduleDependencyTypes:
         """SS: B starts same day as A (both start Mon 2-Mar)."""
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 3)],
-            dependencies=[Dependency("A", "B", dep_type=DependencyType.SS)],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.SS)
+            ],
         )
         r = schedule(p)
         by_id = {t.id: t for t in r.tasks}
@@ -242,7 +244,9 @@ class TestScheduleDependencyTypes:
         """FF: B finishes same day as A."""
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B", dep_type=DependencyType.FF)],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FF)
+            ],
         )
         r = schedule(p)
         by_id = {t.id: t for t in r.tasks}
@@ -255,7 +259,14 @@ class TestScheduleDependencyTypes:
         """SF: B finishes at the START of A's start day — the MSP/P6 reading (#4145)."""
         p = make_project(
             tasks=[task("A", "A", 5, planned_start=date(2026, 3, 9)), task("B", "B", 3)],
-            dependencies=[Dependency("A", "B", dep_type=DependencyType.SF, lag=timedelta(days=4))],
+            dependencies=[
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="B",
+                    dep_type=DependencyType.SF,
+                    lag=timedelta(days=4),
+                )
+            ],
         )
         r = schedule(p)
         by_id = {t.id: t for t in r.tasks}
@@ -287,7 +298,10 @@ class TestScheduleFloat:
         """
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 1), task("C", "C", 2)],
-            dependencies=[Dependency("A", "C"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="C"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
         )
         r = schedule(p)
         by_id = {t.id: t for t in r.tasks}
@@ -298,7 +312,10 @@ class TestScheduleFloat:
         """Critical path contains only tasks with zero float."""
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 1), task("C", "C", 2)],
-            dependencies=[Dependency("A", "C"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="C"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
         )
         r = schedule(p)
         assert set(r.critical_path) == {"A", "C"}
@@ -323,7 +340,9 @@ class TestFreeFloatAllDependencyTypes:
                 task("B", "B", 2, planned_start=date(2026, 3, 6)),
                 task("E", "E", 10),
             ],
-            dependencies=[Dependency("A", "B", dep_type=DependencyType.SS)],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.SS)
+            ],
         )
         by_id = {t.id: t for t in schedule(p).tasks}
         assert by_id["A"].free_float == timedelta(days=4)
@@ -338,7 +357,9 @@ class TestFreeFloatAllDependencyTypes:
                 task("B", "B", 2, planned_start=date(2026, 3, 9)),
                 task("E", "E", 12),
             ],
-            dependencies=[Dependency("A", "B", dep_type=DependencyType.FF)],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FF)
+            ],
         )
         by_id = {t.id: t for t in schedule(p).tasks}
         assert by_id["A"].free_float == timedelta(days=5)
@@ -362,7 +383,12 @@ class TestFreeFloatAllDependencyTypes:
                 task("E", "E", 12),
             ],
             dependencies=[
-                Dependency("A", "B", dep_type=DependencyType.SF, lag=timedelta(days=4)),
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="B",
+                    dep_type=DependencyType.SF,
+                    lag=timedelta(days=4),
+                ),
             ],
         )
         by_id = {t.id: t for t in schedule(p).tasks}
@@ -374,10 +400,15 @@ class TestFreeFloatAllDependencyTypes:
         p = make_project(
             tasks=[task("A", "A", 3), task("B", "B", 2), task("C", "C", 4), task("D", "D", 1)],
             dependencies=[
-                Dependency("A", "B", dep_type=DependencyType.FS),
-                Dependency("A", "C", dep_type=DependencyType.SS, lag=timedelta(days=1)),
-                Dependency("B", "D", dep_type=DependencyType.FF),
-                Dependency("C", "D", dep_type=DependencyType.FS),
+                Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FS),
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="C",
+                    dep_type=DependencyType.SS,
+                    lag=timedelta(days=1),
+                ),
+                Dependency(predecessor_id="B", successor_id="D", dep_type=DependencyType.FF),
+                Dependency(predecessor_id="C", successor_id="D", dep_type=DependencyType.FS),
             ],
         )
         for t in schedule(p).tasks:
@@ -434,7 +465,7 @@ class TestSchedulePlannedStart:
                 task("A", "A", 3, planned_start=date(2026, 3, 9)),  # pushed 1 week
                 task("B", "B", 2),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         r = schedule(p)
         by_id = {t.id: t for t in r.tasks}
@@ -482,8 +513,8 @@ class TestScheduleZeroDurationMilestone:
                 task("B", "B", 2),
             ],
             dependencies=[
-                Dependency("A", "M"),
-                Dependency("M", "B"),
+                Dependency(predecessor_id="A", successor_id="M"),
+                Dependency(predecessor_id="M", successor_id="B"),
             ],
         )
         r = schedule(p)
@@ -502,7 +533,10 @@ class TestScheduleZeroDurationMilestone:
         """``A(5d) -FS-> M(0d) -FS-> B(5d)``: M on Fri 01-09, B Mon 01-12..Fri 01-16."""
         p = make_project(
             [task("A", "A", 5), task("M", "M", 0), task("B", "B", 5)],
-            [Dependency("A", "M"), Dependency("M", "B")],
+            [
+                Dependency(predecessor_id="A", successor_id="M"),
+                Dependency(predecessor_id="M", successor_id="B"),
+            ],
             start=date(2026, 1, 5),
         )
         by_id = {t.id: t for t in schedule(p).tasks}
@@ -521,7 +555,7 @@ class TestScheduleZeroDurationMilestone:
         """``A(5d) -FS-> B(5d)``: the reference the milestone network must equal."""
         p = make_project(
             [task("A", "A", 5), task("B", "B", 5)],
-            [Dependency("A", "B")],
+            [Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 1, 5),
         )
         r = schedule(p)
@@ -536,7 +570,7 @@ class TestScheduleZeroDurationMilestone:
         """``M0(0d) -FS-> A(5d)``: a project-start milestone; A still starts Mon 01-05."""
         p = make_project(
             [task("M0", "Start", 0), task("A", "A", 5)],
-            [Dependency("M0", "A")],
+            [Dependency(predecessor_id="M0", successor_id="A")],
             start=date(2026, 1, 5),
         )
         r = schedule(p)
@@ -554,7 +588,10 @@ class TestScheduleCycleDetection:
     def test_direct_cycle_raises(self) -> None:
         p = make_project(
             tasks=[task("A", "A", 3), task("B", "B", 3)],
-            dependencies=[Dependency("A", "B"), Dependency("B", "A")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="A"),
+            ],
         )
         with pytest.raises(CyclicDependencyError) as exc_info:
             schedule(p)
@@ -564,7 +601,7 @@ class TestScheduleCycleDetection:
     def test_self_loop_raises(self) -> None:
         p = make_project(
             tasks=[task("A", "A", 3)],
-            dependencies=[Dependency("A", "A")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="A")],
         )
         with pytest.raises(CyclicDependencyError):
             schedule(p)
@@ -572,7 +609,11 @@ class TestScheduleCycleDetection:
     def test_three_node_cycle_raises(self) -> None:
         p = make_project(
             tasks=[task("A", "A", 1), task("B", "B", 1), task("C", "C", 1)],
-            dependencies=[Dependency("A", "B"), Dependency("B", "C"), Dependency("C", "A")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="C"),
+                Dependency(predecessor_id="C", successor_id="A"),
+            ],
         )
         with pytest.raises(CyclicDependencyError):
             schedule(p)
@@ -580,7 +621,7 @@ class TestScheduleCycleDetection:
     def test_unknown_task_id_raises(self) -> None:
         p = make_project(
             tasks=[task("A", "A", 3)],
-            dependencies=[Dependency("A", "MISSING")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="MISSING")],
         )
         with pytest.raises(ValueError, match="unknown task"):
             schedule(p)
@@ -776,7 +817,7 @@ class TestMonteCarlo:
                     pessimistic_duration=timedelta(days=7),
                 ),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
 
     def test_returns_monte_carlo_result(self) -> None:
@@ -794,7 +835,10 @@ class TestMonteCarlo:
         """
         p = make_project(
             tasks=[task("A", "A", 3), task("B", "B", 3)],
-            dependencies=[Dependency("A", "B"), Dependency("B", "A")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="A"),
+            ],
         )
         with pytest.raises(CyclicDependencyError) as exc_info:
             monte_carlo(p, runs=10, seed=0)
@@ -976,7 +1020,7 @@ class TestMonteCarlo:
         """Without PERT estimates, all runs produce the same result as CPM."""
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 3)],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         r = monte_carlo(p, runs=100, seed=0)
         # All runs identical → P50 = P80 = P95
@@ -988,7 +1032,7 @@ class TestMonteCarlo:
         import time
 
         tasks = [task(str(i), f"Task {i}", 3) for i in range(200)]
-        deps = [Dependency(str(i), str(i + 1)) for i in range(199)]
+        deps = [Dependency(predecessor_id=str(i), successor_id=str(i + 1)) for i in range(199)]
         for t in tasks:
             t.optimistic_duration = timedelta(days=2)
             t.most_likely_duration = timedelta(days=3)
@@ -1060,7 +1104,10 @@ class TestMonteCarlo:
     def test_cyclic_dependency_raises(self) -> None:
         p = make_project(
             tasks=[task("A", "A", 3), task("B", "B", 3)],
-            dependencies=[Dependency("A", "B"), Dependency("B", "A")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="A"),
+            ],
         )
         with pytest.raises(CyclicDependencyError):
             monte_carlo(p, runs=10)
@@ -1069,7 +1116,7 @@ class TestMonteCarlo:
         """Without PERT estimates, MC P50/P80/P95 must equal CPM project_finish exactly."""
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 3)],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         cpm_result = schedule(p)
         mc_result = monte_carlo(p, runs=100, seed=0)
@@ -1079,7 +1126,7 @@ class TestMonteCarlo:
         """MC with degenerate PERT and FS lag=7 calendar days matches CPM finish exactly."""
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 3)],
-            dependencies=[Dependency("A", "B", lag=timedelta(days=7))],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B", lag=timedelta(days=7))],
         )
         cpm_result = schedule(p)
         mc_result = monte_carlo(p, runs=100, seed=0)
@@ -1092,7 +1139,7 @@ class TestMonteCarlo:
         Mon 9-Mar in both engines."""
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 3)],
-            dependencies=[Dependency("A", "B", lag=timedelta(days=1))],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B", lag=timedelta(days=1))],
         )
         cpm_result = schedule(p)
         mc_result = monte_carlo(p, runs=100, seed=0)
@@ -1106,8 +1153,13 @@ class TestMonteCarlo:
         p = make_project(
             tasks=[task("X", "X", 4), task("A", "A", 1), task("B", "B", 5)],
             dependencies=[
-                Dependency("X", "A", dep_type=DependencyType.FS),
-                Dependency("A", "B", dep_type=DependencyType.SS, lag=timedelta(days=3)),
+                Dependency(predecessor_id="X", successor_id="A", dep_type=DependencyType.FS),
+                Dependency(
+                    predecessor_id="A",
+                    successor_id="B",
+                    dep_type=DependencyType.SS,
+                    lag=timedelta(days=3),
+                ),
             ],
         )
         cpm_result = schedule(p)
@@ -1126,7 +1178,12 @@ class TestMonteCarlo:
         p = make_project(
             tasks=[task("T0", "T0", 2), task("T1", "T1", 2)],
             dependencies=[
-                Dependency("T0", "T1", dep_type=DependencyType.SF, lag=timedelta(days=5)),
+                Dependency(
+                    predecessor_id="T0",
+                    successor_id="T1",
+                    dep_type=DependencyType.SF,
+                    lag=timedelta(days=5),
+                ),
             ],
         )
         cpm_result = schedule(p)
@@ -1151,9 +1208,9 @@ class TestMonteCarlo:
                 task("Z", "Z", 1),
             ],
             dependencies=[
-                Dependency("A", "P", dep_type=DependencyType.FS),
-                Dependency("P", "T1", dep_type=DependencyType.SF),
-                Dependency("T1", "Z", dep_type=DependencyType.FS),
+                Dependency(predecessor_id="A", successor_id="P", dep_type=DependencyType.FS),
+                Dependency(predecessor_id="P", successor_id="T1", dep_type=DependencyType.SF),
+                Dependency(predecessor_id="T1", successor_id="Z", dep_type=DependencyType.FS),
             ],
         )
         cpm_result = schedule(p)
@@ -1170,7 +1227,12 @@ class TestMonteCarlo:
         p = make_project(
             tasks=[task("T0", "T0", 2), task("T1", "T1", 2)],
             dependencies=[
-                Dependency("T0", "T1", dep_type=DependencyType.FF, lag=timedelta(days=5)),
+                Dependency(
+                    predecessor_id="T0",
+                    successor_id="T1",
+                    dep_type=DependencyType.FF,
+                    lag=timedelta(days=5),
+                ),
             ],
         )
         cpm_result = schedule(p)
@@ -1278,7 +1340,10 @@ class TestMonteCarloMilestoneParity:
         """A(3d) → M(0d) → B(2d): MC finish must equal CPM's 2026-03-09."""
         p = make_project(
             tasks=[task("A", "A", 3), task("M", "M", 0), task("B", "B", 2)],
-            dependencies=[Dependency("A", "M"), Dependency("M", "B")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="M"),
+                Dependency(predecessor_id="M", successor_id="B"),
+            ],
         )
         self._assert_parity(p)
 
@@ -1286,14 +1351,14 @@ class TestMonteCarloMilestoneParity:
         """A terminal milestone's completion date converted one day early pre-fix."""
         p = make_project(
             tasks=[task("A", "A", 3), task("M", "M", 0)],
-            dependencies=[Dependency("A", "M")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="M")],
         )
         self._assert_parity(p)
 
     def test_milestone_at_project_start(self) -> None:
         p = make_project(
             tasks=[task("M", "M", 0), task("B", "B", 2)],
-            dependencies=[Dependency("M", "B")],
+            dependencies=[Dependency(predecessor_id="M", successor_id="B")],
         )
         self._assert_parity(p)
 
@@ -1303,8 +1368,8 @@ class TestMonteCarloMilestoneParity:
         p = make_project(
             tasks=[task("A", "A", 3), task("M", "M", 0), task("B", "B", 2)],
             dependencies=[
-                Dependency("A", "M"),
-                Dependency("M", "B", lag=timedelta(days=1)),
+                Dependency(predecessor_id="A", successor_id="M"),
+                Dependency(predecessor_id="M", successor_id="B", lag=timedelta(days=1)),
             ],
         )
         self._assert_parity(p)
@@ -1313,8 +1378,13 @@ class TestMonteCarloMilestoneParity:
         p = make_project(
             tasks=[task("A", "A", 3), task("M", "M", 0), task("B", "B", 4)],
             dependencies=[
-                Dependency("A", "M"),
-                Dependency("M", "B", dep_type=DependencyType.FF, lag=timedelta(days=2)),
+                Dependency(predecessor_id="A", successor_id="M"),
+                Dependency(
+                    predecessor_id="M",
+                    successor_id="B",
+                    dep_type=DependencyType.FF,
+                    lag=timedelta(days=2),
+                ),
             ],
         )
         self._assert_parity(p)
@@ -1324,8 +1394,8 @@ class TestMonteCarloMilestoneParity:
         p = make_project(
             tasks=[task("A", "A", 4), task("M", "M", 0), task("B", "B", 1)],
             dependencies=[
-                Dependency("A", "M", dep_type=DependencyType.FF),
-                Dependency("M", "B"),
+                Dependency(predecessor_id="A", successor_id="M", dep_type=DependencyType.FF),
+                Dependency(predecessor_id="M", successor_id="B"),
             ],
         )
         self._assert_parity(p)
@@ -1348,14 +1418,14 @@ class TestMonteCarloMilestoneParity:
                     if rnd.random() < 0.35:
                         deps.append(
                             Dependency(
-                                f"T{i}",
-                                f"T{j}",
+                                predecessor_id=f"T{i}",
+                                successor_id=f"T{j}",
                                 dep_type=rnd.choice(dep_types),
                                 lag=timedelta(days=rnd.choice([-3, -1, 0, 0, 0, 1, 2, 5])),
                             )
                         )
             cal = Calendar(
-                exceptions=[DateRange(date(2026, 3, 11), date(2026, 3, 12))]
+                exceptions=[DateRange(start=date(2026, 3, 11), end=date(2026, 3, 12))]
                 if rnd.random() < 0.5
                 else []
             )
@@ -1398,7 +1468,7 @@ class TestMonteCarloPlannedStart:
                 task("A", "A", 3, planned_start=date(2026, 3, 16)),
                 task("B", "B", 2),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         cpm = schedule(p)
         mc = monte_carlo(p, runs=50, seed=0)
@@ -1516,7 +1586,7 @@ class TestMonteCarloActualStartFloor:
                 task("A", "A", 6, actual_start=date(2026, 3, 16), percent_complete=50.0),
                 task("B", "B", 3),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         cpm = schedule(p)
         mc = monte_carlo(p, runs=100, seed=5)
@@ -1748,8 +1818,13 @@ class TestMonteCarloDurationFloor:
                     task("t4", "t4", 34),
                 ],
                 dependencies=[
-                    Dependency("t0", "t2", dep_type=DependencyType.FF),
-                    Dependency("t2", "t4", dep_type=DependencyType.SS, lag=timedelta(days=5)),
+                    Dependency(predecessor_id="t0", successor_id="t2", dep_type=DependencyType.FF),
+                    Dependency(
+                        predecessor_id="t2",
+                        successor_id="t4",
+                        dep_type=DependencyType.SS,
+                        lag=timedelta(days=5),
+                    ),
                 ],
                 start=date(2026, 4, 1),
             )
@@ -1866,7 +1941,7 @@ class TestProgressAware:
                 ),
                 task("B", "B", 3),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 3, 2),
         )
         p.status_date = date(2026, 3, 23)  # Monday
@@ -1924,7 +1999,7 @@ class TestProgressAware:
                 # 4-Mar, but B actually started 10-Mar — a week after that.
                 task("B", "B", 4, actual_start=date(2026, 3, 10), percent_complete=50.0),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 3, 2),
         )
         r = schedule(p)
@@ -1972,7 +2047,7 @@ class TestProgressAware:
                 ),
                 task("B", "B", 4, actual_start=date(2026, 3, 10)),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 3, 2),
         )
         starts = {}
@@ -2027,7 +2102,7 @@ class TestProgressAware:
                 ),
                 task("B", "B", 3),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 3, 2),
         )
         p.status_date = date(2026, 3, 23)
@@ -2044,7 +2119,7 @@ class TestProgressAware:
                 task("A", "A", 10, actual_start=date(2026, 3, 2), percent_complete=60.0),
                 task("B", "B", 3),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 3, 2),
         )
         p.status_date = date(2026, 3, 16)
@@ -2184,7 +2259,10 @@ class TestScheduledStart:
                 task("B", "B", 3),
                 task("C", "C", 2),
             ],
-            dependencies=[Dependency("A", "B"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
             start=date(2026, 3, 2),
         )
         r = schedule(p)
@@ -2244,7 +2322,7 @@ class TestBackwardPassProgress:
                 ),
                 task("C", "C", 20),  # long parallel driver
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 3, 2),
         )
         r = schedule(p)
@@ -2390,7 +2468,7 @@ class TestCompletedFullDuration:
                 task("A", "A", 5, percent_complete=100.0),
                 task("B", "B", 3),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 3, 2),
         )
         by_id = {t.id: t for t in schedule(p).tasks}
@@ -2516,7 +2594,14 @@ def _float_slip_oracle(p: Project, tid: str) -> tuple[bool, bool]:
             for x in p.tasks
         ]
         return schedule(
-            Project(p.id, p.name, p.start_date, tasks, p.dependencies, p.calendar)
+            Project(
+                id=p.id,
+                name=p.name,
+                start_date=p.start_date,
+                tasks=tasks,
+                dependencies=p.dependencies,
+                calendar=p.calendar,
+            )
         ).project_finish
 
     return (
@@ -2556,7 +2641,11 @@ class TestCompletedNoActualsIsPinned:
         """
         a = task("A", "A", 5, percent_complete=100.0, planned_start=date(2026, 3, 16))
         b = task("B", "B", 3)
-        p = make_project([a, b], dependencies=[Dependency("A", "B")], start=date(2026, 3, 2))
+        p = make_project(
+            [a, b],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
+            start=date(2026, 3, 2),
+        )
 
         monte_carlo(p, runs=20, seed=0)
 
@@ -2604,7 +2693,7 @@ class TestCompletedNoActualsIsPinned:
                 task("A", "A", 8),  # live, not started
                 task("B", "B", 3, percent_complete=100.0),  # complete, no actuals
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 3, 2),
         )
         by_id = {t.id: t for t in schedule(p).tasks}
@@ -2634,7 +2723,10 @@ class TestCompletedNoActualsIsPinned:
                 task("B", "B", 3, percent_complete=100.0),
                 task("C", "C", 2),
             ],
-            dependencies=[Dependency("A", "B"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
             start=date(2026, 3, 2),
         )
         r = schedule(p)
@@ -2669,7 +2761,7 @@ class TestCompletedNoActualsIsPinned:
                     task("B", "B", 5, percent_complete=100.0, planned_start=date(2026, 3, 11), **b),
                     task("C", "C", 2),
                 ],
-                dependencies=[Dependency("B", "C")],
+                dependencies=[Dependency(predecessor_id="B", successor_id="C")],
             )
             return dataclasses.replace(p, status_date=date(2026, 3, 12))
 
@@ -2696,7 +2788,7 @@ class TestCompletedNoActualsIsPinned:
                     task("B", "B", 5, percent_complete=100.0, actual_start=date(2026, 3, 9), **b),
                     task("C", "C", 2),
                 ],
-                dependencies=[Dependency("B", "C")],
+                dependencies=[Dependency(predecessor_id="B", successor_id="C")],
             )
             return dataclasses.replace(p, status_date=date(2026, 3, 11))
 
@@ -2775,7 +2867,10 @@ class TestCompletedNoActualsIsPinned:
                 task("A", "A", 5, percent_complete=100.0),
                 task("B", "B", 3),
             ],
-            dependencies=[Dependency("P", "A"), Dependency("A", "B")],
+            dependencies=[
+                Dependency(predecessor_id="P", successor_id="A"),
+                Dependency(predecessor_id="A", successor_id="B"),
+            ],
             start=date(2026, 3, 2),
             calendar=cal,
         )
@@ -2815,7 +2910,7 @@ class TestCompletedNoActualsIsPinned:
             for i in range(n)
         ]
         deps = [
-            Dependency(f"T{i}", f"T{j}")
+            Dependency(predecessor_id=f"T{i}", successor_id=f"T{j}")
             for i in range(n)
             for j in range(i + 1, n)
             if rng.random() < 0.45
@@ -2844,14 +2939,19 @@ class TestCompletedNoActualsIsPinned:
                     task("M", "M", 0, percent_complete=pct, planned_start=planned_start),
                     task("B", "B", 3),
                 ],
-                dependencies=[Dependency("P", "M"), Dependency("M", "B")],
+                dependencies=[
+                    Dependency(predecessor_id="P", successor_id="M"),
+                    Dependency(predecessor_id="M", successor_id="B"),
+                ],
                 start=date(2026, 3, 2),
             )
 
         day = date(2026, 3, 2) if planned_start is None else date(2026, 3, 9)
         # The live milestone with the same links: P's FS link would hold it to the
         # end of 03-03, so compare against it with M's only link, M -> B.
-        live_p = dataclasses.replace(build(0.0), dependencies=[Dependency("M", "B")])
+        live_p = dataclasses.replace(
+            build(0.0), dependencies=[Dependency(predecessor_id="M", successor_id="B")]
+        )
         live = {t.id: t for t in schedule(live_p).tasks}
         p = build(100.0)
         r = schedule(p)
@@ -2900,7 +3000,10 @@ class TestCompletedNoActualsIsPinned:
                 Task(id="B", name="B", duration=timedelta(days=2)),
                 Task(id="C", name="C", duration=timedelta(days=3)),
             ],
-            dependencies=[Dependency("M", "B"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="M", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
         )
         r = schedule(p)
         by_id = {t.id: t for t in r.tasks}
@@ -2960,7 +3063,10 @@ class TestCompletedNoActualsIsPinned:
                 Task(id="M", name="M", duration=timedelta(0), **milestone),  # type: ignore[arg-type]
                 Task(id="B", name="B", duration=timedelta(days=2)),
             ],
-            dependencies=[Dependency("A", "M"), Dependency("M", "B")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="M"),
+                Dependency(predecessor_id="M", successor_id="B"),
+            ],
         )
         r = schedule(p)
         by_id = {t.id: t for t in r.tasks}
@@ -3022,7 +3128,10 @@ class TestCompletedNoActualsIsPinned:
                     Task(id="M", name="M", duration=timedelta(0), **m_kw),  # type: ignore[arg-type]
                     Task(id="B", name="B", duration=timedelta(days=2)),
                 ],
-                dependencies=[Dependency("A", "M"), Dependency("M", "B")],
+                dependencies=[
+                    Dependency(predecessor_id="A", successor_id="M"),
+                    Dependency(predecessor_id="M", successor_id="B"),
+                ],
             )
 
         live = schedule(build(live_kw))
@@ -3051,7 +3160,7 @@ class TestCompletedNoActualsIsPinned:
                 ),
                 task("B", "B", 2),
             ],
-            dependencies=[Dependency("M", "B")],
+            dependencies=[Dependency(predecessor_id="M", successor_id="B")],
             start=date(2026, 3, 2),
         )
         by_id = {t.id: t for t in schedule(p).tasks}
@@ -3070,7 +3179,7 @@ class TestCompletedNoActualsIsPinned:
                     task("A", "A", a_days),
                     task("B", "B", 3, percent_complete=100.0, planned_start=date(2026, 3, 7)),
                 ],
-                dependencies=[Dependency("A", "B")],
+                dependencies=[Dependency(predecessor_id="A", successor_id="B")],
                 start=date(2026, 3, 2),
             )
             b = next(t for t in schedule(p).tasks if t.id == "B")
@@ -3106,7 +3215,10 @@ class TestCompletedNoActualsIsPinned:
                     task("B", "B", 3, percent_complete=100.0),
                     task("C", "C", 2),
                 ],
-                dependencies=[Dependency("A", "B"), Dependency("B", "C")],
+                dependencies=[
+                    Dependency(predecessor_id="A", successor_id="B"),
+                    Dependency(predecessor_id="B", successor_id="C"),
+                ],
                 start=date(2026, 3, 2),
             )
 
@@ -3166,7 +3278,11 @@ class TestCompletedNoActualsIsPinned:
                 task("A", "A", 6),
                 task("B", "B", 4, percent_complete=100.0),
             ],
-            dependencies=[Dependency("A", "B", dep_type, timedelta(days=2))],
+            dependencies=[
+                Dependency(
+                    predecessor_id="A", successor_id="B", dep_type=dep_type, lag=timedelta(days=2)
+                )
+            ],
             start=date(2026, 3, 2),
         )
         assert monte_carlo(p, runs=64, seed=5).p95 == schedule(p).project_finish
@@ -3196,10 +3312,10 @@ class TestCompletedNoActualsIsPinned:
             seen.add((i, j))
             deps.append(
                 Dependency(
-                    f"T{i}",
-                    f"T{j}",
-                    rng.choice(list(DependencyType)),
-                    timedelta(days=rng.randint(-2, 4)),
+                    predecessor_id=f"T{i}",
+                    successor_id=f"T{j}",
+                    dep_type=rng.choice(list(DependencyType)),
+                    lag=timedelta(days=rng.randint(-2, 4)),
                 )
             )
 
@@ -3231,7 +3347,10 @@ class TestCompletedNotCritical:
                 task("B", "B", 5, percent_complete=100.0),
                 task("C", "C", 5),  # live, drives the finish
             ],
-            dependencies=[Dependency("A", "B"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
             start=date(2026, 3, 2),
         )
         r = schedule(p)
@@ -3261,7 +3380,7 @@ class TestCompletedNotCritical:
                 ),
                 task("B", "B", 5),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 3, 2),
         )
         r = schedule(p)
@@ -3288,7 +3407,10 @@ class TestDrivingEdges:
         # A(5)→C, B(3)→C: A finishes later, so A→C pins C's start; B→C has slack.
         p = make_project(
             tasks=[task("A", "A", 5), task("B", "B", 3), task("C", "C", 2)],
-            dependencies=[Dependency("A", "C"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="C"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
         )
         r = schedule(p)
         pairs = self._pairs(r)
@@ -3298,7 +3420,10 @@ class TestDrivingEdges:
     def test_linear_chain_every_link_drives(self) -> None:
         p = make_project(
             tasks=[task("A", "A", 2), task("B", "B", 2), task("C", "C", 2)],
-            dependencies=[Dependency("A", "B"), Dependency("B", "C")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="B"),
+                Dependency(predecessor_id="B", successor_id="C"),
+            ],
         )
         r = schedule(p)
         assert self._pairs(r) == {("A", "B"), ("B", "C")}
@@ -3306,7 +3431,10 @@ class TestDrivingEdges:
     def test_driving_edge_carries_dep_type_and_is_sorted(self) -> None:
         p = make_project(
             tasks=[task("A", "A", 2), task("B", "B", 2), task("C", "C", 2)],
-            dependencies=[Dependency("A", "C"), Dependency("A", "B")],
+            dependencies=[
+                Dependency(predecessor_id="A", successor_id="C"),
+                Dependency(predecessor_id="A", successor_id="B"),
+            ],
         )
         r = schedule(p)
         # Deterministic sorted order by (predecessor, successor, dep_type).
@@ -3323,7 +3451,7 @@ class TestDrivingEdges:
                 task("A", "A", 2),
                 task("B", "B", 2, percent_complete=100.0, actual_finish=date(2026, 3, 4)),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         r = schedule(p)
         assert ("A", "B") not in self._pairs(r)
@@ -3331,7 +3459,7 @@ class TestDrivingEdges:
     def test_driving_edges_survive_to_dict_roundtrip(self) -> None:
         p = make_project(
             tasks=[task("A", "A", 2), task("B", "B", 2)],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
         )
         d = schedule(p).to_dict()
         assert d["driving_edges"] == [
@@ -3454,7 +3582,7 @@ class TestNonWorkingActualDurationWalk:
                 task("M", "M", 0, actual_start=self.SAT),
                 task("N", "N", 0),
             ],
-            dependencies=[Dependency("M", "N")],
+            dependencies=[Dependency(predecessor_id="M", successor_id="N")],
             start=date(2026, 2, 2),
         )
         m = {t.id: t for t in schedule(p).tasks}["M"]
@@ -3489,7 +3617,7 @@ class TestNonWorkingActualDurationWalk:
                 task("A", "A", 3, percent_complete=25.0, actual_start=date(2026, 2, 3)),
                 task("B", "B", 4),
             ],
-            dependencies=[Dependency("A", "B")],
+            dependencies=[Dependency(predecessor_id="A", successor_id="B")],
             start=date(2026, 2, 2),
         )
         by_id = {t.id: t for t in schedule(p).tasks}

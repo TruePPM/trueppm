@@ -108,7 +108,7 @@ def _raw_calendar(
 
     return Calendar(
         working_days=working_days_mask,
-        exceptions=[DateRange(lo, hi) for lo, hi in exception_ranges if lo <= hi],
+        exceptions=[DateRange(start=lo, end=hi) for lo, hi in exception_ranges if lo <= hi],
     )
 
 

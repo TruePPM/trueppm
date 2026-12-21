@@ -145,6 +145,8 @@ def test_sampler_marks_exactly_the_clamped_runs() -> None:
 
 
 def test_result_constructor_defaults_saturation_to_zero() -> None:
-    r = MonteCarloResult("p", 1, date(2026, 1, 5), date(2026, 1, 5), date(2026, 1, 5))
+    r = MonteCarloResult(
+        project_id="p", runs=1, p50=date(2026, 1, 5), p80=date(2026, 1, 5), p95=date(2026, 1, 5)
+    )
     assert r.velocity_saturated_runs == 0
     assert not r.velocity_tail_truncated

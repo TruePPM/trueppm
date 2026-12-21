@@ -533,7 +533,7 @@ def _instant_dense_project() -> Project:
         calendars={
             "fourday": Calendar(
                 working_days=0b0001111,
-                exceptions=[DateRange(date(2026, 1, 14), date(2026, 1, 14))],
+                exceptions=[DateRange(start=date(2026, 1, 14), end=date(2026, 1, 14))],
             )
         },
     )
@@ -606,7 +606,7 @@ def _instant_chain_project(
         calendars={
             "fourday": Calendar(
                 working_days=0b0001111,
-                exceptions=[DateRange(date(2026, 1, 14), date(2026, 1, 14))],
+                exceptions=[DateRange(start=date(2026, 1, 14), end=date(2026, 1, 14))],
             )
         },
     )

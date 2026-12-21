@@ -45,8 +45,10 @@ def _task(tid: str, td: timedelta, **kw: object) -> Task:
 
 def test_duplicate_pred_succ_edge_rejected() -> None:
     deps = [
-        Dependency("A", "B", dep_type=DependencyType.FS),
-        Dependency("A", "B", dep_type=DependencyType.SS, lag=timedelta(days=1)),
+        Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FS),
+        Dependency(
+            predecessor_id="A", successor_id="B", dep_type=DependencyType.SS, lag=timedelta(days=1)
+        ),
     ]
     with pytest.raises(InvalidScheduleInput, match="Duplicate dependency"):
         schedule(_project([_task("A", timedelta(days=5)), _task("B", timedelta(days=3))], deps))
@@ -58,8 +60,8 @@ def test_reverse_pair_is_not_a_duplicate_but_forms_a_cycle() -> None:
     from trueppm_scheduler import CyclicDependencyError
 
     deps = [
-        Dependency("A", "B", dep_type=DependencyType.FS),
-        Dependency("B", "A", dep_type=DependencyType.FS),
+        Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FS),
+        Dependency(predecessor_id="B", successor_id="A", dep_type=DependencyType.FS),
     ]
     with pytest.raises(CyclicDependencyError):
         schedule(_project([_task("A", timedelta(days=2)), _task("B", timedelta(days=2))], deps))
@@ -90,7 +92,14 @@ def test_fractional_pert_estimate_rejected() -> None:
 
 
 def test_fractional_lag_rejected() -> None:
-    deps = [Dependency("A", "B", dep_type=DependencyType.SS, lag=timedelta(hours=12))]
+    deps = [
+        Dependency(
+            predecessor_id="A",
+            successor_id="B",
+            dep_type=DependencyType.SS,
+            lag=timedelta(hours=12),
+        )
+    ]
     with pytest.raises(InvalidScheduleInput, match="whole number of days"):
         schedule(_project([_task("A", timedelta(days=2)), _task("B", timedelta(days=2))], deps))
 
@@ -99,7 +108,11 @@ def test_fractional_lag_rejected() -> None:
 
 
 def test_whole_day_project_still_schedules() -> None:
-    deps = [Dependency("A", "B", dep_type=DependencyType.FS, lag=timedelta(days=2))]
+    deps = [
+        Dependency(
+            predecessor_id="A", successor_id="B", dep_type=DependencyType.FS, lag=timedelta(days=2)
+        )
+    ]
     result = schedule(
         _project([_task("A", timedelta(days=5)), _task("B", timedelta(days=3))], deps)
     )
@@ -109,7 +122,11 @@ def test_whole_day_project_still_schedules() -> None:
 def test_whole_day_negative_lead_lag_still_allowed() -> None:
     """A negative *whole-day* lag is a valid lead, not a fractional value; it must
     still schedule (only sub-day lags are rejected)."""
-    deps = [Dependency("A", "B", dep_type=DependencyType.FS, lag=timedelta(days=-2))]
+    deps = [
+        Dependency(
+            predecessor_id="A", successor_id="B", dep_type=DependencyType.FS, lag=timedelta(days=-2)
+        )
+    ]
     result = schedule(
         _project([_task("A", timedelta(days=5)), _task("B", timedelta(days=3))], deps)
     )
@@ -117,7 +134,7 @@ def test_whole_day_negative_lead_lag_still_allowed() -> None:
 
 
 def test_zero_lag_and_zero_duration_milestone_still_allowed() -> None:
-    deps = [Dependency("A", "B", dep_type=DependencyType.FS)]
+    deps = [Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FS)]
     result = schedule(_project([_task("A", timedelta(days=4)), _task("B", timedelta(0))], deps))
     assert result.project_finish is not None
 
@@ -201,7 +218,7 @@ def test_out_of_sequence_actuals_vs_predecessor_still_allowed() -> None:
     done_early = _task(
         "B", timedelta(days=2), actual_start=date(2026, 4, 1), actual_finish=date(2026, 4, 2)
     )
-    deps = [Dependency("A", "B", dep_type=DependencyType.FS)]
+    deps = [Dependency(predecessor_id="A", successor_id="B", dep_type=DependencyType.FS)]
     result = schedule(_project([pred, done_early], deps))
     b = next(t for t in result.tasks if t.id == "B")
     assert b.early_start == date(2026, 4, 1)

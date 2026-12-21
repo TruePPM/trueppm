@@ -86,7 +86,14 @@ def test_completed_without_actual_start_lays_full_duration_back(duration_days: i
             ),
             Task(id="B", name="B", duration=timedelta(days=0)),
         ],
-        [Dependency("A", "B", DependencyType.SS, timedelta(days=1))],
+        [
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=1),
+            )
+        ],
     )
     _assert_mc_matches_cpm(project)
 
@@ -124,7 +131,14 @@ def test_weekend_actual_finish_with_fs_lag_anchors_off_verbatim_date() -> None:
             Task(id="A", name="A", duration=timedelta(days=0), actual_finish=date(2026, 3, 7)),
             Task(id="B", name="B", duration=timedelta(days=0)),
         ],
-        [Dependency("A", "B", DependencyType.FS, timedelta(days=2))],
+        [
+            Dependency(
+                predecessor_id="A",
+                successor_id="B",
+                dep_type=DependencyType.FS,
+                lag=timedelta(days=2),
+            )
+        ],
     )
     assert _assert_mc_matches_cpm(project) == date(2026, 3, 9)
 
@@ -141,7 +155,11 @@ def test_weekend_actual_finish_with_ss_successor() -> None:
             Task(id="A", name="A", duration=timedelta(days=0), actual_finish=date(2026, 3, 8)),
             Task(id="B", name="B", duration=timedelta(days=0)),
         ],
-        [Dependency("A", "B", DependencyType.SS, timedelta(0))],
+        [
+            Dependency(
+                predecessor_id="A", successor_id="B", dep_type=DependencyType.SS, lag=timedelta(0)
+            )
+        ],
     )
     finish = _assert_mc_matches_cpm(project)
     assert finish == date(2026, 3, 9)  # Monday — not the Sunday actual
@@ -190,7 +208,11 @@ def test_every_dep_type_off_a_weekend_completed_predecessor(dep_type: Dependency
             Task(id="A", name="A", duration=timedelta(days=3), actual_finish=date(2026, 3, 7)),
             Task(id="B", name="B", duration=timedelta(days=2)),
         ],
-        [Dependency("A", "B", dep_type, timedelta(days=2))],
+        [
+            Dependency(
+                predecessor_id="A", successor_id="B", dep_type=dep_type, lag=timedelta(days=2)
+            )
+        ],
     )
     _assert_mc_matches_cpm(project)
 
@@ -285,10 +307,10 @@ def test_deterministic_projects_with_actuals_simulate_to_the_cpm_finish(seed: in
         seen.add((i, j))
         deps.append(
             Dependency(
-                f"T{i}",
-                f"T{j}",
-                rng.choice(list(DependencyType)),
-                timedelta(days=rng.randint(-2, 4)),
+                predecessor_id=f"T{i}",
+                successor_id=f"T{j}",
+                dep_type=rng.choice(list(DependencyType)),
+                lag=timedelta(days=rng.randint(-2, 4)),
             )
         )
     _assert_mc_matches_cpm(_project(tasks, deps))
@@ -373,10 +395,10 @@ def test_in_progress_non_working_actual_start_simulates_to_the_cpm_finish(seed: 
         seen.add((i, j))
         deps.append(
             Dependency(
-                f"T{i}",
-                f"T{j}",
-                rng.choice([DependencyType.FS, DependencyType.FF]),
-                timedelta(days=rng.randint(-2, 4)),
+                predecessor_id=f"T{i}",
+                successor_id=f"T{j}",
+                dep_type=rng.choice([DependencyType.FS, DependencyType.FF]),
+                lag=timedelta(days=rng.randint(-2, 4)),
             )
         )
     _assert_mc_matches_cpm(_project(tasks, deps))
@@ -390,13 +412,13 @@ def test_in_progress_non_working_actual_start_simulates_to_the_cpm_finish(seed: 
 def test_same_length_replacement_is_not_expressible() -> None:
     """The mutation that silently served a stale index must now raise (#2462)."""
     d1, d2 = date(2026, 3, 4), date(2026, 3, 5)
-    cal = Calendar(exceptions=[DateRange(d1, d1)])
+    cal = Calendar(exceptions=[DateRange(start=d1, end=d1)])
     assert cal.is_working_day(d1) is False  # builds and caches the index
 
     with pytest.raises((AttributeError, TypeError)):
-        cal.exceptions[0] = DateRange(d2, d2)  # type: ignore[index]
+        cal.exceptions[0] = DateRange(start=d2, end=d2)  # type: ignore[index]
     with pytest.raises(AttributeError):
-        cal.exceptions.append(DateRange(d2, d2))  # type: ignore[attr-defined]
+        cal.exceptions.append(DateRange(start=d2, end=d2))  # type: ignore[attr-defined]
     with pytest.raises(dataclasses.FrozenInstanceError):
         cal.exceptions[0].start = d2  # type: ignore[misc]
 
@@ -408,23 +430,23 @@ def test_same_length_replacement_is_not_expressible() -> None:
 def test_reassigning_exceptions_invalidates_the_cache() -> None:
     """Assignment is the supported way to change the set, and must invalidate (#2462)."""
     d1, d2 = date(2026, 3, 4), date(2026, 3, 5)
-    cal = Calendar(exceptions=[DateRange(d1, d1)])
+    cal = Calendar(exceptions=[DateRange(start=d1, end=d1)])
     assert cal.is_working_day(d1) is False
-    cal.exceptions = [DateRange(d2, d2)]
+    cal.exceptions = [DateRange(start=d2, end=d2)]
     assert cal.is_working_day(d1) is True
     assert cal.is_working_day(d2) is False
 
 
 def test_reassigned_exceptions_are_normalized_to_a_tuple() -> None:
     """Reassignment must normalize too, or the next in-place edit is stale again (#2462)."""
-    cal = Calendar(exceptions=[DateRange(date(2026, 3, 4), date(2026, 3, 4))])
-    cal.exceptions = [DateRange(date(2026, 3, 5), date(2026, 3, 5))]
+    cal = Calendar(exceptions=[DateRange(start=date(2026, 3, 4), end=date(2026, 3, 4))])
+    cal.exceptions = [DateRange(start=date(2026, 3, 5), end=date(2026, 3, 5))]
     assert isinstance(cal.exceptions, tuple)
 
 
 def test_schedule_matches_a_freshly_built_calendar_after_reassignment() -> None:
     """End-to-end: a mutated calendar must schedule like an equivalent fresh one (#2462)."""
-    holiday = DateRange(date(2026, 3, 10), date(2026, 3, 10))
+    holiday = DateRange(start=date(2026, 3, 10), end=date(2026, 3, 10))
 
     def _build(cal: Calendar) -> Project:
         return Project(
@@ -436,7 +458,7 @@ def test_schedule_matches_a_freshly_built_calendar_after_reassignment() -> None:
             calendar=cal,
         )
 
-    mutated = Calendar(exceptions=[DateRange(date(2026, 3, 4), date(2026, 3, 4))])
+    mutated = Calendar(exceptions=[DateRange(start=date(2026, 3, 4), end=date(2026, 3, 4))])
     schedule(_build(mutated))  # warm the cached index against the original set
     mutated.exceptions = [holiday]
 

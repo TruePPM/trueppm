@@ -81,7 +81,7 @@ def _days(value: timedelta) -> float:
 
 
 @pickle_as_field_dict
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class GraphNode:
     """One task in a :class:`GraphExport`.
 
@@ -126,7 +126,7 @@ class GraphNode:
 
 
 @pickle_as_field_dict
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class GraphEdge:
     """One dependency in a :class:`GraphExport`.
 
@@ -158,7 +158,7 @@ class GraphEdge:
 
 
 @pickle_as_field_dict
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class GraphExport:
     """A schedule as plain nodes and edges, safe to serialize and re-load.
 

@@ -43,22 +43,22 @@ SUNDAY = date(2026, 3, 22)
 def _repro(a_planned_start: date | None = None) -> Project:
     """The issue's repro: ``A(2d) -FS-> M`` beside Z, done on a Sunday."""
     return Project(
-        "p",
-        "p",
-        MON,
-        [
-            Task("A", "A", timedelta(days=2), planned_start=a_planned_start),
-            Task("M", "M", timedelta(0)),
+        id="p",
+        name="p",
+        start_date=MON,
+        tasks=[
+            Task(id="A", name="A", duration=timedelta(days=2), planned_start=a_planned_start),
+            Task(id="M", name="M", duration=timedelta(0)),
             Task(
-                "Z",
-                "Z",
-                timedelta(days=3),
+                id="Z",
+                name="Z",
+                duration=timedelta(days=3),
                 actual_start=date(2026, 3, 18),
                 actual_finish=SUNDAY,
             ),
         ],
-        [Dependency("A", "M")],
-        Calendar(),
+        dependencies=[Dependency(predecessor_id="A", successor_id="M")],
+        calendar=Calendar(),
     )
 
 
@@ -139,22 +139,29 @@ def test_start_of_day_reading_keeps_the_last_working_day_cap() -> None:
     So the end-of-day widening must not reach the start-of-day reading.
     """
     p = Project(
-        "p",
-        "p",
-        MON,
-        [
-            Task("X", "X", timedelta(days=2)),
-            Task("M", "M", timedelta(0)),
+        id="p",
+        name="p",
+        start_date=MON,
+        tasks=[
+            Task(id="X", name="X", duration=timedelta(days=2)),
+            Task(id="M", name="M", duration=timedelta(0)),
             Task(
-                "Z",
-                "Z",
-                timedelta(days=3),
+                id="Z",
+                name="Z",
+                duration=timedelta(days=3),
                 actual_start=date(2026, 3, 18),
                 actual_finish=SUNDAY,
             ),
         ],
-        [Dependency("X", "M", dep_type=DependencyType.SS, lag=timedelta(days=2))],
-        Calendar(),
+        dependencies=[
+            Dependency(
+                predecessor_id="X",
+                successor_id="M",
+                dep_type=DependencyType.SS,
+                lag=timedelta(days=2),
+            )
+        ],
+        calendar=Calendar(),
     )
     _assert_slip_oracle(p)
 
@@ -168,7 +175,11 @@ def _networks_finishing_on_a_weekend(draw: st.DrawFn) -> Project:
     """
     n = draw(st.integers(min_value=2, max_value=6))
     tasks = [
-        Task(f"T{i}", f"T{i}", timedelta(days=draw(st.sampled_from([0, 0, 1, 2, 3, 5]))))
+        Task(
+            id=f"T{i}",
+            name=f"T{i}",
+            duration=timedelta(days=draw(st.sampled_from([0, 0, 1, 2, 3, 5]))),
+        )
         for i in range(n)
     ]
     deps: list[Dependency] = []
@@ -177,8 +188,8 @@ def _networks_finishing_on_a_weekend(draw: st.DrawFn) -> Project:
             if draw(st.booleans()):
                 deps.append(
                     Dependency(
-                        f"T{i}",
-                        f"T{j}",
+                        predecessor_id=f"T{i}",
+                        successor_id=f"T{j}",
                         dep_type=draw(st.sampled_from([DependencyType.FS, DependencyType.SS])),
                         lag=timedelta(days=draw(st.sampled_from([0, 0, 1, 2]))),
                     )
@@ -187,14 +198,16 @@ def _networks_finishing_on_a_weekend(draw: st.DrawFn) -> Project:
     finish = MON + timedelta(days=7 * weeks + draw(st.sampled_from([5, 6])))
     tasks.append(
         Task(
-            "Z",
-            "Z",
-            timedelta(days=3),
+            id="Z",
+            name="Z",
+            duration=timedelta(days=3),
             actual_start=finish - timedelta(days=4),
             actual_finish=finish,
         )
     )
-    return Project("p", "p", MON, tasks, deps, Calendar())
+    return Project(
+        id="p", name="p", start_date=MON, tasks=tasks, dependencies=deps, calendar=Calendar()
+    )
 
 
 @pytest.mark.fuzz
@@ -211,22 +224,22 @@ def _seven_day_finish(a_planned_start: date | None = None) -> Project:
     no actuals involved.
     """
     return Project(
-        "p",
-        "p",
-        MON,
-        [
-            Task("A", "A", timedelta(days=2), planned_start=a_planned_start),
-            Task("M", "M", timedelta(0)),
+        id="p",
+        name="p",
+        start_date=MON,
+        tasks=[
+            Task(id="A", name="A", duration=timedelta(days=2), planned_start=a_planned_start),
+            Task(id="M", name="M", duration=timedelta(0)),
             Task(
-                "S7",
-                "S7",
-                timedelta(days=7),
+                id="S7",
+                name="S7",
+                duration=timedelta(days=7),
                 planned_start=date(2026, 3, 16),
                 calendar_id="seven",
             ),
         ],
-        [Dependency("A", "M")],
-        Calendar(),
+        dependencies=[Dependency(predecessor_id="A", successor_id="M")],
+        calendar=Calendar(),
         calendars={"seven": Calendar(working_days=0b1111111)},
     )
 
@@ -255,16 +268,16 @@ def _mon_thu_milestone(a_planned_start: date | None = None) -> Project:
     Monday on M's calendar and move the finish.
     """
     return Project(
-        "p",
-        "p",
-        MON,
-        [
-            Task("A", "A", timedelta(days=2), planned_start=a_planned_start),
-            Task("M", "M", timedelta(0), calendar_id="monthu"),
-            Task("W", "W", timedelta(days=15)),
+        id="p",
+        name="p",
+        start_date=MON,
+        tasks=[
+            Task(id="A", name="A", duration=timedelta(days=2), planned_start=a_planned_start),
+            Task(id="M", name="M", duration=timedelta(0), calendar_id="monthu"),
+            Task(id="W", name="W", duration=timedelta(days=15)),
         ],
-        [Dependency("A", "M")],
-        Calendar(),
+        dependencies=[Dependency(predecessor_id="A", successor_id="M")],
+        calendar=Calendar(),
         calendars={"monthu": Calendar(working_days=0b0001111)},
     )
 
@@ -300,16 +313,23 @@ def _sf_mixed_calendar(x_planned_start: date | None = None) -> Project:
     Friday midnight, shown as the end of Thursday.
     """
     return Project(
-        "p",
-        "p",
-        date(2027, 3, 1),
-        [
-            Task("W", "W", timedelta(days=5)),
-            Task("X", "X", timedelta(days=1), planned_start=x_planned_start),
-            Task("M", "M", timedelta(0), calendar_id="four"),
+        id="p",
+        name="p",
+        start_date=date(2027, 3, 1),
+        tasks=[
+            Task(id="W", name="W", duration=timedelta(days=5)),
+            Task(id="X", name="X", duration=timedelta(days=1), planned_start=x_planned_start),
+            Task(id="M", name="M", duration=timedelta(0), calendar_id="four"),
         ],
-        [Dependency("X", "M", dep_type=DependencyType.SF, lag=timedelta(days=2))],
-        Calendar(),
+        dependencies=[
+            Dependency(
+                predecessor_id="X",
+                successor_id="M",
+                dep_type=DependencyType.SF,
+                lag=timedelta(days=2),
+            )
+        ],
+        calendar=Calendar(),
         calendars={"four": Calendar(working_days=0b0001111)},
     )
 
@@ -350,22 +370,29 @@ def _sf_weekend_finish(lag_days: int) -> Project:
     calendars. The end-of-day cap is Saturday midnight, shown Friday.
     """
     return Project(
-        "p",
-        "p",
-        date(2027, 3, 1),
-        [
+        id="p",
+        name="p",
+        start_date=date(2027, 3, 1),
+        tasks=[
             Task(
-                "W",
-                "W",
-                timedelta(days=5),
+                id="W",
+                name="W",
+                duration=timedelta(days=5),
                 actual_start=date(2027, 3, 1),
                 actual_finish=date(2027, 3, 6),
             ),
-            Task("X", "X", timedelta(days=1)),
-            Task("M", "M", timedelta(0)),
+            Task(id="X", name="X", duration=timedelta(days=1)),
+            Task(id="M", name="M", duration=timedelta(0)),
         ],
-        [Dependency("X", "M", dep_type=DependencyType.SF, lag=timedelta(days=lag_days))],
-        Calendar(),
+        dependencies=[
+            Dependency(
+                predecessor_id="X",
+                successor_id="M",
+                dep_type=DependencyType.SF,
+                lag=timedelta(days=lag_days),
+            )
+        ],
+        calendar=Calendar(),
     )
 
 
@@ -392,12 +419,16 @@ def _sf_into_milestones_finishing_on_a_weekend(draw: st.DrawFn) -> Project:
     tasks: list[Task] = []
     deps: list[Dependency] = []
     for i in range(n):
-        tasks.append(Task(f"X{i}", f"X{i}", timedelta(days=draw(st.sampled_from([1, 2, 3])))))
-        tasks.append(Task(f"M{i}", f"M{i}", timedelta(0)))
+        tasks.append(
+            Task(
+                id=f"X{i}", name=f"X{i}", duration=timedelta(days=draw(st.sampled_from([1, 2, 3])))
+            )
+        )
+        tasks.append(Task(id=f"M{i}", name=f"M{i}", duration=timedelta(0)))
         deps.append(
             Dependency(
-                f"X{i}",
-                f"M{i}",
+                predecessor_id=f"X{i}",
+                successor_id=f"M{i}",
                 dep_type=DependencyType.SF,
                 lag=timedelta(days=draw(st.integers(min_value=0, max_value=12))),
             )
@@ -406,14 +437,16 @@ def _sf_into_milestones_finishing_on_a_weekend(draw: st.DrawFn) -> Project:
     finish = MON + timedelta(days=7 * weeks + draw(st.sampled_from([4, 5, 6])))
     tasks.append(
         Task(
-            "Z",
-            "Z",
-            timedelta(days=3),
+            id="Z",
+            name="Z",
+            duration=timedelta(days=3),
             actual_start=finish - timedelta(days=4),
             actual_finish=finish,
         )
     )
-    return Project("p", "p", MON, tasks, deps, Calendar())
+    return Project(
+        id="p", name="p", start_date=MON, tasks=tasks, dependencies=deps, calendar=Calendar()
+    )
 
 
 @pytest.mark.fuzz

@@ -834,7 +834,9 @@ def _free_float_days(
                 dep, task, raw_refs, own_instant, (node_cal, link_cal), wd_counter, calendar
             )
         if slack == 0 or binds:
-            driving_edges.append(DrivingEdge(node_id, succ_id, label))
+            driving_edges.append(
+                DrivingEdge(predecessor_id=node_id, successor_id=succ_id, dep_type=label)
+            )
     return ff_days
 
 

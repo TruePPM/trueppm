@@ -26,8 +26,8 @@ def _project() -> Project:
         ],
         calendar=Calendar(
             exceptions=[
-                DateRange(date(2026, 3, 9), date(2026, 3, 10)),
-                DateRange(date(2026, 4, 1), date(2026, 4, 3)),
+                DateRange(start=date(2026, 3, 9), end=date(2026, 3, 10)),
+                DateRange(start=date(2026, 4, 1), end=date(2026, 4, 3)),
             ]
         ),
     )

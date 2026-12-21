@@ -41,7 +41,7 @@ def _random_calendar(rng: random.Random) -> Calendar:
     exceptions = []
     for _ in range(rng.randint(0, 6)):
         lo = _BASE + timedelta(days=rng.randint(-200, 200))
-        exceptions.append(DateRange(lo, lo + timedelta(days=rng.randint(0, 20))))
+        exceptions.append(DateRange(start=lo, end=lo + timedelta(days=rng.randint(0, 20))))
     return Calendar(working_days=mask, exceptions=exceptions)
 
 

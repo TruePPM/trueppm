@@ -54,7 +54,7 @@ class PeriodCounts(NamedTuple):
     saturated_runs: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class DeliveryForecast:
     """P50/P80/P95 delivery forecast from a bootstrap of pace history.
 

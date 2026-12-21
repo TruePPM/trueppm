@@ -179,7 +179,7 @@ _PASS_FOR_QUANTITY: dict[Quantity, DerivationPass] = {
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class DerivationContribution:
     """One candidate constraint that participated in computing a value.
 
@@ -252,7 +252,7 @@ class DerivationContribution:
 
 
 @pickle_as_field_dict
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class Derivation:
     """The server-computed *why* behind one computed schedule value.
 
