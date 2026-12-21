@@ -7,7 +7,11 @@ import type { CommandItem } from './commandItems';
 
 // ---- Mocks: data hooks, router, stores ------------------------------------
 const navigate = vi.fn();
-vi.mock('react-router', () => ({ useNavigate: () => navigate }));
+let currentLocation = { pathname: '/', hash: '' };
+vi.mock('react-router', () => ({
+  useNavigate: () => navigate,
+  useLocation: () => currentLocation,
+}));
 
 let currentId: string | undefined = 'p1';
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => currentId }));
@@ -199,6 +203,7 @@ const byId = (items: CommandItem[]) => new Map(items.map((i) => [i.id, i]));
 afterEach(() => {
   currentId = 'p1';
   currentProgramId = undefined;
+  currentLocation = { pathname: '/', hash: '' };
   entityProject = undefined;
   adminSettingsAccess = undefined;
   hiddenViews = [];
@@ -348,6 +353,30 @@ describe('useCommandItems — tier assembly', () => {
       'settings:ws:rate-limit',
       'settings:ws:observability',
     ]);
+  });
+
+  describe('recent settings (#2325)', () => {
+    const recents = (query = '') =>
+      renderHook(() => useCommandItems(true, query)).result.current.filter(
+        (i) => i.group === 'recentSettings',
+      );
+
+    it('records a visited section and offers it on the cold palette only', () => {
+      userWorkspaceRole = 300;
+      currentLocation = { pathname: '/settings', hash: '#sso' };
+      renderHook(() => useCommandItems(false, ''));
+      expect(recents().map((i) => [i.label, i.detail])).toEqual([['Single sign-on', 'Workspace']]);
+      expect(recents('s')).toEqual([]);
+    });
+
+    it('drops a section the user can no longer open', () => {
+      userWorkspaceRole = 100;
+      window.localStorage.setItem(
+        'trueppm:recent-settings:u1',
+        JSON.stringify(['settings:ws:sso', 'settings:ws:gone', 'settings:me:/me/settings/general']),
+      );
+      expect(recents().map((i) => i.id)).toEqual(['recent-settings:me:/me/settings/general']);
+    });
   });
 
   it('omits admin-only workspace settings sections for a non-admin, keeping personal ones (#2319)', () => {

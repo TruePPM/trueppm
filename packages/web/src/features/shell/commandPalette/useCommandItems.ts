@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { useProjects } from '@/hooks/useProjects';
 import { usePrograms } from '@/hooks/usePrograms';
 import { useProjectId } from '@/hooks/useProjectId';
+import { useProgramId } from '@/hooks/useProgramId';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useResourceSearch } from '@/hooks/useResourceSearch';
 import { useOmniSearch } from '@/hooks/useOmniSearch';
@@ -31,6 +32,11 @@ import type { CommandItem, PinTarget } from './commandItems';
 import { buildOmniSearchItems } from './omniSearch';
 import { buildRefItems } from './refSearch';
 import { buildSettingsSections } from './settingsItems';
+import {
+  RECENT_SETTINGS_SHOWN,
+  readRecentSettings,
+  useRecordSettingsVisits,
+} from './recentSettings';
 import { useEntitySettings } from './useEntitySettings';
 import { usePaletteRefLookup } from '@/hooks/usePaletteRefLookup';
 import { useFeedbackStore } from '@/stores/feedbackStore';
@@ -377,6 +383,17 @@ function buildJumps(
   return jumps;
 }
 
+// ---- Recent settings (cold-only, #2325) ------------------------------------
+// Stored ids are resolved against the sections built for this user right now, so
+// a removed or no-longer-permitted section drops out instead of dead-ending.
+function buildRecentSettings(ids: string[], sections: CommandItem[]): CommandItem[] {
+  const byId = new Map(sections.map((s) => [s.id, s]));
+  return ids
+    .flatMap((id) => byId.get(id) ?? [])
+    .slice(0, RECENT_SETTINGS_SHOWN)
+    .map((s) => ({ ...s, id: `recent-${s.id}`, group: 'recentSettings' as const }));
+}
+
 // ---- Tier 2: Labels (#2334) ------------------------------------------------
 // The project's label catalog as a query-gated group that deep-links into the
 // Board with the label facet pre-applied. Tier-2 by necessity, not by choice:
@@ -574,6 +591,13 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   // closed palette or a non-project route never fetches it. Usually already warm
   // from the Board, which reads the same `['labels', projectId]` cache key.
   const { data: labels } = useLabels(tier2Id);
+  const currentProgramId = useProgramId();
+  useRecordSettingsVisits(user?.id, currentProjectId, currentProgramId);
+  // Read each time the palette opens, like the last task above.
+  const recentSettingIds = useMemo(
+    () => (enabled ? readRecentSettings(user?.id) : []),
+    [enabled, user?.id],
+  );
   // Settings sections of the project/program in context (#2322).
   const entitySettings = useEntitySettings(enabled);
 
@@ -676,6 +700,10 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     const isWorkspaceAdmin = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
     const jumps = buildJumps(programs, projects, isWorkspaceAdmin, go);
     const settingsSections = buildSettingsSections(isWorkspaceAdmin, entitySettings, go);
+    const recentSettings = buildRecentSettings(
+      trimmedQuery.length === 0 ? recentSettingIds : [],
+      settingsSections,
+    );
     const { backlog, board } = buildBacklogAndBoard(projects, go);
     const actions = [
       ...buildActions(theme, setTheme, toggleSidebar, act, openFeedbackRef.current),
@@ -699,6 +727,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       ...omniTaskItems,
       ...pinnedRows,
       ...recentItems,
+      ...recentSettings,
       ...jumps,
       ...settingsSections,
       ...backlog,
@@ -738,5 +767,6 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     user,
     iteration,
     entitySettings,
+    recentSettingIds,
   ]);
 }

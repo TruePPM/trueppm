@@ -43,6 +43,8 @@ export type CommandGroup =
   | 'omniTask'
   | 'pinned'
   | 'recent'
+  // Cold-only recently visited settings sections (#2325).
+  | 'recentSettings'
   | 'jump'
   | 'settings'
   | 'backlog'

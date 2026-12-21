@@ -42,6 +42,7 @@ const GROUP_LABEL: Record<CommandItem['group'], string> = {
   omniTask: 'Tasks in all projects',
   pinned: 'Pinned',
   recent: 'Recent',
+  recentSettings: 'Recent settings',
   jump: 'Jump to',
   settings: 'Settings',
   backlog: 'Backlog',
@@ -74,6 +75,7 @@ const GROUP_ORDER: CommandItem['group'][] = [
   'projectView',
   'pinned',
   'recent',
+  'recentSettings',
   'jump',
   'settings',
   'backlog',
@@ -159,7 +161,7 @@ function withinResultCaps(
   counts: Map<CommandItem['group'], number>,
 ): boolean {
   const { group } = item;
-  if (group === 'recent') return !hasQuery;
+  if (group === 'recent' || group === 'recentSettings') return !hasQuery;
   if (!hasQuery && QUERY_ONLY_GROUPS.has(group)) return false;
   const cap = RESULT_CAPS[group];
   if (cap === undefined) return true;
@@ -275,7 +277,7 @@ function PaletteOption({
           // same-named sections apart, so it stays visible on a phone (#2322).
           <span
             className={`tppm-mono text-xs text-neutral-text-secondary ${
-              item.group === 'settings' ? 'min-w-0 truncate' : 'hidden shrink-0 sm:inline'
+              item.group === 'settings' || item.group === 'recentSettings' ? 'min-w-0 truncate' : 'hidden shrink-0 sm:inline'
             }`}
           >
             {item.detail}

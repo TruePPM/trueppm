@@ -114,6 +114,11 @@ matches one.
 A section that only reports a value set by the server operator (**API rate limiting**,
 **Observability**) will carry a **Read-only** badge in the palette and in the settings
 rail's filter results.
+
+The palette will also open with a **Recent settings** group: the last few settings
+sections you visited, most recent first. It is kept in your browser, per signed-in
+user, shows only sections you can open where you are (a project's sections appear
+while you are in that project), and disappears once you type.
 :::
 
 - **Run actions** in context.
