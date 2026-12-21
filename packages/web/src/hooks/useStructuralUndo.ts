@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
+import { withIdempotencyKey } from '@/lib/idempotentMutation';
 import { isRetryableConflict, retryOnRetryableConflict } from '@/lib/retryableConflict';
 
 /**
@@ -69,11 +70,12 @@ export class StructuralUndoRefused extends Error {
 export function useUndoStructuralOperation(projectId: string | null) {
   const queryClient = useQueryClient();
   return useMutation<{ undo: StructuralUndoSummary }, Error, string>({
-    mutationFn: async (operationId: string) => {
+    mutationFn: withIdempotencyKey(async (operationId: string, config) => {
       try {
         const res = await apiClient.post<{ undo: StructuralUndoSummary }>(
           `/structural-operations/${operationId}/undo/`,
           {},
+          config,
         );
         return res.data;
       } catch (error) {
@@ -91,7 +93,7 @@ export function useUndoStructuralOperation(projectId: string | null) {
         }
         throw error;
       }
-    },
+    }),
     retry: retryOnRetryableConflict,
     retryDelay: 250,
     onSuccess: () => {

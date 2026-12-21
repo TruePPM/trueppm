@@ -59,12 +59,16 @@ describe('useQueueReorder', () => {
     result.current.mutate(ENTRIES);
 
     await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
-    expect(postMock).toHaveBeenCalledWith('/projects/p1/queue/reorder/', {
-      tasks: [
-        { id: 't1', server_version: 3 },
-        { id: 't2', server_version: 5 },
-      ],
-    });
+    expect(postMock).toHaveBeenCalledWith(
+      '/projects/p1/queue/reorder/',
+      {
+        tasks: [
+          { id: 't1', server_version: 3 },
+          { id: 't2', server_version: 5 },
+        ],
+      },
+      { headers: { 'Idempotency-Key': expect.any(String) as unknown } },
+    );
   });
 
   it('invalidates the project tasks on success so the new order re-fetches', async () => {
@@ -108,6 +112,7 @@ describe('useQueueReorder', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(postMock).toHaveBeenCalledTimes(2);
+    expect(postMock.mock.calls[1][2]).toEqual(postMock.mock.calls[0][2]);
   });
 
   it('rethrows a non-conflict error verbatim and does NOT invalidate', async () => {
