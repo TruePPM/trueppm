@@ -1134,6 +1134,12 @@ urlpatterns = [
         BacklogItemViewSet.as_view({"get": "list", "post": "create"}),
         name="program-backlog-items-list",
     ),
+    # Before the <pk> routes so "pull-batch" is never read as an item id.
+    path(
+        "programs/<program_pk>/backlog-items/pull-batch/",
+        BacklogItemViewSet.as_view({"post": "pull_batch"}),
+        name="program-backlog-items-pull-batch",
+    ),
     path(
         "programs/<program_pk>/backlog-items/<pk>/",
         BacklogItemViewSet.as_view(

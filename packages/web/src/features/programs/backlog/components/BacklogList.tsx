@@ -17,6 +17,7 @@ import type { BacklogController } from '../hooks/useBacklogController';
 import type { BacklogItem } from '../types';
 import { BacklogListHeader } from './BacklogListHeader';
 import { BacklogListRow } from './BacklogListRow';
+import { BatchSelectionBar } from './BatchSelectionBar';
 import { NoResults } from './NoResults';
 import { PulledSectionHeader } from './PulledSectionHeader';
 
@@ -86,8 +87,16 @@ export function BacklogList({ controller }: BacklogListProps) {
         pending={pendingPullItemId === item.id}
         draggable={draggable}
         isDropTarget={dropTargetId === item.id && draggingId !== item.id}
-        onSelect={() => url.selectItem(item.id)}
-        onPull={() => url.openPull(item.id)}
+        checked={controller.checkedIds.has(item.id)}
+        onToggleChecked={whenDraggable(draggable, () => controller.toggleChecked(item.id))}
+        onSelect={() => {
+          controller.closeBatchPull();
+          url.selectItem(item.id);
+        }}
+        onPull={() => {
+          controller.closeBatchPull();
+          url.openPull(item.id);
+        }}
         onDragStart={whenDraggable(draggable, () => setDraggingId(item.id))}
         onDragEnter={whenDraggable(draggable, () => setDropTargetId(item.id))}
         onDrop={whenDraggable(draggable, () => commitDrop(item))}
@@ -106,7 +115,13 @@ export function BacklogList({ controller }: BacklogListProps) {
       <div aria-live="polite" role="status" className="sr-only">
         {reorderMsg}
       </div>
-      <BacklogListHeader />
+      <BatchSelectionBar
+        count={controller.checkedItems.length}
+        confirmOpen={controller.batchPullOpen}
+        onPull={controller.openBatchPull}
+        onClear={controller.clearChecked}
+      />
+      <BacklogListHeader selectable={canEdit} />
       {showNoResults ? (
         <NoResults
           query={url.query}

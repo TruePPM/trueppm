@@ -15,7 +15,7 @@ import type { BacklogItem } from '../types';
 import { HighlightedTitle } from './HighlightedTitle';
 import { ItemTypeBadge } from './ItemTypeBadge';
 import { StatusChip } from './StatusChip';
-import { FOCUS_RING, LIST_GRID } from './styles';
+import { FOCUS_RING, LIST_GRID, LIST_GRID_SELECTABLE } from './styles';
 
 interface BacklogListRowProps {
   item: BacklogItem;
@@ -36,6 +36,9 @@ interface BacklogListRowProps {
   /** Keyboard reorder (Alt+ArrowUp/Down) — provided only for draggable rows. */
   onMoveUp?: () => void;
   onMoveDown?: () => void;
+  /** Batch-pull checkbox state; the column renders for every viewer who can edit. */
+  checked?: boolean;
+  onToggleChecked?: () => void;
 }
 
 const MAX_INLINE_TAGS = 2;
@@ -57,6 +60,8 @@ export function BacklogListRow({
   onDragEnd,
   onMoveUp,
   onMoveDown,
+  checked = false,
+  onToggleChecked,
 }: BacklogListRowProps) {
   const visibleTags = item.tags.slice(0, MAX_INLINE_TAGS);
   const overflowTags = item.tags.length - visibleTags.length;
@@ -84,7 +89,10 @@ export function BacklogListRow({
       aria-current={selected ? 'true' : undefined}
       aria-label={item.title}
       aria-keyshortcuts={draggable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-      onClick={onSelect}
+      // The checkbox label ticks the row for a batch pull; it must not select it.
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest('label')) onSelect();
+      }}
       onKeyDown={handleKeyDown}
       draggable={draggable}
       onDragStart={onDragStart}
@@ -92,13 +100,34 @@ export function BacklogListRow({
       onDragOver={(e: DragEvent) => draggable && e.preventDefault()}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
-      className={`group grid ${LIST_GRID} h-11 cursor-pointer items-center gap-2 border-b border-l-2
+      className={`group grid ${canEdit ? LIST_GRID_SELECTABLE : LIST_GRID} h-11 cursor-pointer items-center gap-2 border-b border-l-2
         border-neutral-border/60 px-3.5 text-[13px] ${FOCUS_RING}
         ${selected ? 'border-l-brand-primary bg-brand-primary-light' : 'border-l-transparent hover:bg-chrome-row-hover'}
         ${dim ? 'opacity-45' : ''}
         ${pending ? 'motion-safe:animate-pulse outline-dashed outline-1 outline-brand-primary' : ''}
         ${isDropTarget ? 'border-t-2 border-t-brand-primary' : ''}`}
     >
+      {/* Batch-pull checkbox. Its click and Space/Enter must not reach the row,
+          which would select the row and swallow the toggle. */}
+      {canEdit && (
+        <span className="flex justify-center">
+          {item.status === 'PROPOSED' && onToggleChecked && (
+            <label className="flex h-10 w-6 cursor-pointer items-center justify-center">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={onToggleChecked}
+                onKeyDown={(e) => {
+                  if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
+                }}
+                aria-label={`Select ${item.title}`}
+                className={`h-4 w-4 accent-brand-primary ${FOCUS_RING}`}
+              />
+            </label>
+          )}
+        </span>
+      )}
+
       {/* Rank / drag grip */}
       <span className="relative flex justify-center">
         <span

@@ -129,6 +129,7 @@ def _urls(
         ("post", f"/api/v1/sprint-task-outcomes/{outcome.pk}/set-presenter/"),
         ("post", "/api/v1/programs/load-sample/"),
         ("post", f"/api/v1/programs/{program.pk}/backlog-items/{backlog_item.pk}/pull/"),
+        ("post", f"/api/v1/programs/{program.pk}/backlog-items/pull-batch/"),
         ("post", "/api/v1/project-templates/publish/"),
         ("post", f"/api/v1/me/notifications/{notification.pk}/snooze/"),
     ]

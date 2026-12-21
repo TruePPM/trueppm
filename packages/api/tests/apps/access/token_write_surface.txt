@@ -201,6 +201,7 @@ api/v1/poker/<pk>/vote/
 api/v1/programs/<program_pk>/backlog-items/
 api/v1/programs/<program_pk>/backlog-items/<pk>/
 api/v1/programs/<program_pk>/backlog-items/<pk>/pull/
+api/v1/programs/<program_pk>/backlog-items/pull-batch/
 api/v1/programs/<program_pk>/ceremonies/
 api/v1/programs/<program_pk>/ceremonies/<pk>/
 api/v1/programs/<program_pk>/decisions/

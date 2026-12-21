@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import type { BacklogController } from '../hooks/useBacklogController';
 import type { MemberProject } from '../types';
+import { BatchPullConfirm } from './BatchPullConfirm';
 import { DetailCreate } from './DetailCreate';
 import { DetailEmpty } from './DetailEmpty';
 import { DetailPullConfirm } from './DetailPullConfirm';
@@ -33,8 +34,7 @@ export function DetailPane({ controller }: DetailPaneProps) {
     tagUniverse,
     estimationScale,
     methodology,
-  } =
-    controller;
+  } = controller;
   const navigate = useNavigate();
 
   const pullActive = url.isPull && selectedItem?.status === 'PROPOSED';
@@ -57,6 +57,18 @@ export function DetailPane({ controller }: DetailPaneProps) {
           const created = await controller.createItem(input);
           url.selectItem(created.id);
         }}
+      />
+    );
+  }
+
+  if (controller.batchPullOpen) {
+    return (
+      <BatchPullConfirm
+        programId={controller.programId}
+        items={controller.checkedItems}
+        projects={memberProjects}
+        onCancel={controller.closeBatchPull}
+        onPulled={controller.finishBatchPull}
       />
     );
   }

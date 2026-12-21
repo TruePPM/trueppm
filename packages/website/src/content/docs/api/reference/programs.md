@@ -6,6 +6,8 @@ documentedFor: "0.5"
 
 :::note[Ships in 0.5]
 `GET /api/v1/programs/trash/` and `POST /api/v1/programs/{id}/restore/` ship in 0.5. In the current release a deleted program is not recoverable.
+
+`POST /api/v1/programs/{program_pk}/backlog-items/pull-batch/` also ships in 0.5.
 :::
 
 ## Programs
@@ -349,6 +351,7 @@ here until one is **pulled** into a specific project's backlog as a task.
 | GET / POST | `/api/v1/programs/{program_pk}/backlog-items/` | List / create (filters: `?item_type=`, `?status=`, repeatable `?tags=`, fuzzy `?q=`; an unknown `item_type` or `status` returns 400) |
 | GET / PATCH / DELETE | `/api/v1/programs/{program_pk}/backlog-items/{id}/` | Retrieve, edit, archive, or soft-delete one item |
 | POST | `/api/v1/programs/{program_pk}/backlog-items/{id}/pull/` | Pull a `PROPOSED` item into a project's backlog |
+| POST | `/api/v1/programs/{program_pk}/backlog-items/pull-batch/` | Will pull several items into one project (ships in 0.5) |
 
 `pull` takes the target project, not a backlog item:
 
@@ -369,3 +372,22 @@ default read is the active pool. The caller needs program-write **and** Team
 Member+ on the target project — program authority alone cannot drop a task into
 a project. A `project_id` outside this program returns `400`; an item that is no
 longer `PROPOSED` returns `409`.
+
+### Pulling several items
+
+`POST …/backlog-items/pull-batch/` will pull up to 100 items into one project:
+
+```json
+{ "project_id": "9c2d0f7e-…", "item_ids": ["51b0…", "77aa…"] }
+```
+
+It will take the same permissions as `pull` and be all or nothing. A `201` will
+list the new task per item, in request order:
+
+```json
+{ "results": [{ "item_id": "51b0…", "task_id": "c3d4…" }] }
+```
+
+An empty, repeating, or longer list returns `400`; an item that is not in this
+program returns `404`; an item that is no longer `PROPOSED` returns `409`. In
+each case no task is created.

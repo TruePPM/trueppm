@@ -186,7 +186,11 @@ async function setup(page: Page, items: unknown[] = BACKLOG_ITEMS, options: Setu
         body: pj({ ...current, ...patch }),
       });
     }
-    return r.fulfill({ status: 200, contentType: 'application/json', body: pj({ count: items.length, next: null, previous: null, results: items }) });
+    return r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({ count: items.length, next: null, previous: null, results: items }),
+    });
   });
   // Pull action (registered last so it wins over the list route for this path).
   await page.route('**/api/v1/programs/*/backlog-items/*/pull/', (r) =>
@@ -201,6 +205,56 @@ async function setup(page: Page, items: unknown[] = BACKLOG_ITEMS, options: Setu
 }
 
 test.describe('Program backlog', () => {
+  test('batch pull — tick two items and pull both to one project', async ({ page }) => {
+    await setup(page);
+    let posted: unknown;
+    await page.route(`**/api/v1/programs/${PROGRAM_ID}/backlog-items/pull-batch/`, async (r) => {
+      posted = r.request().postDataJSON();
+      await r.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: [
+            { item_id: 'item-002', task_id: 'task-a' },
+            { item_id: 'item-003', task_id: 'task-b' },
+          ],
+        }),
+      });
+    });
+
+    await page.getByRole('checkbox', { name: 'Select Range licensing coordination' }).check();
+    await page.getByRole('checkbox', { name: 'Select Telemetry channel B' }).check();
+    await page.getByRole('button', { name: 'Pull 2 to project' }).click();
+    await page.getByRole('radio', { name: /Avionics/ }).click();
+    await page.getByRole('button', { name: 'Pull 2 to Avionics' }).click();
+
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Pulled 2 items to Avionics.' }),
+    ).toBeVisible();
+    expect(posted).toEqual({ project_id: 'proj-avionics', item_ids: ['item-002', 'item-003'] });
+    await expect(page.getByRole('button', { name: 'Pull 2 to project' })).toHaveCount(0);
+  });
+
+  test('batch pull — a refusal stays on screen and keeps the selection', async ({ page }) => {
+    await setup(page);
+    await page.route(`**/api/v1/programs/${PROGRAM_ID}/backlog-items/pull-batch/`, (r) =>
+      r.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          detail: '1 of the selected items can no longer be pulled. Nothing was pulled.',
+        }),
+      }),
+    );
+
+    await page.getByRole('checkbox', { name: 'Select Telemetry channel B' }).check();
+    await page.getByRole('button', { name: 'Pull 1 to project' }).click();
+    await page.getByRole('button', { name: /^Pull 1 to Artemis IV Lift$/ }).click();
+
+    await expect(page.getByRole('alert')).toContainText('Nothing was pulled.');
+    await expect(page.getByRole('checkbox', { name: 'Select Telemetry channel B' })).toBeChecked();
+  });
+
   test('golden path — search, select, pull', async ({ page }) => {
     await setup(page);
 

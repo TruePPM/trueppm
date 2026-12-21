@@ -32,7 +32,7 @@ interface BacklogDesktopProps {
 }
 
 export function BacklogDesktop({ controller }: BacklogDesktopProps) {
-  const { url, allItems, selectedItem, canEdit, isLoading } = controller;
+  const { url, allItems, selectedItem, canEdit, isLoading, closeBatchPull } = controller;
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -48,12 +48,13 @@ export function BacklogDesktop({ controller }: BacklogDesktopProps) {
         selectedItem?.status === 'PROPOSED'
       ) {
         e.preventDefault();
+        closeBatchPull();
         url.openPull(selectedItem.id);
       }
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [url, selectedItem, canEdit]);
+  }, [url, selectedItem, canEdit, closeBatchPull]);
 
   const isEmpty = !isLoading && allItems.length === 0;
 

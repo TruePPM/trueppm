@@ -11,6 +11,8 @@ Moving or splitting a project away from a project it has a dependency with will 
 stops affecting the schedule.
 
 The **Lowest health** and **Next milestone** lines on an overview with no KPIs enabled also ship in 0.5. In the current release that overview shows only the program health and the configure link.
+
+Pulling several backlog items at once also ships in 0.5. The current release pulls one item at a time.
 :::
 
 
@@ -186,6 +188,10 @@ would be rejected when you submit.
   pool keep their relative intake order in the project; an unranked item stays
   unranked and sorts last. Requires at least Team Member role on both the
   program and the target project.
+  In 0.5 you will be able to tick several proposed items and choose
+  **Pull N to project** to send up to 100 of them to one project in a single
+  step. The batch will be all or nothing: if any item can no longer be pulled,
+  none will be, and you will see why.
 - **Projects** — the projects currently in this program. Every project in the
   program is listed, but only the ones you are a member of are links — because
   program membership does not carry into projects (see above), a project you
