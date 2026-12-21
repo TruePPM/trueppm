@@ -117,7 +117,7 @@ describe('useCreateKeyField', () => {
     fireEvent.change(screen.getByLabelText('Key'), { target: { value: 'plat' } });
     expect(screen.getByLabelText('Key')).toHaveValue('PLAT');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Something Else Now' } });
-    await new Promise((r) => setTimeout(r, 400));
+    await act(() => new Promise((r) => setTimeout(r, 400)));
     expect(screen.getByLabelText('Key')).toHaveValue('PLAT');
 
     fireEvent.change(screen.getByLabelText('Key'), { target: { value: '' } });
@@ -147,7 +147,7 @@ describe('useCreateKeyField', () => {
       'Letters and digits only, starting with a letter, 2–10 characters',
     );
     expect(screen.getByTestId('blocks')).toHaveTextContent('true');
-    await new Promise((r) => setTimeout(r, 400));
+    await act(() => new Promise((r) => setTimeout(r, 400)));
     expect(keyChecks()).toHaveLength(0);
   });
 
@@ -217,7 +217,7 @@ describe('KeySettingsRow', () => {
     wrap(<SettingsHarness saved="PLAT" />);
     expect(screen.getByRole('textbox', { name: 'Project key' })).toHaveValue('PLAT');
     expect(screen.queryByText(/Old links using/)).not.toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 400));
+    await act(() => new Promise((r) => setTimeout(r, 400)));
     expect(keyChecks()).toHaveLength(0);
   });
 

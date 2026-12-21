@@ -16,7 +16,6 @@ export const ACT_WARNING_BASELINE: Readonly<Record<string, number>> = {
   'src/features/board/TaskFormModal/TaskFormModal.test.tsx': 6,
   'src/features/board/v2/Board2Page.test.tsx': 1,
   'src/features/calendar/CalendarGrid.test.tsx': 2,
-  'src/features/keys/keyField.test.tsx': 5,
   'src/features/me/MyWorkSideColumn.test.tsx': 1,
   'src/features/people/LoadHeatMap.test.tsx': 1,
   'src/features/programs/backlog/components/mobile/MobileBacklogPage.test.tsx': 2,

@@ -196,6 +196,12 @@ only_mutate = [
 #     collide with per-mutant timeouts.
 #   * test_contract_fuzz — Hypothesis property fuzzing; stochastic, run separately
 #     by scheduler:fuzz-deep.
+#   * `-m "not wall_clock"` — tests that assert on elapsed time (#5347). mutmut
+#     appends these args to every pytest run, including the clean-test pass, and
+#     inside the instrumented `mutants/` trampoline sandbox on a shared runner a
+#     budget blows with no kill signal: it aborts the whole measurement ("Failed
+#     to run clean test", #5420). A slow mutant is caught by mutmut's per-mutant
+#     timeout instead. scheduler:test still runs them in its serial wall_clock leg.
 pytest_add_cli_args = [
     "--ignore=tests/test_wasm_conformance.py",
     "--ignore=tests/test_bench.py",
@@ -204,6 +210,8 @@ pytest_add_cli_args = [
     # imports the package by path; its drift check proves a file is current, which
     # a mutant of models.py would not make fail in a way worth scoring (#4164).
     "--ignore=tests/test_project_schema.py",
+    "-m",
+    "not wall_clock",
 ]
 #
 # mutmut runs the suite inside a copied `mutants/` sandbox, and anything a test
