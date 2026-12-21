@@ -399,11 +399,11 @@ PY
   grep -q 'beat: Starting' <<<"${worker_logs}" \
     || fail "celery-beat's 'beat: Starting' line is not in its log; the pre-migration query check would be vacuous"
   if grep -qE "${premigration_re}" <<<"${worker_logs}"; then
-    grep -E "${premigration_re}" <<<"${worker_logs}" | head -n 20 | sed "$SED_INDENT2" >&2 || true
+    grep -E "${premigration_re}" <<<"${worker_logs}" | sed -n 1,20p | sed "$SED_INDENT2" >&2 || true
     fail "celery/celery-beat queried the schema before migrations finished (#5426)"
   fi
   if grep -q 'deadlock detected' <<<"${db_logs}"; then
-    grep -E -A3 'deadlock detected' <<<"${db_logs}" | head -n 20 | sed "$SED_INDENT2" >&2 || true
+    grep -E -A3 'deadlock detected' <<<"${db_logs}" | sed -n 1,20p | sed "$SED_INDENT2" >&2 || true
     fail "PostgreSQL logged a deadlock during first boot (#5426)"
   fi
 
