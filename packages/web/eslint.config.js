@@ -180,9 +180,8 @@ export const NO_FOCUS_VISIBLE_ON_TRIGGER = [
 // holds it — no lint rule can see "these siblings do not fit".
 //
 // The CONTAINER family IS enforced (#3508) — it is the shape that genuinely overflows
-// a row. The 18 sites the first pass left unreviewed were each inspected and measured
-// in #3508, so the rule can be turned on without redding the tree for surfaces nobody
-// looked at. A `flex-1` element is exempt when it already carries `min-w-0`/any
+// a row. Most of the 18 sites #3508 listed turned out to be scroll regions, which are
+// not the shape (measured in `e2e/flex-container-min-w-0.spec.ts`). A `flex-1` element is exempt when it already carries `min-w-0`/any
 // `min-w-*`, or an `overflow-{hidden,auto,scroll,clip}` utility (those zero the
 // automatic minimum size exactly as `truncate` does), so only an element whose
 // minimum is still `auto` and whose direct child truncates is reported.
