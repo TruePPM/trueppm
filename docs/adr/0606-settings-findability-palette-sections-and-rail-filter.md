@@ -5,6 +5,18 @@ Accepted — status corrected 2026-07-29 after ADR audit (#2539, verified: `keyw
 on `SettingsNavItem`, rail filter in `SettingsShell.tsx`, `settings` command-palette group
 in `commandItems.ts`).
 
+## Amendment 2026-12-21: contextual project and program indexing (#2322)
+The deferral in Decision 2 is resolved. **Contextual indexing is the answer:** with a
+project or program in context, the `settings` group lists that entity's sections,
+ahead of the workspace ones, each labeled `Project · <name>` or `Program · <name>`,
+gated by the same rail resolver and admin check the settings pages use. The project
+and program nav builders live in `projectSettingsNav.tsx` / `programSettingsNav.tsx`
+so the palette can read them without pulling the section pages into the shell chunk.
+Off any entity, a query of three or more characters that names an entity section
+shows a note saying those sections are not listed here. Indexing every reachable
+project and program is **not** planned: it needs per-entity role and methodology
+facts the list payloads do not carry, and repeats each section once per entity.
+
 ## Context
 The Workspace settings surface grew to ~16 sections across 4 groups (Organization /
 Delivery / Danger / System). #2298 made the System group scroll-reachable and added

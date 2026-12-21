@@ -9,33 +9,15 @@ import {
   DOCS_LINK_INLINE,
 } from '../SettingsShell';
 import { settingsDocsSlug } from '../settingsDocs';
+import { TEAM_WORKFLOW_SECTION_ID, TEAM_WORKFLOW_SUBSECTION_IDS } from '../projectSettingsNav';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { ProjectMethodologyPage } from './ProjectMethodologyPage';
 import { ProjectWorkflowPage } from './ProjectWorkflowPage';
 import { ProjectGuardrailsPage } from './ProjectGuardrailsPage';
 
-/**
- * The former section ids this one section now answers for (#2969).
- *
- * Exported rather than inlined because four separate things have to agree on it
- * and none of them can derive it from the others:
- *   - `ProjectSettingsPage` builds the shell's `anchorAliases` from it, so
- *     `…/settings#methodology` still resolves;
- *   - `router.tsx` redirects the matching `…/settings/<slug>` routes here;
- *   - each id is also this page's `data-settings-anchor` sub-anchor, so a retired
- *     deep link lands on the block rather than the top of a very tall section;
- *   - `settingsDocs.test.ts` counts these ids as reachable help surfaces, so the
- *     per-block "Learn more" links stay resolution-checked against the docs tree
- *     even though they are no longer nav rows.
- *
- * Order is document order — it is what the page renders, and a test pins that.
- */
-export const TEAM_WORKFLOW_SUBSECTION_IDS = ['methodology', 'workflow', 'guardrails'] as const;
+export { TEAM_WORKFLOW_SECTION_ID, TEAM_WORKFLOW_SUBSECTION_IDS };
 
 export type TeamWorkflowSubsectionId = (typeof TEAM_WORKFLOW_SUBSECTION_IDS)[number];
-
-/** The consolidated section's own id, and the target every retired anchor resolves to. */
-export const TEAM_WORKFLOW_SECTION_ID = 'how-this-team-works';
 
 /**
  * `gives` takes the project's own word for an iteration rather than saying

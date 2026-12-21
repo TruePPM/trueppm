@@ -604,3 +604,28 @@ describe('CommandPalette — ranking and no-match fallback (#4504)', () => {
     expect(screen.queryByText(/^Offline — searching/)).toBeNull();
   });
 });
+
+describe('CommandPalette — project/program settings hint (#2322)', () => {
+  const HINT = /Project and program settings aren’t listed here/;
+  const type = (value: string) =>
+    fireEvent.change(screen.getByRole('combobox'), { target: { value } });
+
+  it('says so off any project when the query names an entity section', () => {
+    mockProjectId.mockReturnValue(undefined);
+    open();
+    render(<CommandPalette />);
+    type('guardrails');
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+  });
+
+  it('stays quiet in a project, and for a query no entity section answers', () => {
+    mockProjectId.mockReturnValue('p1');
+    open();
+    render(<CommandPalette />);
+    type('guardrails');
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    mockProjectId.mockReturnValue(undefined);
+    type('smtp');
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+});

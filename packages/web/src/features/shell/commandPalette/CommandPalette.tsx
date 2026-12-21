@@ -13,12 +13,14 @@ import { useTogglePin } from '@/hooks/usePins';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useProjectId } from '@/hooks/useProjectId';
+import { useProgramId } from '@/hooks/useProgramId';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { filterCommandItems, type CommandItem } from './commandItems';
 import { promoteTopMatches } from './searchRanking';
 import { useCrossProjectViewItems } from './useCrossProjectViewItems';
 import { useCommandItems } from './useCommandItems';
 import { LogTimeForm } from './LogTimeForm';
+import { matchesEntitySettings } from './settingsItems';
 
 const GROUP_LABEL: Record<CommandItem['group'], string> = {
   reference: 'Reference',
@@ -269,7 +271,13 @@ function PaletteOption({
         )}
         <span className="min-w-0 truncate">{item.label}</span>
         {item.detail && (
-          <span className="tppm-mono hidden shrink-0 text-xs text-neutral-text-secondary sm:inline">
+          // A settings row's detail is its scope, the only thing telling two
+          // same-named sections apart, so it stays visible on a phone (#2322).
+          <span
+            className={`tppm-mono text-xs text-neutral-text-secondary ${
+              item.group === 'settings' ? 'min-w-0 truncate' : 'hidden shrink-0 sm:inline'
+            }`}
+          >
             {item.detail}
           </span>
         )}
@@ -417,6 +425,7 @@ export function CommandPalette() {
   // query drives the server-side people tier (ADR-0401).
   const allItems = useCommandItems(open, query);
   const currentProjectId = useProjectId();
+  const currentProgramId = useProgramId();
 
   const crossProjectViews = useCrossProjectViewItems(open, query);
   const directMatches = useMemo(
@@ -581,6 +590,18 @@ export function CommandPalette() {
             {!currentProjectId && !query.trim() && (
               <p className="border-b border-neutral-border px-4 py-1.5 text-xs text-neutral-text-secondary">
                 Open a project to search its tasks and sprint.
+              </p>
+            )}
+
+            {/* Project/program sections are indexed only from inside one, so say so
+            instead of quietly offering the workspace section of the same name (#2322). */}
+            {!currentProjectId && !currentProgramId && matchesEntitySettings(query) && (
+              <p
+                role="note"
+                className="border-b border-neutral-border px-4 py-1.5 text-xs text-neutral-text-secondary"
+              >
+                Project and program settings aren’t listed here. Open the project or program, then
+                search again.
               </p>
             )}
 

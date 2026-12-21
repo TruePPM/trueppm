@@ -30,9 +30,9 @@ import type { Methodology } from '@/types';
 import type { CommandItem, PinTarget } from './commandItems';
 import { buildOmniSearchItems } from './omniSearch';
 import { buildRefItems } from './refSearch';
+import { buildSettingsSections } from './settingsItems';
+import { useEntitySettings } from './useEntitySettings';
 import { usePaletteRefLookup } from '@/hooks/usePaletteRefLookup';
-import { buildWorkspaceNavGroups } from '@/features/settings/workspace/workspaceNav';
-import { ME_SETTINGS_LINKS } from '@/features/me/MeSettingsSubNav';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
 import { programPath, projectPath } from '@/lib/refPath';
@@ -377,43 +377,6 @@ function buildJumps(
   return jumps;
 }
 
-// ---- Settings sections (ADR-0606/#2319) ------------------------------------
-// Individual settings sections as a query-only group so typing "smtp" / "oidc"
-// jumps straight to Email & SMTP / Single sign-on. Workspace sections derive from
-// the SAME builder that feeds the rail and are admin-gated as a whole; personal
-// sections come from ME_SETTINGS_LINKS and are ungated.
-function buildSettingsSections(isWorkspaceAdmin: boolean, go: Go): CommandItem[] {
-  const settingsSections: CommandItem[] = [];
-  if (isWorkspaceAdmin) {
-    for (const group of buildWorkspaceNavGroups({ linked: true })) {
-      for (const item of group.items) {
-        if (item.id === 'trash' || !item.to) continue; // trash → cold jump above
-        settingsSections.push({
-          id: `settings:ws:${item.id}`,
-          label: item.label,
-          group: 'settings',
-          tag: 'Settings',
-          detail: 'Workspace',
-          keywords: item.keywords,
-          run: go(item.to),
-        });
-      }
-    }
-  }
-  for (const link of ME_SETTINGS_LINKS) {
-    settingsSections.push({
-      id: `settings:me:${link.to}`,
-      label: link.label,
-      group: 'settings',
-      tag: 'Settings',
-      detail: 'Personal',
-      keywords: link.keywords,
-      run: go(link.to),
-    });
-  }
-  return settingsSections;
-}
-
 // ---- Tier 2: Labels (#2334) ------------------------------------------------
 // The project's label catalog as a query-gated group that deep-links into the
 // Board with the label facet pre-applied. Tier-2 by necessity, not by choice:
@@ -611,6 +574,8 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   // closed palette or a non-project route never fetches it. Usually already warm
   // from the Board, which reads the same `['labels', projectId]` cache key.
   const { data: labels } = useLabels(tier2Id);
+  // Settings sections of the project/program in context (#2322).
+  const entitySettings = useEntitySettings(enabled);
 
   const currentProject = useMemo(
     () => projects?.find((p) => p.id === currentProjectId) ?? null,
@@ -710,7 +675,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     const recentItems = buildRecentItems(recentEnabled, recentProjects, go);
     const isWorkspaceAdmin = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
     const jumps = buildJumps(programs, projects, isWorkspaceAdmin, go);
-    const settingsSections = buildSettingsSections(isWorkspaceAdmin, go);
+    const settingsSections = buildSettingsSections(isWorkspaceAdmin, entitySettings, go);
     const { backlog, board } = buildBacklogAndBoard(projects, go);
     const actions = [
       ...buildActions(theme, setTheme, toggleSidebar, act, openFeedbackRef.current),
@@ -772,5 +737,6 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     canManageBacklog,
     user,
     iteration,
+    entitySettings,
   ]);
 }

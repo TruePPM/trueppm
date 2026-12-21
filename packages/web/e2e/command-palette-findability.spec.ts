@@ -1,0 +1,56 @@
+import { test, expect, type Page } from './fixtures/coverage';
+import { openCommandPalette, setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+
+/**
+ * ⌘K findability: the in-context project's settings sections (#2322) and the
+ * off-project empty state. All API calls are route-mocked.
+ */
+const PROJECT_ID = '00000000-0000-0000-0000-000000002322';
+
+async function setup(page: Page): Promise<void> {
+  await setupAuth(page);
+  await setupCatchAll(page);
+  await setupApiMocks(page, {
+    projects: [{ id: PROJECT_ID, name: 'Apollo' }],
+    projectId: PROJECT_ID,
+  });
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: PROJECT_ID,
+        name: 'Apollo',
+        methodology: 'HYBRID',
+        my_role: 300,
+        iteration_label: null,
+      }),
+    }),
+  );
+}
+
+test.describe('Command palette findability', () => {
+  test('from the Schedule, deep-links a section of the project in context', async ({ page }) => {
+    await setup(page);
+    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+    await expect(page.getByRole('button', { name: /command palette/i }).first()).toBeVisible();
+
+    const { dialog, search } = await openCommandPalette(page);
+    await search.fill('working calendar');
+    const option = dialog.getByRole('option', { name: /Working calendars.*Project · Apollo/ });
+    await expect(option).toBeVisible();
+    await option.click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/settings#calendars`));
+  });
+
+  test('off any project, says project settings are not listed', async ({ page }) => {
+    await setup(page);
+    await page.goto('/me/work');
+    await expect(page.getByRole('button', { name: /command palette/i }).first()).toBeVisible();
+
+    const { dialog, search } = await openCommandPalette(page);
+    await search.fill('guardrails');
+    await expect(dialog.getByText(/Project and program settings aren’t listed here/)).toBeVisible();
+    await expect(dialog.getByRole('option')).toHaveCount(0);
+  });
+});

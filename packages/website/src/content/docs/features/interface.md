@@ -103,6 +103,15 @@ is the fastest path to:
   "tokens" for your personal *API tokens*). Workspace sections appear for workspace
   admins; your personal settings appear for everyone, each labeled **Workspace** or
   **Personal** so same-named sections stay clear. Pick one to land right on it.
+
+:::note[Ships in 0.5]
+From inside a project or program, the **Settings** group will also list that
+project's or program's own sections, first, each labeled with its name (for example
+**Project · Atlas**). Only sections you can open are listed. Project and program
+sections are not searchable from elsewhere; the palette will say so when your query
+matches one.
+:::
+
 - **Run actions** in context.
 
 :::note[Ships in 0.5]

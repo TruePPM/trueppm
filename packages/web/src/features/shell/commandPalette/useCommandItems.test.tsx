@@ -11,6 +11,17 @@ vi.mock('react-router', () => ({ useNavigate: () => navigate }));
 
 let currentId: string | undefined = 'p1';
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => currentId }));
+// Contextual settings sections (#2322): the entity in context and its payload.
+let currentProgramId: string | undefined;
+let entityProject: Record<string, unknown> | undefined;
+let adminSettingsAccess: boolean | undefined;
+vi.mock('@/hooks/useProgramId', () => ({ useProgramId: () => currentProgramId }));
+vi.mock('@/hooks/useProject', () => ({
+  useProject: (pid?: string) => ({ data: pid ? entityProject : undefined }),
+}));
+vi.mock('@/hooks/useProgram', () => ({
+  useProgram: (pid?: string) => ({ data: pid ? { id: pid, name: 'Platform' } : undefined }),
+}));
 // The palette gates its "Report a bug" action on the workspace setting (#2392);
 // stub it so these tier-assembly tests need no QueryClient.
 vi.mock('@/features/settings/hooks/useWorkspaceSettings', () => ({
@@ -140,7 +151,12 @@ let hiddenViews: string[] = [];
 let userWorkspaceRole: number | undefined;
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
-    user: { id: 'u1', hidden_views: hiddenViews, workspace_role: userWorkspaceRole },
+    user: {
+      id: 'u1',
+      hidden_views: hiddenViews,
+      workspace_role: userWorkspaceRole,
+      can_access_admin_settings: adminSettingsAccess,
+    },
     isLoading: false,
   }),
 }));
@@ -182,6 +198,9 @@ const byId = (items: CommandItem[]) => new Map(items.map((i) => [i.id, i]));
 
 afterEach(() => {
   currentId = 'p1';
+  currentProgramId = undefined;
+  entityProject = undefined;
+  adminSettingsAccess = undefined;
   hiddenViews = [];
   userWorkspaceRole = undefined;
   peopleResults = [];
@@ -267,6 +286,59 @@ describe('useCommandItems — tier assembly', () => {
     expect(tokens?.detail).toBe('Personal');
     // Trash is NOT duplicated into the section group — it stays the cold jump.
     expect(items.has('settings:ws:trash')).toBe(false);
+  });
+
+  describe('in-context entity settings sections (#2322)', () => {
+    const project = { id: 'p1', name: 'Atlas', methodology: 'HYBRID', iteration_label: null };
+    const sections = (prefix: string) => {
+      const { result } = renderHook(() => useCommandItems(true, ''));
+      return result.current.filter((i) => i.id.startsWith(prefix));
+    };
+
+    it('indexes a project admin’s sections, scoped by name and deep-linked by hash', () => {
+      entityProject = { ...project, my_role: 300 };
+      userWorkspaceRole = 300;
+      const items = sections('settings:');
+      const calendars = items.find((i) => i.id === 'settings:project:p1:calendars');
+      expect(calendars?.detail).toBe('Project · Atlas');
+      calendars?.run();
+      expect(navigate).toHaveBeenCalledWith('/projects/p1/settings#calendars');
+      // The workspace section of a similar name stays distinguishable, and second.
+      const ws = items.findIndex((i) => i.id === 'settings:ws:calendar');
+      expect(items[ws]?.detail).toBe('Workspace');
+      expect(items.indexOf(calendars!)).toBeLessThan(ws);
+    });
+
+    it('lists only the member rail for a project member', () => {
+      entityProject = { ...project, my_role: 100 };
+      expect(sections('settings:project:').map((i) => i.id)).toEqual([
+        'settings:project:p1:template-divergence',
+      ]);
+    });
+
+    it('omits the agile-only sections on a waterfall project', () => {
+      entityProject = { ...project, methodology: 'WATERFALL', my_role: 300 };
+      const ids = sections('settings:project:').map((i) => i.id);
+      expect(ids).toContain('settings:project:p1:general');
+      expect(ids).not.toContain('settings:project:p1:signal-privacy');
+    });
+
+    it('lists nothing while the project is unresolved', () => {
+      expect(sections('settings:project:')).toEqual([]);
+    });
+
+    it('indexes program sections only for a user who can open program settings', () => {
+      currentId = undefined;
+      currentProgramId = 'prog1';
+      expect(sections('settings:program:')).toEqual([]);
+      adminSettingsAccess = true;
+      const risk = sections('settings:program:').find(
+        (i) => i.id === 'settings:program:prog1:risk',
+      );
+      expect(risk?.detail).toBe('Program · Platform');
+      risk?.run();
+      expect(navigate).toHaveBeenCalledWith('/programs/prog1/settings#risk');
+    });
   });
 
   it('omits admin-only workspace settings sections for a non-admin, keeping personal ones (#2319)', () => {
