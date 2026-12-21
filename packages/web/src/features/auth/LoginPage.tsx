@@ -55,15 +55,18 @@ export function loginRedirectDest(next: string, landingPath?: string): string {
  * ADMIN+ on a pending workspace), so the client only reads it. This is passed
  * as the landing, not the destination, so a safe `next` deep link still wins in
  * `loginRedirectDest`: setup never hijacks a link the user was following.
- * Otherwise shell v2's front door is `/home` and v1 keeps the server's
+ * Otherwise shell v2's front door is `/home` (except on the read-only demo, which
+ * keeps its curated landing) and v1 keeps the server's
  * `landing.path`.
  */
 export function postLoginLanding(
   me: Pick<CurrentUser, 'onboarding_required' | 'landing'>,
   shellV2: boolean,
+  demoReadOnly = false,
 ): string | undefined {
   if (me.onboarding_required === true) return ONBOARDING_PATH;
-  return shellV2 ? HOME_PATH : me.landing?.path;
+  // The read-only demo keeps its curated landing under shell v2 too.
+  return shellV2 && !demoReadOnly ? HOME_PATH : me.landing?.path;
 }
 
 // Decorative mini-Gantt rows for the marketing panel.
@@ -232,7 +235,7 @@ export function LoginPage() {
           headers: { Authorization: `Bearer ${access}` },
         });
         queryClient.setQueryData(['current-user'], me.data);
-        landingPath = postLoginLanding(me.data, shellV2);
+        landingPath = postLoginLanding(me.data, shellV2, isDemoReadOnly);
       } catch {
         /* offline / slow — RootRedirect resolves the landing after navigation */
       }

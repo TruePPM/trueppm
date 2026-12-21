@@ -4,9 +4,8 @@ import type { Page } from '@playwright/test';
  * Pin the page to the v1 shell by seeding `shell_v2: false` as a localStorage
  * override, which outranks the read-only demo's shell v2 default (#5325).
  *
- * TODO(#5326): exists only for demo specs that cover behaviors shell v2 does
- * not have yet. Remove each caller as #5326 ports its behavior, then delete
- * this helper.
+ * For specs that assert the v1 shell on purpose: a visitor's explicit v1 choice
+ * and the v1-only Board filter popover.
  */
 export async function pinShellV1(page: Page): Promise<void> {
   await page.addInitScript(() => {

@@ -8,6 +8,7 @@ import { lensDefaultView } from '@/features/shell/lensOrder';
 import { ShellGate, SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { HOME_PATH } from '@/features/shell2/homeModel';
 import { useFeatureFlag } from '@/lib/featureFlags';
+import { useDemoMode } from '@/hooks/useDemoMode';
 import { ProjectShell } from '@/features/project/ProjectShell';
 import { ProgramRefBoundary, ProjectRefBoundary } from '@/router/RefBoundary';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -374,9 +375,18 @@ export function RootRedirect() {
   const navigate = useNavigate();
 
   const shellV2 = useFeatureFlag(SHELL_V2_FLAG);
+  // The read-only demo's curated landing (Dashboard/Schedule) outranks `/home` even
+  // under shell v2: `/home` is the role home, not the first impression the demo
+  // was configured to make. Hold until the mode is known so a demo never gets two
+  // navigations (first `/home`, then the curated path).
+  // A failed `/edition/` read collapses to `isDemoReadOnly=false` inside the hook and
+  // settles `isLoading`, so a failure proceeds as a normal install (no error surface).
+  const demo = useDemoMode();
+  const isDemoReadOnly = demo.isDemoReadOnly;
+  const demoLoading = demo.isLoading;
 
   useEffect(() => {
-    if (isLoading || !user) return;
+    if (isLoading || !user || demoLoading) return;
     // First-run setup: only the authenticated landing `/` redirects, so a deep
     // link is never hijacked. The flag is derived server-side (workspace ADMIN+
     // on a pending workspace); never re-derive it here.
@@ -386,8 +396,10 @@ export function RootRedirect() {
     }
     // Shell v2's front door is `/home`, which renders the server-resolved role
     // home; v1 keeps the server's `landing.path`.
-    void navigate(shellV2 ? HOME_PATH : safeLandingPath(user.landing?.path), { replace: true });
-  }, [user, isLoading, navigate, shellV2]);
+    void navigate(shellV2 && !isDemoReadOnly ? HOME_PATH : safeLandingPath(user.landing?.path), {
+      replace: true,
+    });
+  }, [user, isLoading, navigate, shellV2, isDemoReadOnly, demoLoading]);
 
   // A failed `/auth/me/` must read as broken, not as an eternal "Taking you to
   // your home screen…" (rule 246, #3542). `isLoading` settles to false on a
@@ -403,7 +415,7 @@ export function RootRedirect() {
   // sees. Once `me` lands the effect above navigates immediately, so the
   // post-resolve line is a sub-frame flash that only becomes visible if the
   // redirect itself is slow — there it earns its words.
-  if (isLoading) {
+  if (isLoading || demoLoading) {
     return <LoadingSkeleton label="Loading…" variant="shell" rows={4} />;
   }
   return (

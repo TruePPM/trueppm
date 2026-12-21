@@ -1,11 +1,15 @@
 import axios from 'axios';
 import { clearUserData, queryClient } from '@/lib/queryClient';
 import { useAuthStore } from '@/stores/authStore';
-import { editionQueryOptions, type EditionResponse } from '@/hooks/useEdition';
+import { editionQueryOptions, EDITION_TIMEOUT_MS, type EditionResponse } from '@/hooks/useEdition';
 import { markDemoSession } from './demoMarker';
 
-/** The route guard renders nothing while the silent login is pending, so each call is short. */
-export const SILENT_EDITION_TIMEOUT_MS = 4000;
+/**
+ * The route guard renders nothing while the silent login is pending, so each call is
+ * short. Half the shared edition bound so the two cannot drift apart; no retry here (see
+ * `silentDemoLogin`), which keeps this guard's worst case at one bounded request.
+ */
+export const SILENT_EDITION_TIMEOUT_MS = EDITION_TIMEOUT_MS / 2;
 export const SILENT_TOKEN_TIMEOUT_MS = 4000;
 
 interface TokenResponse {
@@ -68,6 +72,7 @@ export async function silentDemoLogin(): Promise<boolean> {
             timeout: SILENT_EDITION_TIMEOUT_MS,
           })
         ).data,
+      // Not redundant: the shared options now retry once, and this guard must fail fast.
       retry: false,
     });
     const hint = edition.demo_read_only === true ? edition.demo_login_hint : null;

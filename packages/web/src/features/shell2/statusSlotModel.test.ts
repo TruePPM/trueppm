@@ -59,7 +59,11 @@ describe('resolveStatusSlot', () => {
     expect(m.label).toBe('Offline · 3 changes pending');
     expect(m.tone).toBe('warn');
     expect(m.more).toBe(3);
-    expect(m.folded).toEqual(['Session expired', 'Demo · read-only', 'Rate limiting off']);
+    expect(m.folded).toEqual([
+      'Session expired',
+      'Read-only demo · no live updates',
+      'Rate limiting off',
+    ]);
   });
 
   it('singularises one pending change', () => {
@@ -78,7 +82,7 @@ describe('resolveStatusSlot', () => {
     expect(m.kind).toBe('signing-in');
     expect(m.label).toBe('Signing in…');
     expect(m.tone).toBe('quiet');
-    expect(m.folded).toEqual(['Demo · read-only']);
+    expect(m.folded).toEqual(['Read-only demo · no live updates']);
   });
 
   it('drops "Signing in…" once the session has expired, which is the fact to act on', () => {

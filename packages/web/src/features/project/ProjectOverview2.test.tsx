@@ -33,10 +33,15 @@ const h = vi.hoisted(() => ({
   urls: [] as string[],
   role: 300 as number | null,
   methodology: 'HYBRID' as string,
+  demo: false,
 }));
 vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({ role: h.role }),
 }));
+vi.mock('@/hooks/useDemoMode', () => ({
+  useDemoMode: () => ({ isDemoReadOnly: h.demo }),
+}));
+vi.mock('@/hooks/useCanRunMonteCarlo', () => ({ useCanRunMonteCarlo: () => true }));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({ data: { effective_methodology: h.methodology } }),
 }));
@@ -116,6 +121,7 @@ beforeEach(() => {
   h.urls = [];
   h.role = 300;
   h.methodology = 'HYBRID';
+  h.demo = false;
 });
 
 function renderPage() {
@@ -168,6 +174,18 @@ describe('ProjectOverview2', () => {
     expect(screen.getByTestId('overview2-lead-footer')).toHaveTextContent('5,000 runs');
     await userEvent.setup().hover(screen.getByRole('button', { name: 'Forecast finish · P80' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Server P80 sentence.');
+  });
+
+  it('keeps the added-time card on the read-only demo only (#5326)', async () => {
+    h.demo = true;
+    const { unmount } = renderPage();
+    await screen.findByTestId('overview2-lead-figure');
+    expect(screen.getByRole('region', { name: /added time/i })).toBeInTheDocument();
+    unmount();
+    h.demo = false;
+    renderPage();
+    await screen.findByTestId('overview2-lead-figure');
+    expect(screen.queryByRole('region', { name: /added time/i })).not.toBeInTheDocument();
   });
 
   it('wires the server definition into a tile and leaves unserved ones plain', async () => {

@@ -8,7 +8,7 @@
  * PII collection that no deployment ever made.
  */
 import { renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager, useQuery } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
@@ -19,7 +19,7 @@ vi.mock('axios', async () => {
   return { ...actual, default: { ...actual.default, get: getMock } };
 });
 
-import { useDemoAccessGate } from './useEdition';
+import { useDemoAccessGate, editionQueryOptions, EDITION_TIMEOUT_MS } from './useEdition';
 
 function makeWrapper(qc: QueryClient) {
   function Wrapper({ children }: { children: ReactNode }) {
@@ -118,5 +118,51 @@ describe('useDemoAccessGate', () => {
     });
     await waitFor(() => expect(getMock).toHaveBeenCalled());
     expect(result.current).toBeNull();
+  });
+});
+
+describe('editionQueryOptions', () => {
+  beforeEach(() => {
+    getMock.mockReset();
+  });
+
+  it('passes the timeout constant to axios', async () => {
+    getMock.mockResolvedValue({ data: { edition: 'community' } });
+    await editionQueryOptions.queryFn();
+    expect(getMock).toHaveBeenCalledWith('/api/v1/edition/', { timeout: EDITION_TIMEOUT_MS });
+  });
+
+  it('retries a failed read once, settles, and does not refetch for a later observer', async () => {
+    getMock.mockRejectedValue(new Error('boom'));
+    // Real defaults except retry, which the options themselves must supply.
+    const qc = new QueryClient();
+    const first = renderHook(() => useQuery(editionQueryOptions), {
+      wrapper: makeWrapper(qc),
+    });
+    expect(first.result.current.isPending).toBe(true);
+    await waitFor(() => expect(first.result.current.isPending).toBe(false), { timeout: 3000 });
+    expect(getMock).toHaveBeenCalledTimes(2);
+
+    renderHook(() => useQuery(editionQueryOptions), { wrapper: makeWrapper(qc) });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(getMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not go pending again when the network reconnects after a failed read', async () => {
+    getMock.mockRejectedValue(new Error('boom'));
+    const qc = new QueryClient();
+    const { result } = renderHook(() => useQuery(editionQueryOptions), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(result.current.isPending).toBe(false), { timeout: 3000 });
+    expect(getMock).toHaveBeenCalledTimes(2);
+
+    // Offline then online: the shell gate holds a skeleton while this is pending, so a
+    // refetch here would unmount the app under the visitor.
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(result.current.isPending).toBe(false);
+    expect(getMock).toHaveBeenCalledTimes(2);
   });
 });

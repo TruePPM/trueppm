@@ -119,6 +119,14 @@ export function useFeatureFlag(name: string): boolean {
   );
 }
 
+/**
+ * Whether the visitor holds an explicit runtime override for `name` (localStorage
+ * or `?ff`). A deployment default never counts: it is not a choice.
+ */
+export function hasStoredFlag(name: string): boolean {
+  return name in readStoredFlags();
+}
+
 /** Imperative override — writes to localStorage and re-renders all subscribers. */
 export function setFeatureFlag(name: string, value: boolean): void {
   const current = readStoredFlags();

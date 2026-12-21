@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { RootRedirect, ProjectIndexRedirect } from './router';
+import { setFeatureFlag } from '@/lib/featureFlags';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 
 /**
  * `RootRedirect` (the app's `/` front door) and `ProjectIndexRedirect`
@@ -15,6 +17,11 @@ import { RootRedirect, ProjectIndexRedirect } from './router';
 const mockUseCurrentUser = vi.fn();
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => mockUseCurrentUser() as unknown,
+}));
+
+const mockUseDemoMode = vi.fn();
+vi.mock('@/hooks/useDemoMode', () => ({
+  useDemoMode: () => mockUseDemoMode() as unknown,
 }));
 
 const mockNavigate = vi.fn();
@@ -43,6 +50,36 @@ function renderProjectIndex() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  mockUseDemoMode.mockReturnValue({ isDemoReadOnly: false, isLoading: false });
+});
+
+describe('RootRedirect — shell v2 front door (#5326)', () => {
+  const me = { id: 'u1', landing: { path: '/projects/p1/overview' } };
+
+  it('goes to /home on a normal install under shell v2', () => {
+    setFeatureFlag(SHELL_V2_FLAG, true);
+    mockUseCurrentUser.mockReturnValue({ user: me, isLoading: false, isError: false, refetch });
+    renderRoot();
+    expect(mockNavigate).toHaveBeenCalledWith('/home', { replace: true });
+  });
+
+  it("keeps the read-only demo's curated landing under shell v2", () => {
+    setFeatureFlag(SHELL_V2_FLAG, true);
+    mockUseDemoMode.mockReturnValue({ isDemoReadOnly: true, isLoading: false });
+    mockUseCurrentUser.mockReturnValue({ user: me, isLoading: false, isError: false, refetch });
+    renderRoot();
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith('/projects/p1/overview', { replace: true });
+  });
+
+  it('does not navigate until the demo mode is known, so it never navigates twice', () => {
+    setFeatureFlag(SHELL_V2_FLAG, true);
+    mockUseDemoMode.mockReturnValue({ isDemoReadOnly: false, isLoading: true });
+    mockUseCurrentUser.mockReturnValue({ user: me, isLoading: false, isError: false, refetch });
+    renderRoot();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
 });
 
 describe('RootRedirect — failed /auth/me/ (#3542)', () => {

@@ -88,7 +88,7 @@ export function resolveStatusSlot(input: StatusSlotInput): StatusSlotModel {
     active.push({ kind: 'signing-in', label: 'Signing in…', tone: 'quiet' });
   }
   if (input.demoReadOnly) {
-    active.push({ kind: 'demo', label: 'Demo · read-only', tone: 'warn' });
+    active.push({ kind: 'demo', label: 'Read-only demo · no live updates', tone: 'warn' });
   }
   if (input.rateLimitDisabled) {
     active.push({ kind: 'rate-limit', label: 'Rate limiting off', tone: 'warn' });

@@ -13,7 +13,6 @@
  *     cards render.
  */
 import { test, expect } from './fixtures/coverage';
-import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
 const FIXTURE_PROJECT_ID = 'e2e-board-my-tasks-00000000-0000-0000-0000-0001';
@@ -190,10 +189,9 @@ test.describe('Board My tasks filter (#198)', () => {
     await expect(page.getByText('Filter: My tasks')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show all →' })).toBeVisible();
     // #611: the chip also points at the cross-project surface.
-    await expect(page.getByRole('link', { name: 'See work across all projects →' })).toHaveAttribute(
-      'href',
-      '/me/work',
-    );
+    await expect(
+      page.getByRole('link', { name: 'See work across all projects →' }),
+    ).toHaveAttribute('href', '/me/work');
 
     // Reload — preference persisted in localStorage; filter remains active.
     await page.reload();
@@ -271,8 +269,6 @@ test.describe('Board My tasks filter (#198)', () => {
   test('read-only demo carve-out: a Member visitor does not default into the My tasks lens (#4052)', async ({
     page,
   }) => {
-    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
-    await pinShellV1(page);
     // Member role would normally default the filter ON (see the ADMIN-default
     // test above) — the demo carve-out suppresses that because the shared
     // demo account owns no work of its own.
@@ -282,11 +278,13 @@ test.describe('Board My tasks filter (#198)', () => {
     // Both cards render — the board is not pre-filtered to a lens with zero matches.
     await expect(page.getByText('Bob Build')).toBeVisible();
 
-    const pill = page
-      .getByRole('toolbar', { name: 'Board toolbar' })
-      .getByRole('button', { name: 'My tasks', exact: true });
-    await expect(pill).toBeVisible();
-    await expect(pill).toHaveAttribute('aria-pressed', 'false');
+    // Shell v2 has no My tasks pill: "Me" is an Assignee option in the Filter menu.
+    // The lens is off when the Filter trigger carries no active count ("Filter · 1").
+    const filter = page
+      .getByRole('toolbar', { name: 'Board controls' })
+      .getByRole('button', { name: 'Filter cards' });
+    await expect(filter).toBeVisible();
+    await expect(filter).toHaveText('Filter');
 
     // No "Filter: My tasks" lens banner/chip.
     await expect(page.getByText('Filter: My tasks')).toHaveCount(0);

@@ -21,9 +21,9 @@
  * (web CLAUDE.md).
  */
 import { test, expect } from './fixtures/coverage';
-import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
+import { expectV2Mode } from './fixtures/schedule-mode';
 import type { Page } from '@playwright/test';
 
 const PROJECT_ID = 'e2e-demo-00000000-0000-0000-0000-000000004505';
@@ -275,8 +275,6 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
   test('the landing screen is the Dashboard and shows the computed forecast number', async ({
     page,
   }) => {
-    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
-    await pinShellV1(page);
     await setup(page);
     await page.goto('/');
     await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/overview`), { timeout: 10_000 });
@@ -288,18 +286,15 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     await expect(card).toContainText(/−4d/);
     await expect(card).not.toContainText(/\+4d/);
     await expect(card).toContainText('P80');
-    // The Dashboard's own forecast and critical-path panels are populated, not their
-    // empty copy (ProjectOverviewPage.tsx: forecast panel and CriticalPathPanel).
-    await expect(page.getByRole('list', { name: 'Critical path tasks' })).toBeVisible();
+    // Shell v2's Overview has no Critical path panel (its driver chain sits behind
+    // the lead card's "Why this date?"), so the v1 panel assertions have no v2 target.
+    // What carries over is that the forecast panel is populated, not its empty copy.
     await expect(page.getByText(/No forecast available/)).toHaveCount(0);
-    await expect(page.getByText(/No critical path tasks found/)).toHaveCount(0);
   });
 
   test('"Try it" is one click to the real Schedule in Author, with a task to drag', async ({
     page,
   }) => {
-    // TODO(#5326): shell v2 lacks this demo behavior; pinned to the v1 shell.
-    await pinShellV1(page);
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/overview`);
     await expect(page.getByRole('note', { name: 'Demo tips' })).toBeVisible({ timeout: 10_000 });
@@ -308,7 +303,7 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/schedule`));
     await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
     // The hand-off was honored by the Schedule that mounted after the click.
-    await expect(page.getByTestId('schedule-mode-chip')).toContainText(/Author/i);
+    await expectV2Mode(page, 'author');
   });
 
   test('the second stop links to Platform Core sprints once the drag step is reached', async ({
