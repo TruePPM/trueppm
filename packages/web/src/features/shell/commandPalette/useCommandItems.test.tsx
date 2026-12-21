@@ -341,6 +341,15 @@ describe('useCommandItems — tier assembly', () => {
     });
   });
 
+  it('badges only the operator-status sections read-only (#2326)', () => {
+    userWorkspaceRole = 300;
+    const { result } = renderHook(() => useCommandItems(true, ''));
+    expect(result.current.filter((i) => i.badge === 'Read-only').map((i) => i.id)).toEqual([
+      'settings:ws:rate-limit',
+      'settings:ws:observability',
+    ]);
+  });
+
   it('omits admin-only workspace settings sections for a non-admin, keeping personal ones (#2319)', () => {
     const { result } = renderHook(() => useCommandItems(true, 'general'));
     const items = byId(result.current);

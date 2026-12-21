@@ -53,4 +53,23 @@ test.describe('Command palette findability', () => {
     await expect(dialog.getByText(/Project and program settings aren’t listed here/)).toBeVisible();
     await expect(dialog.getByRole('option')).toHaveCount(0);
   });
+
+  test('badges an operator-status section as read-only', async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/v1/auth/me/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'u1', username: 'ops', workspace_role: 300 }),
+      }),
+    );
+    await page.goto('/me/work');
+    await expect(page.getByRole('button', { name: /command palette/i }).first()).toBeVisible();
+
+    const { dialog, search } = await openCommandPalette(page);
+    await search.fill('rate limiting');
+    await expect(
+      dialog.getByRole('option', { name: /API rate limiting.*Read-only/ }),
+    ).toBeVisible();
+  });
 });

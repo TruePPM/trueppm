@@ -150,10 +150,10 @@ export function buildWorkspaceNavGroups({ linked }: { linked: boolean }): Settin
         { id: 'health',        label: 'System health',     to: anchor('health'),        keywords: 'status monitoring uptime components diagnostics probe readyz healthz liveness readiness heartbeat', icon: <NavIcon><ActivityNavIcon /></NavIcon> },
         // API rate limiting (#2316) — read-only operator posture from the health
         // endpoint; grouped next to System health as the other health-backed status.
-        { id: 'rate-limit',    label: 'API rate limiting', to: anchor('rate-limit'),    keywords: 'throttle limit requests quota abuse 429 ratelimit rps dos', icon: <NavIcon><SlidersIcon aria-hidden="true" /></NavIcon> },
+        { id: 'rate-limit',    label: 'API rate limiting', to: anchor('rate-limit'),    readOnly: true, keywords: 'throttle limit requests quota abuse 429 ratelimit rps dos', icon: <NavIcon><SlidersIcon aria-hidden="true" /></NavIcon> },
         // Observability (OTLP telemetry export) — a config form, rendered inline
         // on the consolidated page (#2298); still discoverable in the rail by name.
-        { id: 'observability', label: 'Observability',     to: anchor('observability'), keywords: 'otlp telemetry traces metrics opentelemetry otel export exporter endpoint collector grafana prometheus logs spans monitoring', icon: <NavIcon><ObservabilityNavIcon /></NavIcon> },
+        { id: 'observability', label: 'Observability',     to: anchor('observability'), readOnly: true, keywords: 'otlp telemetry traces metrics opentelemetry otel export exporter endpoint collector grafana prometheus logs spans monitoring', icon: <NavIcon><ObservabilityNavIcon /></NavIcon> },
         { id: 'retention',     label: 'Retention & purge', to: anchor('retention'),     keywords: 'gdpr purge data retention compliance delete audit residency privacy erasure ccpa dsar', icon: <NavIcon><ClockIcon aria-hidden="true" /></NavIcon> },
         // #2392 — operator control over the in-product report-a-bug affordance.
         { id: 'feedback',      label: 'Feedback',          to: anchor('feedback'),      keywords: 'report a bug support issue tracker helpdesk contact problem', icon: <NavIcon><ShieldNavIcon /></NavIcon> },

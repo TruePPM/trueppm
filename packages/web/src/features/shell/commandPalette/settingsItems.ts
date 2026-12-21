@@ -6,6 +6,7 @@
 import { ME_SETTINGS_LINKS } from '@/features/me/MeSettingsSubNav';
 import { buildProgramSettingsNav } from '@/features/settings/programSettingsNav';
 import { buildProjectSettingsNav } from '@/features/settings/projectSettingsNav';
+import { READ_ONLY_BADGE } from '@/features/settings/readOnlyBadge';
 import type { SettingsNavGroup, SettingsNavItem } from '@/features/settings/SettingsShell';
 import { buildWorkspaceNavGroups } from '@/features/settings/workspace/workspaceNav';
 import type { CommandItem } from './commandItems';
@@ -25,7 +26,7 @@ const SCOPE_LABEL = { project: 'Project', program: 'Program' } as const;
 
 function sectionItem(
   id: string,
-  section: Pick<SettingsNavItem, 'label' | 'keywords'>,
+  section: Pick<SettingsNavItem, 'label' | 'keywords' | 'readOnly'>,
   detail: string,
   run: () => void,
 ): CommandItem {
@@ -36,6 +37,7 @@ function sectionItem(
     tag: 'Settings',
     detail,
     keywords: section.keywords,
+    badge: section.readOnly ? READ_ONLY_BADGE : undefined,
     run,
   };
 }

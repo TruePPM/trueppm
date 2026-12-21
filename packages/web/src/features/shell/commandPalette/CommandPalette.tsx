@@ -288,6 +288,11 @@ function PaletteOption({
             EE
           </span>
         )}
+        {item.badge && (
+          <span className="tppm-mono rounded-chip border border-neutral-border px-1.5 py-0.5 text-xs text-neutral-text-secondary">
+            {item.badge}
+          </span>
+        )}
         <span
           className={`tppm-mono rounded-chip px-1.5 py-0.5 text-xs ${
             CHIP_CLASS[item.tag] ?? DEFAULT_CHIP_CLASS

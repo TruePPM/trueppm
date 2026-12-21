@@ -68,6 +68,8 @@ export interface CommandItem {
   tag: string;
   /** Muted context shown between the label and the chip (e.g. a task's "1.4.2 · In progress"). */
   detail?: string;
+  /** A status word shown as its own chip beside the tag (e.g. "Read-only"). */
+  badge?: string;
   /** Extra text folded into the match (e.g. a project's program name, a task's short id). */
   keywords?: string;
   /** Marks an edition-gated destination so the UI can badge it. */

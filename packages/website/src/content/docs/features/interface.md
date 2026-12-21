@@ -110,6 +110,10 @@ project's or program's own sections, first, each labeled with its name (for exam
 **Project · Atlas**). Only sections you can open are listed. Project and program
 sections are not searchable from elsewhere; the palette will say so when your query
 matches one.
+
+A section that only reports a value set by the server operator (**API rate limiting**,
+**Observability**) will carry a **Read-only** badge in the palette and in the settings
+rail's filter results.
 :::
 
 - **Run actions** in context.
