@@ -13,6 +13,7 @@ Covers:
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
 from unittest.mock import MagicMock, patch
 
@@ -42,6 +43,7 @@ from trueppm_api.apps.projects.services import (
     snapshot_committed_metrics,
     upsert_burndown_for_sprint,
 )
+from trueppm_api.apps.projects.views import SprintScopeChangeViewSet
 from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
 
 User = get_user_model()
@@ -1068,3 +1070,39 @@ def test_single_scope_change_refused_on_archived_project(
     resp = owner_client.post(f"/api/v1/scope-changes/{sc.pk}/{verb}/", {}, format="json")
     assert resp.status_code == 200
     assert resp.data["status"] == getattr(ScopeChangeStatus, expected)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("verb", ["accept", "reject"])
+def test_single_decision_hides_scope_change_from_non_member(
+    verb: str, project: Project, sprint: Sprint, owner: object, outsider: object
+) -> None:
+    """A non-member cannot tell a real scope change from a missing one (#996).
+
+    The service gate alone would answer 403 for an existing row and 404 for an
+    unknown id, which confirms that a UUID exists in a project the caller cannot
+    see. The member-scoped queryset is what makes both a 404.
+    """
+    row = _inject(_task(project, "Hidden", sprint=sprint), sprint, owner)
+    client = APIClient()
+    client.force_authenticate(user=outsider)
+
+    existing = client.post(f"/api/v1/scope-changes/{row.pk}/{verb}/", {}, format="json")
+    missing = client.post(f"/api/v1/scope-changes/{uuid.uuid4()}/{verb}/", {}, format="json")
+
+    assert existing.status_code == 404
+    assert (existing.status_code, existing.data) == (missing.status_code, missing.data)
+    row.refresh_from_db()
+    assert row.status == ScopeChangeStatus.PENDING
+
+
+@pytest.mark.django_db
+def test_scope_change_queryset_is_empty_for_non_member(
+    project: Project, sprint: Sprint, owner: object, outsider: object
+) -> None:
+    """The queryset itself fails closed, whatever permission classes sit above it (#996)."""
+    _inject(_task(project, "Hidden", sprint=sprint), sprint, owner)
+    view = SprintScopeChangeViewSet()
+    view.request = MagicMock(user=outsider)
+
+    assert not view.get_queryset().exists()
