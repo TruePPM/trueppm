@@ -474,13 +474,15 @@ def _cpm_finish_delta_days(earlier: Any, later: Any, calendar: Any) -> int | Non
 
 
 def _confidence_curve(histogram: list[dict[str, object]], total: int) -> list[dict[str, object]]:
-    """Cumulative P(finish ≤ date) S-curve derived from the histogram buckets.
+    """Cumulative P(finish <= date) S-curve derived from the histogram buckets.
 
     ``histogram`` is the already-binned ``[{date, count}]`` list in ascending date
-    order; ``total`` is the number of simulated runs. Returns one ``{date, pct}``
-    point per bucket carrying the cumulative share of runs that finished on or
-    before that bucket — the same value ``MonteCarloDetailPanel`` previously
-    accumulated in the browser (#987). Bounded to the bucket count (≤30 points).
+    order, each bucket labeled with the LAST day it covers (see
+    :func:`_mc_histogram`); ``total`` is the number of simulated runs. Because the
+    label is the bucket's closing day, the running count at a bucket is exactly
+    the number of runs finished on or before that label, so every point is the
+    counted share and the last point is the last simulated finish at 100%.
+    Bounded to the bucket count (<= 30 points).
     """
     if total <= 0:
         return []
@@ -496,13 +498,14 @@ def _distribution_for_persist(payload: dict[str, Any]) -> dict[str, Any]:
     """Shrink the distribution payload to fit MC_DISTRIBUTION_MAX_BYTES for storage (#1231).
 
     Takes the ``{histogram_buckets, confidence_curve, sensitivity}`` slice of the
-    full result and, if its serialized size exceeds the cap, down-samples the
-    histogram (keeps every Nth bucket, always retaining the first and last so the
-    spread endpoints survive) until it fits. The confidence curve is recomputed
-    from the thinned buckets so the two stay consistent; sensitivity is left intact
-    (it is bounded by the task count, not the bucket count).
+    full result and, if its serialized size exceeds the cap, merges neighboring
+    histogram buckets (each group keeps the last bucket's date and the group's
+    summed count) until it fits. Merging keeps every run counted, so the curve
+    recomputed from the merged buckets still ends at 100% on the last finish
+    date; sensitivity is left intact (it is bounded by the task count, not the
+    bucket count).
 
-    Returns a NEW dict — the caller's full ``result_dict`` (and the cache copy it
+    Returns a NEW dict. The caller's full ``result_dict`` (and the cache copy it
     feeds) is never mutated, so the live view still serves the full-resolution
     histogram while the persisted row is bounded against a pathological run.
     """
@@ -517,45 +520,48 @@ def _distribution_for_persist(payload: dict[str, Any]) -> dict[str, Any]:
 
     buckets: list[dict[str, object]] = list(dist["histogram_buckets"])
     total = sum(cast(int, b.get("count", 0)) for b in buckets)
-    # Increase the stride until the serialized payload fits. Always keep the first
-    # and last bucket so the distribution's min/max dates are preserved.
-    stride = 2
-    while len(json.dumps(dist).encode()) > cap and stride <= max(len(buckets), 2):
-        thinned = [b for i, b in enumerate(buckets) if i % stride == 0]
-        if buckets and buckets[-1] not in thinned:
-            thinned.append(buckets[-1])
+    group = 2
+    while len(json.dumps(dist).encode()) > cap and group <= max(len(buckets), 2):
+        merged = [
+            {
+                "date": chunk[-1]["date"],
+                "count": sum(cast(int, b["count"]) for b in chunk),
+            }
+            for chunk in (buckets[i : i + group] for i in range(0, len(buckets), group))
+        ]
         dist = {
-            "histogram_buckets": thinned,
-            "confidence_curve": _confidence_curve(thinned, total),
+            "histogram_buckets": merged,
+            "confidence_curve": _confidence_curve(merged, total),
             "sensitivity": dist["sensitivity"],
         }
-        stride += 1
+        group += 1
     return dist
 
 
 def _mc_histogram(dist: list[_date]) -> list[dict[str, object]]:
-    """Bin a Monte Carlo finish-date distribution into ≤30 ascending ``{date, count}``
-    buckets.
+    """Bin a Monte Carlo finish-date distribution into ascending ``{date, count}`` buckets.
 
     ``dist`` is the engine's sorted finish-date sample (earliest first). Returns an
-    empty list for an empty distribution. The midpoint date of each bucket is used as
-    its label so the histogram is symmetric around the sampled span.
+    empty list for an empty distribution. Buckets are whole days: a spread of 30
+    days or less gets one bucket per day, a wider one gets at most 30 buckets of
+    equal whole-day width. Each bucket is labeled with the LAST day it covers, so
+    the cumulative count at a label is exactly the runs finished on or before that
+    date, and the final label is the last simulated finish.
     """
     if not dist:
         return []
     min_ord = dist[0].toordinal()
-    max_ord = dist[-1].toordinal()
-    span = max(max_ord - min_ord, 1)
-    n_buckets = min(30, len(dist))
-    bucket_size = span / n_buckets
-    bucket_counts: dict[int, int] = {}
+    days = dist[-1].toordinal() - min_ord + 1
+    size = -(-days // 30)  # ceil: whole days per bucket, 1 while the spread fits 30 days
+    n_buckets = -(-days // size)
+    counts = [0] * n_buckets
     for d in dist:
-        idx = min(int((d.toordinal() - min_ord) / bucket_size), n_buckets - 1)
-        bucket_counts[idx] = bucket_counts.get(idx, 0) + 1
+        counts[(d.toordinal() - min_ord) // size] += 1
+    last_ord = min_ord + days - 1
     return [
         {
-            "date": _date.fromordinal(min_ord + int((i + 0.5) * bucket_size)).isoformat(),
-            "count": bucket_counts.get(i, 0),
+            "date": _date.fromordinal(min(min_ord + (i + 1) * size - 1, last_ord)).isoformat(),
+            "count": counts[i],
         }
         for i in range(n_buckets)
     ]
