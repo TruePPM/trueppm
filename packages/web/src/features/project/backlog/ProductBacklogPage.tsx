@@ -13,9 +13,11 @@
  *   back to the server order and show a reload notice.
  * - The score column renders the active prioritization model's computed score (922); it is
  *   hidden when the project has no model. Auto-rank sorts by score; a manual drag then wins.
- * - The bottom input quick-adds a title-only story (921): Enter commits and keeps focus, Esc
- *   clears. New stories land at the bottom of the backlog. The header "Add story" button
- *   focuses this input; "Plan sprint" routes to the Sprints view.
+ * - The bottom input quick-adds a story, bug, spike or tech-debt item (921, #2917). Enter
+ *   commits and opens the new item on story points once its row loads (closing returns
+ *   focus to the input); Shift+Enter commits and keeps focus; Esc clears. Pasting several
+ *   lines creates one item per line. New items land at the bottom of the backlog. The
+ *   header "Add story" button focuses this input; "Plan sprint" routes to the Sprints view.
  * - Clicking a DoR chip toggles ready/refine (the server enforces the readiness gate).
  * - Each row carries a sprint-commitment chip (Pulled / Proposed / Pending acceptance,
  *   web-rule 180) derived from the story's sprint membership, plus an assignee avatar.
@@ -118,6 +120,7 @@ import {
   useReparentStory,
   useSetDor,
 } from './hooks/useProductBacklog';
+import { useOpenWhenLoaded } from './useOpenWhenLoaded';
 import type { EpicGroup, GroomingHealth, ProductBacklog } from './types';
 
 type BacklogView = 'epic' | 'ranked';
@@ -691,11 +694,6 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   const [loadingFullBacklog, setLoadingFullBacklog] = useState(false);
   const [draft, setDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Read at response time by the quick-add's onSuccess, which closes over an old render.
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const selectedIdRef = useRef(selectedId);
-  selectedIdRef.current = selectedId;
 
   // ⌘Z / Ctrl+Z reverses a paste while its receipt is up. A field holding text keeps
   // the browser's own undo.
@@ -807,6 +805,17 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
     setAddingEpic(false);
     setEpicDraft('');
   }
+
+  const requestOpen = useOpenWhenLoaded(data, (id) => {
+    // Never pull focus from a next title already being typed, and never swap out an
+    // open drawer (its unsaved edits would go with it). A selection that no longer
+    // resolves to a row has no drawer to protect.
+    const rows = data ? [...data.epics.flatMap((g) => g.stories), ...data.ungrouped] : [];
+    const { story, epic } = resolveSelection(selectedId, rows, data?.epics ?? []);
+    if (draft || story || epic) return;
+    setCreatedId(id);
+    setSelectedId(id);
+  });
 
   // Flatten stories in render order to locate the next-sprint ready line — the row after
   // which cumulative ready points first reach the active sprint's capacity.
@@ -1058,16 +1067,12 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
     const name = draft.trim();
     if (!name) return;
     setDraft(''); // clear immediately so the PO can keep typing the next story
-    draftRef.current = '';
+    requestOpen(null);
     quickAdd.mutate(
       { name, type: quickAddType },
       {
         onSuccess: (id) => {
-          // Never pull focus from a next title already being typed, and never swap
-          // out an open drawer (its unsaved edits would go with it).
-          if (keepTyping || draftRef.current || selectedIdRef.current) return;
-          setCreatedId(id);
-          setSelectedId(id);
+          if (!keepTyping) requestOpen(id);
         },
         onError: () => setDraft(name),
       },

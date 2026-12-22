@@ -52,7 +52,12 @@ function apiStory(over: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-function groomingPayload(empty = false) {
+function groomingPayload(empty = false): {
+  epics: Array<Record<string, unknown>>;
+  ungrouped: Array<Record<string, unknown>>;
+  health: Record<string, number | null>;
+  scoring: { model: string };
+} {
   if (empty) {
     return {
       epics: [],

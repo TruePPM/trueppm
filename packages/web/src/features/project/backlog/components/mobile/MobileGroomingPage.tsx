@@ -30,6 +30,7 @@ import {
   useQuickAddStory,
   useSetDor,
 } from '../../hooks/useProductBacklog';
+import { useOpenWhenLoaded } from '../../useOpenWhenLoaded';
 import { BacklogTruncatedNotice } from '../BacklogTruncatedNotice';
 import { DOR_FILTER_ORDER, DorFilterChip, ToggleChip } from '../GroomingFilterChips';
 import { GroomingSearchInput } from '../GroomingSearchInput';
@@ -259,6 +260,14 @@ export function MobileGroomingPage() {
   // The item whose drawer a quick-add opened (#2917) — it takes focus on story points.
   const [createdId, setCreatedId] = useState<string | null>(null);
 
+  const requestOpen = useOpenWhenLoaded(data, (id) => {
+    // Another add already underway, or a drawer open: leave focus where it is.
+    const rows = data ? [...data.epics.flatMap((g) => g.stories), ...data.ungrouped] : [];
+    if (quickAddOpen || rows.some((s) => s.id === selectedId)) return;
+    setCreatedId(id);
+    setSelectedId(id);
+  });
+
   // Focus the quick-add title when the sheet opens (jsx-a11y forbids autoFocus; a
   // ref + effect is the sanctioned equivalent, mirroring StoryDetailDrawer).
   const quickAddRef = useRef<HTMLInputElement>(null);
@@ -324,8 +333,7 @@ export function MobileGroomingPage() {
           setDraft('');
           setQuickAddOpen(false);
           // Straight on to points and criteria, so intake is one visit (#2917).
-          setCreatedId(id);
-          setSelectedId(id);
+          requestOpen(id);
         },
       },
     );
