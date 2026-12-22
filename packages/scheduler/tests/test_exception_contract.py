@@ -535,14 +535,29 @@ def test_cost_model_with_an_overflowing_product_is_refused_not_nan(
         monte_carlo(_one_task_project(), runs=5, seed=1, cost=model)
 
 
-@pytest.mark.parametrize("field", ["hours_per_day", "actual_to_date"])
-def test_cost_model_scalar_beyond_the_bound_is_refused(field: str) -> None:
-    for bad in (1e308, 10**400):
+@pytest.mark.parametrize(
+    ("field", "values"),
+    [("hours_per_day", (1e308, 10**400)), ("actual_to_date", (math.inf, math.nan, 10**400, -1))],
+)
+def test_cost_model_scalar_beyond_the_bound_is_refused(
+    field: str, values: tuple[float, ...]
+) -> None:
+    for bad in values:
         model = CostModel(
             assignments=[CostAssignment(task_id="a", resource_id="r", rate=1.0)], **{field: bad}
         )
         with pytest.raises(SchedulerError):
             monte_carlo(_one_task_project(), runs=5, seed=1, cost=model)
+
+
+def test_cost_actual_to_date_above_the_operand_bound_is_priced() -> None:
+    """A large IDR or VND project's spend passes 1e12 and is only ever added."""
+    model = CostModel(
+        assignments=[CostAssignment(task_id="a", resource_id="r", rate=1.0)],
+        actual_to_date=5e15,
+    )
+    cost = monte_carlo(_one_task_project(), runs=5, seed=1, cost=model).cost
+    assert cost is not None and cost.p50 is not None and cost.p50 > 5e15
 
 
 def test_cost_percentiles_are_strict_json_at_the_largest_accepted_values() -> None:
@@ -885,8 +900,8 @@ def _junk_arities() -> list[tuple[str, int, tuple[str, ...]]]:
 @pytest.mark.parametrize(("name", "arity", "keywords"), _junk_arities())
 @pytest.mark.parametrize(
     "junk",
-    [None, "x", 1.5, [], 10**400, object()],
-    ids=["none", "str", "float", "list", "huge-int", "object"],
+    [None, "x", 1.5, [], 10**400, 10**5000, -(10**5000), object()],
+    ids=["none", "str", "float", "list", "huge-int", "unprintable-int", "negative", "object"],
 )
 def test_every_exported_function_refuses_junk_with_scheduler_error(
     name: str, arity: int, keywords: tuple[str, ...], junk: Any
@@ -894,6 +909,107 @@ def test_every_exported_function_refuses_junk_with_scheduler_error(
     fn = getattr(trueppm_scheduler, name)
     with contextlib.suppress(SchedulerError):
         fn(*([junk] * arity), **dict.fromkeys(keywords, junk))
+
+
+# The sweep above passes the same junk to every argument, so the first check to refuse
+# hides all the later ones. Here one argument at a time is junk and the rest are valid.
+_SWEEP_DAY = date(2026, 1, 5)
+_SWEEP_PROJECT = Project(
+    id="p",
+    name="p",
+    start_date=_SWEEP_DAY,
+    tasks=[Task(id="a", name="a", duration=timedelta(days=1))],
+)
+_SWEEP_CAL = Calendar()
+_VALID_ARGS: dict[str, dict[str, Any]] = {
+    "collect_leaves": {"task_id": "a", "children_map": {"a": ["b"]}},
+    "duration_percentiles": {"values": [1]},
+    "expand_summary_dependencies": {
+        "tasks": _SWEEP_PROJECT.tasks,
+        "deps": [],
+        "children_map": {},
+    },
+    "find_cycle": {"edges": [("a", "b")], "children_map": {}},
+    "forecast_throughput_delivery": {
+        "weekly_throughput": [1],
+        "remaining_count": 2,
+        "today": _SWEEP_DAY,
+        "runs": 5,
+        "seed": 1,
+    },
+    "forecast_velocity_delivery": {
+        "remaining_points": 2,
+        "velocity_samples": [1],
+        "sprint_length_days": 14,
+        "today": _SWEEP_DAY,
+        "runs": 5,
+        "seed": 1,
+    },
+    "monte_carlo": {
+        "project": _SWEEP_PROJECT,
+        "runs": 3,
+        "seed": 1,
+        "max_runs": None,
+        "max_tasks": None,
+        "sensitivity_cap": 5,
+        "max_lag_delta_cells": 10**6,
+        "max_index_cells": 10**6,
+        "deadline": None,
+        "return_samples": False,
+        "targets": None,
+        "cost": None,
+    },
+    "next_working_day": {"day": _SWEEP_DAY, "calendar": _SWEEP_CAL, "inclusive": True},
+    "previous_working_day": {"day": _SWEEP_DAY, "calendar": _SWEEP_CAL, "inclusive": True},
+    "nth_working_day": {"start": _SWEEP_DAY, "n": 2, "calendar": _SWEEP_CAL},
+    "working_day_count": {"start": _SWEEP_DAY, "finish": _SWEEP_DAY, "calendar": _SWEEP_CAL},
+    "perturb_task_duration": {"project": _SWEEP_PROJECT, "task_id": "a", "delta_days": 1},
+    "roll_up_summary": {"task_id": "s", "leaves": _SWEEP_PROJECT.tasks, "name": "s"},
+    "schedule": {"project": _SWEEP_PROJECT},
+    "velocity_band_dates": {
+        "cpm_finish": _SWEEP_DAY,
+        "remaining": 3,
+        "sprint_days": 14,
+        "velocity_low": 1,
+        "avg": 2,
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "name", [name for name, _, _ in _junk_arities()], ids=[n for n, _, _ in _junk_arities()]
+)
+def test_one_junk_argument_among_valid_ones_raises_only_scheduler_error(name: str) -> None:
+    """A new export has to add its row to ``_VALID_ARGS``; so does a new parameter."""
+    fn = getattr(trueppm_scheduler, name)
+    valid = _VALID_ARGS[name]
+    assert set(valid) == set(inspect.signature(fn).parameters)
+    fn(**valid)
+    junk: tuple[Any, ...] = (
+        None,
+        "x",
+        1.5,
+        math.nan,
+        -1,
+        0,
+        10**400,
+        10**5000,
+        -(10**5000),
+        [],
+        {},
+        [None],
+        ["x"],
+        [10**5000],
+        [(10**5000, 10**5000)],
+        {"a": 10**5000},
+        {"a": [10**5000]},
+        _nested(),
+        object(),
+    )
+    for parameter in valid:
+        for value in junk:
+            with contextlib.suppress(SchedulerError):
+                fn(**{**valid, parameter: value})
 
 
 def _nested(depth: int = 100_000) -> list[Any]:
@@ -1012,3 +1128,35 @@ def test_forecast_helpers_accept_other_real_numbers(number: Callable[[int], Any]
 def test_forecast_helpers_refuse_non_finite_numbers(bad: Any) -> None:
     with pytest.raises(InvalidScheduleInput):
         duration_percentiles([bad])
+
+
+def test_forecast_helpers_accept_one_dimensional_numpy_histories() -> None:
+    today = date(2026, 1, 5)
+    history = np.array([3, 4])
+    assert duration_percentiles(history) == duration_percentiles([3, 4])  # type: ignore[arg-type]
+    assert forecast_throughput_delivery(
+        history, 9, today=today, runs=20
+    ) == forecast_throughput_delivery([3, 4], 9, today=today, runs=20)
+    assert forecast_velocity_delivery(
+        9,
+        history.astype(float),  # type: ignore[arg-type]
+        sprint_length_days=14,
+        today=today,
+        runs=20,
+    ) == forecast_velocity_delivery(9, [3, 4], sprint_length_days=14, today=today, runs=20)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        np.array([[1, 2]]),
+        np.array(1),
+        np.array(["1"]),
+        np.array([1], dtype="timedelta64[ns]"),
+        np.zeros(100_001),
+    ],
+    ids=["2d", "0d", "strings", "timedelta", "too-long"],
+)
+def test_forecast_helpers_refuse_other_arrays(bad: Any) -> None:
+    with pytest.raises(InvalidScheduleInput):
+        duration_percentiles(bad)

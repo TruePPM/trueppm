@@ -27,6 +27,7 @@ rate change re-prices the remaining work and, in ``actual_to_date``, past work t
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
@@ -43,11 +44,13 @@ if TYPE_CHECKING:
 #: The confidence levels a :class:`CostForecast` computes, matching the dates.
 COST_LEVELS = (50, 80, 95)
 
-#: Largest ``rate``, ``units``, ``hours_per_day`` or ``actual_to_date`` accepted. Each is
+#: Largest ``rate``, ``units`` or ``hours_per_day`` accepted. Each is
 #: finite on its own, but the collector multiplies three of them and sums the runs, so an
 #: unbounded finite value (``1e308``) overflows to infinity and the percentiles go NaN
 #: with ``computable=True`` (#5467). 1e12 is far above any real currency amount while a
 #: product of three of them times the largest span stays well inside float64.
+#: ``actual_to_date`` is only added, never multiplied, and is a whole project's spend in
+#: a currency such as IDR or VND, so it is bounded by finiteness alone.
 _COST_OPERAND_MAX = 1e12
 
 
@@ -115,15 +118,16 @@ class CostModel:
 
         Raises:
             InvalidScheduleInput: ``project`` is not a :class:`~trueppm_scheduler.Project`,
-                an assignment names a task not in ``project``, or an amount, rate or
-                units value is not a number in ``[0, 1e12]``.
+                an assignment names a task not in ``project``, a rate, units or
+                ``hours_per_day`` value is not a number in ``[0, 1e12]``, or
+                ``actual_to_date`` is not a finite number of at least 0.
         """
         if not isinstance(project, Project):
             raise InvalidScheduleInput(f"validate() needs a Project, got {type(project).__name__}")
         # Local import: ``engine.summary`` imports from the montecarlo package.
         from trueppm_scheduler.engine.summary import _leaf_project
 
-        _finite_non_negative(self.actual_to_date, "cost.actual_to_date")
+        _finite_non_negative(self.actual_to_date, "cost.actual_to_date", sys.float_info.max)
         _finite_non_negative(self.hours_per_day, "cost.hours_per_day")
         # A summary id is a task of the un-expanded project, so name it as one before
         # the expansion drops it from the leaf network (#4171).
@@ -204,14 +208,14 @@ class CostForecast:
         }
 
 
-def _finite_non_negative(value: object, what: str) -> float:
+def _finite_non_negative(value: object, what: str, upper: float = _COST_OPERAND_MAX) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise InvalidScheduleInput(f"{what} must be a number, got {_short_repr(value)}")
     # Compared, never converted: ``math.isfinite(10**400)`` raises OverflowError, and a NaN
     # fails ``0 <= value`` so it is refused with the infinities.
-    if not 0 <= value <= _COST_OPERAND_MAX:
+    if not 0 <= value <= upper:
         raise InvalidScheduleInput(
-            f"{what} must be a number between 0 and {_COST_OPERAND_MAX:g}, got {_short_repr(value)}"
+            f"{what} must be a number between 0 and {upper:g}, got {_short_repr(value)}"
         )
     return float(value)
 

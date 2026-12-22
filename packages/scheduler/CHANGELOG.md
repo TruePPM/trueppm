@@ -20,6 +20,15 @@ Upgrading from 0.4? The changes you have to act on are collected, with a before 
 
 ### Changed
 
+- **Breaking: some inputs that were accepted are now refused with
+  `InvalidScheduleInput`** ([#5466](https://gitlab.com/trueppm/trueppm/-/issues/5466),
+  [#5470](https://gitlab.com/trueppm/trueppm/-/issues/5470)):
+  `velocity_band_dates(sprint_days=...)` must be an integer from 1 to 366 (`14.0` and
+  `0` are refused); `next_working_day`, `previous_working_day`, `nth_working_day` and
+  `working_day_count` refuse a `datetime` (pass `.date()`);
+  `expand_summary_dependencies` takes `tasks` and `deps` only as a list or tuple; and a
+  forecast history or sample must be a list, tuple or 1-D numpy array.
+
 - **Breaking: every exported dataclass is now constructed by keyword only**
   ([#3788](https://gitlab.com/trueppm/trueppm/-/issues/3788)). `Task`, `Project`,
   `Calendar`, `Dependency`, `DateRange`, `MonteCarloResult` and the other 14

@@ -85,7 +85,17 @@ def _number(value: object, name: str) -> float:
 
 
 def _number_list(values: object, name: str, *, allow_none: bool = False) -> list[float | None]:
-    """A bounded list of :func:`_number` values (``None`` kept when ``allow_none``)."""
+    """A bounded list of :func:`_number` values (``None`` kept when ``allow_none``).
+
+    A 1-D numpy array is read as its ``tolist()``. Datetime and timedelta arrays are not:
+    at nanosecond resolution ``tolist()`` turns them into plain ints.
+    """
+    if isinstance(values, np.ndarray) and values.ndim == 1 and values.dtype.kind not in "mM":
+        if values.size > _MAX_HISTORY_LEN:  # before ``tolist()`` copies it
+            raise InvalidScheduleInput(
+                f"{name} holds {values.size} values; the maximum is {_MAX_HISTORY_LEN}."
+            )
+        values = values.tolist()
     if not isinstance(values, (list, tuple)):
         raise InvalidScheduleInput(f"{name} must be a list of numbers, got {_short_repr(values)}.")
     if len(values) > _MAX_HISTORY_LEN:
@@ -261,12 +271,14 @@ def forecast_velocity_delivery(
 
     Args:
         remaining_points: Story points still to deliver: a finite number from 0 to 1e12.
-        velocity_samples: Completed points of each eligible closed sprint: at most
+        velocity_samples: Completed points of each eligible closed sprint, as a list,
+            tuple or 1-D numpy array of at most
             100,000 finite numbers from 0 to 1e12 (``None`` entries are skipped). Zero is
             an observation; exclude ineligible sprints before calling.
-        sprint_length_days: Length of a sprint, 1 to :data:`MAX_SPRINT_LENGTH_DAYS`, in
-            days of the **seven-day** week this function schedules on, so calendar
-            days. ``Project.sprint_length_days`` counts *working* days of the project's
+        sprint_length_days: Length of a sprint, an integer up to
+            :data:`MAX_SPRINT_LENGTH_DAYS` (longer is refused, and below 1 returns
+            ``None``), in days of the **seven-day** week this function schedules on, so
+            calendar days. ``Project.sprint_length_days`` counts *working* days of the project's
             own calendar: a two-week sprint is ``14`` here and ``10`` there on a
             Monday-to-Friday calendar. The two give the same dates only for a project
             on a seven-day calendar, where ``14`` means the same in both.
@@ -371,9 +383,9 @@ def forecast_throughput_delivery(
 
     Args:
         weekly_throughput: Completed items per week, oldest first, zero-filled across
-            the window: at most 100,000 finite numbers from 0 to 1e12 (``None`` counts
-            as zero). Leading zero weeks are ignored; interior and trailing zeros are
-            real stalls.
+            the window, as a list, tuple or 1-D numpy array of at most 100,000 finite
+            numbers from 0 to 1e12 (``None`` counts as zero). Leading zero weeks are
+            ignored; interior and trailing zeros are real stalls.
         remaining_count: Items still to deliver: a finite number from 0 to 1e12.
         today: Anchor date the projection counts forward from: a plain ``date``, not a
             ``datetime``.
@@ -481,7 +493,8 @@ def velocity_band_dates(
     sprint_days = _integer(sprint_days, "sprint_days")
     if not 1 <= sprint_days <= MAX_SPRINT_LENGTH_DAYS:
         raise InvalidScheduleInput(
-            f"sprint_days must be between 1 and {MAX_SPRINT_LENGTH_DAYS}, got {sprint_days}."
+            f"sprint_days must be between 1 and {MAX_SPRINT_LENGTH_DAYS}, "
+            f"got {_short_repr(sprint_days)}."
         )
     low = None if velocity_low is None else _number(velocity_low, "velocity_low")
     mean = None if avg is None else _number(avg, "avg")
