@@ -1088,6 +1088,17 @@ async def _get_resource_utilization(
     }
 
 
+async def _get_allocation_check(
+    client: TruePPMClient, project_id: str, resource_id: str, share_pct: int, start: str, end: str
+) -> dict[str, Any]:
+    """The server's verdict as sent: a null figure is an answer (``withheld``), not a gap."""
+    payload = await client.get(
+        f"projects/{project_id}/allocation-check/",
+        params={"resource": resource_id, "share_pct": share_pct, **_window_params(start, end)},
+    )
+    return dict(payload) if isinstance(payload, Mapping) else {}
+
+
 async def _get_sprint_commitment_status(client: TruePPMClient, sprint_id: str) -> dict[str, Any]:
     """The sprint's at-risk committed tasks and open scope changes (ADR-1485 D3).
 
@@ -1880,6 +1891,41 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         _require_uuid("project_id", project_id)
         return await _get_resource_utilization(client, project_id, start, end)
+
+    @tool()
+    async def get_allocation_check(
+        project_id: str, resource_id: str, share_pct: int, start: str, end: str
+    ) -> dict[str, Any]:
+        """Would booking this person on this project fit? Nothing is booked. Read-only.
+
+        The verdict a person sees before saving the same booking. ``fits`` is the
+        server's answer; use it as sent rather than adding up units. Each entry of
+        ``weeks`` has ``load_pct`` against its own ``ceiling_pct``, ``over``, and
+        ``breaks`` (over because of this booking; only a breaking week makes ``fits``
+        false). When it does not fit, ``first_breaking_week.contributions`` lists what
+        adds up to that week and ``resolutions`` says what each way out would leave:
+        ``shorten``, ``move`` and ``accept``. Accepting an overage is a decision for a
+        person, with a reason; you can propose it and never make it.
+
+        A null ``load_pct``, ``peak_pct`` or ``pct`` marked ``withheld`` (the
+        ``other_work`` line) means the figure includes work you may not read. It still
+        counts toward ``fits``. Say that it is withheld; do not estimate it.
+
+        The verdict holds for ``as_of`` only. Needs the Resource Manager role or higher
+        on the project; ``HTTP 400`` on ``resource`` means the person is on no roster
+        you manage, or does not exist.
+
+        Args:
+            project_id: The project's UUID.
+            resource_id: The person's resource UUID, such as from ``get_resource_allocation``.
+            share_pct: Share of full time held every week, 0 to 400. It replaces any
+                booking the person already has on this project.
+            start: First day, ``YYYY-MM-DD``.
+            end: Last day, inclusive, ``YYYY-MM-DD``. At most 104 weeks.
+        """
+        _require_uuid("project_id", project_id)
+        _require_uuid("resource_id", resource_id)
+        return await _get_allocation_check(client, project_id, resource_id, share_pct, start, end)
 
     @tool()
     async def get_sprint_commitment_status(sprint_id: str) -> dict[str, Any]:

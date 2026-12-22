@@ -123,10 +123,10 @@ AGENT_AREA_COVERS: dict[str, str] = {
         "explains a computed date."
     ),
     "resources": (
-        "Project cost and rates, utilization, resource allocation, the resource heat map "
-        "and summary, program resource contention, the over-allocated count on the "
-        "project overview, and the resource assignments and overallocation flags on "
-        "each task (left out of task reads without this area)."
+        "Project cost and rates, utilization, resource allocation, the allocation check, "
+        "the resource heat map and summary, program resource contention, the "
+        "over-allocated count on the project overview, and the resource assignments and "
+        "overallocation flags on each task (left out of task reads without this area)."
     ),
     "baselines": "Baselines, their task snapshots and baseline variance.",
 }

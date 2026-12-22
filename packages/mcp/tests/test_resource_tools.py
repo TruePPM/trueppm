@@ -11,6 +11,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from trueppm_mcp.client import DEFAULT_MAX_ROWS, TruePPMClient
 from trueppm_mcp.config import Settings
 from trueppm_mcp.tools import (
+    _get_allocation_check,
     _get_resource_allocation,
     _get_resource_contention,
     _get_resource_utilization,
@@ -124,5 +125,41 @@ async def test_bad_arguments_make_no_request(
     async with _client(settings, {}, seen) as client:
         with pytest.raises(ToolError):
             await _get_resource_allocation(client, ID, start, None, resource_ids)
+
+    assert seen == []
+
+
+async def test_allocation_check_is_one_get_and_returns_the_verdict_as_sent(
+    settings: Settings,
+) -> None:
+    """A withheld (null) figure reaches the client: dropping it would read as missing data."""
+    verdict = {
+        "fits": False,
+        "peak_pct": None,
+        "peak_reason": "withheld",
+        "weeks": [{"week_start": "2026-03-02", "load_pct": None, "reason": "withheld"}],
+        "resolutions": {"shorten": {"available": False, "start": None}},
+    }
+    seen: list[httpx.Request] = []
+    async with _client(settings, verdict, seen) as client:
+        result = await _get_allocation_check(client, ID, ID, 50, "2026-03-02", "2026-03-06")
+
+    assert result == verdict
+    assert [(r.method, r.url.path) for r in seen] == [
+        ("GET", f"/api/v1/projects/{ID}/allocation-check/")
+    ]
+    assert dict(seen[0].url.params) == {
+        "resource": ID,
+        "share_pct": "50",
+        "start": "2026-03-02",
+        "end": "2026-03-06",
+    }
+
+
+async def test_allocation_check_refuses_a_bad_date_before_any_request(settings: Settings) -> None:
+    seen: list[httpx.Request] = []
+    async with _client(settings, {}, seen) as client:
+        with pytest.raises(ToolError):
+            await _get_allocation_check(client, ID, ID, 50, "Monday", "2026-03-06")
 
     assert seen == []

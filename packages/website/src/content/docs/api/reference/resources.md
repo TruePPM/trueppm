@@ -327,13 +327,15 @@ succeeded on an archived project.
 ## Allocation check
 
 :::note[Ships in 0.5]
-`POST /api/v1/allocations/` and the roster entry's booking fields ship in 0.5.
+`POST /api/v1/allocations/`, `GET /api/v1/projects/{id}/allocation-check/` and the roster
+entry's booking fields ship in 0.5.
 :::
 
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/v1/allocations/?dry_run=1` | Verdict on a proposed booking; writes nothing |
 | POST | `/api/v1/allocations/` | Check and save the booking |
+| GET | `/api/v1/projects/{id}/allocation-check/` | The same verdict, read-only; open to agent tokens |
 
 Body: `project`, `resource`, `share_pct` (0 to 400; `0` removes the booking),
 `start`, `end` (inclusive, at most 104 weeks, years 2000 to 2200), and optionally
@@ -372,11 +374,29 @@ way as a dry run, so on unchanged data the two verdicts differ only in `as_of`.
 Saves for one person are serialized, so two concurrent bookings cannot jointly
 pass the ceiling. The request honors the `Idempotency-Key` header, so a retried
 save is replayed and does not notify the person twice. A full-scope personal access token acts as its owner; a
-read-only agent token is refused, including for a dry run (agent access is
-tracked in #5146). `share_pct`,
+read-only agent token is refused, including for a dry run, and uses the read below.
+`share_pct`,
 `share_start`, `share_end` and the `overage_*` fields are read-only on
 `/api/v1/project-resources/`. The `overage_*` values are returned only to the
 Resource Manager role or above and to the booked person; others read them empty.
+
+### Read-only check
+
+`GET /api/v1/projects/{id}/allocation-check/` takes `resource`, `share_pct`, `start` and
+`end` as query parameters, all required, with the limits above. A `200` is the `verdict`
+object itself, equal to the one the dry run returns to the same person. The route saves
+nothing and takes no `accept_overage`. It answers `400`, `403` and `503` for the same
+reasons as the dry run.
+
+An `mcp:read` token may call it and is judged on its owner's role and signals. Three more
+rules apply to an agent token only:
+
+- It needs read on the **Resources** capability area, or the request is a `403`.
+- If the project in the path is closed to agents, the request is a `403`. Load on any
+  other project closed to agents counts toward the verdict and is `withheld`, and a person
+  who is only on the rosters of such projects gets the unknown-`resource` `400`.
+- Calls count against the compute-heavy per-token rate limit
+  ([limits](/administration/configuration/limits/)).
 
 ## Load across your projects
 

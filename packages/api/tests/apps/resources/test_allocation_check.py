@@ -12,10 +12,13 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.notifications.models import Notification
+from trueppm_api.apps.projects import agent_scope
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
     ApiToken,
@@ -199,21 +202,31 @@ def test_person_off_every_schedulable_roster_is_indistinguishable_from_none(
     assert mine_row(world) is None
 
 
-def test_anonymous_and_agent_tokens_are_refused(world: dict[str, Any]) -> None:
-    assert APIClient().post(URL, body(world), format="json").status_code == 401
+def bearer(world: dict[str, Any], *scopes: str, **grant: str) -> APIClient:
+    """A client holding a token the booker owns; ``grant`` sets its capability scope."""
     raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
     ApiToken.objects.create(
         owner=world["booker"],
         created_by=world["booker"],
         name="agent",
-        scopes=["mcp:read"],
+        scopes=list(scopes) or ["mcp:read"],
+        agent_scope={**agent_scope.DEFAULT_GRANT, **grant} if grant else None,
         token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
         token_hash=sha256_hex(raw),
     )
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    return client
+
+
+@pytest.mark.parametrize("query", ["?dry_run=1", ""])
+def test_anonymous_and_agent_tokens_are_refused(world: dict[str, Any], query: str) -> None:
+    assert APIClient().post(URL + query, body(world), format="json").status_code == 401
     # The view does not opt in to agent tokens, so authentication itself refuses one.
-    assert client.post(f"{URL}?dry_run=1", body(world), format="json").status_code == 401
+    # An agent reads the verdict on the GET route instead (see the agent section below).
+    accepting = body(world, accept_overage=True, reason="Launch week")
+    assert bearer(world).post(URL + query, accepting, format="json").status_code == 401
+    assert mine_row(world) is None
 
 
 def test_malformed_dry_run_is_a_field_keyed_400(world: dict[str, Any]) -> None:
@@ -669,15 +682,15 @@ def test_failed_check_holds_the_change(
     assert mine_row(world) is None
 
 
-@pytest.mark.parametrize("failing", ["_scope", "after_write"])
+@pytest.mark.parametrize("failing", ["_caller_scope", "after_write"])
 def test_failure_anywhere_in_check_and_save_is_503_and_saves_nothing(
     world: dict[str, Any], monkeypatch: pytest.MonkeyPatch, failing: str
 ) -> None:
     def boom(*args: Any, **kwargs: Any) -> None:
         raise RuntimeError("boom")
 
-    if failing == "_scope":
-        monkeypatch.setattr(allocation_views.AllocationView, "_scope", boom)
+    if failing == "_caller_scope":
+        monkeypatch.setattr(allocation_views, "_caller_scope", boom)
     else:
         # Raises inside ``_save`` after the booking row is written: it must roll back.
         monkeypatch.setattr(allocation_views, "create_event_notifications", boom)
@@ -801,3 +814,179 @@ def test_the_overage_notice_names_the_ceiling_of_the_week_it_names(world: dict[s
     assert resp.status_code in (200, 201), resp.content
     note = Notification.objects.get(recipient=world["person"].user)
     assert "ceiling of 100.0%" in note.body
+
+
+# --- The read-only route an agent uses (#5146) -----------------------------
+
+
+def check(client: APIClient, world: dict[str, Any], **overrides: Any) -> Any:
+    params = body(world, **overrides)
+    return client.get(f"/api/v1/projects/{params.pop('project')}/allocation-check/", params)
+
+
+def same_verdict(world: dict[str, Any], client: APIClient, **overrides: Any) -> dict[str, Any]:
+    """Assert the read equals the owner's dry run, and return it."""
+    owner, agent = dry(world, **overrides), check(client, world, **overrides)
+    assert (owner.status_code, agent.status_code) == (200, 200), agent.data
+    expected, got = owner.json()["verdict"], agent.json()
+    expected.pop("as_of")
+    assert got.pop("as_of")
+    assert got == expected
+    return got
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {},  # breaks in week 2, on load the owner may not read
+        {"share_pct": 20},  # fits
+        {"share_pct": 0},
+        {"share_pct": 120, "end": day(4)},  # breaks in the first week
+    ],
+)
+def test_a_read_token_gets_the_dry_run_verdict(
+    world: dict[str, Any], overrides: dict[str, Any]
+) -> None:
+    task_on(world["home"], world["person"], "0.20", 0, 18)
+    same_verdict(world, bearer(world), **overrides)
+
+
+@pytest.mark.parametrize("role", [None, Role.MEMBER, Role.ADMIN, Role.SCHEDULER])
+def test_a_read_token_sees_the_load_its_owner_sees(world: dict[str, Any], role: int | None) -> None:
+    if role is not None:
+        ProjectMembership.objects.create(user=world["booker"], project=world["theirs"], role=role)
+    verdict = same_verdict(world, bearer(world))
+    # Named only where the owner may read per-person load, as on the dry run.
+    assert ("Secret" in str(verdict)) is (role == Role.SCHEDULER)
+    assert (verdict["peak_pct"] is None) is (role != Role.SCHEDULER)
+
+
+def test_a_read_token_cannot_save_or_accept_an_overage(world: dict[str, Any]) -> None:
+    client = bearer(world)
+    check(client, world)  # the workspace row is created on first use
+    before = list(ProjectResource.objects.order_by("pk").values())
+    with CaptureQueriesContext(
+        connection,
+    ) as queries:
+        resp = check(client, world, dry_run="0", accept_overage="true", reason="Launch week")
+    assert resp.status_code == 200
+    assert resp.data["fits"] is False
+    assert "saved" not in resp.data
+    # The agent audit trail and the token's last use are the only rows it touches.
+    written = {
+        q["sql"].split('"')[1]
+        for q in queries.captured_queries
+        if q["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
+    }
+    assert "agents_agent_action" in written  # the capture works, and the read is audited
+    assert {t for t in written if not t.startswith("agents_")} <= {ApiToken._meta.db_table}
+
+    url = f"/api/v1/projects/{world['mine'].pk}/allocation-check/"
+    accepting = body(world, accept_overage=True, reason="Launch week")
+    for method in ("post", "put", "patch", "delete"):
+        assert getattr(client, method)(url, accepting, format="json").status_code in (403, 405)
+        # Not a token rule only: the route has no write handler for a person either.
+        assert getattr(world["client"], method)(url, accepting, format="json").status_code == 405
+    assert list(ProjectResource.objects.order_by("pk").values()) == before
+    assert not Notification.objects.filter(recipient=world["person"].user).exists()
+
+
+@pytest.mark.parametrize("role", [None, Role.VIEWER, Role.MEMBER])
+def test_the_check_needs_resource_manager(world: dict[str, Any], role: int | None) -> None:
+    ProjectMembership.objects.filter(user=world["booker"], project=world["mine"]).delete()
+    if role is not None:
+        ProjectMembership.objects.create(user=world["booker"], project=world["mine"], role=role)
+    assert check(bearer(world), world).status_code == 403
+    assert check(world["client"], world).status_code == 403
+    assert check(APIClient(), world).status_code == 401
+
+
+def test_the_check_refuses_an_archived_project_like_the_dry_run(world: dict[str, Any]) -> None:
+    Project.objects.filter(pk=world["mine"].pk).update(is_archived=True)
+    assert dry(world).status_code == check(bearer(world), world).status_code == 403
+
+
+def test_the_check_is_not_a_directory_of_people(world: dict[str, Any]) -> None:
+    ProjectResource.objects.filter(project=world["home"]).delete()
+    client = bearer(world)
+    hidden = check(client, world)
+    missing = check(client, world, resource=str(uuid.uuid4()))
+    assert hidden.status_code == missing.status_code == 400
+    assert hidden.data == missing.data
+
+
+def test_the_check_validates_its_parameters(world: dict[str, Any]) -> None:
+    client = bearer(world)
+    url = f"/api/v1/projects/{world['mine'].pk}/allocation-check/"
+    assert set(client.get(url).data) == {"resource", "share_pct", "start", "end"}
+    assert set(check(client, world, end=day(-1)).data) == {"end"}
+    assert set(check(client, world, share_pct=401).data) == {"share_pct"}
+
+
+def test_a_failed_check_is_503(world: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(**_: Any) -> None:
+        raise RuntimeError("db gone")
+
+    monkeypatch.setattr(allocation_views, "build_verdict", boom)
+    resp = check(bearer(world), world)
+    assert (resp.status_code, resp.data["code"]) == (503, "allocation_check_unavailable")
+
+
+def test_the_check_needs_the_resources_area(world: dict[str, Any]) -> None:
+    refused = check(bearer(world, resources="none"), world)
+    assert refused.status_code == 403
+    assert refused.data["refusal"]["constraint"] == "capability_scope"
+
+
+def test_a_token_without_the_read_scope_is_refused(world: dict[str, Any]) -> None:
+    assert check(bearer(world, "webhooks:manage"), world).status_code in (401, 403)
+
+
+def test_a_project_closed_to_agents_is_refused_to_agents_only(world: dict[str, Any]) -> None:
+    Project.objects.filter(pk=world["mine"].pk).update(mcp_enabled=False)
+    assert check(bearer(world), world).status_code == 403
+    assert check(world["client"], world).status_code == 200
+
+
+def test_load_on_a_project_closed_to_agents_counts_but_is_withheld(world: dict[str, Any]) -> None:
+    """The URL guard sees only the target project; the verdict reads every project."""
+    side = side_project(world)
+    ProjectResource.objects.create(
+        project=side, resource=world["person"], share_pct=70, share_start=date(0), share_end=date(4)
+    )
+    client = bearer(world)
+    assert "Side" in str(same_verdict(world, client, end=day(4)))
+
+    Project.objects.filter(pk=side.pk).update(mcp_enabled=False)
+    person = dry(world, end=day(4)).data["verdict"]
+    assert person["first_breaking_week"]["load_pct"] == 120.0
+    agent = check(client, world, end=day(4)).data
+    # The answer is the person's answer; the name and the figures are not given.
+    assert agent["fits"] is person["fits"] is False
+    assert "Side" not in str(agent)
+    assert {70.0, 120.0}.isdisjoint(numbers(agent))
+    assert (agent["peak_pct"], agent["peak_reason"]) == (None, "withheld")
+
+
+def test_a_roster_closed_to_agents_does_not_admit_its_people(world: dict[str, Any]) -> None:
+    Project.objects.filter(pk=world["home"].pk).update(mcp_enabled=False)
+    client = bearer(world)
+    hidden = check(client, world)
+    assert hidden.status_code == 400
+    assert hidden.data == check(client, world, resource=str(uuid.uuid4())).data
+    assert dry(world).status_code == 200
+
+
+def test_the_check_is_bounded_and_spends_the_compute_bucket(world: dict[str, Any]) -> None:
+    """A 104-week window over the ceiling is the worst case: every move is evaluated."""
+    view = allocation_views.AllocationCheckView()
+    assert view.mcp_compute_heavy is True
+    ProjectResource.objects.filter(project=world["theirs"]).update(share_end=date(2000))
+    client = bearer(world)
+    check(client, world)  # warm the per-process caches
+    counts = []
+    for end in (day(13), day(727)):
+        with CaptureQueriesContext(connection) as queries:
+            assert check(client, world, end=end).status_code == 200
+        counts.append(len(queries))
+    assert counts[0] == counts[1]

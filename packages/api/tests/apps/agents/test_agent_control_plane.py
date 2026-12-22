@@ -792,6 +792,7 @@ def test_every_area_governs_a_routed_mcp_view() -> None:
     assert "[resource_allocation]" in joined["resources"]
     assert "[heatmap]" in joined["resources"]
     assert "[utilization]" in joined["resources"]
+    assert "allocation-check/" in joined["resources"]
     assert "schedule/driving-chain/" in joined["dependencies"]
     assert "schedule/derivation/" in joined["dependencies"]
     assert "schedule/feasibility/" in joined["dependencies"]
@@ -826,6 +827,7 @@ def test_resources_none_refuses_cost_and_resource_reads(world: dict[str, Any]) -
         cost,
         f"/api/v1/projects/{pk}/utilization/",
         f"/api/v1/projects/{pk}/resource-allocation/",
+        f"/api/v1/projects/{pk}/allocation-check/",
         f"/api/v1/projects/{pk}/resources/heatmap/",
         f"/api/v1/projects/{pk}/resources/summary/",
         f"/api/v1/programs/{world['program'].id}/resource-contention/",

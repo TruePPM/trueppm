@@ -28370,6 +28370,174 @@
                 }
             }
         },
+        "/api/v1/projects/{id}/allocation-check/": {
+            "get": {
+                "operationId": "project_allocation_check",
+                "description": "Judge a proposed booking of one person on this project; save nothing.\n\nThe verdict `POST /api/v1/allocations/?dry_run=1` returns, open to read-only\nagent tokens. Resource Manager or above on the project. A figure that includes\nload the caller may not read is null and marked `withheld`.",
+                "summary": "Verdict for a proposed booking (read-only)",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "end",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Last day of the booking, inclusive; at most 104 weeks.",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "query",
+                        "name": "resource",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The person, who must be on a roster you schedule.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_pct",
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 400,
+                            "minimum": 0
+                        },
+                        "description": "Share of full time held every week of the window. 0 removes the booking.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "First day of the booking.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "resources"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationVerdict"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "A parameter failed validation (field-keyed), or `resource` is not on a roster you schedule (the same body as an unknown resource)."
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{id}/archive/": {
             "post": {
                 "operationId": "v1_projects_archive_create",
@@ -80046,13 +80214,10 @@
                 "type": "object",
                 "description": "A proposed booking of one person on one project.",
                 "properties": {
-                    "project": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
                     "resource": {
                         "type": "string",
-                        "format": "uuid"
+                        "format": "uuid",
+                        "description": "The person, who must be on a roster you schedule."
                     },
                     "share_pct": {
                         "type": "integer",
@@ -80062,11 +80227,17 @@
                     },
                     "start": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "First day of the booking."
                     },
                     "end": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "Last day of the booking, inclusive; at most 104 weeks."
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid"
                     },
                     "accept_overage": {
                         "type": "boolean",

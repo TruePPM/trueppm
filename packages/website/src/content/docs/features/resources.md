@@ -411,7 +411,7 @@ which covers one sprint on one project; the
 
 :::note[Ships in 0.5]
 Bookings and the allocation check, `POST /api/v1/allocations/`, ship in 0.5, in
-the API only. In 0.4 there is no booking: you set a roster entry's capacity
+the API and MCP server only, not the web app. In 0.4 there is no booking: you set a roster entry's capacity
 override or assign task units, and you see over-allocation after saving.
 :::
 
@@ -464,7 +464,12 @@ cannot run, nothing is saved. Checking, saving and accepting all need the
 **Resource Manager** role or above on the project.
 
 The ceiling is enforced on bookings only. Assigning task units still warns and saves.
-Read-only agent tokens cannot use the check yet; agent access is tracked in #5146.
+
+**Agents.** A read-only agent token will be able to ask whether a booking fits, through
+`GET /api/v1/projects/{id}/allocation-check/` or the MCP tool `get_allocation_check`. It
+gets the verdict its owner would get, with two differences: load on a project that is
+closed to agents is withheld from it, and a person who is only on the rosters of such
+projects cannot be checked. It cannot save a booking or accept an overage.
 
 ## What a resource manager can do today
 

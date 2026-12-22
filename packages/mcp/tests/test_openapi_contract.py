@@ -56,6 +56,8 @@ _ARG_VALUES: dict[str, Any] = {
     "explain": True,
     "start": "2026-03-02",
     "end": "2026-03-06",
+    "resource_id": "123e4567-e89b-12d3-a456-426614174006",
+    "share_pct": 50,
     "resource_ids": ["123e4567-e89b-12d3-a456-426614174006"],
     "depth": 5,
     "quantity": "early_start",
