@@ -506,3 +506,57 @@ def test_a_project_outside_a_program_costs_no_extra_query(
     held.b.program = None
     with django_assert_num_queries(0):
         assert accepted_external_links(held.b) == []
+
+
+def _extra_links(world: World, count: int) -> None:
+    """``count`` more B tasks, each waiting on its own A task, then the stored dates."""
+    for i in range(count):
+        pred = Task.objects.create(project=world.a, name=f"A-{i}", duration=3, wbs_path=f"{i + 2}")
+        succ = Task.objects.create(project=world.b, name=f"B-{i}", duration=2, wbs_path=f"{i + 2}")
+        world.connect(pred, succ)
+    world.recalculate()
+
+
+def _query_count(world: World, path: str, **params: Any) -> int:
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    cache.clear()
+    world.get(path, **params)  # warm one-off lookups (workspace singleton, content types)
+    cache.clear()
+    with CaptureQueriesContext(connection) as ctx:
+        world.get(path, **params)
+    return len(ctx.captured_queries)
+
+
+@pytest.mark.parametrize("path", ["schedule/derivation/", "schedule/driving-chain/"])
+def test_reading_external_links_costs_no_query_per_link(held: World, path: str) -> None:
+    """Query count must not grow with the number of accepted links (no N+1)."""
+    params: dict[str, Any] = {"task_id": str(held.b1.pk)}
+    if "derivation" in path:
+        params["quantity"] = "early_start"
+    base = _query_count(held, path, **params)
+    _extra_links(held, 8)
+    assert _query_count(held, path, **params) <= base + 2
+
+
+def test_a_viewer_of_b_without_a_membership_sees_only_the_shared_card(held: World) -> None:
+    """The predecessor appears as the ADR-0120 D5 card and nothing else of project A."""
+    viewer = User.objects.create_user(username="viewer-b", password="pw")
+    ProjectMembership.objects.create(project=held.b, user=viewer, role=Role.VIEWER)
+    held.client.force_authenticate(viewer)
+    data = held.get("schedule/derivation/", task_id=str(held.b1.pk), quantity="early_start")
+    (external,) = data["external_predecessors"]
+    assert set(external["predecessor"]) <= {
+        "id",
+        "title",
+        "hex_id",
+        "project_id",
+        "project_name",
+        "is_milestone",
+        "early_start",
+        "early_finish",
+        "is_critical",
+        "milestone_at_day_end",
+    }
+    assert "description" not in str(data) and "assignee" not in str(external)
