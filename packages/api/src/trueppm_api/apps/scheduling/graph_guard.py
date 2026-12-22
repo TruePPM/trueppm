@@ -328,7 +328,7 @@ def find_summary_start_links(
 TypedEdge = tuple[str, str, str, int]
 
 
-def _expand(edges: Iterable[TypedEdge], children_map: dict[str, list[str]]) -> None:
+def expand_typed_edges(edges: Iterable[TypedEdge], children_map: dict[str, list[str]]) -> None:
     """Run the engine's own summary expansion over ``edges``, discarding the result."""
     expand_summary_dependencies(
         [],
@@ -382,12 +382,12 @@ def validate_expansion_with_edge(
     # The proposed edge alone first: a refusal intrinsic to it (an SS/SF link from a
     # summary) is its own fault even when ``existing`` is already broken, so the
     # "already failing" exemption below must not wave it through.
-    _expand([proposed], children_map)
+    expand_typed_edges([proposed], children_map)
     try:
-        _expand([*existing, proposed], children_map)
+        expand_typed_edges([*existing, proposed], children_map)
     except InvalidScheduleInput:
         try:
-            _expand(existing, children_map)
+            expand_typed_edges(existing, children_map)
         except InvalidScheduleInput:
             return
         raise
@@ -409,7 +409,7 @@ def validate_summary_expansion(
     summaries, where there is nothing to expand.
     """
     if children_map:
-        _expand([(p, s, t, 0) for p, s, t in edges], children_map)
+        expand_typed_edges([(p, s, t, 0) for p, s, t in edges], children_map)
 
 
 def recalc_refusal(
