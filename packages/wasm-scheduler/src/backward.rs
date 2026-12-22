@@ -165,7 +165,7 @@ struct Inheritors<'a> {
     switches: BTreeMap<usize, (&'a Calendar, NaiveDate)>,
 }
 
-/// Keep the least `m(u)` seen for calendar `c`. Mirrors the Python `_offer_switch`.
+/// Keep the least `m(u)` seen for calendar `c`.
 fn offer_switch<'a>(
     switches: &mut BTreeMap<usize, (&'a Calendar, NaiveDate)>,
     c: &'a Calendar,
