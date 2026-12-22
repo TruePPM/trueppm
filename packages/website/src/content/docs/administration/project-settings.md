@@ -66,8 +66,9 @@ The **General** page edits the project's identity:
   from 0.5 it will also decide what "today" is for this project. When the project has
   no status date, the schedule and Monte Carlo will floor remaining work at today's
   date in this zone. Overdue and due-today counts, SPI, sprint days remaining, burndown
-  days, the standup's window and the default date of a new time entry will use the same
-  clock. In 0.4 only quiet hours read it. It does not change how dates are displayed to
+  days, the standup's window and the date of a time entry that an API call creates without
+  one will use the same clock (the web app's time-entry forms fill in your browser's date
+  instead). In 0.4 only quiet hours read it. It does not change how dates are displayed to
   you: task dates are calendar dates, so no time zone moves them, and timestamps follow your own
   [personal time zone](/features/timezone-and-date-format/#timezone). Leaving it on
   **Workspace default** uses the workspace's

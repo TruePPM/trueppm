@@ -8,8 +8,8 @@ direction or the other.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Callable, Iterator
+from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -22,15 +22,19 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.projects import services
 from trueppm_api.apps.projects.expenses import project_expense_totals
 from trueppm_api.apps.projects.models import (
     Expense,
     Program,
     Project,
+    RecurrenceEndType,
     Sprint,
     SprintBurnSnapshot,
     SprintState,
     Task,
+    TaskRecurrenceFrequency,
+    TaskRecurrenceRule,
     TaskStatus,
 )
 from trueppm_api.apps.projects.program_rollup import (
@@ -40,18 +44,22 @@ from trueppm_api.apps.projects.program_rollup import (
     next_program_milestone,
     p80_completion_entry,
 )
-from trueppm_api.apps.projects.serializers import MeWorkActiveSprintSerializer
+from trueppm_api.apps.projects.serializers import MeWorkActiveSprintSerializer, TaskSerializer
 from trueppm_api.apps.projects.services import (
     _burndown_delta,
     compute_sprint_burn_status,
     flow_metrics,
     upsert_burndown_for_sprint,
 )
+from trueppm_api.apps.projects.standup import _last_working_day_start
+from trueppm_api.apps.projects.status_update_services import _counts
 from trueppm_api.apps.projects.tasks import update_sprint_burndown_snapshots
+from trueppm_api.apps.projects.views import _retro_age_days
 from trueppm_api.apps.scheduling.models import MonteCarloRun
 from trueppm_api.apps.scheduling.risk_premium import run_age_days
-from trueppm_api.apps.scheduling.services import project_todays, project_zone
-from trueppm_api.apps.timetracking.services import log_time
+from trueppm_api.apps.scheduling.services import project_todays, project_zone, workspace_clock
+from trueppm_api.apps.timetracking.models import ActiveTimer, TimeEntry
+from trueppm_api.apps.timetracking.services import log_time, stop_timer
 
 pytestmark = pytest.mark.django_db
 
@@ -491,3 +499,201 @@ def test_no_project_falls_back_to_the_workspace_clock(monkeypatch: pytest.Monkey
     )
     assert project_today(None) == _EAST
     assert project_today(SimpleNamespace(timezone="")) == _EAST
+
+
+@pytest.mark.parametrize(
+    ("fixture", "spi"),
+    # Baseline 12th-22nd, 30% done: 1, 2 or 3 of 10 days elapsed on the three clocks.
+    [("west", 3.0), ("east", 1.0)],
+)
+def test_task_spi_counts_elapsed_days_on_the_projects_clock(
+    request: pytest.FixtureRequest, fixture: str, spi: float
+) -> None:
+    task = Task(
+        project=request.getfixturevalue(fixture), name="T", duration=10, percent_complete=30
+    )
+    task.baseline_start = date(2026, 3, 12)  # type: ignore[attr-defined]
+    task.baseline_finish = date(2026, 3, 22)  # type: ignore[attr-defined]
+    assert TaskSerializer().get_spi(task) == spi
+
+
+# Instants chosen so the previous working day differs between project and server: a
+# Saturday, Sunday and Monday all reach back to the same Friday.
+@pytest.mark.parametrize(
+    ("fixture", "now", "since"),
+    [
+        # Monday the 16th in the west (Tuesday on the server): Friday the 13th.
+        ("west", datetime(2026, 3, 17, 10, 30, tzinfo=UTC), datetime(2026, 3, 13, 11, 0)),
+        # Tuesday the 17th in the east (Monday on the server): Monday the 16th.
+        ("east", datetime(2026, 3, 16, 10, 30, tzinfo=UTC), datetime(2026, 3, 15, 10, 0)),
+    ],
+)
+def test_standup_window_opens_at_the_projects_previous_working_day(
+    request: pytest.FixtureRequest, fixture: str, now: datetime, since: datetime
+) -> None:
+    project: Project = request.getfixturevalue(fixture)
+    sprint = _sprint(project)
+    sprint.activated_at = None
+    assert _last_working_day_start(project, sprint, now) == since.replace(tzinfo=UTC)
+
+
+@pytest.mark.parametrize(("fixture", "today"), [("west", _WEST), ("east", _EAST)])
+def test_stopped_timer_is_dated_on_the_projects_clock(
+    request: pytest.FixtureRequest, fixture: str, today: date
+) -> None:
+    project: Project = request.getfixturevalue(fixture)
+    user = User.objects.create_user(username="timer-member", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+    ActiveTimer.objects.create(
+        user=user, task=_task(project, date(2026, 3, 30)), started_at=_INSTANT
+    )
+
+    entry = stop_timer(user=user)
+    assert isinstance(entry, TimeEntry)
+    assert entry.entry_date == today
+
+
+@pytest.mark.parametrize(
+    ("fixture", "created_at", "age"),
+    [
+        # 00:30 on the 13th in the west (today there); the 13th on the server (age 1).
+        ("west", datetime(2026, 3, 13, 11, 30, tzinfo=UTC), 0),
+        # 23:30 on the 13th in the east (two days ago there); age 1 on the server.
+        ("east", datetime(2026, 3, 13, 9, 30, tzinfo=UTC), 2),
+    ],
+)
+def test_retro_age_is_counted_on_the_projects_clock(
+    request: pytest.FixtureRequest, fixture: str, created_at: datetime, age: int
+) -> None:
+    project: Project = request.getfixturevalue(fixture)
+    assert _retro_age_days(project, created_at, workspace_clock()) == age
+
+
+@pytest.mark.parametrize(
+    ("fixture", "finished", "counted"),
+    [
+        # Posted at 10:30 UTC on the 13th: still the 12th in the west.
+        ("west", date(2026, 3, 12), 1),
+        # Already the 14th in the east, so work finished on the 13th came before it.
+        ("east", date(2026, 3, 13), 0),
+    ],
+)
+def test_status_update_since_is_a_date_on_the_projects_clock(
+    request: pytest.FixtureRequest, fixture: str, finished: date, counted: int
+) -> None:
+    project: Project = request.getfixturevalue(fixture)
+    _task(project, finished, status=TaskStatus.COMPLETE, actual_finish=finished)
+    previous = SimpleNamespace(posted_at=datetime(2026, 3, 13, 10, 30, tzinfo=UTC), snapshot={})
+    counts = _counts(project, previous, [], lambda: None, _SERVER.isoformat())  # type: ignore[arg-type]
+    assert counts["completed_since_previous"]["value"] == counted
+
+
+# The remaining sites, one smoke check each. The instants put a week boundary between
+# the project and the server: Sunday the 15th in the west while the server is on Monday
+# the 16th, and Monday the 16th in the east while the server is on Sunday the 15th.
+
+
+def _check_heatmap(project: Project, user: Any, today: date, _: pytest.MonkeyPatch) -> None:
+    _task(project, today, early_start=today)
+    res = _client(user).get(f"/api/v1/projects/{project.pk}/resources/heatmap/")
+    assert res.status_code == 200, res.data
+    year, week, _day = today.isocalendar()
+    assert res.data["weeks"][0] == f"{year}-W{week:02d}"
+
+
+def _check_my_tasks(project: Project, user: Any, today: date, _: pytest.MonkeyPatch) -> None:
+    task = _task(project, today, assignee=user)
+    res = _client(user).get(f"/api/v1/projects/{project.pk}/my-tasks/")
+    assert [t["id"] for t in res.data["tasks"]] == [str(task.pk)]
+
+
+def _check_attention(project: Project, user: Any, today: date, _: pytest.MonkeyPatch) -> None:
+    # Due the 15th: late only once the project reaches the 16th.
+    task = _task(project, date(2026, 3, 15), is_critical=True)
+    res = _client(user).get(f"/api/v1/projects/{project.pk}/attention/")
+    assert res.status_code == 200, res.data
+    assert (str(task.pk) in str(res.data["items"])) is (today > date(2026, 3, 15))
+
+
+def _check_weekly_throughput(
+    project: Project, user: Any, today: date, _: pytest.MonkeyPatch
+) -> None:
+    _series, since = services._project_weekly_throughput(project.pk, window_days=90)
+    assert since == today - timedelta(days=89)
+
+
+def _check_throughput_forecast(
+    project: Project, user: Any, today: date, patcher: pytest.MonkeyPatch
+) -> None:
+    patcher.setattr(services, "MIN_THROUGHPUT_WEEKS", 1)
+    _task(project, today, status=TaskStatus.COMPLETE)
+    _task(project, today + timedelta(days=1))
+    forecast = services.throughput_forecast(project.pk)
+    assert forecast is not None
+    # One item left at one item a week.
+    assert forecast["p50_date"] == (today + timedelta(days=7)).isoformat()
+
+
+def _check_sprint_forecast(
+    project: Project, user: Any, today: date, patcher: pytest.MonkeyPatch
+) -> None:
+    history = {"velocity": {"sprints": [{"completed_points": 5}] * 2}}
+    patcher.setattr(
+        services, "project_forecast", lambda _pk: {**history, "remaining_committed_points": 5}
+    )
+    patcher.setattr(services, "_typical_sprint_length_days", lambda _pk: 14)
+    patcher.setattr(services, "_prefers_throughput_forecast", lambda *_, **__: False)
+    forecast = services.sprint_forecast(project.pk)
+    assert forecast["p50_date"] == (today + timedelta(days=14)).isoformat()
+
+
+def _check_recurrence(project: Project, user: Any, today: date, _: pytest.MonkeyPatch) -> None:
+    template = _task(project, today)
+    rule = TaskRecurrenceRule.objects.create(
+        task=template,
+        frequency=TaskRecurrenceFrequency.DAILY,
+        end_type=RecurrenceEndType.NEVER,
+        time_of_day=time(9, 0),
+    )
+    created = services._generate_due_occurrences(rule, horizon_days=0)
+    assert [t.recurrence_occurrence_date for t in created] == [today]
+
+
+def _client(user: Any) -> APIClient:
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+@pytest.mark.parametrize(
+    ("fixture", "now", "today"),
+    [
+        ("west", datetime(2026, 3, 16, 10, 30, tzinfo=UTC), date(2026, 3, 15)),
+        ("east", datetime(2026, 3, 15, 10, 30, tzinfo=UTC), date(2026, 3, 16)),
+    ],
+)
+@pytest.mark.parametrize(
+    "check",
+    [
+        _check_heatmap,
+        _check_my_tasks,
+        _check_attention,
+        _check_weekly_throughput,
+        _check_throughput_forecast,
+        _check_sprint_forecast,
+        _check_recurrence,
+    ],
+)
+def test_site_reads_the_projects_date(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    check: Callable[[Project, Any, date, pytest.MonkeyPatch], None],
+    fixture: str,
+    now: datetime,
+    today: date,
+) -> None:
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    project: Project = request.getfixturevalue(fixture)
+    user = User.objects.create_user(username="smoke-member", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
+    check(project, user, today, monkeypatch)

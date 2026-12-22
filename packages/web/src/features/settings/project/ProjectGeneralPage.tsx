@@ -925,7 +925,7 @@ export function ProjectGeneralPage() {
             hint="Anchors this project's notification quiet hours and decides its “today”. Leave on Workspace default to inherit."
             help={fieldHelp({
               label: 'Timezone',
-              body: "The timezone this project's notification quiet-hours windows are interpreted in, so a 20:00–07:00 window means 20:00–07:00 here. It also decides which date is “today” for this project: its default data date, overdue counts, burndown days and time-entry defaults. It is not a display timezone — the times you see are always shown in your own personal timezone, and changing this never shifts a task's stored calendar dates. Leave it on Workspace default to follow the workspace setting.",
+              body: "The timezone this project's notification quiet-hours windows are interpreted in, so a 20:00–07:00 window means 20:00–07:00 here. It also decides which date is “today” for this project: its default data date, overdue counts, burndown days and the date of a time entry sent to the API without one (the web app’s time-entry forms use your browser’s date). It is not a display timezone — the times you see are always shown in your own personal timezone, and changing this never shifts a task's stored calendar dates. Leave it on Workspace default to follow the workspace setting.",
               docHref:
                 'features/settings/project-notifications/#which-timezone-the-window-is-read-in',
             })}

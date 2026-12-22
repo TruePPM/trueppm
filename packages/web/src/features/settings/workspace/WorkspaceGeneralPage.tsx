@@ -474,7 +474,7 @@ export function WorkspaceGeneralPage() {
           help={
             <FieldHelp
               label="Default timezone"
-              body="The fallback timezone for a project that sets none of its own. It anchors that project's notification quiet-hours window, so 20:00–07:00 means 20:00–07:00 here, and decides which date is “today” for its overdue counts, burndown days and time-entry defaults. It also decides the current week in views that span projects. A project that sets its own timezone is unaffected. It is not a display timezone — the times you see are always shown in your own personal timezone, and this never shifts a scheduled date to another day."
+              body="The fallback timezone for a project that sets none of its own. It anchors that project's notification quiet-hours window, so 20:00–07:00 means 20:00–07:00 here, and decides which date is “today” for its overdue counts, burndown days and time entries sent to the API without a date. It also decides the current week in the people load view and in API requests that name no week; the web app’s time-entry forms and timesheets use your browser’s date. A project that sets its own timezone is unaffected. It is not a display timezone — the times you see are always shown in your own personal timezone, and this never shifts a scheduled date to another day."
               docHref="administration/workspace-settings/#default-timezone"
             />
           }

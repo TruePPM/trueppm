@@ -110,7 +110,7 @@ With the new shell turned on (`?ff=shell_v2`), settings keeps every page and eve
 |---|---|---|---|
 | `name` | string | `"TruePPM Workspace"` | Display name shown in the nav header and email footers. |
 | `subdomain` | string | `""` | **Read-only via the API.** Reserved for a future hosted edition; self-hosted installs leave this blank. |
-| `timezone` | string (IANA) | `"UTC"` | Fallback timezone for a project that sets none of its own. In 0.4 its one effect is anchoring that project's notification quiet-hours window. From 0.5 it will also decide that project's "today", and the week that cross-project views cover. It is **not** a display timezone. See [Default timezone](#default-timezone). |
+| `timezone` | string (IANA) | `"UTC"` | Fallback timezone for a project that sets none of its own. In 0.4 its one effect is anchoring that project's notification quiet-hours window. From 0.5 it will also decide that project's "today", and the current week in the people load view and in cross-project API requests that name none. It is **not** a display timezone. See [Default timezone](#default-timezone). |
 | `fiscal_year_start_month` | integer (1–12) | `1` | Fiscal-year start month. Drives quarter labels across the workspace, including the [Schedule timeline](/features/schedule-toolbar/#fiscal-quarters). |
 | `fiscal_year_start_day` | integer (1–31) | `1` | Fiscal-year start day, validated against the month (year-agnostic: February caps at 28; 30-day months reject 31). **Carried for the display label only** — quarter boundaries are computed from `fiscal_year_start_month` alone, so a fiscal year set to April 6 still labels Q1 as beginning April 1. See [Settings that are stored but not yet read](#settings-that-are-stored-but-not-yet-read). |
 | `fiscal_year_start_display` | string | `"January 1"` | **Read-only.** Human label derived from month + day, e.g. `"April 6"`. |
@@ -159,12 +159,17 @@ From 0.5 it will also decide which date is "today":
 - **For a project with no timezone of its own**, in every value measured from today:
   the default data date the schedule and Monte Carlo floor remaining work at, overdue
   and due-today counts, SPI, sprint days remaining, burndown days, the standup's
-  window and the default date of a new time entry.
+  window and the date of a time entry that an API call creates without one.
 - **For views that span projects**, where no single project's clock applies: which
-  week the weekly timesheet, the timesheet review and the people load view open on.
-  A project's own timezone will not change these.
+  week the people load view opens on, and which week an API request for the weekly
+  timesheet or the timesheet review returns when it names none. A project's own
+  timezone will not change these.
 
 In 0.4 those values use the server's date, which is UTC in the shipped chart.
+
+The web app is different: its time-entry forms fill in your browser's date, and its
+weekly timesheet and timesheet review open on your browser's current week. Neither
+timezone setting changes that.
 
 The chain resolves top-down and stops at the first usable value:
 
