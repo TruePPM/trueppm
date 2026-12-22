@@ -245,6 +245,87 @@ class TestTheLastLinkGoes:
         assert undo_paste_many_operation(operation)["deleted"] == 1
         assert _pending(world) == {"A", "B", "X"}
 
+    def test_import_undone(self, world: World) -> None:
+        """An imported row can be linked before the import is undone."""
+        import base64
+
+        from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
+        from trueppm_api.apps.projects.task_batch_services import undo_import_fix_operation
+
+        request = CsvImportRequest.objects.create(
+            project=world["A"],
+            filename="plan.csv",
+            file_content_b64=base64.b64encode(b"x").decode("ascii"),
+            status=CsvImportStatus.DONE,
+            created_task_versions={str(world["A1"].pk): world["A1"].server_version},
+        )
+        assert undo_import_fix_operation(request)["deleted"] == 1
+        assert _pending(world) == {"A", "B", "X"}
+
+    def test_untouched_seeded_rows_deleted(self, client: APIClient, world: World) -> None:
+        """A seeded row can be linked before a person deletes the untouched ones."""
+        from trueppm_api.apps.projects.models import TaskSource
+
+        seeded = Task(
+            project=world["A"],
+            name="Seeded",
+            duration=3,
+            short_id="S00001",
+            server_version=1,
+            source_kind=TaskSource.TEMPLATE,
+            seeded_at=timezone.now(),
+            wbs_path="2",
+        )
+        Task.objects.bulk_create([seeded])
+        # The seeded row's link is the only one left, so deleting it ends the merged set.
+        Dependency.objects.filter(pk=world["link"].pk).delete()
+        Dependency.objects.create(
+            predecessor=seeded,
+            successor=world["B1"],
+            dep_type="FS",
+            lag=0,
+            pending_acceptance=False,
+            accepted_at=timezone.now(),
+        )
+        _clear()
+        r = client.post(
+            "/api/v1/tasks/delete-untouched-seeded/",
+            {"project": str(world["A"].pk)},
+            format="json",
+        )
+        assert r.status_code == 200, r.data
+        assert r.data["deleted"] == 1
+        assert _pending(world) == {"A", "B", "X"}
+
+    def test_group_wrapper_unminted(self, client: APIClient, world: World) -> None:
+        """The wrapper a group minted can be linked before the group is undone."""
+        a2 = Task.objects.create(project=world["A"], name="A2", duration=2, wbs_path="2")
+        r = client.post(
+            f"/api/v1/projects/{world['A'].pk}/tasks/group/",
+            {"task_ids": [str(world["A1"].pk), str(a2.pk)], "name": "Phase"},
+            format="json",
+        )
+        assert r.status_code == 200, r.data
+        wrapper = Task.objects.get(pk=r.json()["container"]["id"])
+        # The wrapper's link is the only one left, so un-minting it ends the merged set.
+        Dependency.objects.filter(pk=world["link"].pk).delete()
+        Dependency.objects.create(
+            predecessor=wrapper,
+            successor=world["B1"],
+            dep_type="FS",
+            lag=0,
+            pending_acceptance=False,
+            accepted_at=timezone.now(),
+        )
+        _clear()
+        u = client.post(
+            f"/api/v1/structural-operations/{r.json()['operation_id']}/undo/", {}, format="json"
+        )
+        assert u.status_code == 200, u.data
+        wrapper.refresh_from_db()
+        assert wrapper.is_deleted is True
+        assert _pending(world) == {"A", "B", "X"}
+
     def test_linked_project_trashed(self, world: World) -> None:
         soft_delete_project(world["A"], actor=world["owner"])
         _clear()
