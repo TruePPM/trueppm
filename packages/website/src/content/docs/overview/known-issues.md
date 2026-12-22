@@ -429,7 +429,7 @@ Mutation testing proves the suite's assertions catch regressions rather than mer
 executing lines. In 0.4 its scope is `models.py`, `derive.py`, and `cli.py`, and **the
 `engine/` package — the CPM and Monte Carlo core — is out of scope.** The score floor
 within that scope does gate: `MUTATION_MIN` is 0.95 against observed nightly scores of
-96.1–97.2%, and a run below it reds. From 0.5 the run will be weekly rather than nightly.
+96.1–97.2%, and a run below it reds. From 0.5 the run will be weekly rather than nightly, once a maintainer creates the weekly pipeline schedule (`MUTATION_TEST=true`); until then it does not run.
 
 Mutation testing lands on the first two engine modules in 0.5, `engine/calendar_math.py`
 and `engine/digraph.py`, which every date and ordering computation runs through, scored

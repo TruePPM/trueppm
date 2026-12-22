@@ -132,8 +132,10 @@ the fraction of mutants the suite killed, excluding mutants on lines no test cov
 (that is a coverage gap, which the coverage gate already owns, not an
 assertion-strength gap).
 
-In CI the run is **weekly**, on the schedule that sets `MUTATION_TEST=true`; it is not
-part of the nightly. `scheduler:mutation:shard` splits it into five parallel jobs (one for
+In CI the run happens only on a pipeline schedule that sets `MUTATION_TEST=true`; it is
+not part of the nightly. The intended cadence is weekly (Saturday 03:00 America/New_York,
+`0 3 * * 6`), but that schedule is created by a maintainer after merge, and until it
+exists the run does not happen. `scheduler:mutation:shard` splits it into five parallel jobs (one for
 `models.py`, `derive.py` and `cli.py`, four for the mutated `engine/` modules, dealt
 round-robin), and **`scheduler:mutation`** merges them and applies the floors.
 `scripts/mutation_shards.py` owns the shard count. A score below a floor goes red and

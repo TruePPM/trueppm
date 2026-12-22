@@ -130,3 +130,66 @@ def test_parse_results_reads_names_and_statuses() -> None:
         "a.x_f__mutmut_1": "killed",
         "a.x_f__mutmut_2": "not checked",
     }
+
+
+def _run_shard_with_fakes(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    names: list[str],
+    verdicts: str,
+    index: int,
+) -> tuple[int, dict[str, object]]:
+    """Drive ``run_shard`` with mutmut and ``timeout`` faked; return (rc, shard json)."""
+    monkeypatch.setattr(ms, "MUTANTS_DIR", tmp_path)
+    monkeypatch.setattr(ms, "generate_names", lambda workers: names)
+
+    class _Done:
+        returncode = 0
+        stdout = verdicts
+
+    monkeypatch.setattr(ms.subprocess, "run", lambda *a, **k: _Done())
+    rc = int(ms.run_shard(index, ms.total_shards(), 2, 60))
+    data = json.loads((tmp_path / f"shard-{index}.json").read_text("utf-8"))
+    return rc, data
+
+
+def test_run_shard_writes_its_round_robin_slice_of_the_scope(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    engine = [f"trueppm_scheduler.engine.calendar_math.x_f__mutmut_{i}" for i in range(10)]
+    other = ["trueppm_scheduler.models.x_g__mutmut_1", "elsewhere.x_h__mutmut_1"]
+    index = 2  # engine scope, shard 0 of 4 (beachhead is job 1)
+    scope, shard = ms.slot(index, ms.total_shards())
+    assert scope.name == "engine"
+    want = sorted(engine)[shard :: scope.shards]  # independent of ms.deal
+    assert len(want) == 3 and shard == 0
+    verdicts = "".join(f"    {n}: killed\n" for n in want)
+    rc, data = _run_shard_with_fakes(monkeypatch, tmp_path, engine + other, verdicts, index)
+    assert rc == 0
+    assert data["results"] == dict.fromkeys(want, "killed")
+    assert data["universe"] == sorted(engine)
+    assert data["scope"] == "engine"
+    assert data["shard"] == shard
+    assert data["shards"] == scope.shards
+
+
+def test_run_shard_fills_unreported_names_as_not_checked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    names = [f"trueppm_scheduler.models.x_f__mutmut_{i}" for i in range(4)]
+    verdicts = f"    {names[0]}: killed\n"
+    rc, data = _run_shard_with_fakes(monkeypatch, tmp_path, names, verdicts, 1)
+    assert rc == 0
+    results = data["results"]
+    assert isinstance(results, dict)
+    assert results[names[0]] == "killed"
+    assert {results[n] for n in names[1:]} == {"not checked"}
+
+
+def test_run_shard_exits_2_when_nothing_was_checked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    names = [f"trueppm_scheduler.models.x_f__mutmut_{i}" for i in range(3)]
+    rc, data = _run_shard_with_fakes(monkeypatch, tmp_path, names, "", 1)
+    assert rc == 2
+    assert set(data["results"].values()) == {"not checked"}  # type: ignore[attr-defined]
