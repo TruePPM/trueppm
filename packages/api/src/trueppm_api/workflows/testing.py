@@ -17,6 +17,9 @@ What it does to a workflow:
   instances interleave in the opposite order they were started.
 * **Keeps nothing in memory.** Each step gets a new definition instance, and inputs
   and results cross a JSON round trip.
+* **Rolls back at once.** The first exception fails the run, with no retry, and each
+  completed step's compensation runs twice, last step first. A compensation that
+  raises is recorded and does not stop the others, as on the default backend.
 
 Usage::
 
@@ -27,6 +30,10 @@ Usage::
 
 then assert that the workflow's *side effects* match a default-backend run. The
 status alone does not show a duplicated write.
+
+A workflow whose steps call :mod:`trueppm_api.workflows.services` (``run_activity``,
+``sleep``) reaches the *configured* backend, so patch
+``trueppm_api.workflows.services.get_backend`` to return this one while draining.
 """
 
 from __future__ import annotations
@@ -68,7 +75,9 @@ class _Run:
     created_at: datetime = field(default_factory=timezone.now)
     next_step: int = 0
     results: dict[str, Any] = field(default_factory=dict)
-    completed: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    #: ``run_activity`` results by name and input; not part of ``prior`` or the result.
+    activities: dict[str, Any] = field(default_factory=dict)
+    completed: list[str] = field(default_factory=list)
     signals: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     history: list[HistoryEvent] = field(default_factory=list)
     error: str = ""
@@ -145,25 +154,34 @@ class AdversarialBackend(WorkflowBackend):
             return
         finally:
             self._current = None
-        run.results[step.name] = result
-        run.completed.append((step.name, context))
+        if result is not None:  # absent from ``prior`` on the default backend too
+            run.results[step.name] = result
+        run.completed.append(step.name)
         self._record(run, "activity_completed", {"activity": step.name})
         run.next_step += 1
         self._queue.append(run.workflow_id)
 
     def _compensate(self, run: _Run) -> None:
         by_name = {step.name: step for step in self._steps(run)}
-        for name, context in reversed(run.completed):
+        # Every completed step's result, so a compensation can read its own step's.
+        context = {"workflow_input": run.input, "prior": run.results}
+        for name in reversed(run.completed):
             compensation = by_name[name].compensate if name in by_name else None
             if compensation is None:
                 continue
-            for _delivery in range(2):
-                compensation(_wire(context))
-            self._record(run, "step_compensated", {"activity": name})
+            try:
+                for _delivery in range(2):
+                    compensation(_wire(context))
+            except Exception as exc:
+                self._record(run, "compensation_failed", {"activity": name, "error": repr(exc)})
+            else:
+                self._record(run, "step_compensated", {"activity": name})
 
-    def _finish(self, run: _Run, status: WorkflowStatus) -> None:
+    def _finish(
+        self, run: _Run, status: WorkflowStatus, payload: dict[str, Any] | None = None
+    ) -> None:
         run.status = status
-        self._record(run, f"workflow_{status.value}", {})
+        self._record(run, f"workflow_{status.value}", payload or {})
         for signal, payload in run.signals:
             self.delivered_signals.append((run.workflow_id, signal, payload))
         run.signals.clear()
@@ -188,7 +206,7 @@ class AdversarialBackend(WorkflowBackend):
     def cancel_workflow(self, workflow_id: str, reason: str = "") -> None:
         run = self._runs[workflow_id]
         if run.status in (WorkflowStatus.PENDING, WorkflowStatus.RUNNING):
-            self._finish(run, WorkflowStatus.CANCELED)
+            self._finish(run, WorkflowStatus.CANCELED, {"reason": reason})
 
     def sleep(self, workflow_id: str, duration: timedelta) -> None:
         run = self._runs[workflow_id]
@@ -203,11 +221,13 @@ class AdversarialBackend(WorkflowBackend):
         if run is None:
             raise RuntimeError("run_activity() is only valid while a step is executing")
         key = f"{name}:{json.dumps(input, sort_keys=True)}"
-        if key not in run.results:
-            step = next(s for s in self._steps(run) if s.name == name)
-            run.results[key] = _wire(step.activity(_wire(input)))
+        if key not in run.activities:
+            step = next((s for s in self._steps(run) if s.name == name), None)
+            if step is None:
+                raise KeyError(f"workflow {run.name!r} has no activity named {name!r}")
+            run.activities[key] = _wire(step.activity(_wire(input)))
             step.activity(_wire(input))
-        return run.results[key]
+        return run.activities[key]
 
     def get_history(self, workflow_id: str) -> list[HistoryEvent]:
         return list(self._runs[workflow_id].history)
