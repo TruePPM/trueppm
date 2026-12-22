@@ -84,7 +84,7 @@ withdrawn in a coordinated, announced release.
 | `team_signal_consent_changed` | `apps.projects.signals` | `ProjectSignalPrivacyPolicy` | `project_id`, `signal_key`, `change`, `old`, `new` | `on_commit` | Supply-only |
 | `team_signal_ceiling_proposal_changed` | `apps.projects.signals` | `SignalCeilingRaiseProposal` | `project_id`, `signal_key`, `proposal_id`, `status` | `on_commit` | Supply-only; also consumed by OSS notifications |
 | `audit_event_created` | `apps.workspace.signals` | `AuditEvent` | `audit_event_id`, `audit_event` (deprecated) | `on_commit` | Payload schema stable (ADR-0157); instance kwarg deprecated for new receivers |
-| `agent_action_recorded` | `apps.agents.signals` | `AgentAction` | `action_id`, `action` (deprecated), plus the frozen action fields | `on_commit` | Additive-only kwargs (ADR-0112); instance kwarg deprecated for new receivers |
+| `agent_action_recorded` | `apps.agents.signals` | `AgentAction` | `action_id`, `action` (deprecated; the recorded fields are attributes of this `AgentAction` row) | `on_commit` | Additive-only kwargs (ADR-0112); instance kwarg deprecated for new receivers |
 | `agent_action_prune_requested` | `apps.agents.signals` | `AgentAction` | `cutoff_sequence`, `cutoff_at`, `actor` | inline, plain `send()` | Fail-closed legal-hold veto (ADR-0361); additive-only kwargs |
 | `history_record_created` | `apps.history.signals` | `Historical<Model>` | `instance`, `history_instance`, `history_type` | inline | Documented; skipped by bulk history paths |
 | `timesheet_review_changed` | `apps.timetracking.signals` | `TimesheetSubmission` | `submission_id`, `user_id`, `week_start`, `from_status`, `to_status`, `actor_id` | after each review transition | Identifiers and scalars only (ADR-1495) |

@@ -1,4 +1,4 @@
-"""Freeze the MCP tool surface: every tool name and its parameter names (#4387).
+"""Freeze the MCP tool surface: tool names, parameter names, which are optional (#4387).
 
 Operators allowlist MCP tools by name and agent prompts call them with named
 arguments. Renaming a tool or a parameter breaks both, and before this test nothing
@@ -6,9 +6,9 @@ in CI noticed: ``test_docs_drift.py`` checks only the count. A deliberate change
 made by editing ``FROZEN_MCP_TOOLS`` in the same diff and naming it in the changelog,
 so the break is visible to a reviewer instead of silent.
 
-Naming note: ``whatif`` and ``whoami`` predate the ``get_*``/``list_*`` convention. They
-are frozen as shipped; renaming one is a maintainer decision, and the old name should
-stay as an alias for at least one minor release.
+Naming note: ``whatif`` and ``whoami`` do not follow the ``get_*``/``list_*`` convention.
+The maintainer decided on 2026-12-21 to keep ``whatif`` as it is (#4387). Any later rename
+of either should keep the old name as an alias for at least one minor release.
 
 The API-side surfaces (extension signals, ``register_*`` seams, consumer-originated
 WebSocket frames) are frozen in ``packages/api/tests/test_public_contract_surfaces.py``.
@@ -17,30 +17,32 @@ WebSocket frames) are frozen in ``packages/api/tests/test_public_contract_surfac
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 from trueppm_mcp.client import TruePPMClient
 from trueppm_mcp.config import Settings
 from trueppm_mcp.server import build_server
 
-#: ``tool name -> its input parameter names``.
+#: ``tool name -> its input parameter names``; a trailing ``=`` marks a parameter the
+#: caller may omit (not in the schema's ``required``).
 FROZEN_MCP_TOOLS: dict[str, frozenset[str]] = {
-    "get_baseline_variance": frozenset({"baseline_id", "min_days", "page", "project_id"}),
+    "get_baseline_variance": frozenset({"baseline_id", "min_days=", "page=", "project_id"}),
     "get_board_state": frozenset({"project_id"}),
     "get_changeset": frozenset({"project_id"}),
     "get_monte_carlo_forecast": frozenset({"project_id"}),
     "get_program_health": frozenset({"program_id"}),
     "get_project": frozenset({"project_id"}),
-    "get_project_cost": frozenset({"explain", "project_id"}),
+    "get_project_cost": frozenset({"explain=", "project_id"}),
     "get_project_history": frozenset({"project_id"}),
     "get_project_views": frozenset({"project_id"}),
     "get_release_forecast": frozenset({"project_id"}),
-    "get_resource_allocation": frozenset({"end", "project_id", "resource_ids", "start"}),
-    "get_resource_contention": frozenset({"end", "program_id", "resource_ids", "start"}),
-    "get_resource_utilization": frozenset({"end", "project_id", "start"}),
-    "get_schedule_derivation": frozenset({"project_id", "quantity", "task_id"}),
-    "get_schedule_driving_chain": frozenset({"depth", "project_id", "task_id"}),
+    "get_resource_allocation": frozenset({"end=", "project_id", "resource_ids=", "start="}),
+    "get_resource_contention": frozenset({"end=", "program_id", "resource_ids=", "start="}),
+    "get_resource_utilization": frozenset({"end=", "project_id", "start="}),
+    "get_schedule_derivation": frozenset({"project_id", "quantity", "task_id="}),
+    "get_schedule_driving_chain": frozenset({"depth=", "project_id", "task_id"}),
     "get_schedule_summary": frozenset({"project_id"}),
-    "get_schedule_whatif": frozenset({"mode", "moves", "project_id"}),
+    "get_schedule_whatif": frozenset({"mode=", "moves", "project_id"}),
     "get_sprint": frozenset({"sprint_id"}),
     "get_sprint_burndown": frozenset({"sprint_id"}),
     "get_sprint_close_request": frozenset({"sprint_id"}),
@@ -60,10 +62,10 @@ FROZEN_MCP_TOOLS: dict[str, frozenset[str]] = {
     "list_projects": frozenset(),
     "list_risks": frozenset({"project_id"}),
     "list_sprints": frozenset({"project_id"}),
-    "list_tasks": frozenset({"is_critical", "project_id", "sprint", "status", "type"}),
-    "resolve_reference": frozenset({"kind", "ref"}),
+    "list_tasks": frozenset({"is_critical=", "project_id", "sprint=", "status=", "type="}),
+    "resolve_reference": frozenset({"kind=", "ref"}),
     "whatif": frozenset(
-        {"duration_delta", "n_simulations", "new_duration", "project_id", "task_id"}
+        {"duration_delta=", "n_simulations=", "new_duration=", "project_id", "task_id"}
     ),
     "whoami": frozenset(),
 }
@@ -75,7 +77,12 @@ async def _live_surface(settings: Settings) -> dict[str, frozenset[str]]:
         tools = await build_server(client).list_tools()
     finally:
         await client.aclose()
-    return {t.name: frozenset(t.inputSchema.get("properties", {})) for t in tools}
+    return {t.name: _params(t.inputSchema) for t in tools}
+
+
+def _params(schema: Mapping[str, Any]) -> frozenset[str]:
+    required = schema.get("required", [])
+    return frozenset(n if n in required else f"{n}=" for n in schema.get("properties", {}))
 
 
 def surface_drift(
@@ -116,3 +123,10 @@ async def test_negative_control_parameter_rename_is_seen(settings: Settings) -> 
     assert surface_drift(FROZEN_MCP_TOOLS, live) == [
         "get_task: params frozen ['task_id'], live ['id']"
     ]
+
+
+def test_negative_control_parameter_becoming_required_is_seen() -> None:
+    schema: dict[str, Any] = {"properties": {"depth": {}}}
+    before = {"t": _params(schema)}
+    after = {"t": _params({**schema, "required": ["depth"]})}
+    assert surface_drift(before, after) == ["t: params frozen ['depth='], live ['depth']"]
