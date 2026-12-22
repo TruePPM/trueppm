@@ -8,12 +8,12 @@ previous fetch asked ``jobs/artifacts/main/raw/...?job=<name>``, which resolves 
 
 * the job token is not allowed to read another pipeline's artifacts (404 even though
   the artifact exists), and
-* ``scheduler:mutation`` runs only on the nightly schedule, so ``main``'s latest
+* ``scheduler:mutation`` runs only on the weekly schedule, so ``main``'s latest
   successful pipeline is normally a push pipeline that never ran it.
 
 This resolves the pipeline explicitly: the newest ``main`` pipeline (any status) whose
 successful job list contains the named job with an unexpired artifact (restricted to scheduled pipelines for the
-nightly-only job), then downloads that job's artifact by id. It fails, naming the job and
+weekly job), then downloads that job's artifact by id. It fails, naming the job and
 how far it looked, rather than return a partial set (the report generator's ``--strict``
 is the second line of defense). An expired artifact (30-day retention) is the same
 failure: a stale mutation score must not be published as current.
@@ -174,7 +174,7 @@ def find_job_id(
     """Return ``(pipeline_id, job_id)`` of the newest successful ``job`` on ``main``.
 
     Success is judged on the job, not the pipeline: ``scheduler:mutation`` uploads its
-    artifact ``when: always``, so a nightly pipeline where an unrelated job failed still
+    artifact ``when: always``, so a scheduled pipeline where an unrelated job failed still
     carries a usable one. The artifact must be present and unexpired.
 
     Walks pipelines newest-first across pages, stopping after ``MAX_PIPELINES`` examined,

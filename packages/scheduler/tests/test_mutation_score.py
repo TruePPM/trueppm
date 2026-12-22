@@ -30,7 +30,13 @@ def _no_job_floors(monkeypatch: pytest.MonkeyPatch) -> None:
     file: a case that passes no --engine-min would inherit the real floor and read
     "not measured", killing the stats pass and the whole measurement (#3216 shape).
     """
-    for var in ("MUTATION_MIN", "MUTATION_ENGINE_MIN", "MUTATION_MAX_NO_TESTS_SHARE"):
+    for var in (
+        "MUTATION_MIN",
+        "MUTATION_ENGINE_MIN",
+        "MUTATION_MAX_NO_TESTS_SHARE",
+        "MUTATION_MAX_TIMEOUTS",
+        "MUTATION_ENGINE_MAX_TIMEOUTS",
+    ):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -261,3 +267,41 @@ class TestPerScopeFloors:
     def test_self_test_ignores_the_job_floors(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MUTATION_ENGINE_MIN", "0.9")
         assert cms.main(["--self-test"]) == 0
+
+
+class TestTimeoutCaps:
+    """A timeout counts as a kill, so each scope caps how many there may be (#5447)."""
+
+    @pytest.mark.parametrize(
+        ("beach_timeouts", "engine_timeouts", "expected"), [(1, 2, 0), (2, 2, 1), (1, 3, 1)]
+    )
+    def test_over_the_cap_fails(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        beach_timeouts: int,
+        engine_timeouts: int,
+        expected: int,
+    ) -> None:
+        def lines(n: int, module: str, status: str) -> str:
+            return "".join(f"    {module}.x_f__mutmut_{i}: {status}\n" for i in range(n))
+
+        stats = tmp_path / "stats.json"
+        stats.write_text(json.dumps({"killed": 1}), "utf-8")
+        results = tmp_path / "results.txt"
+        results.write_text(
+            lines(9, "trueppm_scheduler.models", "killed")
+            + lines(beach_timeouts, "trueppm_scheduler.derive", "timeout")
+            + lines(9, "trueppm_scheduler.engine.digraph", "killed")
+            + lines(engine_timeouts, "trueppm_scheduler.engine.cpm", "timeout"),
+            "utf-8",
+        )
+        monkeypatch.setenv("MUTATION_MAX_TIMEOUTS", "1")
+        monkeypatch.setenv("MUTATION_ENGINE_MAX_TIMEOUTS", "2")
+        argv = [str(stats), "--results", str(results), "--min", "0.9", "--engine-min", "0.9"]
+        assert cms.main(argv) == expected
+
+    def test_cap_applies_to_a_report_only_scope(self, tmp_path: Path) -> None:
+        stats = tmp_path / "stats.json"
+        stats.write_text(json.dumps({"killed": 5, "timeout": 2}), "utf-8")
+        assert cms.main([str(stats), "--min", "0", "--max-timeouts", "1"]) == 1

@@ -8,6 +8,7 @@ Kept as a separate copy, not a shared import, because each package's CI job
 installs only its own package's dev extra — a shared helper would need its own
 distribution to be importable from both ``packages/api`` and
 ``packages/scheduler`` jobs, which is more machinery than one more 250-line file.
+The scheduler copy has since gained per-scope floors and timeout caps (#4687, #5447).
 If the two drift in a way that matters, promote the shared logic then.
 
 ``mutmut export-cicd-stats`` writes ``mutants/mutmut-cicd-stats.json`` with the

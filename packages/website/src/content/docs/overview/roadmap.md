@@ -235,9 +235,9 @@ memory (#3831), and a first measurement of the browser at scale (#3832).
   against the live OpenAPI schema (#2121) runs on the nightly schedule with
   `allow_failure: true`. That is deliberate — a fuzz case is a triage signal, and letting
   one red a schedule shared with dependency and coverage runs would train everyone to
-  ignore it. Mutation testing on the scheduler (#2282) also runs nightly, over the
+  ignore it. Mutation testing on the scheduler (#2282) ran nightly in 0.4, over the
   beachhead modules `models.py`, `derive.py` and `cli.py`, with a score floor on the
-  nightly; the CPM and Monte Carlo core is outside that set, and that scope limit is
+  nightly, and moves to a weekly run in 0.5; the CPM and Monte Carlo core is outside that set, and that scope limit is
   recorded as a [known issue](/overview/known-issues/) with its expansion tracked on #2468
 - **Correctness fixes** — several hundred, concentrated in the surfaces an evaluator touches
   first: the schedule drawer and Gantt interaction model, board and sprint state, the

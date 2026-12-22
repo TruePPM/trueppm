@@ -206,27 +206,21 @@ def _job_body(ci: str, job: str) -> str:
 def mutation_floors(ci: str | None = None) -> dict[str, str]:
     """Read the mutation floors and the engine floor's measurement date.
 
-    ``MUTATION_MIN`` comes from ``scheduler:mutation``. The engine floor is applied by
-    ``scheduler:mutation:engine`` (the parent passes ``--engine-min 0``), so it is read
-    from that job's block first and falls back to the value it inherits from the
-    parent. Read from ``.gitlab-ci.yml`` rather than restated here, so the page cannot
-    keep quoting a floor the job no longer enforces (#4687). A key neither job sets is
-    reported as ``not set``, never guessed.
+    All three keys are set on ``scheduler:mutation``, the job that applies them
+    (#5447). Read from ``.gitlab-ci.yml`` rather than restated here, so the page cannot
+    keep quoting a floor the job no longer enforces (#4687). A key the job does not set
+    is reported as ``not set``, never guessed.
     """
     if ci is None:
         ci = read(".gitlab-ci.yml")
-    parent = _job_body(ci, "scheduler:mutation")
-    shard = _job_body(ci, "scheduler:mutation:engine")
+    body = _job_body(ci, "scheduler:mutation")
 
-    def find(body: str, key: str) -> str | None:
+    def find(key: str) -> str:
         v = re.search(rf'^\s+{key}:[ \t]*"?([^"\n#]*?)"?[ \t]*(?:#.*)?$', body, re.M)
-        return v.group(1) if v else None
+        return v.group(1) if v else "not set"
 
-    out = {"MUTATION_MIN": find(parent, "MUTATION_MIN") or "not set"}
-    for key in ("MUTATION_ENGINE_MIN", "MUTATION_ENGINE_MIN_MEASURED"):
-        v = find(shard, key)
-        out[key] = v if v is not None else (find(parent, key) or "not set")
-    return out
+    keys = ("MUTATION_MIN", "MUTATION_ENGINE_MIN", "MUTATION_ENGINE_MIN_MEASURED")
+    return {key: find(key) for key in keys}
 
 
 def mutation_floor_line(ci: str | None = None) -> str:
@@ -241,8 +235,7 @@ def mutation_floor_line(ci: str | None = None) -> str:
     return (
         f"Score floors: `MUTATION_MIN` {f['MUTATION_MIN']} over the non-engine modules, "
         "enforced by `scheduler:mutation`; `MUTATION_ENGINE_MIN` "
-        f"{f['MUTATION_ENGINE_MIN']} over the mutated `engine/` modules, enforced by "
-        f"`scheduler:mutation:engine`, {source}."
+        f"{f['MUTATION_ENGINE_MIN']} over the mutated `engine/` modules, {source}."
     )
 
 
@@ -499,7 +492,7 @@ def release_report(
         out.append(
             f"{killed} killed, {survived} survived ({killed / total:.1%} of scoreable mutants) "
             f"over {', '.join(beachhead)}. The `engine/` modules are scored by "
-            "`scheduler:mutation:engine`; that score is not in this report."
+            "`scheduler:mutation`; that score is not in this report."
             if total
             else "no scoreable mutants."
         )
@@ -607,31 +600,13 @@ def self_test() -> int:
         )
     ci2 = (
         'scheduler:mutation:\n  variables:\n    MUTATION_MIN: "0.95"\n'
-        '    MUTATION_ENGINE_MIN: "0"\n    MUTATION_ENGINE_MIN_MEASURED: "not yet measured"\n'
-        'scheduler:mutation:engine:\n  variables:\n    MUTATION_ENGINE_MIN: "0.8"\n'
+        "    MUTATION_ENGINE_MIN: 0.8  # unquoted\n"
         '    MUTATION_ENGINE_MIN_MEASURED: "2027-01-02"\n'
     )
-    f2 = mutation_floors(ci2)
     check(
-        f2["MUTATION_ENGINE_MIN"] == "0.8"
-        and f2["MUTATION_ENGINE_MIN_MEASURED"] == "2027-01-02"
-        and f2["MUTATION_MIN"] == "0.95",
-        f"engine shard override must win over the inherited parent value: {f2}",
-    )
-    check(
-        "scheduler:mutation:engine" in mutation_floor_line(ci2)
+        mutation_floors(ci2)["MUTATION_ENGINE_MIN"] == "0.8"
         and "2027-01-02" in mutation_floor_line(ci2),
-        "floor line must name the engine shard and use its override",
-    )
-    ci3 = (
-        'scheduler:mutation:\n  variables:\n    MUTATION_MIN: "0.95"\n'
-        '    MUTATION_ENGINE_MIN: "0"\n'
-        "scheduler:mutation:engine:\n  variables:\n    MUTATION_ENGINE_MIN: 0.8  # unquoted\n"
-    )
-    f3 = mutation_floors(ci3)
-    check(
-        f3["MUTATION_ENGINE_MIN"] == "0.8",
-        f"an unquoted shard scalar must be read, not skipped for the parent's: {f3}",
+        f"an unquoted scalar and its date must be read: {mutation_floors(ci2)}",
     )
     check(engine_scope_line() in lenient, "mutation scope line missing")
     check(mutation_floor_line() in lenient, "mutation floor line missing")
