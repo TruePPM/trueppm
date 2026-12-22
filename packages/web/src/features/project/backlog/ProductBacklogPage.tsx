@@ -685,6 +685,8 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   const closeCreateIntent = useCreateIntentStore((s) => s.close);
   useEffect(() => {
     if (createIntent?.kind === 'story' && createIntent.projectId === projectId) {
+      // The selector keeps the last-used type; "+ New > story" must not log a bug.
+      setQuickAddType('story');
       focusQuickAdd();
       closeCreateIntent();
     }

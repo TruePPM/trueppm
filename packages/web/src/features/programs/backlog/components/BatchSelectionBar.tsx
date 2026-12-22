@@ -12,11 +12,19 @@ interface BatchSelectionBarProps {
   count: number;
   /** While the confirm pane or sheet is open; closing it returns focus here. */
   confirmOpen: boolean;
+  /** The create form holds the pane, so a confirm opened now would not show. */
+  creating?: boolean;
   onPull: () => void;
   onClear: () => void;
 }
 
-export function BatchSelectionBar({ count, confirmOpen, onPull, onClear }: BatchSelectionBarProps) {
+export function BatchSelectionBar({
+  count,
+  confirmOpen,
+  creating = false,
+  onPull,
+  onClear,
+}: BatchSelectionBarProps) {
   const pullRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(confirmOpen);
   useEffect(() => {
@@ -31,6 +39,7 @@ export function BatchSelectionBar({ count, confirmOpen, onPull, onClear }: Batch
       <span role="status" className="flex-1 text-xs font-medium text-neutral-text-primary">
         {count} selected
         {tooMany && ` — one pull takes up to ${BATCH_PULL_MAX}`}
+        {creating && ' — finish the new item first'}
       </span>
       <button type="button" className={`${BTN_GHOST} max-md:min-h-11`} onClick={onClear}>
         Clear selection
@@ -40,7 +49,7 @@ export function BatchSelectionBar({ count, confirmOpen, onPull, onClear }: Batch
         className="max-md:min-h-11"
         variant="primary"
         onClick={onPull}
-        disabled={tooMany}
+        disabled={tooMany || creating}
       >
         Pull {count} to project
       </Button>

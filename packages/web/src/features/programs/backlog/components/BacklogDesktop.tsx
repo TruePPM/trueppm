@@ -64,7 +64,11 @@ export function BacklogDesktop({ controller }: BacklogDesktopProps) {
         programName={controller.programName}
         program={controller.program}
         canEdit={canEdit}
-        onCreate={url.openCreate}
+        onCreate={() => {
+          // Otherwise the batch pane would come back when the create form closes.
+          closeBatchPull();
+          url.openCreate();
+        }}
       />
 
       {isEmpty && !url.isNew ? (

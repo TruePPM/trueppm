@@ -102,7 +102,9 @@ def build_board_activity(
             removal stays visible in the sprint it left even after the task moves on.
         to_status: optional destination status (#1277) — return only ``task_updated``
             events that moved a card INTO this status. Unlike the other filters it
-            is applied in SQL, so pages and ``next_until`` cover all history.
+            is applied in SQL, so paging reaches matches beyond the overfetch
+            window. ``until`` is a strict ``<`` cursor, so rows sharing a timestamp
+            at a page boundary can still be skipped.
 
     Returns:
         ``{"results": [event, ...], "next_until": <iso str | None>}`` where each event

@@ -1158,6 +1158,21 @@ describe('Quick-add story', () => {
     expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'Login loops', type: 'bug' });
   });
 
+  it('resets the type to story when "+ New" asks for a story (#2917)', async () => {
+    const user = userEvent.setup();
+    setData(makeBacklog());
+    const view = renderPage();
+    await user.click(screen.getByRole('radio', { name: 'Bug' }));
+
+    h.intent = { kind: 'story', projectId: 'proj-1' };
+    view.rerenderPage();
+
+    const input = await screen.findByRole('textbox', { name: 'Add a story' });
+    expect(input).toHaveFocus();
+    await user.type(input, 'Export to CSV{Enter}');
+    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'Export to CSV', type: 'story' });
+  });
+
   it('opens the new item on story points, and hands focus back on close (#2917)', async () => {
     const user = userEvent.setup();
     const data = makeBacklog();

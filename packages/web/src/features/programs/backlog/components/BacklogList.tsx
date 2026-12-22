@@ -118,6 +118,7 @@ export function BacklogList({ controller }: BacklogListProps) {
       <BatchSelectionBar
         count={controller.checkedItems.length}
         confirmOpen={controller.batchPullOpen}
+        creating={url.isNew}
         onPull={controller.openBatchPull}
         onClear={controller.clearChecked}
       />
