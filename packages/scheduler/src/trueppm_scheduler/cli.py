@@ -9,7 +9,7 @@ from pathlib import Path
 
 from trueppm_scheduler.engine import monte_carlo, schedule
 from trueppm_scheduler.engine.montecarlo.run import DEFAULT_RUNS
-from trueppm_scheduler.models import Project
+from trueppm_scheduler.models import Project, Task
 
 
 def _needs_escape(cp: int) -> bool:
@@ -83,6 +83,15 @@ def _load_project(path: str) -> Project:
         sys.exit(1)
 
 
+def _has_three_point_estimate(task: Task) -> bool:
+    """Whether the task carries a complete optimistic/most-likely/pessimistic triple."""
+    return (
+        task.optimistic_duration is not None
+        and task.most_likely_duration is not None
+        and task.pessimistic_duration is not None
+    )
+
+
 def _cmd_schedule(args: argparse.Namespace) -> None:
     project = _load_project(args.project)
     try:
@@ -113,7 +122,10 @@ def _cmd_schedule(args: argparse.Namespace) -> None:
             f"{task.late_start!s:<12} {task.late_finish!s:<12} "
             f"{tf:>4}{cp}"
         )
-    print(f"\nCritical path: {' → '.join(_display(t) for t in result.critical_path)}")
+    # A list, not an arrow chain: ``critical_path`` holds every critical task id in
+    # lexicographic-topological order, and parallel critical branches are not one
+    # sequence of hand-offs.
+    print(f"\nCritical path: [{', '.join(_display(t) for t in result.critical_path)}]")
 
 
 def _cmd_monte_carlo(args: argparse.Namespace) -> None:
@@ -122,6 +134,10 @@ def _cmd_monte_carlo(args: argparse.Namespace) -> None:
         # The library no longer caps runs/tasks by default; a local CLI run wants
         # no cap, so we leave max_runs/max_tasks at their default of None.
         result = monte_carlo(project, runs=args.runs, seed=args.seed)
+        # The deterministic finish the P50 line is compared with. monte_carlo()
+        # does not return it, and the P50 caption must not claim a relation the
+        # dates beside it contradict.
+        cpm_finish = schedule(project).project_finish
     except Exception as e:
         print(f"error: {_display(e)}", file=sys.stderr)
         sys.exit(1)
@@ -133,19 +149,36 @@ def _cmd_monte_carlo(args: argparse.Namespace) -> None:
         print(json.dumps(out, indent=2))
         return
 
+    # "Later" is only true when it is: on a plan where nothing varies P50 equals the
+    # CPM finish, and an FF or SF link can even pull a run ahead of it.
+    p50_note = "midpoint — later than the CPM finish, not a commitment"
+    if result.p50 <= cpm_finish:
+        p50_note = "midpoint, not a commitment"
     print(f"\nMonte Carlo — {result.runs:,} runs  ({_display(project.name)})\n")
-    print(f"  P50 (median):  {result.p50}   midpoint — later than the CPM finish, not a commitment")
+    print(f"  P50 (median):  {result.p50}   {p50_note}")
     print(f"  P80:           {result.p80}   ← commit to this date")
     print(f"  P95:           {result.p95}   external or contractual deadlines")
     # A collapsed distribution is a correct result (nothing in the plan varies),
     # but reads as a broken simulation unless it says so — the same reason the
-    # web forecast bar carries a diagnostic for this case.
+    # web forecast bar carries a diagnostic for this case. The cause matters: a plan
+    # that carries three-point estimates can still collapse, and telling its author to
+    # add estimates they already wrote sends them looking in the wrong place.
     if result.p50 == result.p80 == result.p95:
-        print(
-            "\n  Every run finished on the same date: no task carries a "
-            "three-point\n  estimate, so the simulation has no uncertainty to "
-            "model and collapsed\n  onto the deterministic CPM finish."
-        )
+        estimated = sum(1 for t in project.tasks if _has_three_point_estimate(t))
+        if estimated == 0:
+            print(
+                "\n  Every run finished on the same date: no task carries a "
+                "three-point\n  estimate, so the simulation has no uncertainty to "
+                "model and collapsed\n  onto the deterministic CPM finish."
+            )
+        else:
+            noun = "task carries" if estimated == 1 else "tasks carry"
+            print(
+                f"\n  Every run finished on the same date even though {estimated} {noun} a "
+                "three-point\n  estimate: none of the estimated work moves the finish "
+                "(it has float, its\n  optimistic and pessimistic values are equal, or it is "
+                "complete), so the\n  simulation collapsed onto the deterministic CPM finish."
+            )
 
 
 def _make_stdout_safe() -> None:

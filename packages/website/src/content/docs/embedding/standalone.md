@@ -41,7 +41,7 @@ project = Project(
 
 result = schedule(project)
 print(f"Finish: {result.project_finish}")
-print(f"Critical path: {' → '.join(result.critical_path)}")
+print(f"Critical path: {result.critical_path}")
 ```
 
 ## JSON input / output

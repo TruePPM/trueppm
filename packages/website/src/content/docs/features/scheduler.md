@@ -426,7 +426,7 @@ except CyclicDependencyError as e:
     print("Cycle:", e.cycle)
 
 print(f"Finish: {result.project_finish}")
-print(f"Critical path: {' → '.join(result.critical_path)}")
+print(f"Critical path: {result.critical_path}")
 
 for t in result.tasks:
     print(t.name, t.early_finish, "float:", t.total_float.days, "critical:", t.is_critical)

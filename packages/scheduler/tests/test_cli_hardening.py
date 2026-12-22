@@ -249,13 +249,14 @@ def test_schedule_human_rows_mark_critical_and_show_float(
     assert "Beta" in beta
 
 
-def test_schedule_human_critical_path_arrow_join(
+def test_schedule_human_critical_path_is_a_list(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
 ) -> None:
     _run(["schedule", _parallel_file(tmp_path)], monkeypatch)
     out = capsys.readouterr().out
-    assert "Critical path: A → C" in out
-    assert "Critical path: A → B" not in out  # B is not on the path
+    assert "Critical path: [A, C]" in out
+    assert "→" not in out.split("Critical path:")[1]
+    assert "B" not in out.split("Critical path:")[1]  # B is not on the path
 
 
 def test_schedule_json_is_pretty_printed(
@@ -428,6 +429,54 @@ def test_monte_carlo_collapsed_explanation_is_exact(
         "  estimate, so the simulation has no uncertainty to model and collapsed\n"
         "  onto the deterministic CPM finish.\n"
     )
+
+
+def _estimated_task_with_float_file(tmp_path: Path) -> str:
+    """Task B carries a three-point estimate but has float, so it never moves the finish."""
+    project = Project(
+        id="p5",
+        name="Float",
+        start_date=date(2026, 1, 5),
+        tasks=[
+            Task(id="a", name="A", duration=timedelta(days=20)),
+            Task(
+                id="b",
+                name="B",
+                duration=timedelta(days=2),
+                optimistic_duration=timedelta(days=1),
+                most_likely_duration=timedelta(days=2),
+                pessimistic_duration=timedelta(days=5),
+            ),
+        ],
+    )
+    path = tmp_path / "float.json"
+    path.write_text(project.to_json())
+    return str(path)
+
+
+def test_monte_carlo_collapse_with_an_estimate_does_not_say_there_is_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    _run(
+        ["monte-carlo", "--runs", "500", "--seed", "1", _estimated_task_with_float_file(tmp_path)],
+        monkeypatch,
+    )
+    out = capsys.readouterr().out
+    assert "no task carries a three-point" not in out
+    assert "even though 1 task carries a three-point" in out
+    assert "none of the estimated work moves the finish" in out
+
+
+def test_monte_carlo_p50_caption_does_not_say_later_when_equal_to_cpm(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    _run(
+        ["monte-carlo", "--runs", "500", "--seed", "1", _estimated_task_with_float_file(tmp_path)],
+        monkeypatch,
+    )
+    out = capsys.readouterr().out
+    assert "P50 (median):  2026-01-30   midpoint, not a commitment\n" in out
+    assert "later than the CPM finish" not in out
 
 
 def test_schedule_earliest_feasible_line_sits_directly_above_the_header(

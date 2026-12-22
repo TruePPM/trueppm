@@ -62,7 +62,7 @@ def test_schedule_human_output(
     out = capsys.readouterr().out
     assert "Demo Project" in out
     # The FS chain is fully critical, so the critical path lists every task.
-    assert "Critical path: A → B → C" in out
+    assert "Critical path: [A, B, C]" in out
 
 
 def test_schedule_json_output_is_valid_and_complete(
