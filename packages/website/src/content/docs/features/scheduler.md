@@ -697,7 +697,7 @@ The current release (0.4) refuses a project whose task durations and lags **sum*
 | `Dependency.lag` | Within `±MAX_LAG_DAYS` (`36_525`). |
 | Dependency count | At most `MAX_DEPENDENCIES` (`100_000` in 0.4; `250_000` from 0.5) edges. |
 | Project span (longest dependency chain) | The heaviest chain of task worst-case durations plus the lags along it must stay under `MAX_PROJECT_SPAN_DAYS` (`366_000`, ~1000 years). Parallel tasks do not add up, so task count never trips it. |
-| Project work (total) | Σ every task's worst-case duration + Σ every lag magnitude must stay under `MAX_PROJECT_WORK_DAYS` (`3_660_000`, 10x the span cap). This is a CPU bound, not a schedule length: 100 parallel max-duration tasks sit at the cap and take about 2 s. |
+| Project work (total) | Σ every task's worst-case duration + Σ every lag magnitude must stay under `MAX_PROJECT_WORK_DAYS` (`3_660_000`, 10x the span cap). This bounds total work, not schedule length: 100 parallel max-duration tasks sit at the cap, and from 0.5 will schedule in well under a second. |
 | Agile (scrum) chain span | A scrum task's velocity worst case (`(ceil(story_points / mean velocity) * 4 + 10) * sprint_length_days` working days) is weighed on the same longest dependency chain, so parallel stories do not add up, and that chain must also stay under `MAX_PROJECT_SPAN_DAYS`. |
 | Agile sprint total | The uncapped sprint horizon summed over every scrum task must stay under `366_000` sprints, which bounds the velocity sampler's total draws. For an all-agile project this is usually the real ceiling: about 26,000 five-point stories. |
 | `monte_carlo(runs=…)` | Must be `>= 1`. |

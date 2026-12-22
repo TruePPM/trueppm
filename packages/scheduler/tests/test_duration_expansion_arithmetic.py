@@ -181,6 +181,89 @@ def test_a_run_past_the_scan_budget_raises_the_walks_error() -> None:
     assert new[0] == "InvalidScheduleInput"
 
 
+def _closure(start: date, days: int) -> DateRange:
+    return DateRange(start=start, end=start + timedelta(days=days - 1))
+
+
+@pytest.mark.parametrize("mask", [0b1111111, 0b0011111, 0b0000001, 0b1000001])
+def test_layout_uses_the_walk_only_where_the_walk_raises(
+    mask: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sweep closure lengths across the scan budget, in both directions.
+
+    A closure the calendar can still cross is laid out arithmetically, on the walk's
+    own date; only one it cannot cross goes to the walk, for the walk's own error.
+    """
+    walk = cm._walk_working_days
+    walked: list[date] = []
+
+    def counting_walk(first: date, days: int, cal: Calendar, *, forward: bool) -> date:
+        walked.append(first)
+        return walk(first, days, cal, forward=forward)
+
+    outcomes = set()
+    before = date(2026, 1, 5)  # a Monday, a working day of every mask above
+    for offset in range(1, 8):
+        for days in range(MAX_CALENDAR_SCAN_DAYS - 20, MAX_CALENDAR_SCAN_DAYS + 2):
+            closed = _closure(before + timedelta(days=offset), days)
+            cal = Calendar(working_days=mask, exceptions=[closed])
+            for new, old, anchor in (
+                (cm._finish_from_start, cm._finish_from_start_walk, before),
+                (
+                    cm._start_from_finish,
+                    cm._start_from_finish_walk,
+                    closed.end + timedelta(days=20),
+                ),
+            ):
+                expected = _outcome(old, anchor, 30, cal)
+                walked.clear()
+                with monkeypatch.context() as patch:
+                    patch.setattr(cm, "_walk_working_days", counting_walk)
+                    assert _outcome(new, anchor, 30, cal) == expected
+                assert bool(walked) == (expected[0] != "ok"), (offset, days, expected)
+                outcomes.add(expected[0])
+    assert outcomes == {"ok", "InvalidScheduleInput"}
+
+
+def test_a_long_closure_the_layout_does_not_cross_is_not_walked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A closure wholly before the start or after the finish does not affect the layout."""
+    monkeypatch.setattr(cm, "_walk_working_days", _no_walk)
+    start = date(2150, 1, 5)
+    behind = _closure(date(2026, 1, 1), MAX_CALENDAR_SCAN_DAYS + 50)
+    ahead = _closure(date(2160, 1, 1), MAX_CALENDAR_SCAN_DAYS + 50)
+    cal = Calendar(exceptions=[behind, ahead])
+    finish = cm._finish_from_start(start, 10, cal)
+    assert finish == cm._finish_from_start(start, 10, Calendar())
+    assert cm._start_from_finish(finish, 10, cal) == start
+
+
+def _no_walk(first: date, days: int, cal: Calendar, *, forward: bool) -> date:
+    raise AssertionError("laid out day by day")
+
+
+def test_schedule_over_a_century_closure_makes_no_walk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One hundred maximum-length tasks across a closure just inside the scan budget."""
+    days = MAX_CALENDAR_SCAN_DAYS - 5
+    cal = Calendar(working_days=0b0000001, exceptions=[_closure(date(2026, 1, 13), days)])
+    start = date(2026, 1, 5)
+    expected = cm._finish_from_start_walk(start, 36_525, cal)
+    monkeypatch.setattr(cm, "_walk_working_days", _no_walk)
+    project = Project(
+        id="p",
+        name="p",
+        start_date=start,
+        calendar=cal,
+        tasks=[Task(id=f"t{i}", name="", duration=timedelta(days=36_525)) for i in range(100)],
+        dependencies=[],
+    )
+    result = schedule(project)
+    assert {(t.early_start, t.early_finish, t.late_start) for t in result.tasks} == {
+        (start, expected, start)
+    }
+
+
 # ---------------------------------------------------------------------------
 # Engine level: schedule() with the arithmetic == schedule() with the walk
 # ---------------------------------------------------------------------------
