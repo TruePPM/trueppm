@@ -798,7 +798,8 @@ A link still waiting to be accepted will hold nothing, the same as in the schedu
 
 With no uncertainty in this project's own work, P50, P80 and P95 will equal the CPM finish,
 for all four link types and for a milestone as well. A milestone that waits on work ending on
-a Friday will be forecast for that Friday, not for the Monday after it.
+a Friday will be forecast for that Friday, not for the Monday after it. That will hold when
+this project starts later than the others too, with the one exception in the list below.
 
 What the forecast will not do is simulate the other project. Its dates will be taken as
 certain, so P80 will mean "80% likely if the other project finishes on its scheduled date".
@@ -808,7 +809,7 @@ of `links`, and `links_without_dates`, the ones that could not be applied becaus
 task has no computed dates yet. It will be `null` when nothing from another project holds
 this one, and absent on a forecast run before 0.5.
 
-Three limits follow from taking the other project's dates as given:
+Four limits apply:
 
 - A what-if in this project will not move the other project. If a task there waits on this
   project in turn, its new dates will not come back into the answer.
@@ -816,6 +817,9 @@ Three limits follow from taking the other project's dates as given:
   schedule they are measured against the program's, so the two can differ.
 - The dates come from the program's last recalculation. If the other project has changed
   since, recalculate before you run the forecast.
+- In a project that starts later than the earliest one in its program, work behind a
+  milestone that has **no** accepted dependency on another project can be a few days
+  earlier or later here than in the schedule, when the link out of that milestone has a lag.
 
 A forecast for the whole program, with every project's uncertainty in it, is a separate
 item: [#2467](https://gitlab.com/trueppm/trueppm/-/issues/2467).

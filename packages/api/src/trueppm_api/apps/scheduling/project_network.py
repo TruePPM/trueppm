@@ -34,6 +34,10 @@ How each bound enters this project's network:
   type from an **anchor**: a one-day task fixed on the date.
 - A milestone is an instant, and which edge of a day it sits on decides what follows it
   (#4079). One at the end of a day is linked from an anchor on that day.
+- A project that starts later than its program takes its own start as a constraint in
+  the program pass, not as the plan's start. Work reads the two alike. A milestone does
+  not: on the plan's start it hands on the earlier instant its predecessor gave it, on a
+  constraint it does not, so its hold is read with that constraint on it.
 
 Anchors are engine input only. Nothing that reports tasks may show one:
 :meth:`ProjectNetwork.own_ids` and :meth:`ProjectNetwork.own_result` leave them out.
@@ -105,6 +109,13 @@ def build_sched_deps(project_pk: str, included_ids: set[str]) -> list[Any]:
     ]
 
 
+def _program_members(program_id: Any) -> Any:
+    """The member projects the program pass merges."""
+    from trueppm_api.apps.projects.lifecycle import visible_projects
+
+    return visible_projects(Project.objects.filter(program_id=program_id, is_deleted=False))
+
+
 def accepted_external_links(project: Project) -> list[Dependency]:
     """The live, accepted links into ``project`` that the program pass would schedule.
 
@@ -112,13 +123,9 @@ def accepted_external_links(project: Project) -> list[Dependency]:
     neither project deleted nor a draft, and never a link still pending acceptance. A
     draft successor schedules itself (``_escalate_to_program``), so it has none.
     """
-    from trueppm_api.apps.projects.lifecycle import visible_projects
-
     if project.program_id is None:
         return []
-    members = visible_projects(
-        Project.objects.filter(program_id=project.program_id, is_deleted=False)
-    )
+    members = _program_members(project.program_id)
     return list(
         Dependency.live.filter(
             successor__project_id=project.pk,
@@ -272,14 +279,29 @@ class ExternalLinks:
     calendars: dict[str, Any]
     own_calendar_id: str
     project_start: date
+    #: The earliest member's start: the one project start of the program pass.
+    program_start: date
     status_date: date
     #: Predecessor leaf id to the stored links it stands for.
     links_by_leaf: dict[tuple[str, str, str], list[Dependency]]
 
-    def impose(self, tasks: Iterable[Any]) -> _Imposed | None:
+    def _works_between(self, start: date, end: date) -> bool:
+        """Whether this project works any day from ``start`` up to, not including, ``end``.
+
+        The engine compares a start constraint with the project start after moving both
+        to a working day, so with none in between it treats the two as one floor.
+        """
+        own_calendar = self.calendars[self.own_calendar_id]
+        return any(
+            own_calendar.is_working_day(date.fromordinal(day))
+            for day in range(start.toordinal(), end.toordinal())
+        )
+
+    def impose(self, tasks: Iterable[Any], sf_linked: Collection[str] = ()) -> _Imposed | None:
         """Schedule only the external links into ``tasks`` and read what they impose.
 
-        ``tasks`` are this project's leaf tasks. A finished one is left out, because no
+        ``tasks`` are this project's leaf tasks, and ``sf_linked`` the ids of those with a
+        start-to-finish link from inside it. A finished one is left out, because no
         predecessor moves it. Beside each held task the pass carries two one-day probes,
         one behind its start-side links and one behind its finish-side links, so each
         side's bound is read on its own. A bound does not depend on the held task's
@@ -311,6 +333,25 @@ class ExternalLinks:
             )
             probe_deps.append(dataclasses.replace(dep, successor_id=probe_id))
 
+        # A milestone in a member that starts after the program: the program pass holds it
+        # at its own project's start as a constraint, except behind a start-to-finish
+        # link. The copy carries that constraint, so the instant read is the one stored;
+        # the held task itself does not, so a derivation never cites it.
+        if self._works_between(self.program_start, self.project_start):
+            for task in held:
+                links = into[task.id]
+                if (
+                    task.duration
+                    or task.id in sf_linked
+                    or any(str(d.dep_type) == "SF" for d in links)
+                ):
+                    continue
+                probe_id = f"opens:{task.id}"
+                probes[probe_id] = dataclasses.replace(
+                    task, id=probe_id, planned_start=self.project_start
+                )
+                probe_deps += [dataclasses.replace(d, successor_id=probe_id) for d in links]
+
         starts = [d for t in self.stand_ins for d in (t.planned_start, t.actual_start) if d]
         try:
             network = SchedProject(
@@ -318,7 +359,7 @@ class ExternalLinks:
                 name="",
                 # Early enough to bind nothing, a lead included: only the links may place
                 # a held task or a probe.
-                start_date=min([self.project_start, *starts])
+                start_date=min([self.program_start, self.project_start, *starts])
                 + min([timedelta(), *(d.lag for d in held_deps)]),
                 tasks=[*self.stand_ins, *held, *probes.values()],
                 dependencies=[*self.stand_in_deps, *held_deps, *probe_deps],
@@ -344,7 +385,9 @@ class ExternalLinks:
                 day = finish.early_finish if finish is not None else None
                 kind = "SF" if has_sf else "FF"
             else:
-                floor, day, kind = self._milestone_bounds(placed[task.id], has_sf=has_sf)
+                floor, day, kind = self._milestone_bounds(
+                    placed.get(f"opens:{task.id}", placed[task.id]), has_sf=has_sf
+                )
             if floor is not None:
                 floors[task.id] = floor
             if day is not None:
@@ -361,8 +404,10 @@ class ExternalLinks:
         An anchor that ends on the midnight the milestone sits on reads as the end of that
         day, or as the start of the next working one when the day is not worked. A
         milestone at the start of a day that follows a worked one (behind a start-to-start
-        link) needs a floor to say so, or, before the project start, where the engine
-        drops a floor, an anchor that starts there.
+        link) needs a floor to say so. The engine drops a floor that is no later than the
+        project start, so there an anchor that starts on the instant says it. On the
+        project start itself the milestone needs no help, unless a recorded start before
+        it would take over.
         """
         instant = placed.milestone_link_on
         day = _day_before(instant)
@@ -372,8 +417,11 @@ class ExternalLinks:
             return placed.early_start if by_floor else None, day, "SF"
         if not by_floor:
             return None, day, "FS"
-        if instant < self.project_start:
-            return None, instant, "SS"
+        if not self._works_between(self.project_start, placed.early_start):
+            if instant < max(self.project_start, placed.early_start):
+                return None, instant, "SS"
+            if placed.actual_start is not None:
+                return None, day, "FS"
         return placed.early_start, None, "FS"
 
     def _anchor(self, task: Any, day: date, kind: str) -> tuple[Any, Any]:
@@ -564,6 +612,19 @@ class ProjectNetwork:
 
         outside = derive_value(self.imposed.project, task_id, quantity, result=self.imposed.result)
         kept = [c for c in derivation.contributions if not is_hold(c)]
+        if held and not task.duration and outside.value != derivation.value:
+            # The links put this milestone before its project starts. The anchor carries
+            # only the edge of the start day, so the start is what binds.
+            held = False
+            if derivation.binding is not None and is_hold(derivation.binding):
+                start_term = next(
+                    c
+                    for c in kept
+                    if c.imposed_date is not None and c.imposed_date.isoformat() == derivation.value
+                )
+                bound = dataclasses.replace(start_term, is_binding=True)
+                kept = [bound if c is start_term else c for c in kept]
+                derivation = dataclasses.replace(derivation, binding=bound)
         if held:
             # The external-only pass explains the value.
             terms = [
@@ -788,6 +849,9 @@ def _load_external_links(
         calendars=_network_calendars(project, calendar, {rows[tid].project_id for tid in used}),
         own_calendar_id=str(project.pk),
         project_start=project.start_date,
+        program_start=min(
+            _program_members(project.program_id).values_list("start_date", flat=True)
+        ),
         status_date=resolve_cpm_status_date(project),
         links_by_leaf=links_by_leaf,
     )
@@ -811,7 +875,8 @@ def build_project_network(project: Project, db_tasks: list[Any], calendar: Any) 
     deps = build_sched_deps(str(project.pk), {t.id for t in sched_tasks})
     graph = build_sched_graph(db_tasks, sched_tasks, deps)
     external = _load_external_links(project, sched_tasks, graph, calendar)
-    imposed = external.impose(graph.tasks) if external is not None else None
+    sf_linked = {d.successor_id for d in graph.dependencies if str(d.dep_type) == "SF"}
+    imposed = external.impose(graph.tasks, sf_linked) if external is not None else None
     if imposed is not None and imposed.anchors:
         # Last, so the simulation draws for this project's tasks exactly as without them.
         graph = dataclasses.replace(

@@ -251,7 +251,9 @@ When the throttle is exceeded the endpoint answers `429` with the standard `Retr
 
 A task with an accepted dependency on another project will be held at the start or the
 finish that project's scheduled dates allow, for all four link types, so once the program is
-recalculated the early dates and `project_finish` will match the stored schedule. A link
+recalculated its early dates will match the stored schedule, and so will `project_finish`.
+One case can differ by a few days: a lagged link out of a milestone that no other project
+holds, in a project that starts later than the earliest one in its program. A link
 from a task that has no computed dates yet will hold nothing. Float
 and late dates are measured against this project's own finish. From 0.5,
 `GET /projects/{id}/schedule/derivation/` will hold the task the same way, name the linked

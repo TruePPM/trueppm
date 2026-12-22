@@ -50,7 +50,10 @@ START = date(2026, 3, 2)  # Monday
 A1_FINISH = date(2026, 4, 24)  # 40 working days
 B1_START, B1_FINISH = date(2026, 4, 27), date(2026, 5, 8)
 #: Worlds per link type in the random comparison with the program pass.
-RANDOM_WORLDS = 25
+RANDOM_WORLDS = 40
+#: Days after START that a project may start: with the program, on the Monday two weeks
+#: on, on a Wednesday, on the Saturday before a Monday, and after A1 is long finished.
+START_OFFSETS = (0, 0, 14, 16, 12, 45)
 
 
 @pytest.fixture(autouse=True)
@@ -717,9 +720,108 @@ def test_a_milestone_linked_to_before_the_project_start_hands_on_the_same_instan
     _compare_with_the_program_pass(world.recalculate(), 0)
 
 
+#: (B's start, A1's duration, the lag after B1, the stored start of the work after it)
+LATER_STARTS = [
+    pytest.param(date(2026, 4, 16), 5, 14, date(2026, 4, 30), id="midweek"),
+    # The weekend before a Monday start is part of it: the lag counts from Saturday.
+    pytest.param(date(2026, 3, 16), 5, 10, date(2026, 3, 24), id="monday"),
+    pytest.param(date(2026, 3, 14), 5, 10, date(2026, 3, 24), id="saturday"),
+]
+
+
+def _milestone_in_a_later_project(
+    dep_type: str, start: date, lead_duration: int, lag: int
+) -> tuple[World, Task]:
+    """B1 is a gate in a project that starts after A1, its only predecessor, is done."""
+    world = World(dep_type=dep_type)
+    Project.objects.filter(pk=world.b.pk).update(start_date=start)
+    Task.objects.filter(pk=world.a1.pk).update(duration=lead_duration)
+    Task.objects.filter(pk=world.b1.pk).update(
+        is_milestone=True,
+        duration=0,
+        optimistic_duration=None,
+        most_likely_duration=None,
+        pessimistic_duration=None,
+    )
+    after = Task.objects.create(project=world.b, name="Report", duration=10, wbs_path="2")
+    Dependency.objects.create(predecessor=world.b1, successor=after, dep_type="FS", lag=lag)
+    world.recalculate()
+    after.refresh_from_db()
+    return world, after
+
+
+@pytest.mark.parametrize("dep_type", ["FS", "SS", "FF"])
+@pytest.mark.parametrize(("start", "lead_duration", "lag", "after_start"), LATER_STARTS)
+def test_a_held_milestone_does_not_hand_on_an_instant_before_its_project_starts(
+    dep_type: str, start: date, lead_duration: int, lag: int, after_start: date
+) -> None:
+    """The program pass holds the gate at its own project's start; so must every reader."""
+    world, after = _milestone_in_a_later_project(dep_type, start, lead_duration, lag)
+    assert after.early_start == after_start
+    stored = after.early_finish.isoformat()
+    data = world.forecast()
+    assert {data[k] for k in ("cpm_finish", "p50", "p80", "p95")} == {stored}
+    assert data["delta_vs_cpm"] == {"p50": 0, "p80": 0, "p95": 0}
+    assert p80_completion_entry([world.a.pk, world.b.pk])["value"] == stored
+    for quantity in ("early_start", "early_finish"):
+        why = world.get("schedule/derivation/", task_id=str(after.pk), quantity=quantity)
+        assert why["value"] == getattr(after, quantity).isoformat()
+    chain = world.get("schedule/driving-chain/", task_id=str(after.pk))
+    assert str(chain["project_finish"]) == stored
+    whatif = world.get("monte-carlo/whatif/", task_id=str(after.pk), duration_delta=1)
+    assert whatif["current"]["cpm_finish"] == whatif["current"]["p95"] == stored
+    same = _move(world, after, after.early_start.isoformat(), stored)
+    assert str(same["finish"]["current"]) == str(same["finish"]["whatif"]) == stored
+
+
+def test_a_gate_whose_project_starts_after_its_predecessor_is_bound_by_that_start() -> None:
+    """The other project is long done, so the derivation must not say it drives the gate."""
+    world, _ = _milestone_in_a_later_project("FS", date(2026, 3, 16), 5, 2)
+    data = world.get("schedule/derivation/", task_id=str(world.b1.pk), quantity="early_start")
+    assert data["value"] == "2026-03-16"
+    assert data["binding"]["kind"] == "project_start"
+    assert sum(c["is_binding"] for c in data["contributions"]) == 1
+    (external,) = data["external_predecessors"]
+    assert external["is_driving"] is False
+
+
+def test_a_gate_with_a_start_to_finish_link_inside_a_later_project_may_precede_its_start() -> None:
+    """Such a link takes the project start off the gate, in the program pass as well."""
+    world, _ = _milestone_in_a_later_project("FS", date(2026, 4, 16), 5, 14)
+    inside = Task.objects.create(project=world.b, name="Handover", duration=3, wbs_path="3")
+    Dependency.objects.create(predecessor=inside, successor=world.b1, dep_type="SF", lag=0)
+    world.recalculate()
+    assert world.b1.early_finish == date(2026, 4, 15)
+    _compare_with_the_program_pass(world, 0)
+
+
+def test_a_started_gate_on_the_project_start_keeps_the_link_not_its_recorded_start() -> None:
+    """On a Wednesday: the day before is worked, so no weekend hides the difference."""
+    world = World(dep_type="SS")
+    Project.objects.filter(program=world.program).update(start_date=date(2026, 3, 4))
+    Task.objects.filter(pk=world.b1.pk).update(
+        is_milestone=True, duration=0, actual_start=date(2026, 2, 26)
+    )
+    after = Task.objects.create(project=world.b, name="Report", duration=3, wbs_path="2")
+    Dependency.objects.create(predecessor=world.b1, successor=after, dep_type="FS", lag=2)
+    world.recalculate()
+    after.refresh_from_db()
+    assert after.early_start == date(2026, 3, 6)
+    _compare_with_the_program_pass(world, 0)
+
+
 def _random_world(rnd: random.Random, dep_type: str) -> World:
-    """Two one-task projects and one link, with random progress, lag, dates and calendar."""
+    """A B1 waiting on A1, with random progress, lags, project starts and calendars.
+
+    Some worlds add a second accepted link, or work inside B that B1 also waits on. That
+    work is never a milestone: one with no accepted link of its own, in a project that
+    starts after the program, is placed differently by the program pass, link or no link.
+    """
     world = World(dep_type=dep_type, lag=rnd.choice([0, 0, 1, 2, 5, -3]))
+    for project in (world.a, world.b):
+        Project.objects.filter(pk=project.pk).update(
+            start_date=START + timedelta(days=rnd.choice(START_OFFSETS))
+        )
     if rnd.random() < 0.3:
         six_days = Calendar.objects.create(name="Six days", working_days=63)
         Project.objects.filter(pk=world.a.pk).update(calendar=six_days)
@@ -727,11 +829,28 @@ def _random_world(rnd: random.Random, dep_type: str) -> World:
         Project.objects.filter(pk=world.b.pk).update(
             status_date=START + timedelta(days=rnd.choice([2, 12, 30]))
         )
+    if rnd.random() < 0.3:
+        second = Task.objects.create(
+            project=world.a, name="A2", duration=rnd.randint(1, 20), wbs_path="2"
+        )
+        world.connect(second, world.b1, dep_type=rnd.choice(["FS", "SS", "FF", "SF"]))
+    if rnd.random() < 0.3:
+        inside = Task.objects.create(
+            project=world.b, name="B0", duration=rnd.randint(1, 20), wbs_path="3"
+        )
+        Dependency.objects.create(
+            predecessor=inside,
+            successor=world.b1,
+            dep_type=rnd.choice(["FS", "SS", "FF", "SF"]),
+            lag=rnd.choice([0, 2, -3]),
+        )
     for task in (world.a1, world.b1):
         change: dict[str, Any] = {"duration": rnd.randint(1, 25)}
         roll = rnd.random()
         if roll < 0.25:
             change = {"duration": 0, "is_milestone": True}
+            if rnd.random() < 0.2:
+                change["actual_start"] = START - timedelta(days=3)
         elif roll < 0.5:
             change["actual_start"] = START - timedelta(days=rnd.choice([3, 7, 10]))
             change["percent_complete"] = rnd.choice([20, 50, 80])
@@ -744,18 +863,29 @@ def _random_world(rnd: random.Random, dep_type: str) -> World:
         predecessor=world.b1,
         successor=after,
         dep_type=rnd.choice(["FS", "SS", "FF"]),
-        lag=rnd.choice([0, 2]),
+        lag=rnd.choice([0, 2, 14]),
     )
     return world.recalculate()
 
 
 @pytest.mark.parametrize("dep_type", ["FS", "SS", "FF", "SF"])
-def test_random_single_link_worlds_match_the_program_pass(dep_type: str) -> None:
-    """Same dates and day edge as the merged pass stored, for every type."""
+def test_random_worlds_match_the_program_pass(dep_type: str) -> None:
+    """Same dates, day edge and forecast as the merged pass stored, for every type."""
+    from trueppm_scheduler import monte_carlo
+
+    from trueppm_api.apps.scheduling.views import _build_cpm_sched_project
+
     rnd = random.Random(f"5432-{dep_type}")
     for n in range(RANDOM_WORLDS):
         with transaction.atomic():
-            _compare_with_the_program_pass(_random_world(rnd, dep_type), n)
+            world = _random_world(rnd, dep_type)
+            _compare_with_the_program_pass(world, n)
+            # Nothing varies in these worlds, so every percentile is the stored finish.
+            forecast = monte_carlo(
+                _build_cpm_sched_project(world.b, str(world.b.pk)), runs=10, seed=1
+            )
+            stored = max(t.early_finish for t in Task.objects.filter(project=world.b))
+            assert forecast.p50 == forecast.p95 == stored, (n, world.link.lag)
             transaction.set_rollback(True)
 
 
@@ -780,10 +910,12 @@ def _compare_with_the_program_pass(world: World, n: int) -> None:
         pk: (t.early_start, t.early_finish, t.milestone_at_day_end, t.milestone_link_on)
         for pk, t in rows.items()
     }, (n, world.link.dep_type, world.link.lag, _facts(world.a1), _facts(world.b1))
+    network = world.network()
     for quantity in ("early_start", "early_finish"):
-        derived = world.network().derive(
+        derived = network.derive(
             _build_cpm_sched_project(world.b, str(world.b.pk)), str(world.b1.pk), quantity
         )
+        assert not {c.source_task_id for c in derived.contributions} & network.anchor_ids
         assert derived.value == getattr(world.b1, quantity).isoformat()
         assert sum(c.is_binding for c in derived.contributions) == 1
     assert result.project_finish == max(t.early_finish for t in rows.values())
