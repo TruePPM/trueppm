@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { MyWorkTask } from '@/hooks/useMyWork';
 import { QuickLogTime } from './QuickLogTime';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 const useMyWorkMock = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/useMyWork', () => ({ useMyWork: useMyWorkMock }));
@@ -179,6 +180,11 @@ describe('QuickLogTime', () => {
     expect(screen.getByRole('button', { name: /^Log \d/ })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /^Log \d/ }));
     expect(mutateMock).not.toHaveBeenCalled();
+  });
+
+  it('has no axe violations with the popover open (#2211)', async () => {
+    openPopover();
+    await expectNoAxeViolations();
   });
 
   it('moves the task selection with Arrow keys (radio keyboard pattern)', () => {
