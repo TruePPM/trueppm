@@ -280,8 +280,9 @@ function ProjectHeader({ overview, projectId }: ProjectHeaderProps) {
         );
       },
       onError: (error) => {
-        // A 409 means someone else committed while this sheet was open. Retrying can
-        // never clear it, so say what happened and close — the `onSuccess` cache
+        // A 409 means someone else committed while this sheet was open; a 422 means the
+        // program's schedule cannot be computed, so v1 has no dates. Retrying clears
+        // neither, so say what happened and close — the `onSuccess` cache
         // invalidation does not run on an error path, so refetch the project
         // explicitly or the button keeps offering an act the server will refuse.
         const refusal = commitRefusalMessage(error);
