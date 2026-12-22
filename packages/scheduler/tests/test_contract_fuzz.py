@@ -107,6 +107,18 @@ def _time_limit(seconds: float):
         signal.signal(signal.SIGALRM, old)
 
 
+# Per-label [calls, accepted] across a run: the acceptance-rate floor at the end of the file
+# (``test_zz_*``) reads it, so a generator that is refused before the engine every draw
+# fails loudly instead of passing vacuously (#5471).
+_REACH: dict[str, list[int]] = {}
+
+
+def _tally(label: str, accepted: bool) -> None:
+    counts = _REACH.setdefault(label, [0, 0])
+    counts[0] += 1
+    counts[1] += accepted
+
+
 def _assert_conforms(
     label: str,
     call: Callable[[], object],
@@ -127,12 +139,14 @@ def _assert_conforms(
         with _time_limit(HANG_SECONDS):
             result = call()
     except SchedulerError:
+        _tally(label, False)
         return
     except _Timeout as exc:
         raise AssertionError(f"{label}: HANG — {exc}") from exc
     except Exception as exc:
         # Classifying *any* non-SchedulerError escape is the whole point.
         raise AssertionError(f"{label}: non-conforming escape {type(exc).__name__}: {exc}") from exc
+    _tally(label, True)
     if on_return is not None:
         on_return(result)
 
@@ -304,7 +318,13 @@ def _minimal_project(
 @example(project=_minimal_project(working_days=-1), seed=1)
 @example(project=_minimal_project(pname=None), seed=1)
 @example(project=_minimal_project(tname=5), seed=1)
-@given(project=_projects(bad_ids=True), seed=_seeds)
+# A valid-shaped branch beside the adversarial one, and a seed that is usually valid:
+# drawing a junk project AND a junk seed every example was refused at the first
+# validator, so schedule() and monte_carlo() never succeeded (0 of 205, #5471).
+@given(
+    project=_projects(bad_ids=True) | st.deferred(lambda: _plausible_projects()),
+    seed=st.sampled_from([0, 1, 7]) | _seeds,
+)
 def test_direct_object_api_conforms(project: Project, seed: object) -> None:
     """schedule() and monte_carlo() on a fuzzed Project either return or raise a
     documented SchedulerError — never a bare ValueError/TypeError/OverflowError,
@@ -1361,7 +1381,33 @@ def test_open_milestone_on_a_non_working_actual_start_is_a_point_5076() -> None:
     assert t.scheduled_start == saturday
 
 
-@given(value=_json_values)
+@st.composite
+def _mutated_documents(draw: st.DrawFn) -> object:
+    """A valid project document with at most one field replaced, dropped or added.
+
+    Arbitrary JSON is almost never a project document, so ``from_json`` refused it at
+    the first key and ``schedule()`` / ``monte_carlo()`` were never reached (0 of 200,
+    #5471). A near-valid document gets past the top-level checks and fails, if at all,
+    on the one field the mutation touched.
+    """
+    doc: dict[str, Any] = json.loads(draw(_plausible_projects()).to_json())
+    where = draw(st.sampled_from(["none", "top", "task", "dependency"]))
+    holder: dict[str, Any] = doc
+    if where == "task" and doc.get("tasks"):
+        holder = doc["tasks"][0]
+    elif where == "dependency" and doc.get("dependencies"):
+        holder = doc["dependencies"][0]
+    elif where != "top":
+        return doc
+    key = draw(st.sampled_from(sorted(holder)) | st.text(max_size=6))
+    if draw(st.booleans()) and key in holder:
+        del holder[key]
+    else:
+        holder[key] = draw(_json_scalars)
+    return doc
+
+
+@given(value=_json_values | _mutated_documents())
 def test_from_json_conforms(value: object) -> None:
     """Project.from_json on arbitrary JSON (including NaN/Infinity literals and
     malformed structures) raises only InvalidScheduleInput, or returns a Project
@@ -1494,7 +1540,7 @@ def _malformed_derive_project(kind: str) -> Project:
     project=_malformed_derive_project("int_duration"), task_id="t0", quantity=Quantity.EARLY_START
 )  # #4837: a non-timedelta duration read before any validation
 @given(
-    project=_projects(),
+    project=_projects() | st.deferred(lambda: _plausible_projects()),
     task_id=st.sampled_from(_BASELINE_IDS) | _ids,
     quantity=st.sampled_from(list(Quantity)),
 )
@@ -1522,32 +1568,20 @@ _junk_knobs = st.one_of(
 
 
 @given(
-    sensitivity_cap=_junk_knobs,
-    max_runs=_junk_knobs,
-    max_tasks=_junk_knobs,
-    max_lag_delta_cells=_junk_knobs,
-    max_index_cells=_junk_knobs,
+    knob=st.sampled_from(
+        ["sensitivity_cap", "max_runs", "max_tasks", "max_lag_delta_cells", "max_index_cells"]
+    ),
+    value=_junk_knobs,
 )
-def test_monte_carlo_knobs_conform(
-    sensitivity_cap: object,
-    max_runs: object,
-    max_tasks: object,
-    max_lag_delta_cells: object,
-    max_index_cells: object,
-) -> None:
-    """monte_carlo's own cap parameters raise only a SchedulerError for any value."""
+def test_monte_carlo_knobs_conform(knob: str, value: object) -> None:
+    """monte_carlo's own cap parameters raise only a SchedulerError for any value.
+
+    One junk knob per example, the rest left at their defaults: with all five junk at
+    once ``max_runs`` was refused first and the other four were never read (#5471).
+    """
     _assert_conforms(
         "monte_carlo(knobs)",
-        lambda: monte_carlo(
-            _BASELINE,
-            runs=8,
-            seed=1,
-            sensitivity_cap=sensitivity_cap,  # type: ignore[arg-type]
-            max_runs=max_runs,  # type: ignore[arg-type]
-            max_tasks=max_tasks,  # type: ignore[arg-type]
-            max_lag_delta_cells=max_lag_delta_cells,  # type: ignore[arg-type]
-            max_index_cells=max_index_cells,  # type: ignore[arg-type]
-        ),
+        lambda: monte_carlo(_BASELINE, runs=8, seed=1, **{knob: value}),  # type: ignore[arg-type]
     )
 
 
@@ -1652,3 +1686,32 @@ def test_targets_invariant_over_the_conformance_corpus(fixture: Path) -> None:
     """The #4135 target invariant and the no-RNG property on every shared fixture."""
     project = Project.from_dict(json.loads(fixture.read_text()))
     _check_targets(project, runs=64)
+
+
+# --- Acceptance-rate floors (#5471) ------------------------------------------
+#
+# Each property above passes whenever a call is refused, so it can pass while no call
+# ever succeeds (the four properties this section guards did, on every draw). The
+# floor reads what the properties above tallied, so it must run after them in the same
+# process: it skips when they did not run (a ``-k`` selection, or an xdist worker that
+# ran other tests), and fails when they ran and almost nothing reached a success.
+
+_REACH_FLOORS = {
+    "schedule": 0.05,
+    "monte_carlo": 0.05,
+    "monte_carlo(knobs)": 0.05,
+    "derive_value(result=...)": 0.05,
+    "from_json": 0.05,
+}
+
+
+@pytest.mark.parametrize(("label", "floor"), sorted(_REACH_FLOORS.items()))
+def test_zz_the_property_reaches_a_successful_engine_call(label: str, floor: float) -> None:
+    counts = _REACH.get(label)
+    if counts is None or counts[0] < 50:
+        pytest.skip(f"{label}: its property did not run in this process")
+    calls, accepted = counts
+    assert accepted / calls >= floor, (
+        f"{label}: only {accepted} of {calls} calls succeeded; the generator is refused "
+        "before the engine, so the property cannot see a defect past the first validators"
+    )

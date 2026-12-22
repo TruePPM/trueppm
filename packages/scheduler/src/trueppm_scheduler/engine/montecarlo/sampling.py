@@ -59,6 +59,7 @@ from trueppm_scheduler.engine.results import (
     TaskSensitivity,
 )
 from trueppm_scheduler.engine.validate import (
+    _is_finite_number,
     _validate_project_shape,
     _velocity_days_on_calendar,
     _velocity_mean,
@@ -637,12 +638,12 @@ def _validate_monte_carlo_args(
     if isinstance(runs, bool) or not isinstance(runs, int):
         raise InvalidScheduleInput(f"runs must be a positive integer (got {_short_repr(runs)}).")
     if runs < 1:
-        raise InvalidScheduleInput(f"runs must be a positive integer (got {runs}).")
+        raise InvalidScheduleInput(f"runs must be a positive integer (got {_short_repr(runs)}).")
     # An absurd count otherwise reaches ``np.empty((runs, ...))`` and surfaces as a
     # bare numpy ValueError/MemoryError (#4518).
     if runs > _MAX_RUNS_ABSOLUTE and not (isinstance(max_runs, int) and runs > max_runs):
         raise InvalidScheduleInput(
-            f"runs exceeds the maximum of {_MAX_RUNS_ABSOLUTE} (got {runs})."
+            f"runs exceeds the maximum of {_MAX_RUNS_ABSOLUTE} (got {_short_repr(runs)})."
         )
     for name, cap in (("max_runs", max_runs), ("max_tasks", max_tasks)):
         if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int)):
@@ -677,13 +678,13 @@ def _validate_monte_carlo_args(
     if max_tasks is not None and len(project.tasks) > max_tasks:
         raise SimulationCapExceeded(
             f"Project task count ({len(project.tasks)}) exceeds the configured "
-            f"maximum (max_tasks={max_tasks}); raise max_tasks (or pass None to "
+            f"maximum (max_tasks={_short_repr(max_tasks)}); raise max_tasks (or pass None to "
             "disable the cap) to simulate larger projects."
         )
     if max_runs is not None and runs > max_runs:
         raise SimulationCapExceeded(
-            f"Requested runs ({runs}) exceeds the configured maximum "
-            f"(max_runs={max_runs}); raise max_runs (or pass None to disable the "
+            f"Requested runs ({_short_repr(runs)}) exceeds the configured maximum "
+            f"(max_runs={_short_repr(max_runs)}); raise max_runs (or pass None to disable the "
             "cap) to allow more iterations."
         )
     if not project.tasks:
@@ -1117,6 +1118,34 @@ def _shift_remaining_work(task: Task, delta_days: int) -> Task:
     )
 
 
+def _check_perturb_target(target: Task) -> None:
+    """Refuse a target task whose duration inputs are the wrong type (#5470).
+
+    The shift reads ``duration``, the three PERT legs, ``story_points`` and
+    ``percent_complete`` arithmetically, so a string or float in any of them was a bare
+    ``AttributeError`` / ``TypeError`` deep in the shift.
+    """
+    for field_name in (
+        "duration",
+        "optimistic_duration",
+        "most_likely_duration",
+        "pessimistic_duration",
+    ):
+        value = getattr(target, field_name)
+        if not isinstance(value, timedelta) and not (value is None and field_name != "duration"):
+            raise InvalidScheduleInput(
+                f"Task {_short_repr(target.id)} {field_name} must be a timedelta "
+                f"(got {_short_repr(value)})."
+            )
+    for field_name in ("story_points", "percent_complete"):
+        value = getattr(target, field_name)
+        if value is not None and not _is_finite_number(value):
+            raise InvalidScheduleInput(
+                f"Task {_short_repr(target.id)} {field_name} must be a finite number "
+                f"(got {_short_repr(value)})."
+            )
+
+
 def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Project:
     """Return a copy of ``project`` with one task's duration shifted by ``delta_days``.
 
@@ -1229,6 +1258,11 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
             :func:`monte_carlo` exactly where they were (#4515).
     """
     _require_project(project)
+    # The container shape schedule() and monte_carlo() check, so ``tasks="x"`` is refused
+    # here and not as the bare AttributeError the first read of it raised (#5470). The
+    # full project validation is not run: it refuses a sub-day duration and a
+    # ``children_map``, both of which this function accepts on purpose.
+    _validate_project_shape(project)
     # bool is an int subclass but never a meaningful day offset; the magnitude bound
     # keeps ``timedelta`` from raising a bare OverflowError on a huge int (#4518).
     if isinstance(delta_days, bool) or not isinstance(delta_days, int):
@@ -1238,13 +1272,14 @@ def perturb_task_duration(project: Project, task_id: str, delta_days: int) -> Pr
     if abs(delta_days) > MAX_DURATION_DAYS:
         raise InvalidScheduleInput(
             f"delta_days exceeds the maximum magnitude of {MAX_DURATION_DAYS} days "
-            f"(got {delta_days})."
+            f"(got {_short_repr(delta_days)})."
         )
     target = next((t for t in project.tasks if t.id == task_id), None)
     if target is None:
         raise InvalidScheduleInput(
             f"Task {_short_repr(task_id)} is not in project {_short_repr(project.id)}."
         )
+    _check_perturb_target(target)
     if isinstance(project.children_map, dict) and task_id in project.children_map:
         # schedule()/monte_carlo() drop a summary before their passes (#4171), so its
         # own duration moves nothing: another silent zero-impact what-if.

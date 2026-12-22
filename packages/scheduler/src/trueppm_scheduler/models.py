@@ -8,7 +8,7 @@ import json
 import math
 import re
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from datetime import date, datetime, timedelta
 from typing import Any, NoReturn, Self, get_args, get_type_hints
@@ -27,10 +27,67 @@ def _short_repr(value: object, limit: int = _REPR_LIMIT) -> str:
     keeps the message diagnosable for a short value and bounded for a hostile one;
     a truncated repr ends in an ellipsis so the cut is visible.
     """
-    text = repr(value)
+    # ``repr`` is itself an attack surface: a 100,000-deep list raises RecursionError, a
+    # 5,000-digit int raises ValueError (the 4,300-digit conversion limit), and a
+    # caller-defined ``__repr__`` can raise anything. A message formatter must never be
+    # the thing that fails, so each falls back to a type-only description (#5469).
+    if isinstance(value, str) and len(value) > limit:
+        value = value[:limit]  # repr cost is then bounded by ``limit``, not the input size
+    try:
+        text = repr(value)
+    except Exception:
+        if isinstance(value, int) and not isinstance(value, bool):
+            text = f"<int of {value.bit_length()} bits>"
+        else:
+            text = f"<{type(value).__name__}>"
     if len(text) > limit:
         return text[: max(0, limit - 1)] + "…"
     return text
+
+
+def _count(n: int) -> str:
+    """``n`` with thousands separators; a huge int falls back to a bounded repr.
+
+    ``f"{n:,}"`` raises ValueError past 4,300 digits, which a ``max_runs`` raised that
+    far would reach from a cap-exceeded message (#5469).
+    """
+    return f"{n:,}" if n.bit_length() <= 64 else _short_repr(n)
+
+
+def _error_text(err: BaseException) -> str:
+    """A caught exception's text, control characters escaped and capped at 200 characters.
+
+    Forwarding ``str(err)`` verbatim re-opens what :func:`_short_repr` closes: the
+    ``TypeError`` of ``cls(**d)`` echoes an unknown key raw, so a 5 MB key (or one
+    carrying ESC and a newline) reached the caller's 400 body unbounded (#5468).
+    """
+    text = str(err)
+    cut = len(text) > _REPR_LIMIT
+    escaped = "".join(
+        c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+        for c in text[:_REPR_LIMIT]
+    )
+    return escaped + "…" if cut else escaped
+
+
+_LIST_ID_LIMIT = 10
+
+
+def _short_list(items: Iterable[object], render: Callable[[Any], str] = _short_repr) -> str:
+    """Comma-joined reprs of at most ten items, then ``… (+M more)``.
+
+    Each item is capped by :func:`_short_repr`; this caps the list itself, which the
+    per-item cap alone leaves proportional to the input (100,000 offending ids made a
+    20 MB message, #5468).
+    """
+    shown: list[str] = []
+    extra = 0
+    for item in items:
+        if len(shown) < _LIST_ID_LIMIT:
+            shown.append(render(item))
+        else:
+            extra += 1
+    return ", ".join(shown) + (f", … (+{extra} more)" if extra else "")
 
 
 _REPR_SAMPLE = 3
@@ -183,7 +240,7 @@ class DateRange:
                 end=_parse_date(data["end"], "end"),
             )
         except (KeyError, ValueError, TypeError) as err:
-            raise InvalidScheduleInput(f"Invalid date range: {err}") from err
+            raise InvalidScheduleInput(f"Invalid date range: {_error_text(err)}") from err
 
 
 @pickle_as_field_dict
@@ -556,7 +613,7 @@ class Task:
         except InvalidScheduleInput:
             raise
         except (KeyError, ValueError, TypeError, AttributeError) as err:
-            raise InvalidScheduleInput(f"Invalid task document: {err}") from err
+            raise InvalidScheduleInput(f"Invalid task document: {_error_text(err)}") from err
 
 
 def _require_str(d: dict[str, Any], field_name: str, owner: str) -> None:
@@ -694,7 +751,8 @@ def _check_sprint_length(sprint_length_days: Any) -> None:
         # A zero or negative sprint has no working days to deliver points in; it used
         # to disable velocity forecasting silently (#5013), like an absent value.
         raise ValueError(
-            f"sprint_length_days must be a positive integer (got {sprint_length_days})."
+            "sprint_length_days must be a positive integer (got "
+            f"{_short_repr(sprint_length_days)})."
         )
 
 
@@ -823,7 +881,7 @@ class Dependency:
             try:
                 lag = _parse_timedelta(d.get("lag", 0))
             except ValueError as err:
-                raise InvalidScheduleInput(f"Invalid dependency lag: {err}") from err
+                raise InvalidScheduleInput(f"Invalid dependency lag: {_error_text(err)}") from err
             return cls(
                 predecessor_id=d["predecessor_id"],
                 successor_id=d["successor_id"],
@@ -833,7 +891,7 @@ class Dependency:
         except InvalidScheduleInput:
             raise
         except (KeyError, ValueError, TypeError, AttributeError) as err:
-            raise InvalidScheduleInput(f"Invalid dependency document: {err}") from err
+            raise InvalidScheduleInput(f"Invalid dependency document: {_error_text(err)}") from err
 
 
 def _mask_days_between(lo: int, hi: int, mask: int) -> int:
@@ -1481,7 +1539,7 @@ class Project:
             # ``42``) reaching ``data.get`` / ``data[...]`` — without it the
             # untrusted-input ``from_json`` path leaked a bare AttributeError past
             # the documented exception contract (#1207).
-            raise InvalidScheduleInput(f"Invalid project document: {err}") from err
+            raise InvalidScheduleInput(f"Invalid project document: {_error_text(err)}") from err
 
     def to_json(self, **kwargs: Any) -> str:
         """Serialize the project to a JSON string.
@@ -1529,7 +1587,7 @@ class Project:
                 object_pairs_hook=_reject_duplicate_keys,
             )
         except (ValueError, TypeError) as err:  # JSONDecodeError is a ValueError
-            raise InvalidScheduleInput(f"Invalid project JSON: {err}") from err
+            raise InvalidScheduleInput(f"Invalid project JSON: {_error_text(err)}") from err
         except RecursionError as err:
             # Deeply nested JSON (e.g. ``"[" * 20000``) overflows the parser's C
             # recursion limit; RecursionError is neither ValueError nor TypeError,
@@ -1943,7 +2001,7 @@ def _validate_project_scalar_fields(p: Project) -> None:
     if sld is not None and (isinstance(sld, bool) or not isinstance(sld, int)):
         _invalid(f"sprint_length_days must be an integer (got {_short_repr(sld)}).")
     if isinstance(sld, int) and not isinstance(sld, bool) and sld <= 0:
-        _invalid(f"sprint_length_days must be a positive integer (got {sld}).")
+        _invalid(f"sprint_length_days must be a positive integer (got {_short_repr(sld)}).")
     shape_error = _children_map_shape_error(p.children_map)
     if shape_error is not None:
         _invalid(shape_error)

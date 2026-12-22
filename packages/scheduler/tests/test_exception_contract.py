@@ -378,3 +378,510 @@ def test_expand_summary_dependencies_rejects_non_string_summary_id(bad_key: Any)
     deps = [Dependency(predecessor_id="S", successor_id="L")]
     with pytest.raises(SchedulerError):
         expand_summary_dependencies(tasks, deps, {bad_key: ["L"]})
+
+
+# --- Public-export hardening sweep (#5466, #5467, #5468, #5469, #5470) --------
+#
+# The 2026-12-21 audit found the forecast helpers, the calendar helpers, CostModel,
+# the summary helpers and the error formatters still leaking bare exceptions, an
+# unbounded message, or a non-finite "computable" cost. Each row below is one call
+# from those reports.
+
+import contextlib  # noqa: E402
+import inspect  # noqa: E402
+import json  # noqa: E402
+from datetime import datetime  # noqa: E402
+
+import trueppm_scheduler  # noqa: E402
+from trueppm_scheduler import (  # noqa: E402
+    CostAssignment,
+    CostModel,
+    GraphExport,
+    collect_leaves,
+    duration_percentiles,
+    forecast_throughput_delivery,
+    forecast_velocity_delivery,
+    next_working_day,
+    nth_working_day,
+    roll_up_summary,
+    velocity_band_dates,
+    working_day_count,
+)
+
+_TODAY = date(2026, 1, 5)
+_INF, _NAN = float("inf"), float("nan")
+
+
+def _one_task_project(**task_kw: Any) -> Project:
+    return Project(
+        id="p",
+        name="p",
+        start_date=_TODAY,
+        calendar=Calendar(),
+        tasks=[Task(id="a", name="a", duration=timedelta(days=2), **task_kw)],
+    )
+
+
+_FORECAST_ROWS: dict[str, Any] = {
+    "throughput history [inf]": lambda: forecast_throughput_delivery([_INF], 5, today=_TODAY),
+    "throughput history [nan, 2]": lambda: forecast_throughput_delivery([_NAN, 2], 5, today=_TODAY),
+    "throughput history [2, nan]": lambda: forecast_throughput_delivery([2, _NAN], 5, today=_TODAY),
+    "throughput history [-1]": lambda: forecast_throughput_delivery([-1], 5, today=_TODAY),
+    "throughput history not a list": lambda: forecast_throughput_delivery(
+        "12",
+        5,
+        today=_TODAY,  # type: ignore[arg-type]
+    ),
+    "throughput today=datetime": lambda: forecast_throughput_delivery(
+        [1], 5, today=datetime(2026, 1, 5, 13)
+    ),
+    "throughput runs=0": lambda: forecast_throughput_delivery([1], 5, today=_TODAY, runs=0),
+    "throughput runs=10**15": lambda: forecast_throughput_delivery(
+        [1], 5, today=_TODAY, runs=10**15
+    ),
+    "throughput runs=True": lambda: forecast_throughput_delivery([1], 5, today=_TODAY, runs=True),
+    "throughput seed=-1": lambda: forecast_throughput_delivery([1], 5, today=_TODAY, seed=-1),
+    "throughput remaining=nan": lambda: forecast_throughput_delivery([1], _NAN, today=_TODAY),
+    "throughput today=date.max": lambda: forecast_throughput_delivery([1], 5, today=date.max),
+    "velocity sprint_length_days=36500": lambda: forecast_velocity_delivery(
+        5, [5], sprint_length_days=36500, today=_TODAY
+    ),
+    "velocity remaining='5'": lambda: forecast_velocity_delivery(
+        "5",
+        [5],
+        sprint_length_days=14,
+        today=_TODAY,  # type: ignore[arg-type]
+    ),
+    "velocity remaining=10**400": lambda: forecast_velocity_delivery(
+        10**400, [5], sprint_length_days=14, today=_TODAY
+    ),
+    "velocity samples [inf]": lambda: forecast_velocity_delivery(
+        5, [_INF], sprint_length_days=14, today=_TODAY
+    ),
+    "velocity sprint_length_days=1.5": lambda: forecast_velocity_delivery(
+        5,
+        [5],
+        sprint_length_days=1.5,
+        today=_TODAY,  # type: ignore[arg-type]
+    ),
+    "velocity today=datetime": lambda: forecast_velocity_delivery(
+        5, [5], sprint_length_days=14, today=datetime(2026, 1, 5)
+    ),
+    "velocity runs=10**15": lambda: forecast_velocity_delivery(
+        5, [5], sprint_length_days=14, today=_TODAY, runs=10**15
+    ),
+    "duration_percentiles([nan, 1])": lambda: duration_percentiles([_NAN, 1]),
+    "duration_percentiles(None)": lambda: duration_percentiles(None),  # type: ignore[arg-type]
+    "band remaining=10**9 is clamped, not raised": None,
+    "band velocity_low=-1": lambda: velocity_band_dates(
+        cpm_finish=_TODAY, remaining=10, sprint_days=14, velocity_low=-1, avg=5
+    ),
+    "band velocity_low above avg": lambda: velocity_band_dates(
+        cpm_finish=_TODAY, remaining=10, sprint_days=14, velocity_low=9, avg=5
+    ),
+    "band sprint_days=0": lambda: velocity_band_dates(
+        cpm_finish=_TODAY, remaining=10, sprint_days=0, velocity_low=1, avg=5
+    ),
+    "band cpm_finish=datetime": lambda: velocity_band_dates(
+        cpm_finish=datetime(2026, 1, 5), remaining=10, sprint_days=14, velocity_low=1, avg=5
+    ),
+}
+
+
+@pytest.mark.parametrize("label", [k for k, v in _FORECAST_ROWS.items() if v is not None])
+def test_forecast_helpers_refuse_bad_input_with_scheduler_error(label: str) -> None:
+    """Every audited row of #5466 raises SchedulerError, never a bare exception or a result."""
+    with pytest.raises(SchedulerError):
+        _FORECAST_ROWS[label]()
+
+
+def test_a_saturated_velocity_horizon_clamps_to_the_last_date() -> None:
+    """A backlog whose horizon passes date.max is clamped, as the docstring says (#5466)."""
+    got = forecast_velocity_delivery(
+        1e12, [1.0, 2.0], sprint_length_days=366, today=date(2026, 1, 5)
+    )
+    assert got is not None
+    assert got.horizon_saturated
+    assert got.p95_date <= date.max
+
+
+def test_velocity_band_clamps_a_huge_penalty_to_the_last_date() -> None:
+    p50, p80, p95, usable = velocity_band_dates(
+        cpm_finish=_TODAY, remaining=10**9, sprint_days=14, velocity_low=1, avg=5
+    )
+    assert usable
+    assert p50 <= p80 <= p95 <= date.max  # type: ignore[operator]
+    assert p95 == date.max
+
+
+# --- #5467: a finite cost product that overflows ------------------------------
+
+
+@pytest.mark.parametrize(
+    ("rate", "units"), [(1e308, 1.0), (1e200, 1e200), (float(10**400 > 0), 10**400)]
+)
+def test_cost_model_with_an_overflowing_product_is_refused_not_nan(
+    rate: float, units: float
+) -> None:
+    model = CostModel(
+        assignments=[CostAssignment(task_id="a", resource_id="r", rate=rate, units=units)]
+    )
+    with pytest.raises(SchedulerError):
+        monte_carlo(_one_task_project(), runs=5, seed=1, cost=model)
+
+
+@pytest.mark.parametrize("field", ["hours_per_day", "actual_to_date"])
+def test_cost_model_scalar_beyond_the_bound_is_refused(field: str) -> None:
+    for bad in (1e308, 10**400):
+        model = CostModel(
+            assignments=[CostAssignment(task_id="a", resource_id="r", rate=1.0)], **{field: bad}
+        )
+        with pytest.raises(SchedulerError):
+            monte_carlo(_one_task_project(), runs=5, seed=1, cost=model)
+
+
+def test_cost_percentiles_are_strict_json_at_the_largest_accepted_values() -> None:
+    model = CostModel(
+        assignments=[CostAssignment(task_id="a", resource_id="r", rate=1e12, units=1e12)],
+        hours_per_day=1e12,
+        actual_to_date=1e12,
+    )
+    cost = monte_carlo(_one_task_project(), runs=20, seed=1, cost=model).cost
+    assert cost is not None
+    if cost.computable:
+        assert all(math.isfinite(p) for p in (cost.p50, cost.p80, cost.p95))  # type: ignore[arg-type]
+    json.dumps(cost.to_dict(), allow_nan=False)
+
+
+# --- #5468: messages are bounded and carry no raw control character -----------
+
+_BIG = "k\x1b[31m\n" + "x" * 1_000_000
+_DAY = "2026-01-05"
+_NODE = {
+    "name": "n",
+    "early_start": _DAY,
+    "early_finish": _DAY,
+    "late_start": _DAY,
+    "late_finish": _DAY,
+    "total_float_days": 0,
+    "is_critical": False,
+    "milestone_at_day_end": False,
+}
+
+
+def _doc(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": "p",
+        "name": "p",
+        "start_date": _DAY,
+        "dependencies": [],
+        "tasks": [{"id": "a", "name": "a", "duration": 86400, **extra}],
+    }
+
+
+def _export(
+    nodes: list[dict[str, Any]], edges: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    return {
+        "format_version": 1,
+        "project_id": "p",
+        "project_start": _DAY,
+        "project_finish": _DAY,
+        "nodes": nodes,
+        "edges": edges or [],
+    }
+
+
+def _cost_model(**kw: Any) -> CostModel:
+    return CostModel(
+        assignments=[CostAssignment(**{"task_id": "a", "resource_id": "r", "rate": 1.0, **kw})]
+    )
+
+
+_BOUNDED_CASES: dict[str, Any] = {
+    "from_json unknown 1 MB task key": lambda: Project.from_json(json.dumps(_doc(**{_BIG: 1}))),
+    "from_dict unknown task key": lambda: Project.from_dict(_doc(**{_BIG: 1})),
+    "Task.from_dict unknown key": lambda: Task.from_dict(
+        {"id": "a", "name": "a", "duration": 1, _BIG: 1}
+    ),
+    "GraphExport 100,000 extra keys": lambda: GraphExport.from_dict(
+        {**_export([]), **{f"extra-{i}": 1 for i in range(100_000)}}
+    ),
+    "GraphExport duplicated node ids": lambda: GraphExport.from_dict(
+        _export([dict(_NODE, id=f"node-{i // 2:05d}") for i in range(20_000)])
+    ),
+    "GraphExport unknown edge ids": lambda: GraphExport.from_dict(
+        _export(
+            [dict(_NODE, id="n")],
+            [
+                {
+                    "predecessor_id": f"u{i}",
+                    "successor_id": "n",
+                    "dep_type": "FS",
+                    "lag_days": 0,
+                    "is_driving": False,
+                }
+                for i in range(20_000)
+            ],
+        )
+    ),
+    "CostModel unknown 1 MB task id": lambda: monte_carlo(
+        _one_task_project(), runs=5, seed=1, cost=_cost_model(task_id=_BIG)
+    ),
+    "CostModel bad rate, 1 MB resource id": lambda: monte_carlo(
+        _one_task_project(), runs=5, seed=1, cost=_cost_model(resource_id=_BIG, rate=-1.0)
+    ),
+    "CostModel non-assignment": lambda: monte_carlo(
+        _one_task_project(),
+        runs=5,
+        seed=1,
+        cost=CostModel(assignments=[_BIG]),  # type: ignore[list-item]
+    ),
+}
+
+
+@pytest.mark.parametrize("label", list(_BOUNDED_CASES))
+def test_error_messages_are_bounded_and_have_no_raw_control_character(label: str) -> None:
+    with pytest.raises(SchedulerError) as caught:
+        _BOUNDED_CASES[label]()
+    text = str(caught.value)
+    assert len(text) < 2000, f"{label}: {len(text):,} characters"
+    assert not any(ord(c) < 0x20 or ord(c) == 0x7F for c in text), f"{label}: raw control character"
+
+
+def test_to_graph_with_another_projects_result_is_bounded() -> None:
+    from trueppm_scheduler import schedule, to_graph
+
+    mine = Project(
+        id="p",
+        name="p",
+        start_date=_TODAY,
+        calendar=Calendar(),
+        tasks=[Task(id=f"m{i}", name="m", duration=timedelta(days=1)) for i in range(3000)],
+    )
+    other = Project(
+        id="p",
+        name="p",
+        start_date=_TODAY,
+        calendar=Calendar(),
+        tasks=[Task(id=f"o{i}", name="o", duration=timedelta(days=1)) for i in range(3000)],
+    )
+    with pytest.raises(SchedulerError) as caught:
+        to_graph(schedule(other), mine)
+    assert len(str(caught.value)) < 2000
+
+
+# --- #5469: four inputs that escaped the untrusted-document path --------------
+
+
+def test_a_deeply_nested_value_is_a_scheduler_error_not_recursion_error() -> None:
+    deep: list[Any] = []
+    for _ in range(100_000):
+        deep = [deep]
+    for key in ("name", "id", "velocity_samples", "start_date"):
+        with pytest.raises(SchedulerError):
+            Project.from_dict({**_doc(), key: deep})
+    with pytest.raises(SchedulerError):
+        Project.from_dict({**_doc(), "calendar": {"working_days": deep}})
+
+
+def test_a_five_thousand_digit_integer_is_a_scheduler_error() -> None:
+    huge = 10**5000
+    with pytest.raises(SchedulerError):
+        schedule(_one_task_project(percent_complete=huge))
+    with pytest.raises(SchedulerError):
+        Project.from_dict({**_doc(), "name": huge})
+    with pytest.raises(SchedulerError):
+        monte_carlo(_one_task_project(), runs=huge)  # type: ignore[arg-type]
+    with pytest.raises(SchedulerError):
+        perturb_task_duration(_one_task_project(), "a", huge)
+
+
+def test_a_lone_surrogate_task_id_is_refused_by_both_entry_points() -> None:
+    doc = json.dumps(
+        {
+            **_doc(),
+            "tasks": [
+                {
+                    "id": "\ud800",
+                    "name": "a",
+                    "duration": 172800,
+                    "optimistic_duration": 86400,
+                    "most_likely_duration": 172800,
+                    "pessimistic_duration": 259200,
+                }
+            ],
+        }
+    )
+    project = Project.from_json(doc)
+    with pytest.raises(SchedulerError):
+        schedule(project)
+    with pytest.raises(SchedulerError):
+        monte_carlo(project, runs=10, seed=1)
+
+
+@pytest.mark.parametrize("digits", [400, 5000])
+def test_graph_export_lag_days_written_as_a_huge_integer_is_refused(digits: int) -> None:
+    node = dict(_NODE, id="n")
+    text = json.dumps(
+        _export(
+            [node, dict(node, id="m")],
+            [
+                {
+                    "predecessor_id": "n",
+                    "successor_id": "m",
+                    "dep_type": "FS",
+                    "lag_days": 0,
+                    "is_driving": False,
+                }
+            ],
+        )
+    ).replace('"lag_days": 0', '"lag_days": 1' + "0" * digits)
+    with pytest.raises(SchedulerError):
+        GraphExport.from_json(text)
+
+
+# --- #5470: wrong types on public exports -------------------------------------
+
+_CAL = Calendar()
+_WRONG_TYPE_ROWS: dict[str, Any] = {
+    "monte_carlo(deadline=10**400)": lambda: monte_carlo(
+        _one_task_project(), runs=2, deadline=10**400
+    ),
+    "CostModel(hours_per_day=10**400)": lambda: monte_carlo(
+        _one_task_project(), runs=2, cost=CostModel(hours_per_day=10**400)
+    ),
+    "CostModel(actual_to_date=10**400)": lambda: monte_carlo(
+        _one_task_project(), runs=2, cost=CostModel(actual_to_date=10**400)
+    ),
+    "CostModel(assignments=None)": lambda: CostModel(assignments=None),  # type: ignore[arg-type]
+    "CostModel(assignments='x')": lambda: CostModel(assignments="x"),  # type: ignore[arg-type]
+    "CostModel list task_id": lambda: _cost_model(task_id=["a"]).validate(_one_task_project()),
+    "CostModel list resource_id": lambda: _cost_model(resource_id=["r"]).validate(
+        _one_task_project()
+    ),
+    "CostModel.validate(None)": lambda: CostModel().validate(None),  # type: ignore[arg-type]
+    "perturb tasks='x'": lambda: perturb_task_duration(
+        Project(id="p", name="p", start_date=_TODAY, calendar=_CAL, tasks="x"),  # type: ignore[arg-type]
+        "a",
+        1,
+    ),
+    "perturb string duration": lambda: perturb_task_duration(
+        Project(
+            id="p",
+            name="p",
+            start_date=_TODAY,
+            calendar=_CAL,
+            tasks=[Task(id="a", name="a", duration="x")],
+        ),  # type: ignore[arg-type]
+        "a",
+        1,
+    ),
+    "perturb partial three-point": lambda: perturb_task_duration(
+        Project(
+            id="p",
+            name="p",
+            start_date=_TODAY,
+            calendar=_CAL,
+            tasks=[Task(id="a", name="a", duration=timedelta(days=2), optimistic_duration="x")],
+        ),  # type: ignore[arg-type]
+        "a",
+        1,
+    ),
+    "expand tasks=None": lambda: expand_summary_dependencies(None, [], {}),  # type: ignore[arg-type]
+    "expand non-dependency": lambda: expand_summary_dependencies([], ["x"], {}),  # type: ignore[list-item]
+    "expand unhashable id": lambda: expand_summary_dependencies(
+        [Task(id=["a"], name="a", duration=timedelta(days=1))],
+        [],
+        {},  # type: ignore[arg-type]
+    ),
+    "expand lag=None": lambda: expand_summary_dependencies(
+        [Task(id="a", name="a", duration=timedelta(days=1))],
+        [Dependency(predecessor_id="a", successor_id="b", lag=None)],  # type: ignore[arg-type]
+        {},
+    ),
+    "collect_leaves None map": lambda: collect_leaves("a", None),  # type: ignore[arg-type]
+    "collect_leaves str child value": lambda: collect_leaves("a", {"a": "xyz"}),  # type: ignore[dict-item]
+    "collect_leaves non-list child value": lambda: collect_leaves("a", {"a": 5}),  # type: ignore[dict-item]
+    "collect_leaves non-str task_id": lambda: collect_leaves(None, {}),  # type: ignore[arg-type]
+    "roll_up_summary None": lambda: roll_up_summary("s", None),  # type: ignore[arg-type]
+    "roll_up_summary non-task": lambda: roll_up_summary("s", ["x"]),  # type: ignore[list-item]
+    "roll_up_summary mixed dates": lambda: roll_up_summary(
+        "s",
+        [
+            Task(
+                id="a",
+                name="a",
+                duration=timedelta(days=1),
+                early_start=_TODAY,
+                early_finish=_TODAY,
+            ),
+            Task(
+                id="b",
+                name="b",
+                duration=timedelta(days=1),
+                early_start=datetime(2026, 1, 5),
+                early_finish=_TODAY,
+            ),  # type: ignore[arg-type]
+        ],
+    ),
+    "next_working_day str": lambda: next_working_day("2026-01-05", _CAL),  # type: ignore[arg-type]
+    "next_working_day datetime": lambda: next_working_day(datetime(2026, 1, 5), _CAL),
+    "next_working_day calendar=None": lambda: next_working_day(_TODAY, None),  # type: ignore[arg-type]
+    "nth_working_day 1.5": lambda: nth_working_day(_TODAY, 1.5, _CAL),  # type: ignore[arg-type]
+    "nth_working_day None": lambda: nth_working_day(_TODAY, None, _CAL),  # type: ignore[arg-type]
+    "nth_working_day 10**400": lambda: nth_working_day(_TODAY, 10**400, _CAL),
+    "working_day_count calendar=None": lambda: working_day_count(_TODAY, date(2026, 1, 9), None),  # type: ignore[arg-type]
+    "working_day_count datetime": lambda: working_day_count(datetime(2026, 1, 5), _TODAY, _CAL),
+}
+
+
+@pytest.mark.parametrize("label", list(_WRONG_TYPE_ROWS))
+def test_wrong_typed_public_export_raises_scheduler_error(label: str) -> None:
+    with pytest.raises(SchedulerError):
+        _WRONG_TYPE_ROWS[label]()
+
+
+def test_collect_leaves_accepts_a_tuple_of_children() -> None:
+    assert collect_leaves("a", {"a": ("b", "c")}) == ["b", "c"]
+
+
+def test_cycle_check_to_dict_returns_a_copy() -> None:
+    check = find_cycle([("a", "b"), ("b", "a")])
+    assert check.cycle is not None
+    snapshot = list(check.cycle)
+    check.to_dict()["cycle"].append("zzz")
+    assert check.cycle == snapshot
+
+
+# Every function in ``__all__`` is called with junk arguments of its own arity: nothing
+# may escape as anything but a SchedulerError, and a new export joins the sweep without
+# anyone remembering to add it. ``schedule`` and the others with a dedicated contract
+# above or in the single-field sweep stay in; what is exempt carries its reason.
+_JUNK_SWEEP_EXEMPT: dict[str, str] = {
+    "to_graph": "needs a ScheduleResult/Project pair; covered by test_graph_export",
+    "derive_value": "covered by the derive hardening suite and the contract fuzz",
+}
+
+
+def _junk_arities() -> list[tuple[str, int, tuple[str, ...]]]:
+    out = []
+    for name in trueppm_scheduler.__all__:
+        fn = getattr(trueppm_scheduler, name)
+        if not inspect.isfunction(fn) or name in _JUNK_SWEEP_EXEMPT:
+            continue
+        params = [p for p in inspect.signature(fn).parameters.values() if p.default is p.empty]
+        positional = [p for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+        keyword = tuple(p.name for p in params if p.kind is p.KEYWORD_ONLY)
+        out.append((name, len(positional), keyword))
+    return out
+
+
+@pytest.mark.parametrize(("name", "arity", "keywords"), _junk_arities())
+@pytest.mark.parametrize("junk", [None, "x", 1.5, [], 10**400, object()], ids=repr)
+def test_every_exported_function_refuses_junk_with_scheduler_error(
+    name: str, arity: int, keywords: tuple[str, ...], junk: Any
+) -> None:
+    fn = getattr(trueppm_scheduler, name)
+    with contextlib.suppress(SchedulerError):
+        fn(*([junk] * arity), **dict.fromkeys(keywords, junk))

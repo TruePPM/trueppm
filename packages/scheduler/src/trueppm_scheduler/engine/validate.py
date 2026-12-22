@@ -310,6 +310,17 @@ def _validate_unique_task_ids(project: Project) -> None:
                 f"Duplicate task id {_short_repr(t.id)}; every task must have a unique id."
             )
         seen_ids.add(t.id)
+        # Monte Carlo seeds each task's random stream from the UTF-8 bytes of its id, so
+        # a lone surrogate would let schedule() succeed and monte_carlo() die with a
+        # UnicodeEncodeError. Refuse it here so both entry points agree (#5469).
+        if isinstance(t.id, str):
+            try:
+                t.id.encode("utf-8")
+            except UnicodeEncodeError as err:
+                raise InvalidScheduleInput(
+                    f"Task id {_short_repr(t.id)} is not valid Unicode text "
+                    "(it holds an unpaired surrogate)."
+                ) from err
 
 
 def _validate_project_calendar(project: Project) -> None:
@@ -451,7 +462,8 @@ def _validate_agile_inputs(project: Project) -> None:
         # Refused rather than ignored (#5013): a non-positive sprint silently turned
         # velocity forecasting off, leaving a zero-variance band equal to the CPM finish.
         raise InvalidScheduleInput(
-            f"sprint_length_days must be a positive integer (got {project.sprint_length_days})."
+            "sprint_length_days must be a positive integer (got "
+            f"{_short_repr(project.sprint_length_days)})."
         )
 
 
