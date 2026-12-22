@@ -3101,7 +3101,7 @@ def _qualify_whatif_legs(project: Project, task_id: str, legs: tuple[dict[str, A
     return refs.get(task_id, "")
 
 
-def _build_cpm_sched_project(project: Project, pk: str) -> Any:
+def _build_cpm_sched_project(project: Project, pk: str, *, external_links: bool = True) -> Any:
     """Assemble the scheduler ``Project`` for a deterministic CPM derivation run.
 
     Mirrors the input construction of ``scheduling.tasks._run_schedule`` — the
@@ -3125,10 +3125,12 @@ def _build_cpm_sched_project(project: Project, pk: str) -> Any:
     summary's dates are rolled up from its leaves and were never produced by a CPM pass
     that could be explained.
     """
-    return _build_cpm_sched_inputs(project, pk)[0]
+    return _build_cpm_sched_inputs(project, pk, external_links=external_links)[0]
 
 
-def _build_cpm_sched_inputs(project: Project, pk: str) -> tuple[Any, ProjectNetwork]:
+def _build_cpm_sched_inputs(
+    project: Project, pk: str, *, external_links: bool = True
+) -> tuple[Any, ProjectNetwork]:
     """Build :func:`_build_cpm_sched_project`'s scheduler ``Project`` plus its network.
 
     The driving-chain view (ADR-1381) needs the pre-expansion dependency list and the
@@ -3143,7 +3145,9 @@ def _build_cpm_sched_inputs(project: Project, pk: str) -> tuple[Any, ProjectNetw
 
     sched_calendar = compose_project_calendar(project)
     db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
-    network = build_project_network(project, db_tasks, sched_calendar)
+    network = build_project_network(
+        project, db_tasks, sched_calendar, external_links=external_links
+    )
     velocity_samples, sprint_length_days = scheduler_velocity_inputs(
         project.pk, sched_calendar.working_days
     )
@@ -3783,7 +3787,9 @@ class ScheduleFeasibilityView(McpReadableViewMixin, APIView):
         self.check_object_permissions(request, project)
 
         try:
-            sched_project = _build_cpm_sched_project(project, pk)
+            # Only this project's own links: an accepted one from another project adds
+            # no loop here, and one that cannot be scheduled must not hide a loop.
+            sched_project = _build_cpm_sched_project(project, pk, external_links=False)
             check = find_cycle(
                 [(d.predecessor_id, d.successor_id) for d in sched_project.dependencies]
             )

@@ -209,12 +209,14 @@ sent as a file download.
 | `format_version` | `integer` | Contract version of this payload (`1`) |
 | `engine_version` | `string` | The `trueppm-scheduler` version installed on the server |
 | `engine_input` | `object` | The `trueppm_scheduler.Project` JSON the CPM pass schedules, loadable with `Project.from_json`. The project is named `redacted`, tasks `task-1`, `task-2` and so on; ids are kept. The team's velocity inputs (`velocity_samples`, `sprint_length_days`) and each task's `story_points` and `delivery_mode` are `null`: the CPM pass does not read them. Calendar `hours_per_day` and `timezone` are always `8.0` and `"UTC"`, since the engine ignores them. A field the server has not classified as safe to export is left out |
+| `external_links_omitted` | `boolean` | `true` when an accepted dependency from another project could not be scheduled. `engine_input` then leaves out every such dependency, so its dates can differ from the stored ones |
 | `verdict` | `object` | The [scheduler self-check](/administration/observability/#scheduler-self-check) on this schedule: `engine_version`, `task_count`, `checks` (each `pass`, `fail`, `skipped` or `error`; the Monte Carlo check is also `skipped` when the network is over the server's Monte Carlo size cap), `violations`, and `skipped_reason: "above_envelope"` when the project is over the self-check task ceiling |
 
 The file includes calendar non-working date ranges, real schedule dates (including
 sprint start dates used as planned starts), task progress and three-point estimates.
-A single-project export does not include cross-project dependencies, so a date merged
-across a program may not reproduce from it.
+The export does not include tasks from other projects. The date that an accepted dependency
+on one imposes will be in the file, as a start constraint on the task or as a one-day task
+linked to it, without the other project's name.
 
 In the web app, Scheduler and above can download this file from **Settings >
 Diagnostics** in a project (ships in 0.5). See [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
@@ -270,7 +272,8 @@ The driving-chain endpoint ships in 0.5 (ADR-1381). In 0.4, call
 ### Schedule feasibility
 
 `GET /api/v1/projects/{id}/schedule/feasibility/` answers one question: do the
-project's dependency links form a loop? It builds the scheduler input the same way the
+project's own dependency links form a loop? Links to other projects are not part of the
+check. It builds the scheduler input the same way the
 background recalculation does and asks the engine's own cycle check, so a client never
 has to infer a loop from the links it holds. No CPM pass runs, so `computable: true`
 means no loop was found, not that every other scheduler check passes. Any project

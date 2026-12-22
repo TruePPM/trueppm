@@ -234,6 +234,13 @@ class ScheduleBugReportExportView(APIView):
                             "story points nulled."
                         )
                     ),
+                    "external_links_omitted": serializers.BooleanField(
+                        help_text=(
+                            "True when an accepted dependency from another project could not "
+                            "be scheduled, so engine_input holds no task at such a "
+                            "dependency's date."
+                        )
+                    ),
                     "verdict": inline_serializer(
                         name="ScheduleBugReportVerdict",
                         fields={
@@ -286,7 +293,15 @@ class ScheduleBugReportExportView(APIView):
         self.check_object_permissions(request, project)
 
         try:
-            sched_project = _build_cpm_sched_inputs(project, pk)[0]
+            external_links_omitted = False
+            try:
+                sched_project = _build_cpm_sched_inputs(project, pk)[0]
+            except (SchedulerError, ValueError):
+                # A link from another project that cannot be scheduled is when a reporter
+                # needs this file, so export the rest and say so. If the project's own
+                # network is the fault, this raises again.
+                sched_project = _build_cpm_sched_inputs(project, pk, external_links=False)[0]
+                external_links_omitted = True
             document = sched_project.to_dict()
             with cpm_slot() as admitted:
                 if not admitted:
@@ -302,6 +317,7 @@ class ScheduleBugReportExportView(APIView):
                 "format_version": EXPORT_FORMAT_VERSION,
                 "engine_version": engine_version(),
                 "engine_input": redact_engine_input(document),
+                "external_links_omitted": external_links_omitted,
                 "verdict": verdict,
             },
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},

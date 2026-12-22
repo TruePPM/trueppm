@@ -695,6 +695,50 @@ def test_the_bug_report_file_reproduces_a_held_date_and_names_nobody() -> None:
     assert "Security" not in str(exported) and str(world.a1.pk) not in str(exported)
 
 
+@pytest.fixture
+def unschedulable() -> World:
+    """B1 became a phase after its finish-to-finish link was accepted: the engine refuses it."""
+    world = World().recalculate()
+    Task.objects.create(project=world.b, name="Copy", duration=5, wbs_path="1.1")
+    Dependency.objects.filter(pk=world.link.pk).update(dep_type="FF")
+    return world
+
+
+def test_a_refused_external_link_does_not_hide_a_loop_in_this_project(
+    unschedulable: World,
+) -> None:
+    world = unschedulable
+    clean = world.get("schedule/feasibility/")
+    assert (clean["computable"], clean["code"]) == (True, None)
+    x, y = (
+        Task.objects.create(project=world.b, name=name, duration=5, wbs_path=path)
+        for name, path in (("X", "2"), ("Y", "3"))
+    )
+    for pred, succ in ((x, y), (y, x)):
+        Dependency.objects.create(predecessor=pred, successor=succ, dep_type="FS", lag=0)
+    data = world.get("schedule/feasibility/")
+    assert (data["computable"], data["code"]) == (False, "cyclic_dependency")
+    assert {t["name"] for t in data["cycle"]} == {"X", "Y"}
+
+
+def test_the_bug_report_file_says_when_it_leaves_external_links_out(unschedulable: World) -> None:
+    data = unschedulable.get("schedule/bug-report-export/")
+    assert data["external_links_omitted"] is True
+    (task,) = data["engine_input"]["tasks"]
+    assert task["planned_start"] is None
+    # Its own network at fault: still a 400, not a file blaming the other project.
+    x = Task.objects.create(project=unschedulable.b, name="X", duration=1, wbs_path="2")
+    Dependency.objects.create(predecessor=unschedulable.b1, successor=x, dep_type="SF", lag=0)
+    refused = unschedulable.client.get(unschedulable.url("schedule/bug-report-export/"))
+    assert refused.status_code == 400
+
+
+def test_the_bug_report_file_with_a_hold_leaves_nothing_out(held: World) -> None:
+    data = held.get("schedule/bug-report-export/")
+    assert data["external_links_omitted"] is False
+    assert data["engine_input"]["tasks"][0]["planned_start"] == B1_START.isoformat()
+
+
 def test_two_links_of_different_sides_hold_both_ends() -> None:
     """One link bounds B1's start and the other its finish; each keeps its own bound."""
     world = World(dep_type="SS", lag=7)

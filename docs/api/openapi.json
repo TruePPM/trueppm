@@ -107339,6 +107339,10 @@
                         "additionalProperties": true,
                         "description": "trueppm_scheduler.Project JSON reduced to an allow-list of schedule inputs: names replaced, team velocity inputs and story points nulled."
                     },
+                    "external_links_omitted": {
+                        "type": "boolean",
+                        "description": "True when an accepted dependency from another project could not be scheduled, so engine_input holds no task at such a dependency's date."
+                    },
                     "verdict": {
                         "allOf": [
                             {
@@ -107351,6 +107355,7 @@
                 "required": [
                     "engine_input",
                     "engine_version",
+                    "external_links_omitted",
                     "format_version",
                     "verdict"
                 ]

@@ -516,7 +516,8 @@ estimates. Open the file and check it before you attach it.
 A single-project export does not include cross-project dependencies, so a date that a
 program-wide schedule computed from another project may not reproduce from the file. From
 0.5, the date an accepted dependency imposes will be in the file, as a start constraint on
-the task or as a one-day task linked to it, without the other project's name. Say so in the issue if the task depends on
+the task or as a one-day task linked to it, without the other project's name. If such a dependency
+cannot be scheduled, the file will leave them all out and set `external_links_omitted` to `true`. Say so in the issue if the task depends on
 work in another project.
 
 The file also has a `verdict`: the result of the

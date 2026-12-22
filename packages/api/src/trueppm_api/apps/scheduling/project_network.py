@@ -857,13 +857,17 @@ def _load_external_links(
     )
 
 
-def build_project_network(project: Project, db_tasks: list[Any], calendar: Any) -> ProjectNetwork:
+def build_project_network(
+    project: Project, db_tasks: list[Any], calendar: Any, *, external_links: bool = True
+) -> ProjectNetwork:
     """Build the network every single-project reader schedules.
 
     Args:
         project: The project, with the calendar relations its caller prefetched.
         db_tasks: Its ``Task.committed`` rows, ``sprint`` selected.
         calendar: Its composed engine calendar (``compose_project_calendar``).
+        external_links: False leaves the other projects out, for a reader that asks only
+            about this project's own links. Its dates are then not the stored ones.
 
     Raises:
         InvalidScheduleInput: when the engine refuses the summary expansion or the
@@ -874,7 +878,9 @@ def build_project_network(project: Project, db_tasks: list[Any], calendar: Any) 
     )
     deps = build_sched_deps(str(project.pk), {t.id for t in sched_tasks})
     graph = build_sched_graph(db_tasks, sched_tasks, deps)
-    external = _load_external_links(project, sched_tasks, graph, calendar)
+    external = (
+        _load_external_links(project, sched_tasks, graph, calendar) if external_links else None
+    )
     sf_linked = {d.successor_id for d in graph.dependencies if str(d.dep_type) == "SF"}
     imposed = external.impose(graph.tasks, sf_linked) if external is not None else None
     if imposed is not None and imposed.anchors:
