@@ -748,8 +748,7 @@ scripts:test:
         - scripts/release-page-summary.sh
         - "scripts/tests/{wt-args,wt-doctor-venv}.test.sh"
         - "{.claude/hooks/pre-mr-security-gate.sh,.claude/settings.json,scripts/tests/pre-mr-security-gate.test.sh}"
-        - scripts/tests/wt-prune.test.sh
-        - scripts/tests/wt-sweep.test.sh
+        - "scripts/tests/{wt-prune,wt-sweep}.test.sh"
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
         - scripts/tests/git-env-isolation.test.sh
@@ -804,8 +803,7 @@ scripts:test:
         - scripts/release-page-summary.sh
         - "scripts/tests/{wt-args,wt-doctor-venv}.test.sh"
         - "{.claude/hooks/pre-mr-security-gate.sh,.claude/settings.json,scripts/tests/pre-mr-security-gate.test.sh}"
-        - scripts/tests/wt-prune.test.sh
-        - scripts/tests/wt-sweep.test.sh
+        - "scripts/tests/{wt-prune,wt-sweep}.test.sh"
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
         - scripts/tests/git-env-isolation.test.sh
