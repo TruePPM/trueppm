@@ -1079,11 +1079,11 @@ def _reject_children_map(project: Project) -> None:
 
 
 def _validate_project(project: Project) -> None:
-    """Reject degenerate input before any calendar walk runs.
+    """Reject degenerate input before any calendar math runs.
 
-    A pure-Python CPM pass walks the calendar one day at a time, so an empty
-    working-day mask or a century-long duration/lag turns into a multi-million-
-    iteration spin. Validating here keeps a single hostile or fat-fingered
+    An empty working-day mask has nowhere to place a task, and an absurd
+    duration or lag costs calendar scans and sampling time or runs past the
+    ``date`` ceiling. Validating here keeps a single hostile or fat-fingered
     project from tying up the caller (notably the synchronous Monte Carlo
     request path in the TruePPM API).
     """

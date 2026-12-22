@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import textwrap
 from datetime import date
 from pathlib import Path
 
@@ -26,6 +27,8 @@ Durations, lags and floats are SECONDS, not days: 5 days is 432000 (5 x 86400).
 is project.schema.json in the installed package; see also the README's
 "The project document JSON Schema" section.
 """
+
+_PROJECT_ARG_HELP = "Path to project JSON file (durations in seconds; example below)"
 
 
 def _needs_escape(cp: int) -> bool:
@@ -190,10 +193,10 @@ def _explain_collapse(project: Project, finish: date, cpm_finish: date) -> None:
     that all exceed a task's duration (12/12/12 against 10) collapse later than it.
     """
     if finish != cpm_finish:
-        print(
-            f"\n  Every run finished on the same date, {finish}. That is not the "
-            f"deterministic\n  CPM finish ({cpm_finish}), which takes each task at "
-            "its planned duration."
+        _print_note(
+            f"Every run finished on the same date, {finish}. That is not the "
+            f"deterministic CPM finish ({cpm_finish}), which takes each task at its "
+            "planned duration."
         )
         return
     estimated = {t.id for t in project.tasks if _has_three_point_estimate(t)}
@@ -201,24 +204,33 @@ def _explain_collapse(project: Project, finish: date, cpm_finish: date) -> None:
     velocity = set(_velocity_points(project))
     uncertain = len(estimated | velocity)
     if uncertain == 0:
-        print(
-            "\n  Every run finished on the same date: no task carries a "
-            "three-point\n  estimate, so the simulation has no uncertainty to "
-            "model and collapsed\n  onto the deterministic CPM finish."
+        _print_note(
+            "Every run finished on the same date: no task carries a three-point "
+            "estimate, so the simulation has no uncertainty to model and collapsed "
+            "onto the deterministic CPM finish."
         )
         return
     if velocity:
         subject = "task is" if uncertain == 1 else "tasks are"
-        cause = f"{subject} sampled from velocity history or\n  a three-point estimate"
+        cause = f"{subject} sampled from velocity history or a three-point estimate"
     else:
         subject = "task carries" if uncertain == 1 else "tasks carry"
-        cause = f"{subject} a three-point\n  estimate"
-    print(
-        f"\n  Every run finished on the same date even though {uncertain} {cause}: "
-        "none of that\n  work moves the finish (for example it has float, its samples "
-        "do not exceed its\n  duration, or it is complete), so the simulation collapsed "
-        "onto the\n  deterministic CPM finish."
+        cause = f"{subject} a three-point estimate"
+    _print_note(
+        f"Every run finished on the same date even though {uncertain} {cause}: "
+        "none of that work moves the finish (for example it has float, its samples "
+        "do not exceed its duration, or it is complete), so the simulation collapsed "
+        "onto the deterministic CPM finish."
     )
+
+
+def _print_note(text: str) -> None:
+    """Print a paragraph under the summary, indented and wrapped to 80 columns."""
+    # break_on_hyphens=False keeps ISO dates and "three-point" on one line.
+    body = textwrap.fill(
+        text, width=78, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False
+    )
+    print(f"\n{body}")
 
 
 def _make_stdout_safe() -> None:
@@ -246,14 +258,24 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
 
     # schedule subcommand
-    p_sched = sub.add_parser("schedule", help="Run CPM on a project JSON file")
-    p_sched.add_argument("project", help="Path to project JSON file")
+    p_sched = sub.add_parser(
+        "schedule",
+        help="Run CPM on a project JSON file",
+        epilog=_PROJECT_FILE_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p_sched.add_argument("project", help=_PROJECT_ARG_HELP)
     p_sched.add_argument("--json", action="store_true", help="Output as JSON")
     p_sched.set_defaults(func=_cmd_schedule)
 
     # monte-carlo subcommand
-    p_mc = sub.add_parser("monte-carlo", help="Run Monte Carlo simulation")
-    p_mc.add_argument("project", help="Path to project JSON file")
+    p_mc = sub.add_parser(
+        "monte-carlo",
+        help="Run Monte Carlo simulation",
+        epilog=_PROJECT_FILE_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p_mc.add_argument("project", help=_PROJECT_ARG_HELP)
     p_mc.add_argument(
         "--runs",
         type=int,

@@ -425,9 +425,9 @@ def test_monte_carlo_collapsed_explanation_is_exact(
     _run(["monte-carlo", "--runs", "500", "--seed", "7", _parallel_file(tmp_path)], monkeypatch)
     out = capsys.readouterr().out
     assert out.endswith(
-        "\n\n  Every run finished on the same date: no task carries a three-point\n"
-        "  estimate, so the simulation has no uncertainty to model and collapsed\n"
-        "  onto the deterministic CPM finish.\n"
+        "\n\n  Every run finished on the same date: no task carries a three-point estimate,\n"
+        "  so the simulation has no uncertainty to model and collapsed onto the\n"
+        "  deterministic CPM finish.\n"
     )
 
 
@@ -463,8 +463,9 @@ def test_monte_carlo_collapse_with_an_estimate_does_not_say_there_is_none(
     )
     out = capsys.readouterr().out
     assert "no task carries a three-point" not in out
-    assert "even though 1 task carries a three-point" in out
-    assert "work moves the finish (for example it has float" in out
+    flat = " ".join(out.split())  # the note is wrapped
+    assert "even though 1 task carries a three-point" in flat
+    assert "work moves the finish (for example it has float" in flat
 
 
 def test_monte_carlo_p50_caption_does_not_say_later_when_equal_to_cpm(
@@ -776,6 +777,18 @@ def test_help_shows_a_sample_project_file_and_the_seconds_unit(
     assert "432000" in out
 
 
+@pytest.mark.parametrize("command", ["schedule", "monte-carlo"])
+def test_subcommand_help_gives_the_seconds_unit_and_the_sample_file(
+    command: str, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    with pytest.raises(SystemExit):
+        _run([command, "--help"], monkeypatch)
+    out = capsys.readouterr().out
+    assert "durations in seconds" in " ".join(out.split())
+    assert '"start_date": "2026-01-05"' in out
+    assert "SECONDS, not days" in out
+
+
 def test_a_duration_given_in_days_is_refused_and_the_message_says_seconds(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
 ) -> None:
@@ -813,9 +826,10 @@ def test_monte_carlo_collapse_later_than_cpm_does_not_claim_the_cpm_finish(
     )
     _run(["monte-carlo", "--runs", "500", "--seed", "1", str(path)], monkeypatch)
     out = capsys.readouterr().out
-    assert "That is not the deterministic\n  CPM finish (2026-01-16)" in out
-    assert "collapsed" not in out
-    assert "moves the finish" not in out
+    flat = " ".join(out.split())  # the note is wrapped
+    assert "That is not the deterministic CPM finish (2026-01-16)" in flat
+    assert "collapsed" not in flat
+    assert "moves the finish" not in flat
 
 
 def test_monte_carlo_collapse_counts_velocity_sampled_tasks_as_uncertain(
@@ -842,5 +856,5 @@ def test_monte_carlo_collapse_counts_velocity_sampled_tasks_as_uncertain(
     path.write_text(project.to_json())
     _run(["monte-carlo", "--runs", "500", "--seed", "1", str(path)], monkeypatch)
     out = capsys.readouterr().out
-    assert "even though 1 task is sampled from velocity history" in out
+    assert "even though 1 task is sampled from velocity history" in " ".join(out.split())
     assert "no uncertainty" not in out

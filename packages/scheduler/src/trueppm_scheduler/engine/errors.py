@@ -85,11 +85,11 @@ class SimulationTimeExceeded(SimulationCapExceeded):
 class InvalidScheduleInput(SchedulerError):
     """Raised when a project's input is structurally valid but out of range.
 
-    Covers the degenerate inputs that would otherwise drive the day-by-day
-    calendar walk into a multi-million-iteration spin and an uncaught
-    ``OverflowError`` (a calendar with no working day, an absurd duration or
-    lag), plus malformed ``children_map`` cycles. Subclasses :class:`SchedulerError`
-    (and thus :class:`ValueError`) so existing ``except ValueError`` callers keep
-    working; raised eagerly at the public entry points so a single hostile project
-    can never tie up a worker. The message is user-facing.
+    Covers the degenerate inputs that would otherwise fail late, with a long
+    calendar scan or an uncaught ``OverflowError`` (a calendar with no working
+    day, an absurd duration or lag), plus malformed ``children_map`` cycles.
+    Subclasses :class:`SchedulerError` (and thus :class:`ValueError`) so existing
+    ``except ValueError`` callers keep working; raised eagerly at the public entry
+    points so a single hostile project can never tie up a worker. The message is
+    user-facing.
     """

@@ -539,7 +539,7 @@ print(weekdays.p50)  # 2026-03-13: 10 working days on Monday to Friday, not the 
 The parameter name is the same in both signatures and is not renamed in 0.5: a
 rename breaks a published signature, and the units are now stated in both
 docstrings. Whether to give one of them a distinct name is an API decision for the
-1.0 freeze.
+1.0 freeze ([#5501](https://gitlab.com/trueppm/trueppm/-/work_items/5501)).
 
 ## Interpreting the output
 

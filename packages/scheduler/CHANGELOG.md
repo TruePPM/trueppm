@@ -27,7 +27,7 @@ change between releases. Pin an exact version (e.g.
   critical path as a list (`[A, B]`), since it is not one chain. The whole-days
   refusal now says a JSON duration or lag is a number of seconds, every
   `project.schema.json` property carries a description with its unit, and `--help`
-  shows a sample project file.
+  (also on `schedule` and `monte-carlo`) shows a sample project file.
 
 ### Changed
 

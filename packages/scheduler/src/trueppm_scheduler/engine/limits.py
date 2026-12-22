@@ -6,13 +6,13 @@ from __future__ import annotations
 # Input bounds
 # ---------------------------------------------------------------------------
 #
-# The CPM engine walks the calendar one day at a time, so every loop's cost is
-# linear in the day span it covers. Python's ``date`` ceiling (year 9999) is
-# the only thing that bounds an unguarded walk today — a ~2.9M-iteration spin
-# that ends in an uncaught ``OverflowError``. These caps reject the pathological
-# inputs up front instead. They are deliberately generous (no real project task
-# runs for a century) and exported so downstream validators (e.g. the TruePPM
-# API) can enforce the *same* limit rather than drift from it.
+# The CPM passes lay a duration out arithmetically, but other work (calendar
+# scans, Monte Carlo sampling) still grows with the day span, and Python's
+# ``date`` ceiling (year 9999) otherwise surfaces as an uncaught
+# ``OverflowError``. These caps reject the pathological inputs up front. They are
+# deliberately generous (no real project task runs for a century) and exported so
+# downstream validators (e.g. the TruePPM API) can enforce the *same* limit rather
+# than drift from it.
 
 MAX_DURATION_DAYS = 36_525  # ~100 years — a single task longer than this is degenerate
 
