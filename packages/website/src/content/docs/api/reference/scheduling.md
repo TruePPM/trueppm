@@ -266,4 +266,4 @@ A recalculation and a simulation are both recorded as task runs. `scheduler-runs
 - `GET /projects/{id}/task-runs/` and `.../{run_id}/` carry the same fields plus `task_name`, `celery_task_id` and `project`.
 - `POST /projects/{id}/task-runs/{run_id}/cancel/` asks an active run to stop (Admin and above). `202` with `{"detail": "Cancellation requested."}`; `409` when the run is not `pending` or `running`, or is a `running` Monte Carlo simulation, which cannot be interrupted.
 
-`status` is one of `pending`, `running`, `success`, `failed` or `cancelled`. A workspace operator reads and retries failed recalculations at `/admin/failed-tasks/`; see [Troubleshooting](/administration/troubleshooting/#recalculation-failed).
+`status` is one of `pending`, `running`, `success`, `failed` or `cancelled`. A workspace operator reads and retries failed recalculations at `/admin/failed-tasks/`; see [Troubleshooting](/administration/troubleshooting/#a-recalculation-failed-or-the-schedule-is-marked-as-refused).
