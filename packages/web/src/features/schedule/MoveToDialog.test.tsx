@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { MoveToDialog } from './MoveToDialog';
 import type { OutlineDragRow } from './outlineDrag';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 const ROWS: OutlineDragRow[] = [
   { id: 'phase', name: 'Mobilization', wbs: '1', parentId: null, isMilestone: false, hasChildren: true },
@@ -124,5 +125,12 @@ describe('MoveToDialog — a11y', () => {
     for (const option of screen.getAllByRole('radio')) {
       expect(option.className).toContain('min-h-[44px]');
     }
+  });
+});
+
+describe('MoveToDialog — axe (#2211)', () => {
+  it('has no violations when open', async () => {
+    setup();
+    await expectNoAxeViolations();
   });
 });

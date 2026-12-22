@@ -9,6 +9,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { DndContext } from '@dnd-kit/core';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { BoardCard } from './BoardCard';
+import { expectNoAxeViolations } from '@/test/a11y';
 import { LaneCrumbProvider } from './LaneCrumbContext';
 import { EpicNameProvider } from './EpicNameContext';
 import type { Task, TaskStatus } from '@/types';
@@ -1954,5 +1955,14 @@ describe('BoardCard assignee names (#2209)', () => {
   it('names the unassigned placeholder on an idea card', () => {
     renderCard({ task: { ...baseTask, readiness: 'idea', assignees: [] } });
     expect(screen.getByRole('img', { name: 'Unassigned' })).toBeInTheDocument();
+  });
+});
+
+describe('BoardCard overflow menu — axe (#2211)', () => {
+  it('has no violations with the "Move to…" submenu open', async () => {
+    renderCard({ onMenuMove: vi.fn() });
+    fireEvent.click(screen.getByLabelText(`Actions for ${baseTask.name}`));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move to…' }));
+    await expectNoAxeViolations();
   });
 });

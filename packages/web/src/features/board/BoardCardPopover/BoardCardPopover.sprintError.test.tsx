@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { BoardCardPopover } from './index';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Task } from '@/types';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 const sprintsState = vi.hoisted(() => ({ error: null as Error | null, isLoading: false }));
 vi.mock('@/hooks/useSprints', () => ({
@@ -11,7 +12,7 @@ vi.mock('@/hooks/useSprints', () => ({
 }));
 
 function renderIt() {
-  const task = { id: 't1', title: 'T', sprintId: 'sp1', assignees: [] } as unknown as Task;
+  const task = { id: 't1', name: 'T', status: 'NOT_STARTED', sprintId: 'sp1', assignees: [] } as unknown as Task;
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
@@ -48,5 +49,13 @@ describe('BoardCardPopover sprint chip on a failed read (#3517)', () => {
     sprintsState.isLoading = true;
     renderIt();
     expect(screen.getByTitle('Sprint: …')).toBeInTheDocument();
+  });
+});
+
+describe('BoardCardPopover — axe (#2211)', () => {
+  it('has no violations in the failed-read state', async () => {
+    sprintsState.error = new Error('boom');
+    renderIt();
+    await expectNoAxeViolations();
   });
 });

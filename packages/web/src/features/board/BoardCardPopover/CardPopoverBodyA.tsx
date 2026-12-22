@@ -149,6 +149,7 @@ export function CardPopoverBodyA({ task, sprintName }: CardPopoverBodyAProps) {
         <MetaRow label="Status">
           <span
             className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-chip bg-neutral-surface-sunken text-xs font-medium text-neutral-text-primary"
+            role="img"
             aria-label={`Status: ${STATUS_LABEL[task.status]}`}
           >
             <span
