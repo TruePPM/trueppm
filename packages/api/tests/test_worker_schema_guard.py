@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import shutil
 import threading
 from pathlib import Path
@@ -100,4 +101,7 @@ def test_pending_migrations_sees_a_file_added_after_an_earlier_check(
         f"    dependencies = [('notifications', '{leaf}')]\n"
         "    operations = []\n"
     )
+    # FileFinder caches a directory listing by mtime; a coarse-mtime filesystem would
+    # otherwise miss a file written within the same tick as the first scan.
+    importlib.invalidate_caches()
     assert _check() == ["notifications.9999_added_later"]
