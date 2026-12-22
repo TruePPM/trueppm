@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import BooleanField, Prefetch
+from django.db.models import BooleanField, Prefetch, Q
 from django.db.models.expressions import RawSQL
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -49,6 +49,7 @@ from trueppm_api.apps.projects.models import (
     TaskRecurrenceRule,
     TaskRelation,
     TaskSuggestedAssignee,
+    wbs_ancestor_paths,
 )
 from trueppm_api.apps.projects.program_rollup import task_percent_complete_rollup_expr
 from trueppm_api.apps.sync.pagination import (
@@ -466,7 +467,7 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 # offline clients receive the same computed rollup flag. Static SQL
                 # literal, empty params — no user input interpolated; the ltree
                 # operator can't be expressed in the ORM.
-                Task.objects.filter(project=project, sync_seq__gt=since)
+                Task.objects.filter(self._task_delta_filter(project, since))
                 .annotate(
                     # nosemgrep: avoid-raw-sql
                     is_phase=RawSQL(
@@ -654,6 +655,36 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             .first()
         )
         return None if version is None else f"{project.calendar_id}:{version}"
+
+    @staticmethod
+    def _task_delta_filter(project: Project, since: int) -> Any:
+        """The Task rows a delta pull serves: those past ``since``, plus their ancestors.
+
+        A summary row's ``percent_complete`` and ``is_phase`` are read-time rollups of
+        its descendants, but a descendant's edit moves only the descendant's
+        ``sync_seq``. Without the ancestors the client keeps the summary's old rollup
+        until the summary itself changes (#5400). Serving them at read time, rather
+        than bumping every ancestor's ``sync_seq`` on each child write, adds no write
+        amplification and covers every write path that moves a child (REST, sync
+        upload, CPM write-back, status rollups) without touching each one. The cost is
+        one extra query returning the changed rows' paths, and a re-served ancestor
+        that did not change is harmless under upsert. A cold start (``since=0``) already
+        serves every row, so it skips the lookup. Ancestors are matched by the current
+        ``wbs_path`` of the changed rows, so a child moved out of a parent refreshes its
+        new ancestors but not the old ones.
+        """
+        base = Q(project=project, sync_seq__gt=since)
+        if since <= 0:
+            return base
+        paths = (
+            Task.objects.filter(project=project, sync_seq__gt=since, wbs_path__isnull=False)
+            .values_list("wbs_path", flat=True)
+            .distinct()
+        )
+        ancestors = wbs_ancestor_paths(str(path) for path in paths)
+        if not ancestors:
+            return base
+        return base | Q(project=project, wbs_path__in=sorted(ancestors), is_deleted=False)
 
     @staticmethod
     def _calendar_delta(

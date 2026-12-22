@@ -337,11 +337,13 @@ await synchronize({
 
 ### A task's `percent_complete` is the rolled-up value
 
-From 0.5, a task row's `percent_complete` in a **full** pull will be the value the REST task
+From 0.5, a task row's `percent_complete` will be the value the REST task
 API serves: a summary task's weighted rollup of its children, and a milestone's
 sprint-driven rollup (ADR-0074), instead of the stored column,
 which nothing writes for a summary row. Until then an offline client can show a phase at
 0% that reads 60% online. The rollup is computed when the row is pulled. A child's edit
-moves the child's `sync_seq`, not the parent's, so a delta pull does not carry this fix: it
-refreshes a parent's rollup only when the parent itself changes; a client that needs it current between
-parent edits can recompute it from the child rows it already holds.
+moves the child's `sync_seq`, not the parent's, so a **delta** pull also serves every
+ancestor of a changed task, at its current rollup and without a `sync_seq` bump of its own.
+A client upserts those rows like any other, so a phase's percent and `is_phase` flag
+are current after the next pull. A task moved out of a parent refreshes its new ancestors,
+not the old ones.

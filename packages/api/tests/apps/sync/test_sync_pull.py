@@ -1380,3 +1380,83 @@ def test_pull_get_throttles_is_not_the_empty_list(project: Project) -> None:
     post_view.request = Request(APIRequestFactory().generic("POST", "/"))
     post_throttles = post_view.get_throttles()
     assert [type(t) for t in post_throttles] == [SyncUploadThrottle]
+
+
+# ---------------------------------------------------------------------------
+# #5400: a delta pull re-serves the ancestors of a changed task
+# ---------------------------------------------------------------------------
+
+
+def _delta_tasks(client: APIClient, project: Project, since: int) -> dict[str, dict[str, object]]:
+    resp = client.get(_url(project), {"since": str(since)})
+    return {t["id"]: t for t in resp.data["changes"]["tasks"]["updated"]}
+
+
+@pytest.mark.django_db
+def test_delta_pull_after_a_child_edit_serves_the_ancestors_new_rollup(
+    authed_client: APIClient, project: Project, membership: ProjectMembership
+) -> None:
+    phase = Task.objects.create(project=project, name="Phase", duration=1, wbs_path="1")
+    child = Task.objects.create(project=project, name="Child", duration=1, wbs_path="1.1")
+    other = Task.objects.create(project=project, name="Other", duration=1, wbs_path="2")
+    since = authed_client.get(_url(project), {"since": "0"}).data["timestamp"]
+
+    child.percent_complete = 80
+    child.save()
+
+    served = _delta_tasks(authed_client, project, since)
+    assert str(child.pk) in served
+    assert str(phase.pk) in served
+    assert served[str(phase.pk)]["percent_complete"] == 80
+    assert str(other.pk) not in served
+
+
+@pytest.mark.django_db
+def test_delta_pull_serves_every_ancestor_of_a_deep_tree_with_constant_extra_queries(
+    authed_client: APIClient, project: Project, membership: ProjectMembership
+) -> None:
+    depth = 12
+    chain = [
+        Task.objects.create(
+            project=project,
+            name=f"L{n}",
+            duration=1,
+            wbs_path=".".join(["1"] * (n + 1)),
+        )
+        for n in range(depth)
+    ]
+    since = authed_client.get(_url(project), {"since": "0"}).data["timestamp"]
+
+    leaf = chain[-1]
+    leaf.percent_complete = 50
+    with CaptureQueriesContext(connection) as ctx:
+        leaf.save()
+    # Write cost: the edit still touches only the child row; no ancestor is written.
+    writes = [q for q in ctx.captured_queries if q["sql"].lstrip().upper().startswith("UPDATE")]
+    assert all("projects_task" not in q["sql"] or q["sql"].count("WHERE") == 1 for q in writes)
+
+    served = _delta_tasks(authed_client, project, since)
+    assert {str(t.pk) for t in chain} == set(served)
+
+    # Read cost does not grow with depth or with the number of changed rows.
+    with CaptureQueriesContext(connection) as small:
+        authed_client.get(_url(project), {"since": str(since)})
+    for t in chain[:6]:
+        t.percent_complete = 10
+        t.save()
+    with CaptureQueriesContext(connection) as large:
+        authed_client.get(_url(project), {"since": str(since)})
+    assert len(large) == len(small)
+
+
+@pytest.mark.django_db
+def test_cold_start_pull_does_not_run_the_ancestor_lookup(
+    authed_client: APIClient, project: Project, membership: ProjectMembership
+) -> None:
+    Task.objects.create(project=project, name="Phase", duration=1, wbs_path="1")
+    Task.objects.create(project=project, name="Child", duration=1, wbs_path="1.1")
+    with CaptureQueriesContext(connection) as ctx:
+        authed_client.get(_url(project), {"since": "0"})
+    assert not [
+        q for q in ctx.captured_queries if "DISTINCT" in q["sql"] and "wbs_path" in q["sql"]
+    ]

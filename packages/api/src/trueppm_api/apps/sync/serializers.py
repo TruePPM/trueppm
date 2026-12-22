@@ -157,10 +157,10 @@ class SyncTaskSerializer(serializers.ModelSerializer[Task]):
     (#1781): a summary row's stored percent is never written by its rollup, so serving
     it raw showed an offline client a phase at 0% that reads 60% online. The override
     in ``to_representation`` mirrors ``TaskSerializer.to_representation``. The value
-    is computed when the row is pulled; a child's edit bumps the child's
-    ``sync_seq``, not the parent's, so a delta pull refreshes a parent's rollup only
-    when the parent itself changes: this fixes full pulls only, and the delta
-    protocol is deliberately unchanged.
+    is computed when the row is pulled. A child's edit bumps the child's
+    ``sync_seq``, not the parent's, so the pull view adds the changed rows' ancestors
+    to a delta (``ProjectSyncView._task_delta_filter``, #5400); the ancestors are
+    served at their current rollup without a ``sync_seq`` bump.
     """
 
     # Computed (ADR-0293): a non-subtask task with >=1 structural (non-subtask)
