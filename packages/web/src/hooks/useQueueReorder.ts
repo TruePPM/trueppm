@@ -11,6 +11,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
+import { withIdempotencyKey } from '@/lib/idempotentMutation';
 import { isRetryableConflict, retryOnRetryableConflict } from '@/lib/retryableConflict';
 
 export interface QueueReorderEntry {
@@ -28,11 +29,13 @@ export class QueueVersionConflictError extends Error {
 export function useQueueReorder(projectId: string | null | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (tasks: QueueReorderEntry[]) => {
+    mutationFn: withIdempotencyKey(async (tasks: QueueReorderEntry[], config) => {
       try {
-        await apiClient.post(`/projects/${projectId}/queue/reorder/`, {
-          tasks: tasks.map((t) => ({ id: t.id, server_version: t.serverVersion })),
-        });
+        await apiClient.post(
+          `/projects/${projectId}/queue/reorder/`,
+          { tasks: tasks.map((t) => ({ id: t.id, server_version: t.serverVersion })) },
+          config,
+        );
       } catch (err) {
         const axiosErr = err as AxiosError;
         // A retryable `conflict` 409 is a deadlock abort, not a moved row: it is
@@ -42,7 +45,7 @@ export function useQueueReorder(projectId: string | null | undefined) {
         }
         throw err;
       }
-    },
+    }),
     retry: retryOnRetryableConflict,
     retryDelay: 250,
     // The board tasks query owns the queue's ordering; invalidate so the reordered

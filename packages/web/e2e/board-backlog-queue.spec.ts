@@ -146,7 +146,9 @@ async function setup(page: import('@playwright/test').Page, tasks: object[]) {
 }
 
 test.describe('Board queue layout (epic #361 child D, issue #384)', () => {
-  test('switching layout to Queue swaps the body and hides the rail and phase grid', async ({ page }) => {
+  test('switching layout to Queue swaps the body and hides the rail and phase grid', async ({
+    page,
+  }) => {
     await setup(page, [SUMMARY_TASK, NEXT_UP_TASK, IN_FLIGHT_TASK, BACKLOG_TASK]);
     await page.goto(`${BASE_URL}/board`);
 
@@ -209,8 +211,12 @@ test.describe('Board queue layout (epic #361 child D, issue #384)', () => {
 
     // In-flight and recently-done groups render their empty-state copy because
     // we passed no rows in those buckets.
-    await expect(page.getByTestId('queue-group-empty-inFlight')).toContainText(/No work in flight/i);
-    await expect(page.getByTestId('queue-group-empty-recentlyDone')).toContainText(/No tasks completed/i);
+    await expect(page.getByTestId('queue-group-empty-inFlight')).toContainText(
+      /No work in flight/i,
+    );
+    await expect(page.getByTestId('queue-group-empty-recentlyDone')).toContainText(
+      /No tasks completed/i,
+    );
   });
 
   test('the row overflow menu promotes a task, firing the reorder POST in new order (issue 1610)', async ({
@@ -250,6 +256,57 @@ test.describe('Board queue layout (epic #361 child D, issue #384)', () => {
         { id: 'next-a', server_version: 3 },
       ],
     });
+  });
+
+  test('a reorder resent after a deadlock 409 reuses its Idempotency-Key', async ({
+    page,
+  }) => {
+    await setup(page, [SUMMARY_TASK, NEXT_UP_A, NEXT_UP_B]);
+
+    // Stands in for the server: the first send is a deadlock victim (rolled back).
+    const keys: string[] = [];
+    await page.route('**/api/v1/projects/*/queue/reorder/', async (route) => {
+      const key = route.request().headers()['idempotency-key'];
+      keys.push(key);
+      if (keys.length === 1) {
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'conflict', detail: 'Deadlock; retry.' }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ updated: 2 }),
+      });
+    });
+
+    await page.goto(`${BASE_URL}/board`);
+    await page
+      .getByRole('toolbar', { name: 'Board toolbar' })
+      .getByRole('button', { name: 'Queue', exact: true })
+      .click();
+    await expect(page.getByTestId('queue-layout')).toBeVisible();
+
+    const promote = async () => {
+      await page.getByTestId('queue-row-menu-next-b').click();
+      await page
+        .getByRole('menu', { name: 'Row actions' })
+        .getByRole('menuitem', { name: /Promote/ })
+        .click();
+    };
+
+    await promote();
+    await expect.poll(() => keys.length).toBe(2);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toBe(keys[0]);
+
+    // A new user action is a new logical mutation.
+    await promote();
+    await expect.poll(() => keys.length).toBe(3);
+    expect(keys[2]).not.toBe(keys[0]);
   });
 
   test('the overflow menu is keyboard-operable — Enter opens, Escape dismisses (issue 1610)', async ({

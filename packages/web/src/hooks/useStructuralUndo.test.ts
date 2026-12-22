@@ -134,6 +134,10 @@ describe('useUndoStructuralOperation', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(postMock).toHaveBeenCalledTimes(2);
+    expect(postMock.mock.calls[0][2]).toEqual({
+      headers: { 'Idempotency-Key': expect.any(String) as unknown },
+    });
+    expect(postMock.mock.calls[1][2]).toEqual(postMock.mock.calls[0][2]);
   });
 
   it('still types a designed 409 as a refusal and does not resend it', async () => {

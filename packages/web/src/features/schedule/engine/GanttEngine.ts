@@ -133,6 +133,12 @@ export interface GanttEngineEventMap {
    * changes between pointermove events, so listeners don't see noise.
    */
   'task-hover': { taskId: string | null };
+
+  /**
+   * A finger tapped the canvas without dragging, panning or pinching (#481).
+   * `taskId` is null for empty space. Mouse and pen clicks never emit it.
+   */
+  'task-tap': { taskId: string | null };
 }
 
 // ---------------------------------------------------------------------------

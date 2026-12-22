@@ -17,8 +17,9 @@ import type { Task } from '@/types';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { MobileSchedule } from './MobileSchedule';
 
-const { patchMock } = vi.hoisted(() => ({
+const { patchMock, postMock } = vi.hoisted(() => ({
   patchMock: vi.fn().mockResolvedValue({ data: {} }),
+  postMock: vi.fn().mockResolvedValue({ data: {} }),
 }));
 
 // The methodology action is withheld from a non-admin; these specs assert it, so they run as one.
@@ -26,7 +27,7 @@ vi.mock('@/hooks/useAdminSettingsAccess', () => ({
   useAdminSettingsAccess: () => ({ verdict: 'admin', refetch: () => {} }),
 }));
 vi.mock('@/api/client', () => ({
-  apiClient: { patch: patchMock },
+  apiClient: { patch: patchMock, post: postMock },
 }));
 
 // Fixed forms — the methodology-hidden empty state (#2619) reads these, and no
@@ -84,6 +85,7 @@ function renderSchedule(props: Partial<ComponentProps<typeof MobileSchedule>> = 
 
 beforeEach(() => {
   patchMock.mockClear();
+  postMock.mockClear();
   useScheduleStore.setState({ selectedTaskId: null });
 });
 
@@ -359,5 +361,75 @@ describe('MobileSchedule', () => {
       expect(screen.getByRole('button', { name: /^Future work,/ })).toHaveFocus();
       spy.mockRestore();
     });
+  });
+});
+
+describe('MobileSchedule quick-add (#1634)', () => {
+  const nameField = () => screen.getByRole('textbox', { name: 'Item name' });
+  const durationField = () => screen.getByRole('textbox', { name: 'Duration' });
+  const submit = () => fireEvent.submit(screen.getByRole('form', { name: 'Quick add item' }));
+
+  it('posts name and duration, then clears and refocuses for the next row', async () => {
+    renderSchedule();
+    fireEvent.change(nameField(), { target: { value: ' Pour footings ' } });
+    fireEvent.change(durationField(), { target: { value: '2w' } });
+    submit();
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/tasks/', {
+        project: 'p1',
+        name: 'Pour footings',
+        duration: 10,
+      }),
+    );
+    expect(nameField()).toHaveValue('');
+    expect(durationField()).toHaveValue('');
+    expect(nameField()).toHaveFocus();
+    expect(await screen.findByText('Added Pour footings')).toBeInTheDocument();
+  });
+
+  it('defaults a blank duration to one day and ignores a blank name', async () => {
+    renderSchedule();
+    submit();
+    expect(postMock).not.toHaveBeenCalled();
+    fireEvent.change(nameField(), { target: { value: 'Survey' } });
+    submit();
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/tasks/', expect.objectContaining({ duration: 1 })),
+    );
+  });
+
+  it.each(['abc', '0'])('refuses the duration %s and keeps the text', (bad) => {
+    renderSchedule();
+    fireEvent.change(nameField(), { target: { value: 'Survey' } });
+    fireEvent.change(durationField(), { target: { value: bad } });
+    submit();
+    expect(screen.getByRole('alert')).toHaveTextContent('at least 1 day');
+    expect(nameField()).toHaveValue('Survey');
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the text and says so when offline', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    renderSchedule();
+    fireEvent.change(nameField(), { target: { value: 'Survey' } });
+    submit();
+    expect(screen.getByRole('alert')).toHaveTextContent('offline');
+    expect(nameField()).toHaveValue('Survey');
+    expect(postMock).not.toHaveBeenCalled();
+    online.mockRestore();
+  });
+
+  it('gives the name back when the create fails', async () => {
+    postMock.mockRejectedValueOnce(new Error('403'));
+    renderSchedule();
+    fireEvent.change(nameField(), { target: { value: 'Survey' } });
+    submit();
+    await waitFor(() => expect(nameField()).toHaveValue('Survey'));
+  });
+
+  it('is absent for a reader who cannot author', () => {
+    renderSchedule({ readOnly: true });
+    expect(screen.queryByRole('form', { name: 'Quick add item' })).not.toBeInTheDocument();
   });
 });

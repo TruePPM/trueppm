@@ -7,7 +7,8 @@ documentedFor: "0.5"
 :::note[Ships in 0.5]
 The `code`-keyed refusal bodies on this page ship in 0.5. In 0.4 an over-long key answers
 `400` with `{"Idempotency-Key": "..."}` (a field-keyed message, no `code`), and a reused key
-answers `422` with no `code`.
+answers `422` with no `code`. The web app's automatic key on retried writes (see
+[Client behavior](#client-behavior)) also ships in 0.5.
 :::
 
 TruePPM supports a Stripe-style `Idempotency-Key` request header so that **retrying an
@@ -148,7 +149,13 @@ reused, and a retry that arrives after the window re-runs the request.
 
 ## Client behavior
 
-The web app and mobile SDK will attach an `Idempotency-Key` automatically when retrying a
-failed mutation. (Those integrations build on this server contract and ship separately.)
-Custom API integrations should generate one key per logical operation and reuse that same
-key across retries of that operation.
+In 0.5 the web app will reuse one `Idempotency-Key` across the automatic retries of queue
+reorder and structural undo, which it retries only after a `409` with `code: "conflict"` (a
+deadlock abort). Every attempt of that mutation will carry the same key, the next user action
+will get a new one, and a `422` key conflict will not be resent. Separately, the installable web
+app's offline outbox will likewise resend a queued time entry with its original key. Offline
+status and blocker changes are resent without a key.
+
+The mobile client's auto-attach is separate work and has not shipped. Custom API
+integrations should generate one key per logical operation and reuse that same key across
+retries of that operation.

@@ -4,7 +4,7 @@ description: Keyboard-first surface for laying down and structuring a project pl
 documentedFor: "0.5"
 ---
 
-This is for a PM or scheduler laying out a project plan on a desktop and wanting to move fast without reaching for the mouse. Schedule build mode turns the Schedule list into a keyboard-first surface for laying down and structuring a project plan. It is **on by default** and is a desktop-only experience — mobile continues to use the existing Add Task modal.
+This is for a PM or scheduler laying out a project plan on a desktop and wanting to move fast without reaching for the mouse. Schedule build mode turns the Schedule list into a keyboard-first surface for laying down and structuring a project plan. It is **on by default** and is a desktop-only experience — phones keep the Add Task modal, and in 0.5 they will also get a [quick-add row](/features/schedule/#quick-add-on-a-phone).
 
 The goal is to collapse the round-trip cost of structuring a plan from "open modal → fill form → save → repeat" to "type, Alt + →, type, Enter."
 
@@ -134,6 +134,7 @@ The editable cells in v1 are **Task name**, **Duration**, and **% complete**. St
 | Action | Result |
 |---|---|
 | Hover a row | Reveals its dependency chain — predecessors highlight blue, successors highlight green |
+| Tap a row (touch) | Ships in 0.5: will pin the same chain, since touch has no hover. Tapping it again, or empty space, will clear it |
 | Right-click | Opens the row menu, where **Add dependency** opens a task picker |
 
 ## Inline authoring tokens
@@ -633,7 +634,7 @@ never the only signal.
 
 ## What's not in v1
 
-- **No mobile signal.** Build mode is desktop-only. On mobile, use the Add Task button as before.
+- **No mobile signal.** Build mode is desktop-only. On mobile, use the Add Task button; in 0.5 the phone Schedule will also offer a [quick-add row](/features/schedule/#quick-add-on-a-phone).
 - **Enter's positional insert is one-directional.** Plain `Enter` appends the new row at the end of its parent's children rather than immediately after the focused row. `Shift + Enter` (insert above) *does* land exactly where you'd expect — it composes the create with a reorder — but the common "type, Enter, type" flow still appends.
 - **No optimistic indent.** Indent / outdent waits ~50ms for the server to confirm before the row position updates.
 - **No fill-down.** Multi-row select and duplicate exist, and 0.4 added [paste-many from a spreadsheet](#paste-rows-from-a-spreadsheet); a fill-down / fill-series gesture for extending a value down a column does not exist yet.

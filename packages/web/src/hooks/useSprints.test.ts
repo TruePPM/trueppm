@@ -7,6 +7,7 @@ import {
   __testing,
   isFullRetro,
   useSprints,
+  useLiveSprints,
   useActiveSprint,
   useSprintsByState,
   useSprintMutations,
@@ -1201,5 +1202,26 @@ describe('useSprintCloseWatch', () => {
 
     await waitFor(() => expect(result.current.state).not.toBeNull());
     expect(getMock).toHaveBeenCalledWith('/sprints/sp-9/close-request/');
+  });
+});
+
+describe('useLiveSprints (#480)', () => {
+  beforeEach(() => {
+    getMock.mockReset();
+  });
+
+  it('asks for ACTIVE and PLANNED sprints and follows pagination', async () => {
+    getMock.mockImplementation((url: string, config?: { params?: { state?: string } }) => {
+      const state = config?.params?.state;
+      const page = (ids: string[], next: string | null) =>
+        Promise.resolve({ data: { results: ids.map((id) => sprint({ id })), next } });
+      if (state === 'ACTIVE') return page(['a1'], null);
+      if (state === 'PLANNED') {
+        return page(['p1'], 'http://api/api/v1/projects/p/sprints/?page=2&state=PLANNED');
+      }
+      return page(url.includes('page=2') ? ['p2'] : ['unfiltered'], null);
+    });
+    const { result } = renderHook(() => useLiveSprints('p'), { wrapper: makeWrapper(newQc()) });
+    await waitFor(() => expect(result.current.map((s) => s.id)).toEqual(['a1', 'p1', 'p2']));
   });
 });

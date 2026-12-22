@@ -30,6 +30,11 @@ export interface RowMenuItem {
    * `aria-pressed` is not valid on a `menuitem`.
    */
   checked?: boolean;
+  /**
+   * Read-only context shown as a second line under the label and included in the
+   * item's accessible name (#480). Never disables the item.
+   */
+  note?: string;
   /** Inserts a separator above this item. */
   startsGroup?: boolean;
   onSelect: () => void;
@@ -46,6 +51,8 @@ export interface BuildModeRowMenuProps {
 // without truncation while still flipping cleanly inside a 1024-wide viewport.
 const MENU_WIDTH = 220;
 const ITEM_HEIGHT = 32;
+// Extra height of an item carrying a `note` line, for the flip-up estimate.
+const NOTE_HEIGHT = 12;
 
 /**
  * Schedule list row right-click menu.
@@ -157,7 +164,8 @@ export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuPro
   // squeezes the menu into a sliver instead of the hundreds of px still
   // available below — the same defect shape fixed in useAnchoredPopover for
   // the Display menu (#4228).
-  const menuHeight = items.length * ITEM_HEIGHT + 8;
+  const noteLines = items.filter((it) => it.note).length;
+  const menuHeight = items.length * ITEM_HEIGHT + noteLines * NOTE_HEIGHT + 8;
   const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
   const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1200;
   const spaceBelow = Math.max(0, viewportH - anchor.y);
@@ -218,7 +226,7 @@ export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuPro
             }}
             className={[
               'group flex w-full items-center gap-2 px-3 text-left',
-              item.disabled && item.disabledReason ? 'py-1.5' : 'h-8',
+              (item.disabled && item.disabledReason) || item.note ? 'py-1.5' : 'h-8',
               item.disabled
                 ? 'text-neutral-text-disabled cursor-not-allowed'
                 : item.destructive
@@ -238,6 +246,11 @@ export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuPro
             )}
             <span className="flex-1 min-w-0">
               <span className="block truncate">{item.label}</span>
+              {item.note && (
+                <span className="block text-xs leading-snug text-neutral-text-secondary">
+                  {item.note}
+                </span>
+              )}
               {item.disabled && item.disabledReason && (
                 <span
                   className="block text-xs leading-snug text-neutral-text-secondary whitespace-normal"

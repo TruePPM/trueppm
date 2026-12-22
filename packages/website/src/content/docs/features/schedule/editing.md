@@ -159,6 +159,18 @@ The drawer's **Dependencies** section takes the same two settings when you add a
 
 In Program scope the search runs on the server and matches a task's **name or its notes**, so a match found only in the notes highlights nothing in the row — and a term starting with a digit is matched as a name substring there rather than as a WBS prefix. That search returns at most 200 rows; when it hits that ceiling the count says so and asks you to narrow.
 
+## Sprint blast-radius hint
+
+:::note[Ships in 0.5]
+When you hover a task whose successor chain contains sprint-committed work, the Schedule will show a small counter in the lower right, such as **3 sprint-committed downstream**. The same line will appear under **Add dependency…** in the task list's right-click menu. A task counts when it sits downstream of the one you are on and is committed to a sprint that is planned or active; work still waiting to be accepted into a sprint does not count. The counter is information only: it will never block an edit, and it stays hidden when the count is zero. In 0.4 there is no such counter.
+:::
+
+## Dependency chain on touch
+
+:::note[Ships in 0.5]
+On a touch screen, tapping a task in the list, or its bar or milestone on the timeline, will pin its dependency chain: predecessors in blue, successors in green, and everything else dimmed, the same view a mouse hover gives. Tapping the same task again, or empty space in the list or timeline, will clear it, and tapping another task will move the pin there. In 0.4 the chain follows hover only, so it has no reliable touch gesture.
+:::
+
 ## Put an unscheduled task on the timeline
 
 A task with no **committed start** draws no bar. It has dates — CPM calculates an earliest start for everything it schedules — but those are the scheduler's answer, not yours, and they move whenever a predecessor does. Until you commit a start, the task waits in the **To Do** section of the Unscheduled gutter beneath the timeline.

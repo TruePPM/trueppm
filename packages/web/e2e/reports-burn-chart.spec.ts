@@ -364,7 +364,9 @@ test.describe('Reports tab — sprint read cache (#3568)', () => {
     await setup(page);
     // Registered after setup() so these last-wins routes count the requests.
     await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/**`, (r) => {
-      sprintListHits += 1;
+      // Schedule reads `?state=` slices under its own cache key (#480); only the
+      // unfiltered list is the one Reports reads.
+      if (!new URL(r.request().url()).searchParams.has('state')) sprintListHits += 1;
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 1, next: null, previous: null, results: [SPRINT] }) });
     });
     await page.route(/\/api\/v1\/sprints\/.*\/burndown\//, (r) => {

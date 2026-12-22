@@ -21,6 +21,7 @@ import {
   useCallback,
   useState,
   useEffect,
+  useLayoutEffect,
   useMemo,
   type ComponentProps,
   type Dispatch,
@@ -190,8 +191,12 @@ import { GanttIcon, FilePdfIcon } from '@/components/Icons';
 import { useExportMsProject } from '@/hooks/useMsProjectImportExport';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import type { Methodology, Task } from '@/types';
-import type { ReactNode } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { useDependencyHover } from './useDependencyHover';
+import { useTapPin } from './useTapPin';
+import { buildChainAdjacency, resolveChain } from './dependencyChain';
+import { countSprintCommitted } from './sprintBlastRadius';
+import { SprintBlastChip } from './SprintBlastChip';
 import { ScheduleDependencyPicker } from './ScheduleDependencyPicker';
 import type { DependencyDirection } from './deps/linkTypes';
 import { PendingCrossProjectReview } from './PendingCrossProjectReview';
@@ -207,7 +212,7 @@ import { ScheduleCommitPopover } from './ScheduleCommitPopover';
 import { BeforeProjectStartDialog } from './BeforeProjectStartDialog';
 import { useScheduleCommit } from './useScheduleCommit';
 import { useProject } from '@/hooks/useProject';
-import { useSprints } from '@/hooks/useSprints';
+import { useLiveSprints, useSprints } from '@/hooks/useSprints';
 import { computeCadenceSegments, computeSprintBands, emptySprintWindows } from './sprintBands';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { SchedulePrintLayout } from './export/SchedulePrintLayout';
@@ -1159,19 +1164,46 @@ export function ScheduleView() {
   const { selectedForCap: selectedTaskIdForCap, scrollTargetForCap: scrollTargetIdForCap } =
     useCapExemptIds(shellV2 && !noStartOnly, capHiddenIdsRef);
 
-  // Sprint lookup for the Duplicate Undo affordance (#477).
+  // Sprint lookup for the Duplicate Undo affordance (#477) and the blast-radius
+  // hint (#480). The first page holds the oldest sprints, so the live ones are
+  // read separately and win over any stale copy in it.
   const { sprints } = useSprints(projectId);
+  const liveSprints = useLiveSprints(projectId);
   const sprintsById = useMemo(() => {
     const m = new Map<string, { id: string; name: string; state: string }>();
-    for (const s of sprints) m.set(s.id, { id: s.id, name: s.name, state: s.state });
+    for (const s of [...sprints, ...liveSprints]) {
+      m.set(s.id, { id: s.id, name: s.name, state: s.state });
+    }
     return m;
-  }, [sprints]);
+  }, [sprints, liveSprints]);
 
   // Hover-chain state (#475) — driven by TaskListRow.onMouseEnter / onFocus.
   // `useDependencyHover` coalesces through rAF and resolves predecessor +
   // successor sets via BFS over the unfiltered link graph.
   const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
-  const hoverChain = useDependencyHover(hoveredTaskId, allLinks, allTasks);
+  // Touch has no hover: a tap pins the same chain (#481). Hover wins while present.
+  const { pinnedTaskId, tap, clearPin, onHover, onOutlineClickCapture } =
+    useTapPin(setHoveredTaskId);
+  const chainOriginId = hoveredTaskId ?? pinnedTaskId;
+  const hoverChain = useDependencyHover(chainOriginId, allLinks, allTasks);
+
+  // Sprint blast-radius hint (#480): read-only, never gates an action.
+  const hoverSprintDownstream = useMemo(
+    () => countSprintCommitted(hoverChain.successors, allTasks, sprintsById),
+    [hoverChain, allTasks, sprintsById],
+  );
+  // Identity-stable so memoized rows do not re-render on every data change; a row
+  // calls it only while its menu is open.
+  const blastInputsRef = useRef({ allLinks, allTasks, sprintsById });
+  useLayoutEffect(() => {
+    blastInputsRef.current = { allLinks, allTasks, sprintsById };
+  }, [allLinks, allTasks, sprintsById]);
+  const getSprintDownstream = useCallback((taskId: string) => {
+    const { allLinks, allTasks, sprintsById } = blastInputsRef.current;
+    if (sprintsById.size === 0) return 0;
+    const { successors } = resolveChain(taskId, buildChainAdjacency(allLinks, allTasks));
+    return countSprintCommitted(successors, allTasks, sprintsById);
+  }, []);
 
   // #806: if the currently-hovered task is removed from the list (delete,
   // server-side prune, etc.), React's `onMouseLeave` never fires on the
@@ -1185,6 +1217,9 @@ export function ScheduleView() {
       setHoveredTaskId(null);
     }
   }, [hoveredTaskId, allTasks]);
+  useEffect(() => {
+    if (pinnedTaskId && !allTasks.some((t) => t.id === pinnedTaskId)) clearPin();
+  }, [pinnedTaskId, allTasks, clearPin]);
 
   // URL-synced view state (issue #2046). Zoom/view-mode/column-widths already
   // persist (rule 43) but the display filters below were session-ephemeral — so
@@ -1743,9 +1778,17 @@ export function ScheduleView() {
   // the chain identically.
   useEffect(() => {
     if (!engine) return;
-    const off = engine.on('task-hover', ({ taskId }) => setHoveredTaskId(taskId));
+    const off = engine.on('task-hover', ({ taskId }) => onHover(taskId));
     return off;
-  }, [engine]);
+  }, [engine, onHover]);
+
+  // Canvas-side tap (#481). Unpinning also drops the selection ring the tap drew.
+  useEffect(() => {
+    if (!engine) return;
+    return engine.on('task-tap', ({ taskId }) => {
+      if (tap(taskId) === null) engine.selectTask(null);
+    });
+  }, [engine, tap]);
 
   // Canvas double-click opens the task detail drawer. The bar cursor is `grab`
   // (rule 84), so the timeline reads as drag-only; double-click is the
@@ -4574,6 +4617,7 @@ export function ScheduleView() {
     out['escape'] = () => {
       if (document.querySelector('[role="menu"][aria-label="Row actions"]')) return;
       setHoveredTaskId(null);
+      clearPin();
       setFocusModeEnabled(false);
       setSelectedTaskId(null);
       engine?.setHoverChain(null);
@@ -4795,6 +4839,7 @@ export function ScheduleView() {
     pasteMany,
     handleClassifyRequest,
     bulkEdit,
+    clearPin,
   ]);
   useScheduleKeyboard(keyBindings);
 
@@ -5386,10 +5431,13 @@ export function ScheduleView() {
         toggleExpand={toggleExpand}
         focusChainIds={focusChainIds}
         depChipsById={depChipsById}
-        setHoveredTaskId={setHoveredTaskId}
-        hoveredTaskId={hoveredTaskId}
+        setHoveredTaskId={onHover}
+        hoveredTaskId={chainOriginId}
+        onOutlineClickCapture={onOutlineClickCapture}
         handleAddDependencyRequest={handleAddDependencyRequest}
         sprintsById={sprintsById}
+        getSprintDownstream={getSprintDownstream}
+        hoverSprintDownstream={hoverSprintDownstream}
         visiblePhaseInWaitingIds={visiblePhaseInWaitingIds}
         handleAddPhaseFirstChild={handleAddPhaseFirstChild}
         pendingAutoEditId={pendingAutoEditId}
@@ -5637,6 +5685,7 @@ export function ScheduleView() {
         selectedTaskId={selectedTaskId}
         setSelectedTaskId={setSelectedTaskId}
         setHoveredTaskId={setHoveredTaskId}
+        clearPin={clearPin}
         engine={engine}
         buildModeActive={buildModeActive}
         cheatsheetOpen={cheatsheetOpen}
@@ -5789,6 +5838,7 @@ interface ScheduleOverlayLayerProps {
   selectedTaskId: string | null;
   setSelectedTaskId: (id: string | null) => void;
   setHoveredTaskId: (id: string | null) => void;
+  clearPin: () => void;
   engine: GanttEngine | null;
   buildModeActive: boolean;
   cheatsheetOpen: boolean;
@@ -5861,6 +5911,7 @@ function ScheduleOverlayLayer({
   selectedTaskId,
   setSelectedTaskId,
   setHoveredTaskId,
+  clearPin,
   engine,
   buildModeActive,
   cheatsheetOpen,
@@ -6180,6 +6231,7 @@ function ScheduleOverlayLayer({
             // chain. Tie hover-clear to the drawer's close path so closing
             // via Esc, X, or click-outside all revert the canvas highlights.
             setHoveredTaskId(null);
+            clearPin();
             engine?.setHoverChain(null);
             // Also clear the engine's selection ring on connected arrows.
             engine?.selectTask(null);
@@ -7414,6 +7466,9 @@ interface ScheduleMainAreaProps {
   hoveredTaskId: string | null;
   handleAddDependencyRequest: (taskId: string, direction?: DependencyDirection) => void;
   sprintsById: ComponentProps<typeof TaskListPanel>['sprintsById'];
+  getSprintDownstream: (taskId: string) => number;
+  hoverSprintDownstream: number;
+  onOutlineClickCapture: (e: ReactMouseEvent<HTMLElement>) => void;
   visiblePhaseInWaitingIds: Set<string>;
   handleAddPhaseFirstChild: (phaseTaskId: string) => void;
   pendingAutoEditId: string | null;
@@ -7726,6 +7781,9 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     hoveredTaskId,
     handleAddDependencyRequest,
     sprintsById,
+    getSprintDownstream,
+    hoverSprintDownstream,
+    onOutlineClickCapture,
     visiblePhaseInWaitingIds,
     handleAddPhaseFirstChild,
     pendingAutoEditId,
@@ -7846,7 +7904,11 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
           message="This project is configured as Agile, but it already has a schedule — these dates stay reachable even though they sit outside its workflow."
         />
       )}
-      <div className="relative flex flex-1 overflow-hidden" ref={setTimelineContainer}>
+      <div
+        className="relative flex flex-1 overflow-hidden"
+        ref={setTimelineContainer}
+        onClickCapture={onOutlineClickCapture}
+      >
         {/* ONE outline, on BOTH surfaces (#2960). Grid and Timeline are two
             surfaces over the same row model: the same `visibleTasks`, the same
             `expandedIds`, the same markup. Timeline differs only in the column
@@ -7882,6 +7944,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
               hoveredTaskId={hoveredTaskId}
               onAddDependencyRequest={handleAddDependencyRequest}
               sprintsById={sprintsById}
+              getSprintDownstream={getSprintDownstream}
               phaseInWaitingIds={visiblePhaseInWaitingIds}
               onAddPhaseFirstChild={handleAddPhaseFirstChild}
               autoEditTaskId={pendingAutoEditId}
@@ -8019,6 +8082,8 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
             </div>
           </div>
         )}
+
+        <SprintBlastChip count={hoverSprintDownstream} />
 
         {/* Timeline row menu (#2978) — the same portal the Grid opens, reached by
             hit-testing the pointer's row rather than by a DOM row that does not

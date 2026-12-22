@@ -571,7 +571,10 @@ describe('GanttEngineImpl — setLinks / updateTask reach the renderer (issue 15
     // eslint-disable-next-line @typescript-eslint/unbound-method
     const barsLineTo = vi.mocked(barsCtx.lineTo);
 
-    engine.setTasks([scheduled('a', '2026-04-01', '2026-04-10'), scheduled('b', '2026-04-11', '2026-04-20')]);
+    engine.setTasks([
+      scheduled('a', '2026-04-01', '2026-04-10'),
+      scheduled('b', '2026-04-11', '2026-04-20'),
+    ]);
 
     // The engine pads the project range 30 days before the earliest task, so at
     // the default 'day' zoom both bars sit ~1200px right of x=0 and paint entirely
@@ -615,7 +618,10 @@ describe('GanttEngineImpl — setLinks / updateTask reach the renderer (issue 15
     const { engine, flushFrame } = setup();
     const prepareSpy = vi.mocked(prepareDependencyLayout);
 
-    engine.setTasks([scheduled('a', '2026-04-01', '2026-04-10'), scheduled('b', '2026-04-11', '2026-04-20')]);
+    engine.setTasks([
+      scheduled('a', '2026-04-01', '2026-04-10'),
+      scheduled('b', '2026-04-11', '2026-04-20'),
+    ]);
     engine.setLinks([
       { id: 'l1', sourceId: 'a', targetId: 'b', type: 'FS' as const, lag: 0, isCritical: false },
     ]);
@@ -865,13 +871,17 @@ describe('GanttEngineImpl — root-font sentinel (#2288)', () => {
     const sentinelObs = observers.find((o) => o.target === sentinel)!;
 
     const real = globalThis.getComputedStyle;
-    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '24px' }) as unknown as CSSStyleDeclaration);
+    globalThis.getComputedStyle = vi.fn(
+      () => ({ fontSize: '24px' }) as unknown as CSSStyleDeclaration,
+    );
     try {
       sentinelObs.cb([], {} as ResizeObserver);
       expect(getFontScale()).toBeCloseTo(1.5);
       flushFrame();
     } finally {
-      globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '16px' }) as unknown as CSSStyleDeclaration);
+      globalThis.getComputedStyle = vi.fn(
+        () => ({ fontSize: '16px' }) as unknown as CSSStyleDeclaration,
+      );
       refreshFontScale();
       globalThis.getComputedStyle = real;
     }
@@ -882,7 +892,9 @@ describe('GanttEngineImpl — root-font sentinel (#2288)', () => {
     // A late callback after destroy is a no-op: with the root at 24px it would
     // move the scale to 1.5 if the `_isDestroyed` guard were gone.
     const scaleAfterDestroy = getFontScale();
-    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '24px' }) as unknown as CSSStyleDeclaration);
+    globalThis.getComputedStyle = vi.fn(
+      () => ({ fontSize: '24px' }) as unknown as CSSStyleDeclaration,
+    );
     try {
       expect(() => sentinelObs.cb([], {} as ResizeObserver)).not.toThrow();
       expect(getFontScale()).toBe(scaleAfterDestroy);
@@ -1450,9 +1462,7 @@ describe('GanttEngineImpl — double-click opens a task (#task-open)', () => {
     const internals = internalsOf(engine);
     const onOpen = vi.fn();
     engine.on('task-open', onOpen);
-    expect(() =>
-      internals._onDblClick({ clientX: 100, clientY: 40 } as MouseEvent),
-    ).not.toThrow();
+    expect(() => internals._onDblClick({ clientX: 100, clientY: 40 } as MouseEvent)).not.toThrow();
     expect(onOpen).not.toHaveBeenCalled();
   });
 });
@@ -2669,7 +2679,6 @@ describe('GanttEngineImpl — sprint-window bands (#2738)', () => {
   });
 });
 
-
 // ---------------------------------------------------------------------------
 // #3821 — baseline ghost bars: which rows the paint pass ghosts
 // ---------------------------------------------------------------------------
@@ -2740,5 +2749,69 @@ describe('GanttEngineImpl — baseline ghost bars (#3821)', () => {
     expect(ghost).toHaveBeenCalledTimes(1);
     expect(slip.mock.invocationCallOrder[0]).toBeGreaterThan(bar.mock.invocationCallOrder[0]);
     expect(ghost.mock.invocationCallOrder[0]).toBeLessThan(diamond.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('GanttEngineImpl — touch tap (#481)', () => {
+  function tapSetup() {
+    const { engine } = setup();
+    engine.setTasks([makeTask('a', '2026-04-01', '2026-04-10')]);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const taps = vi.fn();
+    engine.on('task-tap', taps);
+    const { aLeft } = barGeom(engine);
+    return { internals, taps, barX: aLeft + 20 };
+  }
+  const touch = (clientX: number, clientY: number, pointerId = 1) =>
+    ptr({ pointerType: 'touch', clientX, clientY, pointerId });
+
+  /** y of row 0: probed, so the test does not restate the header geometry. */
+  function barY(t: ReturnType<typeof tapSetup>): number {
+    for (let y = 40; y < 140; y += 2) {
+      t.internals._onPointerDown(touch(t.barX, y));
+      const hit = t.internals._dragFSM.state === 'HOVER_WAIT';
+      t.internals._onPointerCancel(touch(t.barX, y));
+      if (hit) return y + 8;
+    }
+    throw new Error('no bar row found');
+  }
+
+  it('emits the task for a tap on a bar and null for a tap on empty canvas', () => {
+    const t = tapSetup();
+    const y = barY(t);
+    t.internals._onPointerDown(touch(t.barX, y));
+    t.internals._onPointerUp(touch(t.barX, y));
+    expect(t.taps).toHaveBeenLastCalledWith({ taskId: 'a' });
+    t.internals._onPointerDown(touch(300, 180));
+    t.internals._onPointerUp(touch(302, 181));
+    expect(t.taps).toHaveBeenLastCalledWith({ taskId: null });
+  });
+
+  it('emits nothing for a pan, a bar drag, a pinch, a cancel or a mouse click', () => {
+    const t = tapSetup();
+    const y = barY(t);
+    // Pan out and back: ends where it started but is not a tap.
+    t.internals._onPointerDown(touch(300, 180));
+    t.internals._onPointerMove(touch(340, 180));
+    t.internals._onPointerMove(touch(300, 180));
+    t.internals._onPointerUp(touch(300, 180));
+    // Bar drag inside the tap slop but past the 4px drag threshold.
+    t.internals._onPointerDown(touch(t.barX, y));
+    t.internals._onPointerMove(touch(t.barX + 6, y));
+    t.internals._onPointerUp(touch(t.barX + 6, y));
+    // Pinch.
+    t.internals._onPointerDown(touch(300, 180, 1));
+    t.internals._onPointerDown(touch(360, 180, 2));
+    t.internals._onPointerUp(touch(360, 180, 2));
+    t.internals._onPointerUp(touch(300, 180, 1));
+    // Cancel.
+    t.internals._onPointerDown(touch(300, 180));
+    t.internals._onPointerCancel(touch(300, 180));
+    t.internals._onPointerUp(touch(300, 180));
+    // Mouse.
+    t.internals._onPointerDown(ptr({ clientX: t.barX, clientY: y }));
+    t.internals._onPointerUp(ptr({ clientX: t.barX, clientY: y }));
+    expect(t.taps).not.toHaveBeenCalled();
   });
 });

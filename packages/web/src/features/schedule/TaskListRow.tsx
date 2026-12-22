@@ -118,6 +118,7 @@ import {
   type PredecessorCandidate,
   type RowMenuItem,
 } from './buildMode';
+import { sprintBlastLabel } from './sprintBlastRadius';
 import { wbsParentPath } from './buildMode/insertBelow';
 import { MILESTONE_REFUSES_SUMMARY, READ_ONLY_REFUSAL } from './trail/structuralActs';
 import {
@@ -280,6 +281,8 @@ interface Props {
   isDragSource?: boolean;
   /** Open the "Move to…" destination picker for this row (#2954). */
   onMoveToRequest?: (taskId: string) => void;
+  /** Sprint-committed tasks downstream of a row, for the row menu hint (#480). */
+  getSprintDownstream?: (taskId: string) => number;
   /**
    * Width of the ⋮⋮ grip's lane (#2997) — from `TaskListPanel`, which is the
    * only place that can answer it consistently for the header and every row.
@@ -2371,6 +2374,19 @@ function buildRowMenuItemsFor(
   buildMode: BuildMode | null,
   canAuthorDeps: boolean,
   ctx: Omit<RowMenuCtx, 'buildMode'>,
+  sprintDownstream: number,
+): RowMenuItem[] {
+  const items = buildBandedRowMenuItems(buildMode, canAuthorDeps, ctx);
+  if (sprintDownstream === 0) return items;
+  // The blast-radius hint (#480) rides the dependency action only.
+  const note = sprintBlastLabel(sprintDownstream);
+  return items.map((i) => (i.key === 'add-dependency' ? { ...i, note } : i));
+}
+
+function buildBandedRowMenuItems(
+  buildMode: BuildMode | null,
+  canAuthorDeps: boolean,
+  ctx: Omit<RowMenuCtx, 'buildMode'>,
 ): RowMenuItem[] {
   // A Scheduler has no task-content authoring and therefore no `buildMode`
   // here, but MAY author edges — so the menu is not all-or-nothing any more
@@ -2506,6 +2522,7 @@ function TaskListRowInner({
   onOutlineDragStart,
   isDragSource = false,
   onMoveToRequest,
+  getSprintDownstream,
   gripReserve = 0,
   nudgeReserve = 0,
   readOnly = false,
@@ -2681,16 +2698,22 @@ function TaskListRowInner({
   // A viewer gets an empty list and `handleRowContextMenu` never opens it
   // (#2961). "Every item mutates" is still true, but they no longer mutate on
   // ONE band: the dependency item rides `canAuthorDeps` (#3142).
-  const menuItems: RowMenuItem[] = buildRowMenuItemsFor(authoring, canAuthorDeps, {
-    task,
-    level,
-    isComplete,
-    onAddDependencyRequest,
-    handleToggleComplete,
-    handleDuplicate,
-    onClassifyRequest,
-    onMoveToRequest,
-  });
+  const menuItems: RowMenuItem[] = buildRowMenuItemsFor(
+    authoring,
+    canAuthorDeps,
+    {
+      task,
+      level,
+      isComplete,
+      onAddDependencyRequest,
+      handleToggleComplete,
+      handleDuplicate,
+      onClassifyRequest,
+      onMoveToRequest,
+    },
+    // Walked only while this row's menu is open, not on every row render.
+    menuAnchor ? (getSprintDownstream?.(task.id) ?? 0) : 0,
+  );
 
   const isPhaseRow = isPhaseRowOf(task, hasChildren);
   const { isCriticalStyle, isSummaryStyle } = taskNameStyles(task, isPhaseRow);
