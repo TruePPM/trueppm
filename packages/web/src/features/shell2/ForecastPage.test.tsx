@@ -67,7 +67,7 @@ describe('ForecastPage', () => {
     expect(screen.getByText(/As of/)).toBeInTheDocument();
   });
 
-  it('draws the weekly histogram from the server buckets, and omits it when there are none', () => {
+  it('draws the histogram from the server buckets, and omits it when there are none', () => {
     set({ data: { ...result, buckets: [{ weekStart: '2026-06-01', count: 3 }] } });
     const { unmount } = renderWithRouter(<ForecastPage />, {
       initialEntries: ['/projects/proj/forecast'],

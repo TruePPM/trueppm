@@ -5,7 +5,7 @@
  * error is not an empty home. PM: forecast hero (server P80, as-of, curve), the
  * biggest-slip and blocked cards, decisions waiting, the project table; empty with no
  * programs. Executive: one program, a switcher, no cross-program view. Forecast view:
- * reachable from the project's context header, draws the weekly histogram. Preferences:
+ * reachable from the project's context header, draws the finish-date histogram. Preferences:
  * the Resource Manager home toggle PATCHes `home_override`.
  */
 import { test, expect, type Page } from './fixtures/coverage';
