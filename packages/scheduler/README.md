@@ -1362,8 +1362,8 @@ resumable duration).
 |---|---|
 | Data date | `Project.status_date`: the "as of" date. Completed work is held fixed and remaining work is scheduled no earlier than it. The engine never reads the clock, so resolve a missing one to today before calling |
 | Floor | A date a task may not start before: the project start, `planned_start` (start-no-earlier-than), the data date, or a recorded `actual_start` |
-| Live milestone | A zero-duration milestone that is not yet complete. Its date is forecast from its predecessors. Completing it (recording actuals) turns it into a closed one that is pinned to its recorded day |
-| Closed milestone | A milestone with recorded actuals. It stays an instant and its edge of the day is fixed by the sign-off, not by its predecessors |
+| Live milestone | A zero-duration task that is not yet completed. Its date is forecast from its predecessors. Setting `actual_finish`, or 100%, turns it into a completed milestone |
+| Completed milestone | A zero-duration task with `actual_finish` set, or 100%. It stays an instant, pinned to its recorded day when it has actuals, and its edge of the day is fixed by the sign-off, not by its predecessors |
 | Remaining work | For an in-progress task, the part of `duration` that is not done. `early_start` and `early_finish` cover only this window |
 | Zero remaining | `Task.zero_remaining`: an open task with no remaining work, while `duration` and `percent_complete` still describe the work done. It is placed as an instant and does not complete the task |
 | Span | The whole of a task's work, from `scheduled_start` to `early_finish`, whatever its state |

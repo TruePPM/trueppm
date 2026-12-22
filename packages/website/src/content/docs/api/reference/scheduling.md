@@ -168,9 +168,11 @@ Each history row carries `id`, `taken_at`, `p50`, `p80`, `p95`, `cpm_finish` and
 
 | Field | Type | Meaning |
 |---|---|---|
+| `project_id` | `string` | The project |
+| `from_history` | `boolean` | `true` when served from the persisted record because the cache entry has expired |
 | `n_simulations` | `integer` | Simulations the result comes from. `runs` is a deprecated alias of the same number |
 | `p50`, `p80`, `p95` | `date \| null` | Percentile finish dates |
-| `p50_at_day_start`, `p80_at_day_start`, `p95_at_day_start` | `boolean \| null` | Which edge of its shown day each finish is: `true` the start of the day (a milestone a lag or floor puts there, or from 0.5 a completed milestone that keeps that edge), `false` the end. The start of a Monday and the end of the Friday before it are the same point in working time |
+| `p50_at_day_start`, `p80_at_day_start`, `p95_at_day_start` | `boolean \| null` | Which edge of its shown day each finish is: `true` the start of the day (a milestone a lag or floor puts there, or from 0.5 a completed milestone that keeps that edge), `false` the end. The start of a Monday and the end of the Friday before it are the same point in working time. When runs at that one point are shown on different days (some at the end of the Friday, some at the start of the Monday), the percentile is shown on whichever day its share of all runs reaches, so `p80` is still a date at least 80% of runs are shown on or before |
 | `cpm_finish`, `cpm_finish_at_day_start` | `date \| null`, `boolean \| null` | The deterministic finish |
 | `delta_vs_cpm` | `object` | `{p50, p80, p95}`, signed calendar days measured in working time; positive is later. On a run recorded before the day edges were stored, two equal days count as `0` and each date is read as the end of its day |
 | `risk_premium_days` | `integer \| null` | P80 finish minus the CPM finish, in calendar days measured in working time |
@@ -187,7 +189,7 @@ Each history row carries `id`, `taken_at`, `p50`, `p80`, `p95`, `cpm_finish` and
 | `velocity_saturated_runs`, `velocity_fallback_reasons` | | How many runs hit the sprint horizon for a scrum task, and why the team's velocity history was not used |
 | `commitment_date`, `commitment_source` | `date \| null`, `string` | The date the forecast is measured against and which rule supplied it: the active baseline's finish (`baseline`), else the parent program's target date (`program_target`), else `none`. Worked out on every response, so activating a baseline updates it without a rerun |
 | `p80_delta_vs_commitment_days`, `p80_delta_vs_commitment_reason` | | The P80 finish minus the commitment date in calendar days measured in working time, and why it is `null` when it is (`no_commitment` or `no_forecast`) |
-| `definitions` | `array` | One sentence per figure, saying what it measures. Show it verbatim |
+| `definitions` | `object` | One sentence per figure, saying what it measures, keyed `p50`, `p80`, `p95`, `p80_delta_vs_commitment_days` and `commitment_date`. Show it verbatim |
 | `last_run_at`, `status_date` | `datetime`, `date \| null` | When the simulation ran, which is the as-of time for every figure, and the data date it used |
 
 ### Monte Carlo what-if
@@ -208,12 +210,12 @@ Errors: `400` for a project with no committed tasks, a task that is not a commit
 | Field | Type | Meaning |
 |---|---|---|
 | `task_id`, `qualified_id` | `string` | The perturbed task |
-| `applied` | `object` | `{base_duration_days, duration_delta_days, new_duration_days}`: the change as resolved. `new_duration_days` is `0` once a pull-in uses up the remaining work |
-| `current`, `whatif` | `object` | One leg each: `p50`, `p80`, `p95` and their `*_at_day_start`, `cpm_finish`, `critical_path` and `critical_path_qualified_ids` |
-| `delta_vs_current` | `object` | `{p50, p80, p95, cpm_finish}`: `whatif` minus `current`, signed calendar days measured in working time; positive is later |
+| `applied` | `object` | `{base_duration_days, duration_delta_days, new_duration_days}`: the change as resolved. `new_duration_days` is `0` once a pull-in uses up the remaining work; the forecast then keeps the full duration with no remaining work ([ADR-1474](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1474-open-work-with-no-remaining-work.md)), so the `0` is not the duration it sampled |
+| `current`, `whatif` | `object` | One leg each: `p50`, `p80`, `p95` and their `*_at_day_start`, `cpm_finish`, `cpm_finish_at_day_start`, `critical_path` and `critical_path_qualified_ids` |
+| `delta_vs_current` | `object` | `{p50, p80, p95, cpm_finish}`: `whatif` minus `current`, signed calendar days measured in working time; positive is later. A finish shown at the start of a Monday counts as the end of the Friday before it, so a finish whose shown date only hops a weekend is `0` |
 | `critical_path_changed` | `boolean` | Whether the change moved the critical path |
 | `n_simulations`, `seed` | `integer` | Simulations per leg, and the fixed seed both legs share so the delta isolates the change. `runs` is a deprecated alias of `n_simulations` |
-| `cpm_status_date`, `mc_status_date` | `date` | The data dates the CPM and simulation legs used |
+| `cpm_status_date`, `mc_status_date` | `date` | The data dates the CPM and simulation legs used, shared by `current` and `whatif`. Both use today, on the project's own clock, when the project has no status date, so they agree. A what-if stores no run, so these are the only record of which data date produced the answer |
 
 ## Forecasts
 
@@ -226,7 +228,7 @@ Errors: `400` for a project with no committed tasks, a task that is not a commit
 | `velocity` | `object` | `{sprints, rolling_avg_points, rolling_stdev_points, forecast_range_low, forecast_range_high, rolling_avg_tasks, rolling_stdev_tasks, team_velocity_per_day, excluded_count}` |
 | `remaining_committed_points` | `integer \| null` | Points left on committed work |
 | `sprints_to_complete_low`, `sprints_to_complete_high` | `integer \| null` | The remaining work re-paced into a sprint count range |
-| `milestones` | `array` | The latest forecast snapshot per bound milestone: `cpm_finish`, `cpm_finish_shift_days`, `p50`, `p80`, `velocity_low`, `velocity_high`, `confidence`, `unmodeled_dependency`, `taken_at` |
+| `milestones` | `array` | The latest forecast snapshot per bound milestone: `id`, `milestone_id`, `milestone_name`, `basis` (`monte_carlo` or `velocity_band`), `cpm_finish`, `cpm_finish_at_day_start`, `cpm_finish_shift_days`, `p50`, `p80`, `velocity_low`, `velocity_high`, `confidence` (`high`, `medium` or `low`), `unmodeled_dependency`, `taken_at`, `previous` and `previous_sprint_name`. `previous` is `null` or the snapshot before this one (`cpm_finish`, `cpm_finish_at_day_start`, `p50`, `p80`, `velocity_low`, `velocity_high`, `basis`, `confidence`, `taken_at`); `previous_sprint_name` is the closed sprint whose reforecast produced this row, `null` when it cannot be attributed to exactly one |
 | `headline_forecast_kind` | `string` | Which method the headline uses: `cpm_monte_carlo` or `team_velocity` |
 | `headline_forecast_reason` | `string \| null` | Why: `sparse_dependency_network`, `no_sprints`, `no_scheduled_tasks`, `dependency_network`, `no_velocity_forecast` or `velocity_withheld` (the caller is below the velocity audience, which says nothing about the project) |
 
