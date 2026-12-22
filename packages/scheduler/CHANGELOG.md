@@ -47,6 +47,20 @@ change between releases. Pin an exact version (e.g.
   already-expanded project) raises `InvalidScheduleInput`, as do `derive_value()`
   on a project carrying the field and `perturb_task_duration()` on a summary id
   ([#4171](https://gitlab.com/trueppm/trueppm/-/issues/4171)).
+- `Task.summary_at_day_end`, set by `roll_up_summary` on the row it returns: which
+  edge of its day the summary's `early_finish` is. `False` (the start) only when
+  every leaf finishing on that day is a start-of-day milestone; `None` on any other
+  row, and then left out of `to_dict()`. A summary's zero duration with
+  `milestone_at_day_end` `False` does not mean the start of the day
+  ([#5442](https://gitlab.com/trueppm/trueppm/-/issues/5442)).
+
+### Fixed
+
+- A 100%-complete task with an `actual_start` on a non-working day and no
+  `actual_finish` is now capped at the data date before the next working day too. It
+  was laid out over its full duration, past the data date, so the project finish and
+  `monte_carlo()` read late until a working day had passed
+  ([#5441](https://gitlab.com/trueppm/trueppm/-/issues/5441)).
 
 ## [0.5.0a2] - 2026-12-15
 

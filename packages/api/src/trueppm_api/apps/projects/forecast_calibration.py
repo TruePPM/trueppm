@@ -43,13 +43,11 @@ def _project_finish(rows: list[dict[str, Any]]) -> tuple[date | None, bool | Non
     Mirrors ``ProjectForecastSnapshot.cpm_finish_at_day_start`` (#4178): the
     project finish is the start of its day only when every row finishing on it is.
     """
-    from trueppm_api.apps.scheduling.finish_reading import values_finish_at_day_start
-
     finishes = [r for r in rows if r["early_finish"] is not None]
     if not finishes:
         return None, None
     latest = max(r["early_finish"] for r in finishes)
-    edges = [values_finish_at_day_start(r) for r in finishes if r["early_finish"] == latest]
+    edges = [r["finish_at_day_start"] for r in finishes if r["early_finish"] == latest]
     return latest, all(edges)
 
 
@@ -110,8 +108,6 @@ def _write_capture(
     if not committed:
         return 0
 
-    from trueppm_api.apps.scheduling.finish_reading import values_finish_at_day_start
-
     capture_id = uuid.uuid4()
     now = timezone.now()
     run = (
@@ -170,9 +166,7 @@ def _write_capture(
             finished_at_capture=tasks[r["id"]]["actual_finish"] is not None,
             **{name: tasks[r["id"]][name] for name in _ESTIMATE_FIELDS},
             deterministic_finish=r["early_finish"],
-            deterministic_finish_at_day_start=(
-                values_finish_at_day_start(r) if r["early_finish"] is not None else None
-            ),
+            deterministic_finish_at_day_start=r["finish_at_day_start"],
         )
         for r in committed
     )

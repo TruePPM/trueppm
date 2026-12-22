@@ -21,6 +21,7 @@ from trueppm_api.apps.scheduling.finish_reading import (
     Finish,
     finish_shift_days,
     latest_finish,
+    summaries_at_day_start,
     task_finish_at_day_start,
 )
 from trueppm_api.core.idempotent import idempotent_task
@@ -1182,6 +1183,8 @@ def _baseline_drift_event(
     *,
     prior_day_end: bool | None = None,
     calendar: Any | None = None,
+    prior_summary_at_start: bool = False,
+    new_summary_at_start: bool = False,
 ) -> Any | None:
     """Build a ``baseline_drift_detected`` row, but only on the transition *into* drift.
 
@@ -1195,7 +1198,8 @@ def _baseline_drift_event(
     ``prior_day_end`` is the task's ``milestone_at_day_end`` before this pass
     overwrote it (``None`` reads the current flag); ``calendar`` is the project's
     composed scheduler calendar, and without one the comparison falls back to the
-    shown-day difference.
+    shown-day difference. ``prior_summary_at_start`` and ``new_summary_at_start`` say
+    a phase's finish was, or is, the start of its day; its own row cannot (#5442).
     """
     baseline_id, baseline_finish, baseline_at_start = baseline
     base: Finish = (baseline_finish, baseline_at_start)
@@ -1205,8 +1209,11 @@ def _baseline_drift_event(
             return None
         return finish_shift_days(base, (finish, at_start), calendar)
 
-    old_drift = drift(old_ef, task_finish_at_day_start(t, milestone_at_day_end=prior_day_end))
-    new_drift = drift(t.early_finish, task_finish_at_day_start(t))
+    old_drift = drift(
+        old_ef,
+        prior_summary_at_start or task_finish_at_day_start(t, milestone_at_day_end=prior_day_end),
+    )
+    new_drift = drift(t.early_finish, new_summary_at_start or task_finish_at_day_start(t))
     was_drifted = old_drift is not None and old_drift > 0
     is_drifted = new_drift is not None and new_drift > 0
     if not (is_drifted and not was_drifted):
@@ -1225,6 +1232,50 @@ def _baseline_drift_event(
             "drift_days": new_drift,
         },
     )
+
+
+def _summary_drift_readings(
+    tasks: list[Any],
+    old_dates: Mapping[str, tuple[Any, Any, Any, Any]],
+    baseline_finishes: Mapping[str, BaselineFinish],
+    old_day_end: Mapping[str, bool] | None,
+) -> tuple[set[str], set[str], set[str]]:
+    """Task ids of the phases finishing at the start of their day (#5442).
+
+    ``(baselined, before this pass, after it)``, each read off that side's own leaf
+    rows with :func:`.finish_reading.summaries_at_day_start`, one project at a time
+    because a WBS path is only unique within one. Costs no query.
+    """
+    baselined: set[str] = set()
+    before: set[str] = set()
+    after: set[str] = set()
+    by_project: dict[Any, list[Any]] = {}
+    for t in tasks:
+        by_project.setdefault(t.project_id, []).append(t)
+    day_end = old_day_end or {}
+    for rows in by_project.values():
+        keyed = [(str(t.id), t, getattr(t, "wbs_path", None)) for t in rows]
+        if not any(key in baseline_finishes for key, _, _ in keyed):
+            continue
+        baselined |= summaries_at_day_start(
+            (key, base[1], base[2], path)
+            for key, _, path in keyed
+            if (base := baseline_finishes.get(key)) is not None
+        )
+        before |= summaries_at_day_start(
+            (
+                key,
+                old[1],
+                task_finish_at_day_start(t, milestone_at_day_end=day_end.get(key)),
+                path,
+            )
+            for key, t, path in keyed
+            if (old := old_dates.get(key)) is not None
+        )
+        after |= summaries_at_day_start(
+            (key, t.early_finish, task_finish_at_day_start(t), path) for key, t, path in keyed
+        )
+    return baselined, before, after
 
 
 def _build_schedule_shift_events(
@@ -1277,6 +1328,10 @@ def _build_schedule_shift_events(
         tasks_to_update, old_dates, old_day_end
     )
 
+    base_at_start, prior_at_start, new_at_start = _summary_drift_readings(
+        tasks_to_update, old_dates, baseline_finishes, old_day_end
+    )
+
     events: list[Any] = []
     cpm_rows_by_project: dict[Any, int] = {}
     for t in tasks_to_update:
@@ -1302,12 +1357,16 @@ def _build_schedule_shift_events(
             )
         baseline = baseline_finishes.get(str(t.id))
         if baseline is not None:
+            if str(t.id) in base_at_start:
+                baseline = (baseline[0], baseline[1], True)
             drift = _baseline_drift_event(
                 t,
                 old[1],
                 baseline,
                 prior_day_end=old_day_end.get(str(t.id)) if old_day_end is not None else None,
                 calendar=calendars.get(str(t.project_id)) if calendars is not None else None,
+                prior_summary_at_start=str(t.id) in prior_at_start,
+                new_summary_at_start=str(t.id) in new_at_start,
             )
             if drift is not None:
                 events.append(drift)
@@ -1399,7 +1458,10 @@ def summary_working_day_durations(
     endpoints**, which is the engine's own duration convention
     (``_finish_from_start(start, 1) == start``). The counter answers the half-open
     ``[start, end)``, so the finish day is added back — conditionally; see the
-    comment on that line for the weekend-``actual_finish`` case it guards.
+    comment on that line for the weekend-``actual_finish`` case it guards. It is not
+    added back when the summary finishes at the *start* of that day either (#5442): a
+    phase closed by a milestone held to a Monday ends where its Friday's work did, and
+    a scheduler release that does not report the edge counts the day, as before.
 
     WHY a batched pre-pass rather than a call inside the write-back loop: one
     counter per project keeps the calendar lookup out of the per-summary loop.
@@ -1447,7 +1509,7 @@ def summary_working_day_durations(
     # its counter must cover. Grouped as we go rather than re-scanning `spans` per
     # project — a program pass holds many member projects and this would otherwise
     # be O(projects · summaries).
-    spans: dict[str, tuple[str, Any, Any]] = {}
+    spans: dict[str, tuple[str, Any, Any, bool]] = {}
     ranges: dict[str, tuple[Any, Any]] = {}
     for sid in summary_ids:
         sched = result_map.get(sid)
@@ -1457,7 +1519,8 @@ def summary_working_day_durations(
         if sched.early_start is None or sched.early_finish is None:
             continue
         project_key = str(db_task.project_id)
-        spans[sid] = (project_key, sched.early_start, sched.early_finish)
+        ends_at_start = getattr(sched, "summary_at_day_end", None) is False
+        spans[sid] = (project_key, sched.early_start, sched.early_finish, ends_at_start)
         lo, hi = ranges.get(project_key, (sched.early_start, sched.early_finish))
         ranges[project_key] = (
             min(lo, sched.early_start),
@@ -1474,7 +1537,7 @@ def summary_working_day_durations(
             counters[project_key] = (_WorkingDayCounter.build(lo, hi, cal), cal)
 
     durations: dict[str, int] = {}
-    for sid, (project_key, early_start, early_finish) in spans.items():
+    for sid, (project_key, early_start, early_finish, ends_at_start) in spans.items():
         entry = counters.get(project_key)
         if entry is None:
             # No calendar for this summary's project — leave its stored duration
@@ -1489,7 +1552,7 @@ def summary_working_day_durations(
         # own docstring. Adding an unconditional 1 there would report a phase as a
         # day longer than the work inside it.
         working = counter.between(early_start, early_finish)
-        if cal.is_working_day(early_finish):
+        if cal.is_working_day(early_finish) and not ends_at_start:
             working += 1
         # Floor at 1: a summary whose whole span collapsed onto non-working days
         # still occupied a day of the plan, and 0 reads as a milestone.

@@ -5893,6 +5893,9 @@ def annotate_tasks_queryset(
             baseline_start=Subquery(start_sub),
             baseline_finish=Subquery(finish_sub),
             baseline_finish_at_day_start=Subquery(finish_at_day_start_sub),
+            # Which baseline the three columns above are from, so the serializer can
+            # read a phase's edge off its leaves' snapshot rows (#5442).
+            baseline_annotated_id=Value(resolved_baseline_id, output_field=db_models.UUIDField()),
         )
 
     # Wave 3 (#210) — passive overalloc indicator in the task detail drawer.
@@ -18045,7 +18048,9 @@ class TaskBaselineDetailView(APIView):
 
         from trueppm_api.apps.projects.services import _project_sched_calendar
         from trueppm_api.apps.scheduling.finish_reading import (
+            baseline_summaries_at_day_start,
             finish_shift_days,
+            live_summaries_at_day_start,
             task_finish_at_day_start,
         )
 
@@ -18090,6 +18095,12 @@ class TaskBaselineDetailView(APIView):
         # day, and its shown-day difference is already exact.
         current_at_start = task_finish_at_day_start(task)
         base_at_start = bt.finish_at_day_start
+        if not task.is_milestone:
+            # A phase's finish edge is its leaves' (#5442).
+            current_at_start = task.pk in live_summaries_at_day_start(project.pk)
+            # Set only on a hit: a stored ``None`` means the edge is unknown.
+            if task.pk in baseline_summaries_at_day_start(baseline.pk):
+                base_at_start = True
         calendar = (
             _project_sched_calendar(project.pk) if (current_at_start or base_at_start) else None
         )

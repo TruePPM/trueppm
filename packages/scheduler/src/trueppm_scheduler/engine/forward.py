@@ -113,6 +113,8 @@ def _forward_pass(
         # Only a milestone can sit at the end of its day (#4079, #4433);
         # reset first so an input carrying a previous run's value cannot leak.
         task.milestone_at_day_end = False
+        # A leaf is never a rolled-up summary; the same leak, the same reset.
+        task.summary_at_day_end = None
 
         # Only a data date that floors live work caps completed work (#4635, #5184).
         cap_date = status_date if data_floor is not None else None

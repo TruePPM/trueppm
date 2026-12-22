@@ -591,13 +591,23 @@ def _lane_working_day_durations(graph: ProgramScheduleGraph) -> dict[str, int]:
     """
     from trueppm_scheduler.engine import _WorkingDayCounter
 
+    from trueppm_api.apps.scheduling.finish_reading import task_finish_at_day_start
+
     ranges: dict[str, tuple[Any, Any]] = {}
+    # Whether every task finishing on the lane's last day does so at its start: a lane
+    # closed by a start-of-day milestone holds no work that day (#5442).
+    ends_at_start: dict[str, bool] = {}
     for tid, sched in graph.result_map.items():
         db_task = graph.db_task_by_id.get(tid)
         if db_task is None or sched.early_start is None or sched.early_finish is None:
             continue
         project_key = str(db_task.project_id)
         lo, hi = ranges.get(project_key, (sched.early_start, sched.early_finish))
+        at_start = task_finish_at_day_start(sched)
+        if sched.early_finish > hi or project_key not in ends_at_start:
+            ends_at_start[project_key] = at_start
+        elif sched.early_finish == hi:
+            ends_at_start[project_key] = ends_at_start[project_key] and at_start
         ranges[project_key] = (min(lo, sched.early_start), max(hi, sched.early_finish))
 
     durations: dict[str, int] = {}
@@ -609,9 +619,9 @@ def _lane_working_day_durations(graph: ProgramScheduleGraph) -> dict[str, int]:
         # Same half-open-plus-conditional-finish correction as
         # `summary_working_day_durations` (#3530): `between` counts
         # `[lo, hi)`, and the finish day is added back only when it is itself
-        # a working day.
+        # a working day the lane does not merely reach the start of.
         working = counter.between(lo, hi)
-        if cal.is_working_day(hi):
+        if cal.is_working_day(hi) and not ends_at_start[project_key]:
             working += 1
         durations[project_key] = max(1, working)
     return durations

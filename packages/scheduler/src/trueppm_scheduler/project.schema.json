@@ -349,6 +349,16 @@
               "type": "null"
             }
           ]
+        },
+        "summary_at_day_end": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

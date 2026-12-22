@@ -663,7 +663,16 @@ def _active_baseline_commitment(project_id: Any) -> tuple[date, bool | None] | N
     end = rows.aggregate(end=Max("finish"))["end"]
     if end is None:
         return None
-    readings = list(rows.filter(finish=end).values_list("finish_at_day_start", flat=True))
+    on_end = dict(rows.filter(finish=end).values_list("task_id", "finish_at_day_start"))
+    if True in on_end.values() and False in on_end.values():
+        # A phase captured before its edge was known is stored as end of day even when
+        # the milestone closing it is not (#5442).
+        from trueppm_api.apps.scheduling.finish_reading import baseline_summaries_at_day_start
+
+        on_end.update(
+            dict.fromkeys(on_end.keys() & baseline_summaries_at_day_start(baseline_id), True)
+        )
+    readings = list(on_end.values())
     at_start: bool | None = None if any(r is None for r in readings) else all(readings)
     return end, at_start
 

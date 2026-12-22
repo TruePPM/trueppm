@@ -24,7 +24,10 @@ from django.db.models import DateField
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from trueppm_api.apps.scheduling.finish_reading import values_finish_at_day_start
+from trueppm_api.apps.scheduling.finish_reading import (
+    summaries_at_day_start,
+    values_finish_at_day_start,
+)
 
 from .models import (
     Baseline,
@@ -66,6 +69,12 @@ def calendar_snapshot(project: Project) -> dict[str, object]:
 
 
 def live_task_rows(project_id: Any) -> list[dict[str, Any]]:
+    """The live tasks as a capture freezes them.
+
+    Each row carries ``finish_at_day_start``: which edge of that day its finish sits
+    on (#4197), so drift is compared in working time rather than by the shown day. A
+    summary's is its leaves' (#5442), which its own columns do not say.
+    """
     # The SPAN start (ADR-0752 scheduled_start), not early_start: since ADR-0132
     # early_start on an in-progress task is the remaining-work window, so a
     # mid-progress capture would snapshot an already-narrowed start (#2623).
@@ -86,8 +95,17 @@ def live_task_rows(project_id: Any) -> list[dict[str, Any]]:
             # FINISH_READING_FIELDS: what values_finish_at_day_start reads (#4197).
             "is_milestone",
             "milestone_at_day_end",
+            "wbs_path",
         )
     ]
+    for r in rows:
+        r["finish_at_day_start"] = values_finish_at_day_start(r)
+    summaries = summaries_at_day_start(
+        (r["id"], r["early_finish"], r["finish_at_day_start"], r["wbs_path"]) for r in rows
+    )
+    for r in rows:
+        if r["id"] in summaries:
+            r["finish_at_day_start"] = True
     return rows
 
 
@@ -115,9 +133,7 @@ def snapshot_tasks(
                 task_name=t["name"],
                 start=t["_span_start"],
                 finish=t["early_finish"],
-                # Which edge of that day the finish sits on (#4197), so drift is
-                # compared in working time rather than by the shown day.
-                finish_at_day_start=values_finish_at_day_start(t),
+                finish_at_day_start=t["finish_at_day_start"],
                 duration=t["duration"],
                 actual_start=t["actual_start"],
                 actual_finish=t["actual_finish"],

@@ -17,6 +17,7 @@ from typing import Any
 from trueppm_api.apps.scheduling.finish_reading import (
     Finish,
     latest_finish,
+    summaries_at_day_start,
     task_finish_at_day_start,
     working_time_end_day,
 )
@@ -137,6 +138,17 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
     count = _memoized_count(calendar)
     code = baseline.project.code
     summary_ids = _summary_task_ids(live)
+    # A phase's edge is its leaves', on both sides (#5442). The baseline side is read
+    # off the snapshot too: a capture from before the edge was known froze every phase
+    # as end of day, and comparing that with a start of day would report a pull-in.
+    live_at_start = summaries_at_day_start(
+        (t.pk, t.early_finish, task_finish_at_day_start(t), t.wbs_path) for t in live
+    )
+    base_at_start = summaries_at_day_start(
+        (t.pk, base["finish"], base["finish_at_day_start"], t.wbs_path)
+        for t in live
+        if (base := snapshot.get(t.pk)) is not None
+    )
     rows: list[dict[str, Any]] = []
     added = 0
     for task in live:
@@ -146,9 +158,9 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
             continue
         # The SPAN start (ADR-0752), matching what the capture froze (#2623).
         current_start = task.scheduled_start or task.early_start
-        current_at_start = task_finish_at_day_start(task)
+        current_at_start = task_finish_at_day_start(task) or task.pk in live_at_start
         finish_delta = _finish_delta(
-            (base["finish"], base["finish_at_day_start"]),
+            (base["finish"], True if task.pk in base_at_start else base["finish_at_day_start"]),
             (task.early_finish, current_at_start),
             calendar,
             count,

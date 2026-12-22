@@ -353,6 +353,15 @@ class Task:
             persists schedule output hands it back as ``live_link_on`` (#5089); on
             a milestone that read a hand-back it is that hand-back, unchanged. An
             input value is overwritten.
+        summary_at_day_end: Computed by
+            :func:`~trueppm_scheduler.roll_up_summary` on the summary row it
+            returns: ``True`` when the summary's ``early_finish`` is the end of
+            that day, ``False`` when it is the start of it, which is so only when
+            every leaf finishing on that day is a start-of-day milestone. Read a
+            start-of-day finish as the end of the working day before it, as for a
+            milestone. ``None`` on every row that is not a rolled-up summary,
+            including every row ``schedule()`` returns; an input value is
+            overwritten there.
     """
 
     id: str
@@ -452,6 +461,10 @@ class Task:
     live_link_on: date | None = None
     # Computed; see ``milestone_link_on`` under Attributes (#5089).
     milestone_link_on: date | None = None
+    # Computed; see ``summary_at_day_end`` under Attributes. Separate from
+    # ``milestone_at_day_end``, whose ``False`` on a zero-duration row already means
+    # "start of the day" and on work means "not a milestone".
+    summary_at_day_end: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the task to a JSON-safe dict.
@@ -476,8 +489,9 @@ class Task:
         # move on upgrade, and an older engine still reads it (ADR-1474).
         if not self.zero_remaining:
             del result["zero_remaining"]
-        # The #5089 link-instant pair is emitted only when set, for the same reason.
-        for name in ("live_link_on", "milestone_link_on"):
+        # The #5089 link-instant pair and the summary finish edge are emitted only when
+        # set, for the same reason.
+        for name in ("live_link_on", "milestone_link_on", "summary_at_day_end"):
             if result[name] is None:
                 del result[name]
         return result
@@ -519,6 +533,8 @@ class Task:
             _require_bool(d, "is_critical")
             _require_bool(d, "milestone_at_day_end")
             _require_bool(d, "zero_remaining")
+            if d.get("summary_at_day_end") is not None:
+                _require_bool(d, "summary_at_day_end")
             # Rust ``percent_complete: f64`` refuses an explicit null; Python used
             # to treat it as 0% (#4708). An absent key still defaults to 0.
             if "percent_complete" in d and d["percent_complete"] is None:
@@ -1832,6 +1848,11 @@ def _validate_task_fields(t: Task) -> None:
                 f"Task {_short_repr(tid)} {name} must be a bool (got "
                 f"{_short_repr(getattr(t, name))})."
             )
+    if t.summary_at_day_end is not None and type(t.summary_at_day_end) is not bool:
+        _invalid(
+            f"Task {_short_repr(tid)} summary_at_day_end must be a bool or None (got "
+            f"{_short_repr(t.summary_at_day_end)})."
+        )
     pct = t.percent_complete
     # None is refused as well: Task.from_dict refuses an explicit null (Rust's
     # ``percent_complete: f64``), so accepting it here broke the round-trip (#4881).
