@@ -1551,14 +1551,8 @@ def apply_carry_over(
     single ``tasks_bulk_mutated`` event — without it, connected clients keep
     showing the carried-over tasks under the just-closed sprint until a refetch.
     """
-    from rest_framework.exceptions import ValidationError as DRFValidationError
-
-    from trueppm_api.apps.projects.models import Sprint, Task, TaskStatus
-    from trueppm_api.apps.projects.serializers import (
-        GUARDRAIL_WARNING_COPY,
-        GuardrailBlockedError,
-        TaskSerializer,
-    )
+    from trueppm_api.apps.projects.models import Sprint, Task
+    from trueppm_api.apps.projects.serializers import TaskSerializer
 
     if carry_over_to == "none":
         return []
@@ -1568,63 +1562,89 @@ def apply_carry_over(
         status__in=_CARRY_OVER_INCOMPLETE_STATUSES,
         is_deleted=False,
     )
-    moved_ids: list[str] = []
     if carry_over_to == "backlog":
-        # Iterate to call .save() so VersionedModel bumps server_version on each
-        # task — queryset.update() bypasses the model and mobile sync misses it.
-        for task in incomplete:
-            task.sprint = None
-            fields = ["sprint"]
-            if task.status in _DECOMMITTED_ON_CARRY_OVER_TO_BACKLOG:
-                task.status = TaskStatus.BACKLOG
-                fields.append("status")
-            task.save(update_fields=fields)
-            moved_ids.append(str(task.pk))
-        return moved_ids
+        return _decommit_to_backlog(incomplete)
 
     # Otherwise treat as a UUID string referencing another sprint in the same
     # project. Caller is expected to have validated this upstream.
     target = Sprint.objects.get(pk=carry_over_to)
     evaluator = TaskSerializer()
+    moved_ids: list[str] = []
     for task in incomplete:
-        blocked_rule: str | None = None
-        blocked_detail = ""
-        tripped: list[str] = []
-        try:
-            tripped = evaluator._evaluate_task_guardrails(task, target)
-        except GuardrailBlockedError as exc:
-            blocked_rule, blocked_detail = exc.rule, exc.message
-        except DRFValidationError:
-            # Phase in sprint (ADR-0293): unconditional, not owner-escalatable.
-            blocked_rule = "phase_in_sprint"
-            blocked_detail = GUARDRAIL_WARNING_COPY["phase_in_sprint"]
-        if blocked_rule is not None:
-            if warnings_out is not None:
-                warnings_out.append(
-                    {
-                        "task_id": str(task.pk),
-                        "task_name": task.name,
-                        "rule": blocked_rule,
-                        "detail": blocked_detail,
-                        "blocked": True,
-                    }
-                )
-            continue
+        tripped, blocked = _carry_guardrail_verdict(evaluator, task, target)
         if warnings_out is not None:
-            warnings_out.extend(
-                {
-                    "task_id": str(task.pk),
-                    "task_name": task.name,
-                    "rule": rule,
-                    "detail": GUARDRAIL_WARNING_COPY.get(rule, ""),
-                    "blocked": False,
-                }
-                for rule in tripped
-            )
+            warnings_out.extend(_carry_warnings(task, tripped, blocked))
+        if blocked is not None:
+            continue
         task.sprint_id = carry_over_to
         task.save(update_fields=["sprint"])
         moved_ids.append(str(task.pk))
     return moved_ids
+
+
+def _decommit_to_backlog(incomplete: Any) -> list[str]:
+    """The ``backlog`` carry-over policy of :func:`apply_carry_over`."""
+    from trueppm_api.apps.projects.models import TaskStatus
+
+    moved_ids: list[str] = []
+    # Iterate to call .save() so VersionedModel bumps server_version on each
+    # task — queryset.update() bypasses the model and mobile sync misses it.
+    for task in incomplete:
+        task.sprint = None
+        fields = ["sprint"]
+        if task.status in _DECOMMITTED_ON_CARRY_OVER_TO_BACKLOG:
+            task.status = TaskStatus.BACKLOG
+            fields.append("status")
+        task.save(update_fields=fields)
+        moved_ids.append(str(task.pk))
+    return moved_ids
+
+
+def _carry_guardrail_verdict(
+    evaluator: Any, task: Any, target: Any
+) -> tuple[list[str], tuple[str, str] | None]:
+    """Judge one carried task against the target sprint's ADR-0101 guardrails.
+
+    Returns ``(tripped_rules, blocked)``, where ``blocked`` is ``(rule, detail)`` when
+    the task must stay in the closing sprint and ``None`` when it may carry. A refusal
+    is returned rather than raised so one row cannot strand the whole close.
+    """
+    from rest_framework.exceptions import ValidationError as DRFValidationError
+
+    from trueppm_api.apps.projects.serializers import (
+        GUARDRAIL_WARNING_COPY,
+        GuardrailBlockedError,
+    )
+
+    try:
+        return evaluator._evaluate_task_guardrails(task, target), None
+    except GuardrailBlockedError as exc:
+        return [], (exc.rule, exc.message)
+    except DRFValidationError:
+        # Phase in sprint (ADR-0293): unconditional, not owner-escalatable.
+        return [], ("phase_in_sprint", GUARDRAIL_WARNING_COPY["phase_in_sprint"])
+
+
+def _carry_warnings(
+    task: Any, tripped: list[str], blocked: tuple[str, str] | None
+) -> list[dict[str, Any]]:
+    """The close response's warning rows for one task: its refusal, or its WARN rules."""
+    from trueppm_api.apps.projects.serializers import GUARDRAIL_WARNING_COPY
+
+    if blocked is not None:
+        rules = [(blocked[0], blocked[1])]
+    else:
+        rules = [(rule, GUARDRAIL_WARNING_COPY.get(rule, "")) for rule in tripped]
+    return [
+        {
+            "task_id": str(task.pk),
+            "task_name": task.name,
+            "rule": rule,
+            "detail": detail,
+            "blocked": blocked is not None,
+        }
+        for rule, detail in rules
+    ]
 
 
 def drop_blocked_carry_outcomes(sprint: Any, blocked_task_ids: list[str]) -> None:
@@ -2576,24 +2596,19 @@ def _tally_review_entries(
     Returns ``(tally, accepted_points, not_accepted_points, shipped, demo_entries)``.
     """
     tally = {"accepted": 0, "not_accepted": 0, "no_criteria": 0}
-    accepted_points = not_accepted_points = 0
+    points = dict.fromkeys(tally, 0)
     shipped: list[dict[str, Any]] = []
     demo_entries: list[dict[str, Any]] = []
 
     for e in entries:
         a = accept.get(e["task_id"]) if e["task_id"] else None
         met, total = (a["met"], a["total"]) if a else (0, 0)
+        bucket = _acceptance_bucket(met, total)
+        tally[bucket] += 1
         # An epic is listed (and can be demoed) but its points are its stories'
         # points, so it adds nothing to the accepted/not-accepted totals (#1781).
         pts = 0 if e["is_epic"] else (e["points"] or 0)
-        if total == 0:
-            tally["no_criteria"] += 1
-        elif met == total:
-            tally["accepted"] += 1
-            accepted_points += pts
-        else:
-            tally["not_accepted"] += 1
-            not_accepted_points += pts
+        points[bucket] += pts
         if e["shipped"]:
             shipped.append(
                 _shipped_entry(
@@ -2603,7 +2618,14 @@ def _tally_review_entries(
         if e["demo_ready"]:
             demo_entries.append(e)
 
-    return tally, accepted_points, not_accepted_points, shipped, demo_entries
+    return tally, points["accepted"], points["not_accepted"], shipped, demo_entries
+
+
+def _acceptance_bucket(met: int, total: int) -> str:
+    """The tally key for a task with ``met`` of ``total`` acceptance criteria."""
+    if total == 0:
+        return "no_criteria"
+    return "accepted" if met == total else "not_accepted"
 
 
 def _review_entries(sprint: Any, *, is_closed: bool) -> list[dict[str, Any]]:

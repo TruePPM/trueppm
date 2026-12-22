@@ -205,10 +205,13 @@ async function downloadHalf(page, context, uploaded, payload) {
     ]);
     let download;
     try {
-      download = await popup
-        .waitForEvent('download', { timeout: 5000 })
-        .then(async (d) => fs.readFileSync(await d.path(), 'utf8'))
-        .catch(async () => (await popup.waitForLoadState().then(() => popup.textContent('body'))) ?? '');
+      try {
+        const saved = await popup.waitForEvent('download', { timeout: 5000 });
+        download = fs.readFileSync(await saved.path(), 'utf8');
+      } catch {
+        await popup.waitForLoadState();
+        download = (await popup.textContent('body')) ?? '';
+      }
     } finally {
       await popup.close().catch(() => {});
     }

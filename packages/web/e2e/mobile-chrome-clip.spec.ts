@@ -139,6 +139,12 @@ async function setup(page: Page, band: (typeof BANDS)[number], width = VIEWPORT_
       route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
     );
   }
+  // Accept and hold the project socket open (#5422). Unanswered, it fails three
+  // reconnects in a few seconds and the badge reads "Not live", whose name the
+  // sync-badge locator below does not match.
+  await page.routeWebSocket('**/ws/v1/projects/**', () => {
+    /* accept and hold open */
+  });
   await page.goto(`/projects/${PROJECT_ID}/overview`);
 }
 
@@ -150,6 +156,12 @@ test.describe('Mobile TopBar does not clip at the right edge (#1788)', () => {
       await setup(page, band);
       const header = page.locator('header').first();
       await expect(header).toBeVisible();
+      // Measure the settled chip. The status read resolves after the first paint, and
+      // "Health —" (the widest read) only appears once the failed request lands, so
+      // measuring early checked a narrower layout than the one users get.
+      const chip = page.getByTestId('health-cluster');
+      await expect(chip).toBeVisible();
+      if (band.band === null) await expect(chip).toHaveAttribute('data-state', 'unavailable');
 
       // The account chip is the last item in the pinned right cluster — if the
       // cluster overflows, its right edge falls past the viewport. Since #1792 the

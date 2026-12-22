@@ -936,14 +936,18 @@ class TestPersistedOnly:
 
         self._seed(project, persisted=datetime.date(2027, 1, 1))
         entry, run = latest_forecast_result(project.pk)
-        assert entry is not None and entry["p80"] == "2027-06-01" and run is None
+        assert entry is not None
+        assert entry["p80"] == "2027-06-01"
+        assert run is None
 
     def test_result_persisted_only_ignores_the_cache(self, project: Project) -> None:
         from trueppm_api.apps.projects.metric_provenance import latest_forecast_result
 
         self._seed(project, persisted=datetime.date(2027, 1, 1))
         entry, run = latest_forecast_result(project.pk, persisted_only=True)
-        assert entry is None and run is not None and run.p80 == datetime.date(2027, 1, 1)
+        assert entry is None
+        assert run is not None
+        assert run.p80 == datetime.date(2027, 1, 1)
 
         MonteCarloRun.objects.all().delete()
         assert latest_forecast_result(project.pk, persisted_only=True) == (None, None)

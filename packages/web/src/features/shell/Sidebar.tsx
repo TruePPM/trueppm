@@ -1532,11 +1532,11 @@ function BrowseContent({
             autoComplete="off"
             className="w-full rounded-control border border-chrome-border/15 bg-transparent px-2 py-1.5 text-xs text-chrome-text-primary placeholder:text-chrome-text-secondary focus:outline-none focus:ring-2 focus:ring-brand-primary"
           />
-          <p role="status" className="sr-only">
+          <output className="sr-only block">
             {filtering
               ? `${visiblePrograms.length} programs, ${visibleOrphans.length} standalone projects match`
               : ''}
-          </p>
+          </output>
         </div>
       )}
       {/* Organization — org-level destinations. Resources catalog is OSS and

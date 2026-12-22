@@ -62,6 +62,12 @@ async function setup(page: Page) {
       body: JSON.stringify({ count: 1, next: null, previous: null, results: [PROGRAM] }),
     }),
   );
+  // Accept and hold the project socket open (#5422). Unanswered, it fails three
+  // reconnects in a few seconds and the slot turns `sync-stale`, so the
+  // `data-kind="synced"` assertion held only while the page loaded fast.
+  await page.routeWebSocket('**/ws/v1/projects/**', () => {
+    /* accept and hold open */
+  });
 }
 
 const rail = (page: Page) => page.getByRole('complementary', { name: 'Primary navigation' });

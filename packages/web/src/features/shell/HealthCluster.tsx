@@ -1439,9 +1439,13 @@ export function HealthCluster({ onTaskNavigate }: Props) {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={chipAria}
-        className="inline-flex items-center gap-1.5 h-[34px] rounded-full border border-neutral-border px-3 text-xs font-medium
+        // The no-value read is the widest of the four ("Health —", 105px against
+        // "On track"'s 100px), and on a 375px phone the bar has no slack for it: the
+        // account chip ended at 376-377px. Below md only, it gives back 8px of
+        // padding; the band reads and every width from md up keep px-3.
+        className={`inline-flex items-center gap-1.5 h-[34px] rounded-full border border-neutral-border ${unavailable ? 'px-2 md:px-3' : 'px-3'} text-xs font-medium
           hover:bg-neutral-surface-raised
-          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
+          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1`}
       >
         {chip ? (
           <span

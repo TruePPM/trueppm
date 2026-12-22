@@ -149,7 +149,8 @@ def test_seeded_forecast_history_ends_near_the_live_forecast(
                 .order_by("-captured_at")
                 .first()
             )
-            assert last is not None and last.mc_p50_finish, project.name
+            assert last is not None, project.name
+            assert last.mc_p50_finish, project.name
             p50, _p80, _p95 = _forecast(project, user)
             gap = abs((p50 - last.mc_p50_finish).days)
             if gap > HISTORY_TOLERANCE_DAYS:

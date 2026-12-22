@@ -436,60 +436,26 @@ def find_drift(
     return mismatches, unmapped, mapped
 
 
-def run(
-    types_paths: tuple[Path, ...],
-    openapi_path: Path,
-    hook_paths: tuple[Path, ...] = (),
-) -> list[str]:
-    """All failures for the given inputs, empty when clean.
+def _check_file(
+    path: Path, openapi: dict[str, Any], mismatches: dict[str, str]
+) -> tuple[str, list[str]]:
+    """Record one file's drift into ``mismatches``; return its source and unmapped names."""
+    src = path.read_text()
+    found, missing, _ = find_drift(src, openapi)
+    shown = path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
+    mismatches.update({k: f"{why} (in {shown})" for k, why in found.items()})
+    return src, missing
 
-    Each file is parsed alone (type aliases are file-local); the ratchets are
-    judged against the union, so an entry is stale only if no file has it.
-    """
-    openapi = json.loads(openapi_path.read_text())
-    mismatches: dict[str, str] = {}
-    unmapped: list[str] = []
-    interfaces: set[str] = set()
+
+def _duplicate_error(iface: str) -> str:
+    return f"DUPLICATE interface {iface} is exported by two checked files"
+
+
+def _ratchet_errors(
+    mismatches: dict[str, str], unmapped: list[str], interfaces: set[str]
+) -> list[str]:
+    """Judge the drift and unmapped names of all files against the ratchets."""
     errors: list[str] = []
-    for types_path in types_paths:
-        src = types_path.read_text()
-        found, missing, _ = find_drift(src, openapi)
-        shown = (
-            types_path.relative_to(REPO_ROOT)
-            if types_path.is_relative_to(REPO_ROOT)
-            else types_path
-        )
-        mismatches.update({k: f"{why} (in {shown})" for k, why in found.items()})
-        unmapped += missing
-        names = set(parse_types_ts(src)[0])
-        for iface in sorted(interfaces & names):
-            errors.append(
-                f"DUPLICATE interface {iface} is exported by two checked files"
-            )
-        interfaces |= names
-    hook_mapped: set[str] = set()
-    for hook_path in hook_paths:
-        src = hook_path.read_text()
-        found, missing, _ = find_drift(src, openapi)
-        shown = (
-            hook_path.relative_to(REPO_ROOT)
-            if hook_path.is_relative_to(REPO_ROOT)
-            else hook_path
-        )
-        mismatches.update({k: f"{why} (in {shown})" for k, why in found.items()})
-        # Unmapped hook-local interfaces are deliberately not reported (see header),
-        # but a UNMAPPED entry naming one is still judged by the ratchet below.
-        unmapped += [m for m in missing if m in UNMAPPED]
-        for iface in parse_types_ts(src)[0]:
-            if iface not in missing:
-                if iface in interfaces | hook_mapped:
-                    errors.append(
-                        f"DUPLICATE interface {iface} is exported by two checked files"
-                    )
-                hook_mapped.add(iface)
-            elif iface in UNMAPPED:
-                interfaces.add(iface)
-    interfaces |= hook_mapped
     for path, why in sorted(mismatches.items()):
         if path not in WAIVERS:
             errors.append(f"DRIFT     {path}: {why}")
@@ -512,9 +478,50 @@ def run(
     return errors
 
 
+def run(
+    types_paths: tuple[Path, ...],
+    openapi_path: Path,
+    hook_paths: tuple[Path, ...] = (),
+) -> list[str]:
+    """All failures for the given inputs, empty when clean.
+
+    Each file is parsed alone (type aliases are file-local); the ratchets are
+    judged against the union, so an entry is stale only if no file has it.
+    """
+    openapi = json.loads(openapi_path.read_text())
+    mismatches: dict[str, str] = {}
+    unmapped: list[str] = []
+    interfaces: set[str] = set()
+    errors: list[str] = []
+    for types_path in types_paths:
+        src, missing = _check_file(types_path, openapi, mismatches)
+        unmapped += missing
+        names = set(parse_types_ts(src)[0])
+        errors += [_duplicate_error(iface) for iface in sorted(interfaces & names)]
+        interfaces |= names
+    hook_mapped: set[str] = set()
+    for hook_path in hook_paths:
+        src, missing = _check_file(hook_path, openapi, mismatches)
+        # Unmapped hook-local interfaces are deliberately not reported (see header),
+        # but a UNMAPPED entry naming one is still judged by the ratchet below.
+        unmapped += [m for m in missing if m in UNMAPPED]
+        for iface in parse_types_ts(src)[0]:
+            if iface not in missing:
+                if iface in interfaces | hook_mapped:
+                    errors.append(_duplicate_error(iface))
+                hook_mapped.add(iface)
+            elif iface in UNMAPPED:
+                interfaces.add(iface)
+    interfaces |= hook_mapped
+    return errors + _ratchet_errors(mismatches, unmapped, interfaces)
+
+
 # ---------------------------------------------------------------------------
 # Self-test
 # ---------------------------------------------------------------------------
+
+_TYPES_FILE = "types.ts"
+_OPENAPI_FILE = "openapi.json"
 
 _FIXTURE_TS = """
 export type Health = 'OK' | 'BAD';
@@ -570,7 +577,7 @@ def self_test() -> int:
         name: str, owner: str, lead_id: str, extra_ts: str, expect: list[str]
     ) -> None:
         with tempfile.TemporaryDirectory() as d:
-            tp, ap = Path(d, "types.ts"), Path(d, "openapi.json")
+            tp, ap = Path(d, _TYPES_FILE), Path(d, _OPENAPI_FILE)
             tp.write_text(_FIXTURE_TS % {"owner": owner, "lead_id": lead_id} + extra_ts)
             ap.write_text(json.dumps(_FIXTURE_API))
             got = run((tp,), ap)
@@ -624,8 +631,8 @@ def self_test() -> int:
 
     # A second file is checked too (#4484), and the ratchets span both.
     with tempfile.TemporaryDirectory() as d:
-        first, second = Path(d, "types.ts"), Path(d, "index.ts")
-        ap = Path(d, "openapi.json")
+        first, second = Path(d, _TYPES_FILE), Path(d, "index.ts")
+        ap = Path(d, _OPENAPI_FILE)
         first.write_text(_FIXTURE_TS % {"owner": _OWNER_TYPE, "lead_id": "number"})
         second.write_text("export interface Summary { id: string }\n")
         ap.write_text(json.dumps(_FIXTURE_API))
@@ -638,8 +645,8 @@ def self_test() -> int:
     # Hook-local files (#4484): a mapped interface is compared, an unmapped one is
     # not required in UNMAPPED, and a name mapped in two files is a DUPLICATE.
     with tempfile.TemporaryDirectory() as d:
-        core, hook, hook2 = Path(d, "types.ts"), Path(d, "useA.ts"), Path(d, "useB.ts")
-        ap = Path(d, "openapi.json")
+        core, hook, hook2 = Path(d, _TYPES_FILE), Path(d, "useA.ts"), Path(d, "useB.ts")
+        ap = Path(d, _OPENAPI_FILE)
         core.write_text(_FIXTURE_TS % {"owner": _OWNER_TYPE, "lead_id": "number"})
         hook.write_text(
             "export interface Summary { id: string }\n"

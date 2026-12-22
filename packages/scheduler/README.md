@@ -1121,7 +1121,16 @@ release it is scheduled for:
   ([#4327](https://gitlab.com/trueppm/trueppm/-/issues/4327),
   [#4319](https://gitlab.com/trueppm/trueppm/-/issues/4319)). Moving the
   project start later can still move a floored milestone's successors earlier
-  ([#5055](https://gitlab.com/trueppm/trueppm/-/issues/5055)).
+  ([#5055](https://gitlab.com/trueppm/trueppm/-/issues/5055)). A milestone
+  pinned at the end of a day its own calendar does not work shows a zero-lag FS
+  successor on a seven-day calendar at the start of the next day, not at the end
+  of that day — only a direct library caller can produce this input
+  ([#5406](https://gitlab.com/trueppm/trueppm/-/issues/5406)). On the project
+  start's day, a completed milestone with an incoming SF link also has its
+  handed-back instant clamped into the recorded day and the non-working run
+  before it, unlike other completed milestones; that rule is still to be
+  confirmed
+  ([#5407](https://gitlab.com/trueppm/trueppm/-/issues/5407)).
 - **Scale / performance** — from 0.5 the engine will bound the longest dependency chain, not
   the task count, so a 100,000-task project of ordinary parallel work will schedule;
   only the total work ceiling (`MAX_PROJECT_WORK_DAYS`, see Project work above)

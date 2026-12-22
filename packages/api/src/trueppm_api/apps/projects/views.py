@@ -17413,6 +17413,16 @@ def _resolve_fk_labels(
     return fk_labels
 
 
+def _hidden_person_row(field_name: str, old_val: Any, new_val: Any) -> dict[str, Any]:
+    """The withheld shape of an account-relation diff row (see ``_render_diff_row``)."""
+    hidden: dict[str, Any] = {"field": field_name, "old": None, "new": None}
+    if old_val is not None:
+        hidden["old_display"] = HIDDEN_RELATION_DISPLAY
+    if new_val is not None:
+        hidden["new_display"] = HIDDEN_RELATION_DISPLAY
+    return hidden
+
+
 def _render_diff_row(
     field: Any,
     old_val: Any,
@@ -17433,12 +17443,7 @@ def _render_diff_row(
     (ADR-0394).
     """
     if not show_people and _names_a_person(field):
-        hidden: dict[str, Any] = {"field": field.name, "old": None, "new": None}
-        if old_val is not None:
-            hidden["old_display"] = HIDDEN_RELATION_DISPLAY
-        if new_val is not None:
-            hidden["new_display"] = HIDDEN_RELATION_DISPLAY
-        return hidden
+        return _hidden_person_row(field.name, old_val, new_val)
     if field.is_relation:
         labels = fk_labels.get(field.name, {})
         old_repr = labels.get(old_val) if old_val is not None else None

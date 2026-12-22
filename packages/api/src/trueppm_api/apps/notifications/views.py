@@ -134,33 +134,38 @@ def _resolve_snooze_until(
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return until, None
-    if "until" in data:
-        raw = data.get("until")
-        if raw in (None, ""):
-            return None, None  # explicit un-snooze
-        parsed = parse_datetime(raw) if isinstance(raw, str) else None
-        if parsed is None:
-            return None, Response(
-                {"detail": "until must be an ISO 8601 datetime or null."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        bounded = normalize_instant(parsed)
-        if bounded is None:
-            return None, Response(
-                {"detail": "until must be an ISO 8601 datetime or null."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if not timezone.is_naive(parsed):
-            parsed = bounded
-        # Anchor a naive timestamp to the current timezone rather than letting
-        # Django emit a naive-datetime warning / compare wrong.
-        if timezone.is_naive(parsed):
-            parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
-        return parsed, None
-    return None, Response(
-        {"detail": "Provide a 'preset' or an 'until' datetime (null to un-snooze)."},
-        status=status.HTTP_400_BAD_REQUEST,
-    )
+    if "until" not in data:
+        return None, Response(
+            {"detail": "Provide a 'preset' or an 'until' datetime (null to un-snooze)."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    raw = data.get("until")
+    if raw in (None, ""):
+        return None, None  # explicit un-snooze
+    parsed = _parse_snooze_instant(raw)
+    if parsed is None:
+        return None, Response(
+            {"detail": "until must be an ISO 8601 datetime or null."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return parsed, None
+
+
+def _parse_snooze_instant(raw: Any) -> datetime.datetime | None:
+    """Parse a client ``until`` value into an aware datetime, or ``None`` if unusable."""
+    parsed = parse_datetime(raw) if isinstance(raw, str) else None
+    if parsed is None:
+        return None
+    bounded = normalize_instant(parsed)
+    if bounded is None:
+        return None
+    if not timezone.is_naive(parsed):
+        parsed = bounded
+    # Anchor a naive timestamp to the current timezone rather than letting
+    # Django emit a naive-datetime warning / compare wrong.
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+    return parsed
 
 
 class _PreferenceMatrixPagination(PageNumberPagination):
