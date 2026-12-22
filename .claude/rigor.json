@@ -19,6 +19,8 @@
     "scripts/check-image-platforms.sh",
     "scripts/check-chart-registry.sh",
     "scripts/check-build-system-pins.sh",
+    "scripts/check-publish-artifact-installs.py",
+    "scripts/ci/dist_digests.py",
     ".gitlab/ci/publish-*",
     "scripts/backfill-sbom-attestation.sh",
     ".gitlab/ci-images/**",

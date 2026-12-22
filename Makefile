@@ -518,6 +518,10 @@ build-system-pins-check: ## Fail if [build-system].requires is unpinned or the P
 	@bash scripts/check-build-system-pins.sh --self-test
 	@bash scripts/check-build-system-pins.sh
 
+publish-artifact-installs-check: ## Fail if a job that feeds a PyPI upload installs something unhashed
+	@python3 scripts/check-publish-artifact-installs.py --self-test
+	@python3 scripts/check-publish-artifact-installs.py
+
 artifact-assertions-check: ## Fail if a tag publish job's declared artifacts:paths are not asserted non-empty (#4062)
 	@bash scripts/check-artifact-assertions.sh --self-test
 	@bash scripts/check-artifact-assertions.sh
@@ -991,6 +995,7 @@ pre-push-checks: migration-imports-check
 pre-push-checks: pypi-id-tokens-check
 pre-push-checks: artifact-assertions-check
 pre-push-checks: build-system-pins-check
+pre-push-checks: publish-artifact-installs-check
 pre-push-checks: dependency-soft-delete-check
 pre-push-checks: membership-live-floor-check
 pre-push-checks: pii-exposure-check
