@@ -22,10 +22,25 @@ def _day(value: date | None) -> str:
     return value.isoformat() if value else "an unrecorded date"
 
 
-def _constraint_sentence(contribution: Any) -> str | None:
-    """One sentence for a binding constraint, or ``None`` for a kind with none."""
-    kind = contribution.kind
+def _constraint_sentence(contribution: Any, task: Any) -> str:
+    """One sentence for the constraint that bound a date of ``task``.
+
+    ``task`` is the scheduled engine task the contribution belongs to. It decides two
+    readings the kind alone cannot: whether an actual was really recorded (a scheduler
+    release before the #5443 fix cites one for a date it computed), and whether a
+    data-date bound is the start of remaining work or the cap on finished work.
+
+    A kind this module does not know still gets a true sentence: the engine's
+    vocabulary is open, and a later release may add to it.
+    """
+    kind = str(contribution.kind)
     when = _day(contribution.imposed_date)
+    computed = f"Worked out from its duration: {when}."
+    if kind in ("actual_start", "actual_finish") and (
+        getattr(task, kind, None) != contribution.imposed_date
+    ):
+        return computed
+    complete = task.actual_finish is not None or (task.percent_complete or 0) >= 100
     if kind.startswith("predecessor_"):
         lag = contribution.lag_days or 0
         lag_text = f", {lag:+d} calendar day(s) lag" if lag else ""
@@ -36,9 +51,17 @@ def _constraint_sentence(contribution: Any) -> str | None:
         "actual_start": f"Started {when} (recorded actual start).",
         "planned_start_snet": f"Held to a start no earlier than {when}.",
         "project_start": f"Starts at the project start, {when}.",
-        "data_date": f"Remaining work is scheduled from the data date, {when}.",
+        "data_date": (
+            f"Complete with no recorded finish, so held to the data date: {when}."
+            if complete
+            else f"Remaining work is scheduled from the data date, {when}."
+        ),
+        # The scheduler before #5443 used this kind for a computed finish.
+        "early_start": computed,
+        "duration_from_early_start": computed,
+        "full_duration_backoff": computed,
     }
-    return sentences.get(kind)
+    return sentences.get(kind, f"Set to {when} by the scheduling rule '{kind}'.")
 
 
 def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, dict[str, Any]]:
@@ -75,9 +98,10 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
     except (SchedulerError, ValueError, OverflowError):
         return out
 
-    scheduled = {t.id for t in result.tasks}
+    scheduled = {t.id: t for t in result.tasks}
     for task_id, shown in expected.items():
-        if task_id not in scheduled:
+        task = scheduled.get(task_id)
+        if task is None:
             continue
         out[task_id]["derivation_ref"] = {"task_id": task_id, "quantity": DERIVATION_QUANTITY}
         try:
@@ -90,11 +114,11 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
             if binding.kind == "duration_from_early_start":
                 # The finish is its own work; what holds the *start* is the cause.
                 start = derive_value(sched_project, task_id, "early_start", result=result)
-                held = _constraint_sentence(start.binding) if start.binding else None
+                held = _constraint_sentence(start.binding, task) if start.binding else None
                 work = f"{binding.slack_days} working day(s) of work from its start."
                 out[task_id]["cause"] = f"{held} Then {work}" if held else work.capitalize()
             else:
-                out[task_id]["cause"] = _constraint_sentence(binding)
+                out[task_id]["cause"] = _constraint_sentence(binding, task)
         except (UnknownTaskError, SchedulerError, ValueError, OverflowError):
             continue
     return out

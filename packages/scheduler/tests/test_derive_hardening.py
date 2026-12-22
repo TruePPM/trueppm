@@ -494,9 +494,10 @@ def test_split_actuals_milestone_cites_actual_finish_as_binding(actual_start: da
 def test_completed_with_actual_start_only_is_start_first() -> None:
     p = _completed(actual_start=date(2026, 3, 2))
     as_ = _c("actual_start", imposed_date="2026-03-02")
-    af = _c("actual_finish", imposed_date="2026-03-04")
-    assert _contribs(p, "A", Quantity.EARLY_START) == [{**as_, "is_binding": True}, af]
-    assert _contribs(p, "A", Quantity.EARLY_FINISH) == [as_, {**af, "is_binding": True}]
+    # No finish was recorded: the finish is the three days laid forward, and says so.
+    fwd = _c("duration_from_early_start", imposed_date="2026-03-04", slack_days=3)
+    assert _contribs(p, "A", Quantity.EARLY_START) == [{**as_, "is_binding": True}, fwd]
+    assert _contribs(p, "A", Quantity.EARLY_FINISH) == [as_, {**fwd, "is_binding": True}]
 
 
 def test_completed_actual_start_only_capped_at_the_data_date_cites_it() -> None:
@@ -513,7 +514,7 @@ def test_completed_actual_start_only_capped_at_the_data_date_cites_it() -> None:
 def test_completed_bare_100_percent_cites_the_project_start() -> None:
     p = _completed()  # 100% complete, no recorded actuals
     ps = _c("project_start", imposed_date="2026-03-02", calendar_days_added=0)
-    ef = _c("early_start", imposed_date="2026-03-04")
+    ef = _c("duration_from_early_start", imposed_date="2026-03-04", slack_days=3)
     assert _contribs(p, "A", Quantity.EARLY_START) == [{**ps, "is_binding": True}, ef]
     assert _contribs(p, "A", Quantity.EARLY_FINISH) == [ps, {**ef, "is_binding": True}]
 
@@ -524,25 +525,30 @@ def test_completed_bare_100_percent_cites_a_later_snet() -> None:
     p = _completed(planned_start=date(2026, 3, 7))
     ps = _c("project_start", imposed_date="2026-03-02", calendar_days_added=0)
     snet = _c("planned_start_snet", imposed_date="2026-03-09", calendar_days_added=2)
-    ef = _c("early_start", imposed_date="2026-03-11")
+    ef = _c("duration_from_early_start", imposed_date="2026-03-11", slack_days=3)
     assert _contribs(p, "A", Quantity.EARLY_START) == [ps, {**snet, "is_binding": True}, ef]
     assert _contribs(p, "A", Quantity.EARLY_FINISH) == [ps, snet, {**ef, "is_binding": True}]
 
 
 def test_completed_no_actuals_capped_at_the_data_date_cites_it() -> None:
     """#4539: an SNET span past the data date is laid back to finish on it, and the
-    data date (not the SNET) binds both quantities; the anchors stay as context. The
+    data date (not the SNET) binds the finish; the anchors stay as context. The
     start's binding names the backed-off start the engine placed (#5079), so it
-    reproduces the value."""
+    reproduces the value, and says it came from the duration."""
     p = dataclasses.replace(
         _completed(planned_start=date(2026, 3, 11)), status_date=date(2026, 3, 12)
     )
-    dd = _c("data_date", imposed_date="2026-03-12", calendar_days_added=0, is_binding=True)
+    dd = _c("data_date", imposed_date="2026-03-12", calendar_days_added=0)
+    back = _c("full_duration_backoff", imposed_date="2026-03-10", slack_days=3)
     ps = _c("project_start", imposed_date="2026-03-02", calendar_days_added=0)
     snet = _c("planned_start_snet", imposed_date="2026-03-11", calendar_days_added=0)
-    assert _contribs(p, "A", Quantity.EARLY_FINISH) == [dd, ps, snet]
-    dd_start = {**dd, "imposed_date": "2026-03-10", "calendar_days_added": -2}
-    assert _contribs(p, "A", Quantity.EARLY_START) == [dd_start, ps, snet]
+    assert _contribs(p, "A", Quantity.EARLY_FINISH) == [
+        {**dd, "is_binding": True},
+        back,
+        ps,
+        snet,
+    ]
+    assert _contribs(p, "A", Quantity.EARLY_START) == [dd, {**back, "is_binding": True}, ps, snet]
     assert derive_value(p, "A", Quantity.EARLY_START).value == "2026-03-10"
 
 
@@ -578,7 +584,7 @@ def test_completed_backward_pins_late_to_early() -> None:
     p = _completed(actual_start=date(2026, 3, 2), actual_finish=date(2026, 3, 4))
     assert _contribs(p, "A", Quantity.LATE_START) == [
         _c("early_start", imposed_date="2026-03-02", is_binding=True),
-        _c("project_finish", imposed_date="2026-03-04"),
+        _c("early_finish", imposed_date="2026-03-04"),
     ]
 
 
@@ -748,11 +754,11 @@ def test_completed_task_late_start_cites_its_early_start() -> None:
     assert d.binding.kind == "early_start"
 
 
-def test_completed_task_late_finish_cites_the_finish_anchor() -> None:
+def test_completed_task_late_finish_cites_its_own_finish() -> None:
     d = derive_value(_completed_then_open(), "A", Quantity.LATE_FINISH)
     assert d.value == "2026-03-04"
     assert d.binding is not None
-    assert d.binding.kind == "project_finish"
+    assert d.binding.kind == "early_finish"
 
 
 def test_completed_task_early_start_is_not_its_early_finish() -> None:

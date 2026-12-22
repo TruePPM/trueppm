@@ -160,9 +160,10 @@ class ContributionKind(enum.StrEnum):
     #: non-working day (a recorded actual the engine keeps verbatim) and, through
     #: the LS-pullback branch, on a working-day ``early_finish`` too (#3963).
     LATE_WINDOW_FLOOR = "late_window_floor"
-    #: ADR-0752 ``scheduled_start``: the calendar back-off of the task's full
-    #: duration from ``early_finish``, for an in-progress task with no
-    #: ``actual_start``.
+    #: A start computed, not recorded: the calendar back-off of the task's full
+    #: duration from its finish. Cited for ``scheduled_start`` of an in-progress task
+    #: with no ``actual_start`` (ADR-0752), and for ``early_start`` of a completed one
+    #: whose finish is recorded or capped at the data date.
     FULL_DURATION_BACKOFF = "full_duration_backoff"
 
 
@@ -349,59 +350,74 @@ def _completed_forward_contribs(
 ) -> list[DerivationContribution]:
     """Provenance for a completed task, which the engine pins out of network logic (ADR-0136).
 
-    The honest binding is the recorded actual — or, for a 100%-complete task with no
-    actuals, the term ``engine._pinned_placement`` laid its full duration from: the
-    un-floored project start, or its ``planned_start`` (SNET) when that is later
-    (#4343). Never a predecessor link: no predecessor moves a completed task. The
-    contributions are emitted finish-first or start-first to mirror which actual the
-    engine treated as authoritative.
+    Mirrors ``engine._pinned_placement``, and never cites a predecessor link: no
+    predecessor moves a completed task. An ``actual_start`` / ``actual_finish`` term is
+    emitted only for a *recorded* actual and carries the recorded day. A date the
+    engine worked out from the duration says so instead: ``duration_from_early_start``
+    for a finish laid forward from the start, ``full_duration_backoff`` for a start
+    laid back from the finish. Citing an actual for one of those told a user (and an
+    agent) that a fact was recorded when nobody recorded it.
+
+    With no actuals at all the anchor is the un-floored project start, or the
+    ``planned_start`` (SNET) when that is later (#4343). A zero-duration task is one
+    instant, so whatever pins one of its dates binds both.
     """
-    contribs: list[DerivationContribution] = []
-    if task.actual_finish is not None and task.duration.days == 0:
-        # A closed milestone is pinned at (actual_finish, actual_finish) by the engine
-        # (#4458), so actual_finish binds both quantities; actual_start is context only.
-        contribs.append(
+    full_days = task.duration.days
+    binds_start = not want_finish or full_days == 0
+    binds_finish = want_finish or full_days == 0
+
+    def backed_off_start() -> DerivationContribution:
+        return DerivationContribution(
+            kind=ContributionKind.FULL_DURATION_BACKOFF,
+            imposed_date=task.early_start,
+            slack_days=full_days,
+            is_binding=not want_finish,
+        )
+
+    def laid_forward_finish() -> DerivationContribution:
+        return DerivationContribution(
+            kind=ContributionKind.DURATION_FROM_EARLY_START,
+            imposed_date=task.early_finish,
+            slack_days=full_days,
+            is_binding=want_finish,
+        )
+
+    if task.actual_finish is not None:
+        contribs = [
             DerivationContribution(
                 kind=ContributionKind.ACTUAL_FINISH,
                 imposed_date=task.actual_finish,
-                is_binding=True,
+                is_binding=binds_finish,
             )
-        )
+        ]
         if task.actual_start is not None:
+            # A closed milestone is pinned at (actual_finish, actual_finish) by the
+            # engine (#4458), so its actual_start is context only.
             contribs.append(
                 DerivationContribution(
                     kind=ContributionKind.ACTUAL_START,
                     imposed_date=task.actual_start,
-                    is_binding=False,
+                    is_binding=not binds_finish,
                 )
             )
-    elif task.actual_finish is not None:
-        contribs.append(
-            DerivationContribution(
-                kind=ContributionKind.ACTUAL_FINISH,
-                imposed_date=task.early_finish,
-                is_binding=want_finish,
-            )
-        )
-        contribs.append(
+        elif full_days:
+            contribs.append(backed_off_start())
+        return contribs
+
+    if task.actual_start is not None:
+        contribs = [
             DerivationContribution(
                 kind=ContributionKind.ACTUAL_START,
-                imposed_date=task.early_start,
-                is_binding=not want_finish,
+                imposed_date=task.actual_start,
+                is_binding=binds_start,
             )
-        )
-    elif task.actual_start is not None:
-        contribs.append(
-            DerivationContribution(
-                kind=ContributionKind.ACTUAL_START,
-                imposed_date=task.early_start,
-                is_binding=not want_finish,
-            )
-        )
+        ]
+        if not full_days:
+            return contribs
         # The engine caps the full span at the data date but keeps the recorded start,
         # so a finish short of that span is the data date's doing, not the duration's.
         # Read off the engine's own placement so the two cannot disagree on the gate.
-        full_finish = _finish_from_start(task.actual_start, task.duration.days, cal)
+        full_finish = _finish_from_start(task.actual_start, full_days, cal)
         if (
             status_date is not None
             and task.early_finish is not None
@@ -416,75 +432,57 @@ def _completed_forward_contribs(
                 )
             )
         else:
-            contribs.append(
-                DerivationContribution(
-                    kind=ContributionKind.ACTUAL_FINISH,
-                    imposed_date=task.early_finish,
-                    is_binding=want_finish,
-                )
-            )
-    else:
-        # 100%-complete with no recorded actuals: full duration from the later of the
-        # un-floored project start and the SNET — exactly the two terms
-        # engine._pinned_placement compares, with the one it picked flagged. The data
-        # date is not a start candidate (completed work is historical), but it caps the
-        # finish (#4539): when that span would run past it, the data date binds both
-        # quantities and the anchors are context only.
-        start_base = _next_working_day(project_start, cal)
-        anchors = [
+            contribs.append(laid_forward_finish())
+        return contribs
+
+    # 100%-complete with no recorded actuals: full duration from the later of the
+    # un-floored project start and the SNET — exactly the two terms
+    # engine._pinned_placement compares, with the one it picked flagged. The data date
+    # is not a start candidate (completed work is historical), but it caps the finish
+    # (#4539): when that span would run past it, the data date sets the finish, the
+    # start is backed off from there, and the anchors are context only.
+    start_base = _next_working_day(project_start, cal)
+    anchors = [
+        DerivationContribution(
+            kind=ContributionKind.PROJECT_START,
+            imposed_date=start_base,
+            calendar_days_added=_days_between(project_start, start_base),
+        )
+    ]
+    if task.planned_start is not None:
+        snet = _next_working_day(task.planned_start, cal)
+        anchors.append(
             DerivationContribution(
-                kind=ContributionKind.PROJECT_START,
-                imposed_date=start_base,
-                calendar_days_added=_days_between(project_start, start_base),
+                kind=ContributionKind.PLANNED_START_SNET,
+                imposed_date=snet,
+                calendar_days_added=_days_between(task.planned_start, snet),
+            )
+        )
+    latest = max(c.imposed_date for c in anchors if c.imposed_date is not None)
+    # Same gate as the engine: a data date on or before the project start caps
+    # nothing (#4635); one after it caps even on the start's own day (#5184).
+    if (
+        status_date is not None
+        and status_date > project_start
+        and _finish_from_start(latest, full_days, cal) > status_date
+    ):
+        cap = _prev_working_day(status_date, cal)
+        capped = [
+            DerivationContribution(
+                kind=ContributionKind.DATA_DATE,
+                imposed_date=cap,
+                calendar_days_added=_days_between(status_date, cap),
+                is_binding=binds_finish,
             )
         ]
-        if task.planned_start is not None:
-            snet = _next_working_day(task.planned_start, cal)
-            anchors.append(
-                DerivationContribution(
-                    kind=ContributionKind.PLANNED_START_SNET,
-                    imposed_date=snet,
-                    calendar_days_added=_days_between(task.planned_start, snet),
-                )
-            )
-        latest = max(c.imposed_date for c in anchors if c.imposed_date is not None)
-        # Same gate as the engine: a data date on or before the project start caps
-        # nothing (#4635); one after it caps even on the start's own day (#5184).
-        capped = (
-            status_date is not None
-            and status_date > project_start
-            and _finish_from_start(latest, task.duration.days, cal) > status_date
-        )
-        if capped and status_date is not None:
-            # The cap pins the FINISH at the last working day on or before the data
-            # date; the start is that finish backed off by the duration, so the
-            # start's binding must name the start the engine placed, not the cap.
-            cap = _prev_working_day(status_date, cal)
-            # The None arm is unreachable: _derive_scheduled_start asserts early_start is not None.
-            imposed = cap if want_finish or task.early_start is None else task.early_start
-            contribs.append(
-                DerivationContribution(
-                    kind=ContributionKind.DATA_DATE,
-                    imposed_date=imposed,
-                    calendar_days_added=_days_between(status_date, imposed),
-                    is_binding=True,
-                )
-            )
-            contribs.extend(anchors)
-            return contribs
-        if not want_finish:
-            # The later anchor binds; a tie keeps the first, as _flag_binding does
-            # for anchors.
-            next(c for c in anchors if c.imposed_date == latest).is_binding = True
-        contribs.extend(anchors)
-        contribs.append(
-            DerivationContribution(
-                kind=ContributionKind.EARLY_START,
-                imposed_date=task.early_finish,
-                is_binding=want_finish,
-            )
-        )
-    return contribs
+        if full_days:
+            capped.append(backed_off_start())
+        return [*capped, *anchors]
+    if binds_start:
+        # The later anchor binds; a tie keeps the first, as _flag_binding does
+        # for anchors.
+        next(c for c in anchors if c.imposed_date == latest).is_binding = True
+    return [*anchors, laid_forward_finish()] if full_days else anchors
 
 
 def _derive_scheduled_start(
@@ -899,7 +897,9 @@ def _derive_backward(
     engine would display for it, so each term is comparable with the value.
     """
     if _is_complete(task):
-        # Completed → late == early → zero float; the finish anchor is its own finish.
+        # Completed → late == early → zero float. Each late date is the task's own
+        # pinned date: the project finish does not hold finished work, so citing it
+        # with this task's date named a finish the project does not have.
         contribs = [
             DerivationContribution(
                 kind=ContributionKind.EARLY_START,
@@ -907,7 +907,7 @@ def _derive_backward(
                 is_binding=want_start,
             ),
             DerivationContribution(
-                kind=ContributionKind.PROJECT_FINISH,
+                kind=ContributionKind.EARLY_FINISH,
                 imposed_date=task.late_finish,
                 is_binding=not want_start,
             ),

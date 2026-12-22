@@ -214,6 +214,14 @@ From 0.5, the vocabulary will be published as enums instead of open strings:
 keep working, and `to_dict()` emits the same plain strings. A later release may
 add a `ContributionKind`, so keep a default branch when you switch on it.
 
+From 0.5, a completed task's derivation will name only facts. `actual_start` and
+`actual_finish` will be cited only when you recorded that date, and will carry the
+date you recorded. A finish laid out over the duration will be
+`duration_from_early_start`, a start worked back from the finish
+`full_duration_backoff`, and a completed task's late dates will cite its own
+`early_start` and `early_finish`, not `project_finish`
+([#5443](https://gitlab.com/trueppm/trueppm/-/issues/5443)).
+
 ## Keeping the per-run samples
 
 From 0.5, `monte_carlo(project, return_samples=True)` will also hand back the

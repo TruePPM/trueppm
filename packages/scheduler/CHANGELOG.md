@@ -61,6 +61,13 @@ change between releases. Pin an exact version (e.g.
   was laid out over its full duration, past the data date, so the project finish and
   `monte_carlo()` read late until a working day had passed
   ([#5441](https://gitlab.com/trueppm/trueppm/-/issues/5441)).
+- `derive_value()` names the true cause of a completed task's dates. It cited
+  `actual_start` or `actual_finish` for a date nobody recorded, labeled a finish
+  computed from the duration `early_start`, and cited `project_finish` with the task's
+  own date. An actual is now cited only when it is recorded; a computed date is
+  `duration_from_early_start` or `full_duration_backoff`; a completed task's late
+  finish cites its own `early_finish`. No date changes and no `ContributionKind` is
+  added ([#5443](https://gitlab.com/trueppm/trueppm/-/issues/5443)).
 
 ## [0.5.0a2] - 2026-12-15
 
