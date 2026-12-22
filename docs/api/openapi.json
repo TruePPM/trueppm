@@ -20052,17 +20052,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BacklogItemBatchPullRequestRequest"
+                                "$ref": "#/components/schemas/BacklogItemBatchPullRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/BacklogItemBatchPullRequestRequest"
+                                "$ref": "#/components/schemas/BacklogItemBatchPullRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/BacklogItemBatchPullRequestRequest"
+                                "$ref": "#/components/schemas/BacklogItemBatchPullRequest"
                             }
                         }
                     },
@@ -80756,7 +80756,7 @@
                     "updated_at"
                 ]
             },
-            "BacklogItemBatchPullRequestRequest": {
+            "BacklogItemBatchPullRequest": {
                 "type": "object",
                 "description": "Body of ``POST /programs/{id}/backlog-items/pull-batch/`` (#1993).\n\nThe list is bounded because the whole batch runs in one request transaction,\nholding a row lock on every item until it commits.",
                 "properties": {

@@ -26,15 +26,18 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.projects.commit_moment import commit_project
 from trueppm_api.apps.projects.models import (
     BacklogItem,
     BacklogItemStatus,
     BacklogItemType,
     Calendar,
+    ChangesetEntry,
     Label,
     LabelColor,
     Program,
     Project,
+    ProjectLifecycle,
     Task,
     TaskLabel,
     TaskStatus,
@@ -1345,3 +1348,31 @@ def test_batch_pull_query_growth_per_item_stays_within_the_single_pull(
     measure(1)  # warm per-project rows (sequence, pending recalc)
     one, five = measure(1), measure(5)
     assert (five - one) / 4 <= _PULL_QUERY_BOUND / 2, (one, five)
+
+
+@pytest.mark.django_db
+def test_batch_pull_into_a_committed_plan_records_one_add_covering_every_task(
+    member: object, program: Program, project: Project
+) -> None:
+    """ADR-1477 §2: the batch is one structural act, amending the plan once."""
+    project.lifecycle = ProjectLifecycle.DRAFT
+    project.save(update_fields=["lifecycle"])
+    Task.objects.create(
+        project=project,
+        name="Committed work",
+        wbs_path="1",
+        duration=3,
+        early_start=date(2026, 3, 2),
+        early_finish=date(2026, 3, 4),
+    )
+    commit_project(project, user=member)
+    items = [_item(program, title=f"Item {i}") for i in range(3)]
+
+    resp = _batch(member, program, project.pk, [i.pk for i in items])
+
+    assert resp.status_code == 201, resp.data
+    entry = ChangesetEntry.objects.get(project=project)
+    assert (entry.kind, entry.author) == ("add", member)
+    assert sorted(str(pk) for pk in entry.task_ids) == sorted(
+        r["task_id"] for r in resp.data["results"]
+    )

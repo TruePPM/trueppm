@@ -4709,7 +4709,7 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
 BACKLOG_BATCH_PULL_MAX = 100
 
 
-class BacklogItemBatchPullRequestSerializer(serializers.Serializer[dict[str, Any]]):
+class BacklogItemBatchPullSerializer(serializers.Serializer[dict[str, Any]]):
     """Body of ``POST /programs/{id}/backlog-items/pull-batch/`` (#1993).
 
     The list is bounded because the whole batch runs in one request transaction,

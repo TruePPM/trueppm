@@ -191,7 +191,9 @@ would be rejected when you submit.
   In 0.5 you will be able to tick several proposed items and choose
   **Pull N to project** to send up to 100 of them to one project in a single
   step. The batch will be all or nothing: if any item can no longer be pulled,
-  none will be, and you will see why.
+  none will be, and you will see why. The web app will show the selection
+  checkboxes only to a Program Manager or above on the program; a Team Member
+  can still batch pull through the API.
 - **Projects** — the projects currently in this program. Every project in the
   program is listed, but only the ones you are a member of are links — because
   program membership does not carry into projects (see above), a project you
@@ -381,7 +383,7 @@ stays standalone, so no dependency ends up spanning two programs.
 | View program backlog                | Viewer                |
 | View resource contention (0.3)      | Resource Manager (Scheduler) |
 | Create / edit backlog items         | Team Member           |
-| Pull backlog item to project        | Team Member (on both program and target project) |
+| Pull backlog item to project        | Team Member (on both program and target project); ticking several in the web app (0.5) will need Program Manager on the program |
 | Add or remove projects              | Program Manager       |
 | Manage program membership           | Program Manager       |
 | Update program name / methodology   | Program Manager       |

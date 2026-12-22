@@ -43,6 +43,7 @@ STRUCTURAL: dict[str, str] = {
     "views.SprintViewSet.promote_action_item": "",
     "views.SprintViewSet.pull_action_item_to_sprint": "",
     "backlog_views.BacklogItemViewSet.pull": "",
+    "backlog_views.BacklogItemViewSet.pull_batch": "",
     "views.ProjectSyncView.post": f"{_A}.sync.upload.apply_task_changes",
     "views.MsProjectImportView.post": f"{_A}.msproject.tasks.import_msproject",
     "batch_operation_views.PasteManyOperationViewSet.undo": (

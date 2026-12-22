@@ -63,7 +63,7 @@ from trueppm_api.apps.projects.models import (
     Task,
 )
 from trueppm_api.apps.projects.serializers import (
-    BacklogItemBatchPullRequestSerializer,
+    BacklogItemBatchPullSerializer,
     BacklogItemSerializer,
     TaskSerializer,
 )
@@ -396,7 +396,7 @@ class BacklogItemViewSet(
 
     @extend_schema(
         summary="Pull several backlog items into one project's backlog",
-        request=BacklogItemBatchPullRequestSerializer,
+        request=BacklogItemBatchPullSerializer,
         responses={
             201: inline_serializer(
                 name="BacklogItemBatchPullResult",
@@ -439,7 +439,7 @@ class BacklogItemViewSet(
         per item, in request order.
         """
         self._resolve_program()
-        body = BacklogItemBatchPullRequestSerializer(data=request.data)
+        body = BacklogItemBatchPullSerializer(data=request.data)
         body.is_valid(raise_exception=True)
 
         project = self._resolve_pull_target(request, program_pk, body.validated_data["project_id"])
