@@ -27,7 +27,8 @@ export async function expectNoAxeViolations(context: Element = document.body): P
     runOnly: { type: 'rule', values: ['aria-dialog-name'] },
   });
   const summary = [...results.violations, ...dialogNames.violations].map(
-    (v) => `[${v.impact}] ${v.id}: ${v.help} -> ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
+    (v) =>
+      `[${v.impact}] ${v.id}: ${v.help} -> ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
   );
   if (summary.length > 0) {
     throw new Error(`axe violations:\n${summary.join('\n')}`);

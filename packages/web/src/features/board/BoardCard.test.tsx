@@ -1083,6 +1083,18 @@ describe('BoardCard', () => {
       expect(card).not.toHaveAttribute('tabindex');
     });
 
+    // #2211: the KeyboardSensor's activator used to sit on the card root, so it
+    // cancelled Enter/Space on every button inside the card (··· → Move to…).
+    it.each(['Enter', ' '])('leaves a "%s" press on an in-card button alone', (key) => {
+      renderCard({ onMenuMove: vi.fn() });
+      const code = key === ' ' ? 'Space' : key;
+      const notCancelled = fireEvent.keyDown(
+        screen.getByLabelText(`Actions for ${baseTask.name}`),
+        { key, code },
+      );
+      expect(notCancelled).toBe(true);
+    });
+
     it('pulls real DOM focus onto the card title when keyboard-focused', () => {
       const { container } = renderCard({ isKeyboardFocused: true });
       expect(container.querySelector('[data-card-title]')).toHaveFocus();
