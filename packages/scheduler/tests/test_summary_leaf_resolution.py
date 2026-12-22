@@ -126,8 +126,13 @@ def _schedule_reads(children_map: dict[str, list[str]], edges: list[tuple[str, s
     return counting.reads
 
 
-def _linked_chain(depth: int) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
-    return _chain(depth), [(f"s{i}", "x") for i in range(depth)]
+def _linked_phases(depth: int) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
+    """Two nested phases side by side, every other summary linked, in both directions."""
+    left = _chain(depth // 2, leaves=2)
+    right = {f"r{sid}": [f"r{kid}" for kid in kids] for sid, kids in left.items()}
+    links = [(f"s{i}", "x") for i in range(0, depth // 2, 2)]
+    links += [("x", f"rs{i}") for i in range(1, depth // 2, 2)]
+    return {**left, **right}, links
 
 
 def _wide_linked_chain(depth: int) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
@@ -143,7 +148,7 @@ def _roots_over_a_chain(depth: int) -> tuple[dict[str, list[str]], list[tuple[st
 
 
 @pytest.mark.parametrize("reads", [_find_cycle_reads, _schedule_reads])
-@pytest.mark.parametrize("shape", [_linked_chain, _wide_linked_chain, _roots_over_a_chain])
+@pytest.mark.parametrize("shape", [_linked_phases, _wide_linked_chain, _roots_over_a_chain])
 def test_reads_of_the_map_grow_linearly_with_depth(
     reads: Callable[[dict[str, list[str]], list[tuple[str, str]]], int],
     shape: Callable[[int], tuple[dict[str, list[str]], list[tuple[str, str]]]],
@@ -155,6 +160,6 @@ def test_reads_of_the_map_grow_linearly_with_depth(
 
 
 def test_a_deep_chain_schedules_without_recursion() -> None:
-    children_map, edges = _linked_chain(8000)
+    children_map, edges = _linked_phases(9000)
     assert find_cycle(edges, children_map=children_map).cycle is None
     assert _schedule_reads(children_map, edges) <= 12 * len(children_map)

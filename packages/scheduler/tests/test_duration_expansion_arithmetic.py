@@ -243,25 +243,26 @@ def _no_walk(first: date, days: int, cal: Calendar, *, forward: bool) -> date:
     raise AssertionError("laid out day by day")
 
 
-def test_schedule_over_a_century_closure_makes_no_walk(monkeypatch: pytest.MonkeyPatch) -> None:
-    """One hundred maximum-length tasks across a closure just inside the scan budget."""
-    days = MAX_CALENDAR_SCAN_DAYS - 5
-    cal = Calendar(working_days=0b0000001, exceptions=[_closure(date(2026, 1, 13), days)])
-    start = date(2026, 1, 5)
-    expected = cm._finish_from_start_walk(start, 36_525, cal)
+def test_schedule_across_a_long_closure_makes_no_walk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tasks of different lengths cross one long closure on the walk's own dates."""
+    days = MAX_CALENDAR_SCAN_DAYS - 9
+    cal = Calendar(working_days=0b0010010, exceptions=[_closure(date(2031, 6, 18), days)])
+    start = date(2031, 5, 6)  # a Tuesday
+    lengths = [15 + 40 * i for i in range(12)]
+    expected = {f"t{n}": cm._finish_from_start_walk(start, n, cal) for n in lengths}
+    assert min(expected.values()) > date(2131, 1, 1), "every task crosses the closure"
     monkeypatch.setattr(cm, "_walk_working_days", _no_walk)
     project = Project(
         id="p",
         name="p",
         start_date=start,
         calendar=cal,
-        tasks=[Task(id=f"t{i}", name="", duration=timedelta(days=36_525)) for i in range(100)],
+        tasks=[Task(id=f"t{n}", name="", duration=timedelta(days=n)) for n in lengths],
         dependencies=[],
     )
     result = schedule(project)
-    assert {(t.early_start, t.early_finish, t.late_start) for t in result.tasks} == {
-        (start, expected, start)
-    }
+    assert {t.id: t.early_finish for t in result.tasks} == expected
+    assert {t.early_start for t in result.tasks} == {start}
 
 
 # ---------------------------------------------------------------------------
