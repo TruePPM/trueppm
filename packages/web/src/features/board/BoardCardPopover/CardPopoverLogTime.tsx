@@ -68,8 +68,9 @@ export function CardPopoverLogTime({
     hoursRef.current?.focus();
   }, []);
 
-  // Inside the task drawer or focus view, typed text holds up a close or task swap
-  // (#2153). A no-op in the board popover, which has no provider.
+  // Typed text holds up a close or task swap in the task drawer, and "Back to
+  // schedule" in the focus view (#2153). A no-op in the board popover, which has
+  // no provider.
   useReportComposerDirty(hours.trim() !== '' || note.trim() !== '');
 
   const today = todayIso();

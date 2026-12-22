@@ -455,7 +455,9 @@ describe('ExternalLinksSection — refresh', () => {
     vi.clearAllMocks();
     baseMocks();
     useLinksMock.mockReturnValue({
-      links: [link({ id: 'l1', title: 'MR 5', provider: 'github', url: 'https://github.com/a/b/pull/5' })],
+      links: [
+        link({ id: 'l1', title: 'MR 5', provider: 'github', url: 'https://github.com/a/b/pull/5' }),
+      ],
       isLoading: false,
       error: null,
     });
@@ -1114,5 +1116,16 @@ describe('ExternalLinksSection unsaved text', () => {
     expect(onDirtyChange).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Link title'), { target: { value: 'Spec v2' } });
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('reads clean once the URL is cleared, though a hidden title was typed', () => {
+    useLinksMock.mockReturnValue({ links: [], isLoading: false, error: null });
+    const onDirtyChange = renderDirty();
+    const url = screen.getByLabelText('Add a link URL');
+    fireEvent.change(url, { target: { value: 'https://example.com/spec' } });
+    fireEvent.change(screen.getByLabelText('Link title'), { target: { value: 'Spec' } });
+    fireEvent.change(url, { target: { value: '' } });
+    expect(screen.queryByLabelText('Link title')).not.toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
 });

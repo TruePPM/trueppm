@@ -44,7 +44,7 @@ export function BacklogToasts({ controller }: BacklogToastsProps) {
 
   if (toast.kind === 'error') {
     return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,calc(var(--offline-banner-top,0px)+8px))] z-50 flex justify-center px-4">
         <div
           role="alert"
           className="pointer-events-auto w-full max-w-[520px] rounded-card border border-l-[3px] border-semantic-critical bg-neutral-surface p-3"
@@ -108,7 +108,7 @@ export function BacklogToasts({ controller }: BacklogToastsProps) {
       : null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,calc(var(--offline-banner-top,0px)+8px))] z-50 flex justify-center px-4">
       <div
         role="status"
         className="pointer-events-auto flex items-center gap-3 rounded-card bg-neutral-text-primary px-4 py-2.5 text-sm text-neutral-text-inverse border border-neutral-border"

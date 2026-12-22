@@ -1666,7 +1666,7 @@ function MobileComposeControls({
       type="button"
       onClick={onOpen}
       title="Add task"
-      className="fixed bottom-16 right-4 w-14 h-14 rounded-full bg-brand-primary
+      className="fixed bottom-[max(4rem,calc(var(--offline-banner-top,0px)+8px))] right-4 w-14 h-14 rounded-full bg-brand-primary
             border border-brand-primary-dark text-neutral-text-inverse flex items-center justify-center
             text-2xl font-light md:hidden z-10
             focus:ring-2 focus:ring-white focus:ring-offset-2

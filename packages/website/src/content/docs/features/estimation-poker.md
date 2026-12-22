@@ -24,9 +24,10 @@ poker** card appears in the planning workspace.
    (Fibonacci, Linear, or T-shirt sizes), or "?" for unsure. Votes are **hidden** while the round is open — you see only how many people
    have voted, never who voted what, so nobody anchors on the first number called out.
 3. **Reveal.** The facilitator reveals all votes at once. Every card is shown side by side.
-4. **Discuss the outlier.** When the spread is wide — the highest and lowest votes diverge by
-   at least two cards on the project's scale — the card surfaces an **outlier** prompt, the cue to ask "why are we 3
-   versus 13?" before settling.
+4. **Discuss the outlier.** When the spread is wide — the highest and lowest votes differ by
+   at least twice the step between cards at the median vote on the project's scale — the card
+   surfaces an **outlier** prompt, the cue to ask "why are we 3 versus 13?" before settling.
+   On T-shirt sizes, M against XL does not trigger it.
 5. **Commit.** The facilitator commits the agreed value (defaulting to the team's
    most-common vote). Committing writes the number straight to the story's **story points**
    and closes the round, and the card advances to the next unestimated candidate.

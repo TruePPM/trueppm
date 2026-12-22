@@ -39,6 +39,7 @@ import {
   type RecurrenceFrequency,
 } from '@/lib/recurrence';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
+import { useReportComposerDirty } from '../ComposerDirtyContext';
 
 const FREQUENCY_OPTIONS: ReadonlyArray<{ value: RecurrenceFrequency; label: string }> = [
   { value: 'DAILY', label: 'Daily' },
@@ -177,10 +178,7 @@ function CpmExclusionBanner() {
       {/* Body copy uses the high-contrast neutral token, not amber-on-amber-bg
           (which fails WCAG 1.4.3 at body size). The warning is still carried by the
           amber border, tint, and glyph. */}
-      <WarningIcon
-        aria-hidden="true"
-        className="mt-0.5 h-3 w-3 shrink-0 text-semantic-warning"
-      />
+      <WarningIcon aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0 text-semantic-warning" />
       <span>
         <strong className="font-semibold">Heads up:</strong> recurrences aren&apos;t added to the
         schedule&apos;s CPM compute — they run parallel to the project plan, not as a dependency in
@@ -232,9 +230,12 @@ interface FormProps {
 
 /** The Scheduler+ editor — create (no rule) or edit (existing rule). */
 function RecurrenceForm({ taskId, rule, onClose }: FormProps) {
-  const [draft, setDraft] = useState<RecurrenceRuleInput>(() =>
+  const [initialDraft] = useState<RecurrenceRuleInput>(() =>
     rule ? draftFromRule(rule) : defaultDraft(taskId),
   );
+  const [draft, setDraft] = useState(initialDraft);
+  // Saving and Cancel both close the form, which withdraws the report.
+  useReportComposerDirty(JSON.stringify(draft) !== JSON.stringify(initialDraft));
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -669,7 +670,12 @@ export function RecurrenceSection({ taskId, projectId, userRole, canEdit }: Draw
 
   if (isLoading || roleLoading) {
     return (
-      <div role="status" className="flex flex-col gap-2" aria-busy="true" aria-label="Loading recurrence">
+      <div
+        role="status"
+        className="flex flex-col gap-2"
+        aria-busy="true"
+        aria-label="Loading recurrence"
+      >
         {[0, 1, 2].map((i) => (
           <div
             key={i}

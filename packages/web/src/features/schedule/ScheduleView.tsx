@@ -426,7 +426,7 @@ function ScheduleActionToastRenderer() {
       role="status"
       aria-live="polite"
       {...pauseHandlers}
-      className="fixed bottom-14 left-1/2 -translate-x-1/2 z-[60] min-w-[280px] max-w-[420px] px-4 py-2 rounded-card border border-neutral-border bg-neutral-surface-raised text-[13px] text-neutral-text-primary flex items-center gap-3"
+      className="fixed bottom-[max(3.5rem,calc(var(--offline-banner-top,0px)+8px))] left-1/2 -translate-x-1/2 z-[60] min-w-[280px] max-w-[420px] px-4 py-2 rounded-card border border-neutral-border bg-neutral-surface-raised text-[13px] text-neutral-text-primary flex items-center gap-3"
     >
       <span className="flex-1">{toast.message}</span>
       {toast.action && (
@@ -6056,7 +6056,7 @@ function ScheduleOverlayLayer({
       {dragPhase === 'error' && (
         <div
           role="alert"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-card border border-neutral-border bg-neutral-surface text-sm text-neutral-text-primary"
+          className="fixed bottom-[max(1rem,calc(var(--offline-banner-top,0px)+8px))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-card border border-neutral-border bg-neutral-surface text-sm text-neutral-text-primary"
         >
           You&apos;re offline — change not saved.
         </div>
@@ -6066,7 +6066,7 @@ function ScheduleOverlayLayer({
       {scheduleError && (
         <div
           role="alert"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-card border border-neutral-border bg-neutral-surface text-sm text-neutral-text-primary"
+          className="fixed bottom-[max(1rem,calc(var(--offline-banner-top,0px)+8px))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-card border border-neutral-border bg-neutral-surface text-sm text-neutral-text-primary"
         >
           {scheduleError}
         </div>
@@ -6079,7 +6079,7 @@ function ScheduleOverlayLayer({
       {/* Paste-many receipt (#2724) — stays up until Undo/Keep/remap, not on a
           timer, since its needs-a-duration count stays F8-walkable while shown. */}
       {pasteMany.receipt && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-full max-w-xl px-4">
+        <div className="fixed bottom-[max(1rem,calc(var(--offline-banner-top,0px)+8px))] left-1/2 -translate-x-1/2 z-50 w-full max-w-xl px-4">
           <PasteReceiptStrip
             summary={pasteMany.receipt.summary}
             isUndoing={pasteMany.isUndoing}
@@ -6180,7 +6180,7 @@ function ScheduleOverlayLayer({
       {(isExporting || exportError) && (
         <div
           role={exportError ? 'alert' : 'status'}
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-card border border-neutral-border bg-neutral-surface text-sm text-neutral-text-primary"
+          className="fixed bottom-[max(1rem,calc(var(--offline-banner-top,0px)+8px))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-card border border-neutral-border bg-neutral-surface text-sm text-neutral-text-primary"
         >
           {exportError ?? 'Preparing your export…'}
         </div>

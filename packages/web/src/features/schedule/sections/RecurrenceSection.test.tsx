@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
+import { ComposerDirtyProvider } from '../ComposerDirtyContext';
 import { RecurrenceSection } from './RecurrenceSection';
 import type { TaskRecurrenceRule } from '@/hooks/useRecurrenceRule';
 import { ROLE_VIEWER, ROLE_MEMBER, ROLE_OWNER } from '@/lib/roles';
@@ -44,7 +45,6 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
-
 
 function fixtureRule(overrides: Partial<TaskRecurrenceRule> = {}): TaskRecurrenceRule {
   return {
@@ -151,7 +151,9 @@ describe('RecurrenceSection form', () => {
     // Active toggles are enabled; deferred ones are disabled and flagged.
     expect(screen.getByRole('checkbox', { name: /Inherit assignees/i })).toBeEnabled();
     expect(screen.getByRole('checkbox', { name: /Inherit subtasks/i })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: /Notify assignees the morning of/i })).toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', { name: /Notify assignees the morning of/i }),
+    ).toBeDisabled();
     expect(screen.getAllByText('Not active yet')).toHaveLength(2);
   });
 
@@ -181,7 +183,9 @@ describe('RecurrenceSection form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add recurrence' }));
     // Deselect the only selected weekday (today's). Toggle every set day off by
     // clicking the pressed ones, then attempt save.
-    const dayButtons = screen.getByRole('group', { name: 'Days of week' }).querySelectorAll('button');
+    const dayButtons = screen
+      .getByRole('group', { name: 'Days of week' })
+      .querySelectorAll('button');
     dayButtons.forEach((btn) => {
       if (btn.getAttribute('aria-pressed') === 'true') fireEvent.click(btn);
     });
@@ -343,7 +347,9 @@ describe('RecurrenceForm — time, timezone, monthly day, and toggles', () => {
 
   it('toggling the active "Inherit assignees" checkbox flips it off', () => {
     openCreateForm();
-    const assignees = screen.getByRole<HTMLInputElement>('checkbox', { name: /Inherit assignees/i });
+    const assignees = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: /Inherit assignees/i,
+    });
     expect(assignees.checked).toBe(true);
     fireEvent.click(assignees);
     expect(assignees.checked).toBe(false);
@@ -392,7 +398,9 @@ describe('RecurrenceForm — save/cancel lifecycle', () => {
 
   it('a create server error surfaces the joined DRF message', () => {
     mockMutate.mockImplementation((_vars, opts) =>
-      opts?.onError?.({ response: { data: { weekdays: ['Pick a weekday.'], detail: 'Bad input' } } }),
+      opts?.onError?.({
+        response: { data: { weekdays: ['Pick a weekday.'], detail: 'Bad input' } },
+      }),
     );
     openCreateForm();
     fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
@@ -417,6 +425,41 @@ describe('RecurrenceForm — save/cancel lifecycle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add recurrence' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/Could not save the recurrence/i);
+  });
+});
+
+describe('RecurrenceForm — unsaved-changes report (#2153)', () => {
+  function renderGuarded() {
+    const onDirtyChange = vi.fn<(dirty: boolean) => void>();
+    renderWithProviders(
+      <ComposerDirtyProvider onDirtyChange={onDirtyChange}>
+        <RecurrenceSection taskId="t1" projectId="p1" canEdit />
+      </ComposerDirtyProvider>,
+    );
+    return onDirtyChange;
+  }
+
+  it('is dirty only while the draft differs, and clean after Cancel', () => {
+    const onDirtyChange = renderGuarded();
+    fireEvent.click(screen.getByRole('button', { name: 'Add recurrence' }));
+    expect(onDirtyChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Weekly' }));
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('is clean after a successful save', () => {
+    mockMutate.mockImplementation((_vars, opts) => opts?.onSuccess?.());
+    const onDirtyChange = renderGuarded();
+    fireEvent.click(screen.getByRole('button', { name: 'Add recurrence' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Add recurrence' }));
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
 });
 
@@ -600,8 +643,9 @@ function withDateTimeFormat(stub: DateTimeFormatCtor, run: () => void) {
 
 describe('RecurrenceForm — timezone environment fallbacks', () => {
   it('falls back to UTC when the engine reports no resolved time zone', () => {
-    const blank = (() => ({ resolvedOptions: () => ({ timeZone: '' }) })) as unknown as
-      DateTimeFormatCtor;
+    const blank = (() => ({
+      resolvedOptions: () => ({ timeZone: '' }),
+    })) as unknown as DateTimeFormatCtor;
     withDateTimeFormat(blank, () => {
       render(true);
       fireEvent.click(screen.getByRole('button', { name: 'Add recurrence' }));
