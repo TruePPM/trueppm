@@ -260,6 +260,10 @@ count (or resource or dependency-link count) exceeds it, rather than partially
 processing an oversized file. 20,000 tasks is far above any realistic
 hand-authored schedule.
 
+From 0.5 an MS Project import will also have two fixed limits, on outline depth and on
+the length of a calendar exception. They are listed under
+[Import limits](/features/msproject-import-export/#import-limits).
+
 **Converting a `.mpp` is a bigger risk than parsing MSPDI XML.** MS Project's
 binary `.mpp` format is converted to XML by an external MPXJ (Java) subprocess. A
 decompression-bomb `.mpp`, still comfortably inside the 50 MB upload cap, can

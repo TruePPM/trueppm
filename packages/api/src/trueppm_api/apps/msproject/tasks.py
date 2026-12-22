@@ -176,6 +176,8 @@ def import_msproject(
 
     After import, triggers a CPM recalculation via the scheduling outbox.
     """
+    from trueppm_api.apps.msproject.parser import MsProjectImportError
+
     gone = ProjectGoneGuard("import.msproject", project_id)
     with gone, _get_tracker(self, project_id, initiated_by_id) as tracker:
         file_content = base64.b64decode(file_content_b64)
@@ -185,7 +187,7 @@ def import_msproject(
 
         try:
             project_data = _parse_import_bytes(file_content, ext)
-        except Exception:
+        except Exception as exc:
             # A parse/format error is deterministic: retrying the same bytes will
             # always fail. Mark the outbox row DEAD (terminal) so the orphan drain
             # stops re-dispatching it forever (ADR-0092). The TaskRunTracker records
@@ -193,8 +195,13 @@ def import_msproject(
             # (broker, timeout, transient DB) happen later and leave the row
             # DISPATCHED for the normal drain/retry path.
             if import_request_id:
+                # A limit refusal says which limit and what to change; anything else
+                # is a parser's own wording, which means nothing to an operator.
                 _mark_import_dead(
-                    import_request_id, f"{filename} could not be read as an MS Project file."
+                    import_request_id,
+                    str(exc)
+                    if isinstance(exc, MsProjectImportError)
+                    else f"{filename} could not be read as an MS Project file.",
                 )
             raise
 
