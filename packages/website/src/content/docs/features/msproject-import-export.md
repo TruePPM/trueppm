@@ -171,7 +171,8 @@ error names the limit. The upload size and row limits are set by the operator; s
 
 :::note[Ships in 0.5]
 Both limits in this table ship in 0.5, as does an import error that names the limit a
-file is over. 0.4 reports a file over the row limit as one that could not be read.
+file is over. In 0.4 the project history lists a file over the row limit as **Failed**
+and does not say which limit it is over.
 :::
 
 ## Export a project
