@@ -80,6 +80,8 @@ class LinkGraph:
         self.loop: list[str] | None = None
         #: Whether the graph as stored expands to its leaves.
         self._expands = True
+        #: Whether :meth:`passes` asks the engine to expand the graph.
+        self._confirms_expansion = True
         self._leaves: LeafIndex | None = None
         self._reach: Reachability | None = None
         self._too_wide: str | None = None
@@ -160,6 +162,15 @@ class LinkGraph:
         found = self._leaves.conflict(link, alone=not self._expands)
         return None if found is None else ConflictingLink(*found)
 
+    @property
+    def expands(self) -> bool:
+        """Whether the graph as stored expands to its leaves, once it has been opened."""
+        return self._expands
+
+    def leave_expansion_unconfirmed(self) -> None:
+        """Keep :meth:`passes` to the cycle check from here on."""
+        self._confirms_expansion = False
+
     def add(self, link: TypedEdge) -> None:
         """Add an accepted link."""
         self.links.append(link)
@@ -173,12 +184,18 @@ class LinkGraph:
         """Whether the engine takes the graph as it now is, where it took it as stored."""
         if not self._grown or not self._opened or self._refusal is not None:
             return True
+        # A link is held to the size limit in the graph it is judged in, so only links
+        # judged in their own project take a program past it. The program is then too
+        # large to check, which refuses a later cross-project link and none of these.
+        too_large = self._leaves is not None and self._leaves.pairs > MAX_EXPANDED_EDGES
         try:
             if self.loop is None and self._find_cycle():
                 return False
         except InvalidScheduleInput:
-            return False
-        return not self._expands or self._expansion_passes()
+            return too_large
+        if too_large or not self._expands or not self._confirms_expansion:
+            return True
+        return self._expansion_passes()
 
 
 class DependencyBatchGraph:
@@ -300,9 +317,16 @@ class DependencyBatchGraph:
         link: TypedEdge = (pred, succ, dependency.dep_type, dependency.lag)
         pred_project = dependency.predecessor.project_id
         succ_project = dependency.successor.project_id
-        if pred_project in self._projects:
-            self._projects[pred_project].add(link)
         program = self._programs.get(self._program_of.get(pred_project))
+        if pred_project in self._projects:
+            project = self._projects[pred_project]
+            project.add(link)
+            # A link judged in the program is not compared with the project's own links
+            # when the program did not expand as stored, so the project's expansion is
+            # not this batch's to answer for either.
+            in_program = pred_project != succ_project or self._crosses.get(pred_project)
+            if in_program and program is not None and not program.expands:
+                project.leave_expansion_unconfirmed()
         if program is not None:
             program.add(link)
         if pred_project != succ_project:

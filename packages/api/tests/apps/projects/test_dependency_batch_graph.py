@@ -24,7 +24,7 @@ from django.core.validators import MaxValueValidator
 from django.db import DatabaseError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
-from trueppm_scheduler import expand_summary_dependencies, find_cycle
+from trueppm_scheduler import MAX_EXPANDED_EDGES, expand_summary_dependencies, find_cycle
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.dependency_batch import MAX_NAMED_CYCLES, DependencyBatchGraph
@@ -163,12 +163,50 @@ def one_link_at_a_time() -> Iterator[None]:
         yield
 
 
+@contextmanager
+def confirmed() -> Iterator[None]:
+    """Assert the engine confirmed the batch's graphs, so no link was checked again."""
+    results: list[bool] = []
+    confirm = DependencyBatchGraph.confirm
+
+    def spy(graph: DependencyBatchGraph) -> bool:
+        results.append(confirm(graph))
+        return results[-1]
+
+    with patch.object(DependencyBatchGraph, "confirm", spy):
+        yield
+    assert results == [True]
+
+
 def rolled_back(world: World, rows: list[dict[str, Any]]) -> dict[str, Any]:
     """The outcome of a batch, with its writes undone."""
     with transaction.atomic():
         outcome = world.send(rows)
         transaction.set_rollback(True)
     return outcome
+
+
+def _store_disagreement(world: World, number: int) -> None:
+    """Store two links of different types that land on one leaf pair of a project."""
+    phase, child, after = (world.tasks[number][i] for i in (0, 1, 12))
+    Dependency.objects.filter(predecessor__in=(phase, child), successor=after).delete()
+    Dependency.objects.create(predecessor=child, successor=after, dep_type="SS")
+    Dependency.objects.create(predecessor=phase, successor=after)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("disorder", [0.15, 0.6, 1.0])
+@pytest.mark.parametrize("seed", range(4))
+def test_a_batch_beside_a_project_that_does_not_expand(seed: int, disorder: float) -> None:
+    """The same comparison where another project of the program holds a disagreement."""
+    world = World(2000 + seed, linked=True)
+    _store_disagreement(world, 1)
+    rows = world.batch(30, disorder=disorder)
+    with one_link_at_a_time():
+        expected = rolled_back(world, rows)
+    with confirmed():
+        assert rolled_back(world, rows) == expected
+    assert expected["status"] == 207
 
 
 @pytest.mark.django_db
@@ -337,6 +375,73 @@ def test_work_on_the_whole_graph_does_not_grow_with_the_batch(world: World, link
     small, large = cost(5), cost(50)
     assert small == large
     assert large[1] <= (5 if linked else 3)
+
+
+def test_another_projects_disagreement_does_not_add_engine_calls(world: World) -> None:
+    """The program does not expand as stored, and the batch adds a disagreement of its own."""
+    tasks = world.tasks[0]
+    phase, child, after = tasks[0], tasks[1], tasks[12]
+    Dependency.objects.create(predecessor=tasks[15], successor=world.tasks[1][15])
+    _store_disagreement(world, 1)
+    leaves = [t for i, t in enumerate(tasks) if i not in (0, 4, 8)]
+    pairs = [(a, b) for i, a in enumerate(leaves) for b in leaves[i + 1 :]]
+    rows = [_link(child, after), _link(phase, after, "FF")]
+    rows += [_link(a, b) for a, b in pairs if (a, b) != (child, after)][:48]
+
+    def engine_calls(size: int) -> int:
+        with links_read_by_the_engine() as sizes, confirmed():
+            links = rolled_back(world, rows[:size])["links"]
+        assert len(links["applied"]) == size
+        return len(sizes)
+
+    assert engine_calls(10) == engine_calls(50)
+    _both_ways(world, rows)
+
+
+def test_a_cross_project_link_can_disagree_beside_a_stored_disagreement(world: World) -> None:
+    """The first project's own graph holds the cross-project link and does not expand."""
+    phase, child, last = world.tasks[0][0], world.tasks[0][1], world.tasks[0][15]
+    target = world.tasks[1][13]
+    Dependency.objects.create(predecessor=phase, successor=target)
+    _store_disagreement(world, 1)
+    rows = [_link(world.tasks[0][12], last), _link(child, target, "SS")]
+    with confirmed():
+        rolled_back(world, rows)
+    assert len(_both_ways(world, rows)["applied"]) == 2
+
+
+def test_a_batch_beside_a_project_that_holds_a_loop(world: World) -> None:
+    """A link between a phase and its own child elsewhere leaves this project's to decide."""
+    phase, child, after, last = (world.tasks[0][i] for i in (0, 1, 12, 15))
+    Dependency.objects.create(predecessor=last, successor=world.tasks[1][15])
+    Dependency.objects.create(predecessor=world.tasks[1][0], successor=world.tasks[1][1])
+    rows = [_link(child, after), _link(phase, after, "FF"), _link(after, child)]
+    with confirmed():
+        links = rolled_back(world, rows)["links"]
+    # The guard refuses the loop this project would hold on its own.
+    assert [row["index"] for row in links["applied"]] == [1]
+    assert [row["code"] for row in links["rejected"]] == ["cyclic_dependency"] * 2
+
+
+def test_links_of_one_project_can_fill_the_program(world: World) -> None:
+    """A project with no link outside itself is held to the size limit on its own."""
+    side = 500
+    assert side * side == MAX_EXPANDED_EDGES
+    project = world.projects[1]
+    paths = [p for phase in "89" for p in (phase, *(f"{phase}.{n + 1}" for n in range(side)))]
+    wide = [
+        Task(project=project, name="w", duration=1, wbs_path=path, short_id=f"w{n}")
+        for n, path in enumerate(paths)
+    ]
+    Task.objects.bulk_create(wide)
+    Dependency.objects.create(predecessor=wide[0], successor=wide[side + 1])
+    a, b, c = world.tasks[0][12:15]
+    # The first row loads the program, already at the limit, and is refused there.
+    rows = [_link(world.tasks[1][12], world.tasks[2][12]), _link(a, b), _link(b, c)]
+    links = _both_ways(world, rows)
+    assert [row["index"] for row in links["applied"]] == [1, 2]
+    with confirmed():
+        rolled_back(world, rows)
 
 
 def test_one_refusal_costs_few_engine_calls(world: World) -> None:
