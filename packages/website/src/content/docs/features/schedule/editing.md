@@ -134,7 +134,9 @@ Changing the type or lag of an accepted cross-project link sends it back to **pe
 
 **Relationship** is which ends are tied together, and its four options are worded for the direction in force — in successor mode "This finishes → successor starts", in predecessor mode "Predecessor finishes → this starts". They describe the same four types either way; the wording exists because an arrow alone means opposite things on the two sides. Changing direction resets this to Finish-to-Start, since a relationship chosen for one side rarely survives the flip. A **?** beside the field explains all four types and how lag reads.
 
-The **lag** field takes a lag in days, where a **negative** number is a *lead*: `-2` lets the successor start two days before the predecessor's constraint would otherwise allow.
+The **lag** field takes a lag in **calendar days**, weekends and holidays included, and the resulting date then moves **forward** to the next working day. A **negative** number is a *lead*: `-2` counts two calendar days back from where the link would otherwise put the successor. This differs from MS Project, which counts lag in working time by default.
+
+For example, on a Monday-to-Friday calendar a predecessor finishes on Monday 8 March 2027. With no lag the successor starts on Tuesday 9 March. With `-2`, counting back lands on Sunday 7 March, which moves forward to Monday 8 March: one working day earlier, not two. See [the project manager guide](/guides/project-managers/#automatic-cpm-critical-path-method-on-every-change) for how a weekend can also absorb a positive lag.
 
 Under the three, a plain-language line restates the link you are about to create, naming both tasks — "“Foundation” must finish before “Framing” starts." Before you highlight a row it names the gap instead ("the task you pick"), so it is readable while you are still deciding. Whatever the two say is what the next link you add is created with, so a non-Finish-to-Start link is stated once, here, rather than created as Finish-to-Start and corrected afterwards in the drawer.
 
