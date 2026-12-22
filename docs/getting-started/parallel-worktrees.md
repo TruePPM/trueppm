@@ -100,6 +100,15 @@ wt: another agent/worktree is likely on it. Re-run with --force to take it over.
 - **Release** — `wt remove` and `wt prune` clear the label automatically when the
   worktree is torn down. To release a `claim` you never turned into a worktree
   (or clear a lock by hand), run `scripts/wt release 600`.
+- **Sweep** — `wt prune` also ends by removing the label from every **closed**
+  issue that still carries it, whether or not that issue ever had a worktree (a
+  bare `wt claim`, one branch that closed several issues, a worktree removed by
+  hand). It posts no comment on those issues, and it never touches an open issue:
+  a stale claim on an open issue is for a person to decide (`wt release <issue>`).
+  If the listing fails, prune says "sweep skipped" and still exits 0. A release
+  that fails (for example a 403) is named by issue number with the retry command,
+  and the summary counts only releases that worked (`Locks released on closed
+  issues: N`).
 
 The lock is **best-effort visibility**: if `glab` isn't installed or a call
 fails, `wt` warns and still creates the worktree — it never blocks worktree
