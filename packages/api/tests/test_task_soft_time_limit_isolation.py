@@ -55,6 +55,7 @@ _EXEMPT: dict[tuple[str, str], tuple[int, str]] = {
         1,
         "management command, never a task: the Celery ping probe",
     ),
+    ("workflows/testing.py", "_compensate"): (1, "test backend; never runs inside a Celery task"),
     ("apps/agents/deferred.py", "drain_agent_actions"): (1, "request-path drain"),
     ("apps/integrations/me_work.py", "_maybe_enqueue_on_open_refresh"): (1, "request path"),
     ("apps/notifications/email_health.py", "_txt_records"): (2, "admin request path (DNS)"),
