@@ -574,6 +574,7 @@ export default defineConfig({
                 { slug: "api/reference/projects" },
                 { slug: "api/reference/programs" },
                 { slug: "api/reference/tasks" },
+                { slug: "api/reference/scheduling" },
                 { slug: "api/reference/sprints" },
                 { slug: "api/reference/resources" },
                 { slug: "api/reference/templates" },
@@ -597,6 +598,7 @@ export default defineConfig({
             { slug: "embedding/standalone" },
             { slug: "embedding/django" },
             { slug: "embedding/fastapi" },
+            { slug: "embedding/upgrade-from-0-4" },
           ],
         },
         // --- Architecture (evaluators + contributors) ---

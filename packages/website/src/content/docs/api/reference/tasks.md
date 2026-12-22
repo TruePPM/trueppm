@@ -276,6 +276,8 @@ Acknowledgment is an audit act — "seen, handling it" — not a schedule change
 
 ## Monte Carlo
 
+The complete Monte Carlo, forecast and what-if contract (roles, parameters, errors, every response field) is in the [Scheduling and forecast API](/api/reference/scheduling/#monte-carlo). The rows below are a summary.
+
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/v1/projects/{id}/monte-carlo/` | Queue a probabilistic schedule simulation on a worker. Answers `202` with `{task_run_id, status, n_simulations}`; poll `GET /api/v1/projects/{id}/task-runs/{task_run_id}/` until `status` is `success` (then read `monte-carlo/latest/`) or `failed` (`result_summary` holds the refusal body plus `status_code`). In 0.4 this ran synchronously and returned the forecast in a `200` |
@@ -303,6 +305,8 @@ or the request is refused. From 0.5 the refusal is HTTP `400` with
 [Configuration](/administration/configuration/).
 
 ## Schedule what-if
+
+The full request and response tables, and how this differs from the Monte Carlo what-if, are in the [Scheduling and forecast API](/api/reference/scheduling/#schedule-what-if-would-these-moves-be-safe-to-apply).
 
 | Method | Path | Description |
 |--------|------|-------------|

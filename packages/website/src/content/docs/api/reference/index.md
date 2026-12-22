@@ -33,6 +33,7 @@ http://localhost:8000/api/v1/
 - [Programs API](/api/reference/programs/) — programs, program membership sync, and the program backlog.
 - [Tasks and dependencies API](/api/reference/tasks/) — tasks, attachments, dependencies, cross-project slip conflicts, Monte Carlo, task relations, acceptance criteria and recurrence rules.
 - [Project templates and import API](/api/reference/templates/) — project templates, import templates, and import provenance.
+- [Scheduling and forecast API](/api/reference/scheduling/) — recalculate, derivation, driving chain, feasibility, schedule what-if, Monte Carlo and its what-if, forecasts, program schedule, and run history, with roles, parameters, errors and rate limits.
 - [Sprints and estimation API](/api/reference/sprints/) — sprint cadence generation, sprint–milestone binding, scope and duration changes, estimation poker, retro items and velocity suggestions.
 - [Resources and time API](/api/reference/resources/) — resources, task-resource assignments, the project roster, teams, skills, and time tracking.
 - [Webhooks, sync and sharing API](/api/reference/collaboration/) — webhooks, offline sync, integrations, notification preferences, mention groups, assets, public share links, agent actions and user search.

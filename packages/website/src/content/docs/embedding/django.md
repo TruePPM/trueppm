@@ -220,31 +220,72 @@ wrapper). Calling `.delay()` inside a transaction means the task may execute
 before the database change is visible, resulting in a stale CPM result.
 :::
 
-## 3. Trigger on task update
+## 3. Trigger on every write that changes a date
 
-Wire `enqueue_recalculate` to your task update view:
+A schedule is a function of the whole project, so any write that changes an input
+makes every stored date stale until a recalculation runs. Wire
+`enqueue_recalculate` to **every** such write, not only task updates:
+
+- **task create** (a new task joins the network and can move its successors),
+- **task update**, when a field the engine reads changes,
+- **task delete** (a deleted predecessor releases its successors),
+- **every dependency write** (create, update and delete), through whichever endpoint
+  it arrives: a nested `dependencies` list on a task update is one route, but a
+  separate dependency endpoint, an import or a bulk edit is another, and none of them
+  passes through `perform_update`,
+- **project update**, when `status_date`, `start_date` or the project calendar
+  change, and a calendar edit (working days or exceptions).
+
+Calling `enqueue_recalculate` after the transaction commits, from one place, is safer
+than copying the call into each view. A Django signal on `post_save` and `post_delete`
+for the task, dependency and calendar models catches writes that bypass your views
+(an admin edit, a management command). `bulk_create`, `bulk_update` and
+queryset `update()` send no signal, so call `enqueue_recalculate` explicitly after one:
 
 ```python
-# tasks/views.py
-from rest_framework.viewsets import ModelViewSet
-from scheduling.tasks import enqueue_recalculate
+# scheduling/signals.py
+from django.db.models.signals import post_delete, post_save
+from django.dispatch import receiver
+
+from .models import Dependency, Task
+from .tasks import enqueue_recalculate
+
+# Fields on Task that the engine reads for dates. Anything else (name, description)
+# does not need a recalculation.
+CPM_FIELDS = {
+    "duration", "percent_complete", "planned_start", "actual_start",
+    "actual_finish", "calendar",
+}
+# Fields read only by the Monte Carlo forecast. A change here leaves every date
+# as it was, but the stored forecast is stale. Recalculate on them only if you
+# also persist and show a forecast.
+FORECAST_FIELDS = {
+    "optimistic_duration", "most_likely_duration", "pessimistic_duration",
+    "story_points", "delivery_mode",
+}
 
 
-class TaskViewSet(ModelViewSet):
-    def perform_update(self, serializer):
-        instance = serializer.save()
-        # Only fields that affect the CPM graph need a recalculation.
-        cpm_fields = {
-            "duration", "dependencies", "percent_complete", "planned_start",
-            "actual_start", "actual_finish", "calendar",
-        }
-        if cpm_fields & set(serializer.validated_data):
-            enqueue_recalculate(project_id=instance.project_id)
+@receiver(post_save, sender=Task)
+def task_saved(sender, instance, created, update_fields, **kwargs):
+    changed = CPM_FIELDS | FORECAST_FIELDS
+    if created or update_fields is None or changed & set(update_fields):
+        enqueue_recalculate(project_id=instance.project_id)
+
+
+@receiver(post_delete, sender=Task)
+@receiver(post_save, sender=Dependency)
+@receiver(post_delete, sender=Dependency)
+def graph_changed(sender, instance, **kwargs):
+    enqueue_recalculate(project_id=instance.project_id)
 ```
 
 The guide also passes project-level inputs, so call `enqueue_recalculate()` from
 the project's own update path whenever `status_date`, `start_date` or the project
 calendar change, not only from task updates.
+
+The `story_points`, `delivery_mode` and three-point estimate fields feed Monte Carlo
+only. A change to them moves no date, so skip the recalculation if you do not store a
+forecast.
 
 ## 4. Calendar from the database
 
