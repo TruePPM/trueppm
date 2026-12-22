@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404
@@ -22,9 +22,11 @@ from trueppm_api.apps.access.permissions import (
     McpScope,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
-from trueppm_api.apps.scheduling.serializers import AnswerProvenanceSerializer
+from trueppm_api.apps.scheduling.provenance_serializers import AnswerProvenanceSerializer
+from trueppm_api.apps.scheduling.serializers import ExternalInputsSerializer
 
 from . import schedule_whatif as whatif
+from .agent_scope import apply_agent_strips
 from .baseline_variance_views import EXPERIMENTAL_EXTENSIONS
 from .models import Project
 
@@ -142,6 +144,7 @@ class WhatIfRecomputeSerializer(serializers.Serializer[dict[str, Any]]):
     )
     finish = WhatIfFinishSerializer()
     critical_path = WhatIfCriticalPathSerializer()
+    external_inputs = ExternalInputsSerializer(allow_null=True)
 
 
 class WhatIfVerdictSerializer(serializers.Serializer[dict[str, Any]]):
@@ -199,6 +202,14 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
     permission_classes = [IsAuthenticated, IsProjectMember, IsProjectNotArchived]  # noqa: RUF012
     throttle_classes = [ScopedRateThrottle]  # noqa: RUF012
     throttle_scope = "schedule_whatif_evaluate"
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        None: {
+            "dependencies": (
+                "verdict.recompute.external_inputs.links",
+                "verdict.recompute.external_inputs.links_without_dates",
+            )
+        }
+    }
 
     def get_throttles(self) -> list[BaseThrottle]:
         """Bill the mode the body asks for: recompute runs CPM, evaluate does not."""
@@ -241,7 +252,7 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
         key = whatif.cache_key(request, project, mode, moves, access)
         cached = cache.get(key)
         if cached is not None:
-            return Response(cached, status=status.HTTP_200_OK)
+            return Response(apply_agent_strips(cached, request, self.agent_strips[None]))
         from trueppm_scheduler.engine import CyclicDependencyError
 
         from trueppm_api.apps.scheduling.answer_stamp import stamp_answer
@@ -261,4 +272,5 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
             stamp_answer(payload, engine_inputs=engine_inputs)
         ).data
         cache.set(key, data, whatif.CACHE_TTL_SECONDS)
-        return Response(data, status=status.HTTP_200_OK)
+        # After the cache write, so the stored answer stays whole for every caller.
+        return Response(apply_agent_strips(data, request, self.agent_strips[None]))

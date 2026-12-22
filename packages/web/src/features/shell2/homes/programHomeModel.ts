@@ -1,5 +1,6 @@
 import type { Program } from '@/api/types';
 import type { Project, MonteCarloResult } from '@/types';
+import { outOfDateForecastIds } from '@/features/programs/outOfDateForecasts';
 import { staleForecastLine } from '@/features/programs/ProgramOverview2';
 import type { ProgramRollup } from '@/features/programs/ProgramOverviewPage';
 import { noValueReason } from '@/features/programs/ProgramOverviewPage';
@@ -58,7 +59,7 @@ export function forecastHeroState(q: RollupQuery): ForecastHeroState {
     definition: q.data.definitions?.p80_completion,
     driverProjectId: kpi.driver_project_id ?? null,
     projectsWithoutForecast: kpi.projects_without_forecast ?? 0,
-    projectsWithStaleForecast: kpi.projects_with_stale_forecast_ids?.length ?? 0,
+    projectsWithStaleForecast: outOfDateForecastIds(kpi).length,
     staleLine: staleForecastLine({ forecast: kpi, projects: q.data.projects }),
   };
 }

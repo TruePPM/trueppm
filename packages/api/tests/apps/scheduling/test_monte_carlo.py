@@ -307,7 +307,7 @@ class TestMonteCarloEndpoint:
 
         a, b, c = (Task.objects.create(project=project, name=f"T{i}", duration=1) for i in range(3))
         settings.MC_TASK_CAP = 2  # type: ignore[attr-defined]
-        with mock.patch("trueppm_api.apps.scheduling.views.build_sched_tasks") as built:
+        with mock.patch("trueppm_api.apps.scheduling.project_network.build_sched_tasks") as built:
             r = member_client.post(
                 f"/api/v1/projects/{project.pk}/monte-carlo/", {"n_simulations": 10}, format="json"
             )
@@ -320,7 +320,7 @@ class TestMonteCarloEndpoint:
         Dependency.objects.create(predecessor=b, successor=c)
         with (
             mock.patch("trueppm_scheduler.MAX_DEPENDENCIES", 1),
-            mock.patch("trueppm_api.apps.scheduling.views.build_sched_tasks") as built,
+            mock.patch("trueppm_api.apps.scheduling.project_network.build_sched_tasks") as built,
         ):
             r = member_client.post(
                 f"/api/v1/projects/{project.pk}/monte-carlo/", {"n_simulations": 10}, format="json"

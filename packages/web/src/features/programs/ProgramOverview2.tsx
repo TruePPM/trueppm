@@ -18,6 +18,7 @@ import { fmtUtcLong, fmtUtcMedium } from '@/lib/formatUtcDate';
 import { asHealthBand } from '@/lib/ragBand';
 import { ROLE_OWNER } from '@/lib/roles';
 import { useProgramMembers } from './hooks/useProgramMembers';
+import { outOfDateForecastIds } from './outOfDateForecasts';
 import { axisPosition, buildAxis, type Axis } from './programAxis';
 import {
   HEALTH_LABEL,
@@ -53,12 +54,13 @@ export function partialRollupLine(
  * describe their project's plan, by name. They stay in the figure (dropping one would
  * move the date silently), so the line says the P80 rests on them. The ids and the
  * staleness rule are the server's (`forecast.projects_with_stale_forecast_ids`, the
- * same classification `monte-carlo/latest/` ships). Null when none is stale.
+ * same classification `monte-carlo/latest/` ships), plus the runs that ignored a
+ * dependency on another project (#5432). Null when there is none.
  */
 export function staleForecastLine(
   rollup: Pick<ProgramRollup, 'forecast' | 'projects'>,
 ): string | null {
-  const ids = rollup.forecast?.projects_with_stale_forecast_ids ?? [];
+  const ids = outOfDateForecastIds(rollup.forecast);
   if (ids.length === 0) return null;
   const rows = rollup.projects ?? [];
   const names = ids.map((id) => rows.find((r) => r.id === id)?.name).filter(Boolean) as string[];

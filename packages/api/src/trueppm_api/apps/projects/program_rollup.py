@@ -368,6 +368,9 @@ def p80_completion_entry(
 
     The latest of the per-project P80s, not a joint simulation: the program finishes
     no earlier than its latest project, so a joint P80 would be this date or later.
+    That holds only when each project's forecast waits for the projects it depends on.
+    A run holds them at their scheduled dates; one from before it did can be too early,
+    and ``projects_ignoring_external_links`` counts (and ``..._ids`` names) those.
     The policy does not apply — a mean of finish dates is not a completion date.
 
     ``as_of`` is the OLDEST ``last_run_at`` among the forecasts read: the figure is
@@ -399,7 +402,11 @@ def p80_completion_entry(
     most one ``DISTINCT ON`` query, and one project-row read for the staleness inputs.
     """
     from trueppm_api.apps.projects.metric_provenance import latest_forecast_by_project
-    from trueppm_api.apps.scheduling.forecast_staleness import forecast_staleness_for_payload
+    from trueppm_api.apps.scheduling.forecast_staleness import (
+        EXTERNAL_LINKS_EPOCH,
+        forecast_staleness_for_payload,
+    )
+    from trueppm_api.apps.scheduling.project_network import projects_with_external_predecessors
 
     entry: dict[str, Any] = {
         "available": True,
@@ -411,6 +418,8 @@ def p80_completion_entry(
         "projects_without_forecast_ids": sorted(str(pid) for pid in project_ids),
         "projects_with_stale_forecast": 0,
         "projects_with_stale_forecast_ids": [],
+        "projects_ignoring_external_links": 0,
+        "projects_ignoring_external_links_ids": [],
         "percentiles": {q: _percentile_entry(q, {}, project_ids) for q in _PERCENTILES},
     }
     if not project_ids:
@@ -457,6 +466,16 @@ def p80_completion_entry(
                 stale_ids.append(pid)
         entry["projects_with_stale_forecast"] = len(stale_ids)
         entry["projects_with_stale_forecast_ids"] = sorted(stale_ids)
+        # A run from before the forecast held cross-project predecessors is stale on
+        # every install that recorded an epoch, but one recorded without an epoch reads
+        # as current. Its percentiles can precede the project's own CPM finish, so the
+        # program figure built on it is not a lower bound, whatever its staleness says.
+        earlier = [
+            pid for pid, row in latest.items() if (row["engine_epoch"] or 0) < EXTERNAL_LINKS_EPOCH
+        ]
+        ignoring = sorted(projects_with_external_predecessors(earlier)) if earlier else []
+        entry["projects_ignoring_external_links"] = len(ignoring)
+        entry["projects_ignoring_external_links_ids"] = ignoring
     entry["projects_without_forecast"] = len(project_ids) - len(dated)
     # #4799: the ids, not just the count, so the partial-rollup line can name the
     # project the program P80 leaves out. Sorted for a stable payload.

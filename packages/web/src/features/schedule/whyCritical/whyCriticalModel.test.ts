@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { DrivingChainEdge, DrivingChainNode, ScheduleDrivingChain } from '@/api/types';
+import type {
+  DrivingChainEdge,
+  DrivingChainNode,
+  ExternalPredecessor,
+  ScheduleDrivingChain,
+} from '@/api/types';
 import {
   bandKind,
   bandWord,
@@ -178,6 +183,61 @@ describe('composeSentence', () => {
       "Can't start until Sprint 4 ends on Mar 7. A delay to any step in this chain moves it.",
     );
     expect(text).not.toContain('Sprint task A');
+  });
+
+  describe('a driver in another project', () => {
+    const external = (over: Partial<ExternalPredecessor> = {}): ExternalPredecessor => ({
+      task_id: 'self',
+      predecessor: {
+        id: 'x1',
+        title: 'Security sign-off',
+        hex_id: 'abc123',
+        project_id: 'p2',
+        project_name: 'Security',
+        is_milestone: false,
+        early_start: '2027-03-01',
+        early_finish: '2027-03-12',
+        is_critical: true,
+        milestone_at_day_end: false,
+      },
+      predecessor_qualified_id: 'SEC-T-1',
+      dep_type: 'FS',
+      lag: { value: 0, unit: 'calendar_days' },
+      is_driving: true,
+      ...over,
+    });
+    const say = (over: Partial<ExternalPredecessor>, edges: DrivingChainEdge[] = []) =>
+      sentenceText(
+        composeSentence(chain({ edges, external_predecessors: [external(over)] }), TODAY),
+      );
+
+    it('names the task and its project, with no link into the other project', () => {
+      expect(say({})).toMatch(
+        /^Can't start until Security sign-off \(Security\) finishes on Mar 12\./,
+      );
+      const segments = composeSentence(
+        chain({ edges: [], external_predecessors: [external()] }),
+        TODAY,
+      );
+      expect(segments.some((s) => s.taskId === 'x1')).toBe(false);
+    });
+
+    it('words a finish-side link and its lag', () => {
+      expect(say({ dep_type: 'FF', lag: { value: 2, unit: 'calendar_days' } })).toMatch(
+        /^Can't finish until 2 calendar days after Security sign-off \(Security\) finishes on Mar 12\./,
+      );
+    });
+
+    it('says so when the other project is not named', () => {
+      expect(say({ predecessor: null })).toMatch(
+        /^Can't start until a task in another project allows it\./,
+      );
+    });
+
+    it('keeps the plain sentences when the link does not drive, or a local task does', () => {
+      expect(say({ is_driving: false })).toMatch(/^No earlier task holds up/);
+      expect(say({}, [edge('pour', 'self')])).not.toContain('Security');
+    });
   });
 
   it('no driving link', () => {

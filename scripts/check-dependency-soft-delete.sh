@@ -53,6 +53,7 @@ set -euo pipefail
 # Modules that build a scheduling network. Paths are relative to ROOT.
 SCOPE="
 trueppm_api/apps/scheduling/tasks.py
+trueppm_api/apps/scheduling/project_network.py
 trueppm_api/apps/scheduling/views.py
 trueppm_api/apps/projects/program_schedule.py
 "

@@ -1,0 +1,508 @@
+"""Every single-project reader holds a task at its accepted cross-project predecessor.
+
+Two projects in one program: B's only estimated task waits on a 40-day task in A. The
+program pass stores B's dates with that link in the network. Each consumer that rebuilds
+B alone must start from the same input: the Monte Carlo run and what-if, the schedule
+what-if, the derivation, the driving chain, and the program P80 that reads the run.
+Nothing may hold B while the link is still pending.
+"""
+
+from __future__ import annotations
+
+import secrets
+from datetime import date, timedelta
+from typing import Any
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
+    Calendar,
+    Dependency,
+    Program,
+    Project,
+    ProjectLifecycle,
+    Task,
+    TaskStatus,
+)
+from trueppm_api.apps.projects.program_rollup import p80_completion_entry
+from trueppm_api.apps.projects.schedule_whatif import cache_version
+from trueppm_api.apps.scheduling.calendars import compose_project_calendar
+from trueppm_api.apps.scheduling.derivation_summary import finish_causes
+from trueppm_api.apps.scheduling.models import MonteCarloRun
+from trueppm_api.apps.scheduling.project_network import build_project_network
+from trueppm_api.apps.scheduling.tasks import _run_program_schedule, _run_schedule
+from trueppm_api.apps.scheduling.views import mc_latest_cache_key
+
+User = get_user_model()
+pytestmark = pytest.mark.django_db
+
+START = date(2026, 3, 2)  # Monday
+A1_FINISH = date(2026, 4, 24)  # 40 working days
+B1_START, B1_FINISH = date(2026, 4, 27), date(2026, 5, 8)
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache() -> None:
+    cache.clear()
+
+
+class World:
+    """Projects A and B in one program, with B1 waiting on A1."""
+
+    def __init__(self, *, pending: bool = False, dep_type: str = "FS", lag: int = 0) -> None:
+        self.calendar = Calendar.objects.create(name="Standard")
+        self.program = Program.objects.create(name="GA Launch")
+        self.a = self.project("Security", "SEC")
+        self.b = self.project("Marketing", "MKT")
+        self.a1 = Task.objects.create(
+            project=self.a, name="Security sign-off", duration=40, wbs_path="1"
+        )
+        self.b1 = Task.objects.create(
+            project=self.b,
+            name="Launch campaign",
+            duration=10,
+            wbs_path="1",
+            optimistic_duration=8,
+            most_likely_duration=10,
+            pessimistic_duration=15,
+        )
+        self.link = self.connect(self.a1, self.b1, pending=pending, dep_type=dep_type, lag=lag)
+        self.user = User.objects.create_user(username="pm", password="pw")
+        ProjectMembership.objects.create(project=self.b, user=self.user, role=Role.SCHEDULER)
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def project(self, name: str, code: str, **extra: Any) -> Project:
+        return Project.objects.create(
+            name=name,
+            code=code,
+            start_date=START,
+            status_date=START,
+            calendar=self.calendar,
+            program=self.program,
+            **extra,
+        )
+
+    @staticmethod
+    def connect(pred: Task, succ: Task, *, pending: bool = False, **extra: Any) -> Dependency:
+        return Dependency.objects.create(
+            predecessor=pred,
+            successor=succ,
+            pending_acceptance=pending,
+            accepted_at=None if pending else timezone.now(),
+            **extra,
+        )
+
+    def recalculate(self) -> World:
+        """Store the dates the recompute would: merged when a link is accepted."""
+        accepted = Dependency.live.filter(pending_acceptance=False).exclude(
+            predecessor__project_id=self.b.pk, successor__project_id=self.b.pk
+        )
+        if accepted.exists():
+            _run_program_schedule(str(self.program.pk))
+        else:
+            _run_schedule(str(self.a.pk))
+            _run_schedule(str(self.b.pk))
+        for obj in (self.a, self.b, self.a1, self.b1):
+            obj.refresh_from_db()
+        return self
+
+    def url(self, path: str) -> str:
+        return f"/api/v1/projects/{self.b.pk}/{path}"
+
+    def get(self, path: str, **params: Any) -> Any:
+        response = self.client.get(self.url(path), params)
+        assert response.status_code == 200, response.data
+        return response.data
+
+    def forecast(self) -> Any:
+        """Run and store B's forecast, then read it as every client does."""
+        response = self.client.post(self.url("monte-carlo/"), {"n_simulations": 500})
+        assert response.status_code in (200, 202), response.data
+        return self.get("monte-carlo/latest/")
+
+    def network(self) -> Any:
+        rows = list(Task.committed.filter(project=self.b).select_related("sprint"))
+        return build_project_network(self.b, rows, compose_project_calendar(self.b))
+
+
+@pytest.fixture
+def held() -> World:
+    return World().recalculate()
+
+
+@pytest.fixture
+def pending() -> World:
+    return World(pending=True).recalculate()
+
+
+FIXED = {"links": 1, "links_without_dates": 0, "uncertainty_modeled": False}
+
+
+def test_the_program_pass_stores_the_dates_these_tests_compare_with(held: World) -> None:
+    assert (held.a1.early_finish, held.b1.early_start, held.b1.early_finish) == (
+        A1_FINISH,
+        B1_START,
+        B1_FINISH,
+    )
+
+
+# --- Monte Carlo run --------------------------------------------------------
+
+
+def test_forecast_is_never_before_the_stored_cpm_finish(held: World) -> None:
+    data = held.forecast()
+    assert data["cpm_finish"] == B1_FINISH.isoformat()
+    assert B1_FINISH.isoformat() <= data["p50"] <= data["p80"] <= data["p95"]
+    assert all(days >= 0 for days in data["delta_vs_cpm"].values())
+    assert data["forecast_diagnostic"]["external_inputs"] == FIXED
+
+
+def test_forecast_says_so_after_the_cache_entry_expires(held: World) -> None:
+    held.forecast()
+    cache.delete(mc_latest_cache_key(held.b.pk))
+    data = held.get("monte-carlo/latest/")
+    assert data["from_history"] is True
+    assert data["forecast_diagnostic"]["external_inputs"] == FIXED
+    why = held.get("schedule/derivation/", quantity="p80")
+    assert why["external_inputs"] == FIXED
+
+
+def test_a_pending_link_holds_nothing_in_the_forecast(pending: World) -> None:
+    data = pending.forecast()
+    assert data["cpm_finish"] == "2026-03-13"
+    assert data["p95"] < "2026-04-01"
+    assert data["forecast_diagnostic"]["external_inputs"] is None
+
+
+# --- Monte Carlo what-if ----------------------------------------------------
+
+
+def test_monte_carlo_whatif_starts_from_the_stored_schedule(held: World) -> None:
+    data = held.get("monte-carlo/whatif/", task_id=str(held.b1.pk), duration_delta=5)
+    assert data["current"]["cpm_finish"] == B1_FINISH.isoformat()
+    assert data["whatif"]["cpm_finish"] == "2026-05-15"
+    assert data["current"]["p50"] >= B1_FINISH.isoformat()
+    assert data["external_inputs"] == FIXED
+
+
+def test_monte_carlo_whatif_ignores_a_pending_link(pending: World) -> None:
+    data = pending.get("monte-carlo/whatif/", task_id=str(pending.b1.pk), duration_delta=5)
+    assert data["current"]["cpm_finish"] == "2026-03-13"
+    assert data["external_inputs"] is None
+
+
+def test_whatif_on_a_finish_side_link_keeps_the_finish_it_requires() -> None:
+    """FF constrains the finish: a longer task starts earlier and finishes the same day."""
+    world = World(dep_type="FF").recalculate()
+    assert world.b1.early_finish == A1_FINISH
+    data = world.get("monte-carlo/whatif/", task_id=str(world.b1.pk), duration_delta=5)
+    assert data["current"]["cpm_finish"] == A1_FINISH.isoformat()
+    assert data["whatif"]["cpm_finish"] == A1_FINISH.isoformat()
+
+
+# --- Schedule what-if -------------------------------------------------------
+
+
+def _move(world: World, task: Task, start: str, finish: str) -> Any:
+    response = world.client.post(
+        world.url("schedule/whatif/"),
+        {
+            "mode": "recompute",
+            "moves": [{"task_id": str(task.pk), "start": start, "finish": finish}],
+        },
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    return response.data["verdict"]["recompute"]
+
+
+def test_a_move_later_moves_the_finish_and_one_too_early_does_not(held: World) -> None:
+    later = _move(held, held.b1, "2026-05-04", "2026-05-15")
+    assert str(later["finish"]["current"]) == B1_FINISH.isoformat()
+    assert str(later["finish"]["whatif"]) == "2026-05-15"
+    assert later["external_inputs"] == FIXED
+    # The hold is an input: the other project still has not finished in March.
+    earlier = _move(held, held.b1, "2026-03-09", "2026-03-20")
+    assert str(earlier["finish"]["whatif"]) == B1_FINISH.isoformat()
+    assert earlier["tasks_moved"] == 0
+
+
+def test_schedule_whatif_ignores_a_pending_link(pending: World) -> None:
+    verdict = _move(pending, pending.b1, "2026-03-09", "2026-03-20")
+    assert str(verdict["finish"]["current"]) == "2026-03-13"
+    assert str(verdict["finish"]["whatif"]) == "2026-03-20"
+    assert verdict["external_inputs"] is None
+
+
+def test_pulling_in_the_internal_driver_moves_a_task_down_to_its_hold() -> None:
+    """The hold is what the link imposes, not the task's stored start.
+
+    B1 waits on B0 (to 15 May) and on A1 (to 24 April). Shortening B0 must let B1 move
+    earlier, and stop at the date A1 allows.
+    """
+    world = World()
+    b0 = Task.objects.create(project=world.b, name="Creative", duration=55, wbs_path="2")
+    Dependency.objects.create(predecessor=b0, successor=world.b1, dep_type="FS", lag=0)
+    world.recalculate()
+    assert world.b1.early_start == date(2026, 5, 18)
+    data = world.get("monte-carlo/whatif/", task_id=str(b0.pk), duration_delta=-40)
+    assert data["current"]["cpm_finish"] == "2026-05-29"
+    assert data["whatif"]["cpm_finish"] == B1_FINISH.isoformat()
+
+
+def test_the_whatif_cache_key_reads_the_other_end_of_the_link(held: World) -> None:
+    before = cache_version(held.b)
+    Task.objects.filter(pk=held.a1.pk).update(early_finish=date(2026, 5, 1))
+    moved = cache_version(held.b)
+    Dependency.objects.filter(pk=held.link.pk).update(pending_acceptance=True)
+    assert len({before, moved, cache_version(held.b)}) == 3
+
+
+# --- Derivation -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("quantity", ["early_start", "early_finish", "scheduled_start"])
+def test_derivation_returns_the_stored_value_and_names_the_predecessor(
+    held: World, quantity: str
+) -> None:
+    data = held.get("schedule/derivation/", task_id=str(held.b1.pk), quantity=quantity)
+    assert data["value"] == getattr(held.b1, quantity).isoformat()
+    (external,) = data["external_predecessors"]
+    assert external["predecessor"]["title"] == "Security sign-off"
+    assert external["predecessor"]["project_name"] == "Security"
+    assert external["predecessor_qualified_id"].startswith("SEC-")
+    assert external["is_driving"] is True
+    assert sum(c["is_binding"] for c in data["contributions"]) == 1
+
+
+def test_derivation_binds_the_start_to_the_external_link(held: World) -> None:
+    data = held.get("schedule/derivation/", task_id=str(held.b1.pk), quantity="early_start")
+    binding = data["binding"]
+    assert (binding["kind"], binding["source_task_id"]) == ("predecessor_fs", str(held.a1.pk))
+    assert binding["source_task_name"] == "Security sign-off"
+    assert binding["source_qualified_id"].startswith("SEC-")
+    assert binding["imposed_date"] == B1_START.isoformat()
+    # Nobody set a start-no-earlier-than, so none is reported.
+    assert "planned_start_snet" not in {c["kind"] for c in data["contributions"]}
+
+
+def test_derivation_ignores_a_pending_link(pending: World) -> None:
+    data = pending.get("schedule/derivation/", task_id=str(pending.b1.pk), quantity="early_finish")
+    assert data["value"] == "2026-03-13"
+    assert data["external_predecessors"] == []
+
+
+def _as_agent(world: World, **scope: str) -> APIClient:
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    token = ApiToken.objects.create(
+        owner=world.user,
+        created_by=world.user,
+        name="agent",
+        token_hash=sha256_hex(raw),
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        expires_at=timezone.now() + timedelta(days=30),
+        scopes=[SCOPE_MCP_READ],
+    )
+    if scope:
+        response = world.client.patch(
+            f"/api/v1/agents/{token.pk}/scope/", {"scope": scope}, format="json"
+        )
+        assert response.status_code == 200, response.data
+    agent = APIClient()
+    agent.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    return agent
+
+
+def test_an_agent_is_not_told_about_a_project_closed_to_agents(held: World) -> None:
+    Project.objects.filter(pk=held.a.pk).update(mcp_enabled=False)
+    held.client = _as_agent(held)
+    for path, params in (
+        ("schedule/derivation/", {"quantity": "early_start"}),
+        ("schedule/driving-chain/", {}),
+    ):
+        response = held.client.get(held.url(path), {"task_id": str(held.b1.pk), **params})
+        assert response.status_code == 200, response.data
+        body = response.content.decode()
+        assert "Security" not in body and str(held.a1.pk) not in body and "SEC-" not in body
+        (external,) = response.data["external_predecessors"]
+        assert external["predecessor"] is None and external["is_driving"] is True
+
+
+def test_an_agent_without_dependencies_keeps_the_caveat_and_loses_the_counts(held: World) -> None:
+    held.forecast()
+    held.client = _as_agent(held, dependencies="none")
+    caveat = {"uncertainty_modeled": False}
+    latest = held.get("monte-carlo/latest/")
+    assert latest["forecast_diagnostic"]["external_inputs"] == caveat
+    whatif = held.get("monte-carlo/whatif/", task_id=str(held.b1.pk), duration_delta=5)
+    assert whatif["external_inputs"] == caveat
+    # Twice: the second answer comes from the cache, which holds the whole payload.
+    for _ in range(2):
+        verdict = _move(held, held.b1, "2026-05-04", "2026-05-15")
+        assert verdict["external_inputs"] == caveat
+
+
+def test_the_finish_cause_does_not_call_the_hold_a_start_constraint(held: World) -> None:
+    cause = finish_causes(held.b, {str(held.b1.pk): B1_FINISH})[str(held.b1.pk)]["cause"]
+    assert cause is not None
+    assert cause.startswith("Held by an accepted dependency from another project: 2026-04-27.")
+    assert "Security" not in cause
+
+
+# --- Driving chain ----------------------------------------------------------
+
+
+def test_driving_chain_returns_stored_dates_and_names_the_predecessor(held: World) -> None:
+    data = held.get("schedule/driving-chain/", task_id=str(held.b1.pk))
+    (node,) = data["nodes"]
+    assert (str(node["early_start"]), str(node["early_finish"])) == (
+        B1_START.isoformat(),
+        B1_FINISH.isoformat(),
+    )
+    (external,) = data["external_predecessors"]
+    assert external["task_id"] == str(held.b1.pk)
+    assert external["predecessor"]["id"] == str(held.a1.pk)
+    assert (external["dep_type"], external["is_driving"]) == ("FS", True)
+
+
+def test_driving_chain_ignores_a_pending_link(pending: World) -> None:
+    data = pending.get("schedule/driving-chain/", task_id=str(pending.b1.pk))
+    assert str(data["nodes"][0]["early_start"]) == START.isoformat()
+    assert data["external_predecessors"] == []
+
+
+# --- Program P80 ------------------------------------------------------------
+
+
+def test_program_p80_is_not_before_the_member_cpm_finish(held: World) -> None:
+    held.forecast()
+    entry = p80_completion_entry([held.a.pk, held.b.pk])
+    assert entry["value"] >= B1_FINISH.isoformat()
+    assert entry["projects_ignoring_external_links"] == 0
+
+
+@pytest.mark.parametrize("epoch", [None, 1])
+def test_program_p80_names_a_run_that_ignored_the_link(held: World, epoch: int | None) -> None:
+    held.forecast()
+    MonteCarloRun.objects.update(engine_epoch=epoch)
+    entry = p80_completion_entry([held.a.pk, held.b.pk])
+    assert entry["projects_ignoring_external_links_ids"] == [str(held.b.pk)]
+    # A project nobody holds is not at fault, however old its run is.
+    Dependency.objects.filter(pk=held.link.pk).update(pending_acceptance=True)
+    entry = p80_completion_entry([held.a.pk, held.b.pk])
+    assert entry["projects_ignoring_external_links"] == 0
+
+
+# --- What holds, and what does not ------------------------------------------
+
+
+@pytest.mark.parametrize("dep_type", ["FS", "SS", "FF"])
+@pytest.mark.parametrize("lag", [0, 3, -4])
+def test_the_hold_reproduces_the_stored_dates(dep_type: str, lag: int) -> None:
+    from trueppm_scheduler import schedule
+
+    from trueppm_api.apps.scheduling.views import _build_cpm_sched_project
+
+    world = World(dep_type=dep_type, lag=lag).recalculate()
+    result = schedule(_build_cpm_sched_project(world.b, str(world.b.pk)))
+    (b1,) = result.tasks
+    assert (b1.early_start, b1.early_finish) == (world.b1.early_start, world.b1.early_finish)
+
+
+def test_the_later_of_the_tasks_own_constraint_and_the_hold_wins() -> None:
+    world = World()
+    Task.objects.filter(pk=world.b1.pk).update(planned_start=date(2026, 6, 1))
+    world.recalculate()
+    data = world.get("schedule/derivation/", task_id=str(world.b1.pk), quantity="early_start")
+    assert data["value"] == "2026-06-01"
+    assert data["binding"]["kind"] == "planned_start_snet"
+    assert data["external_predecessors"][0]["is_driving"] is False
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["draft_predecessor", "trashed_predecessor", "backlog_predecessor", "deleted_link", "finished"],
+)
+def test_what_the_program_pass_leaves_out_holds_nothing(held: World, change: str) -> None:
+    if change == "draft_predecessor":
+        Project.objects.filter(pk=held.a.pk).update(lifecycle=ProjectLifecycle.DRAFT)
+    elif change == "trashed_predecessor":
+        Project.objects.filter(pk=held.a.pk).update(is_deleted=True)
+    elif change == "backlog_predecessor":
+        Task.objects.filter(pk=held.a1.pk).update(status=TaskStatus.BACKLOG)
+    elif change == "deleted_link":
+        Dependency.objects.filter(pk=held.link.pk).update(is_deleted=True)
+    else:
+        Task.objects.filter(pk=held.b1.pk).update(
+            percent_complete=100, actual_start=START, actual_finish=date(2026, 3, 13)
+        )
+    (task,) = held.network().graph.tasks
+    assert task.planned_start is None
+
+
+def test_a_summary_link_holds_the_leaves_and_cites_the_linked_task() -> None:
+    world = World()
+    # A1 becomes a phase over one leaf, B1 a phase over two.
+    leaf = Task.objects.create(project=world.a, name="Pen test", duration=40, wbs_path="1.1")
+    kids = [
+        Task.objects.create(project=world.b, name=f"Ad {i}", duration=5, wbs_path=f"1.{i}")
+        for i in (1, 2)
+    ]
+    world.recalculate()
+    floors = {t.id: t.planned_start for t in world.network().graph.tasks}
+    assert floors == {str(k.pk): B1_START for k in kids}
+    data = world.get("schedule/derivation/", task_id=str(kids[0].pk), quantity="early_start")
+    assert data["binding"]["source_task_id"] == str(world.a1.pk)
+    # The leaf is the other project's detail; only the linked task is on the card.
+    assert leaf.name not in str(data)
+
+
+def test_a_held_milestone_keeps_its_stored_day_and_its_successor_starts_after_it() -> None:
+    world = World()
+    Task.objects.filter(pk=world.b1.pk).update(is_milestone=True, duration=0)
+    after = Task.objects.create(project=world.b, name="Report", duration=3, wbs_path="2")
+    Dependency.objects.create(predecessor=world.b1, successor=after, dep_type="FS", lag=0)
+    world.recalculate()
+    after.refresh_from_db()
+    assert (world.b1.early_finish, after.early_start) == (A1_FINISH, B1_START)
+    gate = world.get("schedule/derivation/", task_id=str(world.b1.pk), quantity="early_finish")
+    assert gate["value"] == A1_FINISH.isoformat()
+    assert gate["binding"]["source_task_id"] == str(world.a1.pk)
+    report = world.get("schedule/derivation/", task_id=str(after.pk), quantity="early_start")
+    assert report["value"] == B1_START.isoformat()
+
+
+def test_a_predecessor_with_no_dates_is_reported_not_guessed() -> None:
+    world = World()
+    _run_schedule_solo(world.b)
+    network = world.network()
+    assert network.external_inputs == {
+        "links": 1,
+        "links_without_dates": 1,
+        "uncertainty_modeled": False,
+    }
+    assert network.graph.tasks[0].planned_start is None
+
+
+def _run_schedule_solo(project: Project) -> None:
+    """Leave every date as created: neither project has been scheduled yet."""
+    assert not Task.objects.filter(project=project, early_start__isnull=False).exists()
+
+
+def test_a_project_outside_a_program_costs_no_extra_query(
+    held: World, django_assert_num_queries: Any
+) -> None:
+    from trueppm_api.apps.scheduling.project_network import accepted_external_links
+
+    held.b.program = None
+    with django_assert_num_queries(0):
+        assert accepted_external_links(held.b) == []

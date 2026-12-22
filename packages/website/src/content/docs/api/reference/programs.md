@@ -119,7 +119,9 @@ schedule performance band. In 0.4 the response carries `aggregation_policy`,
   `GET /projects/{id}/monte-carlo/latest/` is `aged`, `project_changed` or
   `engine_superseded`. Those forecasts stay in the value. The value is the latest
   of the per-project P80s, not a joint simulation of the program, whose P80 would
-  be that date or later.
+  be that date or later. From 0.5, `projects_ignoring_external_links` (and its `_ids`)
+  will name forecasts run before a forecast waited for the other projects it depends on.
+  They can be too early, so while the count is above zero the value is not a lower bound.
 - `p80_completion.percentiles` (and `forecast.percentiles`) carries the program
   `p50`, `p80` and `p95`: each the latest of that percentile across the same runs,
   with its own `driver_project_id` and its own `projects_without` /

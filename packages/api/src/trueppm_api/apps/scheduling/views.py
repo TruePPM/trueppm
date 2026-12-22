@@ -9,7 +9,6 @@ import uuid
 from collections.abc import Callable
 from datetime import date as _date
 from datetime import datetime as _datetime
-from datetime import timedelta
 from typing import Any, ClassVar, TypedDict, cast
 
 from django.conf import settings
@@ -55,6 +54,7 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.agent_scope import apply_agent_strips
+from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
 from trueppm_api.apps.projects.metric_provenance import (
     forecast_commitment_facts,
     latest_forecast_result,
@@ -64,6 +64,7 @@ from trueppm_api.apps.projects.models import (
     EstimationMode,
     Project,
     Task,
+    format_qualified_task_ref,
     qualified_task_refs,
     task_is_phase,
     three_point_estimates_ordered,
@@ -99,6 +100,7 @@ from trueppm_api.apps.scheduling.models import (
     ScheduleRequestReason,
     VelocitySuggestion,
 )
+from trueppm_api.apps.scheduling.project_network import ProjectNetwork, build_project_network
 from trueppm_api.apps.scheduling.risk_premium import (
     build_risk_premium,
     delta_vs_cpm_days,
@@ -125,8 +127,6 @@ from trueppm_api.apps.scheduling.serializers import (
     VelocitySuggestionSerializer,
 )
 from trueppm_api.apps.scheduling.services import (
-    build_sched_graph,
-    build_sched_tasks,
     enqueue_recalculate,
     forecast_diagnostic,
     project_today,
@@ -531,39 +531,6 @@ def _distribution_for_persist(payload: dict[str, Any]) -> dict[str, Any]:
         }
         stride += 1
     return dist
-
-
-def _build_sched_deps(project_pk: str, included_ids: set[str]) -> list[Any]:
-    """Convert a project's DB dependencies to scheduler ``Dependency`` inputs.
-
-    Drops any edge whose predecessor or successor is absent from ``included_ids``:
-    cross-project dependencies and edges to non-committed (BACKLOG) tasks both dangle
-    and would make the engine reject the network as referencing an unknown task.
-    Mirrors the CPM guard in scheduling.tasks (ADR-0090) — a single-project run
-    simulates only this project's committed tasks.
-
-    Reads through ``Dependency.live``: a soft-deleted edge is a constraint the
-    user removed, and forecasting against it reports a finish the plan no longer
-    implies (#3532).
-    """
-    from trueppm_scheduler.models import Dependency as SchedDependency
-    from trueppm_scheduler.models import DependencyType
-
-    db_deps = list(
-        Dependency.live.filter(predecessor__project_id=project_pk).only(
-            "id", "predecessor_id", "successor_id", "dep_type", "lag"
-        )
-    )
-    return [
-        SchedDependency(
-            predecessor_id=str(d.predecessor_id),
-            successor_id=str(d.successor_id),
-            dep_type=DependencyType(d.dep_type),
-            lag=timedelta(days=d.lag),
-        )
-        for d in db_deps
-        if str(d.predecessor_id) in included_ids and str(d.successor_id) in included_ids
-    ]
 
 
 def _mc_histogram(dist: list[_date]) -> list[dict[str, object]]:
@@ -1171,17 +1138,10 @@ def simulate_and_record_monte_carlo(
 
     db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
 
-    # Shared converter (ADR-0132): the deterministic CPM pass and Monte Carlo
-    # build their scheduler input through one function, so a field can never reach
-    # one engine and not the other — the drift that caused #1185 (MC had silently
-    # dropped planned_start). build_sched_tasks honors the planned_start floor for
-    # every task (the #1185 fix, now centralized) and withholds pending three-point
-    # estimates in SUGGEST_APPROVE mode.
+    # The shared network builder (ADR-0132, #1185): the same converters, summary
+    # expansion and accepted cross-project holds as every other single-project reader,
+    # so a field or a constraint can never reach one of them and not the others.
     suggest_approve = project.estimation_mode == EstimationMode.SUGGEST_APPROVE
-    sched_tasks = build_sched_tasks(db_tasks, suggest_approve=suggest_approve)
-
-    included_ids = {str(t.id) for t in db_tasks}
-    sched_deps = _build_sched_deps(pk, included_ids)
 
     # Shared graph shaping (#3527): summary (phase) rows are grouping nodes, not
     # schedulable work (ADR-0105), so they are stripped and their edges fanned down
@@ -1196,10 +1156,12 @@ def simulate_and_record_monte_carlo(
     # handler only reclassifies malformed-UUID ValueErrors, so an unguarded raise
     # would be a 500 — and this endpoint promises a clean 400 for exactly these.
     try:
-        graph = build_sched_graph(db_tasks, sched_tasks, sched_deps)
+        network = build_project_network(project, db_tasks, sched_calendar)
     except (CyclicDependencyError, ValueError) as exc:
         # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    graph = network.graph
 
     # Agile-aware Monte Carlo (#411, ADR-0065/0106): feed the team's completed-sprint
     # throughput to the engine so SCRUM/story-point tasks sample sprints-to-completion
@@ -1335,17 +1297,22 @@ def simulate_and_record_monte_carlo(
         # result instead of presenting a misleadingly precise single date (#1340).
         # Computed from the already-loaded committed task set + estimation mode +
         # velocity signal — no extra query.
-        "forecast_diagnostic": forecast_diagnostic(
-            # The LEAF rows, not every committed row (#3527): the diagnostic explains
-            # what the simulation did, and a summary is not in the simulated network.
-            # Counting phases made `tasks_total` overstate the run and let a
-            # fully-complete project miss `all_complete` — a summary's stored
-            # percent_complete is 0, so every phase read as incomplete work.
-            graph.leaf_db_tasks,
-            suggest_approve=suggest_approve,
-            has_velocity_signal=bool(velocity_samples),
-            deterministic=(mc_result.p50 == mc_result.p80 == mc_result.p95),
-        ),
+        "forecast_diagnostic": {
+            **forecast_diagnostic(
+                # The LEAF rows, not every committed row (#3527): the diagnostic explains
+                # what the simulation did, and a summary is not in the simulated network.
+                # Counting phases made `tasks_total` overstate the run and let a
+                # fully-complete project miss `all_complete` — a summary's stored
+                # percent_complete is 0, so every phase read as incomplete work.
+                graph.leaf_db_tasks,
+                suggest_approve=suggest_approve,
+                has_velocity_signal=bool(velocity_samples),
+                deterministic=(mc_result.p50 == mc_result.p80 == mc_result.p95),
+            ),
+            # Whether other projects' dates were held fixed in this run. Here because the
+            # diagnostic is stored on the run row, so the fact outlives the cache entry.
+            "external_inputs": network.external_inputs,
+        },
         "last_run_at": run_at.isoformat(),
         # The plan version this run was computed against (#3140), captured above
         # before the task set was read. Carried on the cache entry — not only on
@@ -1435,7 +1402,15 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
     # The commitment is the active baseline's finish, so these four keys are Baselines
     # data inside a Schedule-area read; withheld, not nulled, from an agent without it.
     agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
-        None: {"baselines": _COMMITMENT_FIELDS}
+        None: {
+            "baselines": _COMMITMENT_FIELDS,
+            # How many links there are is dependency data. That the other projects'
+            # uncertainty is not in the figure is a caveat on the forecast, and stays.
+            "dependencies": (
+                "forecast_diagnostic.external_inputs.links",
+                "forecast_diagnostic.external_inputs.links_without_dates",
+            ),
+        }
     }
 
     def _respond(self, request: Request, payload: dict[str, Any], project: Project) -> Response:
@@ -1756,6 +1731,9 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
     permission_classes = [IsAuthenticated, IsProjectMember, IsProjectNotArchived]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "monte_carlo_whatif"
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        None: {"dependencies": ("external_inputs.links", "external_inputs.links_without_dates")}
+    }
 
     def dispatch(self, request: Any, *args: Any, **kwargs: Any) -> Any:
         """Give the request its own savepoint only when a caller already opened a transaction.
@@ -1950,20 +1928,16 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
             # inputs flow through one perturbation path.
             delta_days = int(params["new_duration"]) - base_duration_days
 
-        suggest_approve = project.estimation_mode == EstimationMode.SUGGEST_APPROVE
-        baseline_tasks = build_sched_tasks(db_tasks, suggest_approve=suggest_approve)
-
-        included_ids = {str(t.id) for t in db_tasks}
-        sched_deps = _build_sched_deps(pk, included_ids)
-
         # Same leaf-only shaping the real forecast uses (#3527, ADR-0105) — a what-if
         # answered against a network containing phantom phases is not a what-if about
         # this project's schedule.
         try:
-            graph = build_sched_graph(db_tasks, baseline_tasks, sched_deps)
+            network = build_project_network(project, db_tasks, sched_calendar)
         except (CyclicDependencyError, ValueError) as exc:
             # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        graph = network.graph
 
         # A summary has no duration of its own — its span is rolled up from its leaves
         # — so it is absent from the network built above, and perturbing it would
@@ -2039,9 +2013,13 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                     # were, and reported both. Passing the fully-built project — with
                     # the velocity signal on it — is what lets the engine reach the
                     # input it will actually sample.
-                    perturbed_tasks = perturb_task_duration(
-                        _make_project(leaf_tasks, cpm_status_date), task_id, delta_days
-                    ).tasks
+                    # Perturbed before the cross-project holds, which are then
+                    # re-derived: a finish-side link holds the start by the duration.
+                    perturbed_tasks = network.hold(
+                        perturb_task_duration(
+                            _make_project(network.own_tasks, cpm_status_date), task_id, delta_days
+                        ).tasks
+                    )
                     # Read back rather than computed here: the engine decides the new
                     # duration. A pull-in of all remaining work is the exception: the
                     # forecast keeps the full duration and marks the task as having no
@@ -2111,45 +2089,43 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
         current = _leg(baseline_mc, baseline_cpm)
         whatif = _leg(perturbed_mc, perturbed_cpm)
         qualified_id = _qualify_whatif_legs(project, task_id, (current, whatif))
-        return Response(
-            {
-                "task_id": task_id,
-                "qualified_id": qualified_id,
-                "applied": {
-                    "base_duration_days": base_duration_days,
-                    "duration_delta_days": delta_days,
-                    "new_duration_days": new_duration_days,
-                },
-                "current": current,
-                "whatif": whatif,
-                "critical_path_changed": critical_path_changed,
-                "delta_vs_current": {
-                    # In working time (#4204), like `cpm_finish` below.
-                    **_mc_percentile_deltas(perturbed_mc, baseline_mc, lambda: sched_calendar),
-                    # Measured in working time (#4178): a what-if that only moves
-                    # a milestone finish between the end of a Friday and the start
-                    # of the next Monday is no shift, and one that moves it from the
-                    # start of Monday to the end of Monday is a real one.
-                    "cpm_finish": _cpm_finish_delta_days(
-                        baseline_cpm, perturbed_cpm, sched_calendar
-                    ),
-                },
-                "runs": n_simulations,
-                "n_simulations": n_simulations,
-                "seed": WHATIF_MC_SEED,
-                # The data dates fed to each engine for both the current and whatif
-                # passes (ADR-0132, floor armed on the CPM path by ADR-0752 §4) —
-                # this view never persists, so these are the only provenance an
-                # AI/MCP or human caller gets for how "current" was computed. Both
-                # baseline and perturbed share one resolved value per engine within
-                # a single call, so one top-level pair covers both `current` and
-                # `whatif` rather than duplicating it under each (#2638). Both are
-                # always a resolved date now (never null) — a null status_date no
-                # longer means "no floor at all" on the CPM path.
-                "cpm_status_date": cpm_status_date.isoformat(),
-                "mc_status_date": mc_status_date.isoformat(),
-            }
-        )
+        payload = {
+            "task_id": task_id,
+            "qualified_id": qualified_id,
+            "applied": {
+                "base_duration_days": base_duration_days,
+                "duration_delta_days": delta_days,
+                "new_duration_days": new_duration_days,
+            },
+            "current": current,
+            "whatif": whatif,
+            "critical_path_changed": critical_path_changed,
+            "delta_vs_current": {
+                # In working time (#4204), like `cpm_finish` below.
+                **_mc_percentile_deltas(perturbed_mc, baseline_mc, lambda: sched_calendar),
+                # Measured in working time (#4178): a what-if that only moves
+                # a milestone finish between the end of a Friday and the start
+                # of the next Monday is no shift, and one that moves it from the
+                # start of Monday to the end of Monday is a real one.
+                "cpm_finish": _cpm_finish_delta_days(baseline_cpm, perturbed_cpm, sched_calendar),
+            },
+            "runs": n_simulations,
+            "n_simulations": n_simulations,
+            "seed": WHATIF_MC_SEED,
+            # The data dates fed to each engine for both the current and whatif
+            # passes (ADR-0132, floor armed on the CPM path by ADR-0752 §4) —
+            # this view never persists, so these are the only provenance an
+            # AI/MCP or human caller gets for how "current" was computed. Both
+            # baseline and perturbed share one resolved value per engine within
+            # a single call, so one top-level pair covers both `current` and
+            # `whatif` rather than duplicating it under each (#2638). Both are
+            # always a resolved date now (never null) — a null status_date no
+            # longer means "no floor at all" on the CPM path.
+            "cpm_status_date": cpm_status_date.isoformat(),
+            "mc_status_date": mc_status_date.isoformat(),
+            "external_inputs": network.external_inputs,
+        }
+        return Response(apply_agent_strips(payload, request, self.agent_strips[None]))
 
 
 # Hard ceiling on a single forecast-history response, independent of the
@@ -3109,9 +3085,10 @@ def _build_cpm_sched_project(project: Project, pk: str) -> Any:
 
     Mirrors the input construction of ``scheduling.tasks._run_schedule`` — the
     **deterministic pass that computes the stored schedule** — through the same shared
-    converters (``compose_project_calendar`` / ``build_sched_tasks`` /
-    ``build_sched_graph``), the same committed-only task set, the same
-    cross-project/non-committed edge drop, and the same data-date and velocity inputs.
+    converters (``compose_project_calendar`` / ``build_project_network``), the same
+    committed-only task set, the same non-committed edge drop, and the same data-date
+    and velocity inputs. Where the program pass wrote the dates instead, the accepted
+    links from other projects are held at the dates it stored.
     A derivation explains a value a user is reading off a task row, and that value came
     from ``_run_schedule``; matching anything else explains a network nobody was shown.
 
@@ -3130,13 +3107,14 @@ def _build_cpm_sched_project(project: Project, pk: str) -> Any:
     return _build_cpm_sched_inputs(project, pk)[0]
 
 
-def _build_cpm_sched_inputs(project: Project, pk: str) -> tuple[Any, Any, list[Any], list[Any]]:
-    """Build :func:`_build_cpm_sched_project`'s scheduler ``Project`` plus its parts.
+def _build_cpm_sched_inputs(project: Project, pk: str) -> tuple[Any, ProjectNetwork]:
+    """Build :func:`_build_cpm_sched_project`'s scheduler ``Project`` plus its network.
 
-    Returns ``(sched_project, graph, raw_deps, db_tasks)``. The driving-chain view
-    (ADR-1381) needs the pre-expansion dependency list and the ``children_map`` to
-    report which leaf edges a summary link fanned out to; sharing one builder keeps it
-    explaining exactly the network the derivation and ``_run_schedule`` see.
+    The driving-chain view (ADR-1381) needs the pre-expansion dependency list and the
+    ``children_map`` to report which leaf edges a summary link fanned out to; sharing
+    one builder keeps it explaining exactly the network the derivation and
+    ``_run_schedule`` see. The network also names the other projects' tasks that hold
+    this one's, which the engine only sees as start floors.
     """
     from trueppm_scheduler.models import Project as SchedProject
 
@@ -3144,38 +3122,27 @@ def _build_cpm_sched_inputs(project: Project, pk: str) -> tuple[Any, Any, list[A
 
     sched_calendar = compose_project_calendar(project)
     db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
-    suggest_approve = project.estimation_mode == EstimationMode.SUGGEST_APPROVE
-    sched_tasks = build_sched_tasks(db_tasks, suggest_approve=suggest_approve)
-
-    included_ids = {str(t.id) for t in db_tasks}
-    # Was a second, byte-identical copy of _build_sched_deps' body (#3527). Behaviour
-    # was the same, so nothing was wrong today — but a duplicated edge filter is the
-    # very drift class this issue is an instance of, and the next change to the edge
-    # rules (soft-deleted dependencies, #3532) would have had to find both.
-    #
-    # #3532 is that next change, and it landed on the deduplicated shape: the
-    # soft-delete filter lives once, in _build_sched_deps' Dependency.live read, and
-    # the derivation inherits it here rather than carrying its own copy.
-    sched_deps = _build_sched_deps(pk, included_ids)
-
+    network = build_project_network(project, db_tasks, sched_calendar)
     velocity_samples, sprint_length_days = scheduler_velocity_inputs(
         project.pk, sched_calendar.working_days
     )
-
-    graph = build_sched_graph(db_tasks, sched_tasks, sched_deps)
-
     sched_project = SchedProject(
         id=str(project.pk),
         name=project.name,
         start_date=project.start_date,
-        tasks=graph.tasks,
-        dependencies=graph.dependencies,
+        tasks=network.graph.tasks,
+        dependencies=network.graph.dependencies,
         calendar=sched_calendar,
         status_date=resolve_cpm_status_date(project),
         velocity_samples=velocity_samples or None,
         sprint_length_days=sprint_length_days,
     )
-    return sched_project, graph, sched_deps, db_tasks
+    return sched_project, network
+
+
+def _hidden_from_agent(request: Request) -> set[str]:
+    """Projects an agent token may not be told about; empty for a person (ADR-0678)."""
+    return {str(pk) for pk in mcp_excluded_project_ids(request) or ()}
 
 
 class ScheduleDerivationView(McpReadableViewMixin, APIView):
@@ -3301,7 +3268,8 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
         },
     )
     def get(self, request: Request, pk: str) -> Response:
-        from trueppm_scheduler.derive import UnknownTaskError, derive_value
+        from trueppm_scheduler import schedule
+        from trueppm_scheduler.derive import UnknownTaskError
         from trueppm_scheduler.engine import CyclicDependencyError
 
         quantity = request.query_params.get("quantity")
@@ -3347,17 +3315,24 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
         # derive_value is: an unguarded ValueError here becomes a 500, and this view
         # already documents a 400 for "invalid schedule input".
         try:
-            sched_project = _build_cpm_sched_project(project, pk)
+            sched_project, network = _build_cpm_sched_inputs(project, pk)
             if not sched_project.tasks:
                 return Response(
                     {"detail": "Project has no committed tasks to schedule."},
                     status=status.HTTP_404_NOT_FOUND,
                 )
-            # derive_value runs a full schedule() pass on this thread (#4657).
+            # A full schedule() pass on this thread (#4657).
             with cpm_slot() as admitted:
                 if not admitted:
                     return cpm_busy_response()
-                derivation = derive_value(sched_project, task_id, quantity)
+                result = schedule(sched_project)
+            derivation = network.derive(sched_project, task_id, quantity, result)
+            external = network.external_predecessors(
+                {task_id},
+                sched_project,
+                result,
+                hidden_project_ids=(hidden := _hidden_from_agent(request)),
+            )
         except UnknownTaskError:
             return Response(
                 {"detail": f"Task {task_id!r} is not in the scheduled network."},
@@ -3380,9 +3355,19 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
             | {c["source_task_id"] for c in contributions if c and c["source_task_id"]},
         )
         payload["qualified_id"] = refs.get(payload["task_id"], "")
+        outside = network.external_tasks
         for c in contributions:
-            if c:
+            if not c:
+                continue
+            source = outside.get(c["source_task_id"])
+            if source is None:
                 c["source_qualified_id"] = refs.get(c["source_task_id"])
+            elif str(source.project_id) in hidden:
+                # The link still explains the date; the project stays unnamed.
+                c.update(source_task_id=None, source_task_name=None, source_qualified_id=None)
+            else:
+                c["source_qualified_id"] = format_qualified_task_ref(source)
+        payload["external_predecessors"] = external
         return Response(payload)
 
     def _monte_carlo_derivation(self, project: Project, quantity: str) -> Response:
@@ -3428,6 +3413,9 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
                     "runs": cached.get("runs"),
                     "n_simulations": cached.get("n_simulations", cached.get("runs")),
                     "last_run_at": cached.get("last_run_at"),
+                    "external_inputs": (cached.get("forecast_diagnostic") or {}).get(
+                        "external_inputs"
+                    ),
                     **forecast_staleness_for_payload(
                         cached,
                         plan_version_current=plan_version_current,
@@ -3465,6 +3453,7 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
                 "runs": latest.n_simulations,
                 "n_simulations": latest.n_simulations,
                 "last_run_at": latest.taken_at.isoformat(),
+                "external_inputs": (latest.diagnostic or {}).get("external_inputs"),
                 **forecast_staleness_from_run(
                     latest,
                     plan_version_current=plan_version_current,
@@ -3602,7 +3591,8 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
             )
 
         try:
-            sched_project, graph, raw_deps, db_tasks = _build_cpm_sched_inputs(project, pk)
+            sched_project, network = _build_cpm_sched_inputs(project, pk)
+            graph = network.graph
             threshold = resolve_effective_near_critical_threshold(project)
             # The base calendar CPM actually schedules against (project, else program,
             # else workspace; a workspace lock wins) -- not the project's own FK, which
@@ -3639,6 +3629,7 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
                     "omitted_non_driving_count": 0,
                     "nodes": [],
                     "edges": [],
+                    "external_predecessors": [],
                 }
                 return Response(stamp_answer(payload, engine_inputs=sched_project.to_dict()))
 
@@ -3649,9 +3640,9 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
             chain = build_driving_chain(
                 result=result,
                 expanded_deps=graph.dependencies,
-                raw_deps=raw_deps,
+                raw_deps=network.deps,
                 children_map=graph.children_map,
-                db_tasks_by_id={str(t.pk): t for t in db_tasks},
+                db_tasks_by_id={str(t.pk): t for t in network.db_tasks},
                 task_id=str(db_task.pk),
                 near_critical_threshold_days=threshold,
                 depth=depth,
@@ -3664,6 +3655,14 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
                 "reason": None,
                 "project_finish": result.project_finish,
                 **chain,
+                # The chain stops at this project's edge. These are the accepted links
+                # that hold its tasks from outside, bounded like the nodes are.
+                "external_predecessors": network.external_predecessors(
+                    {n["task_id"] for n in chain["nodes"]},
+                    sched_project,
+                    result,
+                    hidden_project_ids=_hidden_from_agent(request),
+                )[:NODE_CAP],
             }
             stamped = stamp_answer(payload, engine_inputs=sched_project.to_dict())
         except (CyclicDependencyError, ValueError) as exc:

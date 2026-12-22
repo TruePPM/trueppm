@@ -353,16 +353,11 @@ def recompute(
 
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
     from trueppm_api.apps.scheduling.finish_reading import schedule_result_finish
-    from trueppm_api.apps.scheduling.services import (
-        build_sched_graph,
-        build_sched_tasks,
-        resolve_cpm_status_date,
-    )
-    from trueppm_api.apps.scheduling.views import _build_sched_deps
+    from trueppm_api.apps.scheduling.project_network import build_project_network
+    from trueppm_api.apps.scheduling.services import resolve_cpm_status_date
 
     from .baseline_variance import _finish_delta, _memoized_count
     from .models import (
-        EstimationMode,
         Task,
         format_qualified_ref,
         format_short_id_display,
@@ -372,10 +367,8 @@ def recompute(
     if len(db_tasks) > settings.WHATIF_RECOMPUTE_MAX_TASKS:
         return None
     sched_calendar = compose_project_calendar(project)
-    suggest_approve = project.estimation_mode == EstimationMode.SUGGEST_APPROVE
-    sched_tasks = build_sched_tasks(db_tasks, suggest_approve=suggest_approve)
-    deps = _build_sched_deps(str(project.pk), {str(t.id) for t in db_tasks})
-    graph = build_sched_graph(db_tasks, sched_tasks, deps)
+    network = build_project_network(project, db_tasks, sched_calendar)
+    graph = network.graph
     summaries = sorted(m.task_id for m in moves if m.task_id in graph.summary_ids)
     if summaries:
         raise WhatIfInputError(
@@ -399,7 +392,7 @@ def recompute(
     moved_project = make(
         [
             dataclasses.replace(t, planned_start=starts[t.id]) if t.id in starts else t
-            for t in graph.tasks
+            for t in network.own_tasks
         ]
     )
     # The engine owns the duration change (#3533), as on the Monte Carlo what-if.
@@ -407,6 +400,9 @@ def recompute(
         if new_duration is not None:
             delta = new_duration - int(tasks[task_id].duration or 0)
             moved_project = perturb_task_duration(moved_project, task_id, delta)
+    # Last, so a move sets the task's own constraint and never lifts the hold an
+    # accepted link from another project puts on it.
+    moved_project = make(network.hold(moved_project.tasks))
 
     current_result = schedule(make(graph.tasks))
     moved_result = schedule(moved_project)
@@ -448,6 +444,7 @@ def recompute(
             "leaves": leaves,
             "leaves_qualified_ids": [refs.get(t, "") for t in leaves],
         },
+        "external_inputs": network.external_inputs,
         "_engine_inputs": moved_project.to_dict(),
     }
 
@@ -485,7 +482,9 @@ def cache_version(project: Any) -> str:
     read directly, so a queryset ``update()`` that skips the version bump still
     counts: start date, status date, estimation mode, base calendar, program); task,
     dependency and sprint high-water marks with row counts (a sprint date edit bumps
-    its ``server_version``, a new or hard-deleted row moves the count); the program's
+    its ``server_version``, a new or hard-deleted row moves the count); the links into
+    this project from others, with the stored dates of the task at the other end, which
+    hold this project's work; the program's
     version and calendar and the workspace calendar and override policy (the base
     calendar's inheritance chain, ADR-0441); this project's calendar layers; and every
     calendar and calendar exception in the install. Calendar rows are few and shared,
@@ -555,7 +554,12 @@ def cache_version(project: Any) -> str:
         f"(SELECT {digest.format(row=_EXCEPTION_ROW, a='')} FROM {t['exception']}), "
         f"(SELECT {digest.format(row=_RESOURCE_ROW, a='')} FROM {t['resource']}), "
         f"(SELECT {digest.format(row=_ROSTER_ROW, a='')} FROM {t['roster']} "
-        "WHERE project_id = %(p)s)"
+        "WHERE project_id = %(p)s), "
+        f"(SELECT md5(coalesce(string_agg(({_EXTERNAL_LINK_ROW})::text, ',' ORDER BY d.id), '')) "
+        f"FROM {t['dep']} d JOIN {t['task']} x ON x.id = d.successor_id "
+        f"JOIN {t['task']} y ON y.id = d.predecessor_id "
+        f"JOIN {t['project']} yp ON yp.id = y.project_id "
+        "WHERE x.project_id = %(p)s AND y.project_id <> %(p)s)"
     )
     with connection.cursor() as cursor:
         cursor.execute(sql, {"p": project.pk})  # nosemgrep
@@ -563,6 +567,14 @@ def cache_version(project: Any) -> str:
     return hashlib.sha256("|".join(str(v) for v in row).encode()).hexdigest()[:24]
 
 
+# Everything about a link from another project that decides what it imposes here: the
+# link, the predecessor's stored dates and progress, and whether its project still counts.
+_EXTERNAL_LINK_ROW = (
+    "ROW(d.id, d.dep_type, d.lag, d.pending_acceptance, d.is_deleted, y.is_deleted, y.status, "
+    "y.early_start, y.early_finish, y.scheduled_start, y.percent_complete, y.actual_start, "
+    "y.actual_finish, y.milestone_at_day_end, y.milestone_link_on, "
+    "yp.program_id, yp.is_deleted, yp.lifecycle)"
+)
 _BOOKING_ROW = "b.id::text || ':' || b.resource_id::text || ':' || b.units::text"
 # ``calendar_id`` is nullable; a NULL would null the whole concatenation and
 # ``string_agg`` would skip the row, so a calendar cleared to the default would not move
@@ -601,7 +613,7 @@ def cache_key(
     digest = hashlib.sha256(body.encode()).hexdigest()
     who = f"{request.user.pk}:{'t' if _is_token_request(request) else 's'}"
     version = cache_version(project)
-    return f"schedule-whatif:v4:{project.pk}:{version}:{who}:{access.digest()}:{mode}:{digest}"
+    return f"schedule-whatif:v5:{project.pk}:{version}:{who}:{access.digest()}:{mode}:{digest}"
 
 
 def compute_verdict(

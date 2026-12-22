@@ -417,6 +417,10 @@ side-effect-free `GET`, an AI client with a read-only token can ask "what happen
 the Apollo forecast if design review slips two weeks?" and the CPM/Monte Carlo engine
 — not the model — computes the answer, server-side, on your own instance.
 
+From 0.5, a what-if will start from the same input the saved forecast used, including the
+dates of any [other project this one waits on](#work-that-waits-on-another-project). Moving
+a held task earlier will leave it at the date the other project allows.
+
 What-if analysis is **Community (OSS)** edition and single-project scope. Cross-program
 what-if belongs to the Enterprise edition.
 
@@ -773,6 +777,41 @@ P80/P95 divergence from P50 grows slowly with critical path length and is driven
 primarily by how genuinely pessimistic your P estimates are.
 
 ## Known constraints
+
+### Work that waits on another project
+
+:::note[Ships in 0.5]
+This section describes 0.5. In 0.4, a project's forecast ignores its links from other
+projects: a task that waits on another project is simulated as if it could start at once,
+so the P50, P80 and P95 can all be earlier than the project's own CPM finish. In 0.4, use
+the [program schedule](/features/program-schedule/) for the finish of a project that
+depends on another one.
+:::
+
+A forecast simulates one project. When one of its tasks has an accepted dependency on a
+task in another project of the same program, the forecast will hold that task at the start
+the link allows, worked out from the other task's scheduled dates. It will be a floor and
+not a fixed date: the task can still start later. A link still waiting to be accepted will
+hold nothing, the same as in the schedule.
+
+What the forecast will not do is simulate the other project. Its dates will be taken as
+certain, so P80 will mean "80% likely if the other project finishes on its scheduled date".
+If that project is itself uncertain, the real chance is lower. The response will say so:
+`forecast_diagnostic.external_inputs` will carry `uncertainty_modeled: false`, the number
+of `links`, and `links_without_dates`, the ones that could not be applied because the other
+task has no computed dates yet. It will be `null` when nothing from another project holds
+this one, and absent on a forecast run before 0.5.
+
+Two limits follow from holding a start date:
+
+- A finish-to-finish or start-to-finish link limits the finish, not the start. The forecast
+  will hold the start that fits the planned duration, so a run that draws a longer duration
+  will finish later than the link alone requires.
+- Late dates and float will still be measured against this project's own finish. In the
+  schedule they are measured against the program's, so the two can differ.
+
+A forecast for the whole program, with every project's uncertainty in it, is a separate
+item: [#2467](https://gitlab.com/trueppm/trueppm/-/issues/2467).
 
 ### The risk register does not feed this forecast
 

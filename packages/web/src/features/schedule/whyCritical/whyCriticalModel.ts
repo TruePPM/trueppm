@@ -9,7 +9,12 @@
  * every number — float in working days ("wd"), lag in calendar days ("cal d") —
  * and the two are never summed or shown in the same phrase.
  */
-import type { DrivingChainEdge, DrivingChainNode, ScheduleDrivingChain } from '@/api/types';
+import type {
+  DrivingChainEdge,
+  DrivingChainNode,
+  ExternalPredecessor,
+  ScheduleDrivingChain,
+} from '@/api/types';
 import { fmtUtcMedium, fmtUtcShort } from '@/lib/formatUtcDate';
 
 /** Known float bands; anything else the server sends renders neutral (open enum). */
@@ -114,11 +119,33 @@ function findSelf(chain: ScheduleDrivingChain): DrivingChainNode | undefined {
 }
 
 /**
+ * What holds a task whose driver is in another project. Plain text, not a link: the
+ * drawer opens tasks of this project, and the reader may not be able to open that one.
+ */
+function externalSentence(link: ExternalPredecessor, today: Date): string {
+  const verb = link.dep_type === 'FF' || link.dep_type === 'SF' ? 'finish' : 'start';
+  const usesStart = link.dep_type === 'SS' || link.dep_type === 'SF';
+  const pred = link.predecessor;
+  if (!pred) return `Can't ${verb} until a task in another project allows it.`;
+  const lag = link.lag.value;
+  const days = Math.abs(lag);
+  const lagPhrase =
+    lag === 0
+      ? ''
+      : `${days} ${plural(days, 'calendar day', 'calendar days')} ${lag > 0 ? 'after' : 'before'} `;
+  const date = formatShortDate(usesStart ? pred.early_start : pred.early_finish, today);
+  return `Can't ${verb} until ${lagPhrase}${pred.title} (${pred.project_name}) ${
+    usesStart ? 'starts' : 'finishes'
+  } on ${date}.`;
+}
+
+/**
  * Compose the plain-language default sentence (no "float", "FS" or "CPM").
  *
  * Drivers are the driving edges into this task, in payload order. The verb
  * comes from the first driver's link type; drivers of another type are not
- * named here (they appear in the technical detail).
+ * named here (they appear in the technical detail). A task with no driver in this
+ * project may still wait on one in another; the payload lists those separately.
  */
 export function composeSentence(chain: ScheduleDrivingChain, today: Date): SentenceSegment[] {
   const self = findSelf(chain);
@@ -126,7 +153,12 @@ export function composeSentence(chain: ScheduleDrivingChain, today: Date): Sente
   const byId = new Map(chain.nodes.map((n) => [n.task_id, n]));
   const drivers = chain.edges.filter((e) => e.successor_id === self.task_id && e.is_driving);
   const segments: SentenceSegment[] = [];
-  if (drivers.length === 0) {
+  const outside = chain.external_predecessors?.find(
+    (e) => e.task_id === self.task_id && e.is_driving,
+  );
+  if (drivers.length === 0 && outside) {
+    segments.push({ text: externalSentence(outside, today) });
+  } else if (drivers.length === 0) {
     segments.push({ text: "No earlier task holds up this task's dates." });
   } else {
     const first = drivers[0];

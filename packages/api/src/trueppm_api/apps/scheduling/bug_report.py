@@ -12,7 +12,7 @@ what reproduces the CPM pass, and nothing a project reader would be refused else
 That still includes real schedule dates (sprint start dates among them, folded into
 ``planned_start``), calendar non-working date ranges, progress and three-point
 estimates. Only this project's network is exported: cross-project dependencies are not,
-so a date set by a program-merged pass may not reproduce from the file.
+but a task held by an accepted one carries the date it imposes as a start constraint.
 :func:`redact_engine_input` works from an allow-list: every key that
 ``Project/Task/Dependency/Calendar/DateRange.to_dict()`` emits is classified in the
 ``*_FIELDS`` tables below as kept, replaced (a human label) or nulled, and a key the

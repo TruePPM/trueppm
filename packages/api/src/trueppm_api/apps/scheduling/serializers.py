@@ -16,12 +16,14 @@ from trueppm_api.apps.projects.metric_provenance import (
     definitions_field,
 )
 from trueppm_api.apps.projects.models import DEPENDENCY_TYPE_CHOICES
+from trueppm_api.apps.projects.serializers import ExternalTaskCardSerializer
 from trueppm_api.apps.scheduling.models import (
     FailedTask,
     MonteCarloRun,
     ProjectForecastSnapshot,
     VelocitySuggestion,
 )
+from trueppm_api.apps.scheduling.provenance_serializers import AnswerProvenanceSerializer
 from trueppm_api.apps.scheduling.services import (
     FORECAST_ALL_COMPLETE,
     FORECAST_ESTIMATES_BELOW_PLAN_DURATION,
@@ -213,6 +215,31 @@ class MonteCarloDistributionFieldsSerializer(serializers.Serializer[dict[str, An
     sensitivity = MonteCarloSensitivitySerializer(many=True)
 
 
+class ExternalInputsSerializer(serializers.Serializer[dict[str, Any]]):
+    """How accepted links from other projects entered this project's network.
+
+    Null on the parent when no other project holds this one. The predecessors' dates
+    are read from the schedule and held fixed, so the answer is conditional on them.
+    """
+
+    links = serializers.IntegerField(
+        help_text="Accepted dependencies from another project in the program into this one."
+    )
+    links_without_dates = serializers.IntegerField(
+        help_text=(
+            "How many of those were not applied, because the predecessor has no computed "
+            "dates yet. Above zero, the answer can be too early."
+        )
+    )
+    uncertainty_modeled = serializers.BooleanField(
+        help_text=(
+            "Always false: the other project's dates are held at the ones its schedule "
+            "stored, and its own uncertainty is not simulated. A forecast is therefore "
+            "conditional on those dates."
+        )
+    )
+
+
 class MonteCarloForecastDiagnosticSerializer(serializers.Serializer[dict[str, Any]]):
     """Why a Monte Carlo forecast carries -- or lacks -- an uncertainty band (#1340).
 
@@ -245,6 +272,15 @@ class MonteCarloForecastDiagnosticSerializer(serializers.Serializer[dict[str, An
             "range samples to a constant. Absent on a run persisted before #3765 "
             "and replayed from history; clients read an absent value as 0, the same "
             "way they already treat an absent `diagnostic` as 'no reason known'."
+        ),
+    )
+    external_inputs = ExternalInputsSerializer(
+        allow_null=True,
+        required=False,
+        help_text=(
+            "Whether other projects' dates were held fixed in this run. Null when no "
+            "accepted dependency from another project reaches this one; absent on a run "
+            "recorded before the forecast applied such dependencies."
         ),
     )
 
@@ -362,6 +398,37 @@ class ScheduleDerivationValueField(serializers.CharField):
     """
 
 
+class DurationSerializer(serializers.Serializer[dict[str, Any]]):
+    """A duration with its unit spelled out — never a bare number (ADR-1381 amendment).
+
+    Float counts working days and lag counts calendar days, so a consumer that is
+    handed ``2`` and ``1`` could add them; the unit travels with the value.
+    """
+
+    value = serializers.IntegerField()
+    unit = serializers.ChoiceField(choices=["working_days", "calendar_days"])
+
+
+class ExternalPredecessorSerializer(serializers.Serializer[dict[str, Any]]):
+    """An accepted dependency from a task in another project of the same program."""
+
+    task_id = serializers.CharField(help_text="The task in this project that waits.")
+    predecessor = ExternalTaskCardSerializer(
+        allow_null=True,
+        help_text=(
+            "The linked task in the other project, as the cross-project card a "
+            "dependency row carries. Null for an agent token when that project is "
+            "closed to agent reads."
+        ),
+    )
+    predecessor_qualified_id = serializers.CharField(allow_null=True)
+    dep_type = serializers.ChoiceField(choices=DEPENDENCY_TYPE_CHOICES)
+    lag = DurationSerializer(help_text="Link lag. Always in calendar days.")
+    is_driving = serializers.BooleanField(
+        help_text="Whether this link is what sets the waiting task's early start."
+    )
+
+
 class ScheduleCpmDerivationSerializer(serializers.Serializer[dict[str, Any]]):
     """CPM-quantity derivation payload — the *why* behind one computed value (ADR-0218).
 
@@ -380,6 +447,14 @@ class ScheduleCpmDerivationSerializer(serializers.Serializer[dict[str, Any]]):
     is_critical = serializers.BooleanField()
     binding = ScheduleDerivationContributionSerializer(allow_null=True)
     contributions = ScheduleDerivationContributionSerializer(many=True)
+    external_predecessors = ExternalPredecessorSerializer(
+        many=True,
+        help_text=(
+            "Accepted dependencies from other projects into this task, driving ones "
+            "first. Early dates hold them; late dates and float are measured against "
+            "this project's own finish."
+        ),
+    )
 
 
 # "pass" is a Python keyword and cannot be a class-body attribute name, but the wire
@@ -418,6 +493,7 @@ class ScheduleMonteCarloDerivationSerializer(ForecastStalenessFieldsSerializer):
         help_text=f"The percentile minus the deterministic CPM finish. {_WORKING_TIME_DELTA_HELP}",
     )
     drivers = ScheduleDerivationDriverSerializer(many=True)
+    external_inputs = ExternalInputsSerializer(allow_null=True)
     n_simulations = serializers.IntegerField(help_text=_SIMULATION_COUNT_HELP)
     runs = DeprecatedSimulationCountField()
     last_run_at = serializers.DateTimeField()
@@ -623,6 +699,7 @@ class MonteCarloWhatIfResponseSerializer(serializers.Serializer[dict[str, Any]])
     )
     cpm_status_date = serializers.DateField()
     mc_status_date = serializers.DateField()
+    external_inputs = ExternalInputsSerializer(allow_null=True)
 
 
 class ProjectForecastSnapshotSerializer(serializers.ModelSerializer[ProjectForecastSnapshot]):
@@ -961,31 +1038,6 @@ class MonteCarloRunSerializer(serializers.ModelSerializer[MonteCarloRun]):
         return obj.distribution
 
 
-class AnswerProvenanceSerializer(serializers.Serializer[dict[str, Any]]):
-    """The ``_provenance`` answer stamp (ADR-0112 §2.1, ADR-1381).
-
-    ``(engine_version, input_hash)`` identifies the exact engine and inputs that
-    produced the answer, so it can be reproduced by re-running that scheduler version.
-    """
-
-    schema_version = serializers.IntegerField()
-    engine_version = serializers.CharField()
-    api_version = serializers.CharField()
-    input_hash = serializers.CharField(help_text="sha256:<hex> over the canonical engine input.")
-    computed_at = serializers.DateTimeField()
-
-
-class DurationSerializer(serializers.Serializer[dict[str, Any]]):
-    """A duration with its unit spelled out — never a bare number (ADR-1381 amendment).
-
-    Float counts working days and lag counts calendar days, so a consumer that is
-    handed ``2`` and ``1`` could add them; the unit travels with the value.
-    """
-
-    value = serializers.IntegerField()
-    unit = serializers.ChoiceField(choices=["working_days", "calendar_days"])
-
-
 class DrivingChainViaSummarySerializer(serializers.Serializer[dict[str, Any]]):
     """A summary task a leaf edge was expanded from."""
 
@@ -1113,6 +1165,13 @@ class ScheduleDrivingChainSerializer(serializers.Serializer[dict[str, Any]]):
     )
     nodes = DrivingChainNodeSerializer(many=True)
     edges = DrivingChainEdgeSerializer(many=True)
+    external_predecessors = ExternalPredecessorSerializer(
+        many=True,
+        help_text=(
+            "Accepted dependencies from other projects into the tasks in nodes, driving "
+            "ones first. The chain itself stops at this project's edge."
+        ),
+    )
 
 
 ScheduleDrivingChainSerializer._declared_fields["_provenance"] = AnswerProvenanceSerializer()

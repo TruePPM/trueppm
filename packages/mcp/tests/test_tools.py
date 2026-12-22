@@ -844,6 +844,50 @@ async def test_whatif_passes_through_delta_and_critical_path_change(settings: Se
     assert result["whatif"]["p50"] == "2026-09-08"
 
 
+@pytest.mark.parametrize(
+    ("external", "said", "unsaid"),
+    [
+        (
+            {"links": 1, "links_without_dates": 0, "uncertainty_modeled": False},
+            "their uncertainty is not in this figure",
+            "too early",
+        ),
+        (
+            {"links": 3, "links_without_dates": 2, "uncertainty_modeled": False},
+            "2 such link(s) had no date to apply",
+            None,
+        ),
+        # A token without the dependencies area gets the caveat and no counts.
+        ({"uncertainty_modeled": False}, "their uncertainty is not in this figure", "link(s)"),
+        (None, "P80", "other projects"),
+    ],
+)
+async def test_forecast_and_whatif_say_other_projects_are_held_fixed(
+    settings: Settings, external: dict[str, Any] | None, said: str, unsaid: str | None
+) -> None:
+    routes: Routes = {
+        "projects/p-1/monte-carlo/whatif/": _json(
+            {"delta_vs_current": {"p80": 7}, "external_inputs": external}
+        ),
+        "projects/p-1/monte-carlo/latest/": _json(
+            {
+                "p80": "2026-09-15",
+                "cpm_finish": "2026-09-01",
+                "forecast_diagnostic": {"code": None, "external_inputs": external},
+            }
+        ),
+    }
+    async with _client(settings, routes) as client:
+        results = [
+            await _whatif(client, "p-1", "t-9", duration_delta=5),
+            await _get_monte_carlo_forecast(client, "p-1"),
+        ]
+    for result in results:
+        explanation = result["why"]["explanation"]
+        assert said in explanation
+        assert unsaid is None or unsaid not in explanation
+
+
 async def test_whatif_forwards_new_duration_and_n_simulations(settings: Settings) -> None:
     """The absolute-duration and iteration params forward only when supplied."""
     seen: dict[str, str] = {}

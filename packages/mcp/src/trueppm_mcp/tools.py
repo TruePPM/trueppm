@@ -346,6 +346,12 @@ def _mc_forecast_why(payload: Mapping[str, Any]) -> dict[str, Any]:
         why["forecast_staleness"] = staleness
         segments.insert(0, _staleness_segment(staleness, payload))
 
+    diagnostic = payload.get("forecast_diagnostic")
+    if isinstance(diagnostic, Mapping) and segments:
+        caveat = _external_inputs_segment(diagnostic.get("external_inputs"))
+        if caveat:
+            segments.append(caveat)
+
     if not segments and not why:
         return {}
     if segments:
@@ -355,6 +361,24 @@ def _mc_forecast_why(payload: Mapping[str, Any]) -> dict[str, Any]:
         "risk-premium and per-driver derivation"
     )
     return why
+
+
+def _external_inputs_segment(external: Any) -> str | None:
+    """The caveat on a figure that rests on another project's dates, or ``None``.
+
+    Stated because a percentile reads as if it covered every uncertainty. The count is
+    left out when the server withheld it from a token without the dependencies area.
+    """
+    if not isinstance(external, Mapping) or external.get("uncertainty_modeled") is not False:
+        return None
+    segment = (
+        "this project waits on other projects, whose scheduled dates are held fixed, so "
+        "their uncertainty is not in this figure"
+    )
+    undated = external.get("links_without_dates")
+    if isinstance(undated, int) and undated > 0:
+        segment += f", and {undated} such link(s) had no date to apply, so it can be too early"
+    return segment
 
 
 def _whatif_why(payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -381,6 +405,9 @@ def _whatif_why(payload: Mapping[str, Any]) -> dict[str, Any]:
         segments.append("the critical path changes — a different task chain now drives the finish")
     elif changed is False:
         segments.append("the critical path is unchanged")
+    caveat = _external_inputs_segment(payload.get("external_inputs"))
+    if segments and caveat:
+        segments.append(caveat)
 
     if not segments:
         return {}
@@ -1494,6 +1521,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         signed calendar-day shift of each figure (``delta_vs_current``, positive =
         later/worse). Use it to answer "what happens to the delivery date if I
         slip this task 5 days?" with a computed number, not a guess.
+        ``external_inputs`` is present when the project waits on other projects: their
+        dates are held fixed, so their uncertainty is not in the percentiles.
 
         Read-only and side-effect-free (modeled as a GET): it writes no rows,
         caches nothing, and enqueues no recompute.
@@ -1537,7 +1566,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         set it. Computed from the engine's own pass data — never guessed — so an
         agent can explain *why* a date, float, or forecast percentile is what it is.
         Cite tasks by ``qualified_id`` (``PLAT-T-10``): the task and each driver
-        carry it, and each contribution carries ``source_qualified_id``.
+        carry it, and each contribution carries ``source_qualified_id``. A task held by
+        another project names that predecessor in ``external_predecessors``.
 
         Read-only. Use it to answer "why is this task's early start this date?" or
         "what drives the P80 finish?" with a citable reason.

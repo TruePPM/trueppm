@@ -244,9 +244,17 @@ stored dependencies misses those. Any project member (Viewer and up) and an
 | `project_finish` | `date \| null` | The project finish date of the same pass |
 | `nodes` | `array` | `{task_id, name, status, direction, hops, early_start, early_finish, total_float, band, is_critical, is_project_finish, sprint}`. `total_float` is `{value, unit: "working_days"}`. `band` is `complete` (finished: zero float but never critical), `critical`, `near_critical` or `ample`; the set is open, so a client must tolerate a value it does not know. `direction` is `self`, `upstream` or `downstream`; `sprint` is `{id, name, finish_date}` or `null`. No assignee, hours or velocity |
 | `edges` | `array` | `{predecessor_id, successor_id, dep_type, lag, is_driving, via_summary}`. `lag` is `{value, unit: "calendar_days"}` — float counts working days and lag counts calendar days, so the unit always travels with the value. `via_summary` is a list of `{task_id, name}` for the summary task(s) the stored link was expanded from, or `null` for a direct link |
+| `external_predecessors` | `array` | Accepted dependencies from other projects into the tasks in `nodes`, driving ones first, at most 200: `{task_id, predecessor, predecessor_qualified_id, dep_type, lag, is_driving}`. `task_id` is the task in this project. `predecessor` is the linked task's cross-project card, or `null` for an agent token when that project is closed to agent reads. The chain stops at these links; it does not walk into the other project |
 | `_provenance` | `object` | `{schema_version, engine_version, api_version, input_hash, computed_at}`. The same inputs give the same `input_hash` |
 
 When the throttle is exceeded the endpoint answers `429` with the standard `Retry-After` header. There is no response cache: each call runs one schedule pass.
+
+A task with an accepted dependency on another project will be held at the start that
+project's scheduled dates allow, so the early dates will match the stored schedule. Float
+and late dates are measured against this project's own finish. From 0.5,
+`GET /projects/{id}/schedule/derivation/` will hold the task the same way, name the linked
+task as the source of the binding contribution, and carry the same `external_predecessors`
+list for the task asked about.
 
 An unknown task id returns 404, and a `depth` outside 1–50 returns 400.
 

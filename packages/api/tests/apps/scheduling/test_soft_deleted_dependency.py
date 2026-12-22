@@ -180,7 +180,7 @@ class TestDeterministicCpmWriteBack:
 
 
 # ---------------------------------------------------------------------------
-# Site 2 — Monte Carlo and what-if (scheduling/views.py::_build_sched_deps)
+# Site 2 — Monte Carlo and what-if (scheduling/project_network.py::build_sched_deps)
 # ---------------------------------------------------------------------------
 
 
@@ -190,7 +190,9 @@ class TestMonteCarloInput:
         self, project: Project, chain: tuple[Task, Task, Dependency]
     ) -> None:
         """The shared builder behind both ``run_monte_carlo`` and the what-if view."""
-        from trueppm_api.apps.scheduling.views import _build_sched_deps
+        from trueppm_api.apps.scheduling.project_network import (
+            build_sched_deps as _build_sched_deps,
+        )
 
         a, b, edge = chain
         included = {str(a.id), str(b.id)}

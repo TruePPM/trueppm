@@ -104,6 +104,25 @@ What remains after that is the API surface, which is why this entry is separate.
   combination manually — this understates joint risk and is not a substitute.
 - **Stretch goal for 0.6, not committed** — [#2467](https://gitlab.com/trueppm/trueppm/-/issues/2467). It lands only if there is time.
 
+### A project's forecast takes other projects' dates as certain
+
+In 0.4, everything computed for one project alone ignores its accepted dependencies on other
+projects: the Monte Carlo forecast, its what-if and the date derivation. A task that waits on another project is treated as if it could start at once, so a P80 can be
+earlier than the project's own CPM finish, and the program P80 built on it can be too early
+as well.
+
+From 0.5, each of them, and the new schedule what-if and driving chain, will hold such a
+task at the start the other project's scheduled dates allow. The derivation and the driving
+chain will name the task it waits on. The
+other project's own uncertainty will still not be simulated, and the response will say so.
+See [Work that waits on another project](/features/monte-carlo/#work-that-waits-on-another-project).
+
+- **Impact:** in 0.4, do not quote the forecast of a project that depends on another one.
+  From 0.5, read it as "if the other project finishes on its scheduled date".
+- **Workaround:** the [program schedule](/features/program-schedule/) computes the finish
+  with every accepted link in place. After upgrading, rerun the forecasts of projects that
+  depend on others; the program P80 will name the ones that still need it.
+
 ### The risk register does not affect the forecast — planned for 0.6
 
 :::note[Ships in 0.5]
@@ -493,8 +512,10 @@ The file does include your calendars' non-working date ranges, real schedule dat
 estimates. Open the file and check it before you attach it.
 
 A single-project export does not include cross-project dependencies, so a date that a
-program-wide schedule computed from another project may not reproduce from the file.
-Say so in the issue if the task depends on work in another project.
+program-wide schedule computed from another project may not reproduce from the file. From
+0.5, a task held by an accepted dependency will carry the date it imposes as a start
+constraint, without the other project's name. Say so in the issue if the task depends on
+work in another project.
 
 The file also has a `verdict`: the result of the
 [scheduler self-check](/administration/observability/#scheduler-self-check) on this
