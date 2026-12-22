@@ -311,6 +311,41 @@ def test_the_task_list_reads_phase_edges_in_a_fixed_number_of_queries(
     assert {r["baseline_finish_variance_days"] for r in listed.values()} == {0}
 
 
+def test_the_baseline_endpoints_read_phase_edges_in_a_fixed_number_of_queries(
+    client: APIClient, project: Project, rows: dict[str, Task]
+) -> None:
+    """Capture, variance and the Baseline tab cost the same with 2 phases as with 12."""
+
+    def queries(act: Callable[[], Any]) -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            act()
+        return len(ctx.captured_queries)
+
+    def costs() -> dict[str, int]:
+        _hold_gate(project)
+        captured: list[Baseline] = []
+        cost = {"capture": queries(lambda: captured.append(_capture(client, project)))}
+        deltas = _finish_deltas(client, project, captured[0])  # also the warm-up
+        assert deltas["Phase"] == 0
+        cost["variance"] = queries(lambda: _finish_deltas(client, project, captured[0]))
+        cost["tab"] = queries(lambda: _tab(client, project, rows["phase"]))
+        return cost
+
+    costs()  # warm-up: the first request also loads per-process caches
+    few = costs()
+    for n in range(2, 12):
+        Task.objects.create(project=project, name=f"P{n}", wbs_path=str(n), duration=1)
+        for leaf, fields in (("W", {"duration": 5}), ("G", {"duration": 0, "is_milestone": True})):
+            Task.objects.create(
+                project=project,
+                name=f"{leaf}{n}",
+                wbs_path=f"{n}.{1 if leaf == 'W' else 2}",
+                planned_start=MON if leaf == "G" else None,
+                **fields,
+            )
+    assert costs() == few
+
+
 def test_an_engine_without_the_edge_counts_the_finish_day_as_before(
     project: Project, rows: dict[str, Task]
 ) -> None:
