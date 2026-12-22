@@ -394,6 +394,28 @@ def test_a_deleted_leaf_is_not_placed_by_the_path_a_renumber_left_it_on(
     assert _task_list(client, project)["Phase"]["baseline_finish_variance_days"] == 0
 
 
+def test_a_phase_whose_only_start_of_day_gate_was_deleted_still_drifts(
+    client: APIClient, project: Project, rows: dict[str, Task]
+) -> None:
+    """The gate held the phase at the start of Monday; with it gone the phase slips.
+
+    The edge before the pass is read off the rows the last pass wrote, and the gate was
+    the only one on that day. Dropping it from the pass must not make the phase read as
+    ending at the end of the day it was at the start of, which would hide the crossing.
+    """
+    _lag(project, 1)
+    baseline = _capture(client, project)
+    rows["gate"].refresh_from_db()
+    rows["gate"].soft_delete()
+    _punch_list(project)
+    _recompute(project)
+
+    assert _finish_deltas(client, project, baseline)["Phase"] == 1
+    assert _drifted(project)["Phase"] == 3
+    assert _tab(client, project, rows["phase"])["finish_delta_days"] == 3
+    assert _task_list(client, project)["Phase"]["baseline_finish_variance_days"] == 3
+
+
 def test_leaves_that_left_the_plan_cost_a_fixed_number_of_queries(
     client: APIClient, project: Project, rows: dict[str, Task]
 ) -> None:

@@ -1251,8 +1251,7 @@ def _summary_drift_readings(
     A leaf that has left the plan is not among ``tasks`` but still decides where its
     phase ended in the baseline, and before this pass. Both sides look those rows up,
     and only on days a phase could read as a start of day: at most two queries,
-    whatever the number of phases or projects, and none on a plan with no start-of-day
-    milestone.
+    whatever the number of phases or projects, and none on a plan with no active baseline.
     """
     after: set[str] = set()
     by_project: dict[Any, list[Any]] = {}
@@ -1330,8 +1329,9 @@ def _prior_summaries_at_day_start(
     scheduled. Without it a phase that had already drifted would read as back on plan,
     and drift a second time.
     """
-    days = {finish for rows in prior.values() for _, finish, at_start, _ in rows if at_start}
-    days.discard(None)
+    # Every placed finish, not only the start-of-day ones: the gate that read a day as
+    # its start may itself have left the plan, and its day is still the one to read.
+    days = {finish for rows in prior.values() for _, finish, _, path in rows if finish and path}
     if not days:
         return set()
     from trueppm_api.apps.projects.models import Task
