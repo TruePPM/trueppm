@@ -1,0 +1,7 @@
+{
+  "vulture_min60_findings": 2349,
+  "jscpd_percent": {
+    "web": 2.2,
+    "api": 1.2
+  }
+}

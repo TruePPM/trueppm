@@ -390,7 +390,7 @@ else
   F() { git diff --name-only "$BEFORE"..HEAD; }
 fi
 git diff --diff-filter=D --name-only "$BEFORE"..HEAD      # deleted files (not after a rebase)
-F | grep -iE 'allowlist|-baseline\.txt$|unlisted\.txt$|\.trivyignore|\.git-blame-ignore-revs|osv-scanner\.toml$|\.gitleaks\.toml$|knip\.jsonc$|deny\.toml$|waivers\.(txt|py|ts)$'   # exemption files touched
+F | grep -iE 'allowlist|-baseline\.txt$|unlisted\.txt$|\.trivyignore|\.git-blame-ignore-revs|osv-scanner\.toml$|\.gitleaks\.toml$|knip\.jsonc$|quality_baselines\.json$|deny\.toml$|waivers\.(txt|py|ts)$'   # exemption files touched
 D | grep -niE '^-.*(assert|expect\(|\bcheck_|\bfail\b|exit 1|raise )'                    # removed assertions
 D | grep -niE '^\+.*(skip|xfail|fixme|\|\| true|allow_failure|continue-on-error|nosec|noqa|type: ignore|ts-expect-error|eslint-disable|pragma:|shellcheck disable|[a-z-]+-ok\b|[A-Z_]*ALLOW_[A-Z_]+)'   # skips, exemptions
 D | grep -niE '^[-+].*(threshold|max|limit|cap|timeout|retr(y|ies)|fail-under|fail_under|COVERAGE_DIFF_MIN|>=|<=)'               # loosened bounds

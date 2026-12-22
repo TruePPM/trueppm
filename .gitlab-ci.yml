@@ -1038,7 +1038,8 @@ lint:repo-static:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   timeout: 15m
   before_script:
-    - apk add --no-cache bash git grep sed gawk coreutils findutils python3 diffutils py3-yaml jq
+    # nodejs/npm are for lint:duplication, which runs a pinned jscpd through npx.
+    - apk add --no-cache bash git grep sed gawk coreutils findutils python3 diffutils py3-yaml jq nodejs npm
   script:
     - bash scripts/ci/step.sh ci:upload-generic-package python3 -m unittest scripts/tests/test_upload_generic_package.py
     - bash scripts/ci/step.sh scheduler:mutation-selftest python3 packages/scheduler/scripts/check_mutation_score.py --self-test
@@ -1047,6 +1048,9 @@ lint:repo-static:
     - bash scripts/ci/step.sh release:github bash scripts/check-image-platforms.sh --self-test
     - bash scripts/ci/step.sh release:github sh scripts/github-release-notes.sh --self-test
     - bash scripts/ci/step.sh release:github bash scripts/wait-github-tag.sh --self-test
+    # Report-only copy-paste scan of web and api (#1309).
+    - bash scripts/ci/step.sh lint:duplication python3 scripts/check-duplication.py --self-test
+    - bash scripts/ci/step.sh lint:duplication python3 scripts/check-duplication.py
     - bash scripts/ci/step.sh lint:pairings python3 scripts/check-pairings.py --self-test
     - bash scripts/ci/step.sh lint:pairings python3 scripts/check-pairings.py
     - bash scripts/ci/step.sh boundary:imports bash scripts/check-enterprise-imports.sh --self-test
@@ -3019,6 +3023,10 @@ api:static:
     - bash scripts/ci/step.sh api:pii-exposure python3 scripts/check-pii-exposure.py
     - bash scripts/ci/step.sh api:time-bound-comments python3 scripts/check-time-bound-comments.py --self-test
     - bash scripts/ci/step.sh api:time-bound-comments python3 scripts/check-time-bound-comments.py
+    # Report-only vulture scan (#1309); docs/harness/dead-code-duplication.md.
+    - bash scripts/ci/step.sh api:dead-code pip install vulture==2.16 --quiet
+    - bash scripts/ci/step.sh api:dead-code python3 scripts/check-dead-code.py --self-test
+    - bash scripts/ci/step.sh api:dead-code python3 scripts/check-dead-code.py
     # The same editable re-link .api-no-db's before_script does, then the one
     # Django-backed check.
     - bash scripts/ci/step.sh api:migration-check pip install -e "packages/scheduler[dev]" --quiet
