@@ -568,6 +568,27 @@ class TestCommitInsideAProgram:
         assert linked["d"].lifecycle == ProjectLifecycle.DRAFT
         assert not Baseline.objects.filter(project=linked["d"]).exists()
 
+    def test_a_refused_commit_is_not_stored_under_the_idempotency_key(
+        self, linked: dict, client: APIClient
+    ) -> None:
+        """The refusal is repairable, so a retry with the same key re-runs the commit."""
+        from trueppm_api.apps.projects.models import Dependency
+
+        bad = Dependency.objects.create(
+            predecessor=linked["gate"], successor=linked["a1"], dep_type="FS"
+        )
+        url = f"/api/v1/projects/{linked['d'].pk}/commit/"
+        first = client.post(url, HTTP_IDEMPOTENCY_KEY="commit-retry")
+        assert first.status_code == 422, first.data
+        assert first.data["code"] == "program_schedule_invalid_input"
+
+        bad.delete()
+        retry = client.post(url, HTTP_IDEMPOTENCY_KEY="commit-retry")
+        assert retry.status_code == 200, retry.data
+        assert "Idempotent-Replay" not in retry.headers
+        linked["d"].refresh_from_db()
+        assert linked["d"].lifecycle != ProjectLifecycle.DRAFT
+
     def test_a_fault_inside_the_draft_points_at_both_schedules(
         self, linked: dict, client: APIClient
     ) -> None:

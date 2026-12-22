@@ -15604,17 +15604,7 @@ class ProjectCommitView(IdempotencyMixin, APIView):
             # program's Schedule tab leaves out (drafts are not in the program graph),
             # or in another project the caller cannot see, so the detail points at
             # both places and the people allowed to know can tell which it is.
-            return Response(
-                {
-                    "detail": (
-                        "This program's schedule cannot be computed, so the plan's baseline "
-                        "has no dates to hold. Check this project's own schedule and the "
-                        "program's Schedule tab for the problem, then commit again."
-                    ),
-                    "code": "program_schedule_invalid_input",
-                },
-                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            )
+            raise CommitProgramScheduleInvalid from None
 
         # Commit captures a baseline, so it owes the same two notifications
         # `BaselineViewSet.perform_create` sends for the manual path (#3129).
@@ -24288,6 +24278,28 @@ def _storage_expire_seconds(storage: object) -> int | None:
     if isinstance(raw, int) and not isinstance(raw, bool):
         return raw
     return None
+
+
+class CommitProgramScheduleInvalid(APIException):
+    """The commit's merged-graph CPM pass was refused (422).
+
+    Raised, not returned: ``IdempotencyMixin`` stores any returned response below
+    500 under the ``Idempotency-Key``, but rolls the claim back on a raised DRF
+    error. The refusal is repairable (remove the bad link), so a retry with the same
+    key must re-run rather than replay a stale 422. The dict detail keeps the
+    ``{"detail", "code"}`` body the web hook reads.
+    """
+
+    status_code = 422
+    default_detail = {
+        "detail": (
+            "This program's schedule cannot be computed, so the plan's baseline "
+            "has no dates to hold. Check this project's own schedule and the "
+            "program's Schedule tab for the problem, then commit again."
+        ),
+        "code": "program_schedule_invalid_input",
+    }
+    default_code = "program_schedule_invalid_input"
 
 
 class AttachmentSigningNotSupported(APIException):
