@@ -982,8 +982,9 @@ chore:release-stale-wip-labels:
   # fire on work that finished weeks ago. People then learn to ignore it, and it
   # stops catching the real duplicate it exists to catch (#1985 / !1352 / !1353).
   #
-  # `wt remove`/`wt prune` already release the label, but only for work that went
-  # through a worktree and was cleaned up. This catches everything else: a merged MR
+  # `wt remove` releases the label for its worktree and `wt prune` also sweeps every
+  # closed issue that carries it (#5497), but both only run when a person runs them.
+  # This is the unattended backstop for anyone who does not run prune: a merged MR
   # whose worktree was never removed, a plain `git checkout -b`, or an issue closed
   # by hand in the UI.
   #

@@ -52,7 +52,12 @@
 #                                         closed several issues, worktrees removed by
 #                                         hand), with no comment. Open issues are never
 #                                         touched. A failed listing or release is
-#                                         reported and prune still exits 0. Nothing
+#                                         reported and prune still exits 0. The first
+#                                         run after upgrading makes one glab call per
+#                                         closed labeled issue and can take a few
+#                                         minutes on a large backlog; `make pre-push`
+#                                         discards prune's output, so run it once by
+#                                         hand to see progress and warnings. Nothing
 #                                         runs this after a GitLab merge: run it yourself.
 #   scripts/wt prune-dbs [--yes]          Drop test databases with no live worktree
 #                                         behind them. Skips any database something
