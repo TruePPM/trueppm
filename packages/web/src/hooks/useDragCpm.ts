@@ -116,6 +116,14 @@ export function projectFinishDelta(
   );
 }
 
+/**
+ * How long a posted *_MOVE may go unanswered before the worker is presumed hung
+ * and restarted (#5464). A pass over the 10k-task perf fixture finishes in tens
+ * of milliseconds, so two seconds only ever fires on a worker that is not coming
+ * back.
+ */
+export const WORKER_REPLY_TIMEOUT_MS = 2000;
+
 export function useDragCpm({
   engine,
   tasks,
@@ -129,6 +137,9 @@ export function useDragCpm({
 }: UseDragCpmOptions): void {
   const workerRef = useRef<Worker | null>(null);
   const seqRef = useRef(0);
+  // The reply watchdog (#5464), installed by the worker effect: `arm` after a
+  // *_MOVE is posted, `gestureStarted` after a *_START. Null while no worker.
+  const watchdogRef = useRef<{ arm: () => void; gestureStarted: () => void } | null>(null);
   // Which gesture is live — read only by the Escape handler so its aria-live
   // text matches the gesture it is cancelling (#4237). The store's `phase`
   // doesn't distinguish drag from resize (both read 'dragging'), and that is
@@ -182,10 +193,22 @@ export function useDragCpm({
   useEffect(() => {
     if (!engine) return;
 
-    const worker = createCpmWorker();
-    workerRef.current = worker;
+    // The worker answers every *_MOVE it has a resident subgraph for. One that
+    // stops answering (#5464: a pass that never returned) used to disable every
+    // later preview until the Schedule view remounted, with nothing reported.
+    // So a move with no reply within WORKER_REPLY_TIMEOUT_MS restarts it. The
+    // fresh worker holds no subgraph, so the rest of that gesture previews
+    // nothing and the watchdog stays disarmed until the next gesture starts,
+    // rather than restarting again on every move.
+    let watchdog: ReturnType<typeof setTimeout> | null = null;
+    let restartedMidGesture = false;
+    const clearWatchdog = (): void => {
+      if (watchdog !== null) clearTimeout(watchdog);
+      watchdog = null;
+    };
 
-    worker.onmessage = (event: MessageEvent<ResultMessage>) => {
+    const onResult = (event: MessageEvent<ResultMessage>) => {
+      clearWatchdog();
       const msg = event.data;
       if (msg.type !== 'RESULT') return;
       // Discard stale results (seq guard)
@@ -218,8 +241,33 @@ export function useDragCpm({
       }
     };
 
+    const spawn = (): void => {
+      const worker = createCpmWorker();
+      worker.onmessage = onResult;
+      workerRef.current = worker;
+    };
+    spawn();
+
+    watchdogRef.current = {
+      arm: () => {
+        if (watchdog !== null || restartedMidGesture) return;
+        watchdog = setTimeout(() => {
+          watchdog = null;
+          restartedMidGesture = true;
+          workerRef.current?.terminate();
+          spawn();
+        }, WORKER_REPLY_TIMEOUT_MS);
+      },
+      gestureStarted: () => {
+        clearWatchdog();
+        restartedMidGesture = false;
+      },
+    };
+
     return () => {
-      worker.terminate();
+      clearWatchdog();
+      watchdogRef.current = null;
+      workerRef.current?.terminate();
       workerRef.current = null;
     };
   }, [engine, updatePreview, ariaLiveRef]);
@@ -266,6 +314,7 @@ export function useDragCpm({
         projectStart: projectStartRef.current,
       };
       worker.postMessage(startMsg);
+      watchdogRef.current?.gestureStarted();
     });
 
     // drag-move: send only the changed start (rule 56/57: use engine.scales +
@@ -295,6 +344,7 @@ export function useDragCpm({
         newStartIso,
       };
       worker.postMessage(msg);
+      watchdogRef.current?.arm();
     });
 
     // drag-end: commit or cancel, and release the worker's resident subgraph.
@@ -351,8 +401,12 @@ export function useDragCpm({
         resizedTaskId: ev.id,
         subgraph,
         calendar: calendarRef.current,
+        // Floors every task the resize MOVES, not the resized task's own
+        // start (#5463).
+        statusDate: statusDateRef.current,
       };
       worker.postMessage(startMsg);
+      watchdogRef.current?.gestureStarted();
     });
 
     // resize-move: convert the dragged pixel to a working-day duration through
@@ -398,6 +452,7 @@ export function useDragCpm({
         newDurationDays,
       };
       worker.postMessage(msg);
+      watchdogRef.current?.arm();
     });
 
     // resize-end: commit or cancel, and release the worker's resident subgraph.

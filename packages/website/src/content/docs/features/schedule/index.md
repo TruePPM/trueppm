@@ -337,6 +337,15 @@ use.
 
 Releasing a drag or a resize opens a **Confirm / Cancel** popover. Under the task's own change (the old and new start, or the old and new duration) it carries one line from the same live calculation that drew the preview: how many downstream tasks move, and whether the project finish moves with them, for example "3 downstream tasks move; finish 2d later" or "No downstream tasks move; finish unchanged". The finish clause compares the project's latest finish before and after, so a task that is not on the longest chain reads "finish unchanged" even when its successors shift. This is the in-browser preview; the schedule the server then computes is the one that is saved.
 
+The preview applies the server's rules to every task it moves, so what it draws is what you get once you confirm:
+
+- A task that has already started, dropped before the data date, is drawn from the date you dropped it on. Its remaining work still starts no earlier than the data date ([#5458](https://gitlab.com/trueppm/trueppm/-/issues/5458)).
+- Resizing a task whose finish is set by a Finish-to-Finish or Start-to-Finish link keeps that finish and moves the start, so nothing after it moves ([#5459](https://gitlab.com/trueppm/trueppm/-/issues/5459)).
+- No task the preview moves is drawn before the data date ([#5463](https://gitlab.com/trueppm/trueppm/-/issues/5463)).
+- A lag out of a milestone held by its start-no-earlier-than date counts from the close of the last working day before that date, as the server counts it: a +1 day lag out of a milestone held on a Monday starts its successor that Monday ([#5461](https://gitlab.com/trueppm/trueppm/-/issues/5461)).
+
+Two holds are not in the preview yet: the start of a task's sprint, for a sprint task with no start-no-earlier-than date of its own ([#5460](https://gitlab.com/trueppm/trueppm/-/issues/5460)), and a predecessor in another project of the program ([#5462](https://gitlab.com/trueppm/trueppm/-/issues/5462)). The preview can draw such a task earlier than the server then places it.
+
 :::note[Ships in 0.5]
 The cascade line lands in 0.5. In 0.4 the popover states only the dragged task's own change.
 :::

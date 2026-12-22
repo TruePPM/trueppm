@@ -206,9 +206,10 @@ export interface RecalcMessage {
  * DURATION, not the dependency network — so the worker keeps it resident and
  * every subsequent RESIZE_MOVE reuses it, same as a drag.
  *
- * Carries no `statusDate`: that floor exists to clamp the DRAGGED task's
- * start when a drop lands in the past, and a resize never moves the task's
- * start — only its finish.
+ * Carries `statusDate` since #5463: the data date floors every task the
+ * resize's pass MOVES (a shortened predecessor with a lead can otherwise pull a
+ * successor before it), and the resized task itself when an FF or SF link
+ * re-solves its start (#5459).
  */
 export interface ResizeStartMessage {
   type: 'RESIZE_START';
@@ -220,6 +221,8 @@ export interface ResizeStartMessage {
   };
   /** See {@link DragStartMessage.calendar}. */
   calendar?: PreviewCalendar | null;
+  /** See {@link DragStartMessage.statusDate}. */
+  statusDate?: string | null;
 }
 
 /**

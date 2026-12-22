@@ -1406,10 +1406,20 @@ describe('runCpmForwardPass — zero-duration milestones are instants (#4079)', 
   });
 
   it('counts a positive SF lag out of a start-of-day milestone from its instant (#4333)', () => {
-    // M is dropped on Mon 01-12, the start of that day. M -SF+2-> T finishes T on
+    // M is dropped on Mon 01-12, the project start, which holds it there and
+    // links from the instant itself (#5461: an SNET-held milestone links from the
+    // close of Friday instead — see the #5461 block). M -SF+2-> T finishes T on
     // Tue 01-13; anchoring on the close of Friday let the weekend absorb the lag.
     const tasks: CpmTask[] = [milestone('M', '2026-01-05'), task('T', '2026-01-05', '2026-01-05')];
-    const { results } = runCpmForwardPass(tasks, [edge('M', 'T', 'SF', 2)], 'M', '2026-01-12');
+    const { results } = runCpmForwardPass(
+      tasks,
+      [edge('M', 'T', 'SF', 2)],
+      'M',
+      '2026-01-12',
+      undefined,
+      undefined,
+      '2026-01-12',
+    );
     expect(results.find((r) => r.taskId === 'T')!.earlyFinish).toBe('2026-01-13');
   });
 
@@ -1427,6 +1437,10 @@ describe('runCpmForwardPass — zero-duration milestones are instants (#4079)', 
       [edge('M0', 'M1', 'FF'), edge('M1', 'T', 'FS', 1)],
       'M0',
       '2026-01-05',
+      undefined,
+      undefined,
+      // Held by the project start, so M0 links from its instant (#5461).
+      '2026-01-05',
     );
     expect(results.find((r) => r.taskId === 'T')!.earlyStart).toBe('2026-01-06');
   });
@@ -1443,6 +1457,10 @@ describe('runCpmForwardPass — zero-duration milestones are instants (#4079)', 
         [milestone('M', '2026-01-12'), task('W', '2026-01-12', '2026-01-12')],
         [edge('M', 'W', 'FF', lag)],
         'M',
+        '2026-01-12',
+        undefined,
+        undefined,
+        // Held by the project start, so M links from its instant (#5461).
         '2026-01-12',
       );
       return results.find((r) => r.taskId === 'W')!.earlyFinish;

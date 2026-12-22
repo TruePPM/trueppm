@@ -1,0 +1,324 @@
+/**
+ * Drag and resize preview cases where the preview used to disagree with the
+ * server engine (2026-12-21 scheduler audit). Every expected date is what
+ * `trueppm_scheduler.schedule()` produces for the same edited project, so each
+ * case asserts the preview against the source of truth (ADR-0599), not against
+ * the preview's own earlier output.
+ *
+ * Monday-to-Friday calendar; 2027-03-01 is a Monday.
+ */
+import { describe, it, expect } from 'vitest';
+import { buildSubgraph } from '@/features/schedule/buildSubgraph';
+import type { Task } from '@/types';
+import { runCpmForwardPass, runCpmResizeForwardPass } from './cpmEngine';
+import type { CpmEdge, CpmTask, PreviewTaskResult } from './cpmWorker.types';
+
+function task(
+  id: string,
+  earlyStart: string,
+  earlyFinish: string,
+  opts: Partial<CpmTask> = {},
+): CpmTask {
+  return {
+    id,
+    earlyStart,
+    earlyFinish,
+    lateFinish: opts.lateFinish ?? earlyFinish,
+    durationDays: opts.durationDays ?? 1,
+    isMilestone: false,
+    name: id,
+    isComplete: opts.isComplete,
+    actualStart: opts.actualStart ?? null,
+    actualFinish: null,
+    remainingDuration: opts.remainingDuration ?? null,
+    plannedStart: opts.plannedStart ?? null,
+    fixedInput: opts.fixedInput,
+  };
+}
+
+function milestone(id: string, day: string, opts: Partial<CpmTask> = {}): CpmTask {
+  return {
+    ...task(id, day, day, opts),
+    durationDays: 0,
+    isMilestone: true,
+    milestoneAtDayEnd: opts.milestoneAtDayEnd,
+  };
+}
+
+function edge(sourceId: string, targetId: string, type: CpmEdge['type'] = 'FS', lag = 0): CpmEdge {
+  return { sourceId, targetId, type, lag };
+}
+
+function bar(results: PreviewTaskResult[], id: string): [string, string] {
+  const r = results.find((x) => x.taskId === id);
+  if (!r) throw new Error(`no result for ${id}`);
+  return [r.earlyStart, r.earlyFinish];
+}
+
+describe('#5458: a started task dropped before the data date paints at the drop', () => {
+  it('previews an in-progress task at the drop, not at the data date', () => {
+    // A: 10 days, 30% complete, actual_start 03-01. Data date 03-10. Drag to 03-08.
+    // Server after commit: 03-08 .. 03-18.
+    const tasks = [
+      task('A', '2027-03-01', '2027-03-18', {
+        durationDays: 10,
+        remainingDuration: 7,
+        actualStart: '2027-03-01',
+      }),
+    ];
+    const { results } = runCpmForwardPass(tasks, [], 'A', '2027-03-08', '2027-03-10');
+    expect(bar(results, 'A')).toEqual(['2027-03-08', '2027-03-18']);
+  });
+
+  it('previews a capped complete task with no actuals at the drop', () => {
+    // 10 days, complete by percentage alone, dropped on 03-08 with the data date
+    // 03-10: the finish is capped at the data date, the bar paints from the drop
+    // (`max(planned_start, scheduled_start)`).
+    const tasks = [task('C', '2027-02-15', '2027-02-26', { durationDays: 10, isComplete: true })];
+    const { results } = runCpmForwardPass(
+      tasks,
+      [],
+      'C',
+      '2027-03-08',
+      '2027-03-10',
+      undefined,
+      '2027-02-01',
+    );
+    expect(bar(results, 'C')).toEqual(['2027-03-08', '2027-03-10']);
+  });
+
+  it('never paints an inverted bar for a capped task dropped after its capped finish', () => {
+    const tasks = [task('C', '2027-02-15', '2027-02-26', { durationDays: 10, isComplete: true })];
+    const { results } = runCpmForwardPass(
+      tasks,
+      [],
+      'C',
+      '2027-03-15',
+      '2027-03-10',
+      undefined,
+      '2027-02-01',
+    );
+    const [start, finish] = bar(results, 'C');
+    expect(finish).toBe('2027-03-10');
+    expect(start <= finish).toBe(true);
+  });
+});
+
+describe('#5459: a resize re-solves a target driven by an FF or SF link', () => {
+  it('moves an FF-driven task start earlier and nothing downstream', () => {
+    // X (10d) -FF-> Y (2d) -FS-> Z (2d). Resize Y to 5 days.
+    const tasks = [
+      task('X', '2027-03-01', '2027-03-12', { durationDays: 10, fixedInput: true }),
+      task('Y', '2027-03-11', '2027-03-12', { durationDays: 2 }),
+      task('Z', '2027-03-15', '2027-03-16', { durationDays: 2 }),
+    ];
+    const { results } = runCpmResizeForwardPass(
+      tasks,
+      [edge('X', 'Y', 'FF'), edge('Y', 'Z')],
+      'Y',
+      5,
+    );
+    expect(bar(results, 'Y')).toEqual(['2027-03-08', '2027-03-12']);
+    expect(bar(results, 'Z')).toEqual(['2027-03-15', '2027-03-16']);
+    expect(results.find((r) => r.taskId === 'Z')!.deltaDays).toBe(0);
+  });
+
+  it('moves an SF-driven task start earlier and nothing downstream', () => {
+    // X has a start-no-earlier-than of 03-15; X -SF-> Y (2d) -FS-> Z. Resize Y to 5.
+    const tasks = [
+      task('X', '2027-03-15', '2027-03-26', {
+        durationDays: 10,
+        plannedStart: '2027-03-15',
+        fixedInput: true,
+      }),
+      task('Y', '2027-03-11', '2027-03-12', { durationDays: 2 }),
+      task('Z', '2027-03-15', '2027-03-16', { durationDays: 2 }),
+    ];
+    const { results } = runCpmResizeForwardPass(
+      tasks,
+      [edge('X', 'Y', 'SF'), edge('Y', 'Z')],
+      'Y',
+      5,
+    );
+    expect(bar(results, 'Y')).toEqual(['2027-03-08', '2027-03-12']);
+    expect(bar(results, 'Z')).toEqual(['2027-03-15', '2027-03-16']);
+  });
+
+  it('keeps an FS-driven task start where it is', () => {
+    const tasks = [
+      task('X', '2027-03-01', '2027-03-05', { durationDays: 5, fixedInput: true }),
+      task('Y', '2027-03-08', '2027-03-09', { durationDays: 2 }),
+    ];
+    const { results } = runCpmResizeForwardPass(tasks, [edge('X', 'Y')], 'Y', 4);
+    expect(bar(results, 'Y')).toEqual(['2027-03-08', '2027-03-11']);
+  });
+
+  it('keeps a start a hidden floor held above the network', () => {
+    // Y sits on 03-15, later than its FF link puts it (03-11): something the
+    // preview cannot see holds it there, and still does after the resize.
+    const tasks = [
+      task('X', '2027-03-01', '2027-03-12', { durationDays: 10, fixedInput: true }),
+      task('Y', '2027-03-15', '2027-03-16', { durationDays: 2 }),
+    ];
+    const { results } = runCpmResizeForwardPass(tasks, [edge('X', 'Y', 'FF')], 'Y', 5);
+    expect(bar(results, 'Y')).toEqual(['2027-03-15', '2027-03-19']);
+  });
+});
+
+describe('#5461: a floor-held milestone links from the close of the previous working day', () => {
+  it('counts a +1 day FS lag out of a Monday drop from Saturday', () => {
+    const tasks = [
+      milestone('M', '2027-03-01'),
+      task('B', '2027-03-02', '2027-03-03', { durationDays: 2 }),
+    ];
+    const { results } = runCpmForwardPass(tasks, [edge('M', 'B', 'FS', 1)], 'M', '2027-03-08');
+    expect(bar(results, 'B')).toEqual(['2027-03-08', '2027-03-09']);
+  });
+
+  it('counts a -1 day FS lead out of a Monday drop from Saturday', () => {
+    const tasks = [
+      milestone('M', '2027-03-01'),
+      task('B', '2027-03-02', '2027-03-03', { durationDays: 2 }),
+    ];
+    const { results } = runCpmForwardPass(tasks, [edge('M', 'B', 'FS', -1)], 'M', '2027-03-15');
+    expect(bar(results, 'B')).toEqual(['2027-03-12', '2027-03-15']);
+  });
+
+  it('does not move a successor when an unrelated predecessor is resized', () => {
+    // M has a start-no-earlier-than of 03-08 and is not dragged; M -FS+1-> B;
+    // P -FS-> B. Resize P from 1 to 2 days: B stays at 03-08 .. 03-09.
+    const tasks = [
+      task('P', '2027-03-01', '2027-03-01', { durationDays: 1 }),
+      task('B', '2027-03-08', '2027-03-09', { durationDays: 2 }),
+      milestone('M', '2027-03-08', {
+        plannedStart: '2027-03-08',
+        milestoneAtDayEnd: false,
+        fixedInput: true,
+      }),
+    ];
+    const { results } = runCpmResizeForwardPass(
+      tasks,
+      [edge('P', 'B'), edge('M', 'B', 'FS', 1)],
+      'P',
+      2,
+    );
+    expect(bar(results, 'B')).toEqual(['2027-03-08', '2027-03-09']);
+    expect(results.find((r) => r.taskId === 'B')!.deltaDays).toBe(0);
+  });
+
+  it('links a milestone dropped on the project start from its own instant', () => {
+    // The project-start floor only bounds where a milestone is shown (#4225).
+    const tasks = [
+      milestone('M', '2027-03-01'),
+      task('B', '2027-03-02', '2027-03-03', { durationDays: 2 }),
+    ];
+    const { results } = runCpmForwardPass(
+      tasks,
+      [edge('M', 'B', 'FS', 1)],
+      'M',
+      '2027-03-08',
+      undefined,
+      undefined,
+      '2027-03-08',
+    );
+    expect(bar(results, 'B')).toEqual(['2027-03-09', '2027-03-10']);
+  });
+});
+
+describe('#5463: floor mismatches between the preview and the server', () => {
+  it('floors a successor the resize moves at the data date', () => {
+    // C (10d) -FS -5d-> B (3d). Data date 03-10. Resize C to 1 day.
+    const tasks = [
+      task('C', '2027-03-01', '2027-03-12', { durationDays: 10 }),
+      task('B', '2027-03-08', '2027-03-10', { durationDays: 3 }),
+    ];
+    const { results } = runCpmResizeForwardPass(
+      tasks,
+      [edge('C', 'B', 'FS', -5)],
+      'C',
+      1,
+      undefined,
+      '2027-03-10',
+    );
+    expect(bar(results, 'B')).toEqual(['2027-03-10', '2027-03-12']);
+  });
+
+  it('leaves a task the pass does not move where it is, even before the data date', () => {
+    // A stale schedule's catch-up is not the user's gesture: D is not reached.
+    const tasks = [
+      task('C', '2027-03-01', '2027-03-01', { durationDays: 1 }),
+      task('B', '2027-03-02', '2027-03-02', { durationDays: 1 }),
+      task('D', '2027-03-03', '2027-03-03', { durationDays: 1, fixedInput: true }),
+    ];
+    const { results } = runCpmForwardPass(
+      tasks,
+      [edge('C', 'B'), edge('D', 'B')],
+      'C',
+      '2027-03-01',
+      '2027-03-10',
+    );
+    // C is floored at the data date (it is the drag target) and pushes B.
+    expect(bar(results, 'B')).toEqual(['2027-03-11', '2027-03-11']);
+    expect(results.some((r) => r.taskId === 'D')).toBe(false);
+  });
+
+  it('paints an in-progress bar from a raw Saturday planned_start', () => {
+    // P (2d) -FS-> B (5d, 40% done, actual_start 03-01, planned_start Sat 03-13).
+    // Resize P to 3 days: B stays 03-13 .. 03-17, painted from the raw date.
+    const tasks = [
+      task('P', '2027-03-01', '2027-03-02', { durationDays: 2 }),
+      task('B', '2027-03-13', '2027-03-17', {
+        durationDays: 5,
+        remainingDuration: 3,
+        actualStart: '2027-03-01',
+        plannedStart: '2027-03-13',
+      }),
+    ];
+    const { results } = runCpmResizeForwardPass(tasks, [edge('P', 'B')], 'P', 3);
+    expect(bar(results, 'B')).toEqual(['2027-03-13', '2027-03-17']);
+  });
+});
+
+describe('#5464: a task with no dates cannot hang the preview', () => {
+  it('returns on a calendar whose Monday is not a working day', () => {
+    const webTask = (id: string, o: Partial<Task> = {}): Task =>
+      ({
+        id,
+        name: id,
+        start: '2027-03-02',
+        finish: '2027-03-03',
+        duration: 2,
+        isMilestone: false,
+        isComplete: false,
+        parentId: null,
+        ...o,
+      }) as Task;
+    const sg = buildSubgraph(
+      'A',
+      [webTask('A'), webTask('B', { start: '', finish: '' })],
+      [{ id: 'AB', sourceId: 'A', targetId: 'B', type: 'FS', lag: 0 } as never],
+    );
+    const started = Date.now();
+    // working_days 62 = Tuesday to Saturday.
+    const { results } = runCpmForwardPass(sg.tasks, sg.edges, 'A', '2027-03-09', '2027-03-01', {
+      working_days: 62,
+      exceptions: [],
+    });
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(bar(results, 'A')).toEqual(['2027-03-09', '2027-03-10']);
+    expect(results.some((r) => r.taskId === 'B')).toBe(false);
+  });
+
+  it('bounds the walk on a calendar with no working day at all', () => {
+    const { results } = runCpmForwardPass(
+      [task('A', '2027-03-01', '2027-03-01')],
+      [],
+      'A',
+      '2027-03-08',
+      null,
+      { working_days: 0, exceptions: [] },
+    );
+    expect(results).toHaveLength(1);
+    expect(Number.isFinite(Date.parse(results[0].earlyStart))).toBe(true);
+  });
+});
