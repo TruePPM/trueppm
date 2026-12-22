@@ -179,14 +179,18 @@ def snapshot_summaries_at_day_start(
 ) -> set[Any]:
     """:func:`summaries_at_day_start` over one baseline's ``(task_id, finish, at_day_start)``.
 
-    ``paths`` maps a task id to its WBS path and must hold every task that still has a
-    row, live or not. A task without one has been purged, so which phase it closed is
-    no longer known. When such a leaf finished at the end of a day, no summary is
-    re-read on that day and each keeps the edge its capture stored.
+    ``paths`` maps a task id to its WBS path and must hold every live task that has a
+    row. A task without one has been deleted or purged, so which phase it closed is no
+    longer known: a deleted row is left on its old path by a renumber, which is not a
+    place it can be read at. When such a leaf finished at the end of a day, no summary
+    is re-read on that day and each keeps the edge its capture stored.
 
-    A snapshot row stores no WBS path, so the task's current one stands in: a leaf
+    A snapshot row stores no WBS path, so a live task's current one stands in: a leaf
     moved to another phase since the capture is read under its new phase, and either
-    phase can then report the wrong edge of a day the leaf finished on.
+    phase can then report the wrong edge of a day the leaf finished on. A baseline
+    captured before phase edges were stored holds end of day for every phase, so
+    removing a leaf that finished at the end of the day a phase's own edge was the start
+    of can show that phase a one-day gain it does not have.
     """
     held = list(rows)
     unplaced = {finish for key, finish, at_start in held if not at_start and key not in paths}
@@ -201,8 +205,9 @@ def baseline_summaries_at_day_start(baseline_id: Any) -> set[Any]:
     """The ``task_id`` of each baselined summary whose finish is the start of its day.
 
     Two queries (one when no baselined task finishes at the start of a day). A
-    snapshot row carries no WBS path, so it is the task's current one, live or
-    soft-deleted, with the limits :func:`snapshot_summaries_at_day_start` states for a
+    snapshot row carries no WBS path, so it is the task's current one if it is live;
+    a soft-deleted task is placed like a purged one, because a renumber leaves it on
+    its old path, with the limits :func:`snapshot_summaries_at_day_start` states for a
     task moved to another phase or purged since. The rows a capture already stored as
     start of day are not all returned: a caller ORs this with the row's own
     ``finish_at_day_start``.
@@ -217,9 +222,9 @@ def baseline_summaries_at_day_start(baseline_id: Any) -> set[Any]:
     if not rows:
         return set()
     paths = dict(
-        Task.objects.filter(id__in=[task_id for task_id, _, _ in rows]).values_list(
-            "id", "wbs_path"
-        )
+        Task.objects.filter(
+            id__in=[task_id for task_id, _, _ in rows], is_deleted=False
+        ).values_list("id", "wbs_path")
     )
     return snapshot_summaries_at_day_start(rows, paths)
 

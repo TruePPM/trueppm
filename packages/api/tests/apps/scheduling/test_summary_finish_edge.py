@@ -356,6 +356,44 @@ def test_replacing_the_work_of_a_drifted_phase_does_not_drift_it_again(
     assert phase_events() == 1
 
 
+def test_a_deleted_leaf_is_not_placed_by_the_path_a_renumber_left_it_on(
+    client: APIClient, project: Project, rows: dict[str, Task]
+) -> None:
+    """Reorder leaves a deleted row on its old path, which is not where it closed a phase.
+
+    The phase is renumbered 1.1 -> 2.1 while the deleted leaf stays on 1.1.3, so reading
+    the leaf at that path would give the baseline's phase the wrong edge and show a slip
+    for a phase that did not move.
+    """
+    _lag(project, 1)
+    work = _punch_list(project)
+    _recompute(project)
+    baseline = _capture(client, project)
+    phase = rows["phase"]
+    work.refresh_from_db()
+    work.soft_delete()
+    _punch_list(project, "Replacement", "1.1.4")
+    zero = Task.objects.create(project=project, name="Zero", wbs_path="2", duration=1)
+    _recompute(project)
+    assert _finish_deltas(client, project, baseline)["Phase"] == 0
+
+    with patch("trueppm_api.apps.sync.broadcast.broadcast_board_event"):
+        response = client.post(
+            f"/api/v1/projects/{project.pk}/tasks/reorder/",
+            {"parent_path": "", "ordered_ids": [str(zero.pk), str(rows["outer"].pk)]},
+            format="json",
+        )
+    assert response.status_code == 200, response.content
+    _recompute(project)
+
+    phase.refresh_from_db()
+    assert phase.wbs_path == "2.1"
+    assert _finish_deltas(client, project, baseline)["Phase"] == 0
+    assert _drifted(project) == {}
+    assert _tab(client, project, phase)["finish_delta_days"] == 0
+    assert _task_list(client, project)["Phase"]["baseline_finish_variance_days"] == 0
+
+
 def test_leaves_that_left_the_plan_cost_a_fixed_number_of_queries(
     client: APIClient, project: Project, rows: dict[str, Task]
 ) -> None:

@@ -1304,9 +1304,13 @@ def _baselined_summaries_at_day_start(
     if gone:
         from trueppm_api.apps.projects.models import Task
 
+        # Live rows only: a deleted task keeps the path it had before a renumber, so it is
+        # placed like a purged one and its day keeps the edge the capture stored.
         paths.update(
             (str(pk), path)
-            for pk, path in Task.objects.filter(id__in=gone).values_list("id", "wbs_path")
+            for pk, path in Task.objects.filter(id__in=gone, is_deleted=False).values_list(
+                "id", "wbs_path"
+            )
         )
     found: set[str] = set()
     for rows in voting.values():
