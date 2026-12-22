@@ -658,8 +658,8 @@ def upsert_burndown_for_sprint(
     Args:
         sprint: Sprint instance (must be ACTIVE for the signal path).
         snapshot_date: Date to write; defaults to today on the project's clock.
-        overwrite: ``False`` leaves an existing row for that date alone (the Beat
-            sweep, which may run after the day has ended).
+        overwrite: ``False`` leaves an existing row for that date alone (a Beat sweep
+            running well after the day ended, when today's state is not that day's).
     """
     from django.db import IntegrityError
 
@@ -1191,8 +1191,12 @@ def _daily_burn_series(
     *,
     chart_type: str,
     metric: str,
+    tz: tzinfo,
 ) -> list[dict[str, Any]]:
     """Reconstruct each day's scope/actual from the per-task history index.
+
+    ``tz`` is the project's clock: a day ends at the project's midnight, the same clock
+    the caller's window end was read on.
 
     ``by_task`` lists are newest-first, so the first row whose ``history_date``
     falls on or before the end of a day *is* that task's state on that day. A
@@ -1201,9 +1205,7 @@ def _daily_burn_series(
     """
     series: list[dict[str, Any]] = []
     for day in days:
-        end_of_day = datetime.combine(
-            day, datetime.max.time(), tzinfo=timezone.get_current_timezone()
-        )
+        end_of_day = datetime.combine(day, datetime.max.time(), tzinfo=tz)
         scope, completed = _burn_totals_at(by_task, end_of_day, metric=metric)
         series.append(
             {
@@ -1342,7 +1344,7 @@ def _windowed_history_by_task(
 
 
 def _burn_history_index(
-    project_id: str | uuid.UUID, since: date, until: date
+    project_id: str | uuid.UUID, since: date, until: date, *, tz: tzinfo
 ) -> dict[Any, list[dict[str, Any]]]:
     """Index the project's history for ``[since, until]``, newest-first per task.
 
@@ -1351,9 +1353,9 @@ def _burn_history_index(
     re-querying per curve (#3566).
 
     Bounded on both axes (#3579): the rows inside the window plus one carry-in row per
-    task, via :func:`_windowed_history_by_task`.
+    task, via :func:`_windowed_history_by_task`. ``tz`` is the project's clock and must be
+    the one the replay buckets days by, or the window cuts off the last day's edits.
     """
-    tz = timezone.get_current_timezone()
     return _windowed_history_by_task(
         project_id,
         datetime.combine(since, datetime.min.time(), tzinfo=tz),
@@ -1401,13 +1403,12 @@ def burn_series_combined(
         )
 
     days = _date_range_inclusive(since, until)
-    by_task = _burn_history_index(project_id, since, until)
+    tz = _project_zone_by_id(project_id)
+    by_task = _burn_history_index(project_id, since, until, tz=tz)
 
     series: list[dict[str, Any]] = []
     for day in days:
-        end_of_day = datetime.combine(
-            day, datetime.max.time(), tzinfo=timezone.get_current_timezone()
-        )
+        end_of_day = datetime.combine(day, datetime.max.time(), tzinfo=tz)
         scope, completed = _burn_totals_at(by_task, end_of_day, metric=metric)
         series.append(
             {
@@ -1485,9 +1486,10 @@ def burn_series(
         )
 
     days = _date_range_inclusive(since, until)
-    by_task = _burn_history_index(project_id, since, until)
+    tz = _project_zone_by_id(project_id)
+    by_task = _burn_history_index(project_id, since, until, tz=tz)
 
-    series = _daily_burn_series(by_task, days, chart_type=chart_type, metric=metric)
+    series = _daily_burn_series(by_task, days, chart_type=chart_type, metric=metric, tz=tz)
     _apply_ideal_curve(series, chart_type=chart_type, day_count=len(days))
 
     payload: dict[str, Any] = {

@@ -18,7 +18,7 @@ throughput-vs-velocity router) carry ``@pytest.mark.django_db``.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -408,7 +408,9 @@ class TestDailyBurnSeries:
             "a": self._rows(MONDAY, TaskStatus.NOT_STARTED, 5),
             "b": self._rows(MONDAY, TaskStatus.COMPLETE, 3),
         }
-        series = _daily_burn_series(by_task, [MONDAY], chart_type="burndown", metric="points")
+        series = _daily_burn_series(
+            by_task, [MONDAY], chart_type="burndown", metric="points", tz=UTC
+        )
         assert series == [{"date": MONDAY.isoformat(), "scope": 8, "actual": 5}]
 
     def test_tasks_metric_counts_rows_and_burns_up(self) -> None:
@@ -416,13 +418,15 @@ class TestDailyBurnSeries:
             "a": self._rows(MONDAY, TaskStatus.NOT_STARTED, 5),
             "b": self._rows(MONDAY, TaskStatus.COMPLETE, 3),
         }
-        series = _daily_burn_series(by_task, [MONDAY], chart_type="burnup", metric="tasks")
+        series = _daily_burn_series(by_task, [MONDAY], chart_type="burnup", metric="tasks", tz=UTC)
         assert series == [{"date": MONDAY.isoformat(), "scope": 2, "actual": 1}]
 
     def test_task_created_after_the_day_contributes_nothing(self) -> None:
         """A task with no state on or before the day is absent, not zero-valued."""
         by_task = {"a": self._rows(MONDAY + timedelta(days=3), TaskStatus.NOT_STARTED, 5)}
-        series = _daily_burn_series(by_task, [MONDAY], chart_type="burndown", metric="points")
+        series = _daily_burn_series(
+            by_task, [MONDAY], chart_type="burndown", metric="points", tz=UTC
+        )
         assert series[0]["scope"] == 0
 
     def test_deleted_and_hard_deleted_rows_are_excluded(self) -> None:
@@ -431,13 +435,15 @@ class TestDailyBurnSeries:
         tombstone = self._rows(MONDAY, TaskStatus.NOT_STARTED, 7)
         tombstone[0]["history_type"] = "-"
         series = _daily_burn_series(
-            {"a": rows, "b": tombstone}, [MONDAY], chart_type="burndown", metric="points"
+            {"a": rows, "b": tombstone}, [MONDAY], chart_type="burndown", metric="points", tz=UTC
         )
         assert series[0]["scope"] == 0
 
     def test_null_story_points_contribute_zero_on_the_points_metric(self) -> None:
         by_task = {"a": self._rows(MONDAY, TaskStatus.NOT_STARTED, None)}
-        series = _daily_burn_series(by_task, [MONDAY], chart_type="burndown", metric="points")
+        series = _daily_burn_series(
+            by_task, [MONDAY], chart_type="burndown", metric="points", tz=UTC
+        )
         assert series[0]["scope"] == 0
 
 

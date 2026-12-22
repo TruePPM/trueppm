@@ -6,17 +6,17 @@ else behind) match the project-level SPI rollup and the board-card chip, so the
 classification is identical wherever it renders.
 
 The methods read only ``percent_complete``, the annotated ``baseline_start`` /
-``baseline_finish`` overlay, and today's date — no DB — so these exercise the
-formula directly on in-memory Task instances.
+``baseline_finish`` overlay, and today on the already-loaded project's clock — no DB —
+so these exercise the formula directly on in-memory Task instances.
 """
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 from django.utils import timezone
 
-from trueppm_api.apps.projects.models import Task
+from trueppm_api.apps.projects.models import Project, Task
 from trueppm_api.apps.projects.serializers import TaskSerializer
 
 
@@ -26,8 +26,9 @@ def _task(percent_complete: float, start_offset: int | None, finish_offset: int 
     ``start_offset`` / ``finish_offset`` are day offsets from today (negative =
     past). ``None`` leaves the baseline attribute unset (no active baseline).
     """
-    today = timezone.localdate()
-    task = Task(name="T", duration=10, percent_complete=percent_complete)
+    today = timezone.localdate(timezone=UTC)
+    project = Project(name="P", timezone="UTC")
+    task = Task(project=project, name="T", duration=10, percent_complete=percent_complete)
     if start_offset is not None:
         task.baseline_start = today + timedelta(days=start_offset)  # type: ignore[attr-defined]
     if finish_offset is not None:

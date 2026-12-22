@@ -326,7 +326,7 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "which is not served until the schedule has been computed."
     ),
     "changes_since": (
-        "The start of this week (Monday 00:00, server time zone). The Overview's change "
+        "The start of this week (Monday 00:00, project time zone). The Overview's change "
         "feed is the project changelog from this moment, newest first."
     ),
 }

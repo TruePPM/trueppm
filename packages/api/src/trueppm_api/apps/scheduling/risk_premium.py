@@ -168,6 +168,26 @@ def _empty_premium() -> RiskPremium:
     )
 
 
+def run_age_days(
+    taken_at: datetime.datetime | None,
+    *,
+    today: datetime.date,
+    zone: datetime.tzinfo | None = None,
+) -> int | None:
+    """Whole days from the run's date to ``today``; ``None`` with no timestamp.
+
+    ``zone`` is the clock ``today`` was read on. Both ends must share it: with ``today``
+    on the project's clock and the run dated on the server's, an evening run west of the
+    server is dated tomorrow and ages a day late. A naive timestamp (a legacy cache entry)
+    has no instant to convert, so its own date stands.
+    """
+    if taken_at is None:
+        return None
+    if zone is not None and taken_at.tzinfo is not None:
+        taken_at = taken_at.astimezone(zone)
+    return (today - taken_at.date()).days
+
+
 def risk_premium_from_values(
     *,
     p80: datetime.date | None,
@@ -175,6 +195,7 @@ def risk_premium_from_values(
     taken_at: datetime.datetime | None,
     diagnostic: dict[str, Any] | None,
     today: datetime.date,
+    zone: datetime.tzinfo | None = None,
     p80_at_day_start: bool | None = None,
     cpm_finish_at_day_start: bool | None = None,
     calendar_for: CalendarFor | None = None,
@@ -219,7 +240,7 @@ def risk_premium_from_values(
         if remaining > 0:
             ratio = round(days / remaining, 3)
 
-    age_days = (today - taken_at.date()).days if taken_at is not None else None
+    age_days = run_age_days(taken_at, today=today, zone=zone)
     state = _premium_state(days=days, diagnostic=diagnostic, age_days=age_days)
 
     # The diagnostic is a JSONField / cache dict, so its `reason` is only a string by
@@ -249,7 +270,11 @@ def risk_premium_from_values(
 
 
 def build_risk_premium(
-    run: Any | None, *, today: datetime.date, calendar_for: CalendarFor | None = None
+    run: Any | None,
+    *,
+    today: datetime.date,
+    zone: datetime.tzinfo | None = None,
+    calendar_for: CalendarFor | None = None,
 ) -> RiskPremium:
     """Derive the added-time metric from a project's most recent Monte Carlo run.
 
@@ -267,6 +292,7 @@ def build_risk_premium(
         taken_at=run.taken_at,
         diagnostic=run.diagnostic if isinstance(run.diagnostic, dict) else None,
         today=today,
+        zone=zone,
         p80_at_day_start=getattr(run, "p80_at_day_start", None),
         cpm_finish_at_day_start=getattr(run, "cpm_finish_at_day_start", None),
         calendar_for=calendar_for,
@@ -308,6 +334,7 @@ def risk_premium_for_forecast_payload(
     payload: Mapping[str, Any],
     *,
     today: datetime.date,
+    zone: datetime.tzinfo | None = None,
     calendar_for: CalendarFor | None = None,
 ) -> RiskPremium:
     """Derive the premium from a cached Monte Carlo forecast dict.
@@ -328,6 +355,7 @@ def risk_premium_for_forecast_payload(
         taken_at=_parse_datetime(payload.get("last_run_at")),
         diagnostic=diagnostic if isinstance(diagnostic, dict) else None,
         today=today,
+        zone=zone,
         p80_at_day_start=_parse_reading(payload.get("p80_at_day_start")),
         cpm_finish_at_day_start=_parse_reading(payload.get("cpm_finish_at_day_start")),
         calendar_for=calendar_for,

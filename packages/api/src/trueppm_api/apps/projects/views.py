@@ -15954,7 +15954,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         # The boundary is a server fact so every client agrees on "this week"; the
         # feed itself is the changelog's (ADR-0201), which owns history_user gating.
         changes_since = timezone.make_aware(
-            datetime.datetime.combine(week_start, datetime.time.min)
+            datetime.datetime.combine(week_start, datetime.time.min), project_zone(project)
         )
 
         # ── Added time (schedule risk premium) ─────────────────────────────
@@ -16000,11 +16000,17 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         # Composed only when the P80 or CPM finish is a start-of-day reading.
         if cached_mc is not None:
             risk_premium = risk_premium_for_forecast_payload(
-                cached_mc, today=today, calendar_for=lambda: compose_project_calendar(project)
+                cached_mc,
+                today=today,
+                zone=project_zone(project),
+                calendar_for=lambda: compose_project_calendar(project),
             )
         else:
             risk_premium = build_risk_premium(
-                latest_run, today=today, calendar_for=lambda: compose_project_calendar(project)
+                latest_run,
+                today=today,
+                zone=project_zone(project),
+                calendar_for=lambda: compose_project_calendar(project),
             )
         # Promoted here for the same reason the premium is (#3140): this endpoint is
         # what cards, MCP health reads and rollups consult instead of running a
@@ -16019,6 +16025,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 plan_version_current=project.last_sync_version,
                 recalculated_at=project.recalculated_at,
                 today=today,
+                zone=project_zone(project),
             )
             if cached_mc is not None
             else forecast_staleness_from_run(
@@ -16026,6 +16033,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 plan_version_current=project.last_sync_version,
                 recalculated_at=project.recalculated_at,
                 today=today,
+                zone=project_zone(project),
             )
         )
 
@@ -16535,7 +16543,7 @@ class ProjectAttentionView(APIView):
 class ProjectMyTasksView(APIView):
     """Tasks assigned to the requesting user that are due in the current calendar week.
 
-    "Current week" is Monday–Sunday of the week containing today (UTC).  Only
+    "Current week" is Monday–Sunday of the week containing today on the project's clock.  Only
     non-complete tasks are returned; tasks are ordered by ``early_finish`` ascending
     so the most urgent appears first.
 

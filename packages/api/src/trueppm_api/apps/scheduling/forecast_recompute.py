@@ -28,7 +28,7 @@ from typing import Any
 from celery.exceptions import SoftTimeLimitExceeded
 from django.core.cache import cache
 
-from trueppm_api.apps.scheduling.services import project_today
+from trueppm_api.apps.scheduling.services import project_today, project_zone
 from trueppm_api.core.extension_signals import dispatch_extension_signal
 
 from .forecast_staleness import forecast_staleness_from_run
@@ -80,11 +80,13 @@ def notify_if_forecast_stale(project_id: Any) -> bool:
         current, recalculated_at, zone_name = Project.objects.filter(pk=project_id).values_list(
             "last_sync_version", "recalculated_at", "timezone"
         ).first() or (None, None, "")
+        project = SimpleNamespace(timezone=zone_name)
         facts = forecast_staleness_from_run(
             run,
             plan_version_current=current,
             recalculated_at=recalculated_at,
-            today=project_today(SimpleNamespace(timezone=zone_name)),
+            today=project_today(project),
+            zone=project_zone(project),
             ignore_epoch=True,
         )
         if facts["forecast_staleness"] not in _SIGNALED:

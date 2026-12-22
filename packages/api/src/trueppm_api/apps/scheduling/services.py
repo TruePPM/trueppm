@@ -140,11 +140,12 @@ def workspace_clock() -> Any:
     return SimpleNamespace(timezone=_workspace_timezone_name())
 
 
-def project_todays(project_ids: Any) -> dict[Any, date]:
-    """``project_id -> project_today`` for many projects, in two queries.
+def project_zones(project_ids: Any) -> dict[Any, tzinfo]:
+    """``project_id -> project_zone`` for many projects, in two queries.
 
-    For program and cross-project reads, where there is no single "today": each row is
-    judged on its own project's clock. ``project_ids`` may be a list or a subquery.
+    A read that needs several per-project dates resolves this once and passes it down,
+    rather than calling :func:`project_todays` in each helper.
+    ``project_ids`` may be a list or a subquery.
     """
     from trueppm_api.apps.projects.models import Project
 
@@ -152,7 +153,18 @@ def project_todays(project_ids: Any) -> dict[Any, date]:
     if not rows:
         return {}
     clock = workspace_clock()
-    return {pk: project_today(SimpleNamespace(timezone=name), workspace=clock) for pk, name in rows}
+    return {pk: project_zone(SimpleNamespace(timezone=name), workspace=clock) for pk, name in rows}
+
+
+def project_todays(project_ids: Any) -> dict[Any, date]:
+    """``project_id -> project_today`` for many projects, in two queries.
+
+    For program and cross-project reads, where there is no single "today": each row is
+    judged on its own project's clock. ``project_ids`` may be a list or a subquery.
+    """
+    return {
+        pk: timezone.localdate(timezone=zone) for pk, zone in project_zones(project_ids).items()
+    }
 
 
 def ids_by_today(todays: dict[Any, date]) -> dict[date, list[Any]]:

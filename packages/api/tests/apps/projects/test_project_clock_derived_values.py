@@ -19,7 +19,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects.expenses import project_expense_totals
 from trueppm_api.apps.projects.models import (
     Expense,
@@ -36,11 +36,14 @@ from trueppm_api.apps.projects.program_rollup import (
     compute_program_rollup,
     drift_counts_by_project,
     next_program_milestone,
+    p80_completion_entry,
 )
 from trueppm_api.apps.projects.serializers import MeWorkActiveSprintSerializer
 from trueppm_api.apps.projects.services import flow_metrics, upsert_burndown_for_sprint
 from trueppm_api.apps.projects.tasks import update_sprint_burndown_snapshots
-from trueppm_api.apps.scheduling.services import project_todays
+from trueppm_api.apps.scheduling.models import MonteCarloRun
+from trueppm_api.apps.scheduling.risk_premium import run_age_days
+from trueppm_api.apps.scheduling.services import project_todays, project_zone
 from trueppm_api.apps.timetracking.services import log_time
 
 pytestmark = pytest.mark.django_db
@@ -147,22 +150,210 @@ def test_sprint_days_remaining_and_burndown_date(
 
 
 @pytest.mark.parametrize(("fixture", "today"), [("west", _WEST), ("east", _EAST)])
-def test_beat_fills_the_projects_yesterday_and_never_overwrites(
+def test_beat_fills_the_projects_yesterday(
     request: pytest.FixtureRequest, fixture: str, today: date
 ) -> None:
     project: Project = request.getfixturevalue(fixture)
     sprint = _sprint(project)
-    yesterday = today - timedelta(days=1)
-
     update_sprint_burndown_snapshots.run()
     row = SprintBurnSnapshot.objects.get(sprint=sprint)
-    assert row.snapshot_date == yesterday
+    assert row.snapshot_date == today - timedelta(days=1)
 
-    # A later run (after the day's state has moved on) leaves the row as it was.
-    Task.objects.create(project=project, name="late", duration=1, sprint=sprint, story_points=5)
+
+def _sweep_at(monkeypatch: pytest.MonkeyPatch, instant: datetime) -> None:
+    monkeypatch.setattr(timezone, "now", lambda: instant)
     update_sprint_burndown_snapshots.run()
-    row.refresh_from_db()
-    assert row.remaining_points == 0
+
+
+def _add_points(sprint: Sprint, points: int) -> None:
+    """Add scope the way an edit does: no status change, so no signal writes a row."""
+    task = Task.objects.create(project=sprint.project, name=f"p{points}", duration=1)
+    Task.objects.filter(pk=task.pk).update(sprint=sprint, story_points=points)
+
+
+# Midnight that starts 2026-03-15 on each project's clock: no row for the 14th may be
+# rewritten before it, and only the first run after it closes the 14th.
+@pytest.mark.parametrize(
+    ("fixture", "midnight"),
+    [
+        ("west", datetime(2026, 3, 15, 11, 0, tzinfo=UTC)),
+        ("east", datetime(2026, 3, 14, 10, 0, tzinfo=UTC)),
+    ],
+)
+def test_first_sweep_after_midnight_closes_the_day_once(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    fixture: str,
+    midnight: datetime,
+) -> None:
+    project: Project = request.getfixturevalue(fixture)
+    sprint = _sprint(project)
+    day = date(2026, 3, 14)
+
+    def row() -> int:
+        return SprintBurnSnapshot.objects.get(sprint=sprint, snapshot_date=day).remaining_points
+
+    # The day's last status change wrote its row; points were added after it.
+    _add_points(sprint, 3)
+    monkeypatch.setattr(timezone, "now", lambda: midnight - timedelta(hours=4))
+    upsert_burndown_for_sprint(sprint)
+    _add_points(sprint, 5)
+
+    _sweep_at(monkeypatch, midnight - timedelta(minutes=55))
+    assert row() == 3  # still that day: the sweep is closing the 13th
+    _sweep_at(monkeypatch, midnight + timedelta(minutes=5))
+    assert row() == 8
+
+    # The new day's work must not leak back, in the catch-up window or after it.
+    _add_points(sprint, 13)
+    _sweep_at(monkeypatch, midnight + timedelta(hours=1, minutes=5))
+    assert row() == 8
+    _sweep_at(monkeypatch, midnight + timedelta(hours=9, minutes=5))
+    assert row() == 8
+
+
+def test_a_missed_first_sweep_is_caught_up_within_the_window(
+    monkeypatch: pytest.MonkeyPatch, east: Project
+) -> None:
+    midnight = datetime(2026, 3, 14, 10, 0, tzinfo=UTC)
+    caught, late = _sprint(east), _sprint(_project(None, "Pacific/Kiritimati", "Late"))
+    for sprint in (caught, late):
+        upsert_burndown_for_sprint(sprint, snapshot_date=date(2026, 3, 14))
+        _add_points(sprint, 5)
+    Sprint.objects.filter(pk=late.pk).update(state=SprintState.PLANNED)
+
+    def points(sprint: Sprint) -> int:
+        return SprintBurnSnapshot.objects.get(
+            sprint=sprint, snapshot_date=date(2026, 3, 14)
+        ).remaining_points
+
+    _sweep_at(monkeypatch, midnight + timedelta(hours=2, minutes=5))
+    assert points(caught) == 5
+    # First reached long after midnight: the state is today's, so the row stands.
+    Sprint.objects.filter(pk=late.pk).update(state=SprintState.ACTIVE)
+    _sweep_at(monkeypatch, midnight + timedelta(hours=3, minutes=5))
+    assert points(late) == 0
+
+
+def test_a_cache_outage_still_closes_the_day(
+    monkeypatch: pytest.MonkeyPatch, east: Project
+) -> None:
+    from trueppm_api.apps.projects import tasks as project_tasks
+
+    class _DownCache:
+        def get(self, *_: Any, **__: Any) -> Any:
+            raise ConnectionError("cache down")
+
+        set = get
+
+    sprint = _sprint(east)
+    upsert_burndown_for_sprint(sprint, snapshot_date=_SERVER)
+    _add_points(sprint, 5)
+    monkeypatch.setattr(project_tasks, "cache", _DownCache())
+    update_sprint_burndown_snapshots.run()
+    row = SprintBurnSnapshot.objects.get(sprint=sprint, snapshot_date=_SERVER)
+    assert row.remaining_points == 5
+
+
+@pytest.mark.parametrize("chart_type", ["burndown", "burnup", "combined"])
+@pytest.mark.parametrize(
+    ("fixture", "today", "edited_at", "day_before"),
+    [
+        # 23:15 on the 13th in the west is 10:15 on the 14th on the server.
+        ("west", _WEST, datetime(2026, 3, 14, 10, 15, tzinfo=UTC), date(2026, 3, 12)),
+        # 00:15 on the 15th in the east is 10:15 on the 14th on the server.
+        ("east", _EAST, datetime(2026, 3, 14, 10, 15, tzinfo=UTC), _SERVER),
+    ],
+)
+def test_project_burn_buckets_days_on_the_projects_clock(
+    request: pytest.FixtureRequest,
+    fixture: str,
+    today: date,
+    edited_at: datetime,
+    day_before: date,
+    chart_type: str,
+) -> None:
+    project: Project = request.getfixturevalue(fixture)
+    user = User.objects.create_user(username="burn-member", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+    task = _task(project, date(2026, 3, 30))
+    task.history.update(history_date=edited_at)
+
+    client = APIClient()
+    client.force_authenticate(user=user)
+    res = client.get(f"/api/v1/projects/{project.pk}/burn/", {"chart_type": chart_type})
+    assert res.status_code == 200, res.data
+    assert res.data["until"] == today.isoformat()
+    scope_key = "total" if chart_type == "combined" else "scope"
+    scope = {p["date"]: p[scope_key] for p in res.data["series"]}
+    assert scope[today.isoformat()] == 1
+    assert scope[day_before.isoformat()] == 0
+
+
+@pytest.mark.parametrize(
+    ("fixture", "today", "last_fresh"),
+    [
+        # The last instant dated 7 days before "today" / the first dated 8 days before.
+        ("west", _WEST, datetime(2026, 3, 6, 11, 0, tzinfo=UTC)),
+        ("east", _EAST, datetime(2026, 3, 7, 10, 0, tzinfo=UTC)),
+    ],
+)
+def test_forecast_age_is_measured_on_one_clock(
+    request: pytest.FixtureRequest, fixture: str, today: date, last_fresh: datetime
+) -> None:
+    project: Project = request.getfixturevalue(fixture)
+    zone = project_zone(project)
+    assert run_age_days(last_fresh, today=today, zone=zone) == 7
+    assert run_age_days(last_fresh - timedelta(minutes=1), today=today, zone=zone) == 8
+
+    user = User.objects.create_user(username="mc-member", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    project.refresh_from_db()  # the plan version the run is stamped with
+    run = MonteCarloRun.objects.create(
+        project=project,
+        n_simulations=1000,
+        p50=date(2026, 4, 1),
+        p80=date(2026, 4, 5),
+        p95=date(2026, 4, 9),
+        cpm_finish=date(2026, 3, 31),
+        plan_version=project.last_sync_version,
+    )
+    for taken_at, stale in ((last_fresh, False), (last_fresh - timedelta(minutes=1), True)):
+        MonteCarloRun.objects.filter(pk=run.pk).update(taken_at=taken_at)
+        for url in ("monte-carlo/latest", "overview"):
+            data = client.get(f"/api/v1/projects/{project.pk}/{url}/").data
+            assert data["forecast_staleness"] == ("aged" if stale else "current"), (url, taken_at)
+            assert (data["risk_premium_state"] == "stale") is stale, (url, taken_at)
+        entry = p80_completion_entry([project.pk])
+        assert entry["projects_with_stale_forecast"] == int(stale), taken_at
+
+
+def test_changes_since_monday_starts_at_the_projects_midnight(west: Project) -> None:
+    user = User.objects.create_user(username="ov-member", password="pw")
+    ProjectMembership.objects.create(project=west, user=user, role=Role.MEMBER)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    data = client.get(f"/api/v1/projects/{west.pk}/overview/").data
+    since = datetime.fromisoformat(str(data["changes_since"]))
+    assert since == datetime(2026, 3, 9, 11, 0, tzinfo=UTC)
+
+
+def test_overview_resolves_the_clocks_once(program: Program, west: Project, east: Project) -> None:
+    user = User.objects.create_user(username="po", password="pw")
+    ProgramMembership.objects.create(program=program, user=user, role=Role.VIEWER)
+    for project in (west, east):
+        ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+        _task(project, _EAST, is_milestone=True)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    with CaptureQueriesContext(connection) as ctx:
+        res = client.get(f"/api/v1/programs/{program.pk}/rollup/")
+    assert res.status_code == 200, res.data
+    assert res.data["next_milestone"] is not None
+    reads = [q["sql"] for q in ctx if 'FROM "workspace_workspace"' in q["sql"]]
+    assert len(reads) == 1, reads
 
 
 @pytest.mark.parametrize(("fixture", "today"), [("west", _WEST), ("east", _EAST)])
