@@ -7,23 +7,23 @@ milestones (each layer fully linked to the next) and cubic in a plain chain:
 anyone with Scheduler rights could stall a recompute with a few dozen
 milestones. The cap now reads a per-node summary (``engine._Inheritors``).
 
-The real bound is not linear. Building the summaries is ``O((V + E) * C)`` per
-pass, ``C`` the distinct calendars among the inheritors, because each node keeps
-one entry per calendar reached through it; each step of a cap then costs
-``O(C)``. With a fixed set of calendars that is linear in the network, but a
-chain giving every milestone its own calendar has ``C = V`` and is quadratic
-(about 0.12 s at 1,000 milestones and 1 s at 3,000, measured in review). The
-tests below pin both halves: linear when ``C`` is fixed, and within a constant
-multiple of ``(V + E) * C`` when it is not.
+The summary is one date, one flag and a reference to each direct inheritor's own
+summary, so building it costs one calendar lookup or so per link and the backward
+pass reads a cap off it in constant time. The cost is linear in the network whether
+the milestones share a calendar or each have one of their own; the tests below pin
+both.
 
 The bounds are asserted as operation counts, not wall-clock times, so they are
-not flaky: every reading the cap tests goes through ``_start_reading`` (listing
-paths called it once per path per step), and every per-calendar summary entry a
-node builds goes through ``_offer_switch``.
+not flaky: every reading the cap tests goes through ``_start_reading`` and every
+last working day a summary needs goes through ``_prev_working_day``.
+
+The cap itself is held to its definition by
+``test_cap_equals_stepping_back_until_every_inheritor_is_shown_in_time``.
 """
 
 from __future__ import annotations
 
+import random
 from collections.abc import Callable
 from datetime import date, timedelta
 
@@ -31,6 +31,7 @@ import pytest
 
 from trueppm_scheduler import Calendar, Dependency, Project, Task, schedule
 from trueppm_scheduler.engine import milestones
+from trueppm_scheduler.engine.calendar_math import _next_working_day
 from trueppm_scheduler.models import DateRange
 
 _FIVE = Calendar(working_days=0b0011111)
@@ -87,7 +88,7 @@ def _distinct_calendar_chain(length: int) -> Project:
     """``W`` into a chain of zero-lag FS milestones, each on a calendar of its own.
 
     Every calendar is the Monday-to-Friday week with a holiday on a different
-    far-off day, so each is a distinct object and ``C`` equals the chain length.
+    far-off day, so no two are alike.
     """
     tasks = [Task(id="W", name="W", duration=timedelta(days=3))]
     deps: list[Dependency] = []
@@ -114,69 +115,118 @@ def _distinct_calendar_chain(length: int) -> Project:
 
 
 def _count_cap_work(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
-    """Count ``_start_reading`` and ``_offer_switch`` calls without changing them."""
-    counts = {"readings": 0, "offers": 0}
+    """Count ``_start_reading`` and ``_prev_working_day`` calls without changing them."""
+    counts = {"readings": 0, "last_days": 0}
     real_reading = milestones._start_reading
-    real_offer = milestones._offer_switch
+    real_prev = milestones._prev_working_day
 
     def counting_reading(instant: date, start_display: bool, cal: Calendar) -> bool:
         counts["readings"] += 1
         return real_reading(instant, start_display, cal)
 
-    def counting_offer(switches: dict[int, tuple[Calendar, date]], c: Calendar, m: date) -> None:
-        counts["offers"] += 1
-        real_offer(switches, c, m)
+    def counting_prev(d: date, cal: Calendar) -> date:
+        counts["last_days"] += 1
+        return real_prev(d, cal)
 
     monkeypatch.setattr(milestones, "_start_reading", counting_reading)
-    monkeypatch.setattr(milestones, "_offer_switch", counting_offer)
+    monkeypatch.setattr(milestones, "_prev_working_day", counting_prev)
     return counts
 
 
 @pytest.mark.parametrize(
     ("build", "size"),
-    [(_lattice, 40), (_chain, 1500)],
-    ids=["lattice-depth-40", "chain-1500"],
+    [(_lattice, 40), (_chain, 1500), (_distinct_calendar_chain, 1500)],
+    ids=["lattice-depth-40", "chain-1500", "distinct-calendars-1500"],
 )
-def test_inheritor_cap_cost_is_linear_with_a_fixed_set_of_calendars(
+def test_inheritor_cap_cost_is_linear(
     monkeypatch: pytest.MonkeyPatch, build: Callable[[int], Project], size: int
 ) -> None:
-    """With two calendars, readings tested and summary entries built stay within a
-    constant per link.
+    """Readings tested and last working days found stay within a constant per link.
 
     Listing paths, a 40-layer lattice has 2**40 of them, and a 1,500-milestone
-    chain about a million with the cap's stepping loop walking each one. A
-    summary that grew with the chain instead of with ``C`` would show up in
-    ``offers``.
+    chain about a million. A summary that grew with the chain, or with the number of
+    calendars downstream, would pass the budget too.
     """
     project = build(size)
     counts = _count_cap_work(monkeypatch)
     result = schedule(project)
     assert result.project_finish is not None
     links = len(project.dependencies) + len(project.tasks)
-    assert counts["readings"] <= 40 * links, (counts, links)
-    assert counts["offers"] <= 8 * links, (counts, links)
+    assert 0 < counts["readings"] <= 12 * links, (counts, links)
+    assert 0 < counts["last_days"] <= 8 * links, (counts, links)
 
 
-def test_inheritor_cap_cost_is_bounded_by_links_times_calendars(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """With a calendar per milestone, the work stays within ``(V + E) * C``.
+def _random_calendar(rng: random.Random) -> Calendar:
+    closures = []
+    for _ in range(rng.choice([0, 0, 1, 2])):
+        first = _FINISH + timedelta(days=rng.randint(-20, 4))
+        closures.append(DateRange(start=first, end=first + timedelta(days=rng.randint(0, 12))))
+    return Calendar(working_days=rng.randint(1, 127), exceptions=closures)
 
-    This is the shape that makes the summary quadratic (``C = V``), so the bound
-    is quadratic too, stated as such: it would fail on a cubic builder (a node
-    re-walking its whole subtree per calendar, or the path enumeration this
-    replaced), not on the quadratic cost the summary genuinely has. The lower
-    bound on ``offers`` keeps the test honest: it proves the shape really does
-    carry ``C`` entries per node, so the upper bound is not met vacuously.
+
+_FINISH = date(2027, 3, 17)
+
+
+def _shown_in_time(
+    x: date, reading: bool, node: str, kids: dict[str, list[str]], cals: dict[str, Calendar]
+) -> bool:
+    """Is every milestone inheriting ``node``'s reading at ``x`` shown by the finish?"""
+    stack = [(node, reading)]
+    seen = set(stack)
+    while stack:
+        current, start_of_day = stack.pop()
+        for kid in kids[current]:
+            state = (kid, milestones._start_reading(x, start_of_day, cals[kid]))
+            if state[1] and _next_working_day(x, cals[kid]) > _FINISH:
+                return False
+            if state not in seen:
+                seen.add(state)
+                stack.append(state)
+    return True
+
+
+def test_cap_equals_stepping_back_until_every_inheritor_is_shown_in_time() -> None:
+    """The constant-size summary gives the cap its definition gives.
+
+    By definition the cap is the latest midnight, stepping back a day at a time from
+    the milestone's own cap, at which no inheritor is shown after the finish.
     """
-    length = 1000
-    project = _distinct_calendar_chain(length)
-    counts = _count_cap_work(monkeypatch)
-    result = schedule(project)
-    assert result.project_finish is not None
-    links = len(project.dependencies) + len(project.tasks)
-    calendars = len(project.calendars) + 1
-    budget = links * calendars
-    assert counts["offers"] >= length * length // 4, (counts, budget)
-    assert counts["offers"] <= 2 * budget, (counts, budget)
-    assert counts["readings"] <= 4 * budget, (counts, budget)
+    rng = random.Random(11)
+    reached: set[tuple[bool, bool]] = set()
+    for _ in range(3000):
+        names = [f"m{i}" for i in range(rng.randint(2, 7))]
+        pool = [_random_calendar(rng) for _ in range(rng.randint(1, 4))]
+        cals = {n: rng.choice(pool) for n in names}
+        kids = {
+            n: rng.sample(names[i + 1 :], min(len(names) - i - 1, rng.choice([1, 1, 2])))
+            for i, n in enumerate(names)
+        }
+        links = {
+            n: [(k, Dependency(predecessor_id=n, successor_id=k)) for k in ks]
+            for n, ks in kids.items()
+        }
+        summary = milestones._inheriting_paths(
+            names[0], links.__getitem__, lambda _: True, cals.__getitem__, {}, _FINISH
+        )
+        assert summary.floor is not None
+        # Up to two weeks past the finish too: a derivation asks about such instants.
+        for back in range(-14, 9):
+            instant = _FINISH - timedelta(days=back)
+            for reading in (False, True):
+                own = cals[names[0]]
+                expected = milestones._start_read_cap(instant, reading, own, _FINISH)
+                while not _shown_in_time(
+                    expected,
+                    milestones._start_reading(expected, reading, own),
+                    names[0],
+                    kids,
+                    cals,
+                ):
+                    expected -= timedelta(days=1)
+                got = milestones._start_read_cap_on(instant, reading, own, summary, _FINISH)
+                assert got == expected, (instant, reading, summary, cals, kids)
+                if summary.floor < instant <= _FINISH + timedelta(days=1):
+                    reached.add((summary.floor_closed, got > summary.floor))
+    # Instants the backward pass can ask about: both answers above the floor are
+    # reached, and the flag decides one of them.
+    assert reached == {(False, True), (False, False), (True, False)}
