@@ -385,6 +385,7 @@ def recompute(
             tasks=task_list,
             dependencies=graph.dependencies,
             calendar=sched_calendar,
+            calendars=network.calendars,
             status_date=status_date,
         )
 
@@ -423,7 +424,8 @@ def recompute(
             sched_calendar,
             _memoized_count(sched_calendar),
         )
-    current_cp, moved_cp = set(current_result.critical_path), set(moved_result.critical_path)
+    current_cp = set(network.own_ids(current_result.critical_path))
+    moved_cp = set(network.own_ids(moved_result.critical_path))
     refs = {
         str(t.pk): format_qualified_ref(project.code, format_short_id_display(t.short_id, "T"))
         for t in db_tasks

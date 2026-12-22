@@ -1191,7 +1191,7 @@ def simulate_and_record_monte_carlo(
 
     # runs x n_tasks admission (#2839): the per-dimension caps let the product reach
     # 5M cells (~234 MB traced per simulation); MC_CELL_CAP bounds the product.
-    admission = admit_runs(len(graph.tasks), n_simulations if n_explicit else None)
+    admission = admit_runs(len(graph.leaf_db_tasks), n_simulations if n_explicit else None)
     if admission.refusal is not None:
         return admission.refusal
     n_simulations = admission.runs
@@ -1203,6 +1203,7 @@ def simulate_and_record_monte_carlo(
         tasks=graph.tasks,
         dependencies=graph.dependencies,
         calendar=sched_calendar,
+        calendars=network.calendars,
         status_date=mc_status_date,
         velocity_samples=velocity_samples or None,
         sprint_length_days=sprint_length_days,
@@ -1237,7 +1238,7 @@ def simulate_and_record_monte_carlo(
                     runs=n_simulations,
                     seed=_mc_input_seed(sched_project, n_simulations),
                     max_runs=cap,
-                    max_tasks=settings.MC_TASK_CAP,
+                    max_tasks=network.task_cap(settings.MC_TASK_CAP),
                     **_mc_lag_delta_kwargs(),
                     **mc_deadline_kwargs(),
                     cost=cost_model,
@@ -1345,7 +1346,7 @@ def simulate_and_record_monte_carlo(
     # decision as the attributed history row (`persist`), and only for a run count at
     # or above the effective minimum (`mc_latest_min_runs`). Anyone else still
     # receives their own result.
-    store_as_latest = persist and mc_result.runs >= mc_latest_min_runs(len(graph.tasks))
+    store_as_latest = persist and mc_result.runs >= mc_latest_min_runs(len(graph.leaf_db_tasks))
     if store_as_latest:
         cache.set(mc_latest_cache_key(pk), result_dict, timeout=86400)
 
@@ -1361,7 +1362,7 @@ def simulate_and_record_monte_carlo(
         # The size of the network actually simulated (#3527) — summaries are
         # stripped before the run, so counting them here would describe an input
         # the engine never saw.
-        task_count=len(graph.tasks),
+        task_count=len(graph.leaf_db_tasks),
         result_dict=result_dict,
         status_date=mc_status_date,
         plan_version=plan_version,
@@ -1976,7 +1977,7 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
 
         # runs x n_tasks admission (#2839). Both simulations below share one network
         # size (a duration perturbation adds no task), so one admission covers both.
-        admission = admit_runs(len(leaf_tasks), requested_runs)
+        admission = admit_runs(len(graph.leaf_db_tasks), requested_runs)
         if admission.refusal is not None:
             return admission.refusal
         n_simulations = admission.runs
@@ -2004,6 +2005,7 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                 tasks=tasks,
                 dependencies=leaf_deps,
                 calendar=sched_calendar,
+                calendars=network.calendars,
                 status_date=status_date,
                 velocity_samples=velocity_samples or None,
                 sprint_length_days=sprint_length_days,
@@ -2058,7 +2060,7 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                         runs=n_simulations,
                         seed=WHATIF_MC_SEED,
                         max_runs=cap,
-                        max_tasks=settings.MC_TASK_CAP,
+                        max_tasks=network.task_cap(settings.MC_TASK_CAP),
                         **_mc_lag_delta_kwargs(),
                         **deadline_kwargs,
                     )
@@ -2067,7 +2069,7 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                         runs=n_simulations,
                         seed=WHATIF_MC_SEED,
                         max_runs=cap,
-                        max_tasks=settings.MC_TASK_CAP,
+                        max_tasks=network.task_cap(settings.MC_TASK_CAP),
                         **_mc_lag_delta_kwargs(),
                         **deadline_kwargs,
                     )
@@ -2086,7 +2088,9 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
         # A membership change in the critical set is the meaningful "the shape of the
         # plan moved" signal — compared as sets so a pure reordering along an unchanged
         # path does not read as a change.
-        critical_path_changed = set(baseline_cpm.critical_path) != set(perturbed_cpm.critical_path)
+        critical_path_changed = set(network.own_ids(baseline_cpm.critical_path)) != set(
+            network.own_ids(perturbed_cpm.critical_path)
+        )
 
         def _leg(mc: Any, cpm: Any) -> dict[str, Any]:
             cpm_reading = schedule_result_finish(cpm)
@@ -2100,7 +2104,7 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                 "p95_at_day_start": mc.p95_at_day_start,
                 "cpm_finish": cpm.project_finish.isoformat(),
                 "cpm_finish_at_day_start": cpm_reading[1] if cpm_reading is not None else None,
-                "critical_path": list(cpm.critical_path),
+                "critical_path": network.own_ids(cpm.critical_path),
             }
 
         current = _leg(baseline_mc, baseline_cpm)
@@ -3150,6 +3154,7 @@ def _build_cpm_sched_inputs(project: Project, pk: str) -> tuple[Any, ProjectNetw
         tasks=network.graph.tasks,
         dependencies=network.graph.dependencies,
         calendar=sched_calendar,
+        calendars=network.calendars,
         status_date=resolve_cpm_status_date(project),
         velocity_samples=velocity_samples or None,
         sprint_length_days=sprint_length_days,
@@ -3624,7 +3629,7 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
                 "near_critical_threshold": {"value": threshold, "unit": "working_days"},
                 "calendar_id": str(base_calendar.pk) if base_calendar is not None else None,
             }
-            in_network = {t.id for t in sched_project.tasks}
+            in_network = set(network.own_ids(t.id for t in sched_project.tasks))
             if str(db_task.pk) not in in_network:
                 # Never fabricate a chain for a task CPM does not schedule.
                 if str(db_task.pk) in graph.summary_ids:
@@ -3655,8 +3660,8 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
                     return cpm_busy_response()
                 result = schedule(sched_project)
             chain = build_driving_chain(
-                result=result,
-                expanded_deps=graph.dependencies,
+                result=network.own_result(result),
+                expanded_deps=network.own_dependencies,
                 raw_deps=network.deps,
                 children_map=graph.children_map,
                 db_tasks_by_id={str(t.pk): t for t in network.db_tasks},

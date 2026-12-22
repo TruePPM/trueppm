@@ -249,8 +249,10 @@ stored dependencies misses those. Any project member (Viewer and up) and an
 
 When the throttle is exceeded the endpoint answers `429` with the standard `Retry-After` header. There is no response cache: each call runs one schedule pass.
 
-A task with an accepted dependency on another project will be held at the start that
-project's scheduled dates allow, so the early dates will match the stored schedule. Float
+A task with an accepted dependency on another project will be held at the start or the
+finish that project's scheduled dates allow, for all four link types, so once the program is
+recalculated the early dates and `project_finish` will match the stored schedule. A link
+from a task that has no computed dates yet will hold nothing. Float
 and late dates are measured against this project's own finish. From 0.5,
 `GET /projects/{id}/schedule/derivation/` will hold the task the same way, name the linked
 task as the source of the binding contribution, and carry the same `external_predecessors`

@@ -114,7 +114,7 @@ earlier than the project's own CPM finish, and the program P80 built on it can b
 as well.
 
 From 0.5, each of them, and the new schedule what-if and driving chain, will hold such a
-task at the start the other project's scheduled dates allow. The derivation and the driving
+task at the start or the finish the other project's scheduled dates allow. The derivation and the driving
 chain will name the task it waits on. The
 other project's own uncertainty will still not be simulated, and the response will say so.
 See [Work that waits on another project](/features/monte-carlo/#work-that-waits-on-another-project).
@@ -515,8 +515,8 @@ estimates. Open the file and check it before you attach it.
 
 A single-project export does not include cross-project dependencies, so a date that a
 program-wide schedule computed from another project may not reproduce from the file. From
-0.5, a task held by an accepted dependency will carry the date it imposes as a start
-constraint, without the other project's name. Say so in the issue if the task depends on
+0.5, the date an accepted dependency imposes will be in the file, as a start constraint on
+the task or as a one-day task linked to it, without the other project's name. Say so in the issue if the task depends on
 work in another project.
 
 The file also has a `verdict`: the result of the

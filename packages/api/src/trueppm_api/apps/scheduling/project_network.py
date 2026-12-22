@@ -9,30 +9,38 @@ that waits eight weeks on another project starts on day one.
 
 :func:`build_project_network` is the one builder those readers share. It adds the
 other projects back as **dates**: each open task with an accepted external predecessor
-is held at the start that link imposes, read from the predecessor's stored dates. The
-hold is a start-no-earlier-than floor, which the engine already accepts, so it is an
-input and never a pin: work can still move later, and earlier down to the hold.
+is held at the start or the finish that link imposes, read from the predecessor's stored
+dates. A hold is a bound and never a pin: work can still move later, and earlier down to
+the hold.
 
 What this does not do is model the other project's uncertainty. Its dates are taken as
 fixed, so a forecast here is conditional on them; :attr:`ProjectNetwork.external_inputs`
 is the fact every response carries to say so. A program-scoped simulation is the full
 answer.
 
-The imposed start is the engine's own, not arithmetic done here: the external links and
+The imposed dates are the engine's own, not arithmetic done here: the external links and
 nothing else are scheduled as a small network (:meth:`ExternalLinks.impose`). Reading
 the held task's *stored* start instead would be simpler and wrong for a what-if, because
 that start may be set by a task in this project, and pulling that task in would then
 appear to change nothing.
 
-Known limits, all of which place work later than the merged pass or shift it by a lag:
+How each bound enters this project's network:
 
-- A finish-to-finish or start-to-finish link constrains the finish. It is turned into a
-  start for the planned duration, so a simulated run that samples a longer duration
-  finishes later than the link alone requires. The what-ifs re-derive the hold for the
-  changed duration, so their deterministic dates are exact.
-- A task held only by a start-to-finish link is still floored at this project's start.
-- Calendar-day lag from a held milestone counts from the hold, not from the
-  predecessor's finish.
+- A finish-to-start or start-to-start link bounds the start of work. It becomes a
+  start-no-earlier-than floor on the held task.
+- A finish-to-finish or start-to-finish link bounds the finish. A start floor cannot say
+  that (it moves with the duration, and a start-to-finish link also lifts the project
+  start off the task, which no floor can do), so the held task gets a real link of that
+  type from an **anchor**: a one-day task fixed on the date.
+- A milestone is an instant, and which edge of a day it sits on decides what follows it
+  (#4079). One at the end of a day is linked from an anchor on that day.
+
+Anchors are engine input only. Nothing that reports tasks may show one:
+:meth:`ProjectNetwork.own_ids` and :meth:`ProjectNetwork.own_result` leave them out.
+
+One known limit: a what-if that pulls in *all* the remaining work of a task held by a
+finish-to-start link shows it at the start of the next working day, not at the end of the
+predecessor's last one. The two are the same working-time instant.
 """
 
 from __future__ import annotations
@@ -41,10 +49,17 @@ import dataclasses
 from collections.abc import Collection, Iterable
 from datetime import date, timedelta
 from typing import Any
+from uuid import NAMESPACE_OID, uuid5
 
 from trueppm_api.apps.projects.models import Dependency, EstimationMode, Project, Task
 
-from .services import SchedGraph, build_children_map, build_sched_graph, build_sched_tasks
+from .services import (
+    SchedGraph,
+    build_children_map,
+    build_sched_graph,
+    build_sched_tasks,
+    resolve_cpm_status_date,
+)
 
 #: The refusal shown when the external links cannot be scheduled. Fixed text: the
 #: engine's own message can quote another project's task and its estimate values.
@@ -149,8 +164,8 @@ def _is_complete(task: Any) -> bool:
     return task.actual_finish is not None or (task.percent_complete or 0) >= 100
 
 
-def _day_after(day: date) -> date:
-    return date.fromordinal(day.toordinal() + 1)
+def _day_before(day: date) -> date:
+    return date.fromordinal(day.toordinal() - 1)
 
 
 def _leaves_under(task_id: str, children_map: dict[str, list[str]]) -> set[str]:
@@ -167,6 +182,14 @@ def _leaves_under(task_id: str, children_map: dict[str, list[str]]) -> set[str]:
         seen.update(fresh)
         stack.extend(fresh)
     return leaves
+
+
+#: Calendar key of the seven-day calendar the milestone feeder and the anchors run on, so
+#: one fixed on a non-working day keeps that day.
+_EVERY_DAY = "every-day"
+
+# engine-boundary-ok: the length of a one-day task and a one-day lag, not a date offset.
+_ONE_DAY = timedelta(days=1)
 
 
 def _stand_ins(row: Task, sched: Any, calendar_id: str) -> tuple[list[Any], list[Any]]:
@@ -192,8 +215,7 @@ def _stand_ins(row: Task, sched: Any, calendar_id: str) -> tuple[list[Any], list
         feeder = SchedTask(
             id=f"{sched.id}:day-end",
             name="",
-            # engine-boundary-ok: the length of a stand-in task, not a date offset.
-            duration=timedelta(days=1),
+            duration=_ONE_DAY,
             calendar_id=_EVERY_DAY,
             planned_start=start,
         )
@@ -219,19 +241,20 @@ def _stand_ins(row: Task, sched: Any, calendar_id: str) -> tuple[list[Any], list
 #: backward pass, which reads this project's own finish and successors.
 _FORWARD_QUANTITIES = frozenset({"early_start", "early_finish", "scheduled_start"})
 
-#: Calendar key of the seven-day calendar the milestone feeder runs on, so a milestone
-#: shown on a non-working day keeps that day.
-_EVERY_DAY = "every-day"
-
 
 @dataclasses.dataclass(frozen=True)
 class _Imposed:
-    """What the external links alone impose: the engine's pass and the start floors."""
+    """What the external links alone impose: the engine's pass and the bounds it gave."""
 
     project: Any
     result: Any
+    #: The open leaf tasks an external link reaches.
+    held_ids: set[str]
     #: Leaf task id to the start-no-earlier-than date its external links impose.
     floors: dict[str, date]
+    #: Fixed one-day tasks, and their links to the tasks they hold.
+    anchors: list[Any]
+    anchor_deps: list[Any]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -249,64 +272,152 @@ class ExternalLinks:
     calendars: dict[str, Any]
     own_calendar_id: str
     project_start: date
+    status_date: date
     #: Predecessor leaf id to the stored links it stands for.
     links_by_leaf: dict[tuple[str, str, str], list[Dependency]]
 
     def impose(self, tasks: Iterable[Any]) -> _Imposed | None:
         """Schedule only the external links into ``tasks`` and read what they impose.
 
-        ``tasks`` are this project's leaf tasks; their durations matter (a finish-side
-        link holds the start by the planned duration), their other constraints do not.
-        A finished task is left out, because no predecessor moves it.
+        ``tasks`` are this project's leaf tasks. A finished one is left out, because no
+        predecessor moves it. Beside each held task the pass carries two one-day probes,
+        one behind its start-side links and one behind its finish-side links, so each
+        side's bound is read on its own. A bound does not depend on the held task's
+        duration, which is why a what-if can keep these after it changes one.
         """
         from trueppm_scheduler.engine import InvalidScheduleInput, schedule
         from trueppm_scheduler.models import Project as SchedProject
+        from trueppm_scheduler.models import Task as SchedTask
 
-        wanted = {d.successor_id for d in self.leaf_deps}
+        into: dict[str, list[Any]] = {}
+        for dep in self.leaf_deps:
+            into.setdefault(dep.successor_id, []).append(dep)
         held = [
             dataclasses.replace(t, calendar_id=self.own_calendar_id, planned_start=None)
             for t in tasks
-            if t.id in wanted and not _is_complete(t)
+            if t.id in into and not _is_complete(t)
         ]
         if not held:
             return None
-        held_ids = {t.id for t in held}
+        held_deps = [d for t in held for d in into[t.id]]
+
+        probes: dict[str, Any] = {}
+        probe_deps = []
+        for dep in held_deps:
+            side = "start" if _bounds_start(dep) else "finish"
+            probe_id = f"{side}:{dep.successor_id}"
+            probes[probe_id] = SchedTask(
+                id=probe_id, name="", duration=_ONE_DAY, calendar_id=self.own_calendar_id
+            )
+            probe_deps.append(dataclasses.replace(dep, successor_id=probe_id))
+
         starts = [d for t in self.stand_ins for d in (t.planned_start, t.actual_start) if d]
-        network = SchedProject(
-            id="external-links",
-            name="",
-            # Early enough to bind nothing: only the links may place a held task.
-            start_date=min([self.project_start, *starts]),
-            tasks=[*self.stand_ins, *held],
-            dependencies=[
-                *self.stand_in_deps,
-                *(d for d in self.leaf_deps if d.successor_id in held_ids),
-            ],
-            calendar=self.calendars[self.own_calendar_id],
-            calendars=self.calendars,
-        )
         try:
+            network = SchedProject(
+                id="external-links",
+                name="",
+                # Early enough to bind nothing, a lead included: only the links may place
+                # a held task or a probe.
+                start_date=min([self.project_start, *starts])
+                + min([timedelta(), *(d.lag for d in held_deps)]),
+                tasks=[*self.stand_ins, *held, *probes.values()],
+                dependencies=[*self.stand_in_deps, *held_deps, *probe_deps],
+                calendar=self.calendars[self.own_calendar_id],
+                calendars=self.calendars,
+            )
             result = schedule(network)
         except (ValueError, OverflowError) as exc:
             raise InvalidScheduleInput(EXTERNAL_LINKS_REFUSED_DETAIL) from exc
+
+        placed = {t.id: t for t in result.tasks}
         floors: dict[str, date] = {}
-        for t in result.tasks:
-            if t.id in held_ids and t.early_start and t.early_start > network.start_date:
-                # A milestone at the end of a day is the same instant as the start of the
-                # next working day, which is the only edge a start floor can express.
-                floors[t.id] = (
-                    _day_after(t.early_start) if t.milestone_at_day_end else t.early_start
-                )
-        return _Imposed(network, result, floors)
+        anchors: list[Any] = []
+        anchor_deps: list[Any] = []
+        for task in held:
+            # A start-to-finish link keeps its type: the engine takes the project start
+            # off a task that has one.
+            has_sf = any(str(d.dep_type) == "SF" for d in into[task.id])
+            day: date | None
+            if task.duration:
+                start, finish = placed.get(f"start:{task.id}"), placed.get(f"finish:{task.id}")
+                floor = start.early_start if start is not None else None
+                day = finish.early_finish if finish is not None else None
+                kind = "SF" if has_sf else "FF"
+            else:
+                floor, day, kind = self._milestone_bounds(placed[task.id], has_sf=has_sf)
+            if floor is not None:
+                floors[task.id] = floor
+            if day is not None:
+                anchor, link = self._anchor(task, day, kind)
+                anchors.append(anchor)
+                anchor_deps.append(link)
+        return _Imposed(network, result, {t.id for t in held}, floors, anchors, anchor_deps)
+
+    def _milestone_bounds(
+        self, placed: Any, *, has_sf: bool
+    ) -> tuple[date | None, date | None, str]:
+        """``(floor, anchor day, link type)`` that put a milestone back on its instant.
+
+        An anchor that ends on the midnight the milestone sits on reads as the end of that
+        day, or as the start of the next working one when the day is not worked. A
+        milestone at the start of a day that follows a worked one (behind a start-to-start
+        link) needs a floor to say so, or, before the project start, where the engine
+        drops a floor, an anchor that starts there.
+        """
+        instant = placed.milestone_link_on
+        day = _day_before(instant)
+        own_calendar = self.calendars[self.own_calendar_id]
+        by_floor = not placed.milestone_at_day_end and own_calendar.is_working_day(day)
+        if has_sf:
+            return placed.early_start if by_floor else None, day, "SF"
+        if not by_floor:
+            return None, day, "FS"
+        if instant < self.project_start:
+            return None, instant, "SS"
+        return placed.early_start, None, "FS"
+
+    def _anchor(self, task: Any, day: date, kind: str) -> tuple[Any, Any]:
+        """A one-day task fixed on ``day`` and the ``kind`` link holding ``task`` behind it.
+
+        A start-to-finish link measures from the day *before* the anchor, which the one-day
+        lag gives back, so the anchor never finishes after the task it holds and cannot
+        become the project finish.
+
+        A future anchor is unfinished work on a start constraint. One before the project
+        start, or not after the data date, is recorded as done: those two floors would
+        otherwise move it, and the engine caps finished work at the data date.
+        """
+        from trueppm_scheduler.models import Dependency as SchedDependency
+        from trueppm_scheduler.models import DependencyType
+        from trueppm_scheduler.models import Task as SchedTask
+
+        past = day < self.project_start or day <= self.status_date
+        anchor = SchedTask(
+            # A UUID like every other task id, so it is safe where ids reach a query.
+            id=str(uuid5(NAMESPACE_OID, f"external-anchor:{task.id}")),
+            name="Accepted dependency from another project",
+            duration=_ONE_DAY,
+            calendar_id=_EVERY_DAY,
+            planned_start=None if past else day,
+            actual_start=day if past else None,
+            actual_finish=day if past else None,
+            percent_complete=100.0 if past else 0.0,
+        )
+        return anchor, SchedDependency(
+            predecessor_id=anchor.id,
+            successor_id=task.id,
+            dep_type=DependencyType(kind),
+            lag=_ONE_DAY if kind == "SF" else timedelta(),
+        )
 
 
 @dataclasses.dataclass(frozen=True)
 class ProjectNetwork:
     """One project's engine input, with its accepted external predecessors held.
 
-    ``graph`` is what to schedule. ``own_tasks`` are the same leaf tasks before the
-    holds, which is what a what-if perturbs: it changes a task's own constraint, then
-    calls :meth:`hold` to put the external one back.
+    ``graph`` and ``calendars`` are what to schedule. ``own_tasks`` are the same tasks
+    before the start floors, which is what a what-if perturbs: it changes a task's own
+    constraint, then calls :meth:`hold` to put the external one back.
     """
 
     db_tasks: list[Any]
@@ -316,6 +427,46 @@ class ProjectNetwork:
     own_tasks: list[Any]
     external: ExternalLinks | None
     imposed: _Imposed | None
+
+    @property
+    def calendars(self) -> dict[str, Any] | None:
+        """The engine's per-task calendar registry: only the anchors use one."""
+        if self.imposed is None or not self.imposed.anchors:
+            return None
+        assert self.external is not None  # an imposed hold comes from an external link
+        return {_EVERY_DAY: self.external.calendars[_EVERY_DAY]}
+
+    @property
+    def anchor_ids(self) -> set[str]:
+        """Ids of the anchors in ``graph``: engine input, never a task to report."""
+        return {t.id for t in self.imposed.anchors} if self.imposed is not None else set()
+
+    @property
+    def own_dependencies(self) -> list[Any]:
+        """``graph.dependencies`` without the anchors' links."""
+        anchors = self.anchor_ids
+        return [d for d in self.graph.dependencies if d.predecessor_id not in anchors]
+
+    def own_ids(self, task_ids: Iterable[str]) -> list[str]:
+        """``task_ids`` without the anchors, in order (a critical path, say)."""
+        anchors = self.anchor_ids
+        return [t for t in task_ids if t not in anchors]
+
+    def task_cap(self, cap: int | None) -> int | None:
+        """The engine's task cap, raised by the anchors: they are not the project's size."""
+        return None if cap is None else cap + len(self.anchor_ids)
+
+    def own_result(self, result: Any) -> Any:
+        """``result`` with only this project's tasks and links, for a reader to report."""
+        anchors = self.anchor_ids
+        if not anchors:
+            return result
+        return dataclasses.replace(
+            result,
+            tasks=[t for t in result.tasks if t.id not in anchors],
+            critical_path=self.own_ids(result.critical_path),
+            driving_edges=[e for e in result.driving_edges if e.predecessor_id not in anchors],
+        )
 
     @property
     def external_inputs(self) -> dict[str, Any] | None:
@@ -341,69 +492,97 @@ class ProjectNetwork:
         return {str(d.predecessor_id): d.predecessor for d in self.external.links}
 
     def hold(self, tasks: list[Any]) -> list[Any]:
-        """``tasks`` with every external hold applied, re-derived for their durations.
+        """``tasks`` with every external start floor applied.
 
         The later of a task's own start-no-earlier-than and the hold wins, so a what-if
-        that moves a held task earlier leaves it where the other project allows.
+        that moves a held task earlier leaves it where the other project allows. The
+        finish-side holds are links from the anchors, already in ``own_tasks``.
         """
-        imposed = self.external.impose(tasks) if self.external is not None else None
-        return _apply_floors(tasks, imposed)
+        return _apply_floors(tasks, self.imposed)
 
     def derive(
         self, sched_project: Any, task_id: str, quantity: str, result: Any | None = None
     ) -> Any:
         """:func:`trueppm_scheduler.derive_value`, naming an external predecessor.
 
-        To the engine a hold is a start-no-earlier-than, which would be reported as a
-        constraint nobody set. This puts back the links behind it, as the engine derived
-        them in the external-only pass, and reads the value there when the hold binds: a
-        milestone held at the end of a day is stored on that day, not on the next.
+        To the engine a hold is a start-no-earlier-than nobody set, or a link from an
+        anchor nobody can see. This replaces both with the links behind them, as the
+        engine derived them in the external-only pass.
         """
         from trueppm_scheduler import schedule
-        from trueppm_scheduler.derive import derive_value
+        from trueppm_scheduler.derive import UnknownTaskError, derive_value
 
+        anchors = self.anchor_ids
+        if task_id in anchors:
+            raise UnknownTaskError(f"Task {task_id!r} is not in the project.")
         if result is None:
             result = schedule(sched_project)
         derivation = derive_value(sched_project, task_id, quantity, result=result)
-        floor = self.imposed.floors.get(task_id) if self.imposed is not None else None
-        own = next((t.planned_start for t in self.own_tasks if t.id == task_id), None)
         if (
             self.imposed is None
-            or floor is None
+            or task_id not in self.imposed.held_ids
             or quantity not in _FORWARD_QUANTITIES
-            or (own is not None and own >= floor)
         ):
             return derivation
 
-        outside = derive_value(self.imposed.project, task_id, quantity, result=self.imposed.result)
+        floor = self.imposed.floors.get(task_id)
+        task = next(t for t in self.own_tasks if t.id == task_id)
+        floored = floor is not None and (task.planned_start is None or task.planned_start < floor)
+
+        def is_hold(c: Any) -> bool:
+            return c.source_task_id in anchors or (floored and c.kind == "planned_start_snet")
+
+        def held_at(d: Any, kinds: Collection[str] | None = None) -> bool:
+            """Whether a hold set ``d``'s value: it binds, or ties with what does."""
+            return (d.binding is not None and is_hold(d.binding)) or any(
+                is_hold(c)
+                and (kinds is None or c.kind in kinds)
+                and c.imposed_date is not None
+                and c.imposed_date.isoformat() == d.value
+                for c in d.contributions
+            )
+
         start = (
             derivation
             if quantity == "early_start"
             else derive_value(sched_project, task_id, "early_start", result=result)
         )
-        hold = next((c for c in start.contributions if c.kind == "planned_start_snet"), None)
-        if hold is not None and hold.imposed_date and hold.imposed_date.isoformat() == start.value:
-            # The hold set the start, so the external-only pass explains the value.
+        # A finish-side bound is compared with the finish. Matching the start by date is
+        # a coincidence, so there it counts only when the engine says it binds. A
+        # milestone's start and finish are one instant.
+        by_start = held_at(start, {"planned_start_snet"} if task.duration else None)
+        own_link_binds = (
+            derivation.binding is not None
+            and derivation.binding.source_task_id is not None
+            and not is_hold(derivation.binding)
+        )
+        held = (
+            held_at(derivation) or (by_start and not own_link_binds)
+            if quantity == "early_finish"
+            else by_start
+        )
+
+        outside = derive_value(self.imposed.project, task_id, quantity, result=self.imposed.result)
+        kept = [c for c in derivation.contributions if not is_hold(c)]
+        if held:
+            # The external-only pass explains the value.
             terms = [
                 self._cite(c, task_id) if c.source_task_id else c
                 for c in outside.contributions
                 if c.source_task_id or c.is_binding
             ]
-            others = [
-                dataclasses.replace(c, is_binding=False)
-                for c in derivation.contributions
-                if c.kind != "planned_start_snet" and not c.is_binding
-            ]
             return dataclasses.replace(
                 derivation,
-                value=outside.value,
                 binding=next((c for c in terms if c.is_binding), None),
-                contributions=[*others, *terms],
+                contributions=[
+                    *(dataclasses.replace(c, is_binding=False) for c in kept if not c.is_binding),
+                    *terms,
+                ],
             )
         return dataclasses.replace(
             derivation,
             contributions=[
-                *(c for c in derivation.contributions if c.kind != "planned_start_snet"),
+                *kept,
                 *(
                     dataclasses.replace(self._cite(c, task_id), is_binding=False)
                     for c in outside.contributions
@@ -487,6 +666,11 @@ class ProjectNetwork:
             entries,
             key=lambda e: (not e["is_driving"], e["task_id"], e["predecessor_qualified_id"] or ""),
         )
+
+
+def _bounds_start(dep: Any) -> bool:
+    """Whether a link bounds its successor's start (FS, SS) or its finish (FF, SF)."""
+    return str(dep.dep_type) in ("FS", "SS")
 
 
 def _apply_floors(tasks: list[Any], imposed: _Imposed | None) -> list[Any]:
@@ -604,6 +788,7 @@ def _load_external_links(
         calendars=_network_calendars(project, calendar, {rows[tid].project_id for tid in used}),
         own_calendar_id=str(project.pk),
         project_start=project.start_date,
+        status_date=resolve_cpm_status_date(project),
         links_by_leaf=links_by_leaf,
     )
 
@@ -627,6 +812,13 @@ def build_project_network(project: Project, db_tasks: list[Any], calendar: Any) 
     graph = build_sched_graph(db_tasks, sched_tasks, deps)
     external = _load_external_links(project, sched_tasks, graph, calendar)
     imposed = external.impose(graph.tasks) if external is not None else None
+    if imposed is not None and imposed.anchors:
+        # Last, so the simulation draws for this project's tasks exactly as without them.
+        graph = dataclasses.replace(
+            graph,
+            tasks=[*graph.tasks, *imposed.anchors],
+            dependencies=[*graph.dependencies, *imposed.anchor_deps],
+        )
     return ProjectNetwork(
         db_tasks=db_tasks,
         deps=deps,

@@ -9,6 +9,7 @@ Nothing may hold B while the link is still pending.
 
 from __future__ import annotations
 
+import random
 import secrets
 from datetime import date, timedelta
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -47,6 +49,8 @@ pytestmark = pytest.mark.django_db
 START = date(2026, 3, 2)  # Monday
 A1_FINISH = date(2026, 4, 24)  # 40 working days
 B1_START, B1_FINISH = date(2026, 4, 27), date(2026, 5, 8)
+#: Worlds per link type in the random comparison with the program pass.
+RANDOM_WORLDS = 25
 
 
 @pytest.fixture(autouse=True)
@@ -414,7 +418,7 @@ def test_the_hold_reproduces_the_stored_dates(dep_type: str, lag: int) -> None:
 
     world = World(dep_type=dep_type, lag=lag).recalculate()
     result = schedule(_build_cpm_sched_project(world.b, str(world.b.pk)))
-    (b1,) = result.tasks
+    b1 = next(t for t in result.tasks if t.id == str(world.b1.pk))
     assert (b1.early_start, b1.early_finish) == (world.b1.early_start, world.b1.early_finish)
 
 
@@ -560,3 +564,226 @@ def test_a_viewer_of_b_without_a_membership_sees_only_the_shared_card(held: Worl
         "milestone_at_day_end",
     }
     assert "description" not in str(data) and "assignee" not in str(external)
+
+
+# --- Every link type, against the stored row ---------------------------------
+
+
+def _readings(world: World) -> dict[str, Any]:
+    """B1's dates as each reader reports them, plus B's finish, as ISO strings."""
+    chain = world.get("schedule/driving-chain/", task_id=str(world.b1.pk))
+    (node,) = [n for n in chain["nodes"] if n["task_id"] == str(world.b1.pk)]
+    derived = {
+        q: world.get("schedule/derivation/", task_id=str(world.b1.pk), quantity=q)
+        for q in ("early_start", "early_finish")
+    }
+    mc = world.get("monte-carlo/latest/")
+    # A move to where the task already is, so both sides are the stored schedule.
+    same = _move(
+        world, world.b1, world.b1.early_start.isoformat(), world.b1.early_finish.isoformat()
+    )
+    return {
+        "chain": (str(node["early_start"]), str(node["early_finish"])),
+        "chain_finish": str(chain["project_finish"]),
+        "derivation": tuple(d["value"] for d in derived.values()),
+        "driving": {
+            *(d["external_predecessors"][0]["is_driving"] for d in derived.values()),
+            chain["external_predecessors"][0]["is_driving"],
+        },
+        "nodes": [n["task_id"] for n in chain["nodes"]],
+        "critical": same["critical_path"],
+        "whatif_finish": str(same["finish"]["current"]),
+        "cpm_finish": mc["cpm_finish"],
+        "p50": mc["p50"],
+        "p95": mc["p95"],
+        "delta_vs_cpm": mc["delta_vs_cpm"],
+    }
+
+
+@pytest.mark.parametrize("dep_type", ["FS", "SS", "FF", "SF"])
+@pytest.mark.parametrize("milestone", [False, True], ids=["work", "milestone"])
+def test_every_reader_reports_the_stored_dates(dep_type: str, milestone: bool) -> None:
+    world = World(dep_type=dep_type, lag=4)
+    fixed = {f"{p}_duration": None for p in ("optimistic", "most_likely", "pessimistic")}
+    Task.objects.filter(pk=world.b1.pk).update(
+        **fixed, **({"is_milestone": True, "duration": 0} if milestone else {})
+    )
+    world.recalculate()
+    world.forecast()
+    stored = (world.b1.early_start.isoformat(), world.b1.early_finish.isoformat())
+    got = _readings(world)
+    assert got["chain"] == got["derivation"] == stored
+    finish = {got[k] for k in ("chain_finish", "whatif_finish", "cpm_finish", "p50", "p95")}
+    # Nothing in B varies, so the forecast is the stored finish as well.
+    assert finish == {stored[1]}
+    assert got["delta_vs_cpm"] == {"p50": 0, "p80": 0, "p95": 0}
+    assert got["driving"] == {True}
+    # The anchor that holds B1 is engine input, never a task anyone is shown.
+    assert got["nodes"] == [str(world.b1.pk)]
+    assert got["critical"]["joins"] == got["critical"]["leaves"] == []
+
+
+def test_a_milestone_waiting_on_finished_work_is_not_forecast_a_day_late() -> None:
+    """The end of Friday stays the end of Friday in every reader, not the start of Monday."""
+    world = World()
+    Task.objects.filter(pk=world.b1.pk).update(
+        is_milestone=True,
+        duration=0,
+        optimistic_duration=None,
+        most_likely_duration=None,
+        pessimistic_duration=None,
+    )
+    world.recalculate()
+    data = world.forecast()
+    assert world.b1.milestone_at_day_end is True
+    assert {data[k] for k in ("cpm_finish", "p50", "p80", "p95")} == {A1_FINISH.isoformat()}
+    assert data["cpm_finish_at_day_start"] is data["p50_at_day_start"] is False
+    whatif = _move(world, world.b1, "2026-05-04", "2026-05-04")
+    assert str(whatif["finish"]["current"]) == A1_FINISH.isoformat()
+    assert str(whatif["finish"]["whatif"]) == "2026-05-04"
+
+
+def test_a_start_to_finish_link_places_work_before_the_project_start() -> None:
+    """The engine lifts the project start off an SF successor, so the hold must too."""
+    world = World(dep_type="SF").recalculate()
+    assert (world.b1.early_start, world.b1.early_finish) == (date(2026, 2, 16), date(2026, 2, 27))
+    data = world.get("schedule/derivation/", task_id=str(world.b1.pk), quantity="early_finish")
+    assert data["value"] == "2026-02-27"
+    assert data["binding"]["source_task_id"] == str(world.a1.pk)
+    assert data["binding"]["dep_type"] == "SF"
+    # Longer work still finishes on the day the link requires: it starts earlier.
+    whatif = world.get("monte-carlo/whatif/", task_id=str(world.b1.pk), duration_delta=5)
+    assert whatif["current"]["cpm_finish"] == whatif["whatif"]["cpm_finish"] == "2026-02-27"
+    assert whatif["current"]["critical_path"] == [str(world.b1.pk)]
+
+
+def test_a_short_sample_on_a_finish_side_link_does_not_finish_before_the_link() -> None:
+    """The bound is on the finish, so no simulated run of shorter work beats it."""
+    world = World(dep_type="FF")
+    Task.objects.filter(pk=world.b1.pk).update(optimistic_duration=2, most_likely_duration=8)
+    world.recalculate()
+    data = world.forecast()
+    assert data["cpm_finish"] == A1_FINISH.isoformat()
+    assert {data["p50"], data["p80"], data["p95"]} == {A1_FINISH.isoformat()}
+
+
+def test_the_anchor_does_not_count_toward_the_simulation_cap(settings: Any) -> None:
+    """A project at the cap is not refused because another project holds one of its tasks."""
+    settings.MC_TASK_CAP = 1
+    world = World(dep_type="FF").recalculate()
+    assert len(world.network().graph.tasks) == 2
+    assert world.forecast()["p50"] == A1_FINISH.isoformat()
+    assert MonteCarloRun.objects.get(project=world.b).task_count == 1
+    whatif = world.get("monte-carlo/whatif/", task_id=str(world.b1.pk), duration_delta=1)
+    assert whatif["whatif"]["cpm_finish"] == A1_FINISH.isoformat()
+
+
+def test_the_bug_report_file_reproduces_a_held_date_and_names_nobody() -> None:
+    from trueppm_scheduler import schedule
+    from trueppm_scheduler.models import Project as SchedProject
+
+    from trueppm_api.apps.scheduling.bug_report import redact_engine_input
+    from trueppm_api.apps.scheduling.views import _build_cpm_sched_project
+
+    world = World(dep_type="SF").recalculate()
+    exported = redact_engine_input(_build_cpm_sched_project(world.b, str(world.b.pk)).to_dict())
+    placed = {t.id: t.early_finish for t in schedule(SchedProject.from_dict(exported)).tasks}
+    assert placed[str(world.b1.pk)] == world.b1.early_finish
+    assert "Security" not in str(exported) and str(world.a1.pk) not in str(exported)
+
+
+def test_two_links_of_different_sides_hold_both_ends() -> None:
+    """One link bounds B1's start and the other its finish; each keeps its own bound."""
+    world = World(dep_type="SS", lag=7)
+    other = Task.objects.create(project=world.a, name="Audit", duration=45, wbs_path="2")
+    world.connect(other, world.b1, dep_type="FF")
+    world.recalculate()
+    _compare_with_the_program_pass(world, 0)
+    data = world.get("schedule/driving-chain/", task_id=str(world.b1.pk))
+    driving = {e["dep_type"]: e["is_driving"] for e in data["external_predecessors"]}
+    assert driving == {"FF": True, "SS": False}
+
+
+@pytest.mark.parametrize("dep_type", ["FS", "SS", "FF", "SF"])
+def test_a_milestone_linked_to_before_the_project_start_hands_on_the_same_instant(
+    dep_type: str,
+) -> None:
+    """A lead puts the instant before 2 March, where the engine drops a start floor."""
+    world = World(dep_type=dep_type, lag=-5)
+    Task.objects.filter(pk=world.a1.pk).update(duration=1)
+    Task.objects.filter(pk=world.b1.pk).update(is_milestone=True, duration=0)
+    after = Task.objects.create(project=world.b, name="Report", duration=3, wbs_path="2")
+    Dependency.objects.create(predecessor=world.b1, successor=after, dep_type="FS", lag=9)
+    _compare_with_the_program_pass(world.recalculate(), 0)
+
+
+def _random_world(rnd: random.Random, dep_type: str) -> World:
+    """Two one-task projects and one link, with random progress, lag, dates and calendar."""
+    world = World(dep_type=dep_type, lag=rnd.choice([0, 0, 1, 2, 5, -3]))
+    if rnd.random() < 0.3:
+        six_days = Calendar.objects.create(name="Six days", working_days=63)
+        Project.objects.filter(pk=world.a.pk).update(calendar=six_days)
+    if rnd.random() < 0.3:
+        Project.objects.filter(pk=world.b.pk).update(
+            status_date=START + timedelta(days=rnd.choice([2, 12, 30]))
+        )
+    for task in (world.a1, world.b1):
+        change: dict[str, Any] = {"duration": rnd.randint(1, 25)}
+        roll = rnd.random()
+        if roll < 0.25:
+            change = {"duration": 0, "is_milestone": True}
+        elif roll < 0.5:
+            change["actual_start"] = START - timedelta(days=rnd.choice([3, 7, 10]))
+            change["percent_complete"] = rnd.choice([20, 50, 80])
+        Task.objects.filter(pk=task.pk).update(
+            optimistic_duration=None, most_likely_duration=None, pessimistic_duration=None, **change
+        )
+    # Work behind B1, so what B1 hands on is compared too.
+    after = Task.objects.create(project=world.b, name="After", duration=3, wbs_path="2")
+    Dependency.objects.create(
+        predecessor=world.b1,
+        successor=after,
+        dep_type=rnd.choice(["FS", "SS", "FF"]),
+        lag=rnd.choice([0, 2]),
+    )
+    return world.recalculate()
+
+
+@pytest.mark.parametrize("dep_type", ["FS", "SS", "FF", "SF"])
+def test_random_single_link_worlds_match_the_program_pass(dep_type: str) -> None:
+    """Same dates and day edge as the merged pass stored, for every type."""
+    rnd = random.Random(f"5432-{dep_type}")
+    for n in range(RANDOM_WORLDS):
+        with transaction.atomic():
+            _compare_with_the_program_pass(_random_world(rnd, dep_type), n)
+            transaction.set_rollback(True)
+
+
+def _facts(task: Task) -> dict[str, Any]:
+    names = ("duration", "percent_complete", "actual_start", "early_start", "early_finish")
+    return {n: str(getattr(task, n)) for n in names}
+
+
+def _compare_with_the_program_pass(world: World, n: int) -> None:
+    from trueppm_scheduler import schedule
+
+    from trueppm_api.apps.scheduling.views import _build_cpm_sched_project
+
+    rows = {str(t.pk): t for t in Task.objects.filter(project=world.b)}
+    result = schedule(_build_cpm_sched_project(world.b, str(world.b.pk)))
+    dates = {
+        t.id: (t.early_start, t.early_finish, t.milestone_at_day_end, t.milestone_link_on)
+        for t in result.tasks
+        if t.id in rows
+    }
+    assert dates == {
+        pk: (t.early_start, t.early_finish, t.milestone_at_day_end, t.milestone_link_on)
+        for pk, t in rows.items()
+    }, (n, world.link.dep_type, world.link.lag, _facts(world.a1), _facts(world.b1))
+    for quantity in ("early_start", "early_finish"):
+        derived = world.network().derive(
+            _build_cpm_sched_project(world.b, str(world.b.pk)), str(world.b1.pk), quantity
+        )
+        assert derived.value == getattr(world.b1, quantity).isoformat()
+        assert sum(c.is_binding for c in derived.contributions) == 1
+    assert result.project_finish == max(t.early_finish for t in rows.values())

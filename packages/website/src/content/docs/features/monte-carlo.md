@@ -790,10 +790,15 @@ depends on another one.
 :::
 
 A forecast simulates one project. When one of its tasks has an accepted dependency on a
-task in another project of the same program, the forecast will hold that task at the start
-the link allows, worked out from the other task's scheduled dates. It will be a floor and
-not a fixed date: the task can still start later. A link still waiting to be accepted will
-hold nothing, the same as in the schedule.
+task in another project of the same program, the forecast will hold that task at the date
+the link allows, worked out from the other task's scheduled dates. A finish-to-start or
+start-to-start link will hold the start, and a finish-to-finish or start-to-finish link will
+hold the finish. The hold will be a floor and not a fixed date: the task can still be later.
+A link still waiting to be accepted will hold nothing, the same as in the schedule.
+
+With no uncertainty in this project's own work, P50, P80 and P95 will equal the CPM finish,
+for all four link types and for a milestone as well. A milestone that waits on work ending on
+a Friday will be forecast for that Friday, not for the Monday after it.
 
 What the forecast will not do is simulate the other project. Its dates will be taken as
 certain, so P80 will mean "80% likely if the other project finishes on its scheduled date".
@@ -803,13 +808,14 @@ of `links`, and `links_without_dates`, the ones that could not be applied becaus
 task has no computed dates yet. It will be `null` when nothing from another project holds
 this one, and absent on a forecast run before 0.5.
 
-Two limits follow from holding a start date:
+Three limits follow from taking the other project's dates as given:
 
-- A finish-to-finish or start-to-finish link limits the finish, not the start. The forecast
-  will hold the start that fits the planned duration, so a run that draws a longer duration
-  will finish later than the link alone requires.
+- A what-if in this project will not move the other project. If a task there waits on this
+  project in turn, its new dates will not come back into the answer.
 - Late dates and float will still be measured against this project's own finish. In the
   schedule they are measured against the program's, so the two can differ.
+- The dates come from the program's last recalculation. If the other project has changed
+  since, recalculate before you run the forecast.
 
 A forecast for the whole program, with every project's uncertainty in it, is a separate
 item: [#2467](https://gitlab.com/trueppm/trueppm/-/issues/2467).
@@ -1026,12 +1032,6 @@ simulated dates — usually signals that one or two tasks have extreme P estimat
 that dominate the tail. Investigate those tasks; they are your primary risk
 drivers.
 
-![The Monte Carlo finish-date distribution histogram, with the P50, P80 and P95 dates marked as vertical lines](../../../assets/screenshots/monte-carlo-histogram.webp)
-
-## Added time
-
-**Added time** is the number of calendar days the P80 commitment date sits beyond
-the computed (CPM) finish, measured in working time. A finish at the start of a
 :::note[Ships in 0.5]
 From 0.5 the histogram and the "Chance of finishing by date" curve will date each bucket
 by the **last** day it covers. A spread of 30 days or less will get one bucket per day, and
@@ -1046,6 +1046,12 @@ A forecast saved by 0.4 keeps its old curve after you upgrade, and nothing marks
 the forecast.
 :::
 
+![The Monte Carlo finish-date distribution histogram, with the P50, P80 and P95 dates marked as vertical lines](../../../assets/screenshots/monte-carlo-histogram.webp)
+
+## Added time
+
+**Added time** is the number of calendar days the P80 commitment date sits beyond
+the computed (CPM) finish, measured in working time. A finish at the start of a
 Monday and one at the end of the Friday before it are the same point in the
 working week, so a P80 that differs from the computed finish only by that hop
 over a weekend adds no time. The computed finish is what your plan says if nothing
