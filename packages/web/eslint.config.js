@@ -180,9 +180,8 @@ export const NO_FOCUS_VISIBLE_ON_TRIGGER = [
 // holds it — no lint rule can see "these siblings do not fit".
 //
 // The CONTAINER family IS enforced (#3508) — it is the shape that genuinely overflows
-// a row. The 18 sites the first pass left unreviewed were each inspected and measured
-// in #3508, so the rule can be turned on without redding the tree for surfaces nobody
-// looked at. A `flex-1` element is exempt when it already carries `min-w-0`/any
+// a row. Most of the 18 sites #3508 listed turned out to be scroll regions, which are
+// not the shape (measured in `e2e/flex-container-min-w-0.spec.ts`). A `flex-1` element is exempt when it already carries `min-w-0`/any
 // `min-w-*`, or an `overflow-{hidden,auto,scroll,clip}` utility (those zero the
 // automatic minimum size exactly as `truncate` does), so only an element whose
 // minimum is still `auto` and whose direct child truncates is reported.
@@ -207,6 +206,10 @@ export const NO_FOCUS_VISIBLE_ON_TRIGGER = [
 //     not reported — deeper nesting would need "no intermediate carries
 //     `min-w-0`", which esquery cannot express, and guessing at it is how a rule
 //     earns enough false positives to get switched off.
+//   · the container family reads only a `className` that is a string, a `{'…'}`
+//     string or a template's first quasi, on the box and on the child alike. One
+//     built with `.join(' ')`, `cn(...)` or a ternary is not reported, so such a
+//     box needs its own test.
 const FLEX_TRUNCATE_MESSAGE =
   '`flex-1 truncate` without `min-w-0` (rule 393). Inert while `truncate` sits on this element (overflow:hidden already zeroes min-width:auto), and load-bearing the moment the truncation moves to a child — keep the idiom uniform so that edit stays safe. Add `min-w-0`. If this genuinely is not a truncating flex child, add `// eslint-disable-next-line no-restricted-syntax` with a reason.';
 
