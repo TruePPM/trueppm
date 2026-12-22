@@ -21,8 +21,13 @@ What is accepted
     plus ``--no-install-project`` and ``--no-build``, so that no build backend is fetched;
   * ``npm ci``, which checks the hashes in ``package-lock.json``;
   * ``python -m build`` with ``--no-isolation``.
-  Any other spelling of those tools, and ``uv build``, ``uv run``, ``uv tool``, ``uvx``,
-  ``pipx``, ``npm install`` and ``npx``, is a violation.
+  Any other spelling of those tools, and ``uv add``, ``uv build``, ``uv run``, ``uv tool``,
+  ``uvx``, ``pip wheel``, ``pip download``, ``pipx``, ``npm install`` and ``npx``, is a
+  violation.
+
+What an upload needs
+  A job that runs ``twine upload`` runs ``scripts/ci/dist_digests.py verify`` first, so it
+  uploads the files the build job recorded.
 
 The parse is by line and indentation, like the other CI gates, so it needs no YAML
 package. The self-test is ``scripts/tests/check-publish-artifact-installs.test.sh``.
@@ -53,9 +58,12 @@ PIP = re.compile(r"\bpip[0-9.]*[\"']?\s+(?:--?[\w-]+\s+)*install\b" + TAIL)
 SYNC = re.compile(r"\buv\s+sync\b" + TAIL)
 BUILD = re.compile(r"(?<![\w-])-m\s+build\b" + TAIL)
 OTHER = re.compile(
-    r"\buv\s+(?:build|run|tool)\b|\buvx\b|\bpipx\b|\bpyproject-build\b"
+    r"\buv\s+(?:add|build|run|tool)\b|\buvx\b|\bpipx\b|\bpyproject-build\b"
+    r"|\bpip[0-9.]*[\"']?\s+(?:--?[\w-]+\s+)*(?:wheel|download)\b"
     r"|\bnpm\s+(?:install|i|exec)\b|\bnpx\b"
 )
+UPLOAD = re.compile(r"\btwine\s+upload\b")
+VERIFY = re.compile(r"\bdist_digests\.py\s+verify\b")
 
 
 def logical_lines(text: str) -> list[str]:
@@ -92,6 +100,16 @@ def violations(text: str) -> list[str]:
         if not ok:
             bad.append(line)
     return bad
+
+
+def uploads_unverified(text: str) -> bool:
+    """Whether ``text`` uploads files before it has compared them with their digests."""
+    for line in logical_lines(text):
+        if VERIFY.search(line):
+            return False
+        if UPLOAD.search(line):
+            return True
+    return False
 
 
 def ci_jobs(root: Path) -> dict[str, dict[str, str]]:
@@ -178,6 +196,8 @@ def scan(root: Path) -> tuple[list[str], list[str]]:
         # Each list item starts a new command, so its dash is not part of one.
         shell = re.sub(r"^\s*-\s+(?:\|\s*$)?[\"']?", "", text, flags=re.M)
         bad += [f"{job}: {line}" for line in violations(shell)]
+        if uploads_unverified(shell):
+            bad.append(f"{job}: twine upload without dist_digests.py verify before it")
         files = SCRIPT_FILE.findall("\n".join(logical_lines(shell)))
         seen: set[str] = set()
         while files:
@@ -205,8 +225,9 @@ def main(argv: list[str]) -> int:
         print(f"VIOLATION: {line}")
     if bad:
         print(
-            "These jobs feed a PyPI upload, so every install in them is hash-verified. Pin it"
+            "These jobs feed a PyPI upload, so every install in them is hash-verified: pin it"
             " in .gitlab/ci/publish-build.in, or move the step to a job with no artifacts."
+            " An upload job compares its files with the recorded digests first."
         )
         return 1
     print(f"OK: every install is hash-verified in {', '.join(read)}.")

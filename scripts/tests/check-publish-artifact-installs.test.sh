@@ -27,7 +27,7 @@ expect() { # expect <exit code> <name> <command...>
   fi
 }
 
-tree() { # tree <build line> [upload line]; writes $tmp/ci
+tree() { # tree <build line> [upload line] [line before it]; writes $tmp/ci
   rm -rf "$tmp/ci"
   mkdir -p "$tmp/ci/scripts/ci" "$tmp/ci/.gitlab/ci"
   printf 'pip install --no-index --no-deps x.whl\n' >"$tmp/ci/scripts/floor.sh"
@@ -67,12 +67,13 @@ pkg:publish:
     PYPI_ID_TOKEN:
       aud: pypi
   script:
+    - ${3-python scripts/ci/dist_digests.py verify dist}
     - ${2:-twine upload dist/*}
 YML
 }
 
-accepts() { tree "$2" "${3:-}"; expect 0 "accepts $1" python3 "$GATE" "$tmp/ci"; }
-rejects() { tree "$2" "${3:-}"; expect 1 "rejects $1" python3 "$GATE" "$tmp/ci"; }
+accepts() { local name="$1"; shift; tree "$@"; expect 0 "accepts $name" python3 "$GATE" "$tmp/ci"; }
+rejects() { local name="$1"; shift; tree "$@"; expect 1 "rejects $name" python3 "$GATE" "$tmp/ci"; }
 
 accepts "a hash-verified build, with an unpinned job that exports nothing" "python -m build --no-isolation"
 accepts "a local wheel" "uv pip install --python v/bin/python --no-index --no-deps dist/*.whl"
@@ -91,12 +92,20 @@ rejects "a sync that builds the project" "uv sync --frozen --no-editable"
 rejects "a sync that may resolve again" "uv sync --no-install-project --no-build"
 rejects "an isolated build" "python -m build"
 rejects "uv build" "uv build"
+rejects "uv add" "uv add requests"
+rejects "pip wheel" "pip wheel requests"
+rejects "pip download" "python3 -m pip --quiet download requests"
 rejects "uvx" "uvx twine check dist/*"
 rejects "npm install" "npm install left-pad"
 rejects "an install in a script the job runs" "bash scripts/smoke.sh"
 rejects "an install in a script that script runs" 'bash "$CI_PROJECT_DIR/scripts/outer.sh"'
 rejects "an install in a !reference" "!reference [.loose, before_script]"
 rejects "an install in the upload job itself" "true" "pip install requests"
+rejects "an upload with no digest check" "true" "twine upload dist/*" "true"
+rejects "a digest check that is a comment" "true" "twine upload dist/*" "true
+    # python scripts/ci/dist_digests.py verify dist"
+rejects "a digest check after the upload" "true" \
+  "python scripts/ci/dist_digests.py verify dist" "twine upload dist/*"
 rejects "a continued line" $'|\n      pip install \\\\\n        pytest'
 
 tree "true"

@@ -1989,8 +1989,9 @@ ci:static:
   # that uploaded nothing.
   #
   # ci:publish-artifact-installs — every install in a PyPI publish job, and in the
-  # jobs whose artifacts it uploads, is hash-verified. It reads the scripts those
-  # jobs run too, so they are in `changes:` here.
+  # jobs whose artifacts it uploads, is hash-verified, and an upload checks the
+  # recorded digests first. It reads the scripts those jobs run too, so they are in
+  # `changes:` here.
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
@@ -2001,9 +2002,13 @@ ci:static:
         - packages/*/pyproject.toml
         - .gitlab/ci/publish-*
         - scripts/check-build-system-pins.sh
+        - scripts/check-pypi-token-project.py
+        - scripts/ci-assert-artifacts.sh
         - scripts/check-publish-artifact-installs.py
         - scripts/tests/check-publish-artifact-installs.test.sh
         - scripts/package-conformance-corpus.sh
+        - scripts/wait-for-main-pipeline.sh
+        - scripts/lib/pipeline-job-warnings.sh
         - scripts/ci/*
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
@@ -2019,6 +2024,8 @@ ci:static:
         - scripts/check-publish-artifact-installs.py
         - scripts/tests/check-publish-artifact-installs.test.sh
         - scripts/package-conformance-corpus.sh
+        - scripts/wait-for-main-pipeline.sh
+        - scripts/lib/pipeline-job-warnings.sh
         - scripts/ci/*
   before_script:
     - apk add --no-cache bash python3
