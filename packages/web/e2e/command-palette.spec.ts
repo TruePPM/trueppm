@@ -512,7 +512,10 @@ test.describe('command palette — phone quick-find (#1592)', () => {
   }) => {
     await setup(page);
     await context.setOffline(true);
-    await page.locator('header').getByRole('button', { name: 'Search tasks, people, epics, projects and settings' }).click();
+    await page
+      .locator('header')
+      .getByRole('button', { name: 'Search tasks, people, epics, projects and settings' })
+      .click();
     await expect(
       page
         .getByRole('dialog', { name: 'Command palette' })

@@ -85,7 +85,8 @@ function NavIcon({ children }: { children: ReactNode }) {
  * `/settings#<id>`.
  *
  * The System group is now part of that same scroll surface (#2298): Observability
- * and Retention & purge render their full config forms inline, while System health
+ * (a read-only export status and setup guide) and Retention & purge (a config
+ * form) render inline, while System health
  * (a live monitoring console) and Trash (a data list) render scroll-reachable
  * landing cards that link to their full route. So EVERY item is a scroll anchor —
  * there is no `external` route-departure group any more, and the "Opens a separate
@@ -142,7 +143,7 @@ export function buildWorkspaceNavGroups({ linked }: { linked: boolean }): Settin
     // are scroll anchors like every other group — NOT `external` route departures.
     // Kept LAST so the scroll order stays Organization → Delivery → Danger → System.
     // On the consolidated page (linked:false) these anchor-scroll to the inline
-    // Observability/Retention forms and the System-health/Trash landing cards; on
+    // Observability/Retention sections and the System-health/Trash landing cards; on
     // the off-route shells (linked:true) they deep-link back to `/settings#<id>`.
     {
       label: 'System',
@@ -151,8 +152,9 @@ export function buildWorkspaceNavGroups({ linked }: { linked: boolean }): Settin
         // API rate limiting (#2316) — read-only operator posture from the health
         // endpoint; grouped next to System health as the other health-backed status.
         { id: 'rate-limit',    label: 'API rate limiting', to: anchor('rate-limit'),    readOnly: true, keywords: 'throttle limit requests quota abuse 429 ratelimit rps dos', icon: <NavIcon><SlidersIcon aria-hidden="true" /></NavIcon> },
-        // Observability (OTLP telemetry export) — a config form, rendered inline
-        // on the consolidated page (#2298); still discoverable in the rail by name.
+        // Observability (OTLP telemetry export) — read-only export status and setup
+        // guidance (the config itself is env/Helm), rendered inline on the
+        // consolidated page (#2298); still discoverable in the rail by name.
         { id: 'observability', label: 'Observability',     to: anchor('observability'), readOnly: true, keywords: 'otlp telemetry traces metrics opentelemetry otel export exporter endpoint collector grafana prometheus logs spans monitoring', icon: <NavIcon><ObservabilityNavIcon /></NavIcon> },
         { id: 'retention',     label: 'Retention & purge', to: anchor('retention'),     keywords: 'gdpr purge data retention compliance delete audit residency privacy erasure ccpa dsar', icon: <NavIcon><ClockIcon aria-hidden="true" /></NavIcon> },
         // #2392 — operator control over the in-product report-a-bug affordance.

@@ -70,6 +70,9 @@ export interface CommandItem {
   tag: string;
   /** Muted context shown between the label and the chip (e.g. a task's "1.4.2 · In progress"). */
   detail?: string;
+  /** Set when `detail` names the entity in context: it is shown but not matched,
+   *  or typing that name would list every row under it. */
+  detailNotSearched?: boolean;
   /** A status word shown as its own chip beside the tag (e.g. "Read-only"). */
   badge?: string;
   /** Extra text folded into the match (e.g. a project's program name, a task's short id). */
@@ -89,16 +92,15 @@ export interface CommandItem {
 }
 
 /**
- * Case-insensitive substring match over label + tag + detail + keywords. Empty
- * query returns everything (so the palette shows the full list on open). Order is
+ * Case-insensitive substring match over label + tag + detail + keywords (detail
+ * is skipped on `detailNotSearched` rows). Empty query returns everything (so the palette shows the full list on open). Order is
  * preserved from the input — callers pre-order by relevance/section.
  */
 export function filterCommandItems(items: CommandItem[], query: string): CommandItem[] {
   const q = query.trim().toLowerCase();
   if (!q) return items;
-  return items.filter((item) =>
-    `${item.label} ${item.tag} ${item.detail ?? ''} ${item.keywords ?? ''}`
-      .toLowerCase()
-      .includes(q),
-  );
+  return items.filter((item) => {
+    const detail = item.detailNotSearched ? '' : (item.detail ?? '');
+    return `${item.label} ${item.tag} ${detail} ${item.keywords ?? ''}`.toLowerCase().includes(q);
+  });
 }

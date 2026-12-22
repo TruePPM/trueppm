@@ -45,7 +45,8 @@ function sectionItem(
 /**
  * Settings sections, in-context entity first so Enter on a name the workspace
  * also uses ("Working calendar") opens the one for where the user is (#2322).
- * Every row names its scope in `detail`. Workspace sections are admin-gated as a
+ * Every row names its scope in `detail`; an in-context row's detail carries the
+ * entity name, so it is not searched. Workspace sections are admin-gated as a
  * whole; personal sections are ungated.
  */
 export function buildSettingsSections(
@@ -57,14 +58,15 @@ export function buildSettingsSections(
   if (entity) {
     const detail = `${SCOPE_LABEL[entity.scope]} · ${entity.name}`;
     for (const section of entity.navGroups.flatMap((g) => g.items)) {
-      items.push(
-        sectionItem(
+      items.push({
+        ...sectionItem(
           `settings:${entity.scope}:${entity.id}:${section.id}`,
           section,
           detail,
           go(`${entity.path}#${section.id}`),
         ),
-      );
+        detailNotSearched: true,
+      });
     }
   }
   if (isWorkspaceAdmin) {

@@ -54,6 +54,34 @@ test.describe('Command palette findability', () => {
     await expect(dialog.getByRole('option')).toHaveCount(0);
   });
 
+  test('lists a section visited from the rail under Recent settings until typing', async ({
+    page,
+  }) => {
+    await setup(page);
+    // Recents are stored per user id, so the session needs one.
+    await page.route('**/api/v1/auth/me/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'u1', username: 'pm' }),
+      }),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/settings`);
+    await page
+      .getByRole('navigation', { name: 'Settings sections' })
+      .getByRole('button', { name: 'Working calendars' })
+      .click();
+    await expect(page).toHaveURL(/#calendars$/);
+
+    const { dialog, search } = await openCommandPalette(page);
+    const recents = dialog.getByRole('group', { name: 'Recent settings' });
+    await expect(recents.getByRole('option', { name: /Working calendars/ })).toBeVisible();
+
+    await search.fill('working');
+    await expect(dialog.getByRole('option', { name: /Working calendars/ }).first()).toBeVisible();
+    await expect(recents).toHaveCount(0);
+  });
+
   test('badges an operator-status section as read-only', async ({ page }) => {
     await setup(page);
     await page.route('**/api/v1/auth/me/', (r) =>

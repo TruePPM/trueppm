@@ -3,7 +3,7 @@ import { renderHook } from '@testing-library/react';
 import { recordLastTask } from '@/lib/lastTask';
 
 import { useCommandItems } from './useCommandItems';
-import type { CommandItem } from './commandItems';
+import { filterCommandItems, type CommandItem } from './commandItems';
 
 // ---- Mocks: data hooks, router, stores ------------------------------------
 const navigate = vi.fn();
@@ -319,6 +319,21 @@ describe('useCommandItems — tier assembly', () => {
       expect(items.indexOf(calendars!)).toBeLessThan(ws);
     });
 
+    it('returns no section rows for the entity name or scope word alone', () => {
+      entityProject = { ...project, my_role: 300 };
+      userWorkspaceRole = 300;
+      const items = sections('settings:');
+      const hits = (q: string) => filterCommandItems(items, q).map((i) => i.id);
+      expect(hits('atlas')).toEqual([]);
+      // "Project ·" is in every row's detail; only a section's own words may match.
+      expect(hits('project ·')).toEqual([]);
+      for (const hit of filterCommandItems(items, 'project')) {
+        if (!hit.id.startsWith('settings:project:')) continue;
+        expect(`${hit.label} ${hit.keywords ?? ''}`.toLowerCase()).toContain('project');
+      }
+      expect(hits('working calendar')).toContain('settings:project:p1:calendars');
+    });
+
     it('lists only the member rail for a project member', () => {
       entityProject = { ...project, my_role: 100 };
       expect(sections('settings:project:').map((i) => i.id)).toEqual([
@@ -335,6 +350,15 @@ describe('useCommandItems — tier assembly', () => {
 
     it('lists nothing while the project is unresolved', () => {
       expect(sections('settings:project:')).toEqual([]);
+    });
+
+    it('returns no program section rows for the program name alone', () => {
+      currentId = undefined;
+      currentProgramId = 'prog1';
+      adminSettingsAccess = true;
+      const items = sections('settings:program:');
+      expect(items.length).toBeGreaterThan(0);
+      expect(filterCommandItems(items, 'platform')).toEqual([]);
     });
 
     it('indexes program sections only for a user who can open program settings', () => {
