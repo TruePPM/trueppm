@@ -161,7 +161,7 @@ def _readings(offsets: list[float]) -> list[tuple[date, bool]]:
 
 
 def _share_on_or_before(offsets: list[float], reading: date) -> float:
-    from trueppm_scheduler.engine.montecarlo.run import _offset_to_date
+    from trueppm_scheduler.engine import _offset_to_date
 
     return sum(_offset_to_date(float(o), _WD, None) <= reading for o in offsets) / len(offsets)
 

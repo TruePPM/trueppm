@@ -21,6 +21,7 @@ from trueppm_scheduler import (
     Task,
     monte_carlo,
 )
+from trueppm_scheduler.engine import _offset_to_date
 from trueppm_scheduler.engine.montecarlo import run as mc_run
 from trueppm_scheduler.engine.montecarlo.index import _MC_DAY_EPS
 from trueppm_scheduler.engine.montecarlo.sampling import _build_working_day_index
@@ -109,7 +110,7 @@ def test_distribution_is_the_sorted_per_run_conversion(
     result = monte_carlo(_fixtures()[name], runs=2_000, seed=5275)
     offsets, wd_index, floor = seen[0]
     expected = sorted(
-        mc_run._offset_to_date(o, wd_index, floor)  # type: ignore[arg-type]
+        _offset_to_date(o, wd_index, floor)  # type: ignore[arg-type]
         for o in offsets.tolist()
     )
     assert result.distribution == expected
@@ -129,14 +130,14 @@ def test_floor_and_before_index_offsets_match_the_scalar_reader() -> None:
         ]
     )
     for floor in (None, date(2026, 1, 3), date(2026, 1, 17), date(2026, 3, 1)):
-        expected = sorted(mc_run._offset_to_date(o, wd_index, floor) for o in offsets.tolist())
+        expected = sorted(_offset_to_date(o, wd_index, floor) for o in offsets.tolist())
         assert mc_run._mc_distribution(offsets, wd_index, floor) == expected
 
 
 def test_an_offset_past_the_index_still_raises() -> None:
     wd_index = _build_working_day_index(date(2026, 1, 5), Calendar(), 10)
     with pytest.raises(Exception) as caught:
-        mc_run._offset_to_date(10.5, wd_index, None)
+        _offset_to_date(10.5, wd_index, None)
     with pytest.raises(type(caught.value)):
         mc_run._mc_distribution(np.asarray([1.0, 10.5]), wd_index, None)
 

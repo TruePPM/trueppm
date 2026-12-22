@@ -68,6 +68,12 @@ change between releases. Pin an exact version (e.g.
   `duration_from_early_start` or `full_duration_backoff`; a completed task's late
   finish cites its own `early_finish`. No date changes and no `ContributionKind` is
   added ([#5443](https://gitlab.com/trueppm/trueppm/-/issues/5443)).
+- With more than one calendar, `monte_carlo()` percentiles (the project's and each
+  target's) agree with the same quantile of `distribution`: at least that share of runs
+  finish on or before the date, and less than that share plus one run strictly before
+  it. A lagged milestone beside a crew on another calendar could move a P80 by days,
+  and by 16 across a two-week closure. Single-calendar projects do not change
+  ([#5440](https://gitlab.com/trueppm/trueppm/-/issues/5440)).
 
 ## [0.5.0a2] - 2026-12-15
 

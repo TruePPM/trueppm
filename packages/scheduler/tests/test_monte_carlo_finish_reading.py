@@ -705,9 +705,19 @@ def test_no_start_of_day_finish_reports_the_pre_4204_dates(project: Project) -> 
         floor: date | None,
         floor_at_start: bool,
         completed_end_of_day: date | None = None,
+        *,
+        mixed_calendars: bool = False,
     ) -> list[tuple[date, bool]]:
         captured.append((completion, shown, wd_index, floor))
-        return real(completion, shown, wd_index, floor, floor_at_start, completed_end_of_day)
+        return real(
+            completion,
+            shown,
+            wd_index,
+            floor,
+            floor_at_start,
+            completed_end_of_day,
+            mixed_calendars=mixed_calendars,
+        )
 
     with patch.object(mc_run, "_mc_percentiles", spy):
         mc = _simulate(project)
