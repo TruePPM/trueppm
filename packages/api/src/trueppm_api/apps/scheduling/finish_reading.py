@@ -106,7 +106,10 @@ def summaries_at_day_start(rows: Iterable[tuple[Any, date | None, bool | None, A
     """The summary rows of one project whose finish is the *start* of its day (#5442).
 
     ``rows`` are ``(key, finish, at_day_start, wbs_path)`` for one project's rows, all
-    of them or at least every row finishing on a day any of them does. A summary's
+    of them or at least every row finishing on a day any of them does. That includes
+    rows whose task has left the plan since: a missing leaf cannot vote, and the phase
+    it ended would flip to the start of its day. Read a baseline's rows through
+    :func:`snapshot_summaries_at_day_start`, which sees to that. A summary's
     finish is one of its leaves', and it is the start of that day only when every leaf
     under it that finishes on the day does so at its start: the rule
     ``trueppm_scheduler.roll_up_summary`` states as ``summary_at_day_end`` and
@@ -171,13 +174,38 @@ def live_summaries_at_day_start(project_id: Any) -> set[Any]:
     )
 
 
+def snapshot_summaries_at_day_start(
+    rows: Iterable[tuple[Any, date | None, bool | None]], paths: Mapping[Any, Any]
+) -> set[Any]:
+    """:func:`summaries_at_day_start` over one baseline's ``(task_id, finish, at_day_start)``.
+
+    ``paths`` maps a task id to its WBS path and must hold every task that still has a
+    row, live or not. A task without one has been purged, so which phase it closed is
+    no longer known. When such a leaf finished at the end of a day, no summary is
+    re-read on that day and each keeps the edge its capture stored.
+
+    A snapshot row stores no WBS path, so the task's current one stands in: a leaf
+    moved to another phase since the capture is read under its new phase, and either
+    phase can then report the wrong edge of a day the leaf finished on.
+    """
+    held = list(rows)
+    unplaced = {finish for key, finish, at_start in held if not at_start and key not in paths}
+    return summaries_at_day_start(
+        (key, finish, at_start, paths.get(key))
+        for key, finish, at_start in held
+        if finish not in unplaced
+    )
+
+
 def baseline_summaries_at_day_start(baseline_id: Any) -> set[Any]:
     """The ``task_id`` of each baselined summary whose finish is the start of its day.
 
     Two queries (one when no baselined task finishes at the start of a day). A
-    snapshot row carries no WBS path, so it is the task's, live or soft-deleted. The
-    rows a capture already stored as start of day are not all returned: a caller ORs
-    this with the row's own ``finish_at_day_start``.
+    snapshot row carries no WBS path, so it is the task's current one, live or
+    soft-deleted, with the limits :func:`snapshot_summaries_at_day_start` states for a
+    task moved to another phase or purged since. The rows a capture already stored as
+    start of day are not all returned: a caller ORs this with the row's own
+    ``finish_at_day_start``.
     """
     from trueppm_api.apps.projects.models import BaselineTask, Task
 
@@ -193,9 +221,7 @@ def baseline_summaries_at_day_start(baseline_id: Any) -> set[Any]:
             "id", "wbs_path"
         )
     )
-    return summaries_at_day_start(
-        (task_id, finish, at_start, paths.get(task_id)) for task_id, finish, at_start in rows
-    )
+    return snapshot_summaries_at_day_start(rows, paths)
 
 
 def live_work_predecessor_edges() -> Any:

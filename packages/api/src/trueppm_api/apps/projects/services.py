@@ -9297,6 +9297,24 @@ CPM write-back, which is also history-silent by design (ADR-0091).
 """
 
 
+def uncommitted_tasks(task_model: Any) -> Any:
+    """Every ``Task`` row outside ``Task.committed``, soft-deleted rows included.
+
+    The plain negation of ``CommittedTaskManager``, over the unfiltered ``objects``
+    manager so it also runs on the historical model inside a migration.
+    """
+    from django.db.models import Q
+
+    from trueppm_api.apps.projects.models import TaskStatus, TaskType
+
+    return task_model.objects.filter(
+        Q(status=TaskStatus.BACKLOG)
+        | Q(type=TaskType.EPIC)
+        | Q(is_recurring=True)
+        | Q(is_deleted=True)
+    )
+
+
 def clear_uncommitted_cpm_output(
     task_model: Any,
     project_ids: Any = None,
@@ -9356,15 +9374,6 @@ def clear_uncommitted_cpm_output(
     """
     from django.db.models import Q
 
-    from trueppm_api.apps.projects.models import TaskStatus, TaskType
-
-    outside_committed = (
-        Q(status=TaskStatus.BACKLOG)
-        | Q(type=TaskType.EPIC)
-        | Q(is_recurring=True)
-        | Q(is_deleted=True)
-    )
-
     # Only touch rows that actually carry output. Without this guard the UPDATE
     # rewrites every BACKLOG card in the project on every recompute; with it, the
     # steady state is a zero-row statement and the index on `project` keeps the
@@ -9385,7 +9394,7 @@ def clear_uncommitted_cpm_output(
         carries_output |= Q(milestone_link_on__isnull=False)
         cleared["milestone_link_on"] = None
 
-    qs = task_model.objects.filter(outside_committed).filter(carries_output)
+    qs = uncommitted_tasks(task_model).filter(carries_output)
     if project_ids is not None:
         qs = qs.filter(project_id__in=project_ids)
 

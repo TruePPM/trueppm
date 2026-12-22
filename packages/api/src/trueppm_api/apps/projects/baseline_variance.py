@@ -16,6 +16,7 @@ from typing import Any
 
 from trueppm_api.apps.scheduling.finish_reading import (
     Finish,
+    baseline_summaries_at_day_start,
     latest_finish,
     summaries_at_day_start,
     task_finish_at_day_start,
@@ -112,9 +113,10 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
 
     A task is listed when the absolute start **or** finish delta is at least
     ``min_days``; ``min_days=0`` lists every task present on both sides,
-    including those with no dates to compare. Two queries, whatever the size (when
-    ``baseline.project`` is not loaded, one more), plus
-    one when a task finishing on the baseline's last day has been deleted since.
+    including those with no dates to compare. Three queries, whatever the size (when
+    ``baseline.project`` is not loaded, one more), plus one when a baselined task
+    finishes at the start of its day, and one when a task finishing on the baseline's
+    last day has been deleted since.
     """
     snapshot = {
         row["task_id"]: row
@@ -140,15 +142,13 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
     summary_ids = _summary_task_ids(live)
     # A phase's edge is its leaves', on both sides (#5442). The baseline side is read
     # off the snapshot too: a capture from before the edge was known froze every phase
-    # as end of day, and comparing that with a start of day would report a pull-in.
+    # as end of day, and comparing that with a start of day would report a pull-in. It
+    # needs the whole snapshot, not the live tasks' rows: a leaf deleted since still
+    # decides where the baselined phase ended.
     live_at_start = summaries_at_day_start(
         (t.pk, t.early_finish, task_finish_at_day_start(t), t.wbs_path) for t in live
     )
-    base_at_start = summaries_at_day_start(
-        (t.pk, base["finish"], base["finish_at_day_start"], t.wbs_path)
-        for t in live
-        if (base := snapshot.get(t.pk)) is not None
-    )
+    base_at_start = baseline_summaries_at_day_start(baseline.pk)
     rows: list[dict[str, Any]] = []
     added = 0
     for task in live:

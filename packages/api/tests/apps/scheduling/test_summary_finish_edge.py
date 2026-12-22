@@ -34,6 +34,7 @@ from trueppm_api.apps.projects.models import (
     Project,
     Task,
     TaskActivityEvent,
+    TaskStatus,
 )
 from trueppm_api.apps.scheduling import services as scheduling_services
 from trueppm_api.apps.scheduling.finish_reading import summaries_at_day_start
@@ -272,6 +273,131 @@ def test_a_baseline_with_no_recorded_edges_stays_unknown_not_end_of_day(
     assert set(_finish_deltas(client, project, baseline).values()) == {0}
     assert _tab(client, project, rows["phase"])["finish_delta_days"] == 0
     assert _task_list(client, project)["Phase"]["baseline_finish_variance_days"] == 0
+
+
+# ---------------------------------------------------------------------------
+# A leaf that left the plan since the capture
+# ---------------------------------------------------------------------------
+
+
+def _punch_list(project: Project, name: str = "Punch list", path: str = "1.1.3") -> Task:
+    """Work under the phase that ends on the Monday the gate opens."""
+    return Task.objects.create(project=project, name=name, wbs_path=path, duration=6)
+
+
+def _groom_out(task: Task) -> None:
+    task.status = TaskStatus.BACKLOG
+    task.save()
+
+
+def _purge(task: Task) -> None:
+    """What the nightly tombstone reap leaves: no task row, the snapshot row intact."""
+    task.soft_delete()
+    Task.objects.filter(pk=task.pk).delete()
+
+
+@pytest.mark.parametrize(
+    "leave",
+    [
+        pytest.param(Task.soft_delete, id="deleted"),
+        pytest.param(_groom_out, id="moved-to-the-backlog"),
+        pytest.param(_purge, id="purged"),
+    ],
+)
+def test_replacing_the_work_a_phase_ended_with_is_not_a_slip(
+    client: APIClient, project: Project, rows: dict[str, Task], leave: Callable[[Task], None]
+) -> None:
+    """The baselined phase still ends with the work it was captured with.
+
+    Read off the surviving leaves alone, only the gate would vote, the baselined phase
+    would move to the start of its Monday, and the unmoved phase would report a slip.
+    """
+    _lag(project, 1)
+    work = _punch_list(project)
+    _recompute(project)
+    baseline = _capture(client, project)
+    phase = rows["phase"]
+    frozen = baseline.tasks.get(task_id=phase.pk)
+    assert (frozen.finish, frozen.finish_at_day_start) == (MON, False)
+
+    leave(work)
+    _punch_list(project, "Replacement", "1.1.4")
+    _recompute(project)
+
+    phase.refresh_from_db()
+    assert phase.early_finish == MON
+    deltas = _finish_deltas(client, project, baseline)
+    assert (deltas["Phase"], deltas["Outer"], deltas["Gate"]) == (0, 0, 0)
+    assert _drifted(project) == {}
+    assert _tab(client, project, phase)["finish_delta_days"] == 0
+    assert _task_list(client, project)["Phase"]["baseline_finish_variance_days"] == 0
+
+
+def test_replacing_the_work_of_a_drifted_phase_does_not_drift_it_again(
+    client: APIClient, project: Project, rows: dict[str, Task]
+) -> None:
+    """The edge *before* the pass is the deleted leaf's too, so there is no new crossing."""
+
+    def phase_events() -> int:
+        return TaskActivityEvent.objects.filter(
+            task=rows["phase"], event_type="baseline_drift_detected"
+        ).count()
+
+    _capture(client, project)  # everything ends on Friday
+    Dependency.objects.filter(predecessor__project=project).update(lag=1)
+    work = _punch_list(project)
+    _recompute(project)
+    assert phase_events() == 1
+
+    work.refresh_from_db()  # a save from the stale instance would drop its dates
+    work.soft_delete()
+    _punch_list(project, "Replacement", "1.1.4")
+    _recompute(project)
+    assert phase_events() == 1
+
+
+def test_leaves_that_left_the_plan_cost_a_fixed_number_of_queries(
+    client: APIClient, project: Project, rows: dict[str, Task]
+) -> None:
+    """The write-back and the variance report cost the same with 2 such phases as with 12."""
+
+    def queries(act: Callable[[], Any]) -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            act()
+        return len(ctx.captured_queries)
+
+    def costs() -> dict[str, int]:
+        work = [
+            Task.objects.create(
+                project=project, name=f"Work {path}", wbs_path=f"{path}.9", duration=6
+            )
+            for path in Task.objects.filter(
+                project=project, name__startswith="Phase", is_deleted=False
+            ).values_list("wbs_path", flat=True)
+        ]
+        _hold_gate(project)
+        baseline = _capture(client, project)
+        for task in work:
+            task.soft_delete()
+        _recompute(project)  # clears the deleted rows and moves the dates
+        cost = {"write-back": queries(lambda: _recompute(project))}
+        _finish_deltas(client, project, baseline)
+        cost["variance"] = queries(lambda: _finish_deltas(client, project, baseline))
+        return cost
+
+    costs()  # warm-up: the first request also loads per-process caches
+    few = costs()
+    for n in range(2, 12):
+        Task.objects.create(project=project, name=f"Phase {n}", wbs_path=str(n), duration=1)
+        Task.objects.create(
+            project=project,
+            name=f"Gate {n}",
+            wbs_path=f"{n}.1",
+            duration=0,
+            is_milestone=True,
+            planned_start=MON,
+        )
+    assert costs() == few
 
 
 # ---------------------------------------------------------------------------

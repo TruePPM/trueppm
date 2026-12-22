@@ -363,7 +363,10 @@ Both are calendar days, measured in working time: a milestone shown at the start
 Monday is at the same point as one shown at the end of the Friday before it, so a
 milestone baselined at Friday's end and now shown at Monday's start reads `0`, not `3`.
 From 0.5 a phase is read the same way as the milestone that ends it: it is at the start of
-its finish day only when every task finishing that day is.
+its finish day only when every task finishing that day is. A task deleted since the capture
+still counts for the baseline's side. A baseline does not record which phase a task was in, so
+a task moved to another phase since is counted under its new one, and either phase can then be
+off by the edge of that one day.
 Each task in a baseline's detail (`GET /api/v1/projects/{id}/baselines/{baseline_id}/`,
 `tasks[]`) records which edge of the day its finish sat on as `finish_at_day_start`.
 For a baseline captured before TruePPM recorded it, the finish is read as the end of its day.
