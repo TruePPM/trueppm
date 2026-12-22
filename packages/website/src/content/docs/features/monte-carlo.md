@@ -152,9 +152,10 @@ what-if occupies only the web worker serving it
 
 The endpoint also enforces a **task cap** (`MC_TASK_CAP`, 5,000 on OSS): a project
 with more tasks than the cap returns HTTP 400 rather than running an unbounded
-simulation. The vectorized engine handles a 5,000-task × 1,000-run simulation in a
-few seconds; operators on constrained hardware can lower the cap, and self-hosted
-operators can raise or remove it.
+simulation. A project at the cap still gets only 500 runs by default, because
+runs × tasks is capped separately (`MC_CELL_CAP`, 2.5M): an explicit request for 1,000 runs
+on 5,000 tasks is refused with HTTP 400. Operators on constrained hardware can lower
+either cap, and self-hosted operators can raise or remove them.
 
 ### Step 3 — Read the output
 
@@ -200,19 +201,18 @@ GET /api/v1/projects/<project_id>/monte-carlo/latest/
 
 ::::note[Ships in 0.5]
 In 0.4 and earlier, a run from any project member replaces the latest result.
-::::
 
-Only a **Scheduler** or above can replace the project's latest forecast, and only with a run of at least 100 simulations. Everyone from Viewer up can still run a simulation and receive the result, but a Viewer's or Member's run, or any run of fewer than 100 simulations, is returned to the caller and is not stored: the latest forecast other members read is unchanged. The **Run** and **Rerun** controls are shown only to a Scheduler or above; a Viewer or Member sees a note saying so where the control would be. The `POST` always answers `202` with a task-run id; `stored_as_latest` is on the finished task run's `result_summary`, and when it is `false` the caller's own forecast is in `result_summary.result` (read it with `GET /projects/<project_id>/task-runs/<id>/`). That result is not broadcast to other members. A project whose operator caps (`MC_SIMULATION_CAP`, or `MC_CELL_CAP` divided by the project's task count) admit fewer than 100 runs lowers the minimum to that admitted count, so a default Scheduler run on such a project is stored and `latest/` keeps serving it after the 24 hour cache entry expires.
+Only a **Scheduler** or above will be able to replace the project's latest forecast, and only with a run of at least 100 simulations. Everyone from Viewer up will still be able to run a simulation and receive the result, but a Viewer's or Member's run, or any run of fewer than 100 simulations, will be returned to the caller and not stored: the latest forecast other members read will be unchanged. The **Run** and **Rerun** controls will be shown only to a Scheduler or above; a Viewer or Member will see a note saying so where the control would be. The `POST` will always answer `202` with a task-run id; `stored_as_latest` will be on the finished task run's `result_summary`, and when it is `false` the caller's own forecast will be in `result_summary.result` (read it with `GET /projects/<project_id>/task-runs/<id>/`). That result will not be broadcast to other members. A project whose operator caps (`MC_SIMULATION_CAP`, or `MC_CELL_CAP` divided by the project's task count) admit fewer than 100 runs will lower the minimum to that admitted count, so a default Scheduler run on such a project will be stored and `latest/` will keep serving it after the 24 hour cache entry expires.
+::::
 
 ## Which forecast a project headlines
 
 ::::note[Ships in 0.5]
-0.4 and earlier return no headline field; each client chooses what to show.
-::::
+0.4 and earlier return no headline field; each client chooses what to show. From 0.5 the forecast response will carry one.
 
-`GET /api/v1/projects/{id}/forecast/` returns `headline_forecast_kind` and `headline_forecast_reason`, so every client leads with the same forecast. The server chooses; there is no setting.
+`GET /api/v1/projects/{id}/forecast/` will return `headline_forecast_kind` and `headline_forecast_reason`, so every client leads with the same forecast. The server will choose; there will be no setting.
 
-The kind is `team_velocity` when all three hold: the project has sprints, the [sprint forecast](/features/sprints/) has velocity-based values, and fewer than half of the scheduled tasks touch a dependency. A task under a linked summary counts as linked. Otherwise it is `cpm_monte_carlo`.
+The kind will be `team_velocity` when all three hold: the project has sprints, the [sprint forecast](/features/sprints/) has velocity-based values, and fewer than half of the scheduled tasks touch a dependency. A task under a linked summary counts as linked. Otherwise it will be `cpm_monte_carlo`.
 
 | `headline_forecast_kind` | `headline_forecast_reason` | Meaning |
 |---|---|---|
@@ -223,7 +223,8 @@ The kind is `team_velocity` when all three hold: the project has sprints, the [s
 | `cpm_monte_carlo` | `no_velocity_forecast` | Not enough velocity history, or the team forecasts by throughput |
 | `cpm_monte_carlo` | `velocity_withheld` | You are below the project's velocity audience |
 
-The answer is per caller. Below the velocity audience you always get `velocity_withheld`, whether or not a velocity forecast exists. The server checks the project's kind for the [`schedule.finish_changed` webhook](/features/webhooks/#event-types) at two moments: after a schedule recalculation and after a sprint close. If the kind differs from the last check and the team shares velocity outward (`program_shared`), the event is sent; a switch that happens between those moments is sent at the next one. Under any other audience no event is sent. Both lists are part of the API contract; a new value is announced in the changelog.
+The answer will be per caller. Below the velocity audience you will always get `velocity_withheld`, whether or not a velocity forecast exists. The server checks the project's kind for the [`schedule.finish_changed` webhook](/features/webhooks/#event-types) at two moments: after a schedule recalculation and after a sprint close. If the kind differs from the last check and the team shares velocity outward (`program_shared`), the event is sent; a switch that happens between those moments is sent at the next one. Under any other audience no event is sent. Both lists are part of the API contract; a new value is announced in the changelog.
+::::
 
 ## Cost percentiles
 
@@ -843,9 +844,19 @@ first-class simulation input is sequenced for 0.6 as risk drivers
 
 At 1,000 runs (OSS default), the P95 estimate is based on the top 50
 samples. The binomial standard error on a P95 estimate at this sample size is
-roughly ±1.4 percentage points, meaning your "P95" line could realistically
-represent anywhere from P93 to P97. P80 is more stable (200 samples in the
-tail), and P50 is very stable (500 samples on each side).
+√(0.95 × 0.05 / 1000) ≈ 0.69 percentage points. The roughly 95% interval is twice
+that, about ±1.4 percentage points, meaning your "P95" line could realistically
+represent anywhere from about P93.6 to P96.4. P80 has 200 samples in its tail and P50
+has 500 on each side.
+
+In percentage points the P95 is the tightest of the three (the standard errors are
+0.69, 1.26 and 1.58 points for P95, P80 and P50). In **dates** it is the loosest,
+because the tail is sparse: a percentile moves by the spread of finish dates around
+it. Measured on the engine with a 30-task chain of three-point estimates, 40 seeds
+of 1,000 runs each, the P50 and P80 dates varied by about 0.7 days (standard
+deviation) and the P95 by about 1.4 days, with a 7-day range across seeds for P95
+against 4 and 2 days for P50 and P80. Your project will differ; the ratio, not the
+figure, is the point.
 
 For planning conversations where the tail matters, a higher run cap
 (`MC_SIMULATION_CAP` is operator-configurable) produces more stable P80 and P95 estimates.
@@ -865,7 +876,7 @@ reading is rounded to a whole day and can land on the earlier one.
 
 | Edition | Max runs | P50 stability | P80 stability | P95 stability |
 |---|---|---|---|---|
-| Community (OSS) | 1,000 | Good | Acceptable | Noisy (±1.4 pp) |
+| Community (OSS) | 1,000 | Good (±3.2 pp) | Acceptable (±2.5 pp) | Noisy in dates (±1.4 pp) |
 
 ### Task durations are sampled independently
 
@@ -909,6 +920,7 @@ not 1.2× M.
 |---|---|
 | Max runs per request (`MC_SIMULATION_CAP`) | 1,000 |
 | Max tasks per project (`MC_TASK_CAP`) | 5,000 |
+| Max runs × tasks per simulation (`MC_CELL_CAP`) | 2,500,000 (a 5,000-task project gets 500 runs) |
 | Max run history per project (`MC_HISTORY_CAP`, added in 0.3) | 100 |
 
 Self-hosted operators can change the run and task caps with the `TRUEPPM_MC_SIMULATION_CAP` and `TRUEPPM_MC_TASK_CAP` environment variables (an empty value or `0` removes the cap); see [Rate limits and import caps](/administration/configuration/limits/#monte-carlo-simulation-caps). The caps are resource-safety limits, not license-enforced. The run-history default is different: `MC_HISTORY_CAP = None` does not remove the limit in OSS, it falls back to 100, and a per-workspace limit is clamped to 500 (see [Retention](#retention)).

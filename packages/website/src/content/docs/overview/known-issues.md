@@ -65,8 +65,10 @@ occupies a web worker for the duration of the simulation. Once 0.5 ships, only t
 this way.
 
 - **Impact:** a slow simulation can crowd out other requests on a small deployment.
-- **Workaround:** lower the run count; the P50/P80/P95 converge well before the
-  default 1 000 runs on most networks.
+- **Workaround:** lower the run count; the P50 and P80 dates settle well before the
+  default 1 000 runs on most networks, but the P95 is still noisy at 1,000 runs (about twice
+  the day-to-day movement of the P50 on the engine's own measurement; see
+  [Statistical precision](/features/monte-carlo/#statistical-precision-at-low-run-counts)).
 - **Partly fixed in 0.5** — [#2273](https://gitlab.com/trueppm/trueppm/-/issues/2273) <!-- known-issues-ack:closed -->
   moves the forecast run (`POST /projects/{id}/monte-carlo/`) onto a Celery worker: the
   endpoint will answer `202` with a task-run id for the client to poll, and the web app
