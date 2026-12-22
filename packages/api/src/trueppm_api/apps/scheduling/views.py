@@ -1756,6 +1756,32 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                 return super().dispatch(request, *args, **kwargs)
         return super().dispatch(request, *args, **kwargs)
 
+    def _load_permitted_project(self, request: Request, pk: str) -> Project | Response:
+        """The project, or the 404, 403 or 400 that stops the request before any row loads.
+
+        Gates on membership, then refuses an over-cap project from two COUNTs, as the
+        run endpoint does (#1563). Admission lets an over-cap project through by
+        design so the engine can refuse it, which is too late to save the row load and
+        two CPM passes.
+        """
+        try:
+            project = (
+                Project.objects.select_related("calendar", "program__calendar")
+                .prefetch_related(
+                    "calendar__exceptions",
+                    "calendar_layers__calendar__exceptions",
+                    # ADR-0441: the resolver reads the program calendar's exceptions when a
+                    # project inherits its base calendar from the program.
+                    "program__calendar__exceptions",
+                )
+                .get(pk=pk, is_deleted=False)
+            )
+        except Project.DoesNotExist:
+            return Response({"detail": _NOT_FOUND_DETAIL}, status=status.HTTP_404_NOT_FOUND)
+        # APIView.get has no get_object(), so enforce object-level access explicitly.
+        self.check_object_permissions(request, project)
+        return _mc_size_refusal(project) or project
+
     @extend_schema(
         summary="Non-mutating Monte Carlo what-if for a single task duration change",
         parameters=[
@@ -1872,31 +1898,15 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
         params = req.validated_data
         task_id = str(params["task_id"])
 
-        try:
-            project = (
-                Project.objects.select_related("calendar", "program__calendar")
-                .prefetch_related(
-                    "calendar__exceptions",
-                    "calendar_layers__calendar__exceptions",
-                    # ADR-0441: the resolver reads the program calendar's exceptions when a
-                    # project inherits its base calendar from the program.
-                    "program__calendar__exceptions",
-                )
-                .get(pk=pk, is_deleted=False)
-            )
-        except Project.DoesNotExist:
-            return Response({"detail": _NOT_FOUND_DETAIL}, status=status.HTTP_404_NOT_FOUND)
-
-        # Object-level membership + not-archived gate (same read level as the
-        # forecast endpoints). APIView.get has no get_object(), so enforce explicitly.
-        self.check_object_permissions(request, project)
+        loaded = self._load_permitted_project(request, pk)
+        if isinstance(loaded, Response):
+            return loaded
+        project = loaded
 
         cap: int | None = settings.MC_SIMULATION_CAP
         # None = "the admissible maximum for this project's size" (#2839), resolved by
         # `admit_runs` once the leaf network is built below.
-        requested_runs: int | None = (
-            int(params["n_simulations"]) if "n_simulations" in params else None
-        )
+        requested_runs: int | None = params.get("n_simulations")
 
         # Build the baseline scheduler input exactly as run_monte_carlo does, through
         # the shared converters (ADR-0132/#1491) so the what-if forecast is computed on
@@ -2037,11 +2047,12 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                     new_duration_days = (
                         0 if perturbed_target.zero_remaining else perturbed_target.duration.days
                     )
+                    # One budget for the two CPM passes and both runs (#4496): computed
+                    # once, before the passes, so the perturbed run gets only what the
+                    # earlier work left.
+                    deadline_kwargs = mc_deadline_kwargs()
                     baseline_cpm = schedule(_make_project(leaf_tasks, cpm_status_date))
                     perturbed_cpm = schedule(_make_project(perturbed_tasks, cpm_status_date))
-                    # One budget for both runs (#4496): computed once, so the
-                    # perturbed run gets only what the baseline left.
-                    deadline_kwargs = mc_deadline_kwargs()
                     baseline_mc = monte_carlo(
                         _make_project(leaf_tasks, mc_status_date),
                         runs=n_simulations,
