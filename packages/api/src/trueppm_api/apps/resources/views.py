@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from decimal import Decimal
 from typing import Any, cast
@@ -610,6 +611,19 @@ class ProjectResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Project
                 resource_id=resource_id,
                 task__project_id=project_id,
             ).delete()
+            # The queryset delete bypasses perform_destroy, so announce each live
+            # row here (ADR-1687). Ids are captured before the rows are gone.
+            for row in live_assignments:
+                transaction.on_commit(
+                    functools.partial(
+                        announce_assignment,
+                        "resource.unassigned",
+                        assignment_id=str(row.pk),
+                        project_id=project_id,
+                        task_id=str(row.task_id),
+                        resource_id=str(resource_id),
+                    )
+                )
             instance.delete()
             for task_id in sorted(set(affected_task_ids)):
                 _sync_task_assignee(task_id, request, removed_user_id=unassigned_user_id)

@@ -17,10 +17,14 @@ from trueppm_api.apps.projects.models import (
     Calendar,
     Program,
     Project,
+    ScopeChangeStatus,
+    Sprint,
+    SprintState,
     Task,
     TaskNote,
 )
-from trueppm_api.apps.resources.models import Resource
+from trueppm_api.apps.projects.services import record_commitment_slip
+from trueppm_api.apps.resources.models import ProjectResource, Resource
 from trueppm_api.apps.resources.services import apply_task_owners
 from trueppm_api.apps.timetracking import services as time_services
 from trueppm_api.apps.webhooks.models import Webhook, WebhookDelivery
@@ -160,6 +164,64 @@ def test_assignment_create_repoint_and_delete(
 
     assert _sent("resource.assigned") == [ids(pk, ana), ids(pk, bo)]
     assert _sent("resource.unassigned") == [ids(pk, ana), ids(pk, bo)]
+
+
+def test_forced_roster_removal_sends_unassigned_per_live_assignment(
+    hook: Webhook,
+    client: APIClient,
+    project: Project,
+    task: Task,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    ana = Resource.objects.create(name="Ana")
+    other = Task.objects.create(project=project, name="U", duration=1)
+    rows = apply_task_owners(task, [{"resource": ana}], broadcast=False)
+    rows += apply_task_owners(other, [{"resource": ana}], broadcast=False)
+    roster = ProjectResource.objects.get(project=project, resource=ana)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        res = client.delete(f"/api/v1/project-resources/{roster.pk}/?force=true")
+    assert res.status_code == 200, res.data
+
+    assert sorted(_sent("resource.unassigned"), key=lambda p: p["id"]) == sorted(
+        (
+            {
+                "id": str(row.pk),
+                "project": str(project.pk),
+                "task": str(row.task_id),
+                "resource": str(ana.pk),
+            }
+            for row in rows
+        ),
+        key=lambda p: p["id"],
+    )
+
+
+def test_a_reasoned_scope_decision_records_a_decision(
+    hook: Webhook, owner: Any, project: Project, task: Task
+) -> None:
+    sprint = Sprint.objects.create(
+        project=project,
+        name="S1",
+        start_date=date(2026, 3, 2),
+        finish_date=date(2026, 3, 13),
+        state=SprintState.ACTIVE,
+    )
+    record_commitment_slip(
+        task=task,
+        sprint=sprint,
+        by=owner,
+        proposed_start=None,
+        proposed_finish=date(2026, 3, 20),
+        proposed_duration=15,
+        reason="vendor slipped",
+        status=ScopeChangeStatus.ACCEPTED,
+    )
+
+    note = TaskNote.objects.get(task=task, decision=True)
+    assert _sent("decision.recorded") == [
+        {"id": str(note.pk), "project": str(project.pk), "task": str(task.pk)}
+    ]
 
 
 def test_inline_owners_send_assigned_once_per_new_row(
