@@ -42,6 +42,7 @@ from trueppm_mcp.tools import (
     _get_schedule_derivation,
     _get_schedule_driving_chain,
     _get_schedule_summary,
+    _get_schedule_whatif,
     _get_sprint,
     _get_sprint_burndown,
     _get_sprint_close_request,
@@ -2087,3 +2088,18 @@ async def test_get_sprint_scope_changes_returns_removals_as_sent(settings: Setti
     # Recorded and reverted removals both survive: the pending-only read drops them.
     assert [c["status"] for c in result["events"]] == ["recorded", "reverted"]
     assert result == body
+
+
+async def test_schedule_whatif_400_reaches_the_caller_with_the_server_reason(
+    settings: Settings,
+) -> None:
+    """A refused move is an ApiError carrying the 400 and the server's reason."""
+    reason = "A completed task's dates are fixed by what actually happened."
+    routes: Routes = {
+        "projects/p-1/schedule/whatif/": httpx.Response(400, json={"detail": reason}),
+    }
+    async with _client(settings, routes) as client:
+        with pytest.raises(ApiError) as excinfo:
+            await _get_schedule_whatif(client, "p-1", [], "recompute")
+    assert excinfo.value.status_code == 400
+    assert reason in str(excinfo.value)

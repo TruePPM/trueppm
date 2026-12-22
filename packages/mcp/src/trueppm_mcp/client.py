@@ -321,6 +321,26 @@ def _rate_limit_message(path: str, retry_after: float | None) -> str:
     )
 
 
+def _bad_request_reason(response: httpx.Response) -> str:
+    """`": <reason>"` for a 400 whose body names one, else empty.
+
+    A 400 is the API telling the caller what to change (a completed task in a
+    recompute move, a date out of range), so the model needs the sentence, not just
+    the status. Other statuses stay bare: a 5xx body is not written for the caller.
+    """
+
+    if response.status_code != httpx.codes.BAD_REQUEST:
+        return ""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    detail = body.get("detail") if isinstance(body, dict) else None
+    if not isinstance(detail, str) or not detail.strip():
+        return ""
+    return f": {detail.strip()[:300].rstrip('.')}"
+
+
 def _refusal_suffix(refusal: Refusal | None) -> str:
     """`" — policy refusal (capability_scope)"`, or empty when nothing was sent."""
 
@@ -548,7 +568,8 @@ class TruePPMClient:
             refusal = parse_refusal(response)
             raise ApiError(
                 f"Unexpected response from {path}: "
-                f"HTTP {response.status_code}{_refusal_suffix(refusal)}.",
+                f"HTTP {response.status_code}{_refusal_suffix(refusal)}"
+                f"{_bad_request_reason(response)}.",
                 refusal,
                 response.status_code,
             )
