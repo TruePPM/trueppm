@@ -1032,6 +1032,20 @@ drivers.
 
 **Added time** is the number of calendar days the P80 commitment date sits beyond
 the computed (CPM) finish, measured in working time. A finish at the start of a
+:::note[Ships in 0.5]
+From 0.5 the histogram and the "Chance of finishing by date" curve will date each bucket
+by the **last** day it covers. A spread of 30 days or less will get one bucket per day, and
+a wider one at most 30 buckets of equal width. Each curve point will then be the exact share
+of runs finished on or before its date, and the last point will be the last simulated finish,
+at 100%. To find the bar that holds a date in `histogram_buckets`, take the first one dated
+on or after it. In 0.4 the date is one inside the bucket, so the curve reads up to half a
+bucket early and can reach 100% before the last simulated finish. The P50, P80 and P95 are
+right in both.
+
+A forecast saved by 0.4 keeps its old curve after you upgrade, and nothing marks it: rerun
+the forecast.
+:::
+
 Monday and one at the end of the Friday before it are the same point in the
 working week, so a P80 that differs from the computed finish only by that hop
 over a weekend adds no time. The computed finish is what your plan says if nothing

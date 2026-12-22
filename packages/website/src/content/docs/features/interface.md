@@ -478,8 +478,9 @@ Other changes you will notice with the flag on:
   forecast says **Not run yet**. When the project has changed since the last
   run, the view says so in place of the "as of" time and asks you to run it
   again. With the flag off the address sends you to the project's Overview.
-  Below the curve, a weekly histogram shows how many runs finished in each
-  week, and marks the weeks that hold P50, P80 and P95. Open the view from the
+  Below the curve, a histogram shows how many runs finished in each day, or
+  each few days when the spread is over 30 days, and marks the bars that hold
+  P50, P80 and P95. Each bar is dated by its last day. Open the view from the
   **Forecast** link in the project's header, next to the P80 stamp. The link
   appears at desktop widths; on a phone, reach the forecast view from the
   **Why this date?** link on the home.

@@ -169,15 +169,23 @@ class MonteCarloDeltaSerializer(serializers.Serializer[dict[str, Any]]):
 class MonteCarloHistogramBucketSerializer(serializers.Serializer[dict[str, Any]]):
     """One ascending finish-date bucket of a Monte Carlo distribution."""
 
-    date = serializers.DateField()
-    count = serializers.IntegerField()
+    date = serializers.DateField(
+        help_text=(
+            "The last day the bucket covers. A bucket is one day wide when the spread is 30 "
+            "days or less, and a few days wide otherwise. The bucket holding a finish date is "
+            "the first one dated on or after it."
+        )
+    )
+    count = serializers.IntegerField(help_text="Simulated runs that finished in the bucket.")
 
 
 class MonteCarloConfidencePointSerializer(serializers.Serializer[dict[str, Any]]):
     """One point of the cumulative P(finish <= date) S-curve derived from the histogram."""
 
-    date = serializers.DateField()
-    pct = serializers.FloatField()
+    date = serializers.DateField(help_text="The last day of the histogram bucket it closes.")
+    pct = serializers.FloatField(
+        help_text="Percentage of simulated runs that finished on or before `date`."
+    )
 
 
 class MonteCarloSensitivitySerializer(serializers.Serializer[dict[str, Any]]):

@@ -1,6 +1,7 @@
-import type { McBucket, MonteCarloResult } from '@/types';
+import type { MonteCarloResult } from '@/types';
 import { fmtUtcLong } from '@/lib/formatUtcDate';
 import { forecastFlatGuidance } from '@/lib/forecastFlatMessage';
+import { bucketHolding } from '@/lib/histogramBuckets';
 
 interface Props {
   result: MonteCarloResult;
@@ -20,18 +21,6 @@ const PADDING = { top: 8, right: 12, left: 12 };
 const LABEL_BASE_Y = CHART_H + PADDING.top + 18;
 const LABEL_ROW_H = 13;
 const LABEL_ROW_GAP = 4; // minimum horizontal gap between two labels' edges
-
-/** Clamp a date string to the bucket that contains it */
-function findBucketIndex(buckets: McBucket[], isoDate: string): number {
-  const target = new Date(isoDate).getTime();
-  let best = 0;
-  for (let i = 0; i < buckets.length; i++) {
-    const bStart = new Date(buckets[i].weekStart).getTime();
-    if (bStart <= target) best = i;
-    else break;
-  }
-  return best;
-}
 
 /**
  * Estimate a label's rendered width from its character count. We cannot
@@ -87,7 +76,7 @@ function assignLabelRows(labels: PercentileLabel[]): Map<string, number> {
 /**
  * SVG mini-histogram of the Monte Carlo distribution.
  *
- * Each bar is one week bucket (chart-neutral fill — a ≥3:1 neutral mark; the old
+ * Each bar is one finish-date bucket, a day or more wide (chart-neutral fill — a ≥3:1 neutral mark; the old
  * neutral-text-disabled #A09D99 was only 2.70:1, a WCAG 1.4.11 fail, issue 2207).
  * Three vertical rules mark P50 (semantic-on-track / green), P80 (semantic-at-risk / amber),
  * and P95 (semantic-critical / red). Pattern differentiation:
@@ -158,9 +147,9 @@ export function MonteCarloHistogram({ result }: Props) {
   const innerW = buckets.length * (BAR_W + BAR_GAP) - BAR_GAP;
   const svgW = innerW + PADDING.left + PADDING.right;
 
-  const p50Idx = findBucketIndex(buckets, p50);
-  const p80Idx = findBucketIndex(buckets, p80);
-  const p95Idx = findBucketIndex(buckets, p95);
+  const p50Idx = bucketHolding(buckets, p50);
+  const p80Idx = bucketHolding(buckets, p80);
+  const p95Idx = bucketHolding(buckets, p95);
 
   // X centre of a bucket bar
   const barX = (i: number) => PADDING.left + i * (BAR_W + BAR_GAP) + BAR_W / 2;

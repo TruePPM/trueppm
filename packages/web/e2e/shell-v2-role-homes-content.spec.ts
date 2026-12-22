@@ -374,7 +374,7 @@ test.describe('shell v2 role homes: content and states', () => {
     await page.goto(`/projects/${PJ}/overview`);
     await page.getByRole('link', { name: 'Forecast', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/.*/forecast$`));
-    await expect(page.getByRole('img', { name: /Finish by week/ })).toBeVisible();
+    await expect(page.getByRole('img', { name: /Finish dates/ })).toBeVisible();
   });
 
   test('Preferences: the Resource Manager home toggle PATCHes home_override', async ({ page }) => {

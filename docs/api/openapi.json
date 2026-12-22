@@ -88971,11 +88971,13 @@
                 "properties": {
                     "date": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "The last day of the histogram bucket it closes."
                     },
                     "pct": {
                         "type": "number",
-                        "format": "double"
+                        "format": "double",
+                        "description": "Percentage of simulated runs that finished on or before `date`."
                     }
                 },
                 "required": [
@@ -89386,10 +89388,12 @@
                 "properties": {
                     "date": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "The last day the bucket covers. A bucket is one day wide when the spread is 30 days or less, and a few days wide otherwise. The bucket holding a finish date is the first one dated on or after it."
                     },
                     "count": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "Simulated runs that finished in the bucket."
                     }
                 },
                 "required": [
