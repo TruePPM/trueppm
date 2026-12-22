@@ -42843,7 +42843,7 @@
         "/api/v1/projects/{project_pk}/labels/": {
             "get": {
                 "operationId": "v1_projects_labels_list",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "name": "ordering",
@@ -42952,7 +42952,7 @@
             },
             "post": {
                 "operationId": "v1_projects_labels_create",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43108,7 +43108,7 @@
         "/api/v1/projects/{project_pk}/labels/{id}/": {
             "get": {
                 "operationId": "v1_projects_labels_retrieve",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43200,7 +43200,7 @@
             },
             "put": {
                 "operationId": "v1_projects_labels_update",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43364,7 +43364,7 @@
             },
             "patch": {
                 "operationId": "v1_projects_labels_partial_update",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43527,7 +43527,7 @@
             },
             "delete": {
                 "operationId": "v1_projects_labels_destroy",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43631,6 +43631,162 @@
                     }
                 },
                 "summary": "Delete label"
+            }
+        },
+        "/api/v1/projects/{project_pk}/labels/copy/": {
+            "post": {
+                "operationId": "v1_projects_labels_copy_create",
+                "description": "Copy another project's label catalog into this one (#3802).\n\nThe caller needs the label-create role here and any live membership on the\nsource. A source they are not a member of answers the same 404 as one that\ndoes not exist, so the endpoint cannot be used to probe for project ids.\nNames already in this catalog are skipped (case-insensitively), and copying\nstops at the label soft cap; both are reported rather than refused.",
+                "summary": "Copy labels from another project",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LabelCopyRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LabelCopyRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LabelCopyRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LabelCopyResult"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/projects/{project_pk}/members/": {
@@ -87356,6 +87512,51 @@
                     "color",
                     "id",
                     "name"
+                ]
+            },
+            "LabelCopyRequest": {
+                "type": "object",
+                "description": "Body of ``POST /projects/{id}/labels/copy/`` (#3802).",
+                "properties": {
+                    "source_project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "source_project_id"
+                ]
+            },
+            "LabelCopyResult": {
+                "type": "object",
+                "description": "What a label copy did: rows created, and the names it left out and why.",
+                "properties": {
+                    "created": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Label"
+                        },
+                        "readOnly": true
+                    },
+                    "skipped_existing": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    },
+                    "skipped_over_limit": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created",
+                    "skipped_existing",
+                    "skipped_over_limit"
                 ]
             },
             "LabelEnum": {

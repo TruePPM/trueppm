@@ -5,7 +5,7 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-Labels printing in the **schedule PDF export** ships in 0.5. In the current release the schedule PDF omits labels; every other behavior on this page is unchanged.
+Labels printing in the **schedule PDF export** and [copying labels from another project](#copying-labels-from-another-project) ship in 0.5. In the current release the schedule PDF omits labels and each project's labels are created by hand; every other behavior on this page is unchanged.
 :::
 
 **Labels** are colored tags you attach to tasks to categorize work however your team finds useful — `bug`, `tech-debt`, `blocked-external`, `frontend` — completely independent of a task's status column, sprint, or place in the project outline. A task can carry several labels, and the board can be filtered to any of them.
@@ -82,6 +82,14 @@ is in use.
 Any **team member or above** can create a label — coin `needs-design` mid-retro without filing a ticket. Each project has a soft cap on the number of label definitions (50 by default, configurable by the operator) to keep the vocabulary from sprawling.
 
 Assigning a label to a task is a task edit: a member can label the tasks they can edit, and admins can label any task. Assignment is **idempotent** — attaching a label that is already there, or removing one that is not, is a safe no-op, so two people (or an integration) toggling different labels on the same task never clobber each other.
+
+## Copying labels from another project
+
+In 0.5, **Settings → Labels** will offer **Copy from another project**: pick any project you are a member of and its labels are added to this one, with their colors. It needs the same role as creating a label here (team member or above).
+
+- Names this project already has are skipped, ignoring case. Their colors here are not changed.
+- Copying stops at the label cap (50 by default); the labels left out are listed.
+- It is a one-time copy. Later changes to either project do not reach the other, and task assignments are not copied.
 
 ## Managing the catalog
 

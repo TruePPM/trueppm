@@ -11,8 +11,12 @@ import {
   useCreateLabel,
   useUpdateLabel,
   useDeleteLabel,
+  useCopyLabels,
   type Label,
+  type LabelCopyResult,
 } from '@/hooks/useLabels';
+import { useProjects } from '@/hooks/useProjects';
+import { isMemberProject } from '@/lib/projectMembership';
 import { LABEL_COLOR_KEYS, LABEL_COLOR_LABEL, labelDotStyle } from '@/lib/labelColors';
 
 function labelDeleteHint(taskCount: number): string {
@@ -155,6 +159,12 @@ export function ProjectLabelsPage() {
             pending={createLabel.isPending}
             onCreate={(name, color) => createLabel.mutate({ name, color })}
           />
+        )}
+
+        {/* Held back until the catalog loads: the cap check below reads it. */}
+        {canCreate && !isLoading && !isError && (
+          // Keyed so a previous project's result line never carries over.
+          <CopyLabelsRow key={projectId} projectId={projectId} atCap={atCap} />
         )}
       </div>
     </div>
@@ -320,6 +330,92 @@ function LabelRow({
         </div>
       )}
     </li>
+  );
+}
+
+function copySummary({ created, skippedExisting, skippedOverLimit }: LabelCopyResult): string {
+  const count = (n: number) => `${n} ${n === 1 ? 'label' : 'labels'}`;
+  const parts = [`Copied ${count(created.length)}.`];
+  if (skippedExisting.length > 0) {
+    parts.push(`Skipped ${count(skippedExisting.length)} already in this project.`);
+  }
+  if (skippedOverLimit.length > 0) {
+    parts.push(
+      `Skipped ${count(skippedOverLimit.length)} over the ${LABEL_SOFT_CAP}-label limit: ` +
+        `${skippedOverLimit.join(', ')}.`,
+    );
+  }
+  return parts.join(' ');
+}
+
+/** "Copy labels from another project" (#3802): the source is any project you belong to. */
+function CopyLabelsRow({ projectId, atCap }: { projectId: string | undefined; atCap: boolean }) {
+  const { data: projects, isLoading, error } = useProjects();
+  const copy = useCopyLabels(projectId);
+  const [sourceId, setSourceId] = useState('');
+  const sources = (projects ?? []).filter((p) => p.id !== projectId && isMemberProject(p));
+  // Never hold a value the options no longer offer (rule 396).
+  const selected = sources.some((p) => p.id === sourceId) ? sourceId : '';
+
+  return (
+    <div className="mt-4 border-t border-neutral-border pt-3">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-text-secondary">
+        Copy from another project
+      </p>
+      {isLoading ? (
+        <p className="text-sm text-neutral-text-disabled">Loading projects…</p>
+      ) : error ? (
+        <p className="text-sm text-semantic-critical" role="alert">
+          Couldn’t load your projects.
+        </p>
+      ) : sources.length === 0 ? (
+        <p className="text-sm text-neutral-text-secondary">
+          You’re not a member of another project to copy labels from.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selected}
+            onChange={(e) => {
+              setSourceId(e.target.value);
+              copy.reset();
+            }}
+            aria-label="Project to copy labels from"
+            className="h-8 min-w-0 flex-1 sm:max-w-xs rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm
+              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+          >
+            <option value="">Choose a project</option>
+            {sources.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            onClick={() => {
+              if (!copy.isPending) copy.mutate(selected);
+            }}
+            // not a placeholder (rule 122 scope): boundary (nothing chosen, or at the cap)
+            disabled={!selected || atCap}
+            // A busy trigger stays focusable and in the tree (rule 486).
+            aria-disabled={copy.isPending || undefined}
+            className="shrink-0"
+          >
+            {copy.isPending ? 'Copying…' : 'Copy labels'}
+          </Button>
+        </div>
+      )}
+      {/* Always mounted so assistive tech announces the text when it arrives. */}
+      <p role="status" className="mt-2 text-sm text-neutral-text-secondary empty:sr-only">
+        {copy.data ? copySummary(copy.data) : ''}
+      </p>
+      {copy.isError && (
+        <p role="alert" className="mt-2 text-sm text-semantic-critical">
+          Couldn’t copy labels. Try again.
+        </p>
+      )}
+    </div>
   );
 }
 

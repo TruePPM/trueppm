@@ -29,6 +29,14 @@ vi.mock('@/hooks/useLabels', () => ({
   useCreateLabel: () => ({ mutate: createMutate, isPending: createPending }),
   useUpdateLabel: () => ({ mutate: updateMutate, isPending: false }),
   useDeleteLabel: () => ({ mutate: deleteMutate, isPending: false }),
+  useCopyLabels: () => copyState,
+}));
+
+const copyMutate = vi.fn();
+let copyState: Record<string, unknown>;
+const useProjects = vi.fn();
+vi.mock('@/hooks/useProjects', () => ({
+  useProjects: () => useProjects() as unknown,
 }));
 
 function label(over: Partial<Label> = {}): Label {
@@ -61,6 +69,8 @@ beforeEach(() => {
   createPending = false;
   useProjectId.mockReturnValue('p-1');
   useLabels.mockReturnValue({ data: [], isLoading: false });
+  copyState = { mutate: copyMutate, reset: vi.fn(), isPending: false, isError: false };
+  useProjects.mockReturnValue({ data: [], isLoading: false, error: null });
 });
 
 describe('ProjectLabelsPage', () => {
@@ -89,7 +99,10 @@ describe('ProjectLabelsPage', () => {
   it('Admin sees an editable manager row and can rename, reorder and delete', () => {
     useCurrentUserRole.mockReturnValue({ role: ROLE_ADMIN });
     useLabels.mockReturnValue({
-      data: [label({ id: 'l-1', name: 'bug', position: 0 }), label({ id: 'l-2', name: 'debt', position: 1 })],
+      data: [
+        label({ id: 'l-1', name: 'bug', position: 0 }),
+        label({ id: 'l-2', name: 'debt', position: 1 }),
+      ],
       isLoading: false,
     });
     renderPage();
@@ -98,7 +111,9 @@ describe('ProjectLabelsPage', () => {
     const nameInput = screen.getByTestId('label-name-l-1');
     fireEvent.change(nameInput, { target: { value: 'defect' } });
     fireEvent.blur(nameInput);
-    expect(updateMutate).toHaveBeenCalledWith(expect.objectContaining({ labelId: 'l-1', name: 'defect' }));
+    expect(updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ labelId: 'l-1', name: 'defect' }),
+    );
 
     // Reorder: first row's move-up is disabled; move-down swaps positions.
     expect(screen.getByRole('button', { name: /Move bug up/ })).toBeDisabled();
@@ -156,7 +171,9 @@ describe('ProjectLabelsPage', () => {
   it('creating a label passes the trimmed name and selected color', () => {
     useCurrentUserRole.mockReturnValue({ role: ROLE_MEMBER });
     renderPage();
-    fireEvent.change(screen.getByTestId('label-create-name'), { target: { value: '  frontend  ' } });
+    fireEvent.change(screen.getByTestId('label-create-name'), {
+      target: { value: '  frontend  ' },
+    });
     fireEvent.click(screen.getByTestId('label-create-add'));
     expect(createMutate).toHaveBeenCalledWith({ name: 'frontend', color: LABEL_COLOR_KEYS[0] });
   });
@@ -402,7 +419,9 @@ describe('ProjectLabelsPage', () => {
   it('hides the create form and shows the cap message at the soft limit', () => {
     useCurrentUserRole.mockReturnValue({ role: ROLE_ADMIN });
     useLabels.mockReturnValue({
-      data: Array.from({ length: 50 }, (_, i) => label({ id: `l-${i}`, name: `n${i}`, position: i })),
+      data: Array.from({ length: 50 }, (_, i) =>
+        label({ id: `l-${i}`, name: `n${i}`, position: i }),
+      ),
       isLoading: false,
     });
     renderPage();
@@ -434,5 +453,63 @@ describe('ProjectLabelsPage — failed GET (#3542)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ProjectLabelsPage — copy from another project (#3802)', () => {
+  const projects = [
+    { id: 'p-1', name: 'This one', myRole: ROLE_ADMIN },
+    { id: 'p-2', name: 'Beta', myRole: ROLE_VIEWER },
+    { id: 'p-3', name: 'Not mine', myRole: null },
+  ];
+
+  it('offers only other projects the user belongs to, and copies the chosen one', () => {
+    useCurrentUserRole.mockReturnValue({ role: ROLE_MEMBER });
+    useProjects.mockReturnValue({ data: projects, isLoading: false, error: null });
+    renderPage();
+
+    const select = screen.getByRole('combobox', { name: 'Project to copy labels from' });
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Choose a project', 'Beta']);
+    expect(screen.getByRole('button', { name: 'Copy labels' })).toBeDisabled();
+    fireEvent.change(select, { target: { value: 'p-2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy labels' }));
+    expect(copyMutate).toHaveBeenCalledWith('p-2');
+  });
+
+  it('explains when there is no other project', () => {
+    useCurrentUserRole.mockReturnValue({ role: ROLE_ADMIN });
+    renderPage();
+    expect(screen.getByText(/not a member of another project/)).toBeInTheDocument();
+  });
+
+  it('reports what was copied and what was skipped', () => {
+    useCurrentUserRole.mockReturnValue({ role: ROLE_ADMIN });
+    copyState.data = {
+      created: [label()],
+      skippedExisting: ['a', 'b'],
+      skippedOverLimit: ['zz'],
+    };
+    renderPage();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Copied 1 label. Skipped 2 labels already in this project. ' +
+        'Skipped 1 label over the 50-label limit: zz.',
+    );
+  });
+
+  it('surfaces a failed copy', () => {
+    useCurrentUserRole.mockReturnValue({ role: ROLE_ADMIN });
+    copyState.isError = true;
+    renderPage();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t copy labels.');
+  });
+
+  it('is hidden from a viewer', () => {
+    useCurrentUserRole.mockReturnValue({ role: ROLE_VIEWER });
+    renderPage();
+    expect(screen.queryByText('Copy from another project')).not.toBeInTheDocument();
   });
 });

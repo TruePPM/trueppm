@@ -4956,6 +4956,20 @@ class LabelSerializer(serializers.ModelSerializer[Label]):
         return attrs
 
 
+class LabelCopySerializer(serializers.Serializer[Any]):
+    """Body of ``POST /projects/{id}/labels/copy/`` (#3802)."""
+
+    source_project_id = serializers.UUIDField()
+
+
+class LabelCopyResultSerializer(serializers.Serializer[Any]):
+    """What a label copy did: rows created, and the names it left out and why."""
+
+    created = LabelSerializer(many=True, read_only=True)
+    skipped_existing = serializers.ListField(child=serializers.CharField(), read_only=True)
+    skipped_over_limit = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+
 # Values of the task list's ``assignee_overalloc_state`` annotation
 # (``annotate_tasks_queryset``). One integer carries both serializer flags so the
 # per-row overallocation subqueries run once rather than once per flag.

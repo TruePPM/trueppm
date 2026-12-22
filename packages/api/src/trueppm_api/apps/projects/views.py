@@ -265,6 +265,8 @@ from trueppm_api.apps.projects.serializers import (
     InboundTaskSyncPayloadSerializer,
     InboundTaskSyncResultSerializer,
     IncomingCarryoverSerializer,
+    LabelCopyResultSerializer,
+    LabelCopySerializer,
     LabelSerializer,
     MeActiveSprintCardSerializer,
     MeWorkActiveSprintSerializer,
@@ -13755,6 +13757,7 @@ class LabelViewSet(
     Permission matrix (adoption-first with a curation floor):
       list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary
       create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro
+      copy_from                       — same gate as create, plus membership on the source
       update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a
                                         shared label changes *everyone's* board
       destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks
@@ -13782,7 +13785,7 @@ class LabelViewSet(
     def _rbac_permissions(self) -> list[BasePermission]:
         if self.action in ("list", "retrieve"):
             return [IsAuthenticated(), IsProjectMember(), IsProjectNotArchived()]
-        if self.action == "create":
+        if self.action in ("create", "copy_from"):
             return [IsAuthenticated(), IsProjectMemberWrite(), IsProjectNotArchived()]
         # update / partial_update / destroy — curation is admin-gated.
         return [IsAuthenticated(), IsProjectAdmin(), IsProjectNotArchived()]
@@ -13850,6 +13853,91 @@ class LabelViewSet(
         transaction.on_commit(
             lambda: broadcast_board_event(project_id_str, "label_created", {"id": label_id})
         )
+
+    @extend_schema(
+        request=LabelCopySerializer,
+        responses={200: LabelCopyResultSerializer},
+        summary="Copy labels from another project",
+    )
+    def copy_from(self, request: Request, project_pk: str) -> Response:
+        """Copy another project's label catalog into this one (#3802).
+
+        The caller needs the label-create role here and any live membership on the
+        source. A source they are not a member of answers the same 404 as one that
+        does not exist, so the endpoint cannot be used to probe for project ids.
+        Names already in this catalog are skipped (case-insensitively), and copying
+        stops at the label soft cap; both are reported rather than refused.
+        """
+        from trueppm_api.apps.sync.broadcast import broadcast_board_event
+
+        project = get_object_or_404(Project, pk=project_pk, is_deleted=False)
+        self.check_object_permissions(request, project)
+        body = LabelCopySerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        user_pk = request.user.pk
+        assert user_pk is not None  # IsAuthenticated has run
+        source = get_object_or_404(
+            Project.objects.filter(
+                is_deleted=False,
+                memberships__user_id=user_pk,
+                memberships__is_deleted=False,
+            ),
+            pk=body.validated_data["source_project_id"],
+        )
+
+        existing = list(
+            Label.objects.filter(project=project, is_deleted=False).values_list("name", "position")
+        )
+        taken = {name.casefold() for name, _ in existing}
+        position = max((pos for _, pos in existing), default=0)
+        room = _label_soft_cap() - len(existing)
+        created: list[Label] = []
+        skipped_existing: list[str] = []
+        skipped_over_limit: list[str] = []
+        for name, color in Label.objects.filter(project=source, is_deleted=False).values_list(
+            "name", "color"
+        ):
+            if name.casefold() in taken:
+                skipped_existing.append(name)
+                continue
+            if room <= 0:
+                skipped_over_limit.append(name)
+                continue
+            # One save() per row, not bulk_create: VersionedModel.save() assigns
+            # server_version and sync_seq. The savepoint absorbs a concurrent
+            # create of the same name (uniq_label_name_per_project).
+            try:
+                with transaction.atomic():
+                    label = Label.objects.create(
+                        project=project,
+                        name=name,
+                        color=color,
+                        position=position + 1,
+                        created_by_id=user_pk,
+                    )
+            except IntegrityError:
+                skipped_existing.append(name)
+                continue
+            taken.add(name.casefold())
+            position += 1
+            room -= 1
+            created.append(label)
+
+        project_id = str(project.pk)
+        for label in created:
+            transaction.on_commit(
+                functools.partial(
+                    broadcast_board_event, project_id, "label_created", {"id": str(label.pk)}
+                )
+            )
+        result = LabelCopyResultSerializer(
+            {
+                "created": created,
+                "skipped_existing": skipped_existing,
+                "skipped_over_limit": skipped_over_limit,
+            }
+        )
+        return Response(result.data, status=status.HTTP_200_OK)
 
     def perform_update(self, serializer: BaseSerializer[Label]) -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event

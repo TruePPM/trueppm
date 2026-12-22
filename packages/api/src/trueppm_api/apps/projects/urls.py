@@ -430,6 +430,12 @@ urlpatterns = [
         LabelViewSet.as_view({"get": "list", "post": "create"}),
         name="project-labels-list",
     ),
+    # Copy another project's catalog into this one (#3802). Must precede <pk>.
+    path(
+        "projects/<project_pk>/labels/copy/",
+        LabelViewSet.as_view({"post": "copy_from"}),
+        name="project-labels-copy",
+    ),
     path(
         "projects/<project_pk>/labels/<pk>/",
         LabelViewSet.as_view(

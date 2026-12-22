@@ -247,6 +247,7 @@ api/v1/projects/<project_pk>/import/jira/
 api/v1/projects/<project_pk>/import/msproject/
 api/v1/projects/<project_pk>/labels/
 api/v1/projects/<project_pk>/labels/<pk>/
+api/v1/projects/<project_pk>/labels/copy/
 api/v1/projects/<project_pk>/phases/
 api/v1/projects/<project_pk>/phases/<pk>/
 api/v1/projects/<project_pk>/risks/
