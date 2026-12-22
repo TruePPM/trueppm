@@ -174,6 +174,7 @@ function ResourceCard({
         </div>
         {weekRange !== null && (
           <span
+            role="img"
             className="inline-flex items-center gap-1 text-xs font-semibold text-semantic-critical"
             aria-label={`Over-allocated in ${weekRange}`}
           >

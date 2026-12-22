@@ -1,4 +1,6 @@
 import axe from 'axe-core';
+import { act } from '@testing-library/react';
+import { afterAll, afterEach, expect, vi } from 'vitest';
 
 /**
  * Component-level axe (#2211): the mid-layer under the route scans in
@@ -10,7 +12,15 @@ import axe from 'axe-core';
  * defaults to `document.body` so that portaled dialogs and popovers are included.
  */
 export async function expectNoAxeViolations(context: Element = document.body): Promise<void> {
+  // In `act`: queries fired on open can settle while axe is running.
+  await act(() => runAxe(context));
+}
+
+async function runAxe(context: Element): Promise<void> {
   const results = await axe.run(context, {
+    // Skips building selectors for passing nodes: jsdom's selector engine throws
+    // on one derived from an attribute that itself contains quotes.
+    resultTypes: ['violations'],
     runOnly: {
       type: 'tag',
       values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
@@ -24,6 +34,7 @@ export async function expectNoAxeViolations(context: Element = document.body): P
   // `aria-dialog-name` is tagged best-practice only, so the tag filter above
   // skips it (#3545). It guards the class this layer exists for: run it too.
   const dialogNames = await axe.run(context, {
+    resultTypes: ['violations'],
     runOnly: { type: 'rule', values: ['aria-dialog-name'] },
   });
   const summary = [...results.violations, ...dialogNames.violations].map(
@@ -33,4 +44,48 @@ export async function expectNoAxeViolations(context: Element = document.body): P
   if (summary.length > 0) {
     throw new Error(`axe violations:\n${summary.join('\n')}`);
   }
+}
+
+const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
+/** Bounds the cost on large files; each distinct DOM is only audited once. */
+const MAX_AUDITS_PER_FILE = 25;
+
+/**
+ * Call once at the top level of a component test file (#2211): after every test
+ * that ends with a dialog or popover open, run axe over `document.body`, so the
+ * open, error, pending and confirm states the file already drives are all
+ * audited. The file fails if no test ever left one open, so the layer cannot
+ * pass without having looked at anything.
+ *
+ * @param selector What counts as "open". Override for a popover that is not a dialog.
+ */
+export function auditDialogsAfterEach(selector: string = DIALOG_SELECTOR): void {
+  const seen = new Set<string>();
+
+  afterEach(async () => {
+    if (seen.size >= MAX_AUDITS_PER_FILE || !document.querySelector(selector)) return;
+    // `useId` values differ per render and would defeat the de-duplication.
+    const snapshot = document.body.innerHTML.replace(/_r_\w+_|:r\w+:/g, '');
+    if (seen.has(snapshot)) return;
+    seen.add(snapshot);
+    // axe waits on real timers; a test that faked them would hang here.
+    vi.useRealTimers();
+    // Soft, so that the cleanup hooks which run after this one are not skipped.
+    let failure = '';
+    try {
+      await expectNoAxeViolations();
+    } catch (error) {
+      failure = String(error);
+    }
+    expect.soft(failure).toBe('');
+  }, 30_000);
+
+  afterAll(() => {
+    // A `-t` run may legitimately select no test that opens anything.
+    const worker = (globalThis as { __vitest_worker__?: { config?: { testNamePattern?: RegExp } } })
+      .__vitest_worker__;
+    if (seen.size === 0 && !worker?.config?.testNamePattern) {
+      throw new Error(`auditDialogsAfterEach: no test left ${selector} open, nothing was audited`);
+    }
+  });
 }

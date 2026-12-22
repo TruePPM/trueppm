@@ -3,6 +3,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { AgentAction } from '@/api/types';
 import { AgentActionDrawer } from './AgentActionDrawer';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function action(overrides: Partial<AgentAction> = {}): AgentAction {
   return {

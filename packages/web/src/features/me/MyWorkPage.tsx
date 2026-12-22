@@ -305,6 +305,7 @@ export function MyWorkPage() {
           )}
           {timeRollup.weekMinutes > 0 && (
             <span
+              role="img"
               className="tppm-mono rounded-chip border border-neutral-border px-2 py-1 text-xs text-neutral-text-secondary"
               aria-label={
                 `${formatMinutesAsHm(timeRollup.todayMinutes)} logged today, ` +
@@ -319,6 +320,7 @@ export function MyWorkPage() {
             </span>
           )}
           <span
+            role="img"
             className="tppm-mono rounded-chip border border-neutral-border px-2 py-1 text-xs text-neutral-text-secondary"
             aria-label={`Today is ${dateChip(now)}`}
           >

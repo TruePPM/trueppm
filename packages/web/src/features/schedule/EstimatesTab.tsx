@@ -366,6 +366,7 @@ function SprintEffortFieldset({
       <div className="flex items-center gap-3">
         <span className="w-36 shrink-0 text-xs text-neutral-text-secondary">Committed (pts)</span>
         <span
+          role="img"
           className="w-24 h-9 flex items-center justify-center text-sm text-neutral-text-primary
                 tppm-mono border border-neutral-border/50 rounded-control bg-neutral-surface-raised"
           aria-label="Committed story points (read-only)"

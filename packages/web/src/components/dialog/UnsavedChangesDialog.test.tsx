@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('UnsavedChangesDialog', () => {
   it('renders as an alertdialog with the discard prompt copy', () => {

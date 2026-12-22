@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import type { DeliveryMode, GovernanceClass, Task } from '@/types';
 import { ClassificationPopover } from './ClassificationPopover';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function task(
   id: string,

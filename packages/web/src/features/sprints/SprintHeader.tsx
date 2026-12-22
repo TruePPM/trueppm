@@ -94,6 +94,7 @@ export function SprintHeader({
           {title}
           {sprint && (
             <span
+              role="img"
               className={`ml-3 inline-flex items-center align-middle bg-transparent border ${STATE_PILL_STYLE[sprint.state]} rounded px-2 py-0.5 text-xs font-medium`}
               aria-label={`${itl.singular} state: ${STATE_LABEL[sprint.state]}`}
             >

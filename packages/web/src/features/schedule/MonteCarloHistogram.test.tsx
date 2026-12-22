@@ -55,7 +55,6 @@ describe('MonteCarloHistogram', () => {
     );
     const dashedLine = container.querySelector('line[stroke-dasharray="4 2"]');
     expect(dashedLine).toBeInTheDocument();
-    expect(dashedLine).toHaveAttribute('aria-label', expect.stringContaining('P80'));
   });
 
   it('renders P95 as a dotted line', () => {
@@ -64,7 +63,6 @@ describe('MonteCarloHistogram', () => {
     );
     const dottedLine = container.querySelector('line[stroke-dasharray="1 2"]');
     expect(dottedLine).toBeInTheDocument();
-    expect(dottedLine).toHaveAttribute('aria-label', expect.stringContaining('P95'));
   });
 
   it('puts each percentile rule on the bar that holds its date (multi-day buckets)', () => {

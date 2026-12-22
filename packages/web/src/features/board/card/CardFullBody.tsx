@@ -72,6 +72,7 @@ function CardIdentityRow({
       )}
       {taskRef && (
         <span
+          role="img"
           className="tppm-mono text-xs text-neutral-text-secondary truncate"
           aria-label={`Task reference ${taskRef}`}
         >
@@ -80,6 +81,7 @@ function CardIdentityRow({
       )}
       {task.storyPoints != null && (
         <span
+          role="img"
           className="ml-auto shrink-0 inline-flex items-center px-1.5 py-px rounded-chip text-xs font-semibold tppm-mono
                   bg-neutral-surface-sunken border border-neutral-border text-neutral-text-secondary"
           aria-label={`${task.storyPoints} story point${task.storyPoints === 1 ? '' : 's'}`}
@@ -102,6 +104,7 @@ function NotesFreshness({ latestNoteAt }: { latestNoteAt: string | null | undefi
   const relative = formatRelative(new Date(latestNoteAt));
   return (
     <div
+      role="group"
       className="mt-1 inline-flex items-center gap-0.5 text-xs text-neutral-text-secondary"
       title={`Last note ${relative}`}
       aria-label={`Last note ${relative}`}

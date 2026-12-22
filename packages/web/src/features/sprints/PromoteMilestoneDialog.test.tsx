@@ -5,6 +5,9 @@ import { renderWithProviders } from '@/test/utils';
 import { PromoteMilestoneDialog } from './PromoteMilestoneDialog';
 import type { ApiSprint } from '@/types';
 import type { MilestoneCandidate, ReforecastPreview } from '@/hooks/usePromoteMilestone';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Hoisted mock state so the vi.mock factory can close over it.
 const h = vi.hoisted(() => ({

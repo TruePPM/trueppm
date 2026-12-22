@@ -9,6 +9,9 @@ import {
   type SprintFilterValue,
 } from './SprintFilterPopover';
 import type { SprintBacklogTask } from '@/hooks/useSprintBacklog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function task(overrides: Partial<SprintBacklogTask> = {}): SprintBacklogTask {
   return {

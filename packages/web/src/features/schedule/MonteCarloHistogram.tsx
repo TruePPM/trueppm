@@ -205,7 +205,6 @@ export function MonteCarloHistogram({ result }: Props) {
         y2={PADDING.top + RULE_H}
         className="stroke-semantic-on-track"
         strokeWidth={1.5}
-        aria-label={`P50: ${p50}`}
       />
 
       {/* P80 rule — dashed amber */}
@@ -217,7 +216,6 @@ export function MonteCarloHistogram({ result }: Props) {
         className="stroke-semantic-at-risk"
         strokeWidth={1.5}
         strokeDasharray="4 2"
-        aria-label={`P80: ${p80}`}
       />
 
       {/* P95 rule — dotted red */}
@@ -230,7 +228,6 @@ export function MonteCarloHistogram({ result }: Props) {
         strokeWidth={1.5}
         strokeDasharray="1 2"
         strokeLinecap="round"
-        aria-label={`P95: ${p95}`}
       />
 
       {/* X-axis baseline */}

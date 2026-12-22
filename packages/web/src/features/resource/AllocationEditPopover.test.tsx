@@ -12,6 +12,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { AllocationEditPopover } from './AllocationEditPopover';
 import type { AllocationTask } from './resourceUtils';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const { patchMock } = vi.hoisted(() => ({
   patchMock: vi.fn<(url: string, body: unknown) => Promise<unknown>>(),

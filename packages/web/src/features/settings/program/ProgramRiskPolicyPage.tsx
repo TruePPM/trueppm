@@ -64,6 +64,7 @@ function MatrixCell({ probability, impact }: { probability: number; impact: numb
 
   return (
     <div
+      role="group"
       className={`flex items-center justify-center rounded-chip text-[11px] font-bold tppm-mono border ${THRESHOLD_STYLE[threshold]}`}
       style={{ height: 36 }}
       title={`P${probability} × I${impact} = ${score} (${THRESHOLD_LABELS[threshold]})`}

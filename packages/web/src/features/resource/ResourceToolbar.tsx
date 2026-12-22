@@ -164,6 +164,7 @@ export function ResourceToolbar({
 
         {/* Date range — PRIMARY control */}
         <div
+          role="group"
           className="flex items-center gap-1 border border-neutral-border rounded h-7 px-2.5 text-xs text-neutral-text-secondary bg-neutral-surface flex-shrink-0"
           aria-label={`Date window: ${formatWeekHeader(windowStart)} to ${formatWeekHeader(windowEnd)}`}
         >
@@ -268,6 +269,7 @@ export function ResourceToolbar({
         {/* Overallocation count (timeline mode) */}
         {overallocationCount > 0 && viewMode === 'timeline' && (
           <span
+            role="group"
             className="text-xs font-medium px-2 py-0.5 rounded border border-semantic-critical/40 text-semantic-critical bg-semantic-critical-bg"
             aria-live="polite"
             aria-label={`${overallocationCount} over-allocated resource${overallocationCount !== 1 ? 's' : ''}`}

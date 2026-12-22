@@ -5,6 +5,9 @@ import { renderWithProviders } from '@/test/utils';
 import { FIXTURE_MC_RESULT } from '@/fixtures/monteCarlo';
 import { ScheduleForecastBar } from './ScheduleForecastBar';
 import { axiosRefusal } from '@/test/axiosError';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Mutable hook state, mirrored from the deleted MonteCarloRow test harness.
 let mockResult: {

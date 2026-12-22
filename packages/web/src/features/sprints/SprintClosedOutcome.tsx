@@ -509,8 +509,16 @@ function DemoToggle({
   }
   if (story.demo_ready) {
     return (
-      <span className="shrink-0 text-xs text-brand-primary" aria-label="In the demo list">
-        <StarIcon filled aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-[-0.125em]" />
+      <span
+        role="img"
+        className="shrink-0 text-xs text-brand-primary"
+        aria-label="In the demo list"
+      >
+        <StarIcon
+          filled
+          aria-hidden="true"
+          className="mr-1 inline-block h-3.5 w-3.5 align-[-0.125em]"
+        />
         Demo
       </span>
     );
@@ -768,7 +776,11 @@ function GoalVerdict({ status }: { status: SprintOutcome['goal_outcome'] }) {
   // met / partial / missed for a user who cannot resolve the tone (rule 6).
   const Glyph = status === 'MET' ? CheckIcon : status === 'PARTIAL' ? HalfCircleIcon : XMarkIcon;
   return (
-    <span className={`text-sm font-semibold ${tone}`} aria-label={`Goal ${GOAL_LABEL[status]}`}>
+    <span
+      role="img"
+      className={`text-sm font-semibold ${tone}`}
+      aria-label={`Goal ${GOAL_LABEL[status]}`}
+    >
       <Glyph className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
       {GOAL_LABEL[status]}
     </span>
@@ -789,6 +801,7 @@ function DeltaValue({ delta }: { delta: number }) {
   const direction = delta > 0 ? 'up' : delta < 0 ? 'down' : 'unchanged';
   return (
     <span
+      role="img"
       className={`tppm-mono text-lg font-semibold ${tone}`}
       aria-label={
         delta === 0

@@ -15,6 +15,9 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Task } from '@/types';
 import { TaskFormModal } from './index';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 let mockServerPredecessors: Array<{ id: string; predecessorId: string; successorId: string }> = [];
 

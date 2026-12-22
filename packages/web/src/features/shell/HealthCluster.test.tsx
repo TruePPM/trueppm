@@ -8,6 +8,9 @@ import { ADDED_TIME_FIXTURES } from '@/fixtures/addedTime';
 import type { ProjectVelocity } from '@/hooks/useSprints';
 import type { HealthBand } from '@/lib/healthBand';
 import { HealthCluster } from './HealthCluster';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Configurable per test: `null` models an off-project route (My Work,
 // Notifications, workspace settings), where the chip is suppressed entirely.

@@ -26,6 +26,7 @@ export function LabelPill({
   if (dotOnly) {
     return (
       <span
+        role="img"
         className="inline-block h-2 w-2 rounded-full"
         style={labelDotStyle(label.color)}
         title={label.name}
@@ -78,6 +79,7 @@ export function LabelPillRow({
     const extra = sorted.length - shown.length;
     return (
       <span
+        role="img"
         className="inline-flex items-center gap-0.5"
         aria-label={`Labels: ${sorted.map((l) => l.name).join(', ')}`}
       >

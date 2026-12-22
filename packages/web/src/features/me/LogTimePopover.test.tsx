@@ -1,6 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { LogTimePopover } from './LogTimePopover';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Stub the write hooks so the popover is deterministic (no network). `create.mutate`
 // invokes its onSuccess synchronously with a created entry so the undo toast wires up.

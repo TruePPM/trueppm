@@ -73,9 +73,11 @@ export function StatusPicker({ taskName, current, onSelect, onClose }: Props) {
         {OPTIONS.map((opt, idx) => {
           const selected = opt.value === current;
           return (
-            <li key={opt.value} role="option" aria-selected={selected}>
+            <li key={opt.value} role="presentation">
               <button
                 type="button"
+                role="option"
+                aria-selected={selected}
                 ref={idx === 0 ? firstOptionRef : null}
                 onClick={() => onSelect(opt.value)}
                 disabled={selected}

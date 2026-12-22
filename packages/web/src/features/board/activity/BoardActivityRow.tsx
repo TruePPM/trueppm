@@ -88,7 +88,11 @@ export function BoardActivityRow({ event, onOpen }: BoardActivityRowProps) {
     );
   }
   return (
-    <div className="flex min-h-11 w-full items-start gap-2 px-3 py-2" aria-label={label}>
+    <div
+      role="group"
+      className="flex min-h-11 w-full items-start gap-2 px-3 py-2"
+      aria-label={label}
+    >
       {body}
     </div>
   );

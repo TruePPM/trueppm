@@ -3809,6 +3809,7 @@ function TaskNameLabel(props: TaskNameContentProps) {
           clipped cell. Everything that may yield shrinks far faster instead, so
           the name gets all the room the fixed-width controls leave. */}
       <span
+        role="img"
         className={`min-w-0 shrink truncate ${isCriticalStyle} ${isSummaryStyle}`}
         data-testid="row-task-name"
         title={
@@ -3862,6 +3863,7 @@ function ExternalLinkChip({ task }: { task: Task }) {
   if (task.isSummary || task.isMilestone || !summary || summary.count <= 0) return null;
   return (
     <span
+      role="img"
       className={`inline-flex shrink-0 items-center gap-0.5 text-xs font-medium ${
         summary.worstStatus
           ? LINK_STATUS_TEXT_CLASS[summary.worstStatus]

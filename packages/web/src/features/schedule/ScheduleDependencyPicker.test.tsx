@@ -9,6 +9,9 @@ import {
   type ScheduleDependencyPickerProps,
 } from './ScheduleDependencyPicker';
 import { getFocusable } from '@/hooks/useFocusTrap';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // mutate() invokes onSuccess synchronously with the response so the consent
 // toast branch (pending vs accepted) is deterministic. `response` is mutated

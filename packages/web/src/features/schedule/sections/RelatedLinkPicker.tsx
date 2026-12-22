@@ -290,8 +290,8 @@ export function RelatedLinkPicker({
             ref={inputRef}
             type="text"
             role="combobox"
-            aria-expanded="true"
-            aria-controls={listboxId}
+            aria-expanded={flatItems.length > 0}
+            aria-controls={flatItems.length > 0 ? listboxId : undefined}
             aria-activedescendant={activeId}
             value={search}
             onChange={(e) => {
@@ -305,29 +305,27 @@ export function RelatedLinkPicker({
           />
         </div>
 
-        {scope === 'project' ? (
+        {scope === 'project' && projectItems.length === 0 ? (
+          <p className="flex-1 px-4 pb-2 py-3 text-[13px] text-neutral-text-secondary">
+            No matching tasks. Try a different search.
+          </p>
+        ) : scope === 'project' ? (
           <ul
             id={listboxId}
             role="listbox" // dropdown-scroll-ok: flex-1 overflow-y-auto inside the picker dialog's own max-h-[520px] flex-col container
             aria-label="Task results"
             className="flex-1 overflow-y-auto px-2 pb-2"
           >
-            {projectItems.length === 0 ? (
-              <li className="py-3 px-2 text-[13px] text-neutral-text-secondary">
-                No matching tasks. Try a different search.
-              </li>
-            ) : (
-              projectItems.map((item, i) => (
-                <ResultRow
-                  key={item.id}
-                  optionId={`related-link-opt-${i}`}
-                  item={item}
-                  active={i === activeIdx}
-                  onHover={() => setActiveIdx(i)}
-                  onPick={() => submit(item)}
-                />
-              ))
-            )}
+            {projectItems.map((item, i) => (
+              <ResultRow
+                key={item.id}
+                optionId={`related-link-opt-${i}`}
+                item={item}
+                active={i === activeIdx}
+                onHover={() => setActiveIdx(i)}
+                onPick={() => submit(item)}
+              />
+            ))}
           </ul>
         ) : (
           <ProgramResults
@@ -441,15 +439,18 @@ function ProgramResults({
       className="flex-1 overflow-y-auto px-2 pb-2"
     >
       {groups.map((group) => (
-        <li key={group.projectId} className="mb-1">
-          <div className="sticky top-0 z-[1] flex items-center gap-1.5 px-2 py-1 bg-neutral-surface text-xs font-semibold uppercase tracking-wide text-neutral-text-secondary">
+        <li key={group.projectId} role="group" aria-label={group.projectName} className="mb-1">
+          <div
+            aria-hidden="true"
+            className="sticky top-0 z-[1] flex items-center gap-1.5 px-2 py-1 bg-neutral-surface text-xs font-semibold uppercase tracking-wide text-neutral-text-secondary"
+          >
             <span
               aria-hidden="true"
               className="h-1.5 w-1.5 rounded-chip bg-neutral-text-disabled"
             />
             <span className="truncate">{group.projectName}</span>
           </div>
-          <ul>
+          <ul role="presentation">
             {group.items.map((item) => {
               flat += 1;
               const idx = flat;
@@ -485,27 +486,29 @@ function ResultRow({
   onPick: () => void;
 }) {
   return (
-    <li id={optionId} role="option" aria-selected={active}>
-      <button
-        type="button"
-        tabIndex={-1}
-        onMouseEnter={onHover}
-        onClick={onPick}
-        className={[
-          'w-full flex items-center gap-2 min-h-11 md:h-9 px-2 rounded-control text-left text-[13px]',
-          active ? 'bg-neutral-row-hover' : '',
-        ].join(' ')}
-      >
-        <span className="tppm-mono text-xs text-neutral-text-disabled min-w-12 shrink-0 whitespace-nowrap">
-          {item.displayId || '—'}
+    // Not a button: an option may not hold focusable content. Keyboard picking
+    // runs through the combobox's aria-activedescendant.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+    <li
+      id={optionId}
+      role="option"
+      aria-selected={active}
+      onMouseEnter={onHover}
+      onClick={onPick}
+      className={[
+        'w-full flex items-center gap-2 min-h-11 md:h-9 px-2 rounded-control text-left text-[13px] cursor-pointer',
+        active ? 'bg-neutral-row-hover' : '',
+      ].join(' ')}
+    >
+      <span className="tppm-mono text-xs text-neutral-text-disabled min-w-12 shrink-0 whitespace-nowrap">
+        {item.displayId || '—'}
+      </span>
+      <span className="flex-1 min-w-0 truncate text-neutral-text-primary">{item.name}</span>
+      {item.isCross && item.projectName && (
+        <span className="text-xs text-neutral-text-secondary w-24 text-right shrink-0 truncate">
+          {item.projectName}
         </span>
-        <span className="flex-1 min-w-0 truncate text-neutral-text-primary">{item.name}</span>
-        {item.isCross && item.projectName && (
-          <span className="text-xs text-neutral-text-secondary w-24 text-right shrink-0 truncate">
-            {item.projectName}
-          </span>
-        )}
-      </button>
+      )}
     </li>
   );
 }

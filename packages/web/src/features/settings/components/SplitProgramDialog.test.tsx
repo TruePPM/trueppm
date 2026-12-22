@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { type ComponentProps } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SplitProgramDialog } from './SplitProgramDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Mutable, hoisted projects result so individual tests can flip to the empty
 // case (vi.mock is hoisted above the file, so it cannot close over a plain let).

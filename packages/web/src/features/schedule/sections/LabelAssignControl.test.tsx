@@ -5,6 +5,9 @@ import { renderWithProviders } from '@/test/utils';
 import { LabelAssignControl } from './LabelAssignControl';
 import type { Label } from '@/hooks/useLabels';
 import type { TaskLabel } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Shape of the create-label `mutate(input, opts)` call the control drives, so the
 // per-test `onSuccess`/`onError` callbacks are type-checked rather than `any`.

@@ -30,6 +30,7 @@ export function WipBadge({ count, limit }: WipBadgeProps) {
   if (count > limit) {
     return (
       <span
+        role="img"
         className="ml-1.5 text-xs font-medium px-1 py-0.5 rounded-chip border bg-semantic-critical-bg border-semantic-critical/40 text-semantic-critical tppm-mono"
         aria-label={`${count} of ${limit} WIP limit, over limit`}
       >
@@ -40,6 +41,7 @@ export function WipBadge({ count, limit }: WipBadgeProps) {
   if (count >= limit) {
     return (
       <span
+        role="img"
         className="ml-1.5 text-xs font-medium px-1 py-0.5 rounded-chip border bg-semantic-at-risk-bg border-semantic-at-risk/40 text-semantic-at-risk tppm-mono"
         aria-label={`${count} of ${limit} WIP limit, at limit`}
       >
@@ -49,6 +51,7 @@ export function WipBadge({ count, limit }: WipBadgeProps) {
   }
   return (
     <span
+      role="img"
       className="ml-1.5 text-xs font-medium px-1 py-0.5 rounded-chip border bg-neutral-surface-sunken border-neutral-border text-neutral-text-secondary tppm-mono"
       aria-label={`${count} of ${limit} WIP limit`}
     >

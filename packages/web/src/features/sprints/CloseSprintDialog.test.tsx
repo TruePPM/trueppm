@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { CloseSprintDialog } from './CloseSprintDialog';
 import { makeSprint } from './sprintTestFixtures';
 import type { SprintBacklogTask } from '@/hooks/useSprintBacklog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function task(overrides: Partial<SprintBacklogTask> = {}): SprintBacklogTask {
   return {

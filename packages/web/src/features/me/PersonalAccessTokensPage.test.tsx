@@ -5,6 +5,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PersonalAccessTokensPage } from './PersonalAccessTokensPage';
 import { MCP_INSTALL_COMMAND } from '@/features/settings/components/integrations/McpConnectPanel';
 import type { MyApiToken, CreatedMyApiToken } from '@/hooks/useMyApiTokens';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useMyApiTokens = vi.fn();
 const createMutate = vi.fn();

@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { SubtreeDeleteConfirmDialog } from './SubtreeDeleteConfirmDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('SubtreeDeleteConfirmDialog (#2029)', () => {
   it('names the row and its descendant count in the title', () => {

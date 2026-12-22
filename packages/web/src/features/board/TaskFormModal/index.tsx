@@ -1362,6 +1362,7 @@ export function TaskFormModal({
                 </label>
                 {pointsReadOnly ? (
                   <div
+                    role="group"
                     className="w-full h-9 flex items-center justify-center tppm-mono text-sm text-neutral-text-primary bg-neutral-surface-raised border border-neutral-border/50 rounded-control"
                     aria-label={`Story points: ${formatStoryPoints(form.storyPoints, estimationScale) || '—'}`}
                   >

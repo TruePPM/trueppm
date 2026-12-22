@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GitAutomationManager } from './GitAutomationManager';
 import type { GitAutomationConfig, RotatedGitSecret } from '@/hooks/useGitAutomation';
 import { ROLE_ADMIN, ROLE_MEMBER } from '@/lib/roles';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 vi.mock('@/hooks/useUserDateFormat', async () =>
   (await import('@/test/mockUserDateFormat')).userDateFormatModule(),

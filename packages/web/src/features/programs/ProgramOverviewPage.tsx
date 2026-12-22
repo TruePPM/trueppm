@@ -659,6 +659,7 @@ function HealthHero({ rollup }: { rollup: ProgramRollup }) {
     <div className="flex flex-col gap-1 pb-2 border-b border-neutral-border">
       <div className="flex items-center gap-3 flex-wrap">
         <span
+          role="img"
           className={`bg-transparent border rounded-chip px-2 py-0.5 text-xs font-medium ${badgeClass}`}
           aria-label={`Program health: ${HEALTH_LABEL[band]}`}
         >

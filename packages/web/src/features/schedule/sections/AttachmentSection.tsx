@@ -211,7 +211,7 @@ function AttachmentRow({ attachment, projectId, taskId, canEdit }: AttachmentRow
               // No `title` (#2454, rule 287) — it restated the aria-label
               // verbatim, which already covers this decorative, non-interactive
               // glyph for assistive tech.
-              <span aria-label="Pinned" className="mr-1 inline-flex align-[-0.125em]">
+              <span role="img" aria-label="Pinned" className="mr-1 inline-flex align-[-0.125em]">
                 <PinIcon className="h-3 w-3" aria-hidden="true" />
               </span>
             )}

@@ -3,6 +3,9 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ScheduleExportDialog, type ScheduleExportDialogProps } from './ScheduleExportDialog';
 import { DEFAULT_EXPORT_OPTIONS } from './exportOptions';
 import type { ExportResult } from './exportSchedulePdf';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function makeProps(overrides: Partial<ScheduleExportDialogProps> = {}): ScheduleExportDialogProps {
   return {

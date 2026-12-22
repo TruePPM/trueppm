@@ -13,6 +13,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MultiSelectFacet, SEARCH_THRESHOLD } from './MultiSelectFacet';
 import type { FacetOptionGroup } from './MultiSelectFacet';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 type FacetProps = ComponentProps<typeof MultiSelectFacet>;
 type HarnessProps = Partial<Omit<FacetProps, 'open' | 'onOpenChange' | 'selected' | 'onChange'>> & {

@@ -8,6 +8,9 @@ import type { MyActiveSprintEntry } from '@/hooks/useMyActiveSprints';
 import type { SprintBacklogTask } from '@/hooks/useSprintBacklog';
 import type { ProjectVelocity, SprintCapacity } from '@/hooks/useSprints';
 import type { ApiSprint, Task } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const projectIdMock = vi.fn<() => string | undefined>(() => 'proj-1');
 // The methodology action is withheld from a non-admin; these specs assert it, so they run as one.

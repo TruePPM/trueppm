@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { Program } from '@/api/types';
 import { MoveToProgramModal } from './MoveToProgramModal';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const usePrograms = vi.fn();
 const mutateAsync = vi.fn();

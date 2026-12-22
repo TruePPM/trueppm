@@ -47,6 +47,7 @@ function SeverityCountChips({
     <>
       {criticalCount > 0 && (
         <span
+          role="img"
           // Same tint-on-light combo as RiskChip's Critical level, not a solid
           // fill with white text: `bg-semantic-critical` is calibrated as TEXT
           // contrast on a dark surface (rule 41), not as a background under
@@ -60,6 +61,7 @@ function SeverityCountChips({
       )}
       {highCount > 0 && (
         <span
+          role="img"
           // `text-brand-accent-text` (#92400E, ≥6:1 on the accent-light tint) —
           // NOT `text-white dark:text-navy-900` on `bg-brand-accent-dark`, which reintroduces the
           // fill/border-weight-as-text-background bug RiskChip already fixed for

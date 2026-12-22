@@ -135,6 +135,7 @@ export function RiskPopover({ projectId, task, onClose }: RiskPopoverProps) {
                       <span className="text-neutral-text-disabled" aria-hidden="true">·</span>
                       <SeverityDots severity={risk.severity} />
                       <span
+                        role="img"
                         className="text-xs tppm-mono text-neutral-text-secondary"
                         aria-label={`Severity ${risk.severity} of 25`}
                       >

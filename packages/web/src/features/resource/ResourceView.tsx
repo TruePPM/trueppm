@@ -250,6 +250,7 @@ function TimelineStatusBar({
 }) {
   return (
     <div
+      role="group"
       className="flex-shrink-0 flex items-center gap-4 px-4 h-7 border-t border-neutral-border bg-neutral-surface-sunken text-xs text-neutral-text-secondary hidden md:flex"
       aria-label="Resource timeline summary"
     >
@@ -270,7 +271,7 @@ function TimelineStatusBar({
       )}
       <div className="flex-1" />
       {/* Legend */}
-      <div className="flex items-center gap-3" aria-label="Legend">
+      <div role="group" className="flex items-center gap-3" aria-label="Legend">
         <span className="flex items-center gap-1">
           <span
             className="w-2.5 h-2.5 rounded-chip bg-brand-primary inline-block"

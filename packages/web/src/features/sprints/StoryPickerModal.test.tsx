@@ -6,6 +6,9 @@ import type { Task } from '@/types';
 import type { ProductBacklog } from '@/features/project/backlog/types';
 import { StoryPickerModal } from './StoryPickerModal';
 import { makeSprint } from './sprintTestFixtures';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const demoModeMock = vi.hoisted(() => ({ isDemoReadOnly: false }));
 vi.mock('@/hooks/useDemoMode', () => ({

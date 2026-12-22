@@ -2,6 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectViewSet, ResolvedView } from '@/api/types';
 import { CustomizeViewsDialog, buildRows } from './CustomizeViewsDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const patch = vi.fn();
 const reset = vi.fn();

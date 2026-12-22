@@ -6,6 +6,9 @@ import type { Task } from '@/types';
 import { StoryDetailDrawer } from './StoryDetailDrawer';
 import type { ProductBacklog } from '../types';
 import { axiosRefusal } from '@/test/axiosError';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const patchMutate = vi.fn();
 // The real error object, not just `isError` — the drawer shapes the refusal

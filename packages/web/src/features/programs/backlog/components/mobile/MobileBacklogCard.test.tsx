@@ -45,7 +45,7 @@ describe('MobileBacklogCard', () => {
     const user = userEvent.setup();
     renderCard();
     const card = screen.getByRole('button', { name: 'Migrate the billing export' });
-    expect(card).toHaveTextContent('#4');
+    expect(card.parentElement).toHaveTextContent('#4');
     expect(screen.getByText('finance')).toBeInTheDocument();
     expect(screen.getByText('q3')).toBeInTheDocument();
     expect(screen.queryByText('hidden-third')).toBeNull();

@@ -1,6 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfirmDiscardDialog } from './ConfirmDiscardDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('<ConfirmDiscardDialog>', () => {
   it('renders an alertdialog with the right copy', () => {

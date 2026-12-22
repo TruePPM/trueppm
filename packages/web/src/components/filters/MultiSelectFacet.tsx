@@ -335,7 +335,15 @@ export function MultiSelectFacet({
           />
         </div>
       )}
-      <div className="overflow-y-auto" style={{ maxHeight: LIST_MAX_HEIGHT }}>
+      {/* The rows are menuitemcheckboxes. On desktop the panel around this is
+          the menu; the sheet has none, and its search field and footer may not
+          sit inside one, so the list itself is the menu there. */}
+      <div
+        className="overflow-y-auto"
+        style={{ maxHeight: LIST_MAX_HEIGHT }}
+        {...(presentation === 'sheet' &&
+          flat.length > 0 && { role: 'menu', 'aria-label': menuLabel })}
+      >
         {flat.length === 0 && (
           <p className="px-3 py-2 text-xs text-neutral-text-secondary">{noMatchLabel}</p>
         )}

@@ -191,6 +191,7 @@ export function PhaseMilestoneRail({
             ))}
             {overflow > 0 && (
               <span
+                role="img"
                 className="text-xs tppm-mono text-neutral-text-secondary px-1 py-px
                   rounded-chip bg-neutral-surface border border-neutral-border"
                 aria-label={`${overflow} more milestones in ${col.label}`}

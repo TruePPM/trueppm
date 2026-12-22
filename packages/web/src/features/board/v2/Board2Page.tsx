@@ -203,7 +203,9 @@ function ColumnHeader({ head, showWip }: { head: ColumnHead; showWip: boolean })
       className="flex min-w-0 items-center gap-2 px-1 text-xs font-medium text-p1-text-2"
     >
       <span className="truncate text-p1-text-1">{head.label}</span>
-      <span aria-label={`${head.count} cards`}>{head.count}</span>
+      <span role="img" aria-label={`${head.count} cards`}>
+        {head.count}
+      </span>
       {showWip && head.wipLimit != null && (
         <span
           className={

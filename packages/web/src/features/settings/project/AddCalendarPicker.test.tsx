@@ -3,6 +3,9 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { AddCalendarPicker } from './AddCalendarPicker';
 import type { Calendar } from '@/hooks/useProjectCalendars';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function cal(id: string, name: string, exceptionCount = 0): Calendar {
   return {

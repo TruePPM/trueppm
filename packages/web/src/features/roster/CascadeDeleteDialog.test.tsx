@@ -1,6 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { CascadeDeleteDialog } from './CascadeDeleteDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 /**
  * This dialog previously had no direct coverage — `RosterDetailPanel.test.tsx`
