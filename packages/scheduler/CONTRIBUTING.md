@@ -204,9 +204,9 @@ Whenever you add a conformance fixture or regenerate a snapshot (this corpus
 included), update its entry in `packages/wasm-scheduler/fixtures/PROVENANCE.json`;
 `test_wasm_conformance.py` fails on a missing or stale entry.
 
-The corpus and the fixture format are not yet published for other
-implementations to test against. That is tracked in #4165 (publish the
-conformance corpus) and #4164 (a JSON Schema for the project document).
+The corpus is published with each release, and the fixture format is the project
+document described by `project.schema.json` (from 0.5; see the README and
+<https://docs.trueppm.com/architecture/testing-another-implementation/>).
 
 ### The cross-version result-stability corpus
 
@@ -364,11 +364,17 @@ packages/scheduler/
 │   └── trueppm_scheduler/
 │       ├── __init__.py     # Public API exports
 │       ├── models.py       # Data classes: Task, Dependency, Project, Calendar
+│       ├── calendar.py     # working-day helpers (nth_working_day, working_day_count, ...)
+│       ├── forecast.py     # forecast_velocity_delivery, forecast_throughput_delivery, ...
+│       ├── graph_export.py # to_graph() and the GraphExport types
+│       ├── summary_rollup.py # roll_up_summary()
+│       ├── project.schema.json # JSON Schema of the project document (generated)
+│       ├── _slots.py       # slots/pickle helper for the dataclasses
 │       ├── engine/         # schedule(), monte_carlo(), CPM algorithms (a package, #4550)
 │       │   ├── __init__.py #   re-exports every engine name; import from here
 │       │   ├── errors.py, limits.py, results.py   # exceptions, MAX_* caps, result types
 │       │   ├── calendar_math.py, milestones.py     # working-day math, milestone instants
-│       │   ├── graph.py, summary.py, validate.py   # graph + cycles, summary expansion, input checks
+│       │   ├── graph.py, digraph.py, summary.py, validate.py   # graph + cycles, summary expansion, input checks
 │       │   ├── forward.py, backward.py, cpm.py     # CPM passes and floats; schedule()
 │       │   ├── replay.py                           # milestone state kept for derive.py
 │       │   └── montecarlo/                         # sampling, index, forward, run (monte_carlo())
@@ -436,10 +442,15 @@ reads the `main` copy. While `[Unreleased]` in [`CHANGELOG.md`](./CHANGELOG.md) 
 non-empty, `main` describes behavior the latest tag does not have. Review checklist
 for any MR that adds an `[Unreleased]` entry or edits the README:
 
-- Every README sentence that states behavior absent at the latest `scheduler-v*`
-  tag uses explicit future tense ("From 0.5, X will ...") or sits under a
-  `Ships in 0.X` note. The statement of the current release (0.4 today) stays in
-  present tense and must be true at the tag.
+- Every README sentence that states behavior absent at the latest **stable**
+  `scheduler-v*` tag (today `scheduler-v0.4.0`) uses explicit future tense ("From
+  0.5, X will ...") or sits under a `Ships in 0.X` note. A pre-release tag (`a`,
+  `b`, `rc`) does **not** count as the latest tag: the page describes the latest
+  stable release in present tense, and the note at the top of the README says which
+  pre-release tags carry the "From 0.X" behavior and which `[Unreleased]` items no
+  tag has yet (marked "unreleased"). The statement of the stable release stays in
+  present tense and must be true at its tag. The README carries one `==` pin, the
+  version in `pyproject.toml`, which `scripts/bump-readme-pins.sh` moves.
 - Walk the `[Unreleased]` entries, and for each one `grep` the README for the name
   or number it changes (a default, a cap, an exported name, an error message).
   Check each hit against `git show scheduler-v<latest>:packages/scheduler/src/...`.

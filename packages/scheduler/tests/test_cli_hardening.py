@@ -763,3 +763,29 @@ def test_load_project_error_lines_are_exact(
     with pytest.raises((KeyError, ValueError)) as inner:
         Project.from_json("[]")
     assert captured.err == f"error: invalid project file: {inner.value}\n"
+
+
+def test_help_shows_a_sample_project_file_and_the_seconds_unit(
+    capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    with pytest.raises(SystemExit):
+        _run(["--help"], monkeypatch)
+    out = capsys.readouterr().out
+    assert '"start_date": "2026-01-05"' in out
+    assert "SECONDS, not days" in out
+    assert "432000" in out
+
+
+def test_a_duration_given_in_days_is_refused_and_the_message_says_seconds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    path = tmp_path / "days.json"
+    path.write_text(
+        '{"id": "p", "name": "p", "start_date": "2026-01-05", '
+        '"tasks": [{"id": "a", "name": "a", "duration": 20}]}'
+    )
+    with pytest.raises(SystemExit):
+        _run(["schedule", str(path)], monkeypatch)
+    err = capsys.readouterr().err
+    assert "whole number of days" in err
+    assert "is a number of seconds" in err and "1728000" in err

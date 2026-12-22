@@ -416,7 +416,8 @@ class MonteCarloResult:
     ``p50``/``p80``/``p95`` are completion dates at those confidence levels, not
     three competing estimates: 50%, 80%, and 95% of simulated runs finished on or
     before each. P80 is the conventional commitment date; P50 sits later than the
-    deterministic :func:`schedule` finish by the expected slip. On a network of
+    deterministic :func:`schedule` finish by the expected slip (and equals it when
+    nothing varies). On a network of
     FS/SS links the CPM finish is the earliest any run can finish, so its own
     probability is low, not even. When all
     three are equal the project had nothing to vary (no three-point estimates, no

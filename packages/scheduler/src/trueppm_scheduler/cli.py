@@ -11,6 +11,20 @@ from trueppm_scheduler.engine import monte_carlo, schedule
 from trueppm_scheduler.engine.montecarlo.run import DEFAULT_RUNS
 from trueppm_scheduler.models import Project, Task
 
+_PROJECT_FILE_HELP = """\
+project file (JSON), minimal example:
+
+  {"id": "p", "name": "Demo", "start_date": "2026-01-05",
+   "tasks": [{"id": "a", "name": "Design", "duration": 432000},
+             {"id": "b", "name": "Build", "duration": 864000}],
+   "dependencies": [{"predecessor_id": "a", "successor_id": "b"}]}
+
+Durations, lags and floats are SECONDS, not days: 5 days is 432000 (5 x 86400).
+"duration": 5 is five seconds and is refused. Dates are YYYY-MM-DD. The full schema
+is project.schema.json in the installed package; see also the README's
+"The project document JSON Schema" section.
+"""
+
 
 def _needs_escape(cp: int) -> bool:
     return (
@@ -200,6 +214,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         prog="trueppm-scheduler",
         description="TruePPM scheduling engine — CPM and Monte Carlo",
+        epilog=_PROJECT_FILE_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
