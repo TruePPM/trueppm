@@ -4186,9 +4186,11 @@ def reject_scope_change(
     Team-owned gate (role>=ADMIN + project membership). Sets ``status=REJECTED``,
     clears ``task.sprint`` (removes from sprint) and forces ``sprint_pending=False``
     in one transaction, writes ``history_change_reason`` (ADR-0102 §4 — so the
-    timeline shows "removed from sprint" not a bare "Updated" pill), and rides the
-    recompute + broadcast on commit. The REJECTED row is retained for the audit
-    trail (it stays on the sprint after close). Idempotent.
+    timeline shows "removed from sprint" not a bare "Updated" pill), requests a
+    schedule recompute through the outbox in the same transaction (the task no longer
+    takes the sprint's start date as its floor, ADR-0168), and broadcasts on commit.
+    The REJECTED row is retained for the audit trail (it stays on the sprint after
+    close). Idempotent.
     """
     from trueppm_api.apps.projects.models import (
         ScopeChangeKind,
@@ -4227,6 +4229,12 @@ def reject_scope_change(
         task.sprint_pending = False
         task._change_reason = "scope rejected — removed from sprint"  # type: ignore[attr-defined]
         task.save(update_fields=["sprint", "sprint_pending"])
+        # The sprint start was this task's date floor (ADR-0168); without a recompute
+        # it stays scheduled at the start of a sprint it is no longer in.
+        from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+        from trueppm_api.apps.scheduling.services import enqueue_recalculate
+
+        enqueue_recalculate(str(task.project_id), reason=ScheduleRequestReason.TASK_CHANGE)
 
         project_id_str = str(task.project_id)
         sprint_id_str = str(sprint.pk)

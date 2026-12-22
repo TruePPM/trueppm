@@ -320,6 +320,12 @@ def pull_carryover_item_to_sprint(
         old_sprint_id = task.sprint_id
         task.sprint = target_locked
         task.save(update_fields=["sprint", "server_version"])
+        # The target sprint's start is now this task's date floor (ADR-0168). A task
+        # promoted in this call already requested one; the dedupe adopts that row.
+        from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+        from trueppm_api.apps.scheduling.services import enqueue_recalculate
+
+        enqueue_recalculate(str(task.project_id), reason=ScheduleRequestReason.TASK_CHANGE)
         # A promoted task may already sit in an ACTIVE sprint (moved there by the
         # board or a PATCH); pulling it into this PLANNED sprint is then a scope
         # removal, recorded exactly as ``TaskViewSet.perform_update`` does (#5403).
