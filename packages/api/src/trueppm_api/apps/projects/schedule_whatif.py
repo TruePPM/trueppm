@@ -638,6 +638,17 @@ def compute_verdict(
     }
     recomputed = None
     if mode == "recompute":
+        completed = sorted(
+            m.task_id
+            for m in moves
+            if tasks[m.task_id].actual_finish is not None
+            or float(tasks[m.task_id].percent_complete or 0) >= 100
+        )
+        if completed:
+            raise WhatIfInputError(
+                "A completed task's dates are fixed by what actually happened, so a "
+                "recompute cannot move or resize it: " + ", ".join(completed)
+            )
         recomputed = recompute(project, tasks, moves, durations)
         if recomputed is None:
             return None, engine_inputs

@@ -708,6 +708,82 @@ class TestCommitClassification:
 
 
 @pytest.mark.django_db
+class TestEngineRefusalsAre400:
+    """An input the engine refuses answers 400 with its message, never 500 (#5446)."""
+
+    @pytest.mark.parametrize(
+        ("row", "mode", "needle"),
+        [
+            ("completed_task_resized", "recompute", "completed task"),
+            ("duration_over_span_cap", "recompute", None),
+            ("finish_year_9999", "evaluate", None),
+            ("finish_year_9999", "recompute", None),
+            ("engine_refuses_project", "recompute", "refused"),
+            ("external_links_unschedulable", "recompute", "another project"),
+        ],
+    )
+    def test_each_row_is_400(
+        self,
+        client: APIClient,
+        viewer: Any,
+        cal: Calendar,
+        monkeypatch: pytest.MonkeyPatch,
+        row: str,
+        mode: str,
+        needle: str | None,
+    ) -> None:
+        from trueppm_scheduler.engine import InvalidScheduleInput
+
+        from trueppm_api.apps.scheduling import project_network
+
+        if row == "duration_over_span_cap":
+            cal = Calendar.objects.create(name="Every day", working_days=127, hours_per_day=8.0)
+        project = _project(cal, viewer)
+        task = _task(project, MONDAY, MONDAY + timedelta(days=4))
+        if row == "completed_task_resized":
+            task.percent_complete = 100
+            task.actual_start = MONDAY
+            task.actual_finish = MONDAY + timedelta(days=4)
+            task.save()
+            moves = [_move(task, MONDAY, MONDAY + timedelta(days=6))]
+        elif row == "duration_over_span_cap":
+            moves = [_move(task, date(1970, 1, 1), date(2100, 12, 31))]
+        elif row == "finish_year_9999":
+            moves = [_move(task, MONDAY, date(9999, 12, 31))]
+        else:
+            detail = (
+                project_network.EXTERNAL_LINKS_REFUSED_DETAIL
+                if row == "external_links_unschedulable"
+                else "The engine refused this project."
+            )
+
+            def refuse(*args: Any, **kwargs: Any) -> Any:
+                raise InvalidScheduleInput(detail)
+
+            monkeypatch.setattr(project_network, "build_project_network", refuse)
+            moves = [_move(task, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))]
+
+        resp = _post(client, project, moves, mode=mode)
+
+        assert resp.status_code == 400, resp.content
+        assert resp.json()
+        if needle is not None:
+            assert needle in str(resp.json()).lower() or needle in str(resp.json())
+        if row == "external_links_unschedulable":
+            assert str(project.pk) not in str(resp.json())
+
+    def test_completed_task_is_fine_on_evaluate(
+        self, client: APIClient, viewer: Any, cal: Calendar
+    ) -> None:
+        project = _project(cal, viewer)
+        task = _task(project, MONDAY, MONDAY + timedelta(days=4), percent_complete=100)
+
+        resp = _post(client, project, [_move(task, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))])
+
+        assert resp.status_code == 200
+
+
+@pytest.mark.django_db
 class TestRefusals:
     def test_task_outside_the_project_is_400(
         self, client: APIClient, viewer: Any, cal: Calendar

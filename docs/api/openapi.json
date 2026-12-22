@@ -34279,7 +34279,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid body: more than 500 moves, a duplicate task, finish before start, a task that is not a committed task of this project, or (recompute) a summary task or a cyclic network."
+                        "description": "Invalid body: more than 500 moves, a duplicate task, finish before start, a date outside 1970-2100, a task that is not a committed task of this project, or (recompute) a completed or summary task, a cyclic network, or a schedule the engine refuses or cannot represent."
                     },
                     "404": {
                         "description": "Unknown project."

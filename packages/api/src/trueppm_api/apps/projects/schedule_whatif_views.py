@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, ClassVar
 
 from django.core.cache import cache
@@ -30,15 +31,29 @@ from .agent_scope import apply_agent_strips
 from .baseline_variance_views import EXPERIMENTAL_EXTENSIONS
 from .models import Project
 
+DATE_RANGE_EXCEEDED_DETAIL = "Project schedule exceeds the representable date range."
+
 MODES = whatif.MODES
+
+# A schedule date outside this window is never a real plan, and a date near year 9999
+# overflows the engine's week and span arithmetic into a 500 (#5446).
+MOVE_MIN_DATE = date(1970, 1, 1)
+MOVE_MAX_DATE = date(2100, 12, 31)
+
+
+def _in_move_window(value: date) -> None:
+    if not MOVE_MIN_DATE <= value <= MOVE_MAX_DATE:
+        raise serializers.ValidationError(
+            f"Must be between {MOVE_MIN_DATE.isoformat()} and {MOVE_MAX_DATE.isoformat()}."
+        )
 
 
 class WhatIfMoveSerializer(serializers.Serializer[dict[str, Any]]):
     """One task's proposed span from the client's local preview."""
 
     task_id = serializers.UUIDField()
-    start = serializers.DateField()
-    finish = serializers.DateField()
+    start = serializers.DateField(validators=[_in_move_window])
+    finish = serializers.DateField(validators=[_in_move_window])
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs["finish"] < attrs["start"]:
@@ -229,8 +244,9 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
             400: OpenApiResponse(
                 description=(
                     "Invalid body: more than 500 moves, a duplicate task, finish before "
-                    "start, a task that is not a committed task of this project, or (recompute) "
-                    "a summary task or a cyclic network."
+                    "start, a date outside 1970-2100, a task that is not a committed task of "
+                    "this project, or (recompute) a completed or summary task, a cyclic network, "
+                    "or a schedule the engine refuses or cannot represent."
                 )
             ),
             404: OpenApiResponse(description="Unknown project."),
@@ -259,9 +275,14 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
 
         try:
             verdict, engine_inputs = whatif.compute_verdict(project, mode, moves, access)
-        except (whatif.WhatIfInputError, CyclicDependencyError) as exc:
+        except (CyclicDependencyError, ValueError) as exc:
+            # WhatIfInputError and the engine's InvalidScheduleInput are both ValueErrors.
             # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except OverflowError:
+            return Response(
+                {"detail": DATE_RANGE_EXCEEDED_DETAIL}, status=status.HTTP_400_BAD_REQUEST
+            )
         payload = {
             "mode": mode,
             "verdict": verdict,
