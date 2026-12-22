@@ -158,9 +158,11 @@ class SyncTaskSerializer(serializers.ModelSerializer[Task]):
     it raw showed an offline client a phase at 0% that reads 60% online. The override
     in ``to_representation`` mirrors ``TaskSerializer.to_representation``. The value
     is computed when the row is pulled. A child's edit bumps the child's
-    ``sync_seq``, not the parent's, so the pull view adds the changed rows' ancestors
-    to a delta (``ProjectSyncView._task_delta_filter``, #5400); the ancestors are
-    served at their current rollup without a ``sync_seq`` bump.
+    ``sync_seq``, not the parent's, so the pull view adds the changed rows' ancestors,
+    and the milestones their sprints target, to a delta
+    (``ProjectSyncView._task_delta_filter``, #5400). A row the change no longer points
+    at (a former parent, a sprint a task left, a milestone a sprint was retargeted away
+    from) is restamped by its writer instead.
     """
 
     # Computed (ADR-0293): a non-subtask task with >=1 structural (non-subtask)

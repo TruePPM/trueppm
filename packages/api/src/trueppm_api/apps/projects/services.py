@@ -3836,6 +3836,29 @@ def _revert_pending_injections(task: Any, sprint: Any) -> list[Any]:
     return rows
 
 
+def restamp_for_sync_delta(model: Any, ids: Any) -> None:
+    """Re-serve rows whose read-time rollup lost an input that no longer points at them.
+
+    A milestone's sync ``percent_complete`` rolls up the sprints that target it, and
+    the delta pull finds those milestones through the changed rows' *current* links
+    (``ProjectSyncView._task_delta_filter``, #5400). A task that left a sprint and a
+    sprint retargeted away from a milestone no longer link to the row whose rollup
+    moved, so the writer, the one place that still knows the old link, restamps it.
+    ``server_version`` is left alone (see ``stamp_rows_with_sync_seq``).
+    """
+    from trueppm_api.apps.sync.sequence import stamp_rows_with_sync_seq
+
+    wanted = [pk for pk in ids if pk is not None]
+    if not wanted:
+        return
+    # atomic: a no-op savepoint inside the writer's transaction, and it keeps the draw
+    # and the stamp in one commit for a caller in autocommit (#2617).
+    with transaction.atomic():
+        stamp_rows_with_sync_seq(
+            model, model._base_manager.filter(pk__in=wanted).values_list("pk", "project_id")
+        )
+
+
 def maybe_record_scope_removal(task: Any, old_sprint_id: Any, by: Any) -> bool:
     """Record a task leaving an ACTIVE sprint on an update (#5282).
 
@@ -3863,7 +3886,13 @@ def maybe_record_scope_removal(task: Any, old_sprint_id: Any, by: Any) -> bool:
 
     old_id = str(old_sprint_id) if old_sprint_id else None
     new_id = str(task.sprint_id) if task.sprint_id else None
-    if old_id is None or old_id == new_id or task.is_subtask:
+    if old_id is None or old_id == new_id:
+        return False
+    # The sprint the task left (any state) now rolls up without it, and so does the
+    # milestone it targets; the delta pull reaches that milestone through a restamped
+    # sprint, since the task no longer names it (#5400).
+    restamp_for_sync_delta(Sprint, [old_id])
+    if task.is_subtask:
         return False
     if task.type == TaskType.EPIC and not task.sprint_pending:
         return False
@@ -6200,6 +6229,10 @@ def unbind_sprint_milestone(sprint: Any) -> Any:
         lambda: broadcast_board_event(project_id_str, "sprint_updated", {"id": sprint_id_str})
     )
     recompute_milestone_rollup(old_milestone_id)
+    # The freed milestone's rollup moved, but no changed sprint targets it now (#5400).
+    from trueppm_api.apps.projects.models import Task
+
+    restamp_for_sync_delta(Task, [old_milestone_id])
     return sprint
 
 

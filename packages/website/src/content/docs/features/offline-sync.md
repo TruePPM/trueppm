@@ -343,7 +343,8 @@ sprint-driven rollup (ADR-0074), instead of the stored column,
 which nothing writes for a summary row. Until then an offline client can show a phase at
 0% that reads 60% online. The rollup is computed when the row is pulled. A child's edit
 moves the child's `sync_seq`, not the parent's, so a **delta** pull also serves every
-ancestor of a changed task, at its current rollup and without a `sync_seq` bump of its own.
-A client upserts those rows like any other, so a phase's percent and `is_phase` flag
-are current after the next pull. A task moved out of a parent refreshes its new ancestors,
-not the old ones.
+ancestor of a changed task, and every milestone targeted by a changed sprint or by the
+sprint of a changed task, at its current rollup. A parent a task was moved out of (outdent,
+move, undo), the sprint a task left, and a milestone a sprint was retargeted away from are
+re-served too. A client upserts those rows like any other, so a phase's percent and
+`is_phase` flag, and a milestone's percent, are current after the next pull.

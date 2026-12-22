@@ -632,13 +632,30 @@ def _restore_shape(locked: Any, task_model: Any) -> int:
             project_id=locked.project_id,
         )
     }
-    for task_id, path in (locked.shape_before or {}).items():
-        target = rows_by_id.get(task_id)
-        if target is None or str(target.wbs_path) == path:
-            continue
+    from trueppm_api.apps.projects.models import restamp_wbs_lineage, wbs_ancestor_paths
+
+    moving = [
+        (target, path)
+        for task_id, path in (locked.shape_before or {}).items()
+        if (target := rows_by_id.get(task_id)) is not None and str(target.wbs_path) != path
+    ]
+    # The rows a moved row leaves are its ancestors as they stand now, before the
+    # rewrite renumbers them. Captured by pk, because their paths may move too (#5400).
+    former_paths = wbs_ancestor_paths(str(target.wbs_path) for target, _ in moving)
+    former_ids = (
+        list(
+            task_model.objects.filter(
+                project_id=locked.project_id, wbs_path__in=sorted(former_paths), is_deleted=False
+            ).values_list("pk", flat=True)
+        )
+        if former_paths
+        else []
+    )
+    for target, path in moving:
         target.wbs_path = path
         target.save(update_fields=["wbs_path"])
         restored += 1
+    restamp_wbs_lineage(former_ids)
     return restored
 
 

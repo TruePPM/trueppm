@@ -1428,12 +1428,16 @@ def test_delta_pull_serves_every_ancestor_of_a_deep_tree_with_constant_extra_que
     since = authed_client.get(_url(project), {"since": "0"}).data["timestamp"]
 
     leaf = chain[-1]
+    seq_before = dict(
+        Task.objects.filter(pk__in=[t.pk for t in chain[:-1]]).values_list("pk", "sync_seq")
+    )
     leaf.percent_complete = 50
-    with CaptureQueriesContext(connection) as ctx:
-        leaf.save()
-    # Write cost: the edit still touches only the child row; no ancestor is written.
-    writes = [q for q in ctx.captured_queries if q["sql"].lstrip().upper().startswith("UPDATE")]
-    assert all("projects_task" not in q["sql"] or q["sql"].count("WHERE") == 1 for q in writes)
+    leaf.save()
+    # Write cost: the edit still moves only the child row's cursor; no ancestor is written.
+    seq_after = dict(
+        Task.objects.filter(pk__in=[t.pk for t in chain[:-1]]).values_list("pk", "sync_seq")
+    )
+    assert seq_after == seq_before
 
     served = _delta_tasks(authed_client, project, since)
     assert {str(t.pk) for t in chain} == set(served)
@@ -1460,3 +1464,195 @@ def test_cold_start_pull_does_not_run_the_ancestor_lookup(
     assert not [
         q for q in ctx.captured_queries if "DISTINCT" in q["sql"] and "wbs_path" in q["sql"]
     ]
+
+
+@pytest.fixture
+def owner_client(project: Project) -> APIClient:
+    owner = User.objects.create_user(username="sync_owner", password="pw")
+    ProjectMembership.objects.create(project=project, user=owner, role=Role.OWNER)
+    c = APIClient()
+    c.force_authenticate(user=owner)
+    return c
+
+
+def _phase_with_children(
+    project: Project, root: str, percents: list[int]
+) -> tuple[Task, list[Task]]:
+    phase = Task.objects.create(project=project, name=f"Phase {root}", duration=1, wbs_path=root)
+    children = [
+        Task.objects.create(
+            project=project,
+            name=f"C{root}.{n}",
+            duration=1,
+            wbs_path=f"{root}.{n}",
+            percent_complete=pct,
+        )
+        for n, pct in enumerate(percents, start=1)
+    ]
+    # Declare the container now, as the first restructure would, so a later move that
+    # leaves it a child writes nothing to it: only the restamp can re-serve it.
+    from trueppm_api.apps.projects.models import resync_container_declarations
+
+    resync_container_declarations(phase)
+    phase.refresh_from_db()
+    return phase, children
+
+
+def _full(client: APIClient, project: Project) -> tuple[int, dict[str, dict[str, object]]]:
+    resp = client.get(_url(project), {"since": "0"})
+    return resp.data["timestamp"], {t["id"]: t for t in resp.data["changes"]["tasks"]["updated"]}
+
+
+@pytest.mark.django_db
+def test_delta_pull_after_an_outdent_re_serves_the_parent_the_task_left(
+    authed_client: APIClient, owner_client: APIClient, project: Project
+) -> None:
+    phase, (_done, left) = _phase_with_children(project, "1", [100, 0])
+    since, full = _full(authed_client, project)
+    assert full[str(phase.pk)]["percent_complete"] == 50
+
+    resp = owner_client.post(f"/api/v1/projects/{project.pk}/tasks/{left.pk}/outdent/")
+    assert resp.status_code == 200, resp.content
+
+    served = _delta_tasks(authed_client, project, since)
+    assert str(phase.pk) in served
+    assert served[str(phase.pk)]["percent_complete"] == 100
+    assert served[str(phase.pk)]["server_version"] == full[str(phase.pk)]["server_version"]
+
+
+@pytest.mark.django_db
+def test_delta_pull_after_a_move_out_and_its_undo_re_serves_each_former_parent(
+    authed_client: APIClient, owner_client: APIClient, project: Project
+) -> None:
+    phase_a, (_done, moved) = _phase_with_children(project, "1", [100, 0])
+    phase_b, _ = _phase_with_children(project, "2", [0])
+    since, full = _full(authed_client, project)
+    assert full[str(phase_a.pk)]["percent_complete"] == 50
+
+    resp = owner_client.post(
+        f"/api/v1/projects/{project.pk}/tasks/{moved.pk}/reparent/",
+        {"new_parent_id": str(phase_b.pk)},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.content
+    served = _delta_tasks(authed_client, project, since)
+    assert served[str(phase_a.pk)]["percent_complete"] == 100
+
+    since, _ = _full(authed_client, project)
+    undo = owner_client.post(
+        f"/api/v1/structural-operations/{resp.json()['operation_id']}/undo/", {}, format="json"
+    )
+    assert undo.status_code == 200, undo.content
+    # B lost the row on undo; read time sees only A, the row's new ancestor.
+    served = _delta_tasks(authed_client, project, since)
+    assert str(phase_b.pk) in served
+    assert str(phase_a.pk) in served
+    assert served[str(phase_a.pk)]["percent_complete"] == 50
+
+
+@pytest.mark.django_db
+def test_delta_pull_after_a_child_delete_re_serves_its_parent(
+    authed_client: APIClient, owner_client: APIClient, project: Project
+) -> None:
+    phase, (_done, gone) = _phase_with_children(project, "1", [100, 0])
+    since, _ = _full(authed_client, project)
+
+    assert owner_client.delete(f"/api/v1/tasks/{gone.pk}/").status_code == 204
+
+    served = _delta_tasks(authed_client, project, since)
+    assert served[str(phase.pk)]["percent_complete"] == 100
+
+
+def _milestone_with_active_sprint(project: Project) -> tuple[Task, Sprint, Task]:
+    from trueppm_api.apps.projects.models import SprintState, TaskStatus
+
+    milestone = Task.objects.create(
+        project=project,
+        name="Launch",
+        duration=0,
+        is_milestone=True,
+        wbs_path="9",
+        early_start=date(2026, 4, 30),
+        early_finish=date(2026, 4, 30),
+        milestone_at_day_end=True,
+    )
+    sprint = Sprint.objects.create(
+        project=project,
+        name="S1",
+        start_date=date(2026, 4, 1),
+        finish_date=date(2026, 4, 14),
+        state=SprintState.ACTIVE,
+        target_milestone=milestone,
+        committed_points=5,
+        committed_task_count=1,
+    )
+    work = Task.objects.create(
+        project=project,
+        name="Story",
+        duration=1,
+        wbs_path="10",
+        sprint=sprint,
+        story_points=5,
+        status=TaskStatus.IN_PROGRESS,
+    )
+    return milestone, sprint, work
+
+
+@pytest.mark.django_db
+def test_delta_pull_after_a_sprint_task_completes_re_serves_the_milestone(
+    authed_client: APIClient, project: Project
+) -> None:
+    from trueppm_api.apps.projects.models import TaskStatus
+
+    milestone, _sprint, work = _milestone_with_active_sprint(project)
+    since, full = _full(authed_client, project)
+    assert full[str(milestone.pk)]["percent_complete"] == 0
+
+    work.status = TaskStatus.COMPLETE
+    work.save()
+
+    served = _delta_tasks(authed_client, project, since)
+    assert served[str(milestone.pk)]["percent_complete"] == 100
+
+
+@pytest.mark.django_db
+def test_delta_pull_after_a_task_leaves_the_sprint_re_serves_the_milestone(
+    authed_client: APIClient, owner_client: APIClient, project: Project
+) -> None:
+    from trueppm_api.apps.projects.models import TaskStatus
+
+    milestone, _sprint, work = _milestone_with_active_sprint(project)
+    work.status = TaskStatus.COMPLETE
+    work.save()
+    since, full = _full(authed_client, project)
+    assert full[str(milestone.pk)]["percent_complete"] == 100
+
+    resp = owner_client.patch(f"/api/v1/tasks/{work.pk}/", {"sprint": None}, format="json")
+    assert resp.status_code == 200, resp.content
+
+    served = _delta_tasks(authed_client, project, since)
+    assert served[str(milestone.pk)]["percent_complete"] == 0
+
+
+@pytest.mark.django_db
+def test_delta_pull_after_a_sprint_retarget_re_serves_the_old_milestone(
+    authed_client: APIClient, owner_client: APIClient, project: Project
+) -> None:
+    from trueppm_api.apps.projects.models import TaskStatus
+
+    milestone, sprint, work = _milestone_with_active_sprint(project)
+    work.status = TaskStatus.COMPLETE
+    work.save()
+    other = Task.objects.create(
+        project=project, name="Other", duration=0, is_milestone=True, wbs_path="11"
+    )
+    since, _ = _full(authed_client, project)
+
+    resp = owner_client.patch(
+        f"/api/v1/sprints/{sprint.pk}/", {"target_milestone": str(other.pk)}, format="json"
+    )
+    assert resp.status_code == 200, resp.content
+
+    served = _delta_tasks(authed_client, project, since)
+    assert str(milestone.pk) in served
+    assert str(other.pk) in served

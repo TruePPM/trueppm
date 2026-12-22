@@ -658,24 +658,43 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
 
     @staticmethod
     def _task_delta_filter(project: Project, since: int) -> Any:
-        """The Task rows a delta pull serves: those past ``since``, plus their ancestors.
+        """The Task rows a delta pull serves: those past ``since``, plus rollups they move.
 
-        A summary row's ``percent_complete`` and ``is_phase`` are read-time rollups of
-        its descendants, but a descendant's edit moves only the descendant's
-        ``sync_seq``. Without the ancestors the client keeps the summary's old rollup
-        until the summary itself changes (#5400). Serving them at read time, rather
-        than bumping every ancestor's ``sync_seq`` on each child write, adds no write
-        amplification and covers every write path that moves a child (REST, sync
-        upload, CPM write-back, status rollups) without touching each one. The cost is
-        one extra query returning the changed rows' paths, and a re-served ancestor
-        that did not change is harmless under upsert. A cold start (``since=0``) already
-        serves every row, so it skips the lookup. Ancestors are matched by the current
-        ``wbs_path`` of the changed rows, so a child moved out of a parent refreshes its
-        new ancestors but not the old ones.
+        Two values on a task row are read-time rollups of *other* rows, and an edit to
+        those rows moves only their own ``sync_seq`` (#5400):
+
+        - a summary row's ``percent_complete`` and ``is_phase`` roll up its subtree, so
+          the delta adds every ancestor of a changed row;
+        - a milestone's ``percent_complete`` rolls up the sprints that target it
+          (ADR-0074), so the delta adds the milestones targeted by a changed sprint or by
+          the sprint of a changed task.
+
+        Serving them at read time, rather than bumping each one on every child write,
+        adds no write amplification and covers every writer of a child (REST, sync
+        upload, CPM write-back, status rollups). The cost is one extra query returning
+        the changed rows' paths; the milestone half is a subquery of the main query. A
+        re-served row that did not change is harmless under upsert. A cold start
+        (``since=0``) already serves every row, so it skips both.
+
+        Read time sees only where a row *is*, never where it was: a row a child moved
+        out of, a sprint a task left and a milestone a sprint was retargeted away from
+        are restamped by their writers instead (``restamp_wbs_lineage``,
+        ``maybe_record_scope_removal``, the sprint retarget paths).
         """
         base = Q(project=project, sync_seq__gt=since)
         if since <= 0:
             return base
+        changed_sprints = Sprint.objects.filter(
+            Q(project=project, sync_seq__gt=since)
+            | Q(
+                pk__in=Task.objects.filter(
+                    project=project, sync_seq__gt=since, sprint__isnull=False
+                ).values("sprint_id")
+            )
+        ).values("target_milestone_id")
+        delta = base | Q(
+            project=project, is_milestone=True, is_deleted=False, pk__in=changed_sprints
+        )
         paths = (
             Task.objects.filter(project=project, sync_seq__gt=since, wbs_path__isnull=False)
             .values_list("wbs_path", flat=True)
@@ -683,8 +702,8 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
         )
         ancestors = wbs_ancestor_paths(str(path) for path in paths)
         if not ancestors:
-            return base
-        return base | Q(project=project, wbs_path__in=sorted(ancestors), is_deleted=False)
+            return delta
+        return delta | Q(project=project, wbs_path__in=sorted(ancestors), is_deleted=False)
 
     @staticmethod
     def _calendar_delta(

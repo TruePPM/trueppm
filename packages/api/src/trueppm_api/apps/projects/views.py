@@ -204,6 +204,7 @@ from trueppm_api.apps.projects.models import (
     format_qualified_ref,
     format_short_id_display,
     is_agent_token,
+    restamp_wbs_lineage,
     resync_container_declarations,
     resync_structural_parent_after_delete,
     structural_parent,
@@ -12221,6 +12222,10 @@ class TaskOutdentView(IdempotencyMixin, APIView):
             # an emptied accidental container declared, which is the identity change
             # `auto_container` exists to make reversible.
             resync_container_declarations(task, former_parent)
+            # The former parent lost the task and its followers; a delta pull reads only
+            # the changed rows' new paths, so re-serve the old lineage explicitly (#5400).
+            if former_parent is not None:
+                restamp_wbs_lineage([former_parent.pk])
 
             # Assignment warning if the task gained children (adopted followers).
             warning: str | None = None
@@ -12507,6 +12512,10 @@ class TaskReparentView(IdempotencyMixin, APIView):
             # `former_parent` may have lost its last. A move to root has no new parent
             # and a move out of root has no former one — the helper skips the None.
             resync_container_declarations(new_parent, former_parent)
+            # The former parent's subtree lost the task; a delta pull reads only the
+            # changed rows' new paths, so re-serve the old lineage explicitly (#5400).
+            if former_parent is not None:
+                restamp_wbs_lineage([former_parent.pk])
 
             # Warning: new parent just became a summary and has resource assignments.
             warning: str | None = None
@@ -19020,7 +19029,10 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
             recompute_milestone_rollup(instance.target_milestone_id)
 
     def perform_update(self, serializer: BaseSerializer[Sprint]) -> None:
-        from trueppm_api.apps.projects.services import recompute_milestone_rollup
+        from trueppm_api.apps.projects.services import (
+            recompute_milestone_rollup,
+            restamp_for_sync_delta,
+        )
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         # ADR-0074: capture pre-save target_milestone so a re-link recomputes
@@ -19040,6 +19052,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         new_milestone_id = instance.target_milestone_id
         if old_milestone_id is not None and old_milestone_id != new_milestone_id:
             recompute_milestone_rollup(old_milestone_id)
+            # No changed sprint targets the old milestone any more, so the delta pull
+            # cannot find it on its own (#5400).
+            restamp_for_sync_delta(Task, [old_milestone_id])
         if new_milestone_id is not None:
             recompute_milestone_rollup(new_milestone_id)
 
