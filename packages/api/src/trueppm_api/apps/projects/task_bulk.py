@@ -39,6 +39,7 @@ path needs because it aborts wholesale:
 from __future__ import annotations
 
 import dataclasses
+import logging
 import uuid
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
@@ -62,7 +63,8 @@ if TYPE_CHECKING:
 
     from trueppm_api.apps.projects.dependency_batch import DependencyBatchGraph
     from trueppm_api.apps.projects.models import Project, Task
-    from trueppm_api.apps.scheduling.graph_guard import TypedEdge
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Reject / skip vocabulary
@@ -1319,14 +1321,25 @@ def _lock_linkable_endpoints(survivors: list[_EdgeEntry], ctx: BulkContext) -> d
     }
 
 
-def _typed_edge(row: dict[str, Any], pred: str, succ: str) -> TypedEdge | None:
-    """The link a row proposes, or ``None`` when its type or lag is not valid as sent."""
-    from trueppm_api.apps.projects.models import DEPENDENCY_TYPE_CHOICES
+def _refuse_self_links(survivors: list[_EdgeEntry], out: BulkOutcome) -> list[_EdgeEntry]:
+    """Refuse every row that links a task to itself; return the others.
 
-    dep_type, lag = row.get("dep_type", "FS"), row.get("lag", 0)
-    if dep_type not in dict(DEPENDENCY_TYPE_CHOICES) or type(lag) is not int:
-        return None
-    return (pred, succ, dep_type, lag)
+    Reported task by task, in the order the tasks first appear.
+    """
+    by_task: dict[str, list[int]] = {}
+    for index, _row, pred, succ in survivors:
+        if pred == succ:
+            by_task.setdefault(pred, []).append(index)
+    for task_id, indexes in by_task.items():
+        for index in indexes:
+            out.dep_reject(
+                index, CODE_SELF_REFERENCE, "A task cannot depend on itself.", offending=[task_id]
+            )
+    return [entry for entry in survivors if entry[2] != entry[3]]
+
+
+#: Loops the batch guard looks for before it leaves the rest to each link's own check.
+MAX_GUARD_PASSES = 8
 
 
 def _guard_edge_graph(
@@ -1343,6 +1356,10 @@ def _guard_edge_graph(
     edges lying on the reported path and re-runs. A pass that finds a cycle composed
     entirely of *already-persisted* edges terminates the loop — that is a pre-existing
     condition this batch did not introduce and cannot fix by rejecting its own rows.
+
+    Stops after ``MAX_GUARD_PASSES`` loops. The edges left are then decided in order by
+    their own validation, which refuses the one that closes a loop and keeps the earlier
+    ones, as if they had been sent one at a time.
     """
     from trueppm_scheduler import InvalidScheduleInput
 
@@ -1351,8 +1368,9 @@ def _guard_edge_graph(
         validate_task_graph,
     )
 
-    if not survivors:
-        return survivors
+    remaining = _refuse_self_links(survivors, out)
+    if not remaining:
+        return remaining
 
     project_graph = graph.project_graph(ctx.project.pk)
     children_map = project_graph.children_map
@@ -1360,27 +1378,20 @@ def _guard_edge_graph(
     # unordered DB row order (and decides which batch edges get rejected).
     persisted: list[tuple[str, str]] = sorted((p, s) for p, s, _t, _lag in project_graph.links)
 
-    remaining = list(survivors)
-    while remaining:
+    for _pass in range(MAX_GUARD_PASSES):
+        if not remaining:
+            break
         batch_edges = [(pred, succ) for _idx, _row, pred, succ in remaining]
         try:
             validate_task_graph(persisted + batch_edges, children_map=children_map)
         except InfeasibleGraphError as exc:
-            # Both verdicts reduce to the same shape — a set of offending (pred, succ)
-            # pairs — so they share one rejection pass. A self-reference is the edge
-            # (x, x) for each blamed node x; a cycle is the adjacent pairs along the
-            # reported path.
-            if exc.reason == "self_reference":
-                offending_pairs = {(node, node) for node in exc.offending}
-                code = CODE_SELF_REFERENCE
-                message = "A task cannot depend on itself."
-            else:
-                offending_pairs = _cycle_edge_pairs(exc.offending)
-                code = CODE_CYCLIC_DEPENDENCY
-                message = "This dependency would create a cycle."
-
             kept = _drop_offending_edges(
-                remaining, offending_pairs, out, code, message, exc.offending
+                remaining,
+                _cycle_edge_pairs(exc.offending),
+                out,
+                CODE_CYCLIC_DEPENDENCY,
+                "This dependency would create a cycle.",
+                exc.offending,
             )
             if kept is None:
                 # Nothing of ours is on the offending path — it lies entirely in
@@ -1411,10 +1422,10 @@ def apply_dependency_edges(
     for the rare case that does.
 
     The project graph is loaded once, after the endpoints are locked, and shared by the
-    guard and by every link's own validation (:class:`DependencyBatchGraph`).
+    guard and by every link's own validation (:class:`DependencyBatchGraph`). The engine
+    confirms the graph the accepted links leave before any of them is kept.
     """
     from trueppm_api.apps.projects.dependency_batch import DependencyBatchGraph
-    from trueppm_api.apps.projects.serializers import CycleDetectedError, DependencySerializer
 
     if not edge_rows:
         return set()
@@ -1424,13 +1435,48 @@ def apply_dependency_edges(
         return set()
     graph = DependencyBatchGraph(_lock_linkable_endpoints(resolved, ctx))
     survivors = _guard_edge_graph(resolved, ctx, out, graph)
-    graph.propose([_typed_edge(row, pred, succ) for _index, row, pred, succ in survivors])
+    before = (len(out.dep_applied), len(out.dep_rejected))
+    try:
+        with transaction.atomic(savepoint=True):
+            recalc_project_ids = _write_edges(survivors, ctx, out, graph)
+            if not graph.confirm():
+                raise _GraphNotConfirmed
+    except _GraphNotConfirmed:
+        # The engine has the last word: a graph it does not take is not kept, and each
+        # link is then checked by the engine on its own, like a single one.
+        logger.warning("Bulk links for project %s were checked one at a time.", ctx.project.pk)
+        del out.dep_applied[before[0] :]
+        del out.dep_rejected[before[1] :]
+        recalc_project_ids = _write_edges(survivors, ctx, out, None)
+    return recalc_project_ids
+
+
+class _GraphNotConfirmed(Exception):
+    """The engine does not take the graph a batch's links were added to."""
+
+
+def _write_edges(
+    survivors: list[_EdgeEntry],
+    ctx: BulkContext,
+    out: BulkOutcome,
+    graph: DependencyBatchGraph | None,
+) -> set[str]:
+    """Validate and save each edge in order; return the projects they reschedule.
+
+    Args:
+        survivors: The edges the batch guard let through.
+        ctx: The batch being written.
+        out: Receives one applied or rejected entry per edge.
+        graph: The loaded graph the edges are validated against, or ``None`` to validate
+            each from the database.
+    """
+    from trueppm_api.apps.projects.serializers import CycleDetectedError, DependencySerializer
+
     context = {**_row_serializer_context(ctx), "dependency_batch": graph}
     recalc_project_ids: set[str] = set()
     accepted_cross_ends: set[str] = set()
 
-    for position, (index, row, pred, succ) in enumerate(survivors):
-        graph.start(position)
+    for index, row, pred, succ in survivors:
         payload = {
             "predecessor": pred,
             "successor": succ,
@@ -1465,7 +1511,8 @@ def apply_dependency_edges(
                 )
             # Only once the savepoint is released: a link the database refused is not
             # in the graph the next one is checked against.
-            graph.record(instance)
+            if graph is not None:
+                graph.record(instance)
         except PermissionDenied as exc:
             del out.dep_applied[before[0] :]
             out.dep_reject(index, CODE_FORBIDDEN, str(exc.detail))

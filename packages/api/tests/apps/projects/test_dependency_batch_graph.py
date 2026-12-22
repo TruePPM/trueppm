@@ -8,11 +8,13 @@ in the same order and with the same words, so most tests here run a batch both w
 
 from __future__ import annotations
 
+import math
 import random
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
+from itertools import pairwise
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -22,10 +24,10 @@ from django.core.validators import MaxValueValidator
 from django.db import DatabaseError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
-from trueppm_scheduler import find_cycle
+from trueppm_scheduler import expand_summary_dependencies, find_cycle
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.dependency_batch import DependencyBatchGraph
+from trueppm_api.apps.projects.dependency_batch import MAX_NAMED_CYCLES, DependencyBatchGraph
 from trueppm_api.apps.projects.models import (
     MAX_PROJECT_SPAN_DAYS,
     Calendar,
@@ -35,6 +37,7 @@ from trueppm_api.apps.projects.models import (
     Task,
     project_span_days,
 )
+from trueppm_api.apps.projects.task_bulk import MAX_GUARD_PASSES
 
 URL = "/api/v1/projects/{pk}/tasks/bulk/"
 
@@ -149,7 +152,7 @@ class World:
 CASES = [
     (seed, linked, disorder)
     for seed in range(8)
-    for linked, disorder in ((False, 0.15), (True, 0.15), (True, 0.6))
+    for linked, disorder in ((False, 0.15), (True, 0.15), (True, 0.6), (True, 1.0))
 ]
 
 
@@ -333,7 +336,7 @@ def test_work_on_the_whole_graph_does_not_grow_with_the_batch(world: World, link
 
     small, large = cost(5), cost(50)
     assert small == large
-    assert large[1] <= 3
+    assert large[1] <= (5 if linked else 3)
 
 
 def test_one_refusal_costs_few_engine_calls(world: World) -> None:
@@ -346,4 +349,145 @@ def test_one_refusal_costs_few_engine_calls(world: World) -> None:
     with patch("trueppm_api.apps.projects.dependency_batch.find_cycle", counted):
         links = _both_ways(world, rows)
     assert 20 in [row["index"] for row in links["rejected"]]
-    assert counted.call_count < 25
+    assert counted.call_count == 2
+
+
+@contextmanager
+def links_read_by_the_engine() -> Iterator[list[int]]:
+    """How many links each engine check was given, in call order."""
+    sizes: list[int] = []
+
+    def cycle(edges: list[Any], *args: Any, **kwargs: Any) -> Any:
+        sizes.append(len(edges))
+        return find_cycle(edges, *args, **kwargs)
+
+    def expand(tasks: list[Any], deps: list[Any], *args: Any) -> Any:
+        sizes.append(len(deps))
+        return expand_summary_dependencies(tasks, deps, *args)
+
+    apps = "trueppm_api.apps"
+    with (
+        patch(f"{apps}.projects.serializers.find_cycle", cycle),
+        patch(f"{apps}.projects.dependency_batch.find_cycle", cycle),
+        patch(f"{apps}.scheduling.graph_guard.find_cycle", cycle),
+        patch(f"{apps}.scheduling.graph_guard.expand_summary_dependencies", expand),
+    ):
+        yield sizes
+
+
+def _chained(world: World) -> tuple[list[Task], list[Task], list[dict[str, Any]]]:
+    """Link every leaf of the first project to the next; return phases, leaves, links."""
+    phases = [world.tasks[0][i] for i in (0, 4, 8)]
+    leaves = [t for i, t in enumerate(world.tasks[0]) if i not in (0, 4, 8)]
+    chain = [_link(a, b, "SS") for a, b in pairwise(leaves)]
+    for a, b in pairwise(leaves):
+        Dependency.objects.create(predecessor=a, successor=b, dep_type="SS")
+    return phases, leaves, chain
+
+
+def _refused_rows(world: World, kind: str, size: int) -> list[dict[str, Any]]:
+    """``size`` links the chain of :func:`_chained` refuses, for one reason or for all."""
+    phases, leaves, chain = _chained(world)
+    last_of_phase = leaves[8]
+    kinds = {
+        "circular": [_link(b, a) for i, a in enumerate(leaves) for b in leaves[i + 1 :]],
+        "duplicate": chain,
+        "conflicting": [_link(phases[2], leaves[9], "FS"), _link(phases[2], leaves[9], "FF")],
+        "from a phase start": [_link(p, t, "SS") for p in phases for t in leaves[9:]],
+        "too long": [_link(leaves[0], last_of_phase, lag=MAX_PROJECT_SPAN_DAYS)],
+        "to itself": [_link(t, t) for t in leaves],
+    }
+    if kind == "mixed":
+        kinds["accepted"] = [_link(leaves[0], t) for t in leaves[2:]]
+        rows = [rows[n % len(rows)] for n in range(size) for rows in kinds.values()]
+        return rows[:size]
+    return [kinds[kind][n % len(kinds[kind])] for n in range(size)]
+
+
+KINDS = (
+    "circular",
+    "duplicate",
+    "conflicting",
+    "from a phase start",
+    "too long",
+    "to itself",
+    "mixed",
+)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_refused_links_do_not_add_whole_graph_checks(world: World, kind: str) -> None:
+    """The engine reads the whole graph as often for 50 refused links as for 25."""
+    rows = _refused_rows(world, kind, 50)
+    stored = Dependency.objects.count()
+
+    def whole_graph_checks(size: int) -> int:
+        with links_read_by_the_engine() as sizes:
+            links = rolled_back(world, rows[:size])["links"]
+        assert len(links["rejected"]) + len(links["applied"]) == size
+        assert bool(links["applied"]) == (kind == "mixed")
+        part = [n for n in sizes if n < stored]
+        assert max(part, default=0) <= 3
+        return len(sizes) - len(part)
+
+    large = whole_graph_checks(50)
+    assert large <= 4 * math.log2(50)
+    assert whole_graph_checks(25) <= large
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_batch_of_refusals_reads_as_one_at_a_time(world: World, kind: str) -> None:
+    """Every link gets the same verdict and message; the first loops get their full path."""
+    rows = _refused_rows(world, kind, 50)
+    with one_link_at_a_time():
+        expected = rolled_back(world, rows)
+    outcome = rolled_back(world, rows)
+    assert len(outcome["links"]["rejected"]) == len(expected["links"]["rejected"])
+    loops = 0
+    for got, single in zip(
+        outcome["links"]["rejected"], expected["links"]["rejected"], strict=True
+    ):
+        if got["code"] == "cyclic_dependency":
+            loops += 1
+            if got["offending"] != single["offending"]:
+                assert loops > MAX_NAMED_CYCLES
+                row = rows[got["index"]]
+                link = [row["predecessor"], row["successor"], row["predecessor"]]
+                assert got.pop("offending") == link
+                single.pop("offending")
+        assert got == single
+    assert outcome == expected
+
+
+def test_many_separate_loops_are_decided_in_order(world: World) -> None:
+    """Past the guard's own passes, the link that closes a loop is refused, not its partner."""
+    leaves = [t for i, t in enumerate(world.tasks[0]) if i not in (0, 4, 8)]
+    pairs = [(a, b) for i, a in enumerate(leaves) for b in leaves[i + 1 :]][: MAX_GUARD_PASSES + 3]
+    rows = [row for a, b in pairs for row in (_link(a, b), _link(b, a))]
+    links = _both_ways(world, rows)
+    assert len(links["applied"]) == 3
+    assert all(row["index"] % 2 == 0 for row in links["applied"])
+
+
+def test_a_graph_the_engine_does_not_confirm_is_written_link_by_link(world: World) -> None:
+    rows = _refused_rows(world, "mixed", 30)
+    expected = rolled_back(world, rows)
+    assert expected["links"]["applied"]
+    with patch.object(DependencyBatchGraph, "confirm", return_value=False) as confirm:
+        assert rolled_back(world, rows) == expected
+    confirm.assert_called_once()
+
+
+@pytest.mark.parametrize("stored", ["loop", "disagreement"])
+def test_a_project_that_already_cannot_be_scheduled(world: World, stored: str) -> None:
+    """A stored loop refuses the batch's links; a stored type disagreement does not."""
+    phase, child = world.tasks[0][0], world.tasks[0][1]
+    a, b, c, d = world.tasks[0][12:16]
+    if stored == "loop":
+        Dependency.objects.create(predecessor=a, successor=b)
+        Dependency.objects.create(predecessor=b, successor=a)
+    else:
+        Dependency.objects.create(predecessor=child, successor=a, dep_type="SS")
+        Dependency.objects.create(predecessor=phase, successor=a)
+    links = _both_ways(world, [_link(c, d), _link(b, c), _link(phase, d, "SS")])
+    assert len(links["applied"]) == (0 if stored == "loop" else 2)

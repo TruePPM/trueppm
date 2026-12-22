@@ -6,50 +6,179 @@ instead: each project or program graph the batch touches is loaded once, and eve
 accepted link is added to it, so a later row sees the earlier ones as it would have in
 the database.
 
-The checks themselves stay in the serializer and the engine. What this module adds is
-:meth:`DependencyBatchGraph.clears`, which runs those engine checks once over a run of
-links. Adding a link never repairs a graph the engine refuses, so when a run passes as a
-whole, each link in it passes on its own and needs no check of its own. When a run does
-not pass, the run is shortened, down to a single link, which the serializer then checks
-and words exactly as it does for the single-link endpoint.
+The engine is asked about each whole graph a fixed number of times: once before the
+first link, once after the last (:meth:`DependencyBatchGraph.confirm`), and for the path
+of the first few circular links. Adding a link never repairs a graph the engine refuses,
+so when the final graph passes, every link in it would have passed on its own. In
+between, :mod:`~trueppm_api.apps.projects.link_index` finds the links that cannot be
+added, and the engine words each refusal from the few stored links involved.
 """
 
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from trueppm_scheduler import CyclicDependencyError, InvalidScheduleInput, find_cycle
+from trueppm_scheduler import (
+    MAX_EXPANDED_EDGES,
+    CyclicDependencyError,
+    InvalidScheduleInput,
+    find_cycle,
+)
 
+from trueppm_api.apps.projects.link_index import LeafIndex, Reachability
 from trueppm_api.apps.projects.models import Project, project_span_days
 from trueppm_api.apps.scheduling.graph_guard import TypedEdge, expand_typed_edges
 
 if TYPE_CHECKING:
     from trueppm_api.apps.projects.models import Dependency
 
+#: Circular links of one batch reported with their full path. A later one is reported as
+#: the link itself, there and back, the way the engine names a link that overlaps itself.
+MAX_NAMED_CYCLES = 8
 
-@dataclasses.dataclass
-class LinkGraph:
-    """The live links whose predecessor is in scope, and the scope's outline."""
+
+@dataclasses.dataclass(frozen=True)
+class CircularLink:
+    """A proposed link that would close a loop."""
+
+    #: Task ids along the loop, the first repeated at the end.
+    path: list[str]
+    children_map: dict[str, list[str]]
+
+
+@dataclasses.dataclass(frozen=True)
+class ConflictingLink:
+    """A proposed link whose summary expansion the engine refuses.
+
+    ``links`` and ``children_map`` are the part of the graph the engine words the refusal
+    from (see :meth:`~trueppm_api.apps.projects.link_index.LeafIndex.conflict`).
+    """
 
     links: list[TypedEdge]
     children_map: dict[str, list[str]]
 
-    def accepts(self, added: Sequence[TypedEdge], *, expand: bool) -> bool:
-        """Whether the engine takes this graph with ``added`` in it.
 
-        ``expand`` also runs the summary expansion, which reads link types and lags.
-        """
-        links = [*self.links, *added]
+class LinkGraph:
+    """The live links whose predecessor is in scope, and the scope's outline."""
+
+    def __init__(
+        self,
+        links: list[TypedEdge],
+        children_map: dict[str, list[str]],
+        endpoints: Iterable[str],
+    ) -> None:
+        self.links = links
+        self.children_map = children_map
+        self._endpoints = endpoints
+        self._opened = False
+        self._grown = False
+        #: The engine's refusal of the graph as stored, whatever is added to it.
+        self._refusal: str | None = None
+        #: A loop already in the graph as stored.
+        self.loop: list[str] | None = None
+        #: Whether the graph as stored expands to its leaves.
+        self._expands = True
+        self._leaves: LeafIndex | None = None
+        self._reach: Reachability | None = None
+        self._too_wide: str | None = None
+
+    def _open(self) -> None:
+        """Ask the engine about the graph as stored, once, and build the lookups."""
+        if self._opened:
+            return
+        self._opened = True
         try:
-            if find_cycle([(p, s) for p, s, _, _ in links], children_map=self.children_map).cycle:
-                return False
-            if expand and self.children_map:
-                expand_typed_edges(links, self.children_map)
-        except (InvalidScheduleInput, CyclicDependencyError, OverflowError):
+            self.loop = self._find_cycle()
+        except InvalidScheduleInput as exc:
+            self._refusal = str(exc)
+            return
+        self._expands = self._expansion_passes()
+        self._leaves = LeafIndex(self.links, self.children_map)
+        if self.loop is None:
+            self._reach = Reachability(self.links, self.children_map, self._endpoints)
+
+    def _find_cycle(self, *added: TypedEdge) -> list[str] | None:
+        """The engine's cycle check. Sorted, so its input does not depend on row order."""
+        pairs = sorted((p, s) for p, s, _, _ in self.links)
+        pairs.extend((p, s) for p, s, _, _ in added)
+        return find_cycle(pairs, children_map=self.children_map).cycle
+
+    def _expansion_passes(self) -> bool:
+        if not self.children_map:
+            return True
+        try:
+            expand_typed_edges(self.links, self.children_map)
+        except (InvalidScheduleInput, CyclicDependencyError):
             return False
         return True
+
+    def closes_loop(self, link: TypedEdge) -> bool:
+        """Whether the graph holds a loop once ``link`` is in it.
+
+        Raises:
+            InvalidScheduleInput: The engine cannot check the graph with ``link`` in it.
+        """
+        self._open()
+        if self._refusal is not None:
+            raise InvalidScheduleInput(self._refusal)
+        too_wide = self._too_wide_with(link)
+        if too_wide is not None:
+            raise InvalidScheduleInput(too_wide)
+        return self._reach is None or self._reach.closes_loop(link[0], link[1])
+
+    def _too_wide_with(self, link: TypedEdge) -> str | None:
+        """The engine's refusal when ``link`` takes the graph past its size limit."""
+        if not self.children_map or self._leaves is None:
+            return None
+        if self._leaves.pairs + self._leaves.width(link) <= MAX_EXPANDED_EDGES:
+            return None
+        if self._too_wide is None:
+            try:
+                self._find_cycle(link)
+            except InvalidScheduleInput as exc:
+                self._too_wide = str(exc)
+        return self._too_wide
+
+    def loop_path(self, link: TypedEdge) -> list[str]:
+        """The engine's path for the loop ``link`` closes."""
+        return self._find_cycle(link) or self.short_path(link)
+
+    def short_path(self, link: TypedEdge) -> list[str]:
+        """The loop already stored, or else ``link`` there and back."""
+        return self.loop or [link[0], link[1], link[0]]
+
+    def conflict(self, link: TypedEdge) -> ConflictingLink | None:
+        """What stops ``link`` from being expanded beside the links already here.
+
+        A graph that did not expand as stored is not this link's to answer for, so there
+        only a refusal the link causes by itself counts.
+        """
+        if not self.children_map or self._leaves is None:
+            return None
+        found = self._leaves.conflict(link, alone=not self._expands)
+        return None if found is None else ConflictingLink(*found)
+
+    def add(self, link: TypedEdge) -> None:
+        """Add an accepted link."""
+        self.links.append(link)
+        self._grown = True
+        if self._leaves is not None:
+            self._leaves.add(link)
+        if self._reach is not None:
+            self._reach.add(link[0], link[1])
+
+    def passes(self) -> bool:
+        """Whether the engine takes the graph as it now is, where it took it as stored."""
+        if not self._grown or not self._opened or self._refusal is not None:
+            return True
+        try:
+            if self.loop is None and self._find_cycle():
+                return False
+        except InvalidScheduleInput:
+            return False
+        return not self._expands or self._expansion_passes()
 
 
 class DependencyBatchGraph:
@@ -71,10 +200,7 @@ class DependencyBatchGraph:
         self._programs: dict[Any, LinkGraph | None] = {}
         self._crosses: dict[Any, bool] = {}
         self._spans: dict[Any, int] = {}
-        self._proposed: list[TypedEdge | None] = []
-        self._position = 0
-        self._run = 1
-        self._cleared: frozenset[TypedEdge] = frozenset()
+        self._cycles_named = 0
 
     # -- what the serializer reads -------------------------------------------------
 
@@ -89,7 +215,7 @@ class DependencyBatchGraph:
         if project_id not in self._projects:
             task_ids, children_map = serializers._load_project_tasks_and_children_map(project_id)
             self._projects[project_id] = LinkGraph(
-                serializers._live_links_from(task_ids), children_map
+                serializers._live_links_from(task_ids), children_map, self._project_of
             )
         return self._projects[project_id]
 
@@ -109,7 +235,9 @@ class DependencyBatchGraph:
             )
             if members:
                 task_ids, children_map = serializers._load_program_tasks_and_children_map(members)
-                graph = LinkGraph(serializers._live_links_from(task_ids), children_map)
+                graph = LinkGraph(
+                    serializers._live_links_from(task_ids), children_map, self._project_of
+                )
             self._programs[program_id] = graph
         return self._programs[program_id]
 
@@ -127,44 +255,41 @@ class DependencyBatchGraph:
             self._spans[project_id] = project_span_days(project_id)
         return self._spans[project_id]
 
+    def judge(self, link: TypedEdge) -> CircularLink | ConflictingLink | None:
+        """What refuses ``link`` against the graph as the batch has left it, if anything.
+
+        The scopes and their order are those of ``DependencySerializer._check_no_cycle``:
+        a same-project link is checked in its project, and in the merged program too once
+        the project has a cross-project link; a cross-project link is checked in the
+        program. A loop already elsewhere in the program does not refuse a same-project
+        link.
+
+        Raises:
+            InvalidScheduleInput: The engine cannot check the graph with ``link`` in it.
+        """
+        project_id = self._project_of[link[0]]
+        if project_id != self._project_of[link[1]]:
+            merged = self.program_graph(project_id)
+            graph = merged if merged is not None else self.project_graph(project_id)
+            circular = graph.closes_loop(link)
+        else:
+            graph = self.project_graph(project_id)
+            circular = graph.closes_loop(link)
+            program = self.program_graph(project_id) if self.crosses(project_id) else None
+            if not circular and program is not None:
+                graph = program
+                circular = graph.closes_loop(link) and graph.loop is None
+        if circular:
+            return CircularLink(self._path(graph, link), graph.children_map)
+        return graph.conflict(link)
+
+    def _path(self, graph: LinkGraph, link: TypedEdge) -> list[str]:
+        if self._cycles_named >= MAX_NAMED_CYCLES:
+            return graph.short_path(link)
+        self._cycles_named += 1
+        return graph.loop_path(link)
+
     # -- the batch's own links -----------------------------------------------------
-
-    def propose(self, links: Sequence[TypedEdge | None]) -> None:
-        """Set the links about to be validated, in order.
-
-        ``None`` marks a row whose type or lag is not yet known to be valid. It is left
-        out of every run and checked on its own if it reaches the graph checks at all.
-        """
-        self._proposed = [e if e is not None and self._joinable(e) else None for e in links]
-        self._position = 0
-        self._run = max(1, len(links))
-        self._cleared = frozenset()
-
-    def start(self, position: int) -> None:
-        """Move to the link at ``position`` of the proposed ones."""
-        self._position = position
-
-    def clears(self, link: TypedEdge) -> bool:
-        """Whether ``link`` is known to pass the cycle and summary-expansion checks.
-
-        ``False`` means "not shown here", never "refused". The caller then runs the
-        checks for this link alone, which decide it and word any refusal.
-        """
-        if link in self._cleared:
-            return True
-        size = min(self._run, len(self._proposed) - self._position)
-        while size > 1:
-            stop = self._position + size
-            run = [e for e in self._proposed[self._position : stop] if e is not None]
-            if link not in run:
-                break
-            if self._accepts_run(run):
-                self._cleared = frozenset(run)
-                self._run = size * 2
-                return True
-            size //= 2
-        self._run = 1
-        return False
 
     def record(self, dependency: Dependency) -> None:
         """Add a link that was just saved to every graph already loaded.
@@ -176,75 +301,16 @@ class DependencyBatchGraph:
         pred_project = dependency.predecessor.project_id
         succ_project = dependency.successor.project_id
         if pred_project in self._projects:
-            self._projects[pred_project].links.append(link)
+            self._projects[pred_project].add(link)
         program = self._programs.get(self._program_of.get(pred_project))
         if program is not None:
-            program.links.append(link)
+            program.add(link)
         if pred_project != succ_project:
             self._crosses[pred_project] = self._crosses[succ_project] = True
         elif pred_project in self._spans:
             self._spans[pred_project] += abs(dependency.lag)
-        if link in self._cleared:
-            # Shown for one copy of the link: a second is a duplicate and needs its own.
-            self._cleared -= {link}
-        else:
-            # The cleared run was shown to pass without this link in the graph.
-            self._cleared = frozenset()
-            self._run = 2
 
-    # -- internals -----------------------------------------------------------------
-
-    def _joinable(self, link: TypedEdge) -> bool:
-        """Whether ``link`` stays inside one project or one program."""
-        pred, succ, _, _ = link
-        if pred == succ or not self.covers(pred, succ):
-            return False
-        pred_project, succ_project = self._project_of[pred], self._project_of[succ]
-        if pred_project == succ_project:
-            return True
-        program_id = self._program_of.get(pred_project)
-        return program_id is not None and program_id == self._program_of.get(succ_project)
-
-    def _accepts_run(self, run: list[TypedEdge]) -> bool:
-        """Whether every graph a link of ``run`` is checked against takes the whole run.
-
-        The scopes mirror ``DependencySerializer._check_no_cycle``: a same-project link
-        is checked in its project, and in the merged program too once the project has a
-        cross-project link; a cross-project link is checked in the program. A
-        cross-project link of this run counts as already there, which can only add a
-        check.
-        """
-        by_project: dict[Any, list[TypedEdge]] = {}
-        internal: set[Any] = set()
-        crossing: set[Any] = set()
-        for link in run:
-            pred_project = self._project_of[link[0]]
-            succ_project = self._project_of[link[1]]
-            by_project.setdefault(pred_project, []).append(link)
-            if pred_project == succ_project:
-                internal.add(pred_project)
-            else:
-                crossing |= {pred_project, succ_project}
-
-        merged: dict[Any, Any] = {self._program_of[p]: p for p in crossing}
-        for project_id in internal:
-            program_id = self._program_of.get(project_id)
-            in_program = program_id is not None and (
-                program_id in merged or self.crosses(project_id)
-            )
-            if in_program:
-                merged[program_id] = project_id
-            graph = self.project_graph(project_id)
-            if not graph.accepts(by_project[project_id], expand=not in_program):
-                return False
-        for program_id, project_id in merged.items():
-            program = self.program_graph(project_id)
-            added = [
-                link
-                for member, links in by_project.items()
-                if self._program_of.get(member) == program_id
-                for link in links
-            ]
-            if program is None or not program.accepts(added, expand=True):
-                return False
-        return True
+    def confirm(self) -> bool:
+        """Whether the engine takes every graph with the batch's links in it."""
+        loaded = [*self._projects.values(), *(g for g in self._programs.values() if g)]
+        return all(graph.passes() for graph in loaded)

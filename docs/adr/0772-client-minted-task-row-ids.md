@@ -249,6 +249,11 @@ batch. This is what keeps "one unparseable row out of 38 must not discard the ot
 37" true without weakening the guard: the guard is absolute over what gets written,
 and what it refuses to write is exactly the edges that would close the cycle.
 
+The batch guard looks for at most eight cycles. Edges still left are then decided in
+order by their own validation, as if sent one at a time: the edge that closes a cycle is
+refused and the earlier ones stand. The first eight refused there carry the full path in
+`offending`; a later one carries only the refused edge, as `[pred, succ, pred]`.
+
 **Phase 2 is skipped entirely when the batch carries no dependency ops.** The union
 graph is built from every persisted edge in the project, so its cost scales with
 project size, not batch size — running it for a paste-many of 38 rows that creates no

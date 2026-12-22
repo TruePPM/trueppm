@@ -10635,15 +10635,13 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             return
 
         # A bulk write has locked its endpoints and loaded the graph under those locks.
-        # Most of its links are shown to pass together; one that is not is checked here
-        # like any other, against the graph as the batch has left it so far.
         batch = self._batch_graph(predecessor, successor)
-        if batch is None:
-            self._lock_endpoints_before_graph_check(predecessor, successor)
-        elif batch.clears(self._proposed_edge(predecessor, successor, attrs or {})):
+        if batch is not None:
+            self._check_in_batch(batch, predecessor, successor, attrs or {})
             return
+        self._lock_endpoints_before_graph_check(predecessor, successor)
 
-        existing_rows, children_map = self._scope_graph(predecessor, successor, batch)
+        existing_rows, children_map = self._scope_graph(predecessor, successor)
 
         # One fetch serves both checks: cycle detection reads the pairs, the
         # type-collision check reads the type and lag too.
@@ -10660,7 +10658,7 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
                 # A same-project link can close a loop that runs through another project
                 # of the program (#5046), so one in a linked project is also checked
                 # against the merged graph.
-                program = self._program_graph(predecessor.project_id, batch)
+                program = self._program_graph(predecessor.project_id)
                 if program is not None:
                     existing_rows, children_map = program
                     cycle_ids = self._new_cycle(existing_rows, children_map, predecessor, successor)
@@ -10679,7 +10677,40 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
                 predecessor, successor, attrs or {}, children_map, existing_rows
             )
             return
+        self._refuse_cycle(predecessor, successor, cycle_ids, children_map)
 
+    def _check_in_batch(
+        self,
+        batch: DependencyBatchGraph,
+        predecessor: Task,
+        successor: Task,
+        attrs: dict[str, Any],
+    ) -> None:
+        """:meth:`_check_no_cycle` against the graph a bulk write shares between its links."""
+        from trueppm_api.apps.projects.dependency_batch import CircularLink
+
+        try:
+            refused = batch.judge(self._proposed_edge(predecessor, successor, attrs))
+        except InvalidScheduleInput as exc:
+            # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
+            raise serializers.ValidationError(str(exc)) from exc
+        if refused is None:
+            return
+        if isinstance(refused, CircularLink):
+            self._refuse_cycle(predecessor, successor, refused.path, refused.children_map)
+        else:
+            self._check_no_type_collision(
+                predecessor, successor, attrs, refused.children_map, refused.links
+            )
+
+    def _refuse_cycle(
+        self,
+        predecessor: Task,
+        successor: Task,
+        cycle_ids: list[str],
+        children_map: dict[str, list[str]],
+    ) -> None:
+        """Raise the structured cycle refusal, naming only tasks the caller may read."""
         # Resolve to rich objects so the toast can render task names without
         # racing the frontend's task cache (a freshly created task may not be
         # there yet); see ADR-0055 §7.
@@ -10774,7 +10805,7 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         return self.instance.pk if self.instance is not None else None
 
     def _scope_graph(
-        self, predecessor: Task, successor: Task, batch: DependencyBatchGraph | None
+        self, predecessor: Task, successor: Task
     ) -> tuple[list[TypedEdge], dict[str, list[str]]]:
         """The stored links and children map a proposed link is checked against first.
 
@@ -10785,22 +10816,14 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         program for the cross-project case before reaching here.
         """
         if predecessor.project_id != successor.project_id:
-            return self._merged_graph(predecessor.project_id, batch)
-        if batch is not None:
-            graph = batch.project_graph(predecessor.project_id)
-            return graph.links, graph.children_map
+            return self._merged_graph(predecessor.project_id)
         # Single bulk pull of the project's tasks gives us both the children_map for
         # summary expansion AND the FK list to scope the dependency edge query. Perf #356.
         task_ids, children_map = _load_project_tasks_and_children_map(predecessor.project_id)
         return _live_links_from(task_ids, exclude_pk=self._edited_pk()), children_map
 
-    def _merged_graph(
-        self, project_id: Any, batch: DependencyBatchGraph | None
-    ) -> tuple[list[TypedEdge], dict[str, list[str]]]:
+    def _merged_graph(self, project_id: Any) -> tuple[list[TypedEdge], dict[str, list[str]]]:
         """The merged program's links and children map, for a cross-project link's check."""
-        merged = batch.program_graph(project_id) if batch is not None else None
-        if merged is not None:
-            return merged.links, merged.children_map
         program_id = (
             Project.objects.filter(id=project_id).values_list("program_id", flat=True).first()
         )
@@ -10817,7 +10840,7 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         return _live_links_from(task_ids, exclude_pk=self._edited_pk()), children_map
 
     def _program_graph(
-        self, project_id: Any, batch: DependencyBatchGraph | None
+        self, project_id: Any
     ) -> tuple[list[TypedEdge], dict[str, list[str]]] | None:
         """The merged program's links and children map, for a same-project link's check.
 
@@ -10826,9 +10849,6 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         case, four otherwise. The edited row is left out of the links, pending links are
         counted, as the cross-project branch of :meth:`_check_no_cycle` does.
         """
-        if batch is not None:
-            merged = batch.program_graph(project_id) if batch.crosses(project_id) else None
-            return None if merged is None else (merged.links, merged.children_map)
         if not _has_cross_project_link(project_id):
             return None
         member_ids = list(
