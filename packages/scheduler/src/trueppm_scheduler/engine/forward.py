@@ -513,9 +513,12 @@ def _pinned_placement(
     recorded ``actual_start``: only the finish moves back, to where an
     ``actual_finish`` on the data date would put it, so the span is shorter than the
     full duration. Laying the full duration back from the cap instead would move a
-    recorded start, and actuals are truth. An ``actual_start`` after the cap (a data
-    date older than the recorded progress) is not capped: the finish could not move
-    before the start.
+    recorded start, and actuals are truth. When no working day lies between the
+    recorded start and the data date (a Saturday start read on the Sunday), the
+    finish is the recorded start's own day: that is the same working-time point as
+    the working day before it, and a finish never precedes its start. Only an
+    ``actual_start`` after the data date itself (a data date older than the recorded
+    progress) is not capped, because then nothing says the work is done by then.
 
     Returns ``None`` — "schedule this one through the network" — only when the task
     is not complete.
@@ -547,8 +550,10 @@ def _pinned_placement(
         # duration forward from it, but never past the data date.
         finish = _finish_from_start(task.actual_start, full_days, cal)
         cap = _completed_finish_cap(finish, status_date, cal)
-        if cap is not None and cap >= task.actual_start:
-            finish = cap
+        # Tested against the data date, not the cap: the cap is snapped back to a
+        # working day, so it can precede a start the data date has already reached.
+        if cap is not None and status_date is not None and task.actual_start <= status_date:
+            finish = max(cap, task.actual_start)
         return task.actual_start, finish
     # No actuals: the un-floored project start, or the SNET when it is later.
     start = start_base

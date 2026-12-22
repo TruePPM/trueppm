@@ -848,12 +848,13 @@ fn pinned_placement(
         // Start known (e.g. done, awaiting sign-off): lay full duration forward
         // from it, but never past the data date. The recorded start stays put and
         // only the finish moves back, to where an `actual_finish` on the data date
-        // would put it; an `actual_start` after the cap is left uncapped, since the
-        // finish cannot move before the start.
+        // would put it. With no working day between the start and the data date the
+        // finish is the start's own day; only an `actual_start` after the data date
+        // itself is left uncapped. Mirrors the Python `_pinned_placement`.
         let ef = finish_from_start(a, full_days, calendar)?;
         return Ok(Some(
             match completed_finish_cap(ef, status_date, calendar)? {
-                Some(cap) if cap >= a => (a, cap),
+                Some(cap) if status_date.is_some_and(|sd| a <= sd) => (a, cap.max(a)),
                 _ => (a, ef),
             },
         ));
