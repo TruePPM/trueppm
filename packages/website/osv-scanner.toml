@@ -48,20 +48,3 @@ ecosystem = "npm"
 ignore = true
 effectiveUntil = 2027-02-28
 reason = "GHSA-fc5q-39xc-vjpf: no patched release exists in any line — advisory range is <= 4.0.7 with first_patched_version null, and npm `latest` is 4.0.7, the flagged version itself. Build-time only (astro/vite toolchain, anymatch). Not shipped; the site is static output and patterns come from the build's own config, not user input. Tracked in #5060."
-
-# GHSA-42h4-gpjh-8xhf — domutils CPU exhaustion in removeSubsets() (HIGH), plus
-# four MODERATE domutils advisories, all published 2026-12-22 and fixed only in
-# domutils 4.1.0. The chain is astro → svgo ^4.1.0 → css-select ^6.0.0 →
-# domutils ^3.2.2; svgo 4.1.0 is the latest release and still requires
-# css-select 6, so nothing in the chain can reach 4.1.0 yet. Build-time only:
-# svgo optimizes the site's own committed SVGs; the published site is static.
-# Pinned to 3.2.2 so a future advisory on a version we upgrade to still blocks.
-# Tracked in #5498.
-
-[[PackageOverrides]]
-name = "domutils"
-version = "3.2.2"
-ecosystem = "npm"
-ignore = true
-effectiveUntil = 2027-02-28
-reason = "GHSA-42h4-gpjh-8xhf (and GHSA-5pwf-qwq7-cwxj, GHSA-f3vc-4w2g-4762, GHSA-pvqx-4ghw-x6gp, GHSA-qx47-vpjg-465w): fixed only in domutils 4.1.0, unreachable through astro → svgo 4.1.0 (latest) → css-select ^6 → domutils ^3.2.2. Build-time only (svgo optimizing the site's own committed SVGs). Not shipped; the site is static output and no user or network input reaches domutils. Tracked in #5498."
