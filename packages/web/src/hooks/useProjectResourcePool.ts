@@ -66,6 +66,7 @@ function mapProjectResource(r: ApiProjectResource): ProjectResource {
     roleTitle: r.role_title,
     unitsOverride: r.units_override !== null ? Number.parseFloat(r.units_override) : null,
     effectiveMaxUnits: Number.parseFloat(r.effective_max_units),
+    effectiveMaxUnitsSource: r.effective_max_units_source,
     notes: r.notes,
   };
 }

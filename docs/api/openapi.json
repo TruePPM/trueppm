@@ -94501,7 +94501,7 @@
             },
             "PatchedProjectResourceRequest": {
                 "type": "object",
-                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed: units_override if set, else resource.max_units.",
+                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline.",
                 "properties": {
                     "project": {
                         "type": "string",
@@ -103265,7 +103265,7 @@
             },
             "ProjectResource": {
                 "type": "object",
-                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed: units_override if set, else resource.max_units.",
+                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -103305,7 +103305,7 @@
                     "effective_max_units": {
                         "type": "string",
                         "format": "decimal",
-                        "description": "This resource's capacity on this project: the roster's units_override when one is set (0 means rostered here with no capacity here), otherwise the resource's catalog-wide max_units. Rendered to two decimal places.",
+                        "description": "This resource's capacity on this project as of today: the roster's units_override when one is set (0 means rostered here with no capacity here), otherwise the resource's catalog-wide max_units, capped by the member's workspace availability baseline while that is in effect. Rendered to two decimal places.",
                         "readOnly": true
                     },
                     "effective_max_units_source": {
@@ -103760,7 +103760,7 @@
             },
             "ProjectResourceRequest": {
                 "type": "object",
-                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed: units_override if set, else resource.max_units.",
+                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline.",
                 "properties": {
                     "project": {
                         "type": "string",

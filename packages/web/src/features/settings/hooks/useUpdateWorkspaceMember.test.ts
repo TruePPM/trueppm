@@ -20,9 +20,14 @@ describe('useUpdateWorkspaceMember', () => {
       ['project-resource-pool', 'p1'],
       ['program-resource-contention', 'pg1', {}],
       ['people-load', 8],
+      ['project-attention', 'p1'],
+      ['project-overview', 'p1'],
+      ['tasks', 'p1'],
+      ['sprint', 's1', 'capacity'],
+      ['me', 'active-sprints'],
     ];
-    const unrelated = ['projects'];
-    for (const key of [...capacityKeys, unrelated]) qc.setQueryData(key, {});
+    const unrelated = [['projects'], ['sprint', 's1', 'burndown'], ['me', 'work']];
+    for (const key of [...capacityKeys, ...unrelated]) qc.setQueryData(key, {});
 
     const { result } = renderHook(() => useUpdateWorkspaceMember(), {
       wrapper: ({ children }: { children: ReactNode }) =>
@@ -32,8 +37,10 @@ describe('useUpdateWorkspaceMember', () => {
 
     expect(patchMock).toHaveBeenCalledWith('/workspace/members/u1/', { availability_percent: 80 });
     for (const key of capacityKeys) {
-      expect(qc.getQueryState(key)?.isInvalidated, key[0] as string).toBe(true);
+      expect(qc.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true);
     }
-    expect(qc.getQueryState(unrelated)?.isInvalidated).toBe(false);
+    for (const key of unrelated) {
+      expect(qc.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false);
+    }
   });
 });

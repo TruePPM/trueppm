@@ -1,6 +1,7 @@
 // Hand-authored domain types not covered by the OpenAPI-generated output.
 // Update when API schema changes, then verify against generated src/api/types.ts.
 
+import type { CapacitySource } from '@/features/resource/resourceUtils';
 import type { ExternalLinkStatus } from '@/lib/linkStatus';
 import type { HealthBand } from '@/lib/healthBand';
 
@@ -463,7 +464,8 @@ export interface Task {
    * True when the owner's units on any one day across active tasks for this project
    * exceed their capacity on this project — the roster's `units_override` when one is
    * set, else the resource's `max_units`, else 1.0 when nothing links the owner to a
-   * resource. The owner is the person linked to `assignees[0]` (the server orders
+   * resource, capped on each day it covers by the owner's workspace availability
+   * baseline. The owner is the person linked to `assignees[0]` (the server orders
    * assignments so its first row is this one); only a task with no assignment falls
    * back to the `Task.assignee` FK. Server-owned; never re-derive it client-side.
    */
@@ -1269,7 +1271,10 @@ export interface ProjectResource {
   resource: ResourceDetail;
   roleTitle: string;
   unitsOverride: number | null;
+  /** Capacity here as of today: override or `maxUnits`, capped by member availability. */
   effectiveMaxUnits: number;
+  /** Which stored fact `effectiveMaxUnits` came from. Older servers omit it. */
+  effectiveMaxUnitsSource?: CapacitySource;
   notes: string;
 }
 

@@ -210,7 +210,8 @@ See ADR-0774.
 
 A roster entry carries `units_override`, a per-project capacity override, and the
 read-only `effective_max_units` it resolves to (`units_override` when set — `0`
-included — else the resource's catalog-wide `max_units`).
+included — else the resource's catalog-wide `max_units`). From 0.5 that figure will
+also be capped, as of today, by the workspace member's availability baseline.
 
 From 0.5 a roster entry will also carry an **engagement window and availability profile**
 (ADR-0190, phase 1), all writable by Resource Manager and above:

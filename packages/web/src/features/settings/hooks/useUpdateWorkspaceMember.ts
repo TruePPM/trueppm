@@ -21,6 +21,10 @@ const CAPACITY_QUERY_ROOTS = [
   'project-resource-pool',
   'program-resource-contention',
   'people-load',
+  // Over-allocation flags and counts measured against the same capacity.
+  'project-attention',
+  'project-overview',
+  'tasks',
 ] as const;
 
 export function useUpdateWorkspaceMember() {
@@ -46,6 +50,11 @@ export function useUpdateWorkspaceMember() {
       for (const root of CAPACITY_QUERY_ROOTS) {
         void queryClient.invalidateQueries({ queryKey: [root] });
       }
+      void queryClient.invalidateQueries({ queryKey: ['me', 'active-sprints'] });
+      // Keyed `['sprint', id, 'capacity']`: the id sits between the two fixed parts.
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) => queryKey[0] === 'sprint' && queryKey[2] === 'capacity',
+      });
     },
   });
 }

@@ -405,7 +405,8 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
     """Read/write serializer for project roster membership.
 
     resource_detail is read-only expanded; writes use the resource UUID FK.
-    effective_max_units is computed: units_override if set, else resource.max_units.
+    effective_max_units is computed as of today: units_override if set, else
+    resource.max_units, capped by the member's workspace availability baseline.
     """
 
     resource = _active_resource_field()
@@ -506,19 +507,22 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
         {
             **DECIMAL_STRING_SCHEMA,
             "description": (
-                "This resource's capacity on this project: the roster's units_override "
-                "when one is set (0 means rostered here with no capacity here), otherwise "
-                "the resource's catalog-wide max_units. Rendered to two decimal places."
+                "This resource's capacity on this project as of today: the roster's "
+                "units_override when one is set (0 means rostered here with no capacity "
+                "here), otherwise the resource's catalog-wide max_units, capped by the "
+                "member's workspace availability baseline while that is in effect. "
+                "Rendered to two decimal places."
             ),
         }
     )
     def get_effective_max_units(self, obj: ProjectResource) -> str:
-        """This resource's capacity on this project.
+        """This resource's capacity on this project as of today.
 
         The roster's ``units_override`` when one is set — including ``0``, which
         means rostered here and holding no capacity here — otherwise the resource's
-        catalog-wide ``max_units``. Rendered to two decimal places. This is the
-        figure every per-project capacity read measures against (#3574).
+        catalog-wide ``max_units``, capped by the member's availability baseline
+        while it is in effect (#5113). Rendered to two decimal places. Every
+        per-project capacity read applies the same rule (#3574), each to its own dates.
         """
         return f"{obj.effective_max_units:.2f}"
 
