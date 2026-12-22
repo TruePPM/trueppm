@@ -12,7 +12,7 @@ This is the home view for a PM planning and tracking a project's timeline. The *
 
 ## In this section
 
-- [Schedule dates](/features/schedule/dates/) — committed, computed and actual dates on the Schedule: what each one means, when the server changes a date, and scheduling before the project start.
+- [Schedule dates](/features/schedule/dates/) — [why a date is where it is and why it moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move), why nothing or everything is critical, late start and late finish, committed, computed and actual dates, and scheduling before the project start.
 - [Editing the schedule](/features/schedule/editing/) — the task detail drawer, dependency types, creating dependencies, and moving unscheduled tasks and backlog ideas onto the timeline.
 - [Sprint windows on the schedule](/features/schedule/sprint-windows/) — how sprint windows are drawn on the Schedule, and what they tell a PM and a Scrum Master.
 
