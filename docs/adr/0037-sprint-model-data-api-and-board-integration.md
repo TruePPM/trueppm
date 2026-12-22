@@ -327,6 +327,7 @@ This is its own model rather than extending ADR-0022's `BurnSnapshot` because:
 2. **Hourly Beat** (`update_sprint_burndown_snapshots`): for every active sprint, the
    first run after midnight on the project's clock upserts yesterday's row. Later runs
    fill that row only if it is missing, because the sprint's state is by then today's.
+   A day that ended before the sprint was activated gets no row.
    (Amended 2026-12-21, #5385: this was a nightly run at 01:00 UTC, which wrote one
    server-clock day for every project.)
 3. **On `task_status_changed` signal** (synchronous): if the task is in an active

@@ -437,11 +437,12 @@ export interface ApiProjectDetail {
    */
   can_subscribe_live?: boolean;
   /**
-   * The server's current date, `YYYY-MM-DD` (#3075).
+   * Today on the PROJECT's clock as the server resolves it, `YYYY-MM-DD` (#3075, #5213):
+   * the project's time zone, else the workspace's, else the server's.
    *
-   * Several server rules fire on `timezone.localdate()` — most visibly the
+   * Several server rules fire on this date: the burn window's horizon, and the
    * NOT_STARTED → IN_PROGRESS promote when a committed start has already arrived
-   * (#336) — and a client that compares against the browser's date gets a different
+   * (#336). A client that compares against the browser's date gets a different
    * answer across a timezone boundary, which is the one case where it matters.
    *
    * **Optional on purpose**, unlike `can_author` above. Its consumers disclose what a

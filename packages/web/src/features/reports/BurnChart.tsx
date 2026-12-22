@@ -112,6 +112,7 @@ export function BurnChart({
         until={d.shownUntil}
         onUntilChange={d.setUntil}
         windowClamped={d.windowClamped}
+        projectToday={d.projectToday}
       />
 
       {/* Null story-points banner */}

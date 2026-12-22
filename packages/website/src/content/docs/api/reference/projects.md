@@ -565,7 +565,8 @@ stored in the audit log. See [Workspace areas](/administration/workspace-areas/)
 `timezone` is an IANA identifier (there is no `auto` sentinel — unlike the per-user
 profile timezone, this one is resolved server-side). From 0.4 a non-IANA value is
 rejected with a `400` instead of stored, and the field is the quiet-hours fallback for
-a project that sets no timezone of its own — not a display timezone. See
+a project that sets no timezone of its own — not a display timezone. From 0.5 it will
+also be the fallback for that project's "today", and the clock for cross-project weeks. See
 [Default timezone](/administration/workspace-settings/#default-timezone).
 
 The workspace config includes `public_sharing` and `allow_guests` (the inheritance

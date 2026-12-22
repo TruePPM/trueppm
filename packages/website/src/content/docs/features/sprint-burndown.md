@@ -44,7 +44,7 @@ The ideal line is computed client-side from `committed_points`; the API does not
 ## Where the data comes from
 
 :::note[Ships in 0.5]
-In 0.5 a snapshot day will follow the project's own timezone, not the server's. The Beat task will run hourly. Its first run after a project's midnight will write the day that just ended, so points and scope edited after that day's last status change are counted. Later runs will write that day only if it has no row. The current release runs it once a day at 01:00 UTC.
+In 0.5 a snapshot day will follow the project's own timezone, not the server's. The Beat task will run hourly. Its first run after a project's midnight will write the day that just ended, so points and scope edited after that day's last status change are counted. Later runs will write that day only if it has no row. A day before the sprint was activated will get no row. The current release runs it once a day at 01:00 UTC.
 :::
 
 - `SprintBurnSnapshot` rows are written daily at 01:00 UTC by the `update_sprint_burndown_snapshots` Beat task.

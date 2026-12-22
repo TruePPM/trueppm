@@ -913,19 +913,19 @@ export function ProjectGeneralPage() {
             />
           </FieldRow>
 
-          {/* One reader: notifications.services._project_timezone, the quiet-hours
-              anchor. It does NOT drive due dates, Gantt rendering or sprint
+          {/* Two readers: the quiet-hours anchor and the project's "today"
+              (scheduling.services.project_today, #5385). It does NOT drive due dates, Gantt rendering or sprint
               cutovers — a task's start/finish are calendar dates and no zone can
               move them — and it does not decide how dates are shown to you, which
               follows your own Profile.timezone (ADR-0410). The copy said all four
-              (#3376). "Workspace default" is the option's historical label; the
-              real fallback is settings.TIME_ZONE, hardcoded UTC — #3377. */}
+              (#3376). "Workspace default" falls back to Workspace.timezone, then
+              settings.TIME_ZONE (#3377). */}
           <FieldRow
             label="Timezone"
-            hint="Anchors this project's notification quiet hours. Leave on Workspace default to inherit."
+            hint="Anchors this project's notification quiet hours and decides its “today”. Leave on Workspace default to inherit."
             help={fieldHelp({
               label: 'Timezone',
-              body: "The timezone this project's notification quiet-hours windows are interpreted in, so a 20:00–07:00 window means 20:00–07:00 here. It is not a display timezone — the times you see are always shown in your own personal timezone, and changing this never shifts a task's stored calendar dates. Leave it on Workspace default to follow the workspace setting.",
+              body: "The timezone this project's notification quiet-hours windows are interpreted in, so a 20:00–07:00 window means 20:00–07:00 here. It also decides which date is “today” for this project: its default data date, overdue counts, burndown days and time-entry defaults. It is not a display timezone — the times you see are always shown in your own personal timezone, and changing this never shifts a task's stored calendar dates. Leave it on Workspace default to follow the workspace setting.",
               docHref:
                 'features/settings/project-notifications/#which-timezone-the-window-is-read-in',
             })}

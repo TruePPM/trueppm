@@ -8,9 +8,11 @@ direction or the other.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -39,7 +41,12 @@ from trueppm_api.apps.projects.program_rollup import (
     p80_completion_entry,
 )
 from trueppm_api.apps.projects.serializers import MeWorkActiveSprintSerializer
-from trueppm_api.apps.projects.services import flow_metrics, upsert_burndown_for_sprint
+from trueppm_api.apps.projects.services import (
+    _burndown_delta,
+    compute_sprint_burn_status,
+    flow_metrics,
+    upsert_burndown_for_sprint,
+)
 from trueppm_api.apps.projects.tasks import update_sprint_burndown_snapshots
 from trueppm_api.apps.scheduling.models import MonteCarloRun
 from trueppm_api.apps.scheduling.risk_premium import run_age_days
@@ -59,6 +66,17 @@ _EAST = date(2026, 3, 15)
 @pytest.fixture(autouse=True)
 def _pinned_clock(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(timezone, "now", lambda: _INSTANT)
+
+
+@pytest.fixture(autouse=True)
+def _mock_redis_lock() -> Iterator[None]:
+    """Give each sweep its own lock: parallel test workers share the real one, and skip."""
+    client = MagicMock()
+    client.set.return_value = True
+    client.register_script.return_value = MagicMock(return_value=1)
+    with patch("trueppm_api.core.idempotent.valkey") as valkey:
+        valkey.client.return_value = client
+        yield
 
 
 @pytest.fixture
@@ -233,6 +251,63 @@ def test_a_missed_first_sweep_is_caught_up_within_the_window(
     Sprint.objects.filter(pk=late.pk).update(state=SprintState.ACTIVE)
     _sweep_at(monkeypatch, midnight + timedelta(hours=3, minutes=5))
     assert points(late) == 0
+
+
+# Each project's local 2026-03-15 starts at ``midnight``. The sprint is activated during
+# that day, so the sweep must leave the 14th alone and still close the 15th.
+@pytest.mark.parametrize(
+    ("fixture", "midnight"),
+    [
+        ("west", datetime(2026, 3, 15, 11, 0, tzinfo=UTC)),
+        ("east", datetime(2026, 3, 14, 10, 0, tzinfo=UTC)),
+    ],
+)
+@pytest.mark.parametrize(
+    "after_midnight",
+    [timedelta(minutes=2), timedelta(hours=13)],
+    ids=["just-after-midnight", "mid-day"],
+)
+def test_no_row_for_a_day_before_activation(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    fixture: str,
+    midnight: datetime,
+    after_midnight: timedelta,
+) -> None:
+    sprint = _sprint(request.getfixturevalue(fixture))
+    Sprint.objects.filter(pk=sprint.pk).update(activated_at=midnight + after_midnight)
+    sprint.refresh_from_db()
+    _add_points(sprint, 5)
+
+    def days() -> list[date]:
+        rows = SprintBurnSnapshot.objects.filter(sprint=sprint).order_by("snapshot_date")
+        return [row.snapshot_date for row in rows]
+
+    _sweep_at(monkeypatch, midnight + after_midnight + timedelta(minutes=3))
+    assert days() == []
+    assert compute_sprint_burn_status(sprint, [])["burn_status_reason"] == "no_snapshots"
+
+    # The first status change of the activation day is one point, not a swing.
+    upsert_burndown_for_sprint(sprint)
+    _sweep_at(monkeypatch, midnight + after_midnight + timedelta(hours=1))
+    assert days() == [date(2026, 3, 15)]
+    assert _burndown_delta(sprint) is None
+
+    # The activation day itself is closed after the next midnight.
+    _add_points(sprint, 3)
+    _sweep_at(monkeypatch, midnight + timedelta(days=1, minutes=5))
+    assert days() == [date(2026, 3, 15)]
+    assert SprintBurnSnapshot.objects.get(sprint=sprint).remaining_points == 8
+
+
+def test_activation_just_before_midnight_gets_its_day(
+    monkeypatch: pytest.MonkeyPatch, east: Project
+) -> None:
+    midnight = datetime(2026, 3, 14, 10, 0, tzinfo=UTC)
+    sprint = _sprint(east)
+    Sprint.objects.filter(pk=sprint.pk).update(activated_at=midnight - timedelta(minutes=1))
+    _sweep_at(monkeypatch, midnight + timedelta(minutes=5))
+    assert SprintBurnSnapshot.objects.get(sprint=sprint).snapshot_date == _SERVER
 
 
 def test_a_cache_outage_still_closes_the_day(

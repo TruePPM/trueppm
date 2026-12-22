@@ -852,8 +852,8 @@ function UncommittedStartNote({
   projectId: string;
   onAnnounce: (sentence: string) => void;
 }) {
-  // The server's date, not the browser's — the promote is gated on Django's
-  // `timezone.localdate()`, and the two disagree exactly at the boundary where the
+  // The server's date, not the browser's — the promote is gated on the
+  // project's date (`project_today`), and the two disagree exactly at the boundary where the
   // answer matters (#3075). Undefined until the project query resolves, which
   // `startCommitClause` treats as "say nothing" rather than "nothing will happen".
   const { data: project } = useProject(projectId);

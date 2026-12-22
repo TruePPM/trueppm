@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useProject } from '@/hooks/useProject';
 import { useSprintBurndown } from '@/hooks/useSprints';
 import { isAxiosError } from 'axios';
 import { forecastScopeCaption } from '@/features/sprints/sprintMath';
@@ -119,6 +120,8 @@ export function useBurnChartData(opts: {
 
   const isSprintCtx = !!sprintId;
   const today = localTodayIso();
+  // Only the project-scoped chart has date pickers to bound.
+  const { data: project } = useProject(isSprintCtx ? null : projectId);
 
   const sprintQuery = useSprintBurndown(sprintId ?? null);
   const sprintMetric = resolveSprintMetric(
@@ -179,6 +182,7 @@ export function useBurnChartData(opts: {
     sprint: sprintQuery.data?.sprint,
     errorDetail: typeof errorDetail === 'string' ? errorDetail : null,
     windowClamped,
+    projectToday: project?.server_date,
     // Pickers show the window the server actually used when none was chosen.
     shownSince: since ?? windowEcho?.since,
     shownUntil: until ?? windowEcho?.until,

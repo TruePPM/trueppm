@@ -23,6 +23,8 @@ const FIXTURE_PROJECT = {
   calendar: 'default',
   estimation_mode: 'open',
   methodology: 'HYBRID',
+  // The project's own date: the burn window is bounded on it, not on the browser's.
+  server_date: '2026-04-15',
 };
 
 const BURN_SERIES = [
@@ -555,8 +557,8 @@ test.describe('Reports tab — refused date window', () => {
     const chart = projectChart(page);
     await expect(chart.getByLabel('From date')).toHaveValue('2026-04-01', { timeout: 10_000 });
     await expect(chart.getByLabel('To date')).toHaveValue('2026-04-14');
-    await expect(chart.getByLabel('To date')).toHaveAttribute('max', /^\d{4}-\d{2}-\d{2}$/);
-    await expect(chart.getByLabel('From date')).toHaveAttribute('min', /^\d{4}-\d{2}-\d{2}$/);
+    await expect(chart.getByLabel('To date')).toHaveAttribute('max', '2026-05-16');
+    await expect(chart.getByLabel('From date')).toHaveAttribute('min', '2025-04-13');
   });
 });
 

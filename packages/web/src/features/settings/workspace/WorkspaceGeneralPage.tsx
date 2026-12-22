@@ -464,16 +464,17 @@ export function WorkspaceGeneralPage() {
             "when a project doesn't override" cascade — a project's timezone fell
             back to settings.TIME_ZONE (hardcoded UTC), never to this column. That
             second gap is now closed: this column is the quiet-hours fallback for
-            any project that sets no timezone of its own (#3377). Correcting one
+            any project that sets no timezone of its own (#3377), and since #5385 its
+            "today" and the week of cross-project views too. Correcting one
             page and leaving its sibling asserting the opposite would have shipped
             the contradiction this change exists to remove. */}
         <FieldRow
           label="Default timezone"
-          hint="Anchors quiet hours for any project that sets no timezone of its own."
+          hint="Anchors quiet hours for any project that sets no timezone of its own, and decides its “today”."
           help={
             <FieldHelp
               label="Default timezone"
-              body="The fallback timezone for a project that sets none of its own. Its one effect today is anchoring the notification quiet-hours window of any project that sets none, so a 20:00–07:00 window means 20:00–07:00 here. A project that sets its own timezone is unaffected. It is not a display timezone — the times you see are always shown in your own personal timezone, and this never shifts a scheduled date to another day."
+              body="The fallback timezone for a project that sets none of its own. It anchors that project's notification quiet-hours window, so 20:00–07:00 means 20:00–07:00 here, and decides which date is “today” for its overdue counts, burndown days and time-entry defaults. It also decides the current week in views that span projects. A project that sets its own timezone is unaffected. It is not a display timezone — the times you see are always shown in your own personal timezone, and this never shifts a scheduled date to another day."
               docHref="administration/workspace-settings/#default-timezone"
             />
           }

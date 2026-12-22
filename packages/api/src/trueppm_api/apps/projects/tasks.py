@@ -875,6 +875,20 @@ def _should_close_burndown_day(sprint: Any, *, today: date, zone: tzinfo) -> boo
         return True
 
 
+def _was_active_on(sprint: Any, day: date, *, zone: tzinfo) -> bool:
+    """Whether the sprint had been activated by the end of ``day`` on its project's clock.
+
+    A day that ended before activation has no burndown state to record. Writing one gives
+    the chart a point the sprint never had, turns its burn status from ``no_snapshots``
+    into a pace, and pairs the standup's burndown delta with a day of planning. A sprint
+    with no activation time (imported, or older than the field) is not held back.
+    """
+    if sprint.activated_at is None:
+        return True
+    activated_on: date = timezone.localdate(sprint.activated_at, timezone=zone)
+    return activated_on <= day
+
+
 def _mark_burndown_day_closed(sprint: Any, *, today: date) -> None:
     """Record that the sprint's previous day has had its closing rewrite."""
     try:
@@ -907,7 +921,8 @@ def update_sprint_burndown_snapshots(self: object) -> None:
     and points or scope edited after a day's last status change. "Yesterday" is the day
     before today on each sprint's project clock. The first run after that clock's
     midnight writes the row, replacing one the signal left; every later run that day
-    only fills a missing row, because the state has moved on.
+    only fills a missing row, because the state has moved on. A day before the sprint's
+    activation gets no row.
     """
     from trueppm_api.apps.projects.models import Sprint, SprintState
     from trueppm_api.apps.projects.services import upsert_burndown_for_sprint
@@ -932,10 +947,13 @@ def update_sprint_burndown_snapshots(self: object) -> None:
         try:
             zone = project_zone(sprint.project, workspace=clock)
             today = timezone.localdate(timezone=zone)
+            yesterday = today - timedelta(days=1)  # engine-boundary-ok: calendar day
+            if not _was_active_on(sprint, yesterday, zone=zone):
+                continue
             closing = _should_close_burndown_day(sprint, today=today, zone=zone)
             upsert_burndown_for_sprint(
                 sprint,
-                snapshot_date=today - timedelta(days=1),  # engine-boundary-ok: calendar day
+                snapshot_date=yesterday,
                 overwrite=closing,
             )
             if closing:
