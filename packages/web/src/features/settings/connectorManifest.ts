@@ -2,7 +2,8 @@
  * The Integrations connector catalog (#1623). Each connector states its status and
  * milestone once, here. `connectorManifest.test.ts` binds both to the published
  * roadmap: a `planned` connector whose version has moved under "Shipped" fails, so
- * the card cannot keep saying "Coming soon" about it.
+ * the card cannot keep saying "Coming soon" about it, and so does one that its
+ * milestone's section no longer names.
  */
 
 interface ConnectorBase {
@@ -34,6 +35,8 @@ export interface ShippedConnector extends ConnectorBase {
 export interface PlannedConnector extends ConnectorBase {
   status: 'planned';
   issues: number[];
+  /** Words the roadmap's `### 0.X` section for `milestone` uses to name this connector. */
+  roadmapTerm: string;
 }
 
 export type Connector = ShippedConnector | PlannedConnector;
@@ -93,6 +96,7 @@ export const CONNECTORS: readonly Connector[] = [
     description: 'Publish milestones and deadlines to your team calendar.',
     issues: [570],
     milestone: '0.6',
+    roadmapTerm: 'calendar export',
   },
   {
     status: 'planned',
@@ -100,5 +104,6 @@ export const CONNECTORS: readonly Connector[] = [
     description: 'Attach meeting links directly to schedule milestones.',
     issues: [572],
     milestone: '0.6',
+    roadmapTerm: 'meeting links',
   },
 ];

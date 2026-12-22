@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { CONNECTORS, type Connector } from './connectorManifest';
 
 const ROADMAP = readFileSync(
-  join(process.cwd(), '../website/src/content/docs/overview/roadmap.md'),
+  resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../../../website/src/content/docs/overview/roadmap.md',
+  ),
   'utf8',
 );
 
@@ -26,6 +30,25 @@ function drifted(connectors: readonly Connector[], versions: Map<string, boolean
     .map((c) => c.name);
 }
 
+/** `0.X` → the lowercased text of its `### 0.X` section. */
+function roadmapSections(markdown: string): Map<string, string> {
+  const sections = new Map<string, string>();
+  let version: string | undefined;
+  for (const line of markdown.split('\n')) {
+    if (/^##+ /.test(line)) version = /^### (\d+\.\d+)\b/.exec(line)?.[1];
+    if (version) sections.set(version, `${sections.get(version) ?? ''}${line.toLowerCase()}\n`);
+  }
+  return sections;
+}
+
+/** Planned connectors their milestone's section does not name. */
+function unlisted(connectors: readonly Connector[], sections: Map<string, string>): string[] {
+  return connectors
+    .filter((c) => c.status === 'planned')
+    .filter((c) => !sections.get(c.milestone)?.includes(c.roadmapTerm.toLowerCase()))
+    .map((c) => c.name);
+}
+
 describe('connector manifest vs. roadmap (#1623)', () => {
   const versions = roadmapVersions(ROADMAP);
 
@@ -33,8 +56,26 @@ describe('connector manifest vs. roadmap (#1623)', () => {
     expect(drifted(CONNECTORS, versions)).toEqual([]);
   });
 
+  it('names every planned connector in its milestone section', () => {
+    expect(unlisted(CONNECTORS, roadmapSections(ROADMAP))).toEqual([]);
+  });
+
+  it('flags a planned connector left on the old milestone after the roadmap moved it', () => {
+    const moved = CONNECTORS.filter((c) => c.status === 'planned').map((c) => ({
+      ...c,
+      milestone: '0.5',
+    }));
+    expect(moved.length).toBeGreaterThan(0);
+    expect(unlisted(moved, roadmapSections(ROADMAP))).toEqual(moved.map((c) => c.name));
+  });
+
   it('flags a planned connector whose version shipped, and an unknown version', () => {
-    const base = { description: '', issues: [] as number[], status: 'planned' as const };
+    const base = {
+      description: '',
+      issues: [] as number[],
+      status: 'planned' as const,
+      roadmapTerm: 'x',
+    };
     expect(
       drifted(
         [

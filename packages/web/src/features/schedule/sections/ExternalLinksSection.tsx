@@ -12,6 +12,7 @@
  * per-provider card extensions.
  */
 
+import { useReportComposerDirty } from '../ComposerDirtyContext';
 import { useState } from 'react';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import { canEditTask } from '@/lib/roles';
@@ -239,6 +240,9 @@ function ExternalLinkRow({ link: storedLink, projectId, taskId, canEdit }: Exter
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(link.custom_title);
   const [draftLabels, setDraftLabels] = useState<string[]>(link.labels);
+  useReportComposerDirty(
+    editing && (draftTitle !== link.custom_title || draftLabels.join() !== link.labels.join()),
+  );
 
   const title = linkDisplayTitle(link);
   const ts = link.fetched_at ? formatRelative(new Date(link.fetched_at)) : 'never refreshed';
@@ -474,6 +478,7 @@ function AddLinkInput({ projectId, taskId }: AddLinkInputProps) {
   const [labels, setLabels] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const detected = detectProvider(url);
+  useReportComposerDirty(url.trim() !== '' || customTitle.trim() !== '' || labels.length > 0);
 
   function handleSubmit() {
     if (!detected) return;

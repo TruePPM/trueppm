@@ -1908,3 +1908,42 @@ describe('GridView — singular undo copy (#2078)', () => {
     expect(bulkRestoreMutate).toHaveBeenCalledWith(['t3'], expect.anything());
   });
 });
+
+describe('GridView — phone overflow menu (#1710, web rules 110–112)', () => {
+  beforeEach(() => {
+    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
+    useWbsStore.setState({ selectedTaskId: null });
+    // Every min-width query fails, so `useBreakpoint` reports `sm`.
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /^\(max-width:/.test(query),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('flat mode selects every row from the menu', async () => {
+    projectMethodology = 'AGILE';
+    const user = userEvent.setup();
+    await renderGrid();
+    await user.click(await screen.findByRole('button', { name: 'Grid secondary controls' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Select all tasks' }));
+    expect(await screen.findByText('3 selected')).toBeInTheDocument();
+  });
+
+  it('outline mode adds a child of the selected row from the menu', async () => {
+    projectMethodology = 'HYBRID';
+    const user = userEvent.setup();
+    await renderGrid();
+    const row = (await screen.findByText('Design')).closest('[role="row"]');
+    await user.click(row as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'Grid secondary controls' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Add child task' }));
+    const dialog = await screen.findByRole('dialog', { name: /task form/i });
+    expect(within(dialog).getByTestId('parent-id')).toHaveTextContent('t3');
+  });
+});

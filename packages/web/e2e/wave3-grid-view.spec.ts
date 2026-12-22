@@ -241,16 +241,16 @@ test.describe('Grid view responsive layout (#1701)', () => {
       const tree = page.getByRole('treegrid', { name: 'Outline task tree' });
       await expect(tree).toBeVisible({ timeout: 10_000 });
 
-      // The bottom-most toolbar control (+ Task) must sit fully above the first
-      // task row — no vertical overlap.
-      const addTaskBottom = await page
-        .getByRole('button', { name: '+ Task' })
+      // The bottom-most toolbar control (the overflow trigger) must sit fully above
+      // the first task row — no vertical overlap.
+      const triggerBottom = await page
+        .getByRole('button', { name: 'Grid secondary controls' })
         .evaluate((el) => el.getBoundingClientRect().bottom);
       const firstRowTop = await tree
         .getByRole('row')
         .first()
         .evaluate((el) => el.getBoundingClientRect().top);
-      expect(firstRowTop).toBeGreaterThanOrEqual(addTaskBottom - 1);
+      expect(firstRowTop).toBeGreaterThanOrEqual(triggerBottom - 1);
 
       // Search takes its own full-width row on mobile — the placeholder is legible,
       // not squeezed to an icon-only sliver sharing the mode-toggle row.
@@ -263,6 +263,34 @@ test.describe('Grid view responsive layout (#1701)', () => {
       await expect(page.getByRole('menuitem', { name: 'Expand all' })).toBeVisible();
     });
   }
+
+  test('overflow menu selects every row in flat mode (#1710)', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.addInitScript((projectId) => {
+      localStorage.setItem(`trueppm.grid.mode.${projectId}.v1`, 'flat');
+    }, FIXTURE_PROJECT_ID);
+    await setup(page);
+    await page.goto(`${BASE_URL}/grid`);
+    await expect(page.getByRole('grid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('button', { name: 'Grid secondary controls' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Select all tasks' }).click();
+    await expect(page.getByText('2 selected')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+  });
+
+  test('overflow menu adds a child of the selected outline row (#1710)', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await setup(page);
+    await page.goto(`${BASE_URL}/grid`);
+    const tree = page.getByRole('treegrid', { name: 'Outline task tree' });
+    await expect(tree).toBeVisible({ timeout: 10_000 });
+
+    await tree.getByText('Stakeholder interviews').click();
+    await page.getByRole('button', { name: 'Grid secondary controls' }).click();
+    await page.getByRole('menuitem', { name: 'Add child task' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
 });
 
 async function openGridFlat(page: import('@playwright/test').Page) {

@@ -10,6 +10,7 @@
  * in frontend phase 2.
  */
 
+import { useReportComposerDirty } from '../ComposerDirtyContext';
 import { useMemo, useState } from 'react';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import { canEditTask, ROLE_ADMIN } from '@/lib/roles';
@@ -146,6 +147,7 @@ function CommentRow({
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(comment.body);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  useReportComposerDirty(isEditing && draft !== comment.body);
 
   function handleDelete() {
     del.mutate({ projectId, taskId, commentId: comment.id });

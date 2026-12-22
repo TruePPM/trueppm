@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from '@/components/Toast';
+import { useReportComposerDirty } from '@/features/schedule/ComposerDirtyContext';
 import { isOutboxPlaceholderId } from '@/lib/pwa/outbox';
 import { parseHoursToMinutes } from '@/lib/parseHours';
 import { addDaysIso } from '@/features/timesheet/weekModel';
@@ -66,6 +67,10 @@ export function CardPopoverLogTime({
   useEffect(() => {
     hoursRef.current?.focus();
   }, []);
+
+  // Inside the task drawer or focus view, typed text holds up a close or task swap
+  // (#2153). A no-op in the board popover, which has no provider.
+  useReportComposerDirty(hours.trim() !== '' || note.trim() !== '');
 
   const today = todayIso();
   const minDate = addDaysIso(today, -BACKDATE_DAYS);

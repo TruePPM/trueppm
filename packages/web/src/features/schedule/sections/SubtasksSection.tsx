@@ -1,3 +1,4 @@
+import { useReportComposerDirty } from '../ComposerDirtyContext';
 import { useState, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/components/Button';
 import { toast } from '@/components/Toast';
@@ -66,6 +67,7 @@ export function SubtasksSection({ taskId, projectId, userRole, canEdit }: Drawer
   const [isAdding, setIsAdding] = useState(false);
   const [draftName, setDraftName] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  useReportComposerDirty(isAdding && draftName.trim() !== '');
 
   if (!task) return null;
 
