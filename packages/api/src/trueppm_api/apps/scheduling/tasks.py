@@ -8,6 +8,7 @@ import operator
 import re
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, NamedTuple, cast
 
@@ -2942,22 +2943,47 @@ def recalculate_program_schedule(self: object, program_id: str) -> None:
     from django.utils import timezone
 
     run_started = timezone.now()
-    claimed_sink: list[Any] = []
+    progress = _ProgramRunProgress()
     try:
-        _run_program_schedule(program_id, task=self, claimed_sink=claimed_sink)
+        _run_program_schedule(program_id, task=self, progress=progress)
     except SoftTimeLimitExceeded as exc:
+        if progress.results_saved:
+            # The write-back committed and its claimed rows were retired with it; the
+            # limit fired in the post-commit follow-ups (commitment-risk detection,
+            # webhooks). Recording "recompute timed out" or marking the members failed
+            # would contradict dates that persisted, as the single-project pass already
+            # avoids (#4421).
+            logger.warning(
+                "recalculate_program_schedule: soft time limit exceeded after the results "
+                "for program %s were saved",
+                program_id,
+            )
+            raise
         # #5214: nothing in the program pass handled the limit, so no member was marked.
         # #5436: the claimed outbox rows must be retired too. Left DISPATCHED, the drain
         # reads them as orphans after RECALC_ORPHAN_AFTER and dispatches the same
         # oversized pass again, every ten minutes with no end. A newer edit lands as a
         # fresh row this pass never claimed, so it still gets its own run.
-        _end_timed_out_program_run(self, program_id, claimed_sink, exc)
+        _end_timed_out_program_run(self, program_id, progress.claimed_ids, exc)
         _mark_program_members_failed(program_id, run_started)
         raise
     except Exception as exc:
         if _failure_is_final(self, exc):
             _mark_program_members_failed(program_id, run_started)
         raise
+
+
+@dataclass
+class _ProgramRunProgress:
+    """How far a program pass got, read by the task wrapper when the soft limit fires.
+
+    ``claimed_ids`` are the outbox rows the pass claimed, retired on a timeout (#5436).
+    ``results_saved`` is set once the write-back transaction commits; a limit after it
+    is a follow-up overrunning, not a recompute that failed.
+    """
+
+    claimed_ids: list[Any] = field(default_factory=list)
+    results_saved: bool = False
 
 
 def _end_timed_out_program_run(
@@ -3338,7 +3364,7 @@ def apply_program_result(graph: Any) -> tuple[dict[str, int], _AppliedCpm]:
 def _run_program_schedule(
     program_id: str,
     task: object | None = None,
-    claimed_sink: list[Any] | None = None,
+    progress: _ProgramRunProgress | None = None,
 ) -> None:
     """Gather, run, and persist the program-true schedule for ``program_id``.
 
@@ -3399,7 +3425,8 @@ def _run_program_schedule(
     )
     # Lets the task wrapper retire exactly these rows if the soft limit fires
     # anywhere below (#5436).
-    (claimed_sink if claimed_sink is not None else []).extend(claimed_ids)
+    run = progress or _ProgramRunProgress()
+    run.claimed_ids.extend(claimed_ids)
 
     try:
         graph = gather_program_schedule(program, enforce_max=False)
@@ -3613,6 +3640,8 @@ def _run_program_schedule(
         # Last, after every task-row write above, one draw per member project: the
         # draw holds that project's row lock until commit (see _stamp_recomputed_rows).
         _stamp_recomputed_rows(Task, moved_tasks, cleared_rows)
+
+    run.results_saved = True
 
     logger.info(
         "recalculate_program_schedule: program %s — %d member project(s), %d of %d task(s) updated",

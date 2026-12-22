@@ -546,3 +546,42 @@ def test_a_timed_out_program_pass_leaves_a_row_dispatched_after_its_claim_alone(
     late[0].refresh_from_db()
     assert claimed.status == ScheduleRequestStatus.DONE
     assert late[0].status == ScheduleRequestStatus.PENDING
+
+
+@pytest.mark.django_db
+def test_a_time_limit_after_the_program_results_saved_is_not_dead_lettered(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A limit in the post-commit follow-ups is not a recompute that timed out (#5436).
+
+    The write-back committed, so the dates persisted: no "recompute timed out" record,
+    no member marked failed, and the claimed rows are retired by the commit itself.
+    """
+    program, a, b = _program("none")
+    row_a = _dispatched(a)
+
+    task = recalculate_program_schedule
+    task.push_request(id="p5436-saved", retries=0)
+    try:
+        with (
+            caplog.at_level("WARNING"),
+            patch("trueppm_api.core.idempotent.valkey.client"),
+            patch(
+                "trueppm_api.apps.projects.commitment_risk.detect_commitment_at_risk",
+                side_effect=SoftTimeLimitExceeded(),
+            ),
+            pytest.raises(SoftTimeLimitExceeded),
+        ):
+            task.run(str(program.pk))
+    finally:
+        task.pop_request()
+
+    row_a.refresh_from_db()
+    assert row_a.status == ScheduleRequestStatus.DONE
+    assert not FailedTask.objects.filter(task_name=recalculate_program_schedule.name).exists()
+    assert "after the results for program" in caplog.text
+    assert "recompute timed out" not in caplog.text
+    for project in (a, b):
+        project.refresh_from_db()
+        assert project.recalculated_at is not None
+        assert project.schedule_failed_at is None
