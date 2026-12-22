@@ -31,10 +31,14 @@ app.autodiscover_tasks()
 # a process exit to act on (#3936); opt-in via TRUEPPM_CELERY_WORKER_SELF_HEAL,
 # set only by docker-compose.yml / docker-compose.prod.yml.
 #
-# All three are harmless to import in the `beat` process: beat runs no worker
+# worker_schema_guard — a worker_ready thread that, when opted in (dev Compose
+# only), stops the worker once its code has unapplied migrations (#5428).
+#
+# All four are harmless to import in the `beat` process: beat runs no worker
 # consumer, so none of these signals fire there.
 from trueppm_api.core import (  # noqa: E402,F401
     worker_broker_wait,
     worker_heartbeat,
+    worker_schema_guard,
     worker_selfheal,
 )

@@ -11,7 +11,10 @@ against the fleet from inside the beat container, which imports Django into beat
 own cgroup on every probe; on a tightly limited install that can OOM-kill beat.
 Beat's `wait-for-migrations` init container, and the development Compose stack's
 `celery` and `celery-beat` waiting for `api` to report healthy, also ship in 0.5;
-through 0.4 both start while migrations are still running.
+through 0.4 both start while migrations are still running. The worker Deployments'
+`wait-for-migrations` init container, `migrate_locked`'s per-statement lock timeout,
+and the development `celery` worker stopping itself for pending migrations ship in
+0.5 too; through 0.4 an upgrade or an api restart migrates with no lock bound.
 Everything else on this page describes the current release.
 :::
 
@@ -211,11 +214,30 @@ running. The workers then queried tables the migration held an exclusive lock
 on, which can deadlock the migration. The init container runs
 `python manage.py migrate --check` (it applies nothing) every 5 seconds until
 the schema matches beat's image, so the pod shows `Init:0/1` until the api's
-migration finishes. The workers are not gated: they query the database only when
-handed a task, and both task producers, beat and the api container, start after
-migrations. The gate orders first start only: on `helm upgrade` the new api pods
-migrate while the previous release's worker pods are still running tasks, so an
-upgrade's migrations still run alongside worker queries.
+migration finishes. Every `celery-worker` Deployment (and `celery-worker-heavy`)
+carries the same init container, so on `helm upgrade` a new-image worker pod waits
+in `Init:0/1` until the new migrations are applied instead of running new code
+against the old schema. A rollback to an older image passes the check at once,
+because a schema ahead of the image counts as in sync.
+
+**Migrations alongside the previous release's workers** (ships in 0.5, ADR-1683).
+The gate holds new pods only. A RollingUpdate keeps each old worker pod until its
+replacement is Ready, so an upgrade's migrations still run while the previous
+release's workers execute tasks. What changed is what their locks can do: the api's
+`migrate_locked` sets a 5-second `lock_timeout` (`--ddl-lock-timeout`) on every
+schema statement (`ALTER`, `CREATE`, `DROP`, `LOCK` and the like) inside a
+migration's transaction. A migration that cannot get its table lock in that time
+rolls back and is retried every 2 seconds, within the command's 600-second
+`--lock-timeout` budget (counted from when the database first answers, so the
+`--db-wait` for it is not included, but the advisory-lock wait is), and a deadlock is retried the same way. A retry re-runs the whole
+migration, a backfill before the schema statement included. Data statements are
+not bounded: a backfill waiting for a row a worker holds waits, as before. So a
+worker transaction can delay the upgrade, but can no longer stall every query on a
+table behind a queued `ALTER TABLE`, or crash-loop the `migrate` init container with
+a deadlock. The api pod logs `retrying` for each attempt. It does not protect old
+worker code from a schema it predates; that is what the upgrade notes'
+destructive-migration rules are for. Migrations declared non-atomic (the
+`CONCURRENTLY` index builds) run without the bound.
 
 **No readiness probe, on purpose.** Beat is a pinned singleton behind no
 Service (`replicas: 1`, `strategy: Recreate`) — a readiness probe would gate
@@ -301,10 +323,22 @@ healthcheck is `/readyz`, which passes only once its `migrate` has finished, so
 neither runs a query against a half-migrated schema on a first boot. Until then
 `docker compose up -d` will keep waiting, and `docker compose ps` from a second
 terminal will show both as `Created`. The production stack orders the same way through its
-one-shot `api-init` service, which both depend on. On the development stack,
-`depends_on` applies only when Compose starts a container, so restarting or rebuilding `api` with new migrations
-runs `migrate` while the already-running `celery` and `celery-beat` keep going;
-stop them first (`docker compose stop celery celery-beat`) if that matters.
+one-shot `api-init` service, which both depend on.
+
+`depends_on` applies only when Compose starts a container, so on the development
+stack a restart is ordered differently (ships in 0.5). Every service bind-mounts
+the same source tree, so a pulled migration reaches the running worker as soon as
+it reaches `api`. The `celery` worker (`TRUEPPM_CELERY_WORKER_SCHEMA_GUARD=1`)
+checks every 5 seconds for migrations the database has not applied and, when it
+finds one, stops itself after finishing its in-flight tasks; its log says
+`unapplied migration(s) on disk`. `restart: unless-stopped` brings it back, and its
+entrypoint waits for `manage.py migrate --check` before starting Celery. `api`
+migrates with `migrate_locked --drain-workers 120`, which waits until no worker
+answers a ping before migrating (and migrates anyway, with a warning, after 120
+seconds). So `docker compose restart api` or `up -d --build api` with new
+migrations no longer migrates alongside the worker. Until you restart `api`, the
+worker stays stopped and logs `migrations not applied yet` every 5 seconds. Beat
+keeps ticking; its tasks wait in Valkey until the worker is back.
 
 | Service | Compose healthcheck | Mirrors |
 |---|---|---|

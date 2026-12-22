@@ -98,6 +98,14 @@ services:
         # this arg and keeps the hardened `[c]` default. See #1955.
         PSYCOPG_EXTRA: binary
     image: trueppm-api:local
+    # migrate_locked, not migrate (#5428): with migrations pending it waits (up
+    # to 120 s) until no Celery worker answers a ping, and the `celery` worker's
+    # schema guard below stops itself as soon as it sees the same pending
+    # migrations. depends_on orders a first boot only; this orders a
+    # `docker compose restart api` or `up -d --build api` with new migrations
+    # too. migrate_locked also bounds each schema statement's lock wait (data
+    # statements are not bounded) and retries a lock timeout or deadlock
+    # itself (ADR-1683).
     command: >
       sh -c "
         . /secrets/env &&
@@ -105,8 +113,8 @@ services:
         [ -n \"$$K\" ] &&
         export JWT_SIGNING_KEY=\"$$K\" &&
         (umask 077 && printf %s \"$$K\" > \"$$TRUEPPM_JWT_SIGNING_KEY_FILE\") &&
-        until python manage.py migrate --noinput; do
-          echo 'migrate failed (database not ready yet, or a transient error such as a lock deadlock; see the traceback above), retrying in 2s...';
+        until python manage.py migrate_locked --drain-workers 120; do
+          echo 'migrate failed (database not ready yet, or a transient error; see the traceback above), retrying in 2s...';
           sleep 2;
         done &&
         python manage.py collectstatic --noinput &&
@@ -245,7 +253,20 @@ services:
   celery:
     image: trueppm-api:local
     # --concurrency=2 keeps dev memory under ~150 MB (default=10 caused OOM kills)
-    entrypoint: ["/bin/sh", "-c", ". /secrets/env && exec \"$$@\"", "--"]
+    # The wait loop (#5428) holds every start, including the restart after the
+    # schema guard (TRUEPPM_CELERY_WORKER_SCHEMA_GUARD below) stopped the worker
+    # for pending migrations, until `migrate --check` sees the schema in sync.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        . /secrets/env &&
+        until python manage.py migrate --check --noinput >/dev/null 2>&1; do
+        echo 'celery: migrations not applied yet; waiting for api to run them (docker compose restart api if it has not), rechecking in 5s';
+        sleep 5;
+        done &&
+        exec "$$@"
+      - --
     command: ["celery", "-A", "trueppm_api.celery", "worker", "--loglevel=info", "--concurrency=2", "-Q", "celery,heavy"]
     restart: unless-stopped
     environment:
@@ -270,6 +291,11 @@ services:
       # self-exits the worker once its own heartbeat file (below) goes stale
       # past its threshold, instead of sitting `unhealthy` forever.
       TRUEPPM_CELERY_WORKER_SELF_HEAL: "1"
+      # Stop this worker once the bind-mounted source carries a migration the
+      # database has not applied (#5428), so `restart api` never migrates
+      # alongside it. trueppm_api.core.worker_schema_guard; the api command's
+      # `migrate_locked --drain-workers` waits for the stop.
+      TRUEPPM_CELERY_WORKER_SCHEMA_GUARD: "1"
       # Outbound email (#4200) — mirrors the api service's pin above. The
       # worker is what actually sends invite/export/mention emails, so this
       # is the pin that matters for seeing them at http://localhost:8025.
