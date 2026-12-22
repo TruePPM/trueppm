@@ -382,7 +382,7 @@ export function AtRiskCell({ count }: Readonly<{ count: number | null | undefine
     <span
       className="text-xs tabular-nums text-p1-text-2"
       data-testid="program-row-at-risk"
-      title="Incomplete leaf tasks with 5 or fewer working days of total float, including tasks already late."
+      title="Incomplete leaf tasks with 5 or fewer working days of total float."
     >
       {count} at risk
     </span>

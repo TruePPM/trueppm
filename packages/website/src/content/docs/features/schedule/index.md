@@ -91,19 +91,20 @@ nothing downstream of it. The gap between them is the useful part: a task with
 `8d` of total float and `2d` of free float has eight days of room in the plan but
 only two before its own successor is pushed, so spending the other six costs
 somebody else their start date. See the [scheduler
-reference](/features/scheduler/#task-outputs) for how each is derived.
+reference](/features/scheduler/#output-fields) for how each is derived.
 
 On the Table/Grid view's column header and in a task's Float cell, the **?** button beside the label opens a short explanation of the two numbers, with a link back to this section.
 
-Both columns will be read-only, right-aligned, and set in tabular figures so a
-column of them scans. A task the scheduler has not reached yet will show an em
+Both columns are read-only, right-aligned, and set in tabular figures so a
+column of them scans. A task the scheduler has not reached yet shows an em
 dash rather than `0d` — no answer yet and no slack left are opposite readings, and
-only one of them is a warning. **Negative float** — a task that is already late
-against the project finish — will read in the critical color, in bold, with its
-minus sign.
+only one of them is a warning. **Negative float** (how far a task is already
+behind a finish or deadline it has to meet) is not computed yet
+([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)), so do not wait for a
+red, below-zero value to tell you a task is late.
 
 Which of them you see by default follows the project's [methodology
-preset](/features/methodology-preset/): both will be **on** for Waterfall and
+preset](/features/methodology-preset/): both are **on** for Waterfall and
 Hybrid projects, where float is the number a planner scans a plan by, and **off**
 for Agile projects, whose Schedule tab is not in the nav by default. That is a
 default, not a restriction — turn either on or off from **Display ▸ Columns** on
@@ -112,7 +113,7 @@ any project and the choice sticks.
 Sorting is a Table/Grid affordance rather than a Schedule one: the outline's row
 order **is** the work breakdown structure, so it cannot be re-ordered by a column
 without destroying the containment it exists to show. To rank tasks by slack, open
-the same two columns on the [Table/Grid view](/features/schedule-toolbar/#layout-grid-and-timeline), where they will be
+the same two columns on the [Table/Grid view](/features/schedule-toolbar/#layout-grid-and-timeline), where they are
 sortable. Tasks with no computed float sort last in both directions.
 
 ### On a narrow desktop window
@@ -380,8 +381,8 @@ Below the timeline, a collapsible **Forecast** bar surfaces the Monte Carlo resu
 Run a simulation from the Monte Carlo row to populate it; the expand/collapse choice is remembered per user.
 
 Until you do, the view shows only the deterministic CPM dates — see
-[How to read these dates](#how-to-read-these-dates) for why that is a midpoint
-rather than a commitment.
+[How to read these dates](#how-to-read-these-dates) for why that is the
+earliest the project can finish, not a date to commit to.
 
 ## Export to PDF
 
