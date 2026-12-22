@@ -21,7 +21,7 @@ for the full architectural picture.
 
 :::note[Ships in 0.5]
 The `get_schedule_driving_chain` tool and the endpoint behind it
-(`GET /api/v1/projects/{id}/schedule/driving-chain/`) ship in 0.5. In 0.4,
+([`GET /api/v1/projects/{id}/schedule/driving-chain/`](/api/reference/scheduling/#driving-chain-feasibility-and-bug-report-export)) ship in 0.5. In 0.4,
 assemble a chain by calling `get_schedule_derivation` once per hop — each call is
 a full CPM pass, and a chain rebuilt from stored dependencies misses links that
 run through a summary task. Every other tool on this page is in 0.4.

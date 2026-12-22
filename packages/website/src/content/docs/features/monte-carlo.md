@@ -158,7 +158,7 @@ Only a **Scheduler** or above will be able to replace the project's latest forec
 ::::note[Ships in 0.5]
 0.4 and earlier return no headline field; each client chooses what to show. From 0.5 the forecast response will carry one.
 
-`GET /api/v1/projects/{id}/forecast/` will return `headline_forecast_kind` and `headline_forecast_reason`, so every client leads with the same forecast. The server will choose; there will be no setting.
+[`GET /api/v1/projects/{id}/forecast/`](/api/reference/scheduling/#bridge-forecast) will return `headline_forecast_kind` and `headline_forecast_reason`, so every client leads with the same forecast. The server will choose; there will be no setting.
 
 The kind will be `team_velocity` when all three hold: the project has sprints, the [sprint forecast](/features/sprints/) has velocity-based values, and fewer than half of the scheduled tasks touch a dependency. A task under a linked summary counts as linked. Otherwise it will be `cpm_monte_carlo`.
 

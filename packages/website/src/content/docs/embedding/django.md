@@ -234,7 +234,7 @@ makes every stored date stale until a recalculation runs. Wire
   separate dependency endpoint, an import or a bulk edit is another, and none of them
   passes through `perform_update`,
 - **project update**, when `status_date`, `start_date` or the project calendar
-  change, and a calendar edit (working days or exceptions).
+  change, or `velocity_samples` or `sprint_length_days` (forecast only), and a calendar edit (working days or exceptions).
 
 Calling `enqueue_recalculate` after the transaction commits, from one place, is safer
 than copying the call into each view. A Django signal on `post_save` and `post_delete`
@@ -255,7 +255,9 @@ from .tasks import enqueue_recalculate
 # does not need a recalculation.
 CPM_FIELDS = {
     "duration", "percent_complete", "planned_start", "actual_start",
-    "actual_finish", "calendar",
+    "actual_finish",
+    # save(update_fields=...) reports whichever spelling the caller used.
+    "calendar", "calendar_id",
 }
 # Fields read only by the Monte Carlo forecast. A change here leaves every date
 # as it was, but the stored forecast is stale. Recalculate on them only if you
@@ -315,8 +317,9 @@ These receivers do not cover the project row itself. Call `enqueue_recalculate()
 from the project's own update path whenever `status_date`, `start_date` or the
 project calendar change, and after deleting a calendar that rows still point to.
 
-The `story_points`, `delivery_mode` and three-point estimate fields feed Monte Carlo
-only. A change to them moves no date, so skip the recalculation if you do not store a
+The task's `story_points`, `delivery_mode` and three-point estimate fields, and the
+project's `velocity_samples` and `sprint_length_days`, feed Monte Carlo only. A change
+to them moves no date, so skip the recalculation if you do not store a
 forecast.
 
 ## 4. Calendar from the database

@@ -39,6 +39,8 @@ Each owning endpoint returns two extra things beside its figures:
 
 ## The vocabulary
 
+The `monte-carlo/latest/` fields are described in the [Scheduling and forecast API](/api/reference/scheduling/#latest-and-history).
+
 | Metric | Field | Owner | As of | Definition |
 |---|---|---|---|---|
 | Health band | `health_band` | `GET /projects/{id}/status-summary/` | `as_of` | The project's health: the project manager's own report when one is filed, otherwise critical when any incomplete leaf task is on the critical path, at risk when any incomplete leaf task has 5 or fewer working days of total float, and on track when neither holds. Leaf tasks here are the ones the At-risk and Critical tasks rows below count. |

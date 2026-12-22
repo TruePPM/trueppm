@@ -32,7 +32,7 @@ This page lists every route that computes, explains or reports on a schedule or 
 | GET | `/projects/{id}/task-runs/` and `/{run_id}/` | member | `200`, inline | the general account limit |
 | POST | `/projects/{id}/task-runs/{run_id}/cancel/` | Admin | `202` | the general account limit |
 
-Recalculate and queue-a-run answer `403` on an archived project (reads pass on an archived project, and so does cancelling a run, which writes no project state). The derivation (CPM quantities), driving-chain, bug-report export and program schedule reads answer `503` with `{"code": "schedule_busy", "detail": ...}` and a `Retry-After` header when no CPM slot is free, which is the signal to retry rather than a fault. Feasibility and the schedule what-if take no CPM slot. Rate-limit rates and the `429` shape are in [Rate limiting](/api/reference/#rate-limiting).
+Recalculate, queue-a-run and the schedule what-if answer `403` on an archived project (reads pass on an archived project, and so does cancelling a run, which writes no project state). The derivation (CPM quantities), driving-chain, bug-report export and program schedule reads answer `503` with `{"code": "schedule_busy", "detail": ...}` and a `Retry-After` header when no CPM slot is free, which is the signal to retry rather than a fault. Feasibility and the schedule what-if take no CPM slot. Rate-limit rates and the `429` shape are in [Rate limiting](/api/reference/#rate-limiting).
 
 Two routes are both called "what-if" and do different things:
 
@@ -65,7 +65,7 @@ A `202` says the request was accepted, not that the dates changed. A request tha
 | `quantity` | yes | A CPM quantity (`early_start`, `early_finish`, `late_start`, `late_finish`, `total_float`, `free_float`, `scheduled_start`) or a Monte Carlo percentile (`p50`, `p80`, `p95`) |
 | `task_id` | for a CPM quantity | The task to explain. Ignored for a percentile |
 
-Errors: `400` for a missing or unknown `quantity`, a missing `task_id` on a CPM quantity, or a date range the calendar cannot span; `404` for a task that is not in the scheduled network, a CPM quantity on a project with no committed tasks, or a percentile when no Monte Carlo result is stored; `503 schedule_busy` (CPM quantities only).
+Errors: `400` for a missing or unknown `quantity`, a missing `task_id` on a CPM quantity, a dependency loop or other input the scheduler refuses (CPM quantities only; `detail` names the problem), or a date range the calendar cannot span; `404` for a task that is not in the scheduled network, a CPM quantity on a project with no committed tasks, or a percentile when no Monte Carlo result is stored; `503 schedule_busy` (CPM quantities only).
 
 A CPM quantity answers the first shape below and a percentile the second. The `pass` field tells them apart: `forward`, `backward` or `float` for CPM, `monte_carlo` for a percentile.
 
@@ -105,7 +105,7 @@ Each contribution carries:
 
 ## Driving chain, feasibility and bug-report export
 
-These three reads have full parameter and response tables in [Projects, members and workspace API](/api/reference/projects/): [driving chain](/api/reference/projects/#driving-chain) (`task_id`, `depth`), [schedule feasibility](/api/reference/projects/#schedule-feasibility) (does a dependency loop exist) and the [bug-report export](/api/reference/projects/) (Scheduler and up). All three share the `cpm_on_read` limit with the derivation read. Driving chain and the export also answer `503 schedule_busy`; feasibility does not, and instead answers `422` when the loop check cannot run on the stored network.
+These three reads have full parameter and response tables in [Projects, members and workspace API](/api/reference/projects/): [driving chain](/api/reference/projects/#driving-chain) (`task_id`, `depth`), [schedule feasibility](/api/reference/projects/#schedule-feasibility) (does a dependency loop exist) and the [bug-report export](/api/reference/projects/#schedule-export-for-a-bug-report) (Scheduler and up). All three share the `cpm_on_read` limit with the derivation read. Driving chain and the export also answer `503 schedule_busy`; feasibility does not, and instead answers `422` when the loop check cannot run on the stored network.
 
 ## Schedule what-if: would these moves be safe to apply
 
@@ -116,7 +116,7 @@ These three reads have full parameter and response tables in [Projects, members 
 | `mode` | `string` | `evaluate` (default) runs no scheduling pass and is cheap enough to call while a drag is held. `recompute` runs two passes. Above the operator's task ceiling it answers `200` with `verdict: null` and a `reason`, not an error. `evaluate` has no ceiling |
 | `moves` | `array` | `{task_id, start, finish}` per task, at least one, at most 500, one entry per task. `finish` must not precede `start`. Every task must be a committed task of this project |
 
-Errors: `400` for more than 500 moves, a duplicate task, a finish before its start, a task that is not a committed task of this project, or (for `recompute`) a summary task or a dependency loop. `429` is per mode: `evaluate` and `recompute` have separate buckets, so a `recompute` loop never starves `evaluate`. Both rates are operator settings; see [Limits](/administration/configuration/limits/).
+Errors: `400` for more than 500 moves, a duplicate task, a finish before its start, a task that is not a committed task of this project, or (for `recompute`) a summary task or a dependency loop. `403` on an archived project. `429` is per mode: `evaluate` and `recompute` have separate buckets, so a `recompute` loop never starves `evaluate`. Both rates are operator settings; see [Limits](/administration/configuration/limits/).
 
 | Response field | Type | Meaning |
 |---|---|---|
@@ -156,7 +156,7 @@ Poll `GET /projects/{id}/task-runs/{task_run_id}/` until `status` is `success` o
 - A run becomes the project's latest forecast only when the caller is a Scheduler or above and it has at least 100 simulations (fewer when an operator cap admits fewer for the project). Then `stored_as_latest` is `true`, and `monte-carlo/latest/` and the history hold it.
 - Any other run leaves the latest forecast unchanged: `stored_as_latest` is `false`, `run_id` is `null`, and the caller's own forecast is in `result_summary.result`.
 
-On `failed`, `result_summary` holds the error body plus `status_code`. The refusals the `POST` cannot make arrive here: a dependency cycle, the cell cap (`simulation_cell_cap_exceeded`), `simulation_busy` (no Monte Carlo slot was free), `simulation_time_exceeded`, and the project archived or your membership removed while the run waited.
+On `failed`, `result_summary` holds the error body plus `status_code`. The refusals the `POST` cannot make arrive here: a dependency cycle, the cell cap (`simulation_cell_cap_exceeded`), `simulation_busy` (no Monte Carlo slot was free), `simulation_queue_unavailable` (the run could not be handed to a worker), `simulation_time_exceeded`, and the project archived or your membership removed while the run waited.
 
 A `running` simulation cannot be canceled, because the engine is one uninterruptible call; a `pending` one can. If a worker is killed or lost mid-run, a sweep that runs every five minutes marks the run `failed` with `{error: simulation_abandoned, status_code: 503}` once it is older than the task's time limit plus `TRUEPPM_TASK_RUN_REAP_MARGIN_SECONDS` (default 120).
 
@@ -203,7 +203,7 @@ Each history row carries `id`, `taken_at`, `p50`, `p80`, `p95`, `cpm_finish` and
 
 Supply exactly one of `duration_delta` and `new_duration`. The target must be a leaf task with work left: a milestone, a phase and a completed task are refused.
 
-Errors: `400` for a project with no committed tasks, a task that is not a committed task or is one of those refused, a missing or contradictory duration parameter, or a size cap; `404` for an unknown project; `503` with `code: simulation_busy` (no Monte Carlo slot, with `Retry-After`) or `code: simulation_time_exceeded` (stopped at the time budget; retry with fewer simulations).
+Errors: `400` for a project with no committed tasks, a task that is not a committed task or is one of those refused, a missing or contradictory duration parameter, a dependency loop or other input the scheduler refuses (`detail` names the problem), a date range the calendar cannot span, or a size cap; `404` for an unknown project; `503` with `code: simulation_busy` (no Monte Carlo slot, with `Retry-After`) or `code: simulation_time_exceeded` (stopped at the time budget; retry with fewer simulations).
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -258,7 +258,7 @@ Each row: `id`, `captured_at`, `triggered_by` (`recompute`, `scheduled` or `manu
 
 ## Program schedule
 
-`GET /programs/{id}/schedule/` merges every member project and every accepted cross-project dependency into one network and runs CPM once. Nothing is stored; each call computes. Any program member may read it, and a closed program stays readable. A task in a project the caller cannot read arrives redacted to a title and its program-true dates. It answers `503 schedule_busy` when no CPM slot is free, and its `program_schedule` limit is per account.
+`GET /programs/{id}/schedule/` merges every member project and every accepted cross-project dependency into one network and runs CPM once. Nothing is stored; each call computes. Any program member may read it, and a closed program stays readable. A task in a project the caller cannot read arrives redacted to a title and its program-true dates. It answers `503 schedule_busy` when no CPM slot is free, and its `program_schedule` limit is per account. It answers `422` with `code: program_schedule_invalid_input` when a member project holds input the scheduler refuses, such as a dependency loop (`project` and `task` name the offender when it can be identified), and `422` with `code: program_schedule_too_large` when the program has more than 5,000 tasks.
 
 | Field | Type | Meaning |
 |---|---|---|
