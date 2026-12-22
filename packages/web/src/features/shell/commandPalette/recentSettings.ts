@@ -6,7 +6,7 @@
  * that was removed or is no longer permitted simply does not resolve. Keyed by
  * user id so a shared browser never shows one person's history to the next.
  */
-import { useEffect } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 
 const KEY_PREFIX = 'trueppm:recent-settings:';
@@ -14,14 +14,44 @@ const KEY_PREFIX = 'trueppm:recent-settings:';
 const STORE_LIMIT = 20;
 export const RECENT_SETTINGS_SHOWN = 5;
 
-export function readRecentSettings(userId: string | undefined): string[] {
-  if (!userId) return [];
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The stored JSON, as a string so it is a stable external-store snapshot. */
+function readRaw(userId: string | undefined): string {
+  if (!userId) return '[]';
   try {
-    const v: unknown = JSON.parse(window.localStorage.getItem(`${KEY_PREFIX}${userId}`) ?? '[]');
+    return window.localStorage.getItem(`${KEY_PREFIX}${userId}`) ?? '[]';
+  } catch {
+    return '[]';
+  }
+}
+
+function parseIds(raw: string): string[] {
+  try {
+    const v: unknown = JSON.parse(raw);
     return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [];
   } catch {
     return [];
   }
+}
+
+export function readRecentSettings(userId: string | undefined): string[] {
+  return parseIds(readRaw(userId));
+}
+
+/**
+ * The stored ids, re-rendering on every write. A one-off read is not enough: the
+ * URL changes before React commits the new location, so ⌘K can open (and read)
+ * before the effect below has recorded the section just visited.
+ */
+export function useRecentSettingIds(userId: string | undefined): string[] {
+  const raw = useSyncExternalStore(subscribe, () => readRaw(userId));
+  return useMemo(() => parseIds(raw), [raw]);
 }
 
 export function recordRecentSettings(userId: string, itemId: string): void {
@@ -31,6 +61,7 @@ export function recordRecentSettings(userId: string, itemId: string): void {
       `${KEY_PREFIX}${userId}`,
       JSON.stringify(next.slice(0, STORE_LIMIT)),
     );
+    listeners.forEach((listener) => listener());
   } catch {
     // Storage unavailable — the palette just shows no recents.
   }

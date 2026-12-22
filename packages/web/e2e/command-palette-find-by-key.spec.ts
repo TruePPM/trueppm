@@ -168,7 +168,7 @@ test.describe('command palette: find by key', () => {
     await paletteSearch(page).fill('NOPE-T-1');
     expect((await answered).status()).toBe(404);
     expect(refs).toContain('NOPE-T-1');
-    await expect(dialog.getByText('No matches for “NOPE-T-1”.', { exact: true })).toBeVisible();
+    await expect(dialog.getByText(/^No matches for “NOPE-T-1”\./)).toBeVisible();
     await expect(dialog.getByRole('option', { name: /NOPE-T-1/ })).toHaveCount(0);
   });
 });

@@ -1,6 +1,12 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { readRecentSettings, recordRecentSettings, settingsVisitId } from './recentSettings';
+import {
+  readRecentSettings,
+  recordRecentSettings,
+  settingsVisitId,
+  useRecentSettingIds,
+} from './recentSettings';
 
 afterEach(() => window.localStorage.clear());
 
@@ -25,6 +31,13 @@ describe('recent settings store (#2325)', () => {
     expect(readRecentSettings('u1')).toEqual([]);
     window.localStorage.setItem('trueppm:recent-settings:u1', '{"a":1}');
     expect(readRecentSettings('u1')).toEqual([]);
+  });
+
+  it('shows a visit recorded after the reader already rendered', () => {
+    const { result } = renderHook(() => useRecentSettingIds('u1'));
+    expect(result.current).toEqual([]);
+    act(() => recordRecentSettings('u1', 'settings:ws:sso'));
+    expect(result.current).toEqual(['settings:ws:sso']);
   });
 
   it.each([

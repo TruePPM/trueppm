@@ -34,7 +34,7 @@ import { buildRefItems } from './refSearch';
 import { buildSettingsSections } from './settingsItems';
 import {
   RECENT_SETTINGS_SHOWN,
-  readRecentSettings,
+  useRecentSettingIds,
   useRecordSettingsVisits,
 } from './recentSettings';
 import { useEntitySettings } from './useEntitySettings';
@@ -593,11 +593,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   const { data: labels } = useLabels(tier2Id);
   const currentProgramId = useProgramId();
   useRecordSettingsVisits(user?.id, currentProjectId, currentProgramId);
-  // Read each time the palette opens, like the last task above.
-  const recentSettingIds = useMemo(
-    () => (enabled ? readRecentSettings(user?.id) : []),
-    [enabled, user?.id],
-  );
+  const recentSettingIds = useRecentSettingIds(enabled ? user?.id : undefined);
   // Settings sections of the project/program in context (#2322).
   const entitySettings = useEntitySettings(enabled);
 
