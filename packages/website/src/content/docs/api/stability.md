@@ -714,7 +714,7 @@ server only reads `latest/` and is unaffected.
 | | |
 |---|---|
 | Announced | 0.5 (changed with no window; pre-1.0 policy exception, see above) |
-| Migration | poll `GET /api/v1/projects/{id}/task-runs/{task_run_id}/` until `status` is `success` or `failed`, then read the forecast from `GET /api/v1/projects/{id}/monte-carlo/latest/`; on `failed`, `result_summary` is the refusal body plus `status_code` |
+| Migration | poll `GET /api/v1/projects/{id}/task-runs/{task_run_id}/` until `status` is `success` or `failed`, then read the forecast from `GET /api/v1/projects/{id}/monte-carlo/latest/` when `result_summary.stored_as_latest` is `true`, else from `result_summary.result`; on `failed`, `result_summary` is the refusal body plus `status_code` |
 
 ### Timer and timesheet-submit paths published with a trailing slash (#3792)
 

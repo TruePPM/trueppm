@@ -292,7 +292,7 @@ answer is 422 with a fixed `detail`, and no verdict either way. Reads share the
 
 :::note[Ships in 0.5]
 The feasibility endpoint ships in 0.5. In 0.4 a loop left by an import surfaces only as
-a failed recalculation run, whose message is visible to workspace operators.
+a failed recalculation run, whose `error_detail` carries the message.
 :::
 
 ### Derivation vocabulary

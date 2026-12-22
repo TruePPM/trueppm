@@ -32,7 +32,7 @@ This page lists every route that computes, explains or reports on a schedule or 
 | GET | `/projects/{id}/task-runs/` and `/{run_id}/` | member | `200`, inline | the general account limit |
 | POST | `/projects/{id}/task-runs/{run_id}/cancel/` | Admin | `202` | the general account limit |
 
-Recalculate and queue-a-run answer `403` on an archived project (reads pass on an archived project, and so does cancelling a run, which writes no project state). A route that runs a scheduling pass answers `503` with `{"code": "schedule_busy", "detail": ...}` and a `Retry-After` header when no CPM slot is free, which is the signal to retry rather than a fault. Rate-limit rates and the `429` shape are in [Rate limiting](/api/reference/#rate-limiting).
+Recalculate and queue-a-run answer `403` on an archived project (reads pass on an archived project, and so does cancelling a run, which writes no project state). The derivation (CPM quantities), driving-chain, bug-report export and program schedule reads answer `503` with `{"code": "schedule_busy", "detail": ...}` and a `Retry-After` header when no CPM slot is free, which is the signal to retry rather than a fault. Feasibility and the schedule what-if take no CPM slot. Rate-limit rates and the `429` shape are in [Rate limiting](/api/reference/#rate-limiting).
 
 Two routes are both called "what-if" and do different things:
 
@@ -58,14 +58,14 @@ A `202` says the request was accepted, not that the dates changed. A request tha
 
 ## Derivation: why a value is what it is
 
-`GET /projects/{id}/schedule/derivation/` explains one computed value. It runs one scheduling pass per call; any member may read it, and so may an `mcp:read` token.
+`GET /projects/{id}/schedule/derivation/` explains one computed value. A CPM quantity runs one scheduling pass per call; a percentile reads the stored forecast. Any member may read it, and so may an `mcp:read` token.
 
 | Parameter | Required | Meaning |
 |---|---|---|
 | `quantity` | yes | A CPM quantity (`early_start`, `early_finish`, `late_start`, `late_finish`, `total_float`, `free_float`, `scheduled_start`) or a Monte Carlo percentile (`p50`, `p80`, `p95`) |
 | `task_id` | for a CPM quantity | The task to explain. Ignored for a percentile |
 
-Errors: `400` for a missing or unknown `quantity`, a missing `task_id` on a CPM quantity, a project with no committed tasks, or a date range the calendar cannot span; `404` for a task that is not in the scheduled network; `503 schedule_busy`.
+Errors: `400` for a missing or unknown `quantity`, a missing `task_id` on a CPM quantity, or a date range the calendar cannot span; `404` for a task that is not in the scheduled network, a CPM quantity on a project with no committed tasks, or a percentile when no Monte Carlo result is stored; `503 schedule_busy` (CPM quantities only).
 
 A CPM quantity answers the first shape below and a percentile the second. The `pass` field tells them apart: `forward`, `backward` or `float` for CPM, `monte_carlo` for a percentile.
 
@@ -105,7 +105,7 @@ Each contribution carries:
 
 ## Driving chain, feasibility and bug-report export
 
-These three reads have full parameter and response tables in [Projects, members and workspace API](/api/reference/projects/): [driving chain](/api/reference/projects/#driving-chain) (`task_id`, `depth`), [schedule feasibility](/api/reference/projects/#schedule-feasibility) (does a dependency loop exist) and the [bug-report export](/api/reference/projects/) (Scheduler and up). They share the `cpm_on_read` limit and the `503 schedule_busy` answer with the derivation read.
+These three reads have full parameter and response tables in [Projects, members and workspace API](/api/reference/projects/): [driving chain](/api/reference/projects/#driving-chain) (`task_id`, `depth`), [schedule feasibility](/api/reference/projects/#schedule-feasibility) (does a dependency loop exist) and the [bug-report export](/api/reference/projects/) (Scheduler and up). All three share the `cpm_on_read` limit with the derivation read. Driving chain and the export also answer `503 schedule_busy`; feasibility does not, and instead answers `422` when the loop check cannot run on the stored network.
 
 ## Schedule what-if: would these moves be safe to apply
 
@@ -113,7 +113,7 @@ These three reads have full parameter and response tables in [Projects, members 
 
 | Body field | Type | Meaning |
 |---|---|---|
-| `mode` | `string` | `evaluate` (default) runs no scheduling pass and is cheap enough to call while a drag is held. `recompute` runs two passes and is refused above the operator's task ceiling |
+| `mode` | `string` | `evaluate` (default) runs no scheduling pass and is cheap enough to call while a drag is held. `recompute` runs two passes. Above the operator's task ceiling it answers `200` with `verdict: null` and a `reason`, not an error. `evaluate` has no ceiling |
 | `moves` | `array` | `{task_id, start, finish}` per task, at least one, at most 500, one entry per task. `finish` must not precede `start`. Every task must be a committed task of this project |
 
 Errors: `400` for more than 500 moves, a duplicate task, a finish before its start, a task that is not a committed task of this project, or (for `recompute`) a summary task or a dependency loop. `429` is per mode: `evaluate` and `recompute` have separate buckets, so a `recompute` loop never starves `evaluate`. Both rates are operator settings; see [Limits](/administration/configuration/limits/).
@@ -122,7 +122,7 @@ Errors: `400` for more than 500 moves, a duplicate task, a finish before its sta
 |---|---|---|
 | `mode` | `string` | The mode that ran |
 | `verdict` | `object \| null` | The verdict below. `null` when `reason` says why there is none |
-| `reason` | `string \| null` | `project_above_live_preview_ceiling` when the project is above the ceiling for the mode. The set is open |
+| `reason` | `string \| null` | `project_above_live_preview_ceiling` when `mode` is `recompute` and the project is above the task ceiling. The set is open |
 | `as_of` | `datetime` | When the server answered |
 | `_provenance` | `object` | `{schema_version, engine_version, api_version, input_hash, computed_at}`; the same inputs give the same `input_hash` |
 
@@ -139,30 +139,40 @@ Errors: `400` for more than 500 moves, a duplicate task, a finish before its sta
 
 ### Queue a run
 
-`POST /projects/{id}/monte-carlo/` queues a simulation on a worker. Any member may start one; the run is recorded in the attributed history only when the caller is a Scheduler or above.
+`POST /projects/{id}/monte-carlo/` queues a simulation on a worker. Any member may start one; who started it decides whether the result is stored, as described below.
 
 | Body field | Type | Meaning |
 |---|---|---|
-| `n_simulations` | `integer` (optional) | Omitted: the largest count the project's size admits. An explicit value is honored exactly or refused; it must not exceed `MC_SIMULATION_CAP` or the cell cap |
+| `n_simulations` | `integer` (optional) | Omitted: the largest count the project's size admits. An explicit value is honored exactly or refused; it must not exceed `MC_SIMULATION_CAP` (refused in the `POST`) or the cell cap, `MC_CELL_CAP` runs &times; tasks (refused on the task run). See [Monte Carlo simulation caps](/administration/configuration/limits/#monte-carlo-simulation-caps) |
 
 | Status | Meaning |
 |---|---|
-| `202` | `{queued: true, task_run_id, status: "pending", n_simulations}`. `n_simulations` is `null` when the body omitted it. Poll `GET /projects/{id}/task-runs/{task_run_id}/` until `status` is `success`, then read `monte-carlo/latest/`; on `failed`, `result_summary` holds the refusal |
-| `400` | `n_simulations` is not a positive integer, exceeds the cap (`code: simulation_cap_exceeded`), or the project is over the dependency or committed-task size cap |
+| `202` | `{queued: true, task_run_id, status: "pending", n_simulations}`. `n_simulations` is `null` when the body omitted it |
+| `400` | `n_simulations` is not a positive integer or exceeds `MC_SIMULATION_CAP` (`code: simulation_cap_exceeded`, with `max_runs`), or the project is over the dependency or committed-task size cap |
 | `403`, `404` | No access or archived project; unknown project |
-| `503` | No Monte Carlo slot is free |
+
+Poll `GET /projects/{id}/task-runs/{task_run_id}/` until `status` is `success` or `failed`. A successful run's `result_summary` is `{run_id, n_simulations, last_run_at, stored_as_latest}`:
+
+- A run becomes the project's latest forecast only when the caller is a Scheduler or above and it has at least 100 simulations (fewer when an operator cap admits fewer for the project). Then `stored_as_latest` is `true`, and `monte-carlo/latest/` and the history hold it.
+- Any other run leaves the latest forecast unchanged: `stored_as_latest` is `false`, `run_id` is `null`, and the caller's own forecast is in `result_summary.result`.
+
+On `failed`, `result_summary` holds the error body plus `status_code`. The refusals the `POST` cannot make arrive here: a dependency cycle, the cell cap (`simulation_cell_cap_exceeded`), `simulation_busy` (no Monte Carlo slot was free), `simulation_time_exceeded`, and the project archived or your membership removed while the run waited.
+
+A `running` simulation cannot be canceled, because the engine is one uninterruptible call; a `pending` one can. If a worker is killed or lost mid-run, a sweep that runs every five minutes marks the run `failed` with `{error: simulation_abandoned, status_code: 503}` once it is older than the task's time limit plus `TRUEPPM_TASK_RUN_REAP_MARGIN_SECONDS` (default 120).
 
 ### Latest and history
 
 `GET /projects/{id}/monte-carlo/latest/` returns the most recent run, from the 24-hour cache or, past that, from the persisted record (`from_history: true`). `404` when no run exists. `GET /projects/{id}/monte-carlo/history/` returns `{results, cap, enabled}`, newest first; `?expand=distribution` adds each run's persisted distribution. Who a run is attributed to is shown to Admin and above by default, an operator setting.
 
+Each history row carries `id`, `taken_at`, `p50`, `p80`, `p95`, `cpm_finish` and their `*_at_day_start` readings, `n_simulations`, `task_count` (committed leaf tasks simulated), `status_date` (`null` on runs recorded before it was stored), `delta` (signed day change per percentile against the previous run, positive is later, `null` on the oldest), `triggered_by_name` (`null` below the attribution audience) and `distribution` (only with `?expand=distribution`).
+
 | Field | Type | Meaning |
 |---|---|---|
 | `n_simulations` | `integer` | Simulations the result comes from. `runs` is a deprecated alias of the same number |
 | `p50`, `p80`, `p95` | `date \| null` | Percentile finish dates |
-| `p50_at_day_start`, `p80_at_day_start`, `p95_at_day_start` | `boolean \| null` | Which edge of its shown day each finish is; see the derivation table |
+| `p50_at_day_start`, `p80_at_day_start`, `p95_at_day_start` | `boolean \| null` | Which edge of its shown day each finish is: `true` the start of the day (a milestone a lag or floor puts there, or from 0.5 a completed milestone that keeps that edge), `false` the end. The start of a Monday and the end of the Friday before it are the same point in working time |
 | `cpm_finish`, `cpm_finish_at_day_start` | `date \| null`, `boolean \| null` | The deterministic finish |
-| `delta_vs_cpm` | `object` | `{p50, p80, p95}`, signed calendar days measured in working time; positive is later |
+| `delta_vs_cpm` | `object` | `{p50, p80, p95}`, signed calendar days measured in working time; positive is later. On a run recorded before the day edges were stored, two equal days count as `0` and each date is read as the end of its day |
 | `risk_premium_days` | `integer \| null` | P80 finish minus the CPM finish, in calendar days measured in working time |
 | `risk_premium_ratio`, `risk_premium_band` | `number \| null`, `string \| null` | The premium as a ratio, and the band it falls in |
 | `risk_premium_state` | `string` | Why the premium has or lacks a number: `not_run`, `unmeasurable`, `stale`, `zero`, `premium` or `negative` |
@@ -175,8 +185,8 @@ Errors: `400` for more than 500 moves, a duplicate task, a finish before its sta
 | `forecast_staleness` | `string` | `current`, `project_changed`, `aged`, `unknown` or `engine_superseded`: whether the plan changed since the run |
 | `plan_version`, `plan_version_current` | `integer \| null` | The plan version the run used and the current one |
 | `velocity_saturated_runs`, `velocity_fallback_reasons` | | How many runs hit the sprint horizon for a scrum task, and why the team's velocity history was not used |
-| `commitment_date`, `commitment_source` | `date \| null`, `string` | The date the forecast is measured against and which rule supplied it: `baseline`, `program_target` or `none` |
-| `p80_delta_vs_commitment_days`, `p80_delta_vs_commitment_reason` | | The P80 finish minus the commitment date, and why it is `null` when it is |
+| `commitment_date`, `commitment_source` | `date \| null`, `string` | The date the forecast is measured against and which rule supplied it: the active baseline's finish (`baseline`), else the parent program's target date (`program_target`), else `none`. Worked out on every response, so activating a baseline updates it without a rerun |
+| `p80_delta_vs_commitment_days`, `p80_delta_vs_commitment_reason` | | The P80 finish minus the commitment date in calendar days measured in working time, and why it is `null` when it is (`no_commitment` or `no_forecast`) |
 | `definitions` | `array` | One sentence per figure, saying what it measures. Show it verbatim |
 | `last_run_at`, `status_date` | `datetime`, `date \| null` | When the simulation ran, which is the as-of time for every figure, and the data date it used |
 
@@ -191,12 +201,14 @@ Errors: `400` for more than 500 moves, a duplicate task, a finish before its sta
 | `new_duration` | one of these two | Absolute duration in days, at least 0 |
 | `n_simulations` | no | Defaults to the largest count the project's size admits |
 
-Errors: `400` for a project with no committed tasks, a task that is not a committed task, a missing or contradictory duration parameter, or a size cap; `404` for an unknown project.
+Supply exactly one of `duration_delta` and `new_duration`. The target must be a leaf task with work left: a milestone, a phase and a completed task are refused.
+
+Errors: `400` for a project with no committed tasks, a task that is not a committed task or is one of those refused, a missing or contradictory duration parameter, or a size cap; `404` for an unknown project; `503` with `code: simulation_busy` (no Monte Carlo slot, with `Retry-After`) or `code: simulation_time_exceeded` (stopped at the time budget; retry with fewer simulations).
 
 | Field | Type | Meaning |
 |---|---|---|
 | `task_id`, `qualified_id` | `string` | The perturbed task |
-| `applied` | `object` | `{base_duration_days, duration_delta_days, new_duration_days}`: the change as resolved |
+| `applied` | `object` | `{base_duration_days, duration_delta_days, new_duration_days}`: the change as resolved. `new_duration_days` is `0` once a pull-in uses up the remaining work |
 | `current`, `whatif` | `object` | One leg each: `p50`, `p80`, `p95` and their `*_at_day_start`, `cpm_finish`, `critical_path` and `critical_path_qualified_ids` |
 | `delta_vs_current` | `object` | `{p50, p80, p95, cpm_finish}`: `whatif` minus `current`, signed calendar days measured in working time; positive is later |
 | `critical_path_changed` | `boolean` | Whether the change moved the critical path |
@@ -262,7 +274,7 @@ Each row: `id`, `captured_at`, `triggered_by` (`recompute`, `scheduled` or `manu
 
 A recalculation and a simulation are both recorded as task runs. `scheduler-runs` is the typed view of the recalculations; `task-runs` is every kind.
 
-- `GET /projects/{id}/scheduler-runs/` lists recalculations, newest first. Filters: `status` (repeat it for several), `started_after`, `started_before`; `ordering` is `created_at` or `-created_at`. `GET .../scheduler-runs/{run_id}/` reads one. Each run: `id`, `status`, `progress_pct`, `progress_msg`, `result_summary` (`{project_finish, critical_count, status_date}`), `error_detail`, `initiated_by_username`, `created_at`, `started_at`, `completed_at`. `critical_path` on `result_summary` is deprecated; read `critical_count`.
+- `GET /projects/{id}/scheduler-runs/` lists recalculations, newest first. Filters: `status` (repeat it for several), `started_after`, `started_before`; `ordering` is `created_at` or `-created_at`. `GET .../scheduler-runs/{run_id}/` reads one. Each run: `id`, `status`, `progress_pct`, `progress_msg`, `result_summary` (`{project_finish, critical_count, status_date}`), `error_detail` (the raw failure text; an empty string unless you are a project Admin or above), `initiated_by_username`, `created_at`, `started_at`, `completed_at`. `critical_path` on `result_summary` is deprecated; read `critical_count`.
 - `GET /projects/{id}/task-runs/` and `.../{run_id}/` carry the same fields plus `task_name`, `celery_task_id` and `project`.
 - `POST /projects/{id}/task-runs/{run_id}/cancel/` asks an active run to stop (Admin and above). `202` with `{"detail": "Cancellation requested."}`; `409` when the run is not `pending` or `running`, or is a `running` Monte Carlo simulation, which cannot be interrupted.
 

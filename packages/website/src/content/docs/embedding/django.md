@@ -244,10 +244,11 @@ queryset `update()` send no signal, so call `enqueue_recalculate` explicitly aft
 
 ```python
 # scheduling/signals.py
+from django.db.models import Q
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-from .models import Dependency, Task
+from .models import Calendar, CalendarException, Dependency, Project, Task
 from .tasks import enqueue_recalculate
 
 # Fields on Task that the engine reads for dates. Anything else (name, description)
@@ -265,6 +266,9 @@ FORECAST_FIELDS = {
 }
 
 
+# A plain save() passes update_fields=None, which says nothing about what changed,
+# so it always recalculates. Only save(update_fields=[...]) naming none of the
+# fields above is skipped.
 @receiver(post_save, sender=Task)
 def task_saved(sender, instance, created, update_fields, **kwargs):
     changed = CPM_FIELDS | FORECAST_FIELDS
@@ -277,11 +281,39 @@ def task_saved(sender, instance, created, update_fields, **kwargs):
 @receiver(post_delete, sender=Dependency)
 def graph_changed(sender, instance, **kwargs):
     enqueue_recalculate(project_id=instance.project_id)
+
+
+@receiver(post_save, sender=Calendar)
+@receiver(post_save, sender=CalendarException)
+@receiver(post_delete, sender=CalendarException)
+def calendar_changed(sender, instance, **kwargs):
+    calendar_id = instance.pk if sender is Calendar else instance.calendar_id
+    # Every project that schedules on this calendar, directly or through a task.
+    projects = Project.objects.filter(
+        Q(calendar_id=calendar_id) | Q(tasks__calendar_id=calendar_id)
+    )
+    for project_id in set(projects.values_list("pk", flat=True)):
+        enqueue_recalculate(project_id=project_id)
 ```
 
-The guide also passes project-level inputs, so call `enqueue_recalculate()` from
-the project's own update path whenever `status_date`, `start_date` or the project
-calendar change, not only from task updates.
+Django connects these receivers only if the module is imported. Import it from your
+app's `ready()`:
+
+```python
+# scheduling/apps.py
+from django.apps import AppConfig
+
+
+class SchedulingConfig(AppConfig):
+    name = "scheduling"
+
+    def ready(self) -> None:
+        from . import signals  # noqa: F401  (connects the receivers)
+```
+
+These receivers do not cover the project row itself. Call `enqueue_recalculate()`
+from the project's own update path whenever `status_date`, `start_date` or the
+project calendar change, and after deleting a calendar that rows still point to.
 
 The `story_points`, `delivery_mode` and three-point estimate fields feed Monte Carlo
 only. A change to them moves no date, so skip the recalculation if you do not store a
