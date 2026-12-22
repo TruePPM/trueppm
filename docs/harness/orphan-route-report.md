@@ -17,8 +17,9 @@ when that path appears in a non-test file under `packages/{web,mobile,mcp}/src`,
 shows routes that are documented but that nothing calls.
 
 `scripts/orphan-route-allowlist.txt` removes routes that are meant to have no
-client. Each entry needs a reason. An entry whose route gained a reference is
-printed as stale.
+client. Each entry needs a reason. An entry is printed as stale when a client calls
+its route or the route is gone. A mention in the docs does not make it stale: a
+webhook or a probe is documented because no client calls it.
 
 ## Limits
 

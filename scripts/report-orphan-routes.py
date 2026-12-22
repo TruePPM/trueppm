@@ -98,23 +98,31 @@ def unreferenced(routes: dict[str, list[str]], corpus: str) -> list[str]:
     return missing
 
 
+def read_corpus(root: Path, dirs: tuple[str, ...]) -> str:
+    files = source_files(root, dirs)
+    if not files:
+        raise SystemExit(
+            f"orphan-route report: no source files under {', '.join(dirs)}; refusing to report"
+        )
+    return normalize(
+        "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in files)
+    )
+
+
 def report(
     root: Path, *, include_docs: bool
 ) -> tuple[list[str], list[str], dict[str, list[str]]]:
     """``(candidates, stale allow-list entries, routes)``."""
     routes = load_routes(root / SCHEMA)
     allowed = load_allowlist(root / ALLOWLIST)
-    dirs = CLIENT_DIRS + (DOC_DIRS if include_docs else ())
-    files = source_files(root, dirs)
-    if not files:
-        raise SystemExit(
-            "orphan-route report: no source files found; refusing to report"
-        )
-    corpus = normalize(
-        "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in files)
-    )
-    missing = unreferenced(routes, corpus)
-    stale = sorted(set(allowed) - set(missing))
+    uncalled = unreferenced(routes, read_corpus(root, CLIENT_DIRS))
+    # Stale means a *client* now calls the route, or it is gone. A doc mention does not
+    # count: an inbound webhook or a probe is documented because no client calls it.
+    stale = sorted(set(allowed) - set(uncalled))
+    missing = uncalled
+    if include_docs:
+        documented = read_corpus(root, DOC_DIRS)
+        missing = unreferenced({r: routes[r] for r in uncalled}, documented)
     return [r for r in missing if r not in allowed], stale, routes
 
 
@@ -129,26 +137,35 @@ def self_test() -> None:
                 "used/{id}/child/",
                 "orphan/{id}/",
                 "allowed/",
+                "allowed-documented/",
+                "allowed-called/",
                 "documented/",
                 "tested-only/",
             )
         }
         files = {
             SCHEMA: json.dumps({"paths": paths}),
-            ALLOWLIST: "/api/v1/allowed/  # inbound webhook\n",
-            "packages/web/src/a.ts": "get(`/used/${a.id}/child/`); get(`/orphan/${id}/more/`)",
+            ALLOWLIST: "/api/v1/allowed/  # inbound webhook\n"
+            "/api/v1/allowed-documented/  # monitoring probe\n"
+            "/api/v1/allowed-called/  # was a probe, now has a client\n"
+            "/api/v1/removed/  # no longer a route\n",
+            "packages/web/src/a.ts": "get(`/used/${a.id}/child/`); get(`/orphan/${id}/more/`); get('/allowed-called/')",
             "packages/mcp/src/b.py": 'f"/used/{thing_id}/"',
             "packages/web/src/a.test.ts": "'/tested-only/'",
-            "docs/guide.md": "GET /api/v1/documented/",
+            "docs/guide.md": "GET /api/v1/documented/ and GET /api/v1/allowed-documented/",
         }
         for name, text in files.items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text, encoding="utf-8")
         got, stale, _ = report(root, include_docs=True)
         assert got == ["/api/v1/orphan/{id}/", "/api/v1/tested-only/"], got
-        assert stale == [], stale
-        got, _, _ = report(root, include_docs=False)
+        # Documented is not stale; called by a client, or gone, is.
+        want_stale = ["/api/v1/allowed-called/", "/api/v1/removed/"]
+        assert stale == want_stale, stale
+        got, stale, _ = report(root, include_docs=False)
         assert "/api/v1/documented/" in got, got
+        assert "/api/v1/allowed-documented/" not in got, got
+        assert stale == want_stale, stale
         (root / ALLOWLIST).write_text("/api/v1/allowed/\n", encoding="utf-8")
         try:
             report(root, include_docs=True)
@@ -174,7 +191,7 @@ def main() -> int:
     for route in candidates:
         print(f"  {','.join(routes[route]):<22} {route}")
     for route in stale:
-        print(f"  stale allow-list entry (now referenced, or gone): {route}")
+        print(f"  stale allow-list entry (a client calls it, or it is gone): {route}")
     return 0
 
 
