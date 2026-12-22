@@ -638,10 +638,11 @@ _SURFACE_VISIBILITY_SCHEMA = {
 _SURFACE_CONSUMERS_SCHEMA = {
     "type": "object",
     "description": (
-        "Whether any client acts on each stored view preference. `false` means the "
-        "value is saved and returned but changes nothing on any screen, so do not "
-        "read the matching `effective_surface_visibility` entry, or `default_view`, "
-        "as a statement about what a user sees. It is not a permission signal."
+        "Whether any client acts on each stored view preference. `false` means no "
+        "client acts on the value: it is saved and returned, and at most displayed "
+        "back. Do not read the matching `effective_surface_visibility` entry, or "
+        "`default_view`, as a statement about which views or features a user gets. "
+        "It is not a permission signal."
     ),
     "properties": {
         "reporting": {"type": "boolean"},

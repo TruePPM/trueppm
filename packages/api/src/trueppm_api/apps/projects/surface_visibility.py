@@ -52,8 +52,9 @@ if TYPE_CHECKING:
 SURFACE_KEYS: tuple[str, ...] = ("reporting", "time_tracking", "baselines", "monte_carlo")
 
 #: Whether any client acts on each stored view preference: ``True`` when some
-#: surface behaves differently because of the value, ``False`` when it is saved and
-#: returned but changes nothing. Served as ``surface_consumers`` and the single
+#: surface behaves differently because of the value, ``False`` when no client acts on
+#: it (it is saved and returned, and at most displayed back). Served as
+#: ``surface_consumers`` and the single
 #: source for it: the settings page derives its inert rows from the served map and
 #: ``config_notice`` derives the surfaces it may speak about, so wiring a surface up
 #: means flipping one value here.
