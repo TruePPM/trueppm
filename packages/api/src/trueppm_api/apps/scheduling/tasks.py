@@ -2453,9 +2453,42 @@ def _run_schedule(
     dispatch_webhooks(
         project_id=project_id,
         event_type="schedule.recalculated",
-        payload={"project": project_id, **cpm_payload},
+        payload=schedule_recalculated_payload(
+            project_id,
+            project_finish=cast("str", cpm_payload["project_finish"]),
+            critical_path=cast("list[str]", cpm_payload["critical_path"]),
+            status_date=cast("str", cpm_payload["status_date"]),
+        ),
     )
     return False
+
+
+def schedule_recalculated_payload(
+    project_id: str,
+    *,
+    project_finish: str | None,
+    critical_path: list[str],
+    status_date: str | None,
+) -> dict[str, object]:
+    """The one ``schedule.recalculated`` webhook payload, for both CPM passes.
+
+    The single-project pass and the program-scoped pass each used to build their own
+    dict, so a subscriber's keys depended on whether the project's program held an
+    accepted cross-project link: the program pass dropped ``critical_path`` and
+    ``status_date``, which the docs and the WebSocket channel point integrators to this
+    webhook for (#4656). Both passes now call this, so the key set cannot drift again.
+
+    ``critical_path`` is the full list of critical task ids (the WebSocket frame carries
+    only a count). On the program pass it is the member project's own slice of the
+    program-true path. ``project_finish`` and ``status_date`` are ISO dates, ``None``
+    only for a member with no schedulable work.
+    """
+    return {
+        "project": project_id,
+        "project_finish": project_finish,
+        "critical_path": critical_path,
+        "status_date": status_date,
+    }
 
 
 def _mark_dispatch(marks: dict[str, float], key: str) -> None:
@@ -2874,6 +2907,15 @@ def _member_cpm_delta(
     return payload
 
 
+def _member_critical_path(graph: Any, crit_order: list[str], project_id: Any) -> list[str]:
+    """One member project's slice of the program-true critical path, in engine order."""
+    return [
+        tid
+        for tid in crit_order
+        if tid in graph.db_task_by_id and graph.db_task_by_id[tid].project_id == project_id
+    ]
+
+
 def _register_program_broadcasts(
     graph: Any,
     by_project: dict[object, list[Any]],
@@ -2917,11 +2959,7 @@ def _register_program_broadcasts(
         # project, NOT just the ones whose dates moved this pass (a client that
         # replaces its critical-path state on cpm_complete must get the whole set,
         # matching the single-project _run_schedule which ships the full path).
-        project_crit = [
-            tid
-            for tid in crit_order
-            if tid in graph.db_task_by_id and graph.db_task_by_id[tid].project_id == p.id
-        ]
+        project_crit = _member_critical_path(graph, crit_order, p.id)
         project_finish = max(
             (t.early_finish for t in project_tasks if t.early_finish is not None),
             default=None,
@@ -3396,8 +3434,12 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
         dispatch_webhooks(
             project_id=pid,
             event_type="schedule.recalculated",
-            payload={
-                "project": pid,
-                "project_finish": project_finish.isoformat() if project_finish else None,
-            },
+            payload=schedule_recalculated_payload(
+                pid,
+                project_finish=project_finish.isoformat() if project_finish else None,
+                critical_path=_member_critical_path(graph, crit_order, p.id),
+                status_date=(
+                    graph.data_dates[p.id].isoformat() if p.id in graph.data_dates else None
+                ),
+            ),
         )
