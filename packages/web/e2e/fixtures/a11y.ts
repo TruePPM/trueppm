@@ -25,7 +25,7 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
  * table-driven route scans included, carries it (#2211). Scans that live beside
  * their feature spec gate at the global floor until each is verified clean at
  * `moderate`. When they all are, move `moderate` into `GATED_IMPACTS` and drop
- * the flag. A scope never loses a gated impact level once it has earned one.
+ * the flag (TODO(#5494) tracks that remaining ratchet). A scope never loses a gated impact level once it has earned one.
  *
  * The other axis, route coverage, is ratcheted by `a11y-route-manifest.ts`:
  * `src/router.a11yManifest.test.tsx` fails a route with neither a scan nor a

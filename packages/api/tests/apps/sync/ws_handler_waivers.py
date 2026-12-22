@@ -133,11 +133,11 @@ UNEMITTED_WAIVERS = {
     ),
 }
 
-# The ratchet. Each must equal its dict's length; see the module docstring.
 # ``"event_type.payload_key"``: a key a handler reads that the scan cannot see the
 # server send (#3794). Empty, and meant to stay so: fix the renamed side instead.
 UNSENT_WAIVERS: dict[str, Waiver] = {}
 
+# The ratchet. Each must equal its dict's length; see the module docstring.
 UNHANDLED_WAIVER_BUDGET = 7
 UNEMITTED_WAIVER_BUDGET = 1
 UNSENT_WAIVER_BUDGET = 0
