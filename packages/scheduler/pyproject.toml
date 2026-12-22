@@ -89,8 +89,9 @@ dev = [
     # the gating MUTATION_MIN floor, and a minor release changes WHAT gets measured.
     # 3.8.0 started mutating @dataclass methods; floated in under `>=3.6,<4` the
     # night it shipped, it moved the denominator and broke the stats pass with no
-    # commit on our side (#3720). Bump it in its own MR — changing this line runs
-    # scheduler:mutation on that MR, so the new score is read before it merges.
+    # commit on our side (#3720). Bump it in its own MR and play the manual
+    # scheduler mutation jobs on it, so the new score is read before it merges
+    # (#5447). scripts/mutation_shards.py also uses mutmut internals.
     "mutmut==3.8.0",
     "mypy>=1.0,<2.0",
     "ruff>=0.8,<1.0",
@@ -239,6 +240,17 @@ pytest_add_cli_args = [
 # to THIS list. The failure is silent by construction — nothing about a green
 # scheduler:mutation tells you the suite never ran.
 also_copy = ["scripts/", "CHANGELOG.md", "README.md", "notebooks/"]
+#
+# Per-mutant wall-clock limit: (covering tests' time + timeout_constant) x
+# timeout_multiplier. The defaults (1.0, 15.0) let one non-terminating mutant hold
+# a worker for up to 82 minutes of an engine run (#5447). 3.0 and 5.0 keep the
+# floor at the same 15 s for a mutant with near-instant tests, and cut the limit
+# for a long covering set to about a third. A killed mutant stops at its first
+# failing test, so only a run that would take over 5x the whole covering set now
+# changes verdict. A timeout counts as a kill, so check_mutation_score.py caps
+# the number of timeouts per scope.
+timeout_multiplier = 5.0
+timeout_constant = 3.0
 
 [tool.mypy]
 # No python_version pin (#1342): mypy tracks the interpreter it runs under, so it

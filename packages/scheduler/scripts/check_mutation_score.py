@@ -251,6 +251,40 @@ def _run_real_script(stats_path: Path, floor: str, extra: tuple[str, ...] = ()) 
     return completed.returncode
 
 
+def _self_test_timeout_caps(stats_path: Path, results_path: Path) -> tuple[int, int]:
+    """Timeout caps (#5447): at the cap passes, one over fails, per scope.
+
+    Returns:
+        (number of cases, exit code of the self-test so far).
+    """
+
+    def lines(n: int, module: str, status: str) -> str:
+        return "".join(f"    {module}.x_f__mutmut_{i}: {status}\n" for i in range(n))
+
+    beach = "trueppm_scheduler.models"
+    eng = "trueppm_scheduler.engine.digraph"
+    caps = ("--engine-min", "0.9", "--max-timeouts", "1", "--engine-max-timeouts", "2")
+    capped = {
+        "both scopes at their timeout caps": (1, 2, 0),
+        "beachhead timeouts over the cap": (2, 2, 1),
+        "engine timeouts over the cap": (1, 3, 1),
+    }
+    rc = 0
+    for name, (beach_t, eng_t, expected) in capped.items():
+        results_path.write_text(
+            lines(90, beach, "killed")
+            + lines(beach_t, beach + ".t", "timeout")
+            + lines(20, eng, "killed")
+            + lines(eng_t, eng + ".t", "timeout"),
+            "utf-8",
+        )
+        actual = _run_real_script(stats_path, "0.95", ("--results", str(results_path), *caps))
+        if actual != expected:
+            print(f"SELF-TEST FAILED: {name} exited {actual}, expected {expected}", file=sys.stderr)
+            rc = 1
+    return len(capped), rc
+
+
 def _self_test() -> int:
     """Prove the gate still rejects. A guard nobody has watched fail is not a guard.
 
@@ -442,7 +476,9 @@ def _self_test() -> int:
                 file=sys.stderr,
             )
             rc = 1
-        cases_run = len(cases) + len(scoped) + 7
+        capped_run, capped_rc = _self_test_timeout_caps(stats_path, results_path)
+        rc = rc or capped_rc
+        cases_run = len(cases) + len(scoped) + capped_run + 7
 
         missing = _run_real_script(Path(tmp) / "nope.json", "0.8")
         if missing != 2:
@@ -525,6 +561,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="prove this check can still fail, then exit (reads no real stats file)",
     )
+    parser.add_argument(
+        "--max-timeouts",
+        type=int,
+        default=_env_int("MUTATION_MAX_TIMEOUTS"),
+        help=(
+            "Maximum timed-out mutants in the beachhead (or in the whole run without "
+            "--results). A timeout counts as killed, so over the cap the check fails "
+            "(#5447). Defaults to $MUTATION_MAX_TIMEOUTS, or uncapped if unset."
+        ),
+    )
+    parser.add_argument(
+        "--engine-max-timeouts",
+        type=int,
+        default=_env_int("MUTATION_ENGINE_MAX_TIMEOUTS"),
+        help="The same cap for the engine/ core. Defaults to $MUTATION_ENGINE_MAX_TIMEOUTS.",
+    )
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -574,7 +626,9 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
-        return _gate(stats, args.min, args.max_no_tests_share, "every mutated module")
+        return _gate(
+            stats, args.min, args.max_no_tests_share, "every mutated module", args.max_timeouts
+        )
 
     if not args.results.exists():
         print(
@@ -594,23 +648,45 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
     rcs = [
-        _gate(beachhead, args.min, args.max_no_tests_share, BEACHHEAD_LABEL),
-        _gate(engine, args.engine_min, args.max_no_tests_share, f"engine core: {ENGINE_PREFIX}*"),
+        _gate(beachhead, args.min, args.max_no_tests_share, BEACHHEAD_LABEL, args.max_timeouts),
+        _gate(
+            engine,
+            args.engine_min,
+            args.max_no_tests_share,
+            f"engine core: {ENGINE_PREFIX}*",
+            args.engine_max_timeouts,
+        ),
     ]
     # "Not measured" outranks "below the floor": it is the instruction to fix first.
     return 2 if (2 in rcs or engine_unmeasured) else max(rcs)
 
 
-def _gate(stats: dict[str, int], floor: float, max_share: float, label: str) -> int:
+def _env_int(name: str) -> int | None:
+    value = os.environ.get(name, "")
+    return int(value) if value else None
+
+
+def _gate(
+    stats: dict[str, int], floor: float, max_share: float, label: str, max_timeouts: int | None
+) -> int:
     """Gate one scope's counts against its floor; returns the exit-code contract."""
     score = compute_score(stats)
     print(_format_summary(stats, score, label))
+
+    # A timeout counts as a kill, so a tighter timeout_multiplier or a slow runner
+    # could raise the score without a better test (#5447). Applies at floor 0 too.
+    over_cap = max_timeouts is not None and stats.get("timeout", 0) > max_timeouts
+    if over_cap:
+        print(
+            f"FAIL ({label}): {stats.get('timeout', 0)} mutants timed out, over the cap of "
+            f"{max_timeouts}. Timeouts count as killed; find out why they grew."
+        )
 
     if floor <= 0:
         # No floor was requested, so there is nothing to fail closed on — this
         # branch is report-only whether or not anything was scoreable.
         print(f"floor ({label}): report-only (floor is 0) — not gating")
-        return 0
+        return 1 if over_cap else 0
     if score is None:
         # FAIL CLOSED (#3216). A floor was requested and could not be evaluated.
         # Exit 2, not 1: the distinction between "measured and under" and "not
@@ -625,7 +701,7 @@ def _gate(stats: dict[str, int], floor: float, max_share: float, label: str) -> 
             file=sys.stderr,
         )
         return 2
-    failed = False
+    failed = over_cap
     if score < floor:
         print(f"FAIL ({label}): score {score:.1%} is below the floor {floor:.1%}")
         failed = True

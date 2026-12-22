@@ -132,44 +132,36 @@ the fraction of mutants the suite killed, excluding mutants on lines no test cov
 (that is a coverage gap, which the coverage gate already owns, not an
 assertion-strength gap).
 
-In CI this runs as **`scheduler:mutation`**. The nightly run is **gating**:
-`MUTATION_MIN` is `0.95`, one point under the lowest score in the nightly record
-under the pinned mutmut 3.8.0 (96.1–97.2%, 2026-11-14 to 2026-11-25; the details
-are in the `scheduler:mutation` job comment in `.gitlab-ci.yml`), and a
-nightly that scores below it goes red and stays red until the survivor is
-killed. Like the fuzz jobs (`scheduler:fuzz-deep`, `api:fuzz`) it does *not*
-carry job-level `allow_failure` on the nightly; a mutation score crossing a fixed
-floor is one deterministic number. Raise the floor from a new
-multi-night record as the score improves; never lower it to quiet a red.
+In CI the run is **weekly**, on the schedule that sets `MUTATION_TEST=true`; it is not
+part of the nightly. `scheduler:mutation:shard` splits it into five parallel jobs (one for
+`models.py`, `derive.py` and `cli.py`, four for the mutated `engine/` modules, dealt
+round-robin), and **`scheduler:mutation`** merges them and applies the floors.
+`scripts/mutation_shards.py` owns the shard count. A score below a floor goes red and
+stays red until the survivor is killed. `scheduler:mutation` also exits `2`, not
+measured, on a missing, duplicate or inconsistent shard, or on any in-scope mutant with
+no verdict, so a partial run cannot pass on the mutants it did reach.
 
-It also runs on two merge request shapes, not only on the nightly schedule.
-An MR that changes the measuring instrument (`packages/scheduler/pyproject.toml`,
-`scripts/check_mutation_score.py` or `scripts/mutmut_workers.py`) **gates**, the
-same as the nightly — the
-new pin or floor is measured before it merges. An MR that changes the measured
-code itself (`models.py`, `derive.py`, `cli.py`) also runs the full suite, but
-**informationally**: that rule carries a per-rule `allow_failure: true`, so the
-score is reported and attributed to the diff that moved it without blocking an
-ordinary scheduler change on a full mutation re-triage. This closed the gap
-that let two 2026-09-25 merge requests each drop the nightly score by a few
-points with nothing catching it pre-merge (#4147). An MR that changes anything under
-`engine/`, or the tests that kill the mutated modules' mutants (`test_calendar_math_kills.py`,
-`test_digraph.py`), runs the engine shard, `scheduler:mutation:engine` (#4687). That shard
-**gates**: `MUTATION_ENGINE_MIN` is 0.90, set from two complete nightly runs that each
-scored 91.0%, and its MR rule has no `allow_failure`. Its `mutmut run` is capped by
-`MUTMUT_RUN_BUDGET` (8400 s; the beachhead's is 9000 s) so a few non-terminating mutants
-cannot push the job past its 3 h timeout, which discards the score: a complete run takes
-about 1 h 50 m, and a run that reaches the cap finishes, prints a partial-score warning,
-and reads the mutants it never reached as `not checked` (#5410). The shard has a 3 h job
-timeout, and because its MR rule no longer has `allow_failure`, a timeout reds the MR;
-the fix is to re-run the job. `MUTMUT_RUN_BUDGET` is meant to stop a stalled run first
-and report only the mutants it checked, so that run can score on fewer mutants than a
-full one. It runs on any change under `engine/` because an
-unmutated engine module's tests are the kill suite for the mutated ones. An MR
-that touches none of these paths does not run this job at all and still waits for
-the nightly.
+**On a merge request nothing runs by itself.** An MR that changes the measuring
+instrument (`packages/scheduler/pyproject.toml`, `scripts/check_mutation_score.py`,
+`scripts/mutation_shards.py`, `scripts/mutmut_workers.py`), the mutated code
+(`models.py`, `derive.py`, `cli.py`), anything under `engine/`, or the engine kill tests
+gets the same jobs as **manual, non-blocking** jobs. Play all five shards, then
+`scheduler:mutation`. The weekly run is the gate, so a score drop can merge and surface
+up to a week later. The driver and score self-tests run on every MR in
+`lint:repo-static`.
 
-Both shards cap mutmut's worker count at the runner's cgroup CPU quota
+`MUTATION_MIN` is `0.95`, one point under the lowest score in the nightly record under
+the pinned mutmut 3.8.0 (96.1-97.2%, 2026-11-14 to 2026-11-25). Raise a floor from a new
+multi-run record as the score improves; never lower it to quiet a red.
+
+A mutant that does not terminate is stopped at (its covering tests' time + 3 s) x 5
+(`timeout_multiplier` and `timeout_constant` in `[tool.mutmut]`). A timeout counts as a
+kill, so each scope also caps how many there may be (`MUTATION_MAX_TIMEOUTS` 3,
+`MUTATION_ENGINE_MAX_TIMEOUTS` 28; over the cap fails). Each shard job has a 2 h timeout
+and stops `mutmut run` itself at `MUTMUT_RUN_BUDGET` (100 min), so it can still report;
+whatever it did not reach then fails the merge job. The arithmetic is in the job comment.
+
+Each shard caps mutmut's worker count at the runner's cgroup CPU quota
 (`scripts/mutmut_workers.py`). mutmut defaults to `os.cpu_count()`, which reports the
 host's cores, so a runner limited to 6 of 16 cores ran 16 workers, slowed every test,
 and turned ordinary mutants into timeouts.
@@ -178,7 +170,7 @@ The two scopes carry separate floors. `MUTATION_MIN` gates the beachhead
 (`models.py`, `derive.py`, `cli.py`) and `MUTATION_ENGINE_MIN` is the floor for the mutated
 `engine/` modules (0.90, measured 2026-12-19); the job scores each from `mutmut results --all true`
 (`check_mutation_score.py --results`). A blended number would let a few dozen new
-engine survivors hide among the beachhead's ~3,300 mutants, and would silently
+engine survivors hide among the beachhead's ~3,400 mutants, and would silently
 change what the beachhead floor means. Both values, and the date the engine floor
 was measured, are published on the
 [scheduler conformance page](/architecture/scheduler-conformance/).
@@ -187,7 +179,7 @@ was measured, are published on the
 untested mutants is within its ceiling, `1` when it is measured and either below the
 floor or over the `no_tests` ceiling, and **`2` when it could not be measured at all** — a missing,
 unparseable or empty stats file. That last state used to exit `0`, and it hid
-thirteen consecutive nightlies that measured nothing (a test read a repo file that
+thirteen consecutive nightly runs that measured nothing (a test read a repo file that
 was not listed in `[tool.mutmut] also_copy`, so mutmut's stats pass died inside its
 sandbox and every mutant came back `not checked`). If you add a test under
 `packages/scheduler/` that reads a file from the package root, add that file to
@@ -205,7 +197,7 @@ mutmut itself is pinned to an exact version in the scheduler's `dev` extra, unli
 its neighbors, because a minor mutmut release changes *what* gets measured. 3.8.0
 began mutating `@dataclass` methods, which grew the mutant set by 459 overnight and
 broke the run with no change on our side. Bump the pin in its own merge request:
-changing `packages/scheduler/pyproject.toml` runs `scheduler:mutation` on that
+play the manual scheduler mutation jobs on that
 merge request, so you see the new score before it merges. Two consequences of
 mutmut's sandbox are worth knowing when you write a test: mutated methods gain
 sibling attributes such as `xǁTaskǁto_dict__mutmut_orig` on their class, so a test
