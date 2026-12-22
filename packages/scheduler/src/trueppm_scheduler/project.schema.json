@@ -5,29 +5,35 @@
   "type": "object",
   "properties": {
     "id": {
-      "type": "string"
+      "type": "string",
+      "description": "Project identifier."
     },
     "name": {
-      "type": "string"
+      "type": "string",
+      "description": "Display name."
     },
     "start_date": {
       "type": "string",
-      "pattern": "^(?!0000-)\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+      "pattern": "^(?!0000-)\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+      "description": "Date the schedule is anchored to when there is no status_date (YYYY-MM-DD)."
     },
     "tasks": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/Task"
-      }
+      },
+      "description": "The tasks to schedule. Each duration is in SECONDS: 20 days is 1728000."
     },
     "dependencies": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/Dependency"
-      }
+      },
+      "description": "Precedence links between tasks. Each lag is in SECONDS."
     },
     "calendar": {
-      "$ref": "#/$defs/Calendar"
+      "$ref": "#/$defs/Calendar",
+      "description": "The project-wide working calendar; the default is Monday to Friday with no holidays."
     },
     "velocity_samples": {
       "anyOf": [
@@ -40,7 +46,8 @@
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "The team's completed story points for each closed sprint, sampled by SCRUM tasks in Monte Carlo; null for none."
     },
     "sprint_length_days": {
       "anyOf": [
@@ -51,7 +58,8 @@
           "type": "null"
         }
       ],
-      "minimum": 1
+      "minimum": 1,
+      "description": "Sprint length in WORKING days of the project calendar (10 is two weeks on Monday to Friday). Required for velocity forecasting."
     },
     "status_date": {
       "anyOf": [
@@ -62,7 +70,8 @@
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "Data date: the as-of date for progress. Remaining work is scheduled no earlier than this; null schedules from start_date."
     },
     "calendars": {
       "anyOf": [
@@ -75,7 +84,8 @@
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "Registry of calendar id to calendar that tasks opt into through calendar_id."
     },
     "children_map": {
       "anyOf": [
@@ -91,7 +101,8 @@
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "Optional WBS: summary task id to the ids of its direct children. Summary rows stay in tasks; the engine schedules the leaves."
     }
   },
   "required": [
@@ -105,11 +116,13 @@
       "properties": {
         "start": {
           "type": "string",
-          "pattern": "^(?!0000-)\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+          "pattern": "^(?!0000-)\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+          "description": "First day of the range, inclusive (YYYY-MM-DD)."
         },
         "end": {
           "type": "string",
-          "pattern": "^(?!0000-)\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+          "pattern": "^(?!0000-)\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+          "description": "Last day of the range, inclusive (YYYY-MM-DD); the same as start for one day."
         }
       },
       "required": [
@@ -121,14 +134,16 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string"
+          "type": "string",
+          "description": "Task identifier, a string unique within the project."
         },
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Display name."
         },
         "duration": {
           "type": "number",
-          "description": "Seconds."
+          "description": "Work estimate in SECONDS, and a whole number of days: 20 days is 1728000 (20 x 86400), and 20 is 20 seconds, which the engine refuses. Counted in working days of the task's calendar. 0 makes the task a milestone."
         },
         "planned_start": {
           "anyOf": [
@@ -139,7 +154,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Start-no-earlier-than date; null means unconstrained."
         },
         "planned_finish": {
           "anyOf": [
@@ -150,7 +166,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Reserved: accepted and round-tripped, but the engine does not use it."
         },
         "early_start": {
           "anyOf": [
@@ -161,7 +178,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Computed by schedule(); an input value is ignored and overwritten. Start of the remaining work."
         },
         "early_finish": {
           "anyOf": [
@@ -172,7 +190,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Computed by schedule(); an input value is ignored and overwritten. Earliest finish."
         },
         "late_start": {
           "anyOf": [
@@ -183,7 +202,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Computed by schedule(); an input value is ignored and overwritten. Latest start that does not delay the project finish."
         },
         "late_finish": {
           "anyOf": [
@@ -194,23 +214,26 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Computed by schedule(); an input value is ignored and overwritten. Latest finish that does not delay the project finish."
         },
         "total_float": {
           "type": "number",
-          "description": "Seconds."
+          "description": "Computed by schedule(), in SECONDS (a whole number of days times 86400). How long the task can slip without delaying the project finish."
         },
         "free_float": {
           "type": "number",
-          "description": "Seconds."
+          "description": "Computed by schedule(), in SECONDS (a whole number of days times 86400). How long the task can slip without delaying any successor."
         },
         "is_critical": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Computed by schedule(): true when the task has no total float. An input value is overwritten."
         },
         "percent_complete": {
           "type": "number",
           "minimum": 0,
-          "maximum": 100
+          "maximum": 100,
+          "description": "Progress from 0 to 100; only the remaining share of the duration is scheduled, forward from the project status_date."
         },
         "actual_start": {
           "anyOf": [
@@ -221,7 +244,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Recorded start date, or null if work has not begun."
         },
         "actual_finish": {
           "anyOf": [
@@ -232,7 +256,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Recorded finish date. When set the task is complete and pinned to its recorded dates."
         },
         "optimistic_duration": {
           "anyOf": [
@@ -243,7 +268,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Three-point (PERT) optimistic estimate for Monte Carlo, in SECONDS (a whole number of days times 86400); null if not estimated. Set all three estimates or none."
         },
         "most_likely_duration": {
           "anyOf": [
@@ -254,7 +280,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Three-point (PERT) most-likely estimate for Monte Carlo, in SECONDS (a whole number of days times 86400); null if not estimated."
         },
         "pessimistic_duration": {
           "anyOf": [
@@ -265,7 +292,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Three-point (PERT) pessimistic estimate for Monte Carlo, in SECONDS (a whole number of days times 86400); null if not estimated."
         },
         "delivery_mode": {
           "anyOf": [
@@ -278,7 +306,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "scrum samples the task from the project's velocity history using story_points in Monte Carlo; null or waterfall uses the three-point estimate or the fixed duration."
         },
         "story_points": {
           "anyOf": [
@@ -288,7 +317,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Story points for a SCRUM task, or null."
         },
         "calendar_id": {
           "anyOf": [
@@ -298,7 +328,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Key into the project's calendars registry for this task's own working week; null uses the project calendar."
         },
         "scheduled_start": {
           "anyOf": [
@@ -309,10 +340,12 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Computed by schedule(); an input value is overwritten. Start of the task's whole span, including work already done."
         },
         "milestone_at_day_end": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Computed by schedule(): for a zero-duration milestone, true when it sits at the end of the day it is shown on. An input value is overwritten."
         },
         "live_day_end_on": {
           "anyOf": [
@@ -323,10 +356,12 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Input for a completed milestone: the day the previous run showed it on with milestone_at_day_end true, or null."
         },
         "zero_remaining": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Input: true says an open task has no remaining work although duration and percent_complete describe work done."
         },
         "live_link_on": {
           "anyOf": [
@@ -337,7 +372,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Input for a completed milestone: the milestone_link_on the previous run returned, or null."
         },
         "milestone_link_on": {
           "anyOf": [
@@ -348,7 +384,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Computed by schedule(): the date a milestone's successors' links measure from. An input value is overwritten."
         },
         "summary_at_day_end": {
           "anyOf": [
@@ -358,7 +395,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Computed by roll_up_summary() on the summary row it returns: true when early_finish is the end of that day, false when it is the start of it; null on every other row. schedule() overwrites an input value with null."
         }
       },
       "required": [
@@ -372,10 +410,12 @@
       "type": "object",
       "properties": {
         "predecessor_id": {
-          "type": "string"
+          "type": "string",
+          "description": "Id of the task that constrains the successor."
         },
         "successor_id": {
-          "type": "string"
+          "type": "string",
+          "description": "Id of the task being constrained."
         },
         "dep_type": {
           "enum": [
@@ -383,11 +423,12 @@
             "FF",
             "SS",
             "SF"
-          ]
+          ],
+          "description": "Link type FS (finish-to-start, the default), SS, FF or SF."
         },
         "lag": {
           "type": "number",
-          "description": "Seconds."
+          "description": "Offset in SECONDS, and a whole number of days: 2 days is 172800. Negative is a lead. Counted in CALENDAR days, then snapped forward to the successor's next working day."
         }
       },
       "required": [
@@ -401,19 +442,23 @@
         "working_days": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 127
+          "maximum": 127,
+          "description": "Bitmask of working weekdays: bit 0 Monday through bit 6 Sunday; 31 (0b0011111) is Monday to Friday, 127 every day."
         },
         "exceptions": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/DateRange"
-          }
+          },
+          "description": "Non-working date ranges (holidays, shutdowns), inclusive on both ends."
         },
         "hours_per_day": {
-          "type": "number"
+          "type": "number",
+          "description": "Reserved: round-trips but changes no date; the engine schedules in whole days."
         },
         "timezone": {
-          "type": "string"
+          "type": "string",
+          "description": "Reserved: round-trips but changes no date."
         }
       }
     }

@@ -1,4 +1,29 @@
-"""TruePPM Scheduler — critical-path (CPM) and Monte Carlo scheduling engine."""
+"""TruePPM Scheduler — critical-path (CPM) and Monte Carlo scheduling engine.
+
+Exported constants (a constant has no ``help()`` of its own, so each is described
+here; read the value at runtime, as it can change between releases):
+
+* ``GRAPH_FORMAT_VERSION``: the version of the ``GraphExport`` dict/JSON shape.
+* ``MAX_DURATION_DAYS``: the longest a single task duration may be, in working days.
+* ``MAX_LAG_DAYS``: the largest lag or lead magnitude, in calendar days.
+* ``MAX_CALENDAR_SCAN_DAYS``: the longest run of consecutive non-working days the
+  engine scans before declaring a calendar degenerate.
+* ``MAX_CALENDAR_EXCEPTIONS``: the most ``DateRange`` exceptions one calendar may hold.
+* ``MAX_PROJECT_SPAN_DAYS``: the longest dependency chain's worst-case durations
+  plus its lag magnitudes, in days.
+* ``MAX_PROJECT_WORK_DAYS``: the sum of every task's worst-case duration plus every
+  lag magnitude, parallel or not; a CPU bound.
+* ``MAX_DEPENDENCIES``: the most dependency edges a project (or a graph export) may hold.
+* ``MAX_EXPANDED_EDGES``: the most leaf-level edges summary expansion may produce.
+* ``MAX_LAG_DELTA_CELLS``: the default memory ceiling of ``monte_carlo(max_lag_delta_cells=)``
+  (provisional: the cell is this implementation's unit).
+* ``MAX_INDEX_CELLS``: the default memory ceiling of ``monte_carlo(max_index_cells=)``
+  (provisional).
+* ``MAX_VELOCITY_SPRINTS``: the most sprints a velocity-sampled run looks ahead;
+  a run past it is clamped.
+* ``MC_SENSITIVITY_CAP``: the default number of tasks in ``MonteCarloResult.sensitivity``.
+* ``MC_TARGET_CAP``: the most ids ``monte_carlo(targets=)`` accepts.
+"""
 
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version

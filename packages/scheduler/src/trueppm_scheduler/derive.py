@@ -100,13 +100,20 @@ class Quantity(enum.StrEnum):
     attribute names, so ``Quantity.EARLY_START.value == "early_start"``. This
     casing is a public contract (the API mirrors these strings as query values).
     A ``StrEnum``, so a member compares equal to (and serializes as) its value.
+    Seven members: the four dates and two floats below, and ``SCHEDULED_START``.
     """
 
+    #: Start of the remaining work (forward pass).
     EARLY_START = "early_start"
+    #: Finish of the remaining work and of the whole span (forward pass).
     EARLY_FINISH = "early_finish"
+    #: Latest start that does not delay the project finish (backward pass).
     LATE_START = "late_start"
+    #: Latest finish that does not delay the project finish (backward pass).
     LATE_FINISH = "late_finish"
+    #: Slack before the project finish moves (float pass).
     TOTAL_FLOAT = "total_float"
+    #: Slack before a successor moves (float pass).
     FREE_FLOAT = "free_float"
     #: The task's span start (ADR-0752), as distinct from ``early_start``'s
     #: remaining-work window. ``scheduled_finish`` is deliberately NOT a
@@ -133,28 +140,56 @@ class ContributionKind(enum.StrEnum):
     removing a value is a breaking change.
     """
 
+    #: The project start date floors the value.
     PROJECT_START = "project_start"
+    #: The data date (``status_date``) floors the remaining work's start.
     DATA_DATE = "data_date"
+    #: The task's own ``planned_start`` (start-no-earlier-than) floors its start.
     PLANNED_START_SNET = "planned_start_snet"
+    #: The task's recorded ``actual_start`` pins the value.
     ACTUAL_START = "actual_start"
+    #: The task's recorded ``actual_finish`` pins the value.
     ACTUAL_FINISH = "actual_finish"
+    #: A predecessor's finish-to-start link constrains the start.
     PREDECESSOR_FS = "predecessor_fs"
+    #: A predecessor's start-to-start link constrains the start.
     PREDECESSOR_SS = "predecessor_ss"
+    #: A predecessor's finish-to-finish link constrains the finish.
     PREDECESSOR_FF = "predecessor_ff"
+    #: A predecessor's start-to-finish link constrains the finish.
     PREDECESSOR_SF = "predecessor_sf"
+    #: The project finish bounds the backward pass for a task with no successor.
     PROJECT_FINISH = "project_finish"
+    #: A successor's finish-to-start link bounds the late finish.
     SUCCESSOR_FS = "successor_fs"
+    #: A successor's start-to-start link bounds the late start.
     SUCCESSOR_SS = "successor_ss"
+    #: A successor's finish-to-finish link bounds the late finish.
     SUCCESSOR_FF = "successor_ff"
+    #: A successor's start-to-finish link bounds the late start.
     SUCCESSOR_SF = "successor_sf"
+    #: The task's own ``early_start``, listed as a reference or as the start of the
+    #: slack span in a float derivation.
     EARLY_START = "early_start"
+    #: The task's own ``early_finish``, listed as a non-binding reference.
     EARLY_FINISH = "early_finish"
+    #: The task's own ``late_start``, the far end of the slack span in a float
+    #: derivation (never the binding term).
     LATE_START = "late_start"
+    #: A successor's slack in a free-float derivation: how far the task can slip
+    #: before it pushes that successor. The smallest one is binding.
     SUCCESSOR_FREE_SLACK = "successor_free_slack"
+    #: Free float falls back to total float when no live successor bounds the slip.
     TOTAL_FLOAT = "total_float"
+    #: The finish is the start plus the task's remaining duration on its calendar.
     DURATION_FROM_EARLY_START = "duration_from_early_start"
+    #: An FF or SF finish constraint pulled the start back below every start
+    #: constraint (the engine's early-finish pullback branch).
     EARLY_FINISH_PULLBACK = "early_finish_pullback"
+    #: The late start is the late finish less the task's duration on its calendar.
     DURATION_FROM_LATE_FINISH = "duration_from_late_finish"
+    #: An SS or SF successor pulled the late start below the late-finish-derived
+    #: start, so the late finish is that start plus the duration.
     DURATION_FROM_LATE_START = "duration_from_late_start"
     #: The late window raised to the early window by
     #: ``engine._apply_late_dates``, reachable whenever an early date sits on a

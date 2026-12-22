@@ -426,11 +426,14 @@ def to_graph(result: ScheduleResult, project: Project) -> GraphExport:
     What "do not match" covers: the project id, the task-id set (a task added to or
     removed from the project after scheduling), and every driving edge in
     ``result`` (each must still be a dependency of ``project`` with the same
-    predecessor, successor and type, so a changed link type is refused). What it
-    cannot detect, because ``ScheduleResult`` records only the *driving* links and
-    not their lags: a changed lag, or a new or removed non-driving link, between
-    the same tasks. Task names and dates are always read from ``result``. Re-run
-    ``schedule()`` whenever the project changes rather than relying on this check.
+    predecessor, successor and type, so a changed link type is refused). It does
+    **not** detect any other change made to the project after scheduling, because
+    the result keeps no copy of it: a changed lag, duration, calendar, start date,
+    data date (``status_date``) or progress, or a new or removed non-driving link
+    between the same tasks, is accepted, and the export then shows the dates of the
+    old run beside the new links. Task names and dates are always read from
+    ``result``. Re-run ``schedule()`` whenever the project changes rather than
+    relying on this check.
 
     Args:
         result: The :class:`ScheduleResult` returned by ``schedule(project)``.

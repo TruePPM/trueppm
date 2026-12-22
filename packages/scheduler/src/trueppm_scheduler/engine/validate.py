@@ -74,7 +74,9 @@ def _check_whole_days(td: timedelta, label: str) -> None:
     if td.seconds or td.microseconds:
         raise InvalidScheduleInput(
             f"{label} must be a whole number of days (got {td}); sub-day durations and "
-            "lags are not supported and would schedule differently across engines."
+            "lags are not supported and would schedule differently across engines. "
+            "In a JSON document a duration or lag is a number of seconds, so 20 days "
+            "is 1728000, not 20."
         )
 
 

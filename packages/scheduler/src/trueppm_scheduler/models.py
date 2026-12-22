@@ -249,8 +249,9 @@ class Task:
         planned_finish: Reserved: accepted and round-tripped through
             ``to_dict`` / ``from_dict`` but not consumed by the engine (see the
             note above).
-        early_start: Computed. Earliest start of the *remaining* work (the data
-            date for an in-progress task, ADR-0132). An input value is ignored
+        early_start: Computed. Earliest start of the *remaining* work (for an
+            in-progress task the data date, or a later ``planned_start`` or
+            predecessor constraint, ADR-0132). An input value is ignored
             and overwritten by ``schedule()``.
         early_finish: Computed. Earliest finish; also the finish of a milestone's
             shown day. An input value is overwritten.

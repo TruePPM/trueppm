@@ -98,8 +98,10 @@ def schedule(project: Project) -> ScheduleResult:
 
     Returns:
         ScheduleResult with ES/EF/LS/LF/float computed for every task
-        and the critical path identified. The result contains exactly one entry
-        per input task.
+        and the critical path identified. The result contains one entry per input
+        task, except that when ``Project.children_map`` is set the summary rows are
+        left out and only the leaf tasks come back (three tasks in, two out for one
+        summary over two leaves).
 
         Note: ``free_float``, ``total_float``, and ``is_critical`` are all
         dependency-type complete — each accounts for FS/SS/FF/SF links per the

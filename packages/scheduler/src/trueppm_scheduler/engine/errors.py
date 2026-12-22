@@ -58,7 +58,14 @@ class CyclicDependencyError(SchedulerError):
 
 
 class SimulationCapExceeded(SchedulerError):
-    """Raised when n_simulations or task count exceeds the configured cap.
+    """Raised when a Monte Carlo call exceeds a size cap.
+
+    The causes: ``runs`` over ``max_runs``; more tasks than ``max_tasks``;
+    ``return_samples=True`` with more than 50,000,000 ``runs x tasks`` cells; a
+    ``runs x tasks`` product over the hard ceiling on sampled durations; a velocity
+    team capacity that runs past the representable date range; the working-day
+    indices over ``max_index_cells``; and, through the subclass
+    :class:`SimulationTimeExceeded`, a passed ``deadline``.
 
     The message is user-facing and suitable for inclusion in an API response
     body without further processing.

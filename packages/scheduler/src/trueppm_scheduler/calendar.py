@@ -86,7 +86,10 @@ def nth_working_day(start: date, n: int, calendar: Calendar) -> date:
     laying a working-day duration onto a calendar: day one is the first working
     day on or after ``start``, so ``n=1`` returns that day and ``n=5`` on a
     Monday-to-Friday calendar from a Monday returns the Friday. ``n <= 0`` is a
-    zero-length span and returns ``start`` unchanged, as a milestone does.
+    zero-length span and returns ``start`` unchanged, even when ``start`` is not a
+    working day. This is not what ``schedule()`` does with a milestone: a milestone
+    on a non-working start is shown on the next working day, so use this helper for
+    spans of one day or more.
 
     Args:
         start: The first calendar day of the span.
@@ -119,6 +122,10 @@ def working_day_count(start: date, finish: date, calendar: Calendar) -> int:
     Returns:
         The number of days in the span for which
         :meth:`Calendar.is_working_day` is ``True``.
+
+    Raises:
+        TypeError: ``start`` or ``finish`` is not a ``date``. The function validates
+            nothing itself; this is what Python raises for it.
     """
     if finish < start:
         return 0
