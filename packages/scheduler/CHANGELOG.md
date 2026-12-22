@@ -20,8 +20,9 @@ change between releases. Pin an exact version (e.g.
 
 - **The CLI's Monte Carlo summary no longer states what is false
   ([#5488](https://gitlab.com/trueppm/trueppm/-/issues/5488)).** "No task carries a
-  three-point estimate" prints only when none does; a collapsed result with an
-  estimated task says the estimated work does not move the finish. The P50 caption
+  three-point estimate" prints only when nothing is sampled. A collapsed result
+  with sampled work (three-point or velocity) says that work does not move the
+  finish only when the date is the CPM finish, and otherwise states both dates. The P50 caption
   says "later than the CPM finish" only when it is later. `schedule` prints the
   critical path as a list (`[A, B]`), since it is not one chain. The whole-days
   refusal now says a JSON duration or lag is a number of seconds, every

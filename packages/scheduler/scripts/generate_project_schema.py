@@ -105,7 +105,7 @@ _DESCRIPTIONS: dict[tuple[str, str], str] = {
     (
         "Task",
         "is_critical",
-    ): "Computed by schedule(): true when the task has no total float. An input value is overwritten.",
+    ): "Computed by schedule(): true when the task has no total float and is not complete. An input value is overwritten.",
     (
         "Task",
         "percent_complete",

@@ -26,9 +26,10 @@ It's pure Python with just `numpy` underneath — no Django, no web server, no G
 > the latest stable release, 0.4.0, does in the present tense; anything newer is
 > marked "From 0.5". The 0.5.0a1 and 0.5.0a2 pre-releases (`pip install --pre
 > trueppm-scheduler`) already contain everything marked "From 0.5" except
-> what no tag has yet, which is marked "unreleased": the `[Unreleased]` entries of
+> what no tag has yet: the `[Unreleased]` entries of
 > [`CHANGELOG.md`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md)
-> (`Project.children_map` and keyword-only construction of every dataclass).
+> (`Project.children_map`, keyword-only construction of every dataclass, and FF/SF
+> links between tasks on different calendars, which changes some computed dates).
 
 ## Features
 
@@ -87,7 +88,8 @@ sits at a date rather than spanning one.
 The CPM finish assumes every task takes exactly its `duration`. To ask how likely a
 date is, give the tasks that carry risk a three-point estimate (`optimistic_duration`,
 `most_likely_duration`, `pessimistic_duration`; set all three) and run `monte_carlo()`.
-A task with none of them uses its fixed `duration` on every run.
+A task with none of them uses its fixed `duration` on every run, unless it is
+[velocity-forecast](#mixing-agile-and-waterfall-in-one-schedule).
 
 ```python
 from trueppm_scheduler import monte_carlo
@@ -506,9 +508,9 @@ there rather than at each run's start
 
 **The unit differs between the two forecasters.** `Project.sprint_length_days` is
 *working* days of the project calendar, so a two-week sprint is `10` on a
-Monday-to-Friday calendar. `forecast_velocity_delivery(sprint_length_days=...)`
-schedules on a seven-day week, so there it is *calendar* days and a two-week sprint
-is `14`. The two return the same dates only on a project whose own calendar is a
+Monday-to-Friday calendar. From 0.5,
+`forecast_velocity_delivery(sprint_length_days=...)` will schedule on a seven-day
+week, so there it will be *calendar* days and a two-week sprint `14`. The two return the same dates only on a project whose own calendar is a
 seven-day week, where `14` means the same in both:
 
 ```python
@@ -558,7 +560,7 @@ range of finishes the plan can actually deliver:
 
 | Percentile | Reading | Use it for |
 |------------|---------|------------|
-| `p50` | Half the simulated runs finished on or before this date. It sits later than the CPM finish by the expected slip, and equals it when nothing in the plan varies. | A midpoint, never a commitment |
+| `p50` | Half the simulated runs finished on or before this date. It sits later than the CPM finish by the expected slip, and equals it when every task takes exactly its `duration`. | A midpoint, never a commitment |
 | `p80` | 4 in 5 runs finished by this date. | **The commitment date** — internal and stakeholder plans |
 | `p95` | 19 in 20 runs finished by this date. | Contractual deadlines, launch dates, regulatory submissions |
 
@@ -572,8 +574,9 @@ long shot. FF and SF links are the exception: they can pull a finish earlier tha
 
 Two consequences worth internalizing:
 
-- **A task with no three-point estimate contributes no uncertainty.** It uses
-  its fixed `duration` on every run, so a project where nothing is estimated
+- **A task with no three-point estimate and no velocity forecast contributes no
+  uncertainty.** It uses
+  its fixed `duration` on every run, so a project where nothing is sampled
   simulates to precisely the CPM finish — `p50 == p80 == p95`. That is a correct
   result, not a broken one: you asked what varies, and the answer was nothing.
   Add optimistic/most-likely/pessimistic values to the tasks that drive the date
@@ -1053,7 +1056,7 @@ a ceiling only decides which inputs are refused.
 This package is **`Development Status :: 4 - Beta`** as of 0.4.0b1: the public
 API may still change before 1.0. **Pin an exact version** rather than a range. This copy of the page is for
 the line `main` is on, so its pin is the latest pre-release, which carries everything marked
-"From 0.5" except the unreleased items; the latest stable release is 0.4.0 (`==0.4.0`):
+"From 0.5" except the `[Unreleased]` changelog entries; the latest stable release is 0.4.0 (`==0.4.0`):
 
 ```
 trueppm-scheduler==0.5.0a2

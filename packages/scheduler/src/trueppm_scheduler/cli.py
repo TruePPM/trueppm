@@ -5,10 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 from trueppm_scheduler.engine import monte_carlo, schedule
 from trueppm_scheduler.engine.montecarlo.run import DEFAULT_RUNS
+from trueppm_scheduler.engine.montecarlo.sampling import _velocity_points
 from trueppm_scheduler.models import Project, Task
 
 _PROJECT_FILE_HELP = """\
@@ -163,8 +165,8 @@ def _cmd_monte_carlo(args: argparse.Namespace) -> None:
         print(json.dumps(out, indent=2))
         return
 
-    # "Later" is only true when it is: on a plan where nothing varies P50 equals the
-    # CPM finish, and an FF or SF link can even pull a run ahead of it.
+    # "Later" is only true when it is: P50 equals the CPM finish when every task
+    # takes exactly its duration, and an FF or SF link can even pull a run ahead.
     p50_note = "midpoint — later than the CPM finish, not a commitment"
     if result.p50 <= cpm_finish:
         p50_note = "midpoint, not a commitment"
@@ -172,27 +174,51 @@ def _cmd_monte_carlo(args: argparse.Namespace) -> None:
     print(f"  P50 (median):  {result.p50}   {p50_note}")
     print(f"  P80:           {result.p80}   ← commit to this date")
     print(f"  P95:           {result.p95}   external or contractual deadlines")
-    # A collapsed distribution is a correct result (nothing in the plan varies),
-    # but reads as a broken simulation unless it says so — the same reason the
-    # web forecast bar carries a diagnostic for this case. The cause matters: a plan
-    # that carries three-point estimates can still collapse, and telling its author to
-    # add estimates they already wrote sends them looking in the wrong place.
+    # A collapsed distribution can be a correct result, but reads as a broken
+    # simulation unless it says so — the same reason the web forecast bar carries a
+    # diagnostic for this case. The cause matters: a plan that carries three-point
+    # estimates can still collapse, and telling its author to add estimates they
+    # already wrote sends them looking in the wrong place.
     if result.p50 == result.p80 == result.p95:
-        estimated = sum(1 for t in project.tasks if _has_three_point_estimate(t))
-        if estimated == 0:
-            print(
-                "\n  Every run finished on the same date: no task carries a "
-                "three-point\n  estimate, so the simulation has no uncertainty to "
-                "model and collapsed\n  onto the deterministic CPM finish."
-            )
-        else:
-            noun = "task carries" if estimated == 1 else "tasks carry"
-            print(
-                f"\n  Every run finished on the same date even though {estimated} {noun} a "
-                "three-point\n  estimate: none of the estimated work moves the finish "
-                "(it has float, its\n  optimistic and pessimistic values are equal, or it is "
-                "complete), so the\n  simulation collapsed onto the deterministic CPM finish."
-            )
+        _explain_collapse(project, result.p50, cpm_finish)
+
+
+def _explain_collapse(project: Project, finish: date, cpm_finish: date) -> None:
+    """Say why every Monte Carlo run finished on the same date.
+
+    "Collapsed onto the CPM finish" is only said when the dates agree: estimates
+    that all exceed a task's duration (12/12/12 against 10) collapse later than it.
+    """
+    if finish != cpm_finish:
+        print(
+            f"\n  Every run finished on the same date, {finish}. That is not the "
+            f"deterministic\n  CPM finish ({cpm_finish}), which takes each task at "
+            "its planned duration."
+        )
+        return
+    estimated = {t.id for t in project.tasks if _has_three_point_estimate(t)}
+    # A velocity-sampled story is uncertain without carrying any three-point estimate.
+    velocity = set(_velocity_points(project))
+    uncertain = len(estimated | velocity)
+    if uncertain == 0:
+        print(
+            "\n  Every run finished on the same date: no task carries a "
+            "three-point\n  estimate, so the simulation has no uncertainty to "
+            "model and collapsed\n  onto the deterministic CPM finish."
+        )
+        return
+    if velocity:
+        subject = "task is" if uncertain == 1 else "tasks are"
+        cause = f"{subject} sampled from velocity history or\n  a three-point estimate"
+    else:
+        subject = "task carries" if uncertain == 1 else "tasks carry"
+        cause = f"{subject} a three-point\n  estimate"
+    print(
+        f"\n  Every run finished on the same date even though {uncertain} {cause}: "
+        "none of that\n  work moves the finish (for example it has float, its samples "
+        "do not exceed its\n  duration, or it is complete), so the simulation collapsed "
+        "onto the\n  deterministic CPM finish."
+    )
 
 
 def _make_stdout_safe() -> None:

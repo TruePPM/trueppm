@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from trueppm_scheduler import Calendar, Dependency, Project, Task
+from trueppm_scheduler import Calendar, DeliveryMode, Dependency, Project, Task
 from trueppm_scheduler.cli import main
 
 # Exact human-output fragments (see cli._cmd_schedule / _cmd_monte_carlo).
@@ -464,7 +464,7 @@ def test_monte_carlo_collapse_with_an_estimate_does_not_say_there_is_none(
     out = capsys.readouterr().out
     assert "no task carries a three-point" not in out
     assert "even though 1 task carries a three-point" in out
-    assert "none of the estimated work moves the finish" in out
+    assert "work moves the finish (for example it has float" in out
 
 
 def test_monte_carlo_p50_caption_does_not_say_later_when_equal_to_cpm(
@@ -789,3 +789,58 @@ def test_a_duration_given_in_days_is_refused_and_the_message_says_seconds(
     err = capsys.readouterr().err
     assert "whole number of days" in err
     assert "is a number of seconds" in err and "1728000" in err
+
+
+@pytest.mark.parametrize("estimate", [(12, 12, 12), (10, 10, 11)])
+def test_monte_carlo_collapse_later_than_cpm_does_not_claim_the_cpm_finish(
+    estimate: tuple[int, int, int],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch,
+) -> None:
+    opt, ml, pess = (timedelta(days=d) for d in estimate)
+    task = Task(
+        id="a",
+        name="A",
+        duration=timedelta(days=10),
+        optimistic_duration=opt,
+        most_likely_duration=ml,
+        pessimistic_duration=pess,
+    )
+    path = tmp_path / "late.json"
+    path.write_text(
+        Project(id="p6", name="Late", start_date=date(2026, 1, 5), tasks=[task]).to_json()
+    )
+    _run(["monte-carlo", "--runs", "500", "--seed", "1", str(path)], monkeypatch)
+    out = capsys.readouterr().out
+    assert "That is not the deterministic\n  CPM finish (2026-01-16)" in out
+    assert "collapsed" not in out
+    assert "moves the finish" not in out
+
+
+def test_monte_carlo_collapse_counts_velocity_sampled_tasks_as_uncertain(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    project = Project(
+        id="p7",
+        name="Velocity",
+        start_date=date(2026, 1, 5),
+        velocity_samples=[10.0, 20.0, 30.0],
+        sprint_length_days=10,
+        tasks=[
+            Task(id="a", name="A", duration=timedelta(days=60)),
+            Task(
+                id="s",
+                name="S",
+                duration=timedelta(days=1),
+                delivery_mode=DeliveryMode.SCRUM,
+                story_points=20,
+            ),
+        ],
+    )
+    path = tmp_path / "velocity.json"
+    path.write_text(project.to_json())
+    _run(["monte-carlo", "--runs", "500", "--seed", "1", str(path)], monkeypatch)
+    out = capsys.readouterr().out
+    assert "even though 1 task is sampled from velocity history" in out
+    assert "no uncertainty" not in out

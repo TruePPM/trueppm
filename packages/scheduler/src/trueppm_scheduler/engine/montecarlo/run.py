@@ -580,7 +580,7 @@ def monte_carlo(
     date, this answers "how confident are we in that date?" with a distribution.
     The percentiles are read as: **P50** — half the runs finished by here, a midpoint
     and never a commitment (later than the CPM finish by the expected slip, and equal
-    to it when nothing in the plan varies); **P80** — the conventional
+    to it when every task takes exactly its ``duration``); **P80** — the conventional
     commitment date for internal and stakeholder plans; **P95** — for contractual
     or externally-visible deadlines. A P80 later than the CPM finish is not a
     disagreement between the two passes: it is the risk premium the deterministic

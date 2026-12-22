@@ -227,7 +227,7 @@
         },
         "is_critical": {
           "type": "boolean",
-          "description": "Computed by schedule(): true when the task has no total float. An input value is overwritten."
+          "description": "Computed by schedule(): true when the task has no total float and is not complete. An input value is overwritten."
         },
         "percent_complete": {
           "type": "number",

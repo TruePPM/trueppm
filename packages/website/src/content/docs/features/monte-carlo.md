@@ -728,7 +728,7 @@ day it does not work, in which case it starts when its next working day begins.
 That exception covers FS and SS links only: FF and SF links carry the fraction
 without it, so an SF bound whose lag lands in non-working time can read up to a
 day late, never early. A
-run with no spread lands exactly on the CPM finish. A zero-duration task's sample
+run in which every task takes exactly its `duration` lands on the CPM finish. A zero-duration task's sample
 under half a day is the exception: it rounds away and hands nothing on (see
 above). When every sample exceeds `duration` for a task that sets the finish on a
 network of FS and SS links, P50 is at least one working day past the CPM finish:
@@ -1112,7 +1112,7 @@ difference matters:
 | *Can't be measured yet* | **Not** measured. No task could contribute duration variance, so the simulation had nothing to work with. |
 
 The third case is the one to watch. A project with no three-point estimates
-simulates flat, which makes its premium exactly zero days — numerically identical
+and no velocity forecast simulates flat, which makes its premium exactly zero days — numerically identical
 to a well-estimated project with low variance. TruePPM will not print that zero,
 because doing so would tell the least-understood project in your portfolio that
 it carries no schedule risk. Add estimates to the tasks you are unsure about and

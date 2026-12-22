@@ -264,7 +264,7 @@ class Task:
         free_float: Computed. How long the task can slip without delaying any
             successor.
         is_critical: Computed. ``True`` when the task has no total float and is
-            on the critical path.
+            not complete.
         percent_complete: Progress in [0, 100]; a value outside the range is
             refused, not clamped. Only the remaining share of ``duration`` is
             scheduled, forward from the project ``status_date`` (ADR-0132).
