@@ -53,6 +53,11 @@ POLICY: dict[str, tuple[str, str]] = {
         DEDUPES,
         "Adopts a PENDING ScheduleRequest for the project, coalescing bursts of edits.",
     ),
+    "enqueue_merged_set_recompute": (
+        DEDUPES,
+        "Writes only through enqueue_recalculate, one call per project it names.",
+    ),
+    "enqueue_after_cross_edge_change": (DEDUPES, "Delegates to enqueue_merged_set_recompute."),
     "enqueue_project_cascade_soft_delete": (
         NO_DEDUPE,
         "Writes a ProjectCascadeRequest row per soft-delete (#1602), but a project is "

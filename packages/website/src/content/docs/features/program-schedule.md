@@ -28,6 +28,10 @@ Each member project is a lane: a summary row carrying the project name, with tha
 
 The critical path is computed across the **merged** program graph, not stitched together from per-project paths. An upstream task that gates another project's milestone is therefore shown as **critical** — drawn with the same red bar fill as on a single-project schedule — and its float is measured against the whole program. Any red bar that slips can slip the program.
 
+:::note[Ships in 0.5]
+When a project leaves the program, or its last accepted cross-project dependency is removed, the float and critical path on every remaining project's own schedule will be recalculated. In 0.4 the other projects keep their old values until someone edits one of them.
+:::
+
 ### Each project keeps its own start and data date
 
 :::note[Ships in 0.5]

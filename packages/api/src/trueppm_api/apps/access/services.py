@@ -157,10 +157,26 @@ def hard_delete_projects(project_ids: Sequence[Any], *, broadcast: bool = False)
     """
     if not project_ids:
         return 0
+    from trueppm_api.apps.projects.lifecycle import visible_projects
+    from trueppm_api.apps.projects.program_schedule import (
+        capture_escalation,
+        enqueue_merged_set_recompute,
+    )
+
     ids = [str(pid) for pid in project_ids]
     lock_projects_for_delete(Project.objects.filter(pk__in=ids))
+    # A project already in Trash left its program's merged schedule when it was trashed.
+    was_escalated = capture_escalation(
+        *visible_projects(
+            Project.objects.filter(pk__in=ids, is_deleted=False, program__isnull=False)
+        )
+        .values_list("program_id", flat=True)
+        .distinct()
+        .order_by()
+    )
     _purge_protecting_children(Project, ids)
     _, by_model = Project.objects.filter(pk__in=ids).delete()
+    enqueue_merged_set_recompute(was_escalated)
     deleted = int(by_model.get(Project._meta.label, 0))
     if broadcast and deleted:
         # A direct, literal call rather than functools.partial: the #1019/#1381
@@ -604,32 +620,41 @@ def split_program(
             seen.add(pid)
         normalized.append((name, ids))
 
-    from trueppm_api.apps.projects.program_schedule import refuse_splitting_cross_project_edges
+    from trueppm_api.apps.projects.program_schedule import (
+        capture_escalation,
+        enqueue_merged_set_recompute,
+        refuse_splitting_cross_project_edges,
+    )
+    from trueppm_api.apps.scheduling.services import collect_recalculates
 
     refuse_splitting_cross_project_edges(
         program.pk, {pid: index for index, (_, ids) in enumerate(normalized) for pid in ids}
     )
 
+    # Before any project moves: a split may take both ends of the last link with it.
+    was_escalated = capture_escalation(program.pk)
     sub_programs: list[Program] = []
-    for name, ids in normalized:
-        sub = create_program(
-            name=name,
-            description="",
-            methodology=program.methodology,
-            created_by=actor,
-        )
-        # Filter by program=program as well as pk so a project moved out by a
-        # racing request (despite the lock) is never silently captured.
-        # pk order matches ``recalc_lock_order`` (see ``delete_program_cascade``).
-        for project in (
-            Project.objects.select_for_update()
-            .filter(program=program, pk__in=ids, is_deleted=False)
-            .order_by("pk")
-        ):
-            project.program = sub
-            project.save(update_fields=["program"])
-            _enqueue_program_membership_recalc(project)
-        sub_programs.append(sub)
+    # One sorted enqueue for every split's projects and the ones that stay.
+    with collect_recalculates():
+        for name, ids in normalized:
+            sub = create_program(
+                name=name,
+                description="",
+                methodology=program.methodology,
+                created_by=actor,
+            )
+            # Filter by program=program as well as pk so a project moved out by a
+            # racing request (despite the lock) is never silently captured.
+            for project in (
+                Project.objects.select_for_update()
+                .filter(program=program, pk__in=ids, is_deleted=False)
+                .order_by("pk")
+            ):
+                project.program = sub
+                project.save(update_fields=["program"])
+                _enqueue_program_membership_recalc(project)
+            sub_programs.append(sub)
+        enqueue_merged_set_recompute(was_escalated)
 
     if not program.is_closed:
         program.is_closed = True

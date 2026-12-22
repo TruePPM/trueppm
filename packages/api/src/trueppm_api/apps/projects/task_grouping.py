@@ -809,10 +809,15 @@ def perform_ungroup(project: Project, request: Request, raw_id: Any) -> dict[str
     removed_synced_child_ids = live_task_synced_children([container.pk])
     # #5282: the children were parked out of the wrapper's subtree above, so this
     # reads only the wrapper itself (a summary row in an ACTIVE sprint, if any).
-    from trueppm_api.apps.projects.services import record_scope_removals_for_delete
+    from trueppm_api.apps.projects.services import (
+        record_scope_removals_for_delete,
+        soft_delete_task_with_cross_fanout,
+    )
 
     record_scope_removals_for_delete(container, request.user)
-    container.soft_delete()
+    # The wrapper alone is left in its subtree. Its cross-project links go with it, and
+    # their far ends must recompute like after any other task delete.
+    soft_delete_task_with_cross_fanout(container)
 
     new_level = siblings[:container_index] + children + siblings[container_index + 1 :]
     updated = rewrite_level(project_id, parent_path, new_level)

@@ -184,6 +184,11 @@ def collect_recalculates() -> Iterator[None]:
         enqueue_recalculate(pid, reason=held[pid])
 
 
+def held_recalculates() -> frozenset[str]:
+    """Project ids the active :func:`collect_recalculates` block holds, else empty."""
+    return frozenset(_COLLECTING.get() or ())
+
+
 def enqueue_recalculate(
     project_id: str,
     reason: ScheduleRequestReason = ScheduleRequestReason.TASK_CHANGE,

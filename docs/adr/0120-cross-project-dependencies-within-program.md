@@ -361,3 +361,33 @@ exact response shape from stored fields without an API change. Pending
 (unaccepted) edges are excluded from the graph and the links list — an
 unconsented edge is not yet a modeled constraint (D2). Gate: `IsProgramMember`,
 matching `rollup`/`export`; closed programs stay readable for forensics. OSS.
+
+## Amendment (2026-12-21, #5433): which members a merged-set change recomputes
+
+D3 enqueues the endpoints of a cross-project link. That covers an edit to the link's own
+ends, not a change to the *set* the merged pass runs over. Every member's float and
+criticality are measured against the merged finish, so a project leaving, or the last
+accepted link going, makes them wrong in members nobody edited. Only a request on a
+member can start the pass, so the write has to name one.
+
+The rule has one implementation, `program_schedule.members_to_recompute`:
+
+| Escalated before | Escalated after | Members enqueued |
+|---|---|---|
+| yes or no | yes | one, unless the write already queued a member; its request starts the program pass for all |
+| yes | no | every member; each falls back to its own pass |
+| no | no | none |
+
+- "After" is read inside the write's transaction, after the write. "Before" is captured
+  ahead of a write that removes a project (`capture_escalation`). Removing an accepted
+  cross-project link proves it.
+- Drafts are never named. They are outside the merged set and schedule themselves.
+- The request goes through `enqueue_recalculate`, inside `collect_recalculates`, so one
+  write takes the pending-row locks of several members in one order.
+- Trashing a project settles the program twice when it held the last link: once when the
+  row is tombstoned (the link is still live), once when the child cascade removes the link.
+- **Accepted residual.** Two transactions that each remove one of the last two links do not
+  see each other, so both read the program as still escalated. Members that are an end of
+  neither link then keep their old float until the next edit. Serializing them needs a lock
+  on the program row, taken after project rows, which is the reverse of the order a program
+  delete, split or restore uses. A deadlock there fails a user's write, which is worse.
