@@ -228,7 +228,7 @@ each API process bounds how many it computes at once.
 
 | Code | Status | Meaning | Extra keys |
 |------|--------|---------|-----------|
-| `schedule_busy` | 503 | Every CPM slot in the API process is taken (`CPM_ON_READ_MAX_CONCURRENT`). Retry after the `Retry-After` header | — |
+| `schedule_busy` | 503 | Every CPM slot in the API process is taken (`CPM_ON_READ_MAX_CONCURRENT`). Retry after the `Retry-After` header. The commit endpoint will also answer it from 0.5 | — |
 
 ### Monte Carlo refusals
 
@@ -742,7 +742,7 @@ bare `413`, which carries no `code`. The per-route ceilings ship in 0.5; see
 
 | Code | Meaning | Extra keys |
 |------|---------|-----------|
-| `program_schedule_invalid_input` | A task in the program has data the schedule engine cannot compute | `reason`?, `project`?, `task`? |
+| `program_schedule_invalid_input` | A task in the program has data the schedule engine cannot compute. The commit endpoint (`POST /projects/{id}/commit/`) will answer the same code from 0.5 when the program's schedule cannot be computed for the baseline, and then the body carries only `detail`, with none of the extra keys, because the fault may lie in a project the caller cannot see | `reason`?, `project`?, `task`? (none on commit) |
 | `program_schedule_too_large` | The program exceeds the schedule-computation size limit. The body will carry `code` from 0.5; in 0.4 it is `detail` only | — |
 | `credential_required` | The connection needs a credential that was not supplied | — |
 | `provider_verification_failed` | The external provider rejected the supplied credential | — |
