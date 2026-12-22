@@ -56,8 +56,10 @@ When an accepted dependency from another project in the same
 [program](/features/program-schedule/) feeds the draft, `Baseline v1` will hold the dates
 that dependency gives. In 0.4 it holds the dates the draft computed on its own, so the plan
 can show a slip as soon as the program recalculates. If the program's schedule cannot be
-computed, the commit will be refused with a `422` and the project stays a draft: fix the
-problem shown on the program's **Schedule** tab, then commit again. A `503` means the server
+computed, the commit will be refused with a `422` and the project stays a draft: check
+this project's own schedule and the program's **Schedule** tab for the problem, then commit
+again. The program's tab leaves out a draft, so a fault inside the draft shows only in the
+draft's own schedule. A `503` means the server
 is busy; retry after the time in its `Retry-After` header.
 :::
 

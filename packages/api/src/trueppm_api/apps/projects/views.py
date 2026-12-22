@@ -15600,14 +15600,16 @@ class ProjectCommitView(IdempotencyMixin, APIView):
             return cpm_busy_response()
         except CommitScheduleRefused:
             # Names no task or project: the caller may be no member of the one at
-            # fault (ADR-0120 D5). The program's Schedule tab says which it is, to
-            # the people allowed to know.
+            # fault (ADR-0120 D5). The fault may sit in this draft, which the
+            # program's Schedule tab leaves out (drafts are not in the program graph),
+            # or in another project the caller cannot see, so the detail points at
+            # both places and the people allowed to know can tell which it is.
             return Response(
                 {
                     "detail": (
                         "This program's schedule cannot be computed, so the plan's baseline "
-                        "has no dates to hold. Fix the problem shown on the program's "
-                        "Schedule tab, then commit again."
+                        "has no dates to hold. Check this project's own schedule and the "
+                        "program's Schedule tab for the problem, then commit again."
                     ),
                     "code": "program_schedule_invalid_input",
                 },

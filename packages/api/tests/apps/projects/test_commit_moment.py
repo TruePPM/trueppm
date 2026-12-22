@@ -568,6 +568,26 @@ class TestCommitInsideAProgram:
         assert linked["d"].lifecycle == ProjectLifecycle.DRAFT
         assert not Baseline.objects.filter(project=linked["d"]).exists()
 
+    def test_a_fault_inside_the_draft_points_at_both_schedules(
+        self, linked: dict, client: APIClient
+    ) -> None:
+        """A tab that drops drafts cannot be the only place the detail sends the caller."""
+        from trueppm_api.apps.projects.models import Dependency
+
+        # A cycle through the draft's own tasks: only the draft's schedule shows it.
+        Dependency.objects.create(predecessor=linked["gate"], successor=linked["d1"], dep_type="FS")
+        r = client.post(f"/api/v1/projects/{linked['d'].pk}/commit/")
+        assert r.status_code == 422, r.data
+        assert r.data["code"] == "program_schedule_invalid_input"
+        assert r.data["detail"] == (
+            "This program's schedule cannot be computed, so the plan's baseline "
+            "has no dates to hold. Check this project's own schedule and the "
+            "program's Schedule tab for the problem, then commit again."
+        )
+        assert str(linked["d1"].pk) not in str(r.data)
+        linked["d"].refresh_from_db()
+        assert linked["d"].lifecycle == ProjectLifecycle.DRAFT
+
     def test_a_busy_server_refuses_the_commit_with_a_retry(
         self, linked: dict, client: APIClient
     ) -> None:
