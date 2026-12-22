@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
 import { SeedUnconfirmedNote } from './SeedUnconfirmedNote';
 import { useFeatureFlag } from '@/lib/featureFlags';
@@ -287,7 +288,12 @@ function ProjectHeader({ overview, projectId }: ProjectHeaderProps) {
         // explicitly or the button keeps offering an act the server will refuse.
         const refusal = commitRefusalMessage(error);
         if (refusal !== null) {
-          restoreFocusAfterCommit.current = true;
+          // Only a 409 makes the button disappear. After a 422 the project is still a
+          // draft, so the effect would return early and leave the flag armed for a later
+          // commit by someone else to move focus onto the status button.
+          if (axios.isAxiosError(error) && error.response?.status === 409) {
+            restoreFocusAfterCommit.current = true;
+          }
           setCommitDialogOpen(false);
           toast.error(refusal);
           void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
