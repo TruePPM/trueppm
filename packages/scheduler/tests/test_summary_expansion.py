@@ -635,17 +635,17 @@ class TestNestedChainRefusalIsCheap:
         The old code called ``_collect_leaves`` once per summary endpoint (k walks of
         O(k + m) each) before the bound could refuse; a count is immune to runner load.
         """
-        from trueppm_scheduler.engine import graph as graph_mod
         from trueppm_scheduler.engine import summary as summary_mod
 
         calls: list[str] = []
 
-        def spy(task_id: str, children_map: dict[str, list[str]]) -> list[str]:
-            calls.append(task_id)
+        def spy(top: str, children_map: dict[str, list[str]], branch: dict[str, str]) -> list[str]:
+            calls.append(top)
             raise AssertionError("leaf list materialized before the bound refused")
 
-        monkeypatch.setattr(summary_mod, "_collect_leaves", spy)
-        monkeypatch.setattr(graph_mod, "_collect_leaves", spy)
+        # Every leaf list either path builds comes from here; the accepted chain
+        # below proves the spy is in the way of both.
+        monkeypatch.setattr(summary_mod, "_distinct_leaves", spy)
         children_map, deps = self._chain(600, 600)  # 600 * 600 = 360k > MAX_EXPANDED_EDGES
 
         with pytest.raises(InvalidScheduleInput, match="would exceed 250,000 edges"):
@@ -653,6 +653,12 @@ class TestNestedChainRefusalIsCheap:
         with pytest.raises(InvalidScheduleInput, match="would exceed 250,000 edges"):
             find_cycle([(d.predecessor_id, d.successor_id) for d in deps], children_map)
         assert calls == []
+
+        accepted_map, accepted = self._chain(3, 2)
+        with pytest.raises(AssertionError, match="materialized"):
+            expand_summary_dependencies([], accepted, accepted_map)
+        with pytest.raises(AssertionError, match="materialized"):
+            find_cycle([(d.predecessor_id, d.successor_id) for d in accepted], accepted_map)
 
     @pytest.mark.wall_clock
     def test_large_chain_refused_within_generous_wall_clock(self) -> None:

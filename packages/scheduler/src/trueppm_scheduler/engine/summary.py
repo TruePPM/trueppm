@@ -584,19 +584,85 @@ def _resolve_endpoint_leaves(
 ) -> dict[str, list[str]]:
     """Bound the expansion from counts, then resolve each endpoint to its leaves (#1208, #5014).
 
-    The bound is applied on shared path counts *before* any leaf list is built, so a
-    pathological ``children_map`` is refused without the per-endpoint walk and
-    materialization that made refusal itself quadratic in nesting depth. An endpoint
-    id recurs across many edges, so leaves are then resolved per distinct id rather
-    than per edge.
+    The bound is applied on shared path counts *before* any leaf list is built, so an
+    expansion past the cap is refused without materializing anything. An endpoint id
+    recurs across many edges, so leaves are then resolved per distinct id
+    (:func:`_leaves_by_endpoint`) rather than per edge.
     """
     endpoint_ids = {d.predecessor_id for d in deps} | {d.successor_id for d in deps}
     counts = _path_counts(endpoint_ids & summary_ids, children_map)
     _check_expansion_bound(deps, counts)
-    return {
-        nid: (_collect_leaves(nid, children_map) if nid in summary_ids else [nid])
-        for nid in endpoint_ids
-    }
+    return _leaves_by_endpoint(endpoint_ids, children_map, counts)
+
+
+def _leaves_by_endpoint(
+    endpoint_ids: set[str],
+    children_map: dict[str, list[str]],
+    counts: dict[str, int],
+) -> dict[str, list[str]]:
+    """Resolve every endpoint to its distinct leaves, in :func:`collect_leaves` order.
+
+    Equal to calling :func:`collect_leaves` once per endpoint, sharing the part of
+    the walk those calls repeat. A summary with one child has exactly that child's
+    leaves in that child's order, so each such run of summaries is first collapsed
+    onto the node below it that branches (or is a leaf). ``counts`` is filled in
+    post-order by :func:`_path_counts`, so one flat pass over it sees every child
+    before its parent; nothing here recurses.
+
+    Every node left to walk has at least two child entries, so a walk visits fewer
+    than twice as many entries as its endpoint has root-to-leaf paths. The caller has
+    already bounded the sum of those paths over the links
+    (:func:`_expansion_exceeds_bound`), which bounds the total work and the total
+    length of the lists together: ``O(V + E + MAX_EXPANDED_EDGES)``. Lists are kept
+    for endpoints only, never per level: a chain of summaries each holding one leaf
+    of its own would otherwise store a list per level that no link asks for.
+
+    Endpoints that collapse onto the same node share one list, so callers must not
+    mutate the result.
+
+    Args:
+        endpoint_ids: The distinct ids the links name, summaries and leaves alike.
+        children_map: A map :func:`_check_children_map` has accepted.
+        counts: :func:`_path_counts` of the summary endpoints.
+
+    Returns:
+        The distinct leaf ids per endpoint; a plain task is its own only leaf.
+    """
+    branch: dict[str, str] = {}
+    for node in counts:
+        kids = children_map.get(node)
+        branch[node] = branch[kids[0]] if kids and len(kids) == 1 else node
+
+    by_branch: dict[str, list[str]] = {}
+    resolved: dict[str, list[str]] = {}
+    for endpoint in endpoint_ids:
+        top = branch.get(endpoint, endpoint)
+        found = by_branch.get(top)
+        if found is None:
+            found = by_branch[top] = _distinct_leaves(top, children_map, branch)
+        resolved[endpoint] = found
+    return resolved
+
+
+def _distinct_leaves(
+    top: str, children_map: dict[str, list[str]], branch: dict[str, str]
+) -> list[str]:
+    """Walk below ``top`` through collapsed nodes, listing leaves in first-visit order."""
+    leaves: list[str] = []
+    seen: set[str] = set()
+    stack = [top]
+    while stack:
+        node = stack.pop()
+        if node in seen:
+            continue  # a shared child (diamond) lists its leaves once
+        seen.add(node)
+        kids = children_map.get(node)
+        if kids:
+            # Reversed so children pop in declared order.
+            stack.extend(branch[child_id] for child_id in reversed(kids))
+        else:
+            leaves.append(node)
+    return leaves
 
 
 def _reject_overlapping_links(deps: list[Dependency], leaves: dict[str, list[str]]) -> None:
