@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import shutil
 import threading
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from trueppm_api.apps.notifications import migrations as notification_migrations
+from trueppm_api.apps.observability import selectors
 from trueppm_api.core import worker_schema_guard as guard
 
 
@@ -64,3 +68,36 @@ def test_pending_migrations_is_empty_on_a_migrated_database() -> None:
     worker.start()
     worker.join()
     assert result == [[]]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_pending_migrations_sees_a_file_added_after_an_earlier_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, settings: Any
+) -> None:
+    """The worker imports the /readyz disk cache with its tasks; it must not blind the guard."""
+    package = tmp_path / "guard_notification_migrations"
+    shutil.copytree(
+        Path(str(notification_migrations.__file__)).parent,
+        package,
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(selectors, "_disk_migration_cache", None)
+    settings.MIGRATION_MODULES = {**settings.MIGRATION_MODULES, "notifications": package.name}
+
+    def _check() -> list[str]:
+        result: list[list[str]] = []
+        worker = threading.Thread(target=lambda: result.append(guard.pending_migrations()))
+        worker.start()
+        worker.join()
+        return result[0]
+
+    assert _check() == []
+    leaf = max(p.stem for p in package.glob("[0-9]*.py"))
+    (package / "9999_added_later.py").write_text(
+        "from django.db import migrations\n\n\n"
+        "class Migration(migrations.Migration):\n"
+        f"    dependencies = [('notifications', '{leaf}')]\n"
+        "    operations = []\n"
+    )
+    assert _check() == ["notifications.9999_added_later"]

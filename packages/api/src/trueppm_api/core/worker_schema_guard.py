@@ -26,6 +26,7 @@ nothing. ADR-1683 covers those paths.
 
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 import signal
@@ -54,15 +55,24 @@ def schema_guard_enabled() -> bool:
 def pending_migrations() -> list[str]:
     """Return ``app.name`` for every migration on disk the database has not applied.
 
-    A fresh ``MigrationLoader`` each call, so migration files added since the
-    worker started are seen. Closes this thread's connection afterwards: the
+    Scans the disk on every call, so migration files added since the worker
+    started are seen. A plain ``MigrationLoader`` does not: the readiness probe
+    (``observability.selectors``, which the worker imports with its tasks)
+    patches ``load_disk`` to scan once per process, right for an immutable image
+    and wrong for a bind mount. Closes this thread's connection afterwards: the
     poll must not hold one open between checks.
     """
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor
+    from django.db.migrations.loader import MigrationLoader
+
+    class _RescanningLoader(MigrationLoader):
+        def load_disk(self) -> None:
+            inspect.unwrap(MigrationLoader.load_disk)(self)
 
     try:
         executor = MigrationExecutor(connection)
+        executor.loader = _RescanningLoader(connection)
         plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
         return [f"{migration.app_label}.{migration.name}" for migration, _ in plan]
     finally:
