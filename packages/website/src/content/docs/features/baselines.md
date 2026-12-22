@@ -51,6 +51,18 @@ Committing happens in one step and does two things at once:
 2. **Flips the project from draft to active**, so it joins every aggregate it was held
    out of.
 
+:::note[Ships in 0.5]
+When an accepted dependency from another project in the same
+[program](/features/program-schedule/) feeds the draft, `Baseline v1` will hold the dates
+that dependency gives. In 0.4 it holds the dates the draft computed on its own, so the plan
+can show a slip as soon as the program recalculates. If the program's schedule cannot be
+computed, the commit will be refused with a `422` and the project stays a draft: check
+this project's own schedule and the program's **Schedule** tab for the problem, then commit
+again. The program's tab leaves out a draft, so a fault inside the draft shows only in the
+draft's own schedule. A `503` means the server
+is busy; retry after the time in its `Retry-After` header.
+:::
+
 You can keep editing afterwards — committing is not a lock. What changes is that editing
 a committed plan is **amending** it: the edit is recorded in the project's
 [change history](/features/change-history/) and the people who hold an assignment on the

@@ -86,3 +86,47 @@ Whether a **calendar correction should prompt** "your baseline was computed agai
 different calendar — rebaseline?" is a UX question for #2963's follow-on, not a semantic
 one. The semantics are settled by this ADR either way; the prompt is an affordance over
 them and can be added or dropped without changing what a baseline means.
+
+## Amendment (2026-12-21, #5434): v1 holds the program's dates when a link binds the draft
+
+A draft is left out of its program's merged schedule (ADR-0120 D3) and computes its own
+dates, so its stored dates ignore any accepted link from another project. Committing makes
+it a member and the link starts to bind. v1 copied the stored dates, so the first program
+pass moved the plan to where the link puts it and v1 reported a slip that never happened.
+
+**Decision: compute the merged dates before the snapshot, in the commit request.** When the
+draft has an accepted link *from* a committed project in its program, `commit_project` flips
+the lifecycle, runs the merged CPM once in memory (`gather_program_schedule`, the pass the
+worker runs), and freezes v1 from that result through the same write-back helper. It writes
+no task row. The commit also enqueues a recompute for any project in a program, in the same
+transaction, and that pass persists the dates for every member.
+
+Why not capture v1 after the first pass:
+
+- `POST /projects/{id}/commit/` returns `baseline_id` and `task_count`, and
+  `baseline.captured` is sent on commit. A v1 filled in later would have to be announced
+  empty, or announced twice.
+- It needs a stored "dates pending" state on `Baseline`, which every variance reader has to
+  handle, and an edit made between the commit and the pass would be frozen into v1.
+- If the pass refuses the graph or never runs, the project is committed with no anchor,
+  which is the state the commit's single transaction exists to prevent.
+
+What it costs, and the bounds:
+
+- **Only a binding link pays.** A project in no program runs no extra query. A draft in a
+  program with no such link runs one `EXISTS`. A link *to* another project does not count:
+  a baseline stores early dates, and those depend only on what comes before.
+- **CPM on the request thread** takes a `cpm_slot` like every other in-request pass. With no
+  free slot the commit answers `503 schedule_busy` with `Retry-After` and changes nothing.
+- **Locks.** The draft's project row is held for the length of the pass, which also keeps the
+  plan still while it is frozen. No other member's rows are locked or written.
+- **No task-count ceiling.** `MAX_PROGRAM_TASKS` bounds an on-read view that has a fallback.
+  Here a ceiling would make a large program's drafts impossible to commit.
+
+**If the merged graph cannot be scheduled, the commit is refused** with
+`422 program_schedule_invalid_input` and the project stays a draft. A commit happens once,
+so a wrong v1 is permanent and a refused commit is not. The refusal names no task or
+project, because the caller may be no member of the one at fault (ADR-0120 D5).
+
+Not covered: a link from another *draft* does not bind until that draft is committed too, so
+the dates move then. That is a real change to the plan, and v1 should show it.

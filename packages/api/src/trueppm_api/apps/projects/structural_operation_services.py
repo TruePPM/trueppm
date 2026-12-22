@@ -647,14 +647,17 @@ def _unmint_created_rows(locked: Any, task_model: Any) -> int:
 
     Caller holds ``transaction.atomic()`` — ``select_for_update()`` below requires it.
     """
+    from trueppm_api.apps.projects.services import soft_delete_task_with_cross_fanout
+
     removed = 0
     for row in task_model.objects.select_for_update().filter(
         pk__in=locked.created_task_ids, project_id=locked.project_id, is_deleted=False
     ):
         # No sprint scope accounting (#5282): the minted rows are the group wrappers,
         # created with no sprint and only ever reachable through the outline, so
-        # they were never part of any sprint's commitment.
-        row.soft_delete()
+        # they were never part of any sprint's commitment. A wrapper can have been
+        # linked to another project since, and a link does not count as an edit.
+        soft_delete_task_with_cross_fanout(row)
         removed += 1
     return removed
 
@@ -687,6 +690,7 @@ def undo_structural_operation(
         assert_graph_feasible,
         capture_graph_state,
     )
+    from trueppm_api.apps.scheduling.services import collect_recalculates
 
     # `StructuralOperationViewSet` already carries `IsProjectNotArchived`, so this is
     # not closing an open hole — it makes the floor uniform across the family after
@@ -697,7 +701,7 @@ def undo_structural_operation(
     # and stays in the view's vocabulary (see this function's docstring).
     assert_project_not_archived(operation.project_id)
 
-    with transaction.atomic():
+    with transaction.atomic(), collect_recalculates():
         locked = StructuralOperation.objects.select_for_update().get(pk=operation.pk)
         if locked.status == SyncBatchOperationStatus.UNDONE:
             return dict(locked.result_summary.get("undo", {}))

@@ -13,6 +13,11 @@ that it is **not a lock**:
    computed against (ADR-0845), superseding any baseline the draft already
    carried.
 
+A draft in a program also becomes a member of that program's merged schedule. The
+commit requests the recompute that needs, and when an accepted link from another
+member binds the draft, v1 is captured from the merged dates rather than the draft's
+own (ADR-0845, amendment 2026-12-21).
+
 Authoring continues afterwards. What changes is that the plan starts having a
 past — a structural edit to committed work carries a reason from here on
 (``amend.py``, #2964), which is live: :func:`amend.is_amendable` keys on
@@ -34,9 +39,10 @@ is a real gap and belongs to a notifications issue, not to a docstring.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from django.db.models import F
 
 if TYPE_CHECKING:
     # Unquoted in the signature below on purpose: `from __future__ import
@@ -48,8 +54,11 @@ if TYPE_CHECKING:
 from . import baselines
 from .models import (
     Baseline,
+    Dependency,
+    Program,
     Project,
     ProjectLifecycle,
+    Task,
 )
 
 
@@ -59,6 +68,18 @@ class AlreadyCommitted(Exception):
     Raised rather than silently re-committing: a second commit would capture a
     *second* v1 and quietly move the anchor every variance number is measured
     from, which is the one thing a baseline must never do.
+    """
+
+
+class CommitScheduleBusy(Exception):
+    """No CPM slot came free for the merged pass v1 needs. Nothing was committed."""
+
+
+class CommitScheduleRefused(Exception):
+    """The program's merged schedule cannot be computed, so v1 has no dates to hold.
+
+    Refused rather than captured from the draft's own dates: a commit happens once, so
+    a wrong anchor is permanent while a refused commit can be repeated.
     """
 
 
@@ -87,7 +108,16 @@ def commit_project(project: Project, *, user: User | None) -> CommitResult:
     if locked.lifecycle != ProjectLifecycle.DRAFT:
         raise AlreadyCommitted(str(locked.pk))
 
+    # Before the snapshot: the merged pass reads members through ``visible_projects``,
+    # which drops a draft. A refusal below rolls this back with everything else.
+    locked.lifecycle = ProjectLifecycle.ACTIVE
+    locked.save(update_fields=["lifecycle", "server_version"])
+
     live_tasks = baselines.live_task_rows(locked.pk)
+    if locked.program_id is not None:
+        if _is_bound_by_another_project(locked.pk, locked.program_id):
+            _use_merged_dates(live_tasks, locked.program_id)
+        _enqueue_recompute(locked)
     has_cpm_dates = baselines.has_cpm_dates_for(live_tasks)
 
     # Stand down any incumbent active baseline before laying down v1 (#3129).
@@ -117,14 +147,84 @@ def commit_project(project: Project, *, user: User | None) -> CommitResult:
     # One capture (ADR-1477): the same snapshot a taken v(n+1) writes.
     baselines.snapshot_tasks(baseline, live_tasks)
 
-    locked.lifecycle = ProjectLifecycle.ACTIVE
-    locked.save(update_fields=["lifecycle", "server_version"])
-
     return CommitResult(
         baseline=baseline,
         task_count=len(live_tasks),
         assigned_resource_ids=_assigned_resource_ids(locked),
     )
+
+
+def _enqueue_recompute(project: Project) -> None:
+    """Request the pass that makes the project part of its program's schedule.
+
+    The project itself is enough. It is a member now, so its request escalates to the
+    program pass, which also refreshes the other members' float against the finish the
+    newcomer may have moved.
+    """
+    from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate
+
+    enqueue_recalculate(str(project.pk), reason=ScheduleRequestReason.TASK_CHANGE)
+
+
+def _is_bound_by_another_project(project_id: Any, program_id: Any) -> bool:
+    """Whether an accepted link from a committed member of the program drives this plan.
+
+    Inbound links only: a baseline stores early dates, which depend on predecessors and
+    never on what follows. A link from another draft is not in the merged graph.
+    """
+    from .lifecycle import exclude_draft_projects
+
+    inbound = Dependency.live.filter(
+        pending_acceptance=False,
+        successor__project_id=project_id,
+        predecessor__project__program_id=program_id,
+        predecessor__project__is_deleted=False,
+    ).exclude(predecessor__project_id=F("successor__project_id"))
+    return exclude_draft_projects(inbound, "predecessor__project").exists()
+
+
+def _use_merged_dates(rows: list[dict[str, Any]], program_id: Any) -> None:
+    """Overwrite the snapshot ``rows`` with the dates the program pass will store.
+
+    The same graph and the same write-back helper as that pass, held in memory: the
+    task rows themselves are left for the pass to write. Rows the pass does not
+    schedule (backlog, epics) keep what they have.
+
+    Raises:
+        CommitScheduleBusy: no CPM slot came free on this process.
+        CommitScheduleRefused: the engine refuses the merged graph.
+    """
+    from trueppm_scheduler.engine import SchedulerError
+
+    from trueppm_api.apps.scheduling import cpm_admission
+    from trueppm_api.apps.scheduling.tasks import apply_program_result
+
+    from . import program_schedule
+
+    with cpm_admission.cpm_slot() as admitted:
+        if not admitted:
+            raise CommitScheduleBusy(str(program_id))
+        try:
+            # No task-count ceiling: it would make a large program's drafts impossible
+            # to commit, where the on-read view it bounds has a fallback.
+            graph = program_schedule.gather_program_schedule(
+                Program.objects.get(pk=program_id), enforce_max=False
+            )
+        except SchedulerError as exc:
+            raise CommitScheduleRefused(str(program_id)) from exc
+        if graph.result is None:
+            return
+        apply_program_result(graph)
+    for row in rows:
+        task: Task | None = graph.db_task_by_id.get(str(row["id"]))
+        if task is None or str(task.pk) not in graph.result_map:
+            continue
+        row["early_start"] = task.early_start
+        row["early_finish"] = task.early_finish
+        row["_span_start"] = task.scheduled_start or task.early_start
+        row["duration"] = task.duration
+        row["milestone_at_day_end"] = task.milestone_at_day_end
 
 
 def _assigned_resource_ids(project: Project) -> list[str]:

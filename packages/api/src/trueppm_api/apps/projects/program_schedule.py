@@ -263,34 +263,6 @@ def _apply_member_floors(
     return data_dates
 
 
-def _merge_children_map(db_tasks: list[Any], children_map: dict[str, list[str]]) -> None:
-    """Add ``db_tasks``' parent→children edges to the merged WBS map, in place.
-
-    Built per project from ``wbs_path`` then merged — keys are globally-unique task
-    ids, so no namespacing is needed, but the *paths* are only unique within a
-    project, which is why this merges one project at a time instead of calling
-    ``scheduling.services.build_children_map`` over the whole merged set.
-
-    It no longer "mirrors ``_run_schedule`` exactly" as this docstring used to claim:
-    since #3527 that function builds its map through ``build_children_map`` (the O(N)
-    index from #1011), while this is still the O(N^2) parent scan that predates it.
-    The two produce identical output — ``tests/apps/scheduling/test_children_map.py``
-    pins that equivalence — so nothing is wrong today; it is a fourth copy of one
-    rule, and collapsing it into ``build_children_map`` is follow-up work rather than
-    part of the forecast fix.
-    """
-    for t in db_tasks:
-        if not t.wbs_path:
-            continue
-        parent_path = str(t.wbs_path).rsplit(".", 1)
-        if len(parent_path) < 2:
-            continue
-        for candidate in db_tasks:
-            if candidate.wbs_path and str(candidate.wbs_path) == parent_path[0]:
-                children_map.setdefault(str(candidate.id), []).append(str(t.id))
-                break
-
-
 def _raise_invalid_input(
     exc: Exception,
     *,
@@ -380,6 +352,7 @@ def gather_program_schedule(
     from trueppm_api.apps.projects.lifecycle import visible_projects
     from trueppm_api.apps.projects.models import Dependency, EstimationMode, Project
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
+    from trueppm_api.apps.scheduling.services import build_children_map
 
     # Drafts are excluded (#2962/#3128), and this one is not obvious enough to
     # leave implicit. It is tempting to argue a draft is harmless here because CPM
@@ -454,7 +427,11 @@ def gather_program_schedule(
             )
         )
         db_task_by_id.update({str(t.id): t for t in db_tasks})
-        _merge_children_map(db_tasks, all_children_map)
+        # Per project: WBS paths are unique only within one, so a merged-set index
+        # would let project B's "1.1" adopt project A's "1". Task ids are globally
+        # unique, so the per-project maps merge without namespacing.
+        for parent_id, child_ids in build_children_map(db_tasks).items():
+            all_children_map.setdefault(parent_id, []).extend(child_ids)
 
     # --- Dependencies: every within-project edge plus every ACCEPTED cross-project
     # edge whose endpoints both sit in member projects. Pending (unaccepted) cross
@@ -820,6 +797,132 @@ def program_has_accepted_cross_edges(program_id: Any) -> bool:
         .exclude(predecessor__project_id=F("successor__project_id"))
         .exists()
     )
+
+
+def capture_escalation(*program_ids: Any) -> dict[str, bool]:
+    """Record whether each program is scheduled as one merged set right now.
+
+    Call it before a write that takes a project out of a program, inside the write's
+    transaction, and hand the result to :func:`enqueue_merged_set_recompute` after
+    the write. ``None`` (a standalone project) is skipped.
+    """
+    return {
+        str(pid): program_has_accepted_cross_edges(pid) for pid in program_ids if pid is not None
+    }
+
+
+def members_to_recompute(
+    program_id: Any, *, was_escalated: bool, queued: Collection[str] = ()
+) -> list[str]:
+    """Which members must recompute now that the program's merged set has changed.
+
+    The one statement of the trigger rule. While a program is escalated, every
+    member's float and criticality are measured against the merged finish, so a
+    member that nobody edited goes stale when the set or its links change, and only
+    a request on a *member* can start the pass that refreshes it.
+
+    - **Still escalated (or newly so): one member.** Its request escalates to the
+      program pass, which writes every member. None when ``queued`` already names one.
+    - **No longer escalated: every member** not already in ``queued``. Each now
+      schedules itself, so no single request reaches the others.
+    - **Not escalated before or after: none.** Members never depended on each other.
+
+    Drafts are never returned: they are outside the merged set and schedule
+    themselves (ADR-0120 D3). Reads the state after the write, so call it inside the
+    write's transaction and after it.
+
+    Args:
+        program_id: The program whose merged set changed.
+        was_escalated: Whether it was escalated before the write. Removing an
+            accepted cross-project link proves that it was.
+        queued: Project ids that already have a request in this transaction.
+
+    Returns:
+        Project ids in ``recalc_lock_order``. The lowest id stands in for a whole
+        escalated program, so repeated changes coalesce onto one pending request.
+    """
+    from trueppm_api.apps.projects.lifecycle import visible_projects
+    from trueppm_api.apps.projects.models import Project
+    from trueppm_api.apps.scheduling.services import recalc_lock_order
+
+    escalated = program_has_accepted_cross_edges(program_id)
+    if not escalated and not was_escalated:
+        return []
+    members = recalc_lock_order(
+        visible_projects(
+            Project.objects.filter(program_id=program_id, is_deleted=False)
+        ).values_list("pk", flat=True)
+    )
+    already = set(queued)
+    if not escalated:
+        return [pid for pid in members if pid not in already]
+    return [] if already.intersection(members) else members[:1]
+
+
+def enqueue_merged_set_recompute(
+    was_escalated: Mapping[str, bool], *, queued: Collection[str] = ()
+) -> None:
+    """Request the recomputes :func:`members_to_recompute` names, for each program.
+
+    Args:
+        was_escalated: Program id to its state before the write, as returned by
+            :func:`capture_escalation`.
+        queued: Project ids the caller has requested itself, on top of those an active
+            ``collect_recalculates`` block holds.
+
+    Call it inside the write's transaction, after the write. Wrap it and the caller's
+    own enqueues in ``collect_recalculates``: the pending-row locks are then taken
+    once, in one order, and a member the caller queued itself is not doubled.
+
+    Two transactions that each remove one of a program's last two links do not see
+    each other, so both leave it as escalated and the members that are an end of
+    neither link keep their old float until the next edit. Serializing them would
+    mean locking the program row after rows the program delete locks before it, and
+    a deadlock there costs a user's write.
+    """
+    from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+    from trueppm_api.apps.scheduling.services import (
+        collect_recalculates,
+        enqueue_recalculate,
+        held_recalculates,
+    )
+
+    with collect_recalculates():
+        for program_id in sorted(was_escalated):
+            for project_id in members_to_recompute(
+                program_id,
+                was_escalated=was_escalated[program_id],
+                queued=held_recalculates().union(queued),
+            ):
+                enqueue_recalculate(
+                    project_id, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
+                )
+
+
+def enqueue_after_cross_edge_change(
+    project_ids: Iterable[Any], *, was_accepted: bool, queued: Collection[str] = ()
+) -> None:
+    """Request recomputes for the members a cross-project link change reaches.
+
+    The caller enqueues the link's own ends; this adds the members that are neither
+    (:func:`members_to_recompute`).
+
+    Args:
+        project_ids: Every project the link touches, before and after the change. A
+            hard-deleted one is ignored; the other end still names the program.
+        was_accepted: Whether an accepted link was removed, sent back to pending or
+            pointed elsewhere, which proves the program was escalated.
+        queued: As for :func:`enqueue_merged_set_recompute`.
+    """
+    from trueppm_api.apps.projects.models import Project
+
+    program_ids = (
+        Project.objects.filter(pk__in=set(project_ids), program__isnull=False)
+        .values_list("program_id", flat=True)
+        .distinct()
+        .order_by()
+    )
+    enqueue_merged_set_recompute({str(pid): was_accepted for pid in program_ids}, queued=queued)
 
 
 def compute_program_schedule(

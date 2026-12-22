@@ -1,9 +1,10 @@
 """Admission control for CPM passes run inside a request (#4657).
 
-The schedule derivation, the driving chain and the program schedule each run a
-full ``schedule()`` pass on the request thread, in the same process that serves
-WebSockets. Their per-user throttles bound each account, not the process: enough
-users at once could occupy every worker thread with CPM. This is the per-process
+The schedule derivation, the driving chain, the program schedule and the commit of a
+draft that an accepted link from another committed project in its program feeds
+each run a full ``schedule()`` pass on the request thread, in the same process that
+serves WebSockets. Their per-user throttles bound each account, not the process:
+enough users at once could occupy every worker thread with CPM. This is the per-process
 bound, the same shape as :mod:`.mc_admission` but with its own slot pool so a
 running simulation does not make a derivation wait, or the reverse.
 """

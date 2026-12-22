@@ -155,10 +155,15 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
         PasteManyOperation,
         SyncBatchOperationStatus,
         Task,
+        cross_project_edge_rows,
         rows_whose_delete_spares_all_others,
     )
-    from trueppm_api.apps.projects.services import record_scope_removals_for_delete
+    from trueppm_api.apps.projects.services import (
+        fan_out_cross_project_edges,
+        record_scope_removals_for_delete,
+    )
     from trueppm_api.apps.projects.summary_link_guard import refuse_unschedulable_set_delete
+    from trueppm_api.apps.scheduling.services import collect_recalculates
 
     # Archived is *lifecycle state, not authority*, so it is a property of the plan
     # rather than of the caller and does not belong to the view layer alone (#3354).
@@ -185,6 +190,7 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
             # was there before it. Refused whole, before any write, when the
             # recalculation could not survive the removal; the undo stays available.
             refuse_unschedulable_set_delete(operation.project_id, untouched)
+            cross_edges = cross_project_edge_rows(tasks=Task.objects.filter(pk__in=untouched))
             for row in Task.objects.filter(pk__in=untouched, is_deleted=False):
                 # #5282: a pasted/imported row in an ACTIVE sprint is a PENDING
                 # injection; undoing it must close that injection REVERTED rather
@@ -192,7 +198,11 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
                 # earlier row's cascade may already have removed this one.
                 record_scope_removals_for_delete(row, None)
                 row.soft_delete()
-            _broadcast_and_recalc(operation.project_id, untouched)
+            with collect_recalculates():
+                _broadcast_and_recalc(operation.project_id, untouched)
+                fan_out_cross_project_edges(
+                    cross_edges, created=False, skip_project_ids={str(operation.project_id)}
+                )
             # ADR-1477 §3: undoing a paste retracts the `add` it recorded.
             from . import amend
 
@@ -363,9 +373,17 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
     """
     from trueppm_api.apps.access.permissions import assert_project_not_archived
     from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
-    from trueppm_api.apps.projects.models import Task, rows_whose_delete_spares_all_others
-    from trueppm_api.apps.projects.services import record_scope_removals_for_delete
+    from trueppm_api.apps.projects.models import (
+        Task,
+        cross_project_edge_rows,
+        rows_whose_delete_spares_all_others,
+    )
+    from trueppm_api.apps.projects.services import (
+        fan_out_cross_project_edges,
+        record_scope_removals_for_delete,
+    )
     from trueppm_api.apps.projects.summary_link_guard import refuse_unschedulable_set_delete
+    from trueppm_api.apps.scheduling.services import collect_recalculates
 
     # Same lifecycle floor as the two undos above (#3354). `CsvImportUndoView` has
     # always carried `IsProjectNotArchived`, so this closes no open hole — it is here
@@ -392,6 +410,7 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
             # was there before it. Refused whole, before any write, when the
             # recalculation could not survive the removal; the undo stays available.
             refuse_unschedulable_set_delete(csv_import_request.project_id, untouched)
+            cross_edges = cross_project_edge_rows(tasks=Task.objects.filter(pk__in=untouched))
             for row in Task.objects.filter(pk__in=untouched, is_deleted=False):
                 # #5282: a pasted/imported row in an ACTIVE sprint is a PENDING
                 # injection; undoing it must close that injection REVERTED rather
@@ -399,7 +418,13 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
                 # earlier row's cascade may already have removed this one.
                 record_scope_removals_for_delete(row, None)
                 row.soft_delete()
-            _broadcast_and_recalc(csv_import_request.project_id, untouched)
+            with collect_recalculates():
+                _broadcast_and_recalc(csv_import_request.project_id, untouched)
+                fan_out_cross_project_edges(
+                    cross_edges,
+                    created=False,
+                    skip_project_ids={str(csv_import_request.project_id)},
+                )
             # ADR-1477 §3: undoing an import retracts the `add` entry
             # `csvimport.tasks` recorded for it, or the undone rows would keep
             # blocking Take v2 with nothing left on the plan to explain.

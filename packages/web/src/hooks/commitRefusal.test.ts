@@ -30,6 +30,18 @@ describe('commitRefusalMessage', () => {
     expect(commitRefusalMessage(err)).toBe('This plan has already been committed.');
   });
 
+  it('returns the server sentence when the program schedule cannot be computed', () => {
+    const detail = "This program's schedule cannot be computed.";
+    const err = axiosError(422, { detail, code: 'program_schedule_invalid_input' });
+    expect(commitRefusalMessage(err)).toBe(detail);
+  });
+
+  it('does not match a code against the wrong status', () => {
+    expect(
+      commitRefusalMessage(axiosError(422, { detail: 'x', code: 'already_committed' })),
+    ).toBeNull();
+  });
+
   it('returns null for a 409 carrying a different code', () => {
     // The generic retry copy IS right for other conflicts; only `already_committed`
     // is the one retrying can never clear.

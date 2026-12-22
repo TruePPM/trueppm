@@ -4186,9 +4186,11 @@ def reject_scope_change(
     Team-owned gate (role>=ADMIN + project membership). Sets ``status=REJECTED``,
     clears ``task.sprint`` (removes from sprint) and forces ``sprint_pending=False``
     in one transaction, writes ``history_change_reason`` (ADR-0102 §4 — so the
-    timeline shows "removed from sprint" not a bare "Updated" pill), and rides the
-    recompute + broadcast on commit. The REJECTED row is retained for the audit
-    trail (it stays on the sprint after close). Idempotent.
+    timeline shows "removed from sprint" not a bare "Updated" pill), requests a
+    schedule recompute through the outbox in the same transaction (the task no longer
+    takes the sprint's start date as its floor, ADR-0168), and broadcasts on commit.
+    The REJECTED row is retained for the audit trail (it stays on the sprint after
+    close). Idempotent.
     """
     from trueppm_api.apps.projects.models import (
         ScopeChangeKind,
@@ -4227,6 +4229,12 @@ def reject_scope_change(
         task.sprint_pending = False
         task._change_reason = "scope rejected — removed from sprint"  # type: ignore[attr-defined]
         task.save(update_fields=["sprint", "sprint_pending"])
+        # The sprint start was this task's date floor (ADR-0168); without a recompute
+        # it stays scheduled at the start of a sprint it is no longer in.
+        from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+        from trueppm_api.apps.scheduling.services import enqueue_recalculate
+
+        enqueue_recalculate(str(task.project_id), reason=ScheduleRequestReason.TASK_CHANGE)
 
         project_id_str = str(task.project_id)
         sprint_id_str = str(sprint.pk)
@@ -8841,13 +8849,27 @@ def soft_delete_project(project: Any, *, actor: Any, reason: str | None = None) 
         reason: optional discriminator written into the audit metadata, so a
             replace-driven delete is distinguishable from a user-initiated one.
     """
+    from trueppm_api.apps.projects.models import ProjectLifecycle
+    from trueppm_api.apps.projects.program_schedule import (
+        capture_escalation,
+        enqueue_merged_set_recompute,
+    )
     from trueppm_api.apps.sync.broadcast import broadcast_board_event, evict_project_group
     from trueppm_api.apps.workspace.services import record_audit_event
 
     project_id = str(project.pk)
     project_name = project.name
+    # A draft was never part of the merged schedule, so its delete changes nobody's
+    # float. The project's links are still live here; the child cascade tombstones
+    # them later and settles the program again if the last one goes.
+    was_escalated = (
+        {}
+        if project.lifecycle == ProjectLifecycle.DRAFT
+        else capture_escalation(project.program_id)
+    )
     project.deleted_by = actor
     project.soft_delete()
+    enqueue_merged_set_recompute(was_escalated)
 
     metadata: dict[str, Any] = {"mode": "soft"}
     if reason:
@@ -9593,22 +9615,28 @@ def fan_out_cross_project_edges(
 ) -> None:
     """After a task/project cascade, recalc and notify the projects on the far side.
 
-    A task or project soft-delete (or restore) cascades to cross-project edges, but
-    its own view only handles its own project, so the other side kept stale CPM dates
-    and never heard the edge change (#4592). For each row (from
-    ``cross_project_edge_rows``) this broadcasts ``dependency_created`` /
-    ``dependency_deleted`` to every endpoint project not in ``skip_project_ids`` and
-    enqueues one recalc per such project for *accepted* edges (a pending edge is inert
-    to CPM). The broadcasts are deferred with ``transaction.on_commit``; each recalc
-    writes its outbox row in the caller's transaction and defers only the dispatch.
-    A caller that also enqueues its own project wraps both in
-    ``collect_recalculates`` so the pending-row locks are taken in one sorted order.
-    The payload is the bare edge id, as for the direct dependency endpoints.
+    A task or project soft-delete (or restore) cascades to cross-project edges, but its
+    own view only handles its own project, so the other side kept stale CPM dates and
+    never heard the edge change (#4592). For each row (from ``cross_project_edge_rows``)
+    this broadcasts ``dependency_created`` / ``dependency_deleted`` to every endpoint
+    project not in ``skip_project_ids`` and enqueues one recalc per such project for
+    *accepted* edges (a pending edge is inert to CPM), plus the program members that are
+    no end of any row but whose float the change reaches
+    (``program_schedule.members_to_recompute``). The broadcasts are deferred with
+    ``transaction.on_commit``; each recalc writes its outbox row in the caller's
+    transaction and defers only the dispatch. A caller that also enqueues its own project
+    wraps both in ``collect_recalculates`` so the pending-row locks are taken in one
+    sorted order. The payload is the bare edge id, as for the direct dependency endpoints.
     """
     if not rows:
         return
+    from trueppm_api.apps.projects.program_schedule import enqueue_after_cross_edge_change
     from trueppm_api.apps.scheduling.models import ScheduleRequestReason
-    from trueppm_api.apps.scheduling.services import enqueue_recalculate, recalc_lock_order
+    from trueppm_api.apps.scheduling.services import (
+        collect_recalculates,
+        enqueue_recalculate,
+        recalc_lock_order,
+    )
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
     def _recalc(pid: str) -> None:
@@ -9628,13 +9656,19 @@ def fan_out_cross_project_edges(
         )
 
     recalc: set[str] = set()
+    accepted_ends: set[str] = set()
     for row in rows:
-        for pid in {row["pred_pid"], row["succ_pid"]} - set(skip_project_ids):
+        ends = {row["pred_pid"], row["succ_pid"]}
+        if not row["pending_acceptance"]:
+            accepted_ends |= ends
+            recalc |= ends - set(skip_project_ids)
+        for pid in ends - set(skip_project_ids):
             (_created if created else _deleted)(pid, row["id"])
-            if not row["pending_acceptance"]:
-                recalc.add(pid)
-    for pid in recalc_lock_order(recalc):
-        _recalc(pid)
+    with collect_recalculates():
+        for pid in recalc_lock_order(recalc):
+            _recalc(pid)
+        if accepted_ends:
+            enqueue_after_cross_edge_change(accepted_ends, was_accepted=not created, queued=recalc)
 
 
 def soft_delete_task_with_cross_fanout(task: Any) -> None:

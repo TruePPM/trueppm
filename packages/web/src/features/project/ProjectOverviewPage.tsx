@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
 import { SeedUnconfirmedNote } from './SeedUnconfirmedNote';
 import { useFeatureFlag } from '@/lib/featureFlags';
@@ -280,13 +281,19 @@ function ProjectHeader({ overview, projectId }: ProjectHeaderProps) {
         );
       },
       onError: (error) => {
-        // A 409 means someone else committed while this sheet was open. Retrying can
-        // never clear it, so say what happened and close — the `onSuccess` cache
+        // A 409 means someone else committed while this sheet was open; a 422 means the
+        // program's schedule cannot be computed, so v1 has no dates. Retrying clears
+        // neither, so say what happened and close — the `onSuccess` cache
         // invalidation does not run on an error path, so refetch the project
         // explicitly or the button keeps offering an act the server will refuse.
         const refusal = commitRefusalMessage(error);
         if (refusal !== null) {
-          restoreFocusAfterCommit.current = true;
+          // Only a 409 makes the button disappear. After a 422 the project is still a
+          // draft, so the effect would return early and leave the flag armed for a later
+          // commit by someone else to move focus onto the status button.
+          if (axios.isAxiosError(error) && error.response?.status === 409) {
+            restoreFocusAfterCommit.current = true;
+          }
           setCommitDialogOpen(false);
           toast.error(refusal);
           void queryClient.invalidateQueries({ queryKey: ['project', projectId] });

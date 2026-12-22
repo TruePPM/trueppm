@@ -174,6 +174,7 @@ from trueppm_api.apps.projects.models import (
     ProjectCalendarLayer,
     ProjectCustomField,
     ProjectExportJob,
+    ProjectLifecycle,
     RelationType,
     RetroBoardItem,
     Risk,
@@ -217,6 +218,11 @@ from trueppm_api.apps.projects.program_rollup import (
     task_is_cpm_rollup_expr,
     task_is_phase_expr,
     task_percent_complete_rollup_expr,
+)
+from trueppm_api.apps.projects.program_schedule import (
+    capture_escalation,
+    enqueue_after_cross_edge_change,
+    enqueue_merged_set_recompute,
 )
 from trueppm_api.apps.projects.refusal_codes import (
     CAPABILITY_DEPENDENCIES,
@@ -2327,6 +2333,19 @@ class ProjectViewSet(
             else None
         )
 
+        # Read before save(): the project leaving may be what ends the old program's
+        # merged schedule. Joining one needs nothing here, because the joining project's
+        # own request below starts the new program's pass.
+        old_program_escalated: dict[str, bool] = {}
+        if (
+            serializer.instance is not None
+            and serializer.instance.lifecycle != ProjectLifecycle.DRAFT
+            and "program" in serializer.validated_data
+            and getattr(serializer.validated_data["program"], "pk", None)
+            != serializer.instance.program_id
+        ):
+            old_program_escalated = capture_escalation(serializer.instance.program_id)
+
         # Same reason as the calendar capture above: save() mutates the instance in
         # place, so the previous preset and leaf-surface visibility are unrecoverable
         # afterwards. Switching the preset or hiding a view changes the surface every
@@ -2361,18 +2380,22 @@ class ProjectViewSet(
                 workspace=workspace,
             )
 
-        if instance.calendar_id != old_calendar_id:
-            _enqueue_recalculate(project_id, reason=ScheduleRequestReason.CALENDAR_CHANGE)
-        elif old_schedule_inputs is not None and old_schedule_inputs[0] != instance.start_date:
-            # Its own reason, so the run reports no task as slipped or newly critical:
-            # the whole schedule moved, no piece of work did (#1668).
-            _enqueue_recalculate(project_id, reason=ScheduleRequestReason.PROJECT_START_CHANGE)
-        elif old_schedule_inputs is not None and old_schedule_inputs != (
-            instance.start_date,
-            instance.status_date,
-            instance.program_id,
-        ):
-            _enqueue_recalculate(project_id, reason=ScheduleRequestReason.TASK_CHANGE)
+        with collect_recalculates():
+            if instance.calendar_id != old_calendar_id:
+                _enqueue_recalculate(project_id, reason=ScheduleRequestReason.CALENDAR_CHANGE)
+            elif old_schedule_inputs is not None and old_schedule_inputs[0] != instance.start_date:
+                # Its own reason, so the run reports no task as slipped or newly critical:
+                # the whole schedule moved, no piece of work did (#1668).
+                _enqueue_recalculate(project_id, reason=ScheduleRequestReason.PROJECT_START_CHANGE)
+            elif old_schedule_inputs is not None and old_schedule_inputs != (
+                instance.start_date,
+                instance.status_date,
+                instance.program_id,
+            ):
+                _enqueue_recalculate(project_id, reason=ScheduleRequestReason.TASK_CHANGE)
+            # The members left behind: the moved project is no longer one of them, so
+            # its own request cannot refresh their float.
+            enqueue_merged_set_recompute(old_program_escalated)
 
     def perform_destroy(self, instance: Project) -> None:
         """Delete a project — soft by default, hard when ``?force=true``.
@@ -2412,8 +2435,11 @@ class ProjectViewSet(
             # still holds them). Collect first so the surviving project is recalculated
             # and told (#4592).
             cross_edges = cross_project_edge_rows(project_id=instance.pk)
-            hard_delete_projects([instance.pk], broadcast=True)
-            fan_out_cross_project_edges(cross_edges, created=False, skip_project_ids={project_id})
+            with collect_recalculates():
+                hard_delete_projects([instance.pk], broadcast=True)
+                fan_out_cross_project_edges(
+                    cross_edges, created=False, skip_project_ids={project_id}
+                )
             _record_project_audit_event(
                 event_type="project_deleted",
                 actor=self.request.user,
@@ -8937,6 +8963,7 @@ class TaskViewSet(
                 refuse_unschedulable_set_delete(project.pk, safe)
             from trueppm_api.apps.projects.services import record_scope_removals_for_delete
 
+            cross_edges = cross_project_edge_rows(tasks=TaskModel.objects.filter(pk__in=safe))
             for row in rows:
                 if row.pk in safe:
                     # #5282: a seeded row can sit in an ACTIVE sprint; deleting it
@@ -8947,7 +8974,11 @@ class TaskViewSet(
 
         if deleted:
             project_id_str = str(project.pk)
-            _enqueue_recalculate(project_id_str)
+            with collect_recalculates():
+                _enqueue_recalculate(project_id_str)
+                fan_out_cross_project_edges(
+                    cross_edges, created=False, skip_project_ids={project_id_str}
+                )
             transaction.on_commit(
                 lambda: broadcast_board_event(project_id_str, "tasks_restructured", {})
             )
@@ -10125,8 +10156,6 @@ class BaselineViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.Model
         bypass as the old activate route. Inactive comparison baselines, and
         every baseline of a draft, stay deletable.
         """
-        from trueppm_api.apps.projects.models import ProjectLifecycle
-
         instance = self.get_object()
         if instance.is_active and instance.project.lifecycle == ProjectLifecycle.ACTIVE:
             return Response(
@@ -10191,8 +10220,6 @@ class BaselineActivateView(IdempotencyMixin, APIView):
         # `baseline-decisions/`, which requires reasons and writes the trail row.
         # Otherwise this route re-baselines with neither — the threat model's top
         # risk. Drafts are unchanged.
-        from trueppm_api.apps.projects.models import ProjectLifecycle
-
         if project.lifecycle == ProjectLifecycle.ACTIVE:
             return Response(
                 {
@@ -10517,10 +10544,15 @@ class DependencyViewSet(
             if accepted_cross
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
-        for pid in recalc_lock_order(
-            (predecessor_pid, successor_pid) if accepted_cross else (predecessor_pid,)
-        ):
-            _enqueue_recalculate(pid, reason=recalc_reason)
+        with collect_recalculates():
+            for pid in recalc_lock_order(
+                (predecessor_pid, successor_pid) if accepted_cross else (predecessor_pid,)
+            ):
+                _enqueue_recalculate(pid, reason=recalc_reason)
+            if accepted_cross:
+                enqueue_after_cross_edge_change(
+                    (predecessor_pid, successor_pid), was_accepted=False
+                )
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_created", {"id": dep_id})
         )
@@ -10578,8 +10610,11 @@ class DependencyViewSet(
             if accepted_cross or was_accepted_cross
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
-        for pid in recalc_lock_order(recalc_pids):
-            _enqueue_recalculate(pid, reason=recalc_reason)
+        with collect_recalculates():
+            for pid in recalc_lock_order(recalc_pids):
+                _enqueue_recalculate(pid, reason=recalc_reason)
+            if accepted_cross or was_accepted_cross:
+                enqueue_after_cross_edge_change(recalc_pids, was_accepted=was_accepted_cross)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_updated", {"id": dep_id})
         )
@@ -10610,9 +10645,8 @@ class DependencyViewSet(
         dep_id = str(instance.pk)
         # ADR-0120 D3: deleting an *accepted* cross-project edge removes a
         # constraint from both sides — and may un-escalate the program (if it was
-        # the last accepted cross edge), so each endpoint must recompute. The
-        # dispatch path re-evaluates the escalation predicate, so a now-edgeless
-        # program correctly falls back to per-project passes.
+        # the last accepted cross edge), so each endpoint must recompute, and in
+        # that case every other member too: each falls back to its own pass.
         accepted_cross = predecessor_pid != successor_pid and not instance.pending_acceptance
         recalc_reason = (
             ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY
@@ -10620,10 +10654,13 @@ class DependencyViewSet(
             else ScheduleRequestReason.DEPENDENCY_CHANGE
         )
         instance.soft_delete()
-        for pid in recalc_lock_order(
-            (predecessor_pid, successor_pid) if accepted_cross else (predecessor_pid,)
-        ):
-            _enqueue_recalculate(pid, reason=recalc_reason)
+        with collect_recalculates():
+            for pid in recalc_lock_order(
+                (predecessor_pid, successor_pid) if accepted_cross else (predecessor_pid,)
+            ):
+                _enqueue_recalculate(pid, reason=recalc_reason)
+            if accepted_cross:
+                enqueue_after_cross_edge_change((predecessor_pid, successor_pid), was_accepted=True)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id, "dependency_deleted", {"id": dep_id})
         )
@@ -10733,8 +10770,12 @@ class DependencyViewSet(
             # Each per-project dispatch self-escalates and the program run coalesces
             # them — and that run upserts any D4 sprint-boundary slip conflict the
             # newly-bound edge introduces.
-            for pid in recalc_lock_order((predecessor_pid, successor_pid)):
-                _enqueue_recalculate(pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY)
+            with collect_recalculates():
+                for pid in recalc_lock_order((predecessor_pid, successor_pid)):
+                    _enqueue_recalculate(pid, reason=ScheduleRequestReason.CROSS_PROJECT_DEPENDENCY)
+                enqueue_after_cross_edge_change(
+                    (predecessor_pid, successor_pid), was_accepted=False
+                )
             transaction.on_commit(
                 lambda: broadcast_board_event(
                     predecessor_pid, "dependency_accepted", {"id": dep_id}
@@ -12537,7 +12578,9 @@ class _TaskGroupingViewBase(IdempotencyMixin, APIView):
             # `perform_*` raises rather than returning, so a rejection reached after
             # rows have already moved unwinds them — there is no partial phase to
             # reconcile and nothing for the client to compensate (#2914).
-            with transaction.atomic():
+            # The collector covers a dissolved phase's cross-project links, whose far
+            # ends are enqueued inside ``perform_ungroup``.
+            with transaction.atomic(), collect_recalculates():
                 if operation == "group":
                     body = perform_group(
                         project, request, payload.get("task_ids"), payload.get("name")
@@ -15417,6 +15460,9 @@ def _project_spi_and_health(project: Project, today: datetime.date) -> tuple[flo
         "The baseline **freezes the working calendar** it was computed against "
         "(ADR-0845), so a later calendar edit changes variance rather than "
         "silently moving the thing variance is measured from.\n\n"
+        "When an accepted dependency from another project in the program feeds the "
+        "draft, v1 holds the dates that dependency gives. A project in a program is "
+        "also recalculated.\n\n"
         "Returns `409` if the project is already active — a second commit would "
         "capture a second 'v1' and move the anchor."
     ),
@@ -15426,6 +15472,22 @@ def _project_spi_and_health(project: Project, today: datetime.date) -> tuple[flo
         409: OpenApiResponse(
             response=OpenApiTypes.OBJECT,
             description="Already active. The plan has been committed once already.",
+        ),
+        422: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            description=(
+                "A dependency from another project binds this draft and the program's "
+                "schedule cannot be computed. Body {code: program_schedule_invalid_input, "
+                "detail}; the project stays a draft."
+            ),
+        ),
+        503: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            description=(
+                "The server is computing its maximum number of concurrent schedules. "
+                "Body {code: schedule_busy, detail}; retry after Retry-After. The project "
+                "stays a draft."
+            ),
         ),
     },
 )
@@ -15492,8 +15554,11 @@ class ProjectCommitView(IdempotencyMixin, APIView):
     def post(self, request: Request, pk: str) -> Response:
         from trueppm_api.apps.projects.commit_moment import (
             AlreadyCommitted,
+            CommitScheduleBusy,
+            CommitScheduleRefused,
             commit_project,
         )
+        from trueppm_api.apps.scheduling.cpm_admission import cpm_busy_response
 
         # `IsAuthenticated` has already run, so this is a real user. Narrow once,
         # here, rather than at each use: `request.user` is typed
@@ -15531,6 +15596,15 @@ class ProjectCommitView(IdempotencyMixin, APIView):
                 },
                 status=status.HTTP_409_CONFLICT,
             )
+        except CommitScheduleBusy:
+            return cpm_busy_response()
+        except CommitScheduleRefused:
+            # Names no task or project: the caller may be no member of the one at
+            # fault (ADR-0120 D5). The fault may sit in this draft, which the
+            # program's Schedule tab leaves out (drafts are not in the program graph),
+            # or in another project the caller cannot see, so the detail points at
+            # both places and the people allowed to know can tell which it is.
+            raise CommitProgramScheduleInvalid from None
 
         # Commit captures a baseline, so it owes the same two notifications
         # `BaselineViewSet.perform_create` sends for the manual path (#3129).
@@ -24204,6 +24278,28 @@ def _storage_expire_seconds(storage: object) -> int | None:
     if isinstance(raw, int) and not isinstance(raw, bool):
         return raw
     return None
+
+
+class CommitProgramScheduleInvalid(APIException):
+    """The commit's merged-graph CPM pass was refused (422).
+
+    Raised, not returned: ``IdempotencyMixin`` stores any returned response below
+    500 under the ``Idempotency-Key``, but rolls the claim back on a raised DRF
+    error. The refusal is repairable (remove the bad link), so a retry with the same
+    key must re-run rather than replay a stale 422. The dict detail keeps the
+    ``{"detail", "code"}`` body the web hook reads.
+    """
+
+    status_code = 422
+    default_detail = {
+        "detail": (
+            "This program's schedule cannot be computed, so the plan's baseline "
+            "has no dates to hold. Check this project's own schedule and the "
+            "program's Schedule tab for the problem, then commit again."
+        ),
+        "code": "program_schedule_invalid_input",
+    }
+    default_code = "program_schedule_invalid_input"
 
 
 class AttachmentSigningNotSupported(APIException):

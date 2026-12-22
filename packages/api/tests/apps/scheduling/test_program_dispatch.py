@@ -350,3 +350,45 @@ def test_recalc_ships_a_critical_count_not_the_id_list_on_the_live_channel(
     assert "critical_path" not in summary
 
     assert len(webhook.call_args.kwargs["payload"]["critical_path"]) == n
+
+
+@pytest.mark.django_db
+def test_schedule_recalculated_webhook_payload_has_one_key_set_in_both_passes(
+    calendar: Calendar,
+) -> None:
+    """A subscriber gets the same keys whether or not the program holds a link (#5438).
+
+    The program pass used to send ``project`` and ``project_finish`` only, so accepting
+    one cross-project link silently removed ``critical_path`` and ``status_date``, the
+    fields the docs send integrators to this webhook for.
+    """
+    program, proj_a, proj_b, a1, b1 = _program(calendar, accepted=True)
+
+    with patch("trueppm_api.apps.webhooks.dispatch.dispatch_webhooks") as program_hook:
+        _run_program_schedule(str(program.pk))
+    by_project = {
+        call.kwargs["project_id"]: call.kwargs["payload"]
+        for call in program_hook.call_args_list
+        if call.kwargs["event_type"] == "schedule.recalculated"
+    }
+    assert set(by_project) == {str(proj_a.pk), str(proj_b.pk)}
+
+    standalone = Project.objects.create(name="Solo", start_date=START, calendar=calendar)
+    Task.objects.create(project=standalone, name="Only task", duration=3)
+    with patch("trueppm_api.apps.webhooks.dispatch.dispatch_webhooks") as single_hook:
+        _run_schedule(str(standalone.pk))
+    single = next(
+        c.kwargs["payload"]
+        for c in single_hook.call_args_list
+        if c.kwargs["event_type"] == "schedule.recalculated"
+    )
+
+    keys = {"project", "project_finish", "critical_path", "status_date"}
+    assert set(single) == keys
+    for payload in by_project.values():
+        assert set(payload) == keys
+    # Each member gets its own slice of the program-true path: the A1 -> B1 chain
+    # is critical across the boundary, so A lists A1 and B lists B1, never the other.
+    assert by_project[str(proj_a.pk)]["critical_path"] == [str(a1.pk)]
+    assert by_project[str(proj_b.pk)]["critical_path"] == [str(b1.pk)]
+    assert by_project[str(proj_a.pk)]["status_date"] == timezone.localdate().isoformat()

@@ -1,6 +1,7 @@
 import { screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
+import { AxiosError, AxiosHeaders } from 'axios';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, MemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -50,11 +51,14 @@ function renderPage() {
     ],
     { initialEntries: ['/projects/proj-1/overview'] },
   );
-  return render(
-    <QueryClientProvider client={qc}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  return {
+    ...render(
+      <QueryClientProvider client={qc}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+    qc,
+  };
 }
 
 const OVERVIEW_RESPONSE = {
@@ -1862,6 +1866,35 @@ function mockHeaderState(opts: { lifecycle?: 'draft' | 'active'; role: number })
 const commitButton = () => screen.queryByRole('button', { name: 'Commit plan' });
 
 describe('ProjectOverviewPage — the commit moment (#3129)', () => {
+  it('does not arm the focus restore after a 422, so a later commit by someone else leaves focus alone', async () => {
+    mockHeaderState({ lifecycle: 'draft', role: 300 });
+    const refusal = new AxiosError('refused', 'ERR_BAD_REQUEST');
+    refusal.response = {
+      status: 422,
+      statusText: '',
+      data: { detail: 'The schedule cannot be computed.', code: 'program_schedule_invalid_input' },
+      headers: new AxiosHeaders(),
+      config: { headers: new AxiosHeaders() },
+    };
+    mockedPost.mockRejectedValue(refusal);
+    const { qc } = renderPage();
+    await waitFor(() => expect(commitButton()).toBeInTheDocument());
+    fireEvent.click(commitButton()!);
+    const dialog = await screen.findByRole('dialog', { name: /commit this plan/i });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Commit plan' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /commit this plan/i })).not.toBeInTheDocument(),
+    );
+    // Still a draft: the Commit plan button is still offered.
+    expect(commitButton()).toBeInTheDocument();
+
+    // Someone else commits later; the button goes away. Focus must not jump.
+    mockHeaderState({ lifecycle: 'active', role: 300 });
+    await qc.invalidateQueries({ queryKey: ['project', 'proj-1'] });
+    await waitFor(() => expect(commitButton()).not.toBeInTheDocument());
+    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Update Status' }));
+  });
+
   it('shows the Draft pill and the Commit plan button to an Admin on a draft', async () => {
     mockHeaderState({ lifecycle: 'draft', role: 300 });
     renderPage();
