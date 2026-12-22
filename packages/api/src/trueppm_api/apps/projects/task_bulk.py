@@ -1270,14 +1270,19 @@ def _drop_offending_edges(
 def _lock_linkable_endpoints(survivors: list[_EdgeEntry], ctx: BulkContext) -> dict[str, Any]:
     """Row-lock the endpoints of every link the caller may author, then name their projects.
 
-    The locks ``DependencySerializer`` takes per link, taken together so that one graph
-    read after them stays valid for the whole batch (see
-    ``_lock_endpoints_before_graph_check`` for what they serialize against). Taking them
-    in pk order over the batch also means two batches cannot lock each other out.
+    The locks ``DependencySerializer`` takes per link, taken together before the graph is
+    read. They serialize the batch against a restructure or another link write that touches
+    one of these endpoints, as ``_lock_endpoints_before_graph_check`` describes for one
+    link.
 
-    A link the serializer refuses before it locks anything (no schedule authority, no
-    read access, projects in different programs) is left out here on the same terms, so
-    a batch never holds a lock its links did not earn.
+    Taken in pk order, so these statements do not deadlock with one another. A batch can
+    already hold locks on the tasks its operations change (``_lock_bulk_targets``), which
+    this order does not cover: when two requests each wait for a row the other holds,
+    PostgreSQL aborts one, and the client gets the retryable 409 ``conflict``.
+
+    A link the serializer refuses on roles or programs (no schedule authority, no read
+    access, projects in different programs) is left out. A self-link, or a link to an
+    archived project, is refused after this and its endpoints are locked.
     """
     from trueppm_api.apps.access.permissions import effective_program_role, effective_project_role
     from trueppm_api.apps.projects.models import Project, Task
