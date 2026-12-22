@@ -330,6 +330,12 @@ test.describe('bulk-delete confirm strip — pausable dwell (#3394)', () => {
   const playState = (bar: import('@playwright/test').Locator) =>
     bar.evaluate((el) => getComputedStyle(el).animationPlayState);
 
+  // Releasing the pause remounts the bar (its `key` bumps, ConfirmDeleteStrip.tsx), so a
+  // single read taken in that window lands on a detached node and gets '' back. Poll:
+  // each attempt re-resolves the locator, and it still fails if the bar never runs.
+  const expectRunning = (bar: import('@playwright/test').Locator) =>
+    expect.poll(() => playState(bar), { message: 'the shrink bar should be running' }).toBe('running');
+
   test('auto-cancels after the dwell when left alone, despite focusing itself', async ({ page }) => {
     const { strip, bar } = await armTheStrip(page);
     // Confirm really does hold focus — so this also proves the mount autofocus is
@@ -338,7 +344,7 @@ test.describe('bulk-delete confirm strip — pausable dwell (#3394)', () => {
     // Park the pointer well away: `click()` leaves it over the Delete button, which
     // the strip then renders on top of, and hover alone would hold the pause.
     await page.mouse.move(0, 0);
-    expect(await playState(bar)).toBe('running');
+    await expectRunning(bar);
     await expect(strip).toBeHidden({ timeout: 8_000 });
   });
 
@@ -351,7 +357,7 @@ test.describe('bulk-delete confirm strip — pausable dwell (#3394)', () => {
     expect(await playState(bar)).toBe('paused');
 
     await page.mouse.move(0, 0);
-    expect(await playState(bar)).toBe('running');
+    await expectRunning(bar);
     await expect(strip).toBeHidden({ timeout: 8_000 });
   });
 
