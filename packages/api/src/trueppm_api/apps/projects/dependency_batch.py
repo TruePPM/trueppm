@@ -35,7 +35,8 @@ if TYPE_CHECKING:
     from trueppm_api.apps.projects.models import Dependency
 
 #: Circular links of one batch reported with their full path. A later one is reported as
-#: the link itself, there and back, the way the engine names a link that overlaps itself.
+#: the loop already stored, if there is one, or else as the link itself, there and back,
+#: the way the engine names a link that overlaps itself.
 MAX_NAMED_CYCLES = 8
 
 

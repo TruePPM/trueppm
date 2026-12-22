@@ -252,7 +252,8 @@ and what it refuses to write is exactly the edges that would close the cycle.
 The batch guard looks for at most eight cycles. Edges still left are then decided in
 order by their own validation, as if sent one at a time: the edge that closes a cycle is
 refused and the earlier ones stand. The first eight refused there carry the full path in
-`offending`; a later one carries only the refused edge, as `[pred, succ, pred]`.
+`offending`; a later one carries only the refused edge, as `[pred, succ, pred]`, or the
+loop already stored when the graph holds one.
 
 **Phase 2 is skipped entirely when the batch carries no dependency ops.** The union
 graph is built from every persisted edge in the project, so its cost scales with
