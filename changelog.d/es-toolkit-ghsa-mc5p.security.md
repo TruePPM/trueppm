@@ -1,0 +1,1 @@
+The web client and docs site now resolve `es-toolkit` 1.54.0, clearing GHSA-mc5p-3gj7-h877. The docs site's build-time `domutils` 3.2.2 (GHSA-42h4-gpjh-8xhf) has no upgrade path through astro and svgo yet and carries a documented, expiring suppression (#5498).
