@@ -1357,6 +1357,7 @@ def apply_dependency_edges(
 
     survivors = _guard_edge_graph(_resolve_edges(edge_rows, ctx, out), ctx, out)
     recalc_project_ids: set[str] = set()
+    accepted_cross_ends: set[str] = set()
 
     for index, row, pred, succ in survivors:
         payload = {
@@ -1381,6 +1382,7 @@ def apply_dependency_edges(
                 recalc_project_ids.add(pred_pid)
                 if pred_pid != succ_pid and not instance.pending_acceptance:
                     recalc_project_ids.add(succ_pid)
+                    accepted_cross_ends |= {pred_pid, succ_pid}
                 out.dep_applied.append(
                     {
                         "index": index,
@@ -1416,5 +1418,18 @@ def apply_dependency_edges(
         except DatabaseError as exc:
             del out.dep_applied[before[0] :]
             out.dep_reject(index, CODE_CONFLICT, str(exc))
+
+    if accepted_cross_ends:
+        # The link's own ends are enqueued by the caller; this adds the program members
+        # that are neither, as the direct dependency endpoints do. Without it two draft
+        # ends escalate the program but neither can start the merged pass, and a
+        # committed member keeps its old float.
+        from trueppm_api.apps.projects.program_schedule import enqueue_after_cross_edge_change
+        from trueppm_api.apps.scheduling.services import collect_recalculates
+
+        with collect_recalculates():
+            enqueue_after_cross_edge_change(
+                accepted_cross_ends, was_accepted=False, queued=recalc_project_ids
+            )
 
     return recalc_project_ids

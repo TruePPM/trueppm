@@ -390,3 +390,35 @@ class TestALinkBetweenTwoDrafts:
         r = client.post(f"/api/v1/dependencies/{pending_link.pk}/accept/")
         assert r.status_code == 200, r.data
         assert _pending(world) == {"A", "B", "X"}
+
+    def test_creating_it_through_the_bulk_endpoint_asks_a_committed_member(
+        self, client: APIClient, world: World
+    ) -> None:
+        """The batch path owes the same fan-out as ``POST /dependencies/``."""
+        world["link"].soft_delete()
+        Project.objects.filter(pk__in=[world["A"].pk, world["B"].pk]).update(
+            lifecycle=ProjectLifecycle.DRAFT
+        )
+        _clear()
+        r = client.post(
+            f"/api/v1/projects/{world['A'].pk}/tasks/bulk/",
+            {
+                "operations": [
+                    {"op": "update", "id": str(world["A1"].pk), "data": {"name": "A1 renamed"}}
+                ],
+                "dependencies": {
+                    "created": [
+                        {
+                            "predecessor": str(world["A1"].pk),
+                            "successor": str(world["B1"].pk),
+                            "dep_type": "FS",
+                            "lag": 0,
+                        }
+                    ]
+                },
+            },
+            format="json",
+        )
+        assert r.status_code in (200, 207), r.data
+        assert r.data["dependencies"]["applied"], r.data
+        assert _pending(world) == {"A", "B", "X"}
