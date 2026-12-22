@@ -650,7 +650,8 @@ function buildPrepared(
     const followsWork = task.atDayEndHint ?? (predecessors.get(task.id) ?? []).length > 0;
     task.startDisplay = !followsWork;
     task.instantMs = followsWork ? task.earlyFinishMs + MS_PER_DAY : task.earlyStartMs;
-    task.linkInstantMs = floorHeldLink(task, dataFloorMs, startBaseMs);
+    const preds = predecessors.get(task.id) ?? [];
+    task.linkInstantMs = floorHeldLink(task, dataFloorMs, linkStartBase(preds, startBaseMs));
   }
 
   return { predecessors, order: topologicalSort(tasks, edges, inDegree), template, startBaseMs };
@@ -1101,6 +1102,15 @@ function floorMovedAtDataDate(
 }
 
 /**
+ * The project-start base a milestone's link floors are compared against: none for
+ * an SF-linked one, which takes no project-start floor and keeps its
+ * `planned_start` verbatim (the server's `_sf_linked` / `snet_verbatim`, #4218).
+ */
+function linkStartBase(preds: CpmEdge[], startBaseMs: number): number {
+  return preds.some((e) => e.type === 'SF') ? -Infinity : startBaseMs;
+}
+
+/**
  * The latest floor that holds a milestone's LINK, or null: its recorded start,
  * and its `planned_start` and the data date when they sit after the project
  * start's first working day `startBaseMs`. At or before it they are the
@@ -1276,7 +1286,8 @@ function placeMilestone(
   for (const floor of [task.actualStartMs, task.plannedStartMs, dataDateMs]) {
     if (floor !== null) offer(floor, true, floor);
   }
-  const heldBy = linkFloor(task, dataDateMs, startBaseMs);
+  const base = linkStartBase(preds, startBaseMs);
+  const heldBy = linkFloor(task, dataDateMs, base);
   // The latest predecessor proposal, for the floor-held link below (#5461).
   let predBest = -Infinity;
   let linked = false;
@@ -1316,7 +1327,7 @@ function placeMilestone(
   // the start of a day (#5461, the server's `_equivalent_link`). Held only by the
   // project start, it links from the latest proposal itself (#4225).
   let linkMs = predBest;
-  if (heldBy !== null && predBest < heldBy && heldBy !== startBaseMs) {
+  if (heldBy !== null && predBest < heldBy && heldBy !== base) {
     const earliest = earliestEquivalentMidnight(heldBy);
     linkMs = earliest < heldBy ? Math.max(predBest, earliest) : heldBy;
   }

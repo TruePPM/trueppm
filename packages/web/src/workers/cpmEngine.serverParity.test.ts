@@ -325,6 +325,32 @@ describe('#5461: a floor-held milestone links from the close of the previous wor
     expect(bar(results, 'B')).toEqual(['2027-03-09', '2027-03-10']);
   });
 
+  it('keeps an SF-linked milestone held by a planned_start on the project start', () => {
+    // An SF-linked task takes no project-start floor and keeps its SNET verbatim
+    // (`snet_verbatim`, #4218). S (complete, actual 03-03) -SF-> M (SNET Mon
+    // 03-08 = project start) -FS+5-> B: the server links M from Sat 03-06, so B
+    // starts Thu 03-11 (not 03-08, from S's own proposal).
+    const tasks = [
+      task('S', '2027-03-03', '2027-03-03', {
+        durationDays: 1,
+        isComplete: true,
+        actualStart: '2027-03-03',
+      }),
+      milestone('M', '2027-03-08', { plannedStart: '2027-03-08', milestoneAtDayEnd: false }),
+      task('B', '2027-03-11', '2027-03-12', { durationDays: 2 }),
+    ];
+    const { results } = runCpmForwardPass(
+      tasks,
+      [edge('S', 'M', 'SF'), edge('M', 'B', 'FS', 5)],
+      'S',
+      '2027-03-03',
+      undefined,
+      undefined,
+      '2027-03-08',
+    );
+    expect(bar(results, 'B')).toEqual(['2027-03-11', '2027-03-12']);
+  });
+
   it('links a milestone dropped on the project start from its own instant', () => {
     // The project-start floor only bounds where a milestone is shown (#4225).
     const tasks = [
