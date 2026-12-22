@@ -1156,20 +1156,16 @@ release it is scheduled for:
 
 **Committed for 0.5.** 0.5 will run a hardening pass over the engine
 ([#3988](https://gitlab.com/trueppm/trueppm/-/issues/3988)) rather than ship
-new scheduling features; the following are `release::committed` for 0.5 —
-they will ship with 0.5 or that release will slip:
-
-- **Scheduling semantics** — the calendar-day-vs-working-day lag question will be
-  decided ([#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535));
-  deadline-driven negative float will surface "behind committed date" in CPM
-  output ([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)); and
-  partial resource allocation (e.g. someone at 60%) will be enforced in the
-  CPM/leveling pass
-  ([#84](https://gitlab.com/trueppm/trueppm/-/issues/84),
-  [#744](https://gitlab.com/trueppm/trueppm/-/issues/744)).
+new scheduling features. The
+[roadmap](https://docs.trueppm.com/overview/roadmap/) is the current list of
+what 0.5 commits to.
 
 May also land in 0.5, but not yet committed (reserve, stretch, or not yet
-triaged): the remaining MS-Project-parity gaps
+triaged): the calendar-day-versus-working-day lag question
+([#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535)), deadline-driven
+negative float, shown as "behind committed date" in CPM output
+([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)), and the remaining
+MS-Project-parity gaps
 ([#4327](https://gitlab.com/trueppm/trueppm/-/issues/4327),
 [#4319](https://gitlab.com/trueppm/trueppm/-/issues/4319)).
 
@@ -1183,7 +1179,10 @@ and will start the hybrid human/AI engine depth begun in 0.5: sub-day scheduling
 an explicit effort-vs-duration split, and a probabilistic human-fallback
 branch for agent-delivered work. 0.6 is also planned to bring the OSS resource-leveling
 pass: CPM assumes infinite resources today, and leveling will resolve the
-conflicts the 0.5 pre-commit warning only flags. 0.7 is planned to bring
+conflicts the 0.5 pre-commit warning only flags, including partial allocation
+such as someone at 60%
+([#84](https://gitlab.com/trueppm/trueppm/-/issues/84),
+[#744](https://gitlab.com/trueppm/trueppm/-/issues/744)). 0.7 is planned to bring
 resource-constrained Monte Carlo once the sampler's own correctness checks are
 in place, and probabilistic branching (conditional
 paths sampled per run). 0.8 is planned to add task splitting (interruptible,

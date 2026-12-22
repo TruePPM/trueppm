@@ -20,7 +20,11 @@
 #       user-visible limitations and are exempt;
 #   (c) no issue referenced in the section may be closed — the section's own
 #       contract is "nothing in this list is fixed yet", so a fixed item comes
-#       off the list.
+#       off the list;
+#   (d) every issue referenced in a "**Committed for X.Y" block (that line up
+#       to the "May also land" paragraph, the next bold heading or "## ") must
+#       carry release::committed AND sit in milestone X.Y. Rule (a) checks only
+#       the opposite error (#5484).
 #
 # Which rules block where (#4925). The rules read live tracker state, so run as
 # whole-tree checks on every pipeline they turned main — and every open MR — red
@@ -37,6 +41,9 @@
 #   (c)  | the change CLOSES a listed issue (GitLab's own      | a listed issue was closed outside an MR
 #        | closes_issues set) and keeps its entry, or the diff |
 #        | ADDS an entry for an already-closed issue           |
+#
+#   (d)  | the diff ADDS a "committed for X.Y" reference that  | a listed issue was relabeled or moved
+#        | is not release::committed in X.Y                    | to another milestone
 #
 # "The change closes" is tracker_gate_closing_ids in scripts/lib/gitlab-issues.sh:
 # GET /merge_requests/:iid/closes_issues on an MR pipeline (it sees commit-message
@@ -70,6 +77,7 @@ START_RE='^[*][*]Known limitations open against'
 END_RE='^[*][*]Later'
 NC_RE='^May also land in .*but not (yet )?committed'
 ISSUE_URL_RE='trueppm/trueppm/-/issues/[0-9]+'
+CM_RE='^[*][*]Committed for [0-9]+[.][0-9]+'
 EXEMPT_TYPE_RE='^(test|feat|chore|docs|perf|ci|refactor|build)(\(|:)'
 
 if [ "${1:-}" = "--self-test" ]; then
@@ -121,11 +129,15 @@ CURLMOCK
   issue() { jq -nc --argjson i "$1" --arg s "$2" --arg t "$3" --arg l "$4" \
     '{iid:$i,state:$s,title:$t,milestone:{title:"0.5"},labels:($l|split(","))}'; }
   mkdb() { jq -s . >"$MOCK_DB"; }
-  mkreadme() { # mkreadme <ids in limitations> <ids in not-committed>
+  mkreadme() { # mkreadme <ids in limitations> <ids in not-committed> [ids committed for 0.5]
     {
       printf 'Intro prose mentioning %s outside the section.\n\n' "$(u 999)"
       printf '**Known limitations open against 0.4**, grouped by area:\n\n- **CPM**'
       for i in $1; do printf ' — %s' "$(u "$i")"; done
+      if [ -n "${3:-}" ]; then
+        printf '\n\n**Committed for 0.5.** These ship with 0.5:\n\n- **Semantics**'
+        for i in $3; do printf ' — %s' "$(u "$i")"; done
+      fi
       printf '\n\nMay also land in 0.5, but not yet committed: '
       for i in $2; do printf '%s, ' "$(u "$i")"; done
       printf 'and nothing else.\n\n**Later — a sequence.**\n'
@@ -260,6 +272,29 @@ CURLMOCK
   echo "SELF-TEST OK: [diff] an unreadable tracker fails closed when the change adds a reference"
   unset TRACKER_GATE_BASE
 
+  # ---- rule (d): a "Committed for X.Y" reference must be committed in X.Y.
+  { issue 10 opened "fix(scheduler): a defect" scheduler,correctness,release::committed
+    issue 30 opened "docs: stretch work" docs,release::stretch
+    issue 31 opened "docs: next line" docs,release::committed | jq -c '.milestone.title = "0.6"'
+    issue 999 opened "unrelated" scheduler; } | mkdb
+  mkreadme "10" "" "10"
+  expect pass "an issue committed in the named milestone passes (rule d)"
+  mkreadme "10" "" "10 30"
+  expect fail "a release::stretch issue named as committed is rejected (rule d)"
+  grep -q '#30 is named under' "$tmp/out.txt" ||
+    { echo "SELF-TEST FAILED: rule (d) did not name #30." >&2; cat "$tmp/out.txt" >&2; exit 1; }
+  mkreadme "10" "" "10 31"
+  expect fail "an issue committed in another milestone is rejected (rule d)"
+  mkreadme "10" "" "10 32"
+  expect fail "an issue the tracker does not return is rejected (rule d)"
+  mkreadme "10" "" "10"
+  git_base
+  mkreadme "10" "" "10 30"
+  dexpect fail "" "a change that adds a stretch issue to the committed block fails (rule d)" '#30 is named under'
+  git_base
+  dexpect pass "" "a stale committed entry the change did not add fails no MR (tracker-caused rule d)"
+  unset TRACKER_GATE_BASE
+
   # An unlabeled (no release::) issue in the not-committed list is not a rule (a) violation.
   { issue 10 opened "fix(scheduler): a defect" scheduler,correctness,release::committed
     issue 19 opened "fix(scheduler): untriaged" scheduler,correctness
@@ -335,8 +370,20 @@ fi
 refs() { grep -oE "$ISSUE_URL_RE" | grep -oE '[0-9]+$' | sort -un || true; }
 section_of() { awk -v s="$START_RE" -v e="$END_RE" '$0 ~ s {on=1} $0 ~ e {on=0} on'; }
 nc_of() { awk -v n="$NC_RE" '$0 ~ n {on=1} on && /^$/ {exit} on'; }
+# "X.Y:iid" for every reference inside a "Committed for X.Y" block.
+committed_of() {
+  awk -v c="$CM_RE" '
+    $0 ~ c { match($0, /[0-9]+[.][0-9]+/); v = substr($0, RSTART, RLENGTH); on = 1; print v "\t" $0; next }
+    /^May also land/ || /^## / || /^[*][*]/ { on = 0 }
+    on { print v "\t" $0 }' |
+    while IFS=$'\t' read -r v line; do
+      for id in $(printf '%s\n' "$line" | refs); do printf '%s:%s\n' "$v" "$id"; done
+    done | sort -u
+}
 section_ids=$(printf '%s\n' "$section" | refs)
 nc_ids=$(printf '%s\n' "$nc_para" | refs)
+committed=$(committed_of <"$README")
+committed_ids=$(printf '%s\n' "$committed" | cut -d: -f2 | grep . | sort -un || true)
 
 fail_unreadable() {
   if [ "$ALLOW_UNRESOLVED" = "1" ]; then
@@ -362,11 +409,18 @@ is_required() { # an open scheduler+correctness defect (rule b's population)
 }
 report_a() { echo "ERROR: #$1 is listed under 'May also land in 0.5, but not committed' but carries release::committed — move it into the committed list." >&2; violations=$((violations + 1)); }
 report_c() { echo "ERROR: #$1 is closed${2:+ $2} but still listed in the Known limitations section — the section's contract is that nothing in it is fixed; remove it." >&2; violations=$((violations + 1)); }
+check_d() { # check_d <X.Y:iid>
+  local ver="${1%%:*}" id="${1##*:}"
+  if [ "$(col_of "$id" 4)" != "$ver" ] || [[ ",$(col_of "$id" 5)," != *,release::committed,* ]]; then
+    echo "ERROR: #$id is named under 'Committed for $ver' but is not release::committed in milestone $ver (tracker: milestone '$(col_of "$id" 4)', labels '$(col_of "$id" 5)') — remove it or link the roadmap instead." >&2
+    violations=$((violations + 1))
+  fi
+}
 
 if [ "$MODE" = drift ]; then
   # Full-state check against the tracker as it is now (nightly report).
   # shellcheck disable=SC2086
-  ref_rows=$(gitlab_issue_states "$API" "$PROJECT" "$TOKEN" $section_ids) ||
+  ref_rows=$(gitlab_issue_states "$API" "$PROJECT" "$TOKEN" $(printf '%s\n' $section_ids $committed_ids | sort -un)) ||
     fail_unreadable "could not read the issues the README references"
   open_rows=$(gitlab_issues_by_label "$API" "$PROJECT" "$TOKEN" "scheduler,correctness" opened) ||
     fail_unreadable "could not list open scheduler+correctness issues"
@@ -376,6 +430,7 @@ if [ "$MODE" = drift ]; then
   for id in $section_ids; do
     [ "$(col_of "$id" 2)" = closed ] && report_c "$id"
   done
+  for pair in $committed; do check_d "$pair"; done
   while IFS=$'\t' read -r id _state title _rest; do
     [ -z "$id" ] && continue
     if grep -qE "$EXEMPT_TYPE_RE" <<<"$title"; then continue; fi
@@ -395,7 +450,9 @@ else
   new_section=$(tracker_gate_minus "$section_ids" "$base_section_ids")
   new_nc=$(tracker_gate_minus "$nc_ids" "$base_nc_ids")
   removed=$(tracker_gate_minus "$(tracker_gate_minus "$base_section_ids" "$section_ids")" "$closing")
-  lookup=$(printf '%s\n' $new_section $new_nc $removed | grep . | sort -un || true)
+  new_committed=$(tracker_gate_minus "$committed" "$(tracker_gate_file_at_base "$base" "$README" | committed_of)")
+  new_committed_ids=$(printf '%s\n' "$new_committed" | cut -d: -f2)
+  lookup=$(printf '%s\n' $new_section $new_nc $removed $new_committed_ids | grep . | sort -un || true)
   ref_rows=""
   if [ -n "$lookup" ]; then
     # shellcheck disable=SC2086
@@ -405,6 +462,7 @@ else
   for id in $new_nc; do
     case ",$(col_of "$id" 5)," in *,release::committed,*) report_a "$id" ;; esac
   done
+  for pair in $new_committed; do check_d "$pair"; done
   for id in $section_ids; do
     if tracker_gate_has "$id" "$closing"; then
       report_c "$id" "by this change (closes_issues)"
