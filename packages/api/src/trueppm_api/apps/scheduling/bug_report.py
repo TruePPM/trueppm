@@ -11,8 +11,9 @@ issue, and it is downloadable by every Scheduler+ member. It must therefore carr
 what reproduces the CPM pass, and nothing a project reader would be refused elsewhere.
 That still includes real schedule dates (sprint start dates among them, folded into
 ``planned_start``), calendar non-working date ranges, progress and three-point
-estimates. Only this project's network is exported: cross-project dependencies are not,
-but a task held by an accepted one carries the date it imposes as a start constraint.
+estimates. Only this project's network is exported, with the dates that accepted
+dependencies on other projects impose: a start as a start constraint on the task, a finish
+or a milestone's day as an unnamed one-day task linked to it.
 :func:`redact_engine_input` works from an allow-list: every key that
 ``Project/Task/Dependency/Calendar/DateRange.to_dict()`` emits is classified in the
 ``*_FIELDS`` tables below as kept, replaced (a human label) or nulled, and a key the

@@ -2031,8 +2031,9 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                     # were, and reported both. Passing the fully-built project — with
                     # the velocity signal on it — is what lets the engine reach the
                     # input it will actually sample.
-                    # Perturbed before the cross-project holds, which are then
-                    # re-derived: a finish-side link holds the start by the duration.
+                    # Perturbed before the start holds from other projects, which are
+                    # then put back. A finish-side hold needs nothing here: it is a link
+                    # from an anchor task, so the engine applies it to the new duration.
                     perturbed_tasks = network.hold(
                         perturb_task_duration(
                             _make_project(network.own_tasks, cpm_status_date), task_id, delta_days
@@ -3137,7 +3138,8 @@ def _build_cpm_sched_inputs(
     ``children_map`` to report which leaf edges a summary link fanned out to; sharing
     one builder keeps it explaining exactly the network the derivation and
     ``_run_schedule`` see. The network also names the other projects' tasks that hold
-    this one's, which the engine only sees as start floors.
+    this one's. The engine sees those only as start constraints and fixed one-day anchor
+    tasks, neither of which says whose they are.
     """
     from trueppm_scheduler.models import Project as SchedProject
 
