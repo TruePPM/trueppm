@@ -400,3 +400,185 @@ class TestSchemaBinding:
             code = "201" if method == "post" else "200"
             ref = op["responses"][code]["content"]["application/json"]["schema"]["$ref"]
             assert ref.endswith(suffix), f"{method.upper()} {path} lost its declared response"
+
+
+PROGRAM_START = date(2030, 3, 4)  # a far-future Monday, so no data-date floor applies
+
+
+def _schedule_request_pending(project: Project) -> bool:
+    from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
+
+    return ScheduleRequest.objects.filter(
+        project=project, status=ScheduleRequestStatus.PENDING
+    ).exists()
+
+
+@pytest.fixture
+def linked(user: object, calendar: Calendar) -> dict[str, object]:
+    """Committed project A (40 days) with an accepted link to a phase of draft D.
+
+    D has already computed its own schedule, which ignores the link: a draft is not
+    in the program graph.
+    """
+    from django.utils import timezone
+
+    from trueppm_api.apps.projects.models import Dependency, Program
+    from trueppm_api.apps.scheduling.tasks import _run_schedule
+
+    program = Program.objects.create(name="Launch")
+    a = Project.objects.create(
+        name="A", start_date=PROGRAM_START, calendar=calendar, program=program
+    )
+    d = Project.objects.create(
+        name="D",
+        start_date=PROGRAM_START,
+        calendar=calendar,
+        program=program,
+        lifecycle=ProjectLifecycle.DRAFT,
+    )
+    a1 = Task.objects.create(project=a, name="A1", duration=40, wbs_path="1")
+    phase = Task.objects.create(project=d, name="Phase", duration=1, wbs_path="1")
+    d1 = Task.objects.create(project=d, name="D1", duration=5, wbs_path="1.1")
+    gate = Task.objects.create(project=d, name="Gate", duration=0, is_milestone=True, wbs_path="2")
+    link = Dependency.objects.create(
+        predecessor=a1, successor=d1, dep_type="FS", accepted_at=timezone.now()
+    )
+    Dependency.objects.create(predecessor=d1, successor=gate, dep_type="FS")
+    _run_schedule(str(d.pk))
+    ProjectMembership.objects.create(project=d, user=user, role=Role.ADMIN)
+    return {
+        "program": program,
+        "a": a,
+        "d": d,
+        "a1": a1,
+        "d1": d1,
+        "phase": phase,
+        "gate": gate,
+        "link": link,
+    }
+
+
+@pytest.mark.django_db
+class TestCommitInsideAProgram:
+    """Committing makes a draft a member of the program's merged schedule."""
+
+    def _frozen(self, project: Project) -> dict[str, tuple[object, ...]]:
+        return {
+            row.task_name: (row.start, row.finish, row.finish_at_day_start, row.duration)
+            for row in BaselineTask.objects.filter(
+                baseline__project=project, baseline__is_active=True
+            )
+        }
+
+    def test_v1_holds_the_dates_the_first_program_pass_stores(
+        self, linked: dict, user: object
+    ) -> None:
+        from trueppm_api.apps.projects import baselines
+        from trueppm_api.apps.scheduling.finish_reading import values_finish_at_day_start
+        from trueppm_api.apps.scheduling.tasks import _run_program_schedule
+
+        linked["d1"].refresh_from_db()
+        assert linked["d1"].early_start == PROGRAM_START  # its own pass: the link ignored
+
+        result = commit_project(linked["d"], user=user)
+        assert result.baseline.has_cpm_dates is True
+        frozen = self._frozen(linked["d"])
+        assert frozen["D1"][0] > PROGRAM_START
+
+        _run_program_schedule(str(linked["program"].pk))
+        first_pass = {
+            r["name"]: (
+                r["_span_start"],
+                r["early_finish"],
+                values_finish_at_day_start(r),
+                r["duration"],
+            )
+            for r in baselines.live_task_rows(linked["d"].pk)
+        }
+        assert set(frozen) == {"Phase", "D1", "Gate"}
+        assert frozen == first_pass
+
+    def test_it_requests_a_recompute_in_the_commit_transaction(
+        self, linked: dict, user: object
+    ) -> None:
+        from trueppm_api.apps.scheduling.models import ScheduleRequest
+
+        ScheduleRequest.objects.all().delete()
+        commit_project(linked["d"], user=user)
+        assert _schedule_request_pending(linked["d"])
+
+    def test_the_other_members_are_recomputed_when_an_unlinked_draft_joins(
+        self, linked: dict, user: object, calendar: Calendar
+    ) -> None:
+        """The long draft moves the program finish, so A gains float it did not have."""
+        from trueppm_api.apps.scheduling.tasks import _run_program_schedule, _run_schedule
+
+        commit_project(linked["d"], user=user)
+        _run_program_schedule(str(linked["program"].pk))
+        linked["a1"].refresh_from_db()
+        assert linked["a1"].total_float == 0
+
+        late = Project.objects.create(
+            name="Late",
+            start_date=PROGRAM_START,
+            calendar=calendar,
+            program=linked["program"],
+            lifecycle=ProjectLifecycle.DRAFT,
+        )
+        Task.objects.create(project=late, name="L1", duration=90, wbs_path="1")
+        commit_project(late, user=user)
+        assert _schedule_request_pending(late)
+        with mock.patch(
+            "trueppm_api.apps.scheduling.tasks.recalculate_program_schedule.delay",
+            side_effect=_run_program_schedule,
+        ):
+            _run_schedule(str(late.pk))
+        linked["a1"].refresh_from_db()
+        assert linked["a1"].total_float > 0
+
+    def test_only_a_binding_link_runs_the_merged_pass(
+        self, linked: dict, user: object, draft: Project
+    ) -> None:
+        """No program, or no accepted link in: v1 is the stored plan, with no CPM run."""
+        from trueppm_api.apps.projects.models import Dependency
+
+        Dependency.objects.filter(pk=linked["link"].pk).update(pending_acceptance=True)
+        with mock.patch(
+            "trueppm_api.apps.projects.program_schedule.gather_program_schedule"
+        ) as gather:
+            commit_project(draft, user=user)
+            commit_project(linked["d"], user=user)
+        gather.assert_not_called()
+        assert not _schedule_request_pending(draft)
+        assert self._frozen(linked["d"])["D1"][0] == PROGRAM_START
+
+    def test_an_unschedulable_program_refuses_the_commit(
+        self, linked: dict, client: APIClient
+    ) -> None:
+        """A wrong anchor cannot be taken back, so the plan stays a draft instead."""
+        from trueppm_api.apps.projects.models import Dependency
+
+        Dependency.objects.create(predecessor=linked["gate"], successor=linked["a1"], dep_type="FS")
+        r = client.post(f"/api/v1/projects/{linked['d'].pk}/commit/")
+        assert r.status_code == 422, r.data
+        assert r.data["code"] == "program_schedule_invalid_input"
+        # The caller is no member of A: nothing in the refusal may name its work.
+        assert str(linked["a1"].pk) not in str(r.data)
+        linked["d"].refresh_from_db()
+        assert linked["d"].lifecycle == ProjectLifecycle.DRAFT
+        assert not Baseline.objects.filter(project=linked["d"]).exists()
+
+    def test_a_busy_server_refuses_the_commit_with_a_retry(
+        self, linked: dict, client: APIClient
+    ) -> None:
+        from contextlib import nullcontext
+
+        with mock.patch(
+            "trueppm_api.apps.scheduling.cpm_admission.cpm_slot", return_value=nullcontext(False)
+        ):
+            r = client.post(f"/api/v1/projects/{linked['d'].pk}/commit/")
+        assert r.status_code == 503
+        assert r.data["code"] == "schedule_busy"
+        assert r.headers["Retry-After"]
+        linked["d"].refresh_from_db()
+        assert linked["d"].lifecycle == ProjectLifecycle.DRAFT

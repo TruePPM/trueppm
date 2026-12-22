@@ -1497,13 +1497,17 @@ def summary_working_day_durations(
     return durations
 
 
+#: What :func:`_apply_cpm_results` returns; see its docstring for each member.
+_AppliedCpm = tuple[
+    list[Any], dict[str, tuple[Any, Any, Any, Any]], list[Any], dict[str, bool], set[str], list[Any]
+]
+
+
 def _apply_cpm_results(
     db_tasks: Iterable[Any],
     result_map: dict[str, Any],
     summary_durations: Mapping[str, int],
-) -> tuple[
-    list[Any], dict[str, tuple[Any, Any, Any, Any]], list[Any], dict[str, bool], set[str], list[Any]
-]:
+) -> _AppliedCpm:
     """Write engine CPM results onto Task rows in memory.
 
     Returns ``(tasks_to_update, old_cpm_dates, moved_tasks, old_day_end, float_only_ids,
@@ -3068,6 +3072,34 @@ def _end_refused_program_run(
     )
 
 
+def apply_program_result(graph: Any) -> tuple[dict[str, int], _AppliedCpm]:
+    """Write a merged pass's result onto the graph's task rows, in memory only.
+
+    Shared by the program pass, which then persists the rows, and the commit moment,
+    which freezes them into Baseline v1 before that pass has run. One implementation,
+    because v1 has to equal what the pass stores, summary spans and milestone days
+    included. ``graph.result`` must not be ``None``.
+
+    Returns:
+        The working-day duration of each summary row (#3530), and
+        :func:`_apply_cpm_results`' output.
+    """
+    from trueppm_api.apps.scheduling.services import apply_summary_rollups
+
+    summary_ids = graph.summary_ids
+    # Roll summary dates up from leaves through the shared helper (parity with the
+    # single-project write-back).
+    apply_summary_rollups(graph.result_map, summary_ids, graph.children_map, graph.db_task_by_id)
+    # ADR-0120 D3 holds one calendar per member project, so each summary is measured
+    # on its own project's working week rather than a single program-wide one.
+    summary_durations = summary_working_day_durations(
+        graph.result_map, summary_ids, graph.db_task_by_id, graph.calendars
+    )
+    return summary_durations, _apply_cpm_results(
+        graph.db_task_by_id.values(), graph.result_map, summary_durations
+    )
+
+
 def _run_program_schedule(program_id: str, task: object | None = None) -> None:
     """Gather, run, and persist the program-true schedule for ``program_id``.
 
@@ -3095,10 +3127,7 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
     from trueppm_api.apps.projects.program_schedule import gather_program_schedule
     from trueppm_api.apps.projects.slip_conflict import detect_and_upsert_slip_conflicts
     from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
-    from trueppm_api.apps.scheduling.services import (
-        apply_summary_rollups,
-        rollup_phase_statuses_detailed,
-    )
+    from trueppm_api.apps.scheduling.services import rollup_phase_statuses_detailed
     from trueppm_api.apps.webhooks.dispatch import dispatch_webhooks
 
     try:
@@ -3174,17 +3203,6 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
     # Summary-row working-day durations (#3530); empty when nothing was scheduled.
     summary_durations: dict[str, int] = {}
     if graph.result is not None:
-        result_map = graph.result_map
-        # Roll summary dates up from leaves through the shared helper (parity with
-        # the single-project write-back).
-        summary_ids = graph.summary_ids
-        apply_summary_rollups(result_map, summary_ids, graph.children_map, graph.db_task_by_id)
-        # Working-day summary durations (#3530). ADR-0120 D3 holds one calendar per
-        # member project, so each summary is measured on its own project's working
-        # week rather than a single program-wide one.
-        summary_durations = summary_working_day_durations(
-            result_map, summary_ids, graph.db_task_by_id, graph.calendars
-        )
         # #1668: criticality before the overwrite, for the became-critical notice.
         old_critical = _critical_snapshot(graph.db_task_by_id.values())
         # Full write-back across every member project (the program pass is coarse;
@@ -3192,13 +3210,16 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
         # _run_schedule, so field assignment — milestone single-point normalisation
         # and summary working-day duration included — can never drift.
         (
-            tasks_to_update,
-            old_cpm_dates,
-            moved_tasks,
-            old_day_end,
-            float_only_ids,
-            link_only_tasks,
-        ) = _apply_cpm_results(graph.db_task_by_id.values(), result_map, summary_durations)
+            summary_durations,
+            (
+                tasks_to_update,
+                old_cpm_dates,
+                moved_tasks,
+                old_day_end,
+                float_only_ids,
+                link_only_tasks,
+            ),
+        ) = apply_program_result(graph)
 
         # Driving-link flags across the program (#2095), same shared helper as the
         # single-project path; summary-level edges stay non-driving.

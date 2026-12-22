@@ -15460,6 +15460,9 @@ def _project_spi_and_health(project: Project, today: datetime.date) -> tuple[flo
         "The baseline **freezes the working calendar** it was computed against "
         "(ADR-0845), so a later calendar edit changes variance rather than "
         "silently moving the thing variance is measured from.\n\n"
+        "When an accepted dependency from another project in the program feeds the "
+        "draft, v1 holds the dates that dependency gives. A project in a program is "
+        "also recalculated.\n\n"
         "Returns `409` if the project is already active — a second commit would "
         "capture a second 'v1' and move the anchor."
     ),
@@ -15469,6 +15472,22 @@ def _project_spi_and_health(project: Project, today: datetime.date) -> tuple[flo
         409: OpenApiResponse(
             response=OpenApiTypes.OBJECT,
             description="Already active. The plan has been committed once already.",
+        ),
+        422: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            description=(
+                "A dependency from another project binds this draft and the program's "
+                "schedule cannot be computed. Body {code: program_schedule_invalid_input, "
+                "detail}; the project stays a draft."
+            ),
+        ),
+        503: OpenApiResponse(
+            response=OpenApiTypes.OBJECT,
+            description=(
+                "The server is computing its maximum number of concurrent schedules. "
+                "Body {code: schedule_busy, detail}; retry after Retry-After. The project "
+                "stays a draft."
+            ),
         ),
     },
 )
@@ -15535,8 +15554,11 @@ class ProjectCommitView(IdempotencyMixin, APIView):
     def post(self, request: Request, pk: str) -> Response:
         from trueppm_api.apps.projects.commit_moment import (
             AlreadyCommitted,
+            CommitScheduleBusy,
+            CommitScheduleRefused,
             commit_project,
         )
+        from trueppm_api.apps.scheduling.cpm_admission import cpm_busy_response
 
         # `IsAuthenticated` has already run, so this is a real user. Narrow once,
         # here, rather than at each use: `request.user` is typed
@@ -15573,6 +15595,23 @@ class ProjectCommitView(IdempotencyMixin, APIView):
                     "code": "already_committed",
                 },
                 status=status.HTTP_409_CONFLICT,
+            )
+        except CommitScheduleBusy:
+            return cpm_busy_response()
+        except CommitScheduleRefused:
+            # Names no task or project: the caller may be no member of the one at
+            # fault (ADR-0120 D5). The program's Schedule tab says which it is, to
+            # the people allowed to know.
+            return Response(
+                {
+                    "detail": (
+                        "This program's schedule cannot be computed, so the plan's baseline "
+                        "has no dates to hold. Fix the problem shown on the program's "
+                        "Schedule tab, then commit again."
+                    ),
+                    "code": "program_schedule_invalid_input",
+                },
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
         # Commit captures a baseline, so it owes the same two notifications
