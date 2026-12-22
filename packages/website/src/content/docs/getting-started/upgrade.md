@@ -125,6 +125,24 @@ commits (see the sections on locking below). The lock types come from reading th
 migrations, not from measuring them. Time the upgrade on a restored copy of your
 database to size the window.
 
+**Migrations no longer stall on running workers.** During a Helm upgrade the new
+api pods migrate while the previous release's Celery workers are still running.
+From 0.5 each migration waits at most 5 seconds for a table lock and is retried
+if it cannot get one, so the api pod's `migrate` init container may log
+`retrying` a few times on a busy install; that is expected, and it gives up with
+an error naming the lock after 10 minutes. New worker pods wait in `Init:0/1`
+until the migrations are applied. Neither changes what old worker code does
+against the new schema, and no operator step or values change is needed. On the
+development Compose stack, the `celery` worker now stops itself within about 5
+seconds of a new migration file reaching the source tree (after a `git pull`, say),
+before anything is restarted; it stays stopped until you restart `api`, which
+waits for it, migrates, and lets the worker start again. On the production Compose stack,
+`api-init` runs the same bounded `migrate_locked`; in our testing (Docker Compose
+v5.8.1) `up -d` stopped the running `celery` and `celery-beat` before starting the
+new `api-init`, giving each in-flight task Compose's default 10-second stop grace,
+but that ordering comes from Compose itself and was not checked on other versions. See
+[Probes](/administration/probes/#celery-beat) and ADR-1683.
+
 **Breaking config: the egress allow-list is now per surface.**
 `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS` exempts **single sign-on only** from 0.5. Before
 you upgrade, move every non-SSO host out of it:
@@ -1476,7 +1494,7 @@ docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-The `api-init` service runs `migrate --noinput` before the API starts. Watch it complete:
+The `api-init` service runs `manage.py migrate_locked` (Django's `migrate` behind an advisory lock) before the API starts. Watch it complete:
 
 ```bash
 docker compose -f docker-compose.prod.yml logs -f api-init

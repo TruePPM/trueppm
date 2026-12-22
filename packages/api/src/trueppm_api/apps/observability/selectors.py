@@ -692,6 +692,9 @@ def _install_cached_load_disk() -> None:
     def patched(self: MigrationLoader) -> None:
         _cached_load_disk(self, original)
 
+    # Keeps the real scan reachable (``inspect.unwrap``) for the one caller whose
+    # disk does change: ``core.worker_schema_guard`` on a bind-mounted tree.
+    patched.__wrapped__ = original  # type: ignore[attr-defined]
     MigrationLoader.load_disk = patched  # type: ignore[method-assign]
 
 
