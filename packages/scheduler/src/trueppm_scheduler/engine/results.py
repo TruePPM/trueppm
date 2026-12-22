@@ -237,6 +237,7 @@ class ScheduleResult:
         state = dict(self.__dict__)
         state.pop(_MILESTONE_REPLAY_ATTR, None)
         state.pop(_SCHEDULED_PROJECT_ATTR, None)
+        state.pop(_DERIVE_INDEX_ATTR, None)
         return state
 
     def to_dict(self) -> dict[str, Any]:
@@ -687,6 +688,10 @@ _MILESTONE_REPLAY_ATTR = "_trueppm_milestone_replay"
 # A weak reference to the Project schedule() computed a result from (#4837). Like the
 # replay cache it is a private attribute off the dataclass, and dropped on pickle/copy.
 _SCHEDULED_PROJECT_ATTR = "_trueppm_scheduled_project"
+
+# The lookup maps derive_value builds once per result. Private, off the dataclass and
+# dropped on pickle/copy like the two above.
+_DERIVE_INDEX_ATTR = "_trueppm_derive_index"
 
 
 def _scheduled_from(result: object, project: object) -> bool:

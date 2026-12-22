@@ -202,6 +202,11 @@ for c in d.contributions:
     print(c.kind, c.source_task_name, c.is_binding)  # every constraint considered, winner flagged
 ```
 
+To explain many values of one schedule, pass the `result` of `schedule(project)`
+with the same `project` object. From 0.5 the first call will index the project and
+later calls will reuse that, so each costs only its own task's links. Schedule again
+after any change to the project: a result explains the project it was computed from.
+
 This is what lets a UI (or an AI agent) answer "why is this task starting on the
 17th?" with the actual dependency instead of a guess — the value returned is
 computed the same way the engine computed it, not re-derived heuristically.

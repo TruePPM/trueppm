@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import date, timedelta
+from itertools import pairwise
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from trueppm_scheduler.derive import ContributionKind
 
-from trueppm_api.apps.projects.models import Calendar, Project, Task
+from trueppm_api.apps.projects.models import Calendar, Dependency, Project, Task
+from trueppm_api.apps.scheduling import views as scheduling_views
 from trueppm_api.apps.scheduling.derivation_summary import _constraint_sentence, finish_causes
 
 MON = date(2026, 3, 2)
@@ -130,3 +133,54 @@ def test_the_cause_of_a_completed_tasks_finish(
     causes = finish_causes(project, {str(task.pk): finish})
 
     assert causes[str(task.pk)]["cause"] == cause
+
+
+class _Counted(list[Any]):
+    """A list that counts its full iterations."""
+
+    scans = 0
+
+    def __iter__(self) -> Iterator[Any]:
+        self.scans += 1
+        return super().__iter__()
+
+
+@pytest.mark.django_db
+def test_the_rows_of_one_batch_share_one_read_of_the_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Explaining more rows does not read the scheduled tasks or links more often."""
+    project = Project.objects.create(
+        name="Batch",
+        start_date=MON,
+        status_date=MON,
+        calendar=Calendar.objects.create(name="Standard"),
+    )
+    tasks = [
+        Task.objects.create(project=project, name=f"T{i}", duration=0 if i % 4 == 3 else 1)
+        for i in range(12)
+    ]
+    for before, after in pairwise(tasks):
+        Dependency.objects.create(predecessor=before, successor=after, dep_type="FS", lag=0)
+
+    real = scheduling_views._build_cpm_sched_inputs
+    built: list[Any] = []
+
+    def counted(*args: Any) -> Any:
+        inputs = real(*args)
+        inputs[0].tasks = _Counted(inputs[0].tasks)
+        inputs[0].dependencies = _Counted(inputs[0].dependencies)
+        built.append(inputs[0])
+        return inputs
+
+    monkeypatch.setattr(scheduling_views, "_build_cpm_sched_inputs", counted)
+
+    def scans(rows: list[Task]) -> tuple[int, int]:
+        causes = finish_causes(project, {str(t.pk): MON for t in rows})
+        # Every row was derived: a row the loop skipped would make the count vacuous.
+        assert all(c["derivation_ref"] for c in causes.values())
+        return built[-1].tasks.scans, built[-1].dependencies.scans
+
+    one = scans(tasks[:1])
+    assert min(one) > 0
+    assert scans(tasks) == one

@@ -68,7 +68,10 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
     """``{task_id: {"cause", "derivation_ref"}}`` for the given tasks.
 
     Runs **one** CPM pass for the whole batch and derives each task from it, so a
-    page costs one pass, not one per row. ``expected`` maps each task id to the
+    page costs one pass, not one per row. Every row passes the same project and result
+    objects, because the scheduler keeps its lookup maps on that result and builds them
+    once for the batch (releases before #5457 rebuild them per row, with the same
+    answers). ``expected`` maps each task id to the
     finish the caller is about to show; when the fresh pass disagrees (a
     recalculation is still pending) the cause is ``None`` rather than a sentence
     explaining a different date.

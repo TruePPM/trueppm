@@ -74,6 +74,12 @@ change between releases. Pin an exact version (e.g.
   it. A lagged milestone beside a crew on another calendar could move a P80 by days,
   and by 16 across a two-week closure. Single-calendar projects do not change
   ([#5440](https://gitlab.com/trueppm/trueppm/-/issues/5440)).
+- `derive_value(..., result=result)` no longer reads the whole project on every call.
+  The maps it needs are built on the first call and kept on `result`, so explaining
+  every task of a schedule is no longer quadratic. They are reused only for the
+  `project` object `schedule()` returned `result` for, and rebuilt when a task or link
+  is added or removed or a list is replaced
+  ([#5457](https://gitlab.com/trueppm/trueppm/-/issues/5457)).
 
 ## [0.5.0a2] - 2026-12-15
 
