@@ -263,34 +263,6 @@ def _apply_member_floors(
     return data_dates
 
 
-def _merge_children_map(db_tasks: list[Any], children_map: dict[str, list[str]]) -> None:
-    """Add ``db_tasks``' parent→children edges to the merged WBS map, in place.
-
-    Built per project from ``wbs_path`` then merged — keys are globally-unique task
-    ids, so no namespacing is needed, but the *paths* are only unique within a
-    project, which is why this merges one project at a time instead of calling
-    ``scheduling.services.build_children_map`` over the whole merged set.
-
-    It no longer "mirrors ``_run_schedule`` exactly" as this docstring used to claim:
-    since #3527 that function builds its map through ``build_children_map`` (the O(N)
-    index from #1011), while this is still the O(N^2) parent scan that predates it.
-    The two produce identical output — ``tests/apps/scheduling/test_children_map.py``
-    pins that equivalence — so nothing is wrong today; it is a fourth copy of one
-    rule, and collapsing it into ``build_children_map`` is follow-up work rather than
-    part of the forecast fix.
-    """
-    for t in db_tasks:
-        if not t.wbs_path:
-            continue
-        parent_path = str(t.wbs_path).rsplit(".", 1)
-        if len(parent_path) < 2:
-            continue
-        for candidate in db_tasks:
-            if candidate.wbs_path and str(candidate.wbs_path) == parent_path[0]:
-                children_map.setdefault(str(candidate.id), []).append(str(t.id))
-                break
-
-
 def _raise_invalid_input(
     exc: Exception,
     *,
@@ -380,6 +352,7 @@ def gather_program_schedule(
     from trueppm_api.apps.projects.lifecycle import visible_projects
     from trueppm_api.apps.projects.models import Dependency, EstimationMode, Project
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
+    from trueppm_api.apps.scheduling.services import build_children_map
 
     # Drafts are excluded (#2962/#3128), and this one is not obvious enough to
     # leave implicit. It is tempting to argue a draft is harmless here because CPM
@@ -454,7 +427,11 @@ def gather_program_schedule(
             )
         )
         db_task_by_id.update({str(t.id): t for t in db_tasks})
-        _merge_children_map(db_tasks, all_children_map)
+        # Per project: WBS paths are unique only within one, so a merged-set index
+        # would let project B's "1.1" adopt project A's "1". Task ids are globally
+        # unique, so the per-project maps merge without namespacing.
+        for parent_id, child_ids in build_children_map(db_tasks).items():
+            all_children_map.setdefault(parent_id, []).extend(child_ids)
 
     # --- Dependencies: every within-project edge plus every ACCEPTED cross-project
     # edge whose endpoints both sit in member projects. Pending (unaccepted) cross
