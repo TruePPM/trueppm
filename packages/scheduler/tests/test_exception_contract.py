@@ -25,23 +25,38 @@ oversight. Fixing it here would silently absorb #2463's scope into this issue.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import math
+from collections.abc import Callable
 from datetime import date, timedelta
+from decimal import Decimal
+from fractions import Fraction
 from typing import Any
 
+import numpy as np
 import pytest
 
 from trueppm_scheduler import (
     Calendar,
     Dependency,
+    InvalidScheduleInput,
     Project,
     SchedulerError,
     Task,
+    derive_value,
+    duration_percentiles,
     expand_summary_dependencies,
     find_cycle,
+    forecast_throughput_delivery,
+    forecast_velocity_delivery,
     monte_carlo,
+    next_working_day,
+    nth_working_day,
+    previous_working_day,
     schedule,
+    velocity_band_dates,
+    working_day_count,
 )
 
 # The 12-value adversarial vector from the audit repro: every value is tried
@@ -153,10 +168,8 @@ def test_dependency_field_mutation_conforms(field: str, value: Any) -> None:
 
 from trueppm_scheduler import (  # noqa: E402
     DateRange,
-    InvalidScheduleInput,
     Quantity,
     UnknownTaskError,
-    derive_value,
     perturb_task_duration,
     to_graph,
 )
@@ -207,20 +220,20 @@ _SWEEP_EXEMPT: dict[str, str] = {
     "find_cycle": "edge-list helper with its own contract; not a Project entry point",
     "expand_summary_dependencies": "list-argument helper with its own contract",
     "collect_leaves": "children-map helper with its own contract; not a Project entry point",
-    # Calendar helpers: their only raise is InvalidScheduleInput on a degenerate
-    # calendar, pinned in tests/test_calendar_helpers.py.
-    "next_working_day": "calendar helper with its own contract; not a Project entry point",
-    "previous_working_day": "calendar helper with its own contract; not a Project entry point",
-    "nth_working_day": "calendar helper with its own contract; not a Project entry point",
-    "working_day_count": "calendar helper; total over any date pair, raises nothing",
-    "roll_up_summary": "leaf-row helper; total over any leaf list, raises nothing",
-    "duration_percentiles": "forecast helper over plain numbers; raises nothing",
-    "velocity_band_dates": "forecast helper over plain numbers; raises nothing",
+    # These raise only InvalidScheduleInput (or another SchedulerError) for refused
+    # input; their malformed-input cases are pinned in the targeted tests below.
+    "next_working_day": "calendar helper; refuses bad input or a degenerate calendar",
+    "previous_working_day": "calendar helper; refuses bad input or a degenerate calendar",
+    "nth_working_day": "calendar helper; refuses bad input or a degenerate calendar",
+    "working_day_count": "calendar helper; refuses a non-date or a malformed calendar",
+    "roll_up_summary": "leaf-row helper; refuses non-Task rows and malformed fields",
+    "duration_percentiles": "forecast helper over plain numbers; refuses bad input",
+    "velocity_band_dates": "forecast helper over plain numbers; refuses bad input",
     "forecast_velocity_delivery": (
-        "forecast helper over plain numbers; runs monte_carlo, so it raises only what "
-        "monte_carlo raises for refused input (a SchedulerError)"
+        "forecast helper over plain numbers; runs monte_carlo, so it raises only a "
+        "SchedulerError for refused input"
     ),
-    "forecast_throughput_delivery": "forecast helper over plain numbers; raises nothing",
+    "forecast_throughput_delivery": "forecast helper over plain numbers; refuses bad input",
 }
 
 
@@ -387,7 +400,6 @@ def test_expand_summary_dependencies_rejects_non_string_summary_id(bad_key: Any)
 # unbounded message, or a non-finite "computable" cost. Each row below is one call
 # from those reports.
 
-import contextlib  # noqa: E402
 import inspect  # noqa: E402
 import json  # noqa: E402
 from datetime import datetime  # noqa: E402
@@ -398,14 +410,7 @@ from trueppm_scheduler import (  # noqa: E402
     CostModel,
     GraphExport,
     collect_leaves,
-    duration_percentiles,
-    forecast_throughput_delivery,
-    forecast_velocity_delivery,
-    next_working_day,
-    nth_working_day,
     roll_up_summary,
-    velocity_band_dates,
-    working_day_count,
 )
 
 _TODAY = date(2026, 1, 5)
@@ -878,10 +883,132 @@ def _junk_arities() -> list[tuple[str, int, tuple[str, ...]]]:
 
 
 @pytest.mark.parametrize(("name", "arity", "keywords"), _junk_arities())
-@pytest.mark.parametrize("junk", [None, "x", 1.5, [], 10**400, object()], ids=repr)
+@pytest.mark.parametrize(
+    "junk",
+    [None, "x", 1.5, [], 10**400, object()],
+    ids=["none", "str", "float", "list", "huge-int", "object"],
+)
 def test_every_exported_function_refuses_junk_with_scheduler_error(
     name: str, arity: int, keywords: tuple[str, ...], junk: Any
 ) -> None:
     fn = getattr(trueppm_scheduler, name)
     with contextlib.suppress(SchedulerError):
         fn(*([junk] * arity), **dict.fromkeys(keywords, junk))
+
+
+def _nested(depth: int = 100_000) -> list[Any]:
+    value: list[Any] = []
+    for _ in range(depth):
+        value = [value]
+    return value
+
+
+@pytest.mark.parametrize("field", ["dep_type", "delivery_mode", "quantity", "targets"])
+@pytest.mark.parametrize("huge", [_nested(), 10**5000], ids=["deep-list", "huge-int"])
+def test_nested_or_huge_values_are_refused(field: str, huge: Any) -> None:
+    """#5469: neither the enum lookup nor the message may raise a bare exception."""
+    p = _base_project()
+    doc = p.to_dict()
+    calls = {
+        "dep_type": lambda: Project.from_dict(
+            {**doc, "dependencies": [{"predecessor_id": "A", "successor_id": "B", field: huge}]}
+        ),
+        "delivery_mode": lambda: Project.from_dict(
+            {**doc, "tasks": [{**doc["tasks"][0], field: huge}]}
+        ),
+        "quantity": lambda: derive_value(p, "A", huge),
+        "targets": lambda: monte_carlo(p, runs=3, targets=[huge]),
+    }
+    with pytest.raises(InvalidScheduleInput):
+        calls[field]()
+
+
+@pytest.mark.parametrize(
+    "bad", [{"working_days": "x"}, {"exceptions": None}, {"hours_per_day": "x"}]
+)
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda c: next_working_day(date(2026, 1, 5), c),
+        lambda c: previous_working_day(date(2026, 1, 5), c),
+        lambda c: nth_working_day(date(2026, 1, 5), 3, c),
+        lambda c: working_day_count(date(2026, 1, 5), date(2026, 1, 9), c),
+        lambda c: schedule(
+            Project(id="p", name="p", start_date=date(2026, 1, 5), tasks=[], calendar=c)
+        ),
+    ],
+    ids=["next", "previous", "nth", "count", "schedule"],
+)
+def test_malformed_calendar_fields_are_refused(
+    call: Callable[[Calendar], object], bad: dict[str, Any]
+) -> None:
+    with pytest.raises(InvalidScheduleInput):
+        call(Calendar(**bad))
+
+
+@pytest.mark.parametrize(
+    ("remaining", "low"), [(1, 1e-320), (1e12, 5e-324), (1, 5e-324), (1e12, 1e-300)]
+)
+@pytest.mark.parametrize("avg", [5.0, None])
+def test_velocity_band_denormal_low_is_clamped(
+    remaining: float, low: float, avg: float | None
+) -> None:
+    finish = date(2026, 1, 5)
+    mean = low if avg is None else avg
+    _, p80, p95, usable = velocity_band_dates(
+        cpm_finish=finish,
+        remaining=remaining,  # type: ignore[arg-type]
+        sprint_days=14,
+        velocity_low=low,  # type: ignore[arg-type]
+        avg=mean,
+    )
+    assert usable and p80 is not None and p95 is not None
+    assert finish <= p80 <= p95
+    assert p95 == (date.max if avg else finish)  # no slow tail when low == avg
+
+
+@pytest.mark.parametrize(
+    ("history", "remaining"), [([1e-320], 1), ([1e-300], 1e12), ([0, 5e-324, 0, 0], 1)]
+)
+def test_throughput_denormal_history_saturates(history: list[float], remaining: float) -> None:
+    out = forecast_throughput_delivery(
+        history,  # type: ignore[arg-type]
+        remaining,
+        today=date(2026, 1, 5),
+        runs=20,
+    )
+    assert out is not None and out.horizon_saturated
+
+
+@pytest.mark.parametrize("sample", [1e-320, 5e-324])
+def test_velocity_forecast_denormal_history_is_contained(sample: float) -> None:
+    with contextlib.suppress(SchedulerError):
+        forecast_velocity_delivery(
+            1e12, [sample], sprint_length_days=14, today=date(2026, 1, 5), runs=20
+        )
+
+
+@pytest.mark.parametrize("number", [np.int64, np.float32, Decimal, Fraction])
+def test_forecast_helpers_accept_other_real_numbers(number: Callable[[int], Any]) -> None:
+    today = date(2026, 1, 5)
+    assert duration_percentiles([number(3)]) == duration_percentiles([3])
+    assert forecast_throughput_delivery(
+        [number(3)], number(9), today=today, runs=np.int64(20), seed=np.int64(1)
+    ) == forecast_throughput_delivery([3], 9, today=today, runs=20, seed=1)
+    assert forecast_velocity_delivery(
+        number(9), [number(3)], sprint_length_days=np.int64(14), today=today, runs=20
+    ) == forecast_velocity_delivery(9, [3], sprint_length_days=14, today=today, runs=20)
+    assert velocity_band_dates(
+        cpm_finish=today,
+        remaining=number(9),
+        sprint_days=np.int64(14),
+        velocity_low=number(2),
+        avg=number(3),
+    ) == velocity_band_dates(cpm_finish=today, remaining=9, sprint_days=14, velocity_low=2, avg=3)
+    assert nth_working_day(today, np.int64(3), Calendar()) == date(2026, 1, 7)
+
+
+@pytest.mark.parametrize("bad", [Decimal("NaN"), Decimal("sNaN"), Decimal("Infinity"), np.nan])
+def test_forecast_helpers_refuse_non_finite_numbers(bad: Any) -> None:
+    with pytest.raises(InvalidScheduleInput):
+        duration_percentiles([bad])

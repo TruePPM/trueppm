@@ -16,8 +16,11 @@ Seeded runs are reproducible only on the same numpy and scheduler versions.
 
 from __future__ import annotations
 
+import math
+import numbers
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -63,12 +66,17 @@ __all__ = [
 def _number(value: object, name: str) -> float:
     """``value`` as a float, if it is a real number in ``[0, 1e12]`` (bool and NaN refused).
 
+    Real covers ``int``, ``float``, ``Fraction`` and numpy scalars; ``Decimal`` is not
+    registered as ``numbers.Real`` and is named separately.
+
     Compared rather than converted first, so a 400-digit int is refused instead of
     raising ``OverflowError`` from ``float()`` (#5466).
     """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, (numbers.Real, Decimal)):
         raise InvalidScheduleInput(f"{name} must be a number, got {_short_repr(value)}.")
-    if not 0 <= value <= _MAX_VALUE:
+    # Ordering a Decimal NaN raises InvalidOperation, so it is refused before comparing.
+    number: Any = value
+    if (isinstance(value, Decimal) and value.is_nan()) or not 0 <= number <= _MAX_VALUE:
         raise InvalidScheduleInput(
             f"{name} must be a finite number between 0 and {_MAX_VALUE:g}, "
             f"got {_short_repr(value)}."
@@ -97,16 +105,23 @@ def _plain_date(value: object, name: str) -> date:
     return value
 
 
-def _runs_and_seed(runs: object, seed: object) -> None:
+def _integer(value: object, name: str) -> int:
+    """``value`` as an ``int``, accepting numpy integers and refusing ``bool``."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise InvalidScheduleInput(f"{name} must be an integer, got {_short_repr(value)}.")
+    return int(value)
+
+
+def _runs_and_seed(runs: object, seed: object) -> tuple[int, int]:
     """Refuse ``runs`` outside ``1..MAX_FORECAST_RUNS`` and a negative or non-int ``seed``."""
-    if isinstance(runs, bool) or not isinstance(runs, int):
-        raise InvalidScheduleInput(f"runs must be an integer, got {_short_repr(runs)}.")
+    runs = _integer(runs, "runs")
     if not 1 <= runs <= MAX_FORECAST_RUNS:
         raise InvalidScheduleInput(
             f"runs must be between 1 and {MAX_FORECAST_RUNS}, got {_short_repr(runs)}."
         )
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+    if isinstance(seed, bool) or not isinstance(seed, numbers.Integral) or seed < 0:
         raise InvalidScheduleInput(f"seed must be a non-negative integer, got {_short_repr(seed)}.")
+    return runs, int(seed)
 
 
 def _offset(day: date, days: int) -> date:
@@ -155,7 +170,12 @@ def bootstrap_horizon(target: float, mean: float) -> int:
     :data:`trueppm_scheduler.MAX_VELOCITY_SPRINTS`. A run that has not burned down by
     the horizon is clamped to it and reported as saturated.
     """
-    return min(int(np.ceil(target / mean)) * 4 + 10, MAX_VELOCITY_SPRINTS)
+    # Denormal history can underflow the mean to 0 or overflow the ratio to inf; both
+    # are past the cap, and neither survives ``int()``.
+    ratio = target / mean if mean > 0 else math.inf
+    if ratio >= MAX_VELOCITY_SPRINTS:
+        return MAX_VELOCITY_SPRINTS
+    return min(math.ceil(ratio) * 4 + 10, MAX_VELOCITY_SPRINTS)
 
 
 def bootstrap_periods_to_completion(
@@ -274,17 +294,14 @@ def forecast_velocity_delivery(
     """
     remaining_points = _number(remaining_points, "remaining_points")
     samples = _number_list(velocity_samples, "velocity_samples", allow_none=True)
-    if isinstance(sprint_length_days, bool) or not isinstance(sprint_length_days, int):
-        raise InvalidScheduleInput(
-            f"sprint_length_days must be an integer, got {_short_repr(sprint_length_days)}."
-        )
+    sprint_length_days = _integer(sprint_length_days, "sprint_length_days")
     if sprint_length_days > MAX_SPRINT_LENGTH_DAYS:
         raise InvalidScheduleInput(
             f"sprint_length_days must be at most {MAX_SPRINT_LENGTH_DAYS}, "
             f"got {_short_repr(sprint_length_days)}."
         )
     _plain_date(today, "today")
-    _runs_and_seed(runs, seed)
+    runs, seed = _runs_and_seed(runs, seed)
     if remaining_points <= 0 or sprint_length_days < 1:
         return None
     story = Task(
@@ -375,7 +392,7 @@ def forecast_throughput_delivery(
     history = _number_list(weekly_throughput, "weekly_throughput", allow_none=True)
     remaining_count = _number(remaining_count, "remaining_count")
     _plain_date(today, "today")
-    _runs_and_seed(runs, seed)
+    runs, seed = _runs_and_seed(runs, seed)
     sampled = sample_throughput_period_counts(
         history,  # type: ignore[arg-type]
         remaining_count,
@@ -461,10 +478,7 @@ def velocity_band_dates(
     if cpm_finish is not None:
         _plain_date(cpm_finish, "cpm_finish")
     remaining_work = _number(remaining, "remaining")
-    if isinstance(sprint_days, bool) or not isinstance(sprint_days, int):
-        raise InvalidScheduleInput(
-            f"sprint_days must be an integer, got {_short_repr(sprint_days)}."
-        )
+    sprint_days = _integer(sprint_days, "sprint_days")
     if not 1 <= sprint_days <= MAX_SPRINT_LENGTH_DAYS:
         raise InvalidScheduleInput(
             f"sprint_days must be between 1 and {MAX_SPRINT_LENGTH_DAYS}, got {sprint_days}."
@@ -478,10 +492,14 @@ def velocity_band_dates(
         )
     p50 = p80 = p95 = cpm_finish
     if low and mean and cpm_finish is not None and remaining_work > 0:
-        penalty_days = max(0, round(remaining_work * (sprint_days / low - sprint_days / mean)))
+        penalty = remaining_work * (sprint_days / low - sprint_days / mean)
+        if not math.isfinite(penalty):
+            # A denormal velocity overflows ``sprint_days / low``: the tail is past
+            # any calendar, unless there is no slow tail at all.
+            penalty = math.inf if low < mean else 0.0
         # Clamped, not refused: the band is a spread around a finish that exists, and
         # the last representable date is the honest "beyond the calendar".
-        penalty_days = min(penalty_days, (date.max - cpm_finish).days)
+        penalty_days = round(min(max(penalty, 0.0), (date.max - cpm_finish).days))
         p80 = cpm_finish + timedelta(days=round(penalty_days * 0.6))
         p95 = cpm_finish + timedelta(days=penalty_days)
         return p50, p80, p95, True

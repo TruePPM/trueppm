@@ -1691,26 +1691,26 @@ def test_targets_invariant_over_the_conformance_corpus(fixture: Path) -> None:
 # --- Acceptance-rate floors (#5471) ------------------------------------------
 #
 # Each property above passes whenever a call is refused, so it can pass while no call
-# ever succeeds (the four properties this section guards did, on every draw). The
-# floor reads what the properties above tallied, so it must run after them in the same
-# process: it skips when they did not run (a ``-k`` selection, or an xdist worker that
-# ran other tests), and fails when they ran and almost nothing reached a success.
+# ever succeeds (the four properties this section guards did, on every draw). Each
+# floor runs its property itself and reads that run's tally: ``_REACH`` is per process,
+# so under ``pytest -n`` a floor that relied on another test having run here skipped.
 
-_REACH_FLOORS = {
-    "schedule": 0.05,
-    "monte_carlo": 0.05,
-    "monte_carlo(knobs)": 0.05,
-    "derive_value(result=...)": 0.05,
-    "from_json": 0.05,
+_REACH_FLOORS: dict[str, tuple[Callable[[], None], float]] = {
+    "schedule": (test_direct_object_api_conforms, 0.05),
+    "monte_carlo": (test_direct_object_api_conforms, 0.05),
+    "monte_carlo(knobs)": (test_monte_carlo_knobs_conform, 0.05),
+    "derive_value(result=...)": (test_derive_value_with_result_conforms, 0.05),
+    "from_json": (test_from_json_conforms, 0.05),
 }
 
 
-@pytest.mark.parametrize(("label", "floor"), sorted(_REACH_FLOORS.items()))
-def test_zz_the_property_reaches_a_successful_engine_call(label: str, floor: float) -> None:
-    counts = _REACH.get(label)
-    if counts is None or counts[0] < 50:
-        pytest.skip(f"{label}: its property did not run in this process")
-    calls, accepted = counts
+@pytest.mark.parametrize("label", sorted(_REACH_FLOORS))
+def test_zz_the_property_reaches_a_successful_engine_call(label: str) -> None:
+    run_property, floor = _REACH_FLOORS[label]
+    _REACH.pop(label, None)
+    run_property()
+    calls, accepted = _REACH[label]
+    print(f"{label}: {accepted}/{calls}")
     assert accepted / calls >= floor, (
         f"{label}: only {accepted} of {calls} calls succeeded; the generator is refused "
         "before the engine, so the property cannot see a defect past the first validators"

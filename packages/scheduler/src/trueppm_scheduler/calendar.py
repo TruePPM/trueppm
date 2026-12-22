@@ -16,6 +16,7 @@ than spinning to the ``date`` ceiling.
 
 from __future__ import annotations
 
+import numbers
 from datetime import date, timedelta
 
 from trueppm_scheduler.engine.calendar_math import (
@@ -28,7 +29,7 @@ from trueppm_scheduler.engine.calendar_math import (
 from trueppm_scheduler.engine.errors import InvalidScheduleInput
 from trueppm_scheduler.engine.limits import MAX_PROJECT_WORK_DAYS
 from trueppm_scheduler.engine.validate import _require_plain_date
-from trueppm_scheduler.models import Calendar, _short_repr
+from trueppm_scheduler.models import Calendar, _short_repr, _validate_calendar_fields
 
 __all__ = [
     "next_working_day",
@@ -41,13 +42,15 @@ _ONE_DAY = timedelta(days=1)
 
 
 def _check_args(calendar: object, **days: object) -> None:
-    """Refuse a non-``Calendar`` and any non-plain-``date`` argument (#5470).
+    """Refuse a non-``Calendar``, a malformed one, and any non-plain-``date`` argument (#5470).
 
     A ``datetime`` is a ``date`` subclass but carries a time the walk would silently
     drop, so it is refused like a string, as the engine's own date fields are.
     """
     if not isinstance(calendar, Calendar):
         raise InvalidScheduleInput(f"calendar must be a Calendar, got {_short_repr(calendar)}.")
+    # The same field checks schedule() applies; the walks assume them.
+    _validate_calendar_fields(calendar, "Calendar")
     for label, value in days.items():
         if value is None:
             raise InvalidScheduleInput(f"{label} must be a date, got None.")
@@ -68,9 +71,10 @@ def next_working_day(day: date, calendar: Calendar, *, inclusive: bool = False) 
 
     Raises:
         InvalidScheduleInput: ``day`` is not a plain ``date`` (a ``datetime`` is
-            refused) or ``calendar`` is not a :class:`~trueppm_scheduler.Calendar`; or no
-            working day lies within ``MAX_CALENDAR_SCAN_DAYS`` of the starting point, or
-            the walk would leave the representable ``date`` range.
+            refused) or ``calendar`` is not a well-formed
+            :class:`~trueppm_scheduler.Calendar`; or no working day lies within
+            ``MAX_CALENDAR_SCAN_DAYS`` of the starting point, or the walk would leave
+            the representable ``date`` range.
     """
     _check_args(calendar, day=day)
     start = day if inclusive else _safe_offset(day, _ONE_DAY)
@@ -91,9 +95,10 @@ def previous_working_day(day: date, calendar: Calendar, *, inclusive: bool = Fal
 
     Raises:
         InvalidScheduleInput: ``day`` is not a plain ``date`` (a ``datetime`` is
-            refused) or ``calendar`` is not a :class:`~trueppm_scheduler.Calendar`; or no
-            working day lies within ``MAX_CALENDAR_SCAN_DAYS`` of the starting point, or
-            the walk would leave the representable ``date`` range.
+            refused) or ``calendar`` is not a well-formed
+            :class:`~trueppm_scheduler.Calendar`; or no working day lies within
+            ``MAX_CALENDAR_SCAN_DAYS`` of the starting point, or the walk would leave
+            the representable ``date`` range.
     """
     _check_args(calendar, day=day)
     start = day if inclusive else _safe_offset(day, -_ONE_DAY)
@@ -121,20 +126,20 @@ def nth_working_day(start: date, n: int, calendar: Calendar) -> date:
         The date of the span's last working day.
 
     Raises:
-        InvalidScheduleInput: ``start`` is not a plain ``date``, ``calendar`` is not a
-            :class:`~trueppm_scheduler.Calendar`, ``n`` is not an ``int`` or exceeds
+        InvalidScheduleInput: ``start`` is not a plain ``date``, ``calendar`` is not a well-formed
+            :class:`~trueppm_scheduler.Calendar`, ``n`` is not an integer or exceeds
             ``MAX_PROJECT_WORK_DAYS`` in magnitude; or a gap longer than
             ``MAX_CALENDAR_SCAN_DAYS`` with no working day interrupts the span, or the
             span leaves the representable ``date`` range.
     """
     _check_args(calendar, start=start)
-    if isinstance(n, bool) or not isinstance(n, int):
+    if isinstance(n, bool) or not isinstance(n, numbers.Integral):
         raise InvalidScheduleInput(f"n must be an integer, got {_short_repr(n)}.")
     if abs(n) > MAX_PROJECT_WORK_DAYS:
         raise InvalidScheduleInput(
             f"n exceeds the maximum magnitude of {MAX_PROJECT_WORK_DAYS} working days."
         )
-    return _finish_from_start(start, n, calendar)
+    return _finish_from_start(start, int(n), calendar)
 
 
 def working_day_count(start: date, finish: date, calendar: Calendar) -> int:
@@ -155,7 +160,7 @@ def working_day_count(start: date, finish: date, calendar: Calendar) -> int:
 
     Raises:
         InvalidScheduleInput: ``start`` or ``finish`` is not a plain ``date``, or
-            ``calendar`` is not a :class:`~trueppm_scheduler.Calendar`.
+            ``calendar`` is not a well-formed :class:`~trueppm_scheduler.Calendar`.
     """
     _check_args(calendar, start=start, finish=finish)
     if finish < start:

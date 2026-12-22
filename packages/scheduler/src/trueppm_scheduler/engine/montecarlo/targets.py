@@ -17,7 +17,7 @@ import numpy as np
 from trueppm_scheduler.engine.errors import InvalidScheduleInput
 from trueppm_scheduler.engine.limits import MC_TARGET_CAP
 from trueppm_scheduler.engine.results import Percentile, TargetForecast
-from trueppm_scheduler.models import Project
+from trueppm_scheduler.models import Project, _short_list, _short_repr
 
 
 def _validate_targets(
@@ -36,7 +36,9 @@ def _validate_targets(
     seen: set[str] = set()
     for tid in targets:
         if not isinstance(tid, str):
-            raise InvalidScheduleInput(f"targets must contain task id strings (got {tid!r:.40}).")
+            raise InvalidScheduleInput(
+                f"targets must contain task id strings (got {_short_repr(tid, 40)})."
+            )
         if tid not in seen:
             seen.add(tid)
             ids.append(tid)
@@ -48,12 +50,13 @@ def _validate_targets(
     summarized = [tid for tid in ids if summary_ids and tid in summary_ids]
     if summarized:
         raise InvalidScheduleInput(
-            f"targets name {summarized[0]!r}, a summary in children_map; request its leaf tasks."
+            f"targets name {_short_repr(summarized[0])}, a summary in children_map; "
+            "request its leaf tasks."
         )
     known = {t.id for t in project.tasks}
     missing = [tid for tid in ids if tid not in known]
     if missing:
-        raise InvalidScheduleInput(f"targets name unknown task ids: {missing[:5]!r:.200}")
+        raise InvalidScheduleInput(f"targets name unknown task ids: {_short_list(missing[:5])}")
     return ids
 
 

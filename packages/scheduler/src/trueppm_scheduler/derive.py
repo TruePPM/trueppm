@@ -1883,13 +1883,15 @@ def derive_value(
     if isinstance(quantity, Quantity):
         q = quantity
     else:
+        allowed = ", ".join(m.value for m in Quantity)
+        message = f"quantity must be one of {allowed} (got {_short_repr(quantity)})."
+        # Type-checked first: the enum's ValueError reprs the value (#5469).
+        if not isinstance(quantity, str):
+            raise InvalidScheduleInput(message)
         try:
             q = Quantity(quantity)
-        except (ValueError, TypeError) as err:
-            allowed = ", ".join(m.value for m in Quantity)
-            raise InvalidScheduleInput(
-                f"quantity must be one of {allowed} (got {_short_repr(quantity)})."
-            ) from err
+        except ValueError as err:
+            raise InvalidScheduleInput(message) from err
 
     result = _resolve_result(project, result)
 

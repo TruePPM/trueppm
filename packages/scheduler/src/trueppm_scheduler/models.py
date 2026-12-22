@@ -780,13 +780,17 @@ def _coerce_delivery_mode(d: dict[str, Any]) -> None:
 
     if d.get("delivery_mode") is None:
         return
+    # Type-checked before the lookup: the enum's own ValueError reprs the value, which
+    # raises RecursionError for a deeply nested one (#5469).
+    raw = d["delivery_mode"]
+    allowed = ", ".join(m.value for m in DeliveryMode)
+    message = f"Invalid delivery_mode {_short_repr(raw)}; must be one of: {allowed}."
+    if not isinstance(raw, (str, DeliveryMode)):
+        raise InvalidScheduleInput(message)
     try:
-        d["delivery_mode"] = DeliveryMode(d["delivery_mode"])
+        d["delivery_mode"] = DeliveryMode(raw)
     except ValueError as err:
-        allowed = ", ".join(m.value for m in DeliveryMode)
-        raise InvalidScheduleInput(
-            f"Invalid delivery_mode {_short_repr(d['delivery_mode'])}; must be one of: {allowed}."
-        ) from err
+        raise InvalidScheduleInput(message) from err
 
 
 @pickle_as_field_dict
@@ -871,13 +875,15 @@ class Dependency:
             _require_str(d, "predecessor_id", "dependency")
             _require_str(d, "successor_id", "dependency")
             raw_type = d.get("dep_type", "FS")
+            allowed = ", ".join(t.value for t in DependencyType)
+            message = f"Invalid dependency type {_short_repr(raw_type)}; must be one of: {allowed}."
+            # Type-checked first: the enum's ValueError reprs the value (#5469).
+            if not isinstance(raw_type, str):
+                raise InvalidScheduleInput(message)
             try:
                 dep_type = DependencyType(raw_type)
             except ValueError as err:
-                allowed = ", ".join(t.value for t in DependencyType)
-                raise InvalidScheduleInput(
-                    f"Invalid dependency type {_short_repr(raw_type)}; must be one of: {allowed}."
-                ) from err
+                raise InvalidScheduleInput(message) from err
             try:
                 lag = _parse_timedelta(d.get("lag", 0))
             except ValueError as err:
@@ -1016,7 +1022,14 @@ class Calendar:
         # would leave a reassigned plain list in place, and in-place mutation of
         # that list would be silently stale all over again (#2462).
         if name == "exceptions" and not isinstance(value, tuple):
-            value = tuple(value)
+            try:
+                value = tuple(value)
+            except TypeError as err:
+                from trueppm_scheduler.engine.errors import InvalidScheduleInput
+
+                raise InvalidScheduleInput(
+                    f"Calendar exceptions must be a list (got {_short_repr(value)})."
+                ) from err
         # object.__setattr__, not zero-arg super(): slots=True rebuilds the class, which
         # leaves super()'s __class__ cell pointing at the discarded original.
         object.__setattr__(self, name, value)
