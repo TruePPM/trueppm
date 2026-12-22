@@ -486,7 +486,8 @@ def cache_version(project: Any) -> str:
     dependency and sprint high-water marks with row counts (a sprint date edit bumps
     its ``server_version``, a new or hard-deleted row moves the count); the links into
     this project from others, with the stored dates of the task at the other end, which
-    hold this project's work; the program's
+    hold this project's work; the earliest member's start, which decides how a held
+    milestone is placed in a project that starts later; the program's
     version and calendar and the workspace calendar and override policy (the base
     calendar's inheritance chain, ADR-0441); this project's calendar layers; and every
     calendar and calendar exception in the install. Calendar rows are few and shared,
@@ -515,6 +516,7 @@ def cache_version(project: Any) -> str:
         Program,
         Project,
         ProjectCalendarLayer,
+        ProjectLifecycle,
         Sprint,
         Task,
     )
@@ -561,10 +563,13 @@ def cache_version(project: Any) -> str:
         f"FROM {t['dep']} d JOIN {t['task']} x ON x.id = d.successor_id "
         f"JOIN {t['task']} y ON y.id = d.predecessor_id "
         f"JOIN {t['project']} yp ON yp.id = y.project_id "
-        "WHERE x.project_id = %(p)s AND y.project_id <> %(p)s)"
+        "WHERE x.project_id = %(p)s AND y.project_id <> %(p)s), "
+        f"(SELECT min(m.start_date) FROM {t['project']} m JOIN {t['project']} pj "
+        "ON pj.program_id = m.program_id "
+        "WHERE pj.id = %(p)s AND NOT m.is_deleted AND m.lifecycle <> %(draft)s)"
     )
     with connection.cursor() as cursor:
-        cursor.execute(sql, {"p": project.pk})  # nosemgrep
+        cursor.execute(sql, {"p": project.pk, "draft": ProjectLifecycle.DRAFT})  # nosemgrep
         row = cursor.fetchone()
     return hashlib.sha256("|".join(str(v) for v in row).encode()).hexdigest()[:24]
 

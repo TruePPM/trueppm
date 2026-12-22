@@ -274,6 +274,18 @@ def test_the_whatif_cache_key_reads_the_other_end_of_the_link(held: World) -> No
     assert len({before, moved, cache_version(held.b)}) == 3
 
 
+def test_the_whatif_cache_key_reads_the_earliest_member_start(held: World) -> None:
+    """It decides where a held milestone sits, and any member of the program can set it."""
+    other = held.project("Facilities", "FAC")
+    before = cache_version(held.b)
+    Project.objects.filter(pk=other.pk).update(start_date=date(2026, 2, 2))
+    earlier = cache_version(held.b)
+    assert earlier != before
+    # A draft is not in the program pass, so its start is not either.
+    Project.objects.filter(pk=other.pk).update(lifecycle=ProjectLifecycle.DRAFT)
+    assert cache_version(held.b) == before
+
+
 # --- Derivation -------------------------------------------------------------
 
 
