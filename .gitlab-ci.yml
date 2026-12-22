@@ -1483,6 +1483,8 @@ docs:static:
     # edit to the ledger or a moved ADR is checked too.
     - bash scripts/ci/step.sh docs:correctness-ledger python3 scripts/check-correctness-ledger.py --self-test
     - bash scripts/ci/step.sh docs:correctness-ledger python3 scripts/check-correctness-ledger.py
+    - bash scripts/ci/step.sh docs:scheduler-conventions-parity python3 scripts/check-scheduler-conventions-parity.py --self-test
+    - bash scripts/ci/step.sh docs:scheduler-conventions-parity python3 scripts/check-scheduler-conventions-parity.py
     - bash scripts/ci/step.sh --finish
 
 docs:known-issues-freshness:
