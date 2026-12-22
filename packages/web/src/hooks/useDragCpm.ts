@@ -404,6 +404,9 @@ export function useDragCpm({
         // Floors every task the resize MOVES, not the resized task's own
         // start (#5463).
         statusDate: statusDateRef.current,
+        // Tells a project-start-held milestone, which links from its own
+        // instant, from one its own floor holds (#4225).
+        projectStart: projectStartRef.current,
       };
       worker.postMessage(startMsg);
       watchdogRef.current?.gestureStarted();

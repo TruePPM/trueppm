@@ -76,6 +76,8 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         msg.subgraph.tasks,
         msg.subgraph.edges,
         residentCalendar,
+        residentStatusDate,
+        residentProjectStart,
       );
       residentMode = 'drag';
       return;
@@ -84,10 +86,13 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       residentTargetTaskId = msg.resizedTaskId;
       residentStatusDate = msg.statusDate ?? null;
       residentCalendar = msg.calendar ?? null;
+      residentProjectStart = msg.projectStart ?? null;
       residentPrepared = prepareCpmForwardPass(
         msg.subgraph.tasks,
         msg.subgraph.edges,
         residentCalendar,
+        residentStatusDate,
+        residentProjectStart,
       );
       residentMode = 'resize';
       return;

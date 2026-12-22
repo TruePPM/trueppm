@@ -10,7 +10,12 @@
 import { describe, it, expect } from 'vitest';
 import { buildSubgraph } from '@/features/schedule/buildSubgraph';
 import type { Task } from '@/types';
-import { runCpmForwardPass, runCpmResizeForwardPass } from './cpmEngine';
+import {
+  prepareCpmForwardPass,
+  runCpmForwardPass,
+  runCpmResizeForwardPass,
+  runCpmResizeForwardPassPrepared,
+} from './cpmEngine';
 import type { CpmEdge, CpmTask, PreviewTaskResult } from './cpmWorker.types';
 
 function task(
@@ -204,6 +209,120 @@ describe('#5461: a floor-held milestone links from the close of the previous wor
     );
     expect(bar(results, 'B')).toEqual(['2027-03-08', '2027-03-09']);
     expect(results.find((r) => r.taskId === 'B')!.deltaDays).toBe(0);
+  });
+
+  // M is held at Mon 03-08 by the data date; its predecessor X (complete,
+  // finished 03-03) is outside the subgraph. M -FS+1-> B, Q -SS-> B. Resize Q
+  // from 1 to 2 days: the server links M from Sat 03-06 (`milestone_link_on`),
+  // so B stays at 03-08 .. 03-09.
+  const dataDateHeld = (): CpmTask[] => [
+    task('Q', '2027-03-08', '2027-03-08', { durationDays: 1 }),
+    task('B', '2027-03-08', '2027-03-09', { durationDays: 2 }),
+    milestone('M', '2027-03-08', { milestoneAtDayEnd: false, fixedInput: true }),
+  ];
+  const dataDateEdges = [edge('Q', 'B', 'SS'), edge('M', 'B', 'FS', 1)];
+
+  it('links a milestone the data date holds from the close of the previous working day', () => {
+    const { results } = runCpmResizeForwardPass(
+      dataDateHeld(),
+      dataDateEdges,
+      'Q',
+      2,
+      undefined,
+      '2027-03-08',
+      '2027-03-01',
+    );
+    expect(bar(results, 'B')).toEqual(['2027-03-08', '2027-03-09']);
+  });
+
+  it('reads the data date as a link floor on the resident (prepared) path too', () => {
+    const prepared = prepareCpmForwardPass(
+      dataDateHeld(),
+      dataDateEdges,
+      undefined,
+      '2027-03-08',
+      '2027-03-01',
+    );
+    const { results } = runCpmResizeForwardPassPrepared(
+      prepared,
+      'Q',
+      2,
+      undefined,
+      '2027-03-08',
+    );
+    expect(bar(results, 'B')).toEqual(['2027-03-08', '2027-03-09']);
+  });
+
+  it('does not read a data date on or before the project start as a link floor', () => {
+    // `_data_date_floor`: a data date at the project start floors nothing, so M
+    // is held by the project start and links from its own instant (#4225).
+    const { results } = runCpmResizeForwardPass(
+      dataDateHeld(),
+      dataDateEdges,
+      'Q',
+      2,
+      undefined,
+      '2027-03-08',
+      '2027-03-08',
+    );
+    expect(bar(results, 'B')).toEqual(['2027-03-09', '2027-03-10']);
+  });
+
+  // Project start Mon 03-08; M has planned_start 03-08 and is not dragged.
+  // M -FS+3-> B, P -FS-> B. Resize P from 2 to 1 day: the SNET is the
+  // project-start floor (`_floor_above_start`), so M links from its own instant
+  // and B stays at 03-11 .. 03-12.
+  const startHeld = (): CpmTask[] => [
+    task('P', '2027-03-08', '2027-03-09', { durationDays: 2 }),
+    task('B', '2027-03-11', '2027-03-12', { durationDays: 2 }),
+    milestone('M', '2027-03-08', {
+      plannedStart: '2027-03-08',
+      milestoneAtDayEnd: false,
+      fixedInput: true,
+    }),
+  ];
+  const startEdges = [edge('P', 'B'), edge('M', 'B', 'FS', 3)];
+
+  it('links a milestone whose planned_start is the project start from its own instant', () => {
+    const { results } = runCpmResizeForwardPass(
+      startHeld(),
+      startEdges,
+      'P',
+      1,
+      undefined,
+      undefined,
+      '2027-03-08',
+    );
+    expect(bar(results, 'B')).toEqual(['2027-03-11', '2027-03-12']);
+    expect(results.find((r) => r.taskId === 'B')!.deltaDays).toBe(0);
+  });
+
+  it('links a re-placed milestone held only by the project start from its proposal', () => {
+    // The same SNET on a milestone the pass re-places. A (complete, actuals on
+    // Fri 03-05, before the project start) -FS-> M: the server shows M at 03-08
+    // but links it from A's proposal, Sat 03-06 (`milestone_link_on`), so
+    // B = max(03-06 + 3 -> Tue 03-09, P) = 03-09 .. 03-10. Dragging the pinned A
+    // moves nothing; the pass still re-places M.
+    const tasks = [
+      task('A', '2027-03-05', '2027-03-05', {
+        durationDays: 1,
+        isComplete: true,
+        actualStart: '2027-03-05',
+      }),
+      milestone('M', '2027-03-08', { plannedStart: '2027-03-08', milestoneAtDayEnd: false }),
+      task('P', '2027-03-08', '2027-03-08', { durationDays: 1, fixedInput: true }),
+      task('B', '2027-03-11', '2027-03-12', { durationDays: 2 }),
+    ];
+    const { results } = runCpmForwardPass(
+      tasks,
+      [edge('A', 'M'), edge('M', 'B', 'FS', 3), edge('P', 'B')],
+      'A',
+      '2027-03-05',
+      undefined,
+      undefined,
+      '2027-03-08',
+    );
+    expect(bar(results, 'B')).toEqual(['2027-03-09', '2027-03-10']);
   });
 
   it('links a milestone dropped on the project start from its own instant', () => {

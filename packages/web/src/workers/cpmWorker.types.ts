@@ -147,8 +147,11 @@ export interface DragStartMessage {
   calendar?: PreviewCalendar | null;
   /**
    * The project's `start_date`. Gates the completed-no-actuals data-date cap
-   * (#4539, #5045) the way the server's `_data_date_floor` does (#5184);
-   * null/absent skips that cap.
+   * (#4539, #5045) the way the server's `_data_date_floor` does (#5184), and
+   * tells a milestone held by the project-start floor, which links from its own
+   * instant (#4225), apart from one held by its own `planned_start` or the data
+   * date; null/absent skips the cap and reads every such floor as the
+   * milestone's own.
    */
   projectStart?: string | null;
 }
@@ -223,6 +226,14 @@ export interface ResizeStartMessage {
   calendar?: PreviewCalendar | null;
   /** See {@link DragStartMessage.statusDate}. */
   statusDate?: string | null;
+  /**
+   * The project's `start_date` (#4225): a milestone whose `planned_start` or
+   * data date sits at or before the project start's first working day is held by
+   * the project-start floor, and links from its own instant rather than from the
+   * close of the last working day before it. Null/absent reads every such floor
+   * as the milestone's own.
+   */
+  projectStart?: string | null;
 }
 
 /**

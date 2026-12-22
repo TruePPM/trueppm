@@ -98,9 +98,12 @@
  * engine's rule; one it does not re-place derives it from its own floors, which
  * is exact unless one of its predecessors (not in the subgraph) proposes a
  * midnight inside that non-working run or at the floor itself. A milestone held
- * by the project start links from its own instant (#4225); the drag target
- * honors that when the caller sends `projectStart`, and nothing else does (the
- * project-start floor is on the omitted list below).
+ * by the project start links from its own instant (#4225): a `planned_start` or
+ * data date at or before the project start's first working day is that floor,
+ * not one of its own, so it does not move the link. Every pass honors that when
+ * the caller sends `projectStart` (drag, resize and keyboard alike); without it
+ * every such floor is read as the milestone's own. The project-start floor itself
+ * still never places anything but the drag target (see the omitted list below).
  *
  * Every floor and input the preview omits on purpose. Each is an early-start
  * LOWER bound or a predecessor, so omitting it can only let the preview show a
@@ -554,6 +557,7 @@ function runForwardPassCore(
   applyOverride: Override,
   calendar: PreviewCalendar | null | undefined,
   statusDate: string | null | undefined,
+  projectStart: string | null | undefined,
 ): {
   results: PreviewTaskResult[];
   worstMilestone: PreviewMilestone | null;
@@ -561,7 +565,8 @@ function runForwardPassCore(
   const previous = activeWorkingDay;
   activeWorkingDay = buildWorkingDayPredicate(calendar);
   try {
-    return runPrepared(buildPrepared(tasks, edges), targetTaskId, applyOverride, statusDate);
+    const prepared = buildPrepared(tasks, edges, statusDate, projectStart);
+    return runPrepared(prepared, targetTaskId, applyOverride, statusDate);
   } finally {
     activeWorkingDay = previous;
   }
@@ -584,6 +589,8 @@ interface TargetNetwork {
   stateMap: Map<string, TaskState>;
   /** The data date snapped to a working day, or null when the caller sent none. */
   dataDateMs: number | null;
+  /** See {@link PreparedForwardPass.startBaseMs}. */
+  startBaseMs: number;
 }
 
 type Override = (target: TaskState | undefined, net: TargetNetwork) => void;
@@ -592,9 +599,39 @@ export interface PreparedForwardPass {
   predecessors: Map<string, CpmEdge[]>;
   order: string[];
   template: Map<string, TaskState>;
+  /**
+   * The project start snapped to a working day (the server's `start_base`), or
+   * -Infinity when the caller sent no `projectStart`. A milestone floor at or
+   * before it is the project-start floor, which never moves a link (#4225).
+   */
+  startBaseMs: number;
 }
 
-function buildPrepared(tasks: CpmTask[], edges: CpmEdge[]): PreparedForwardPass {
+/**
+ * The project-start base and the data date as a milestone floor, mirroring the
+ * server's `_calendar_floors`: a data date on or before the project start
+ * (compared as calendar dates) floors nothing (`_data_date_floor`, #5184). Call
+ * inside the calendar scope; both are snapped on it.
+ */
+function milestoneFloors(
+  statusDate: string | null | undefined,
+  projectStart: string | null | undefined,
+): { startBaseMs: number; dataFloorMs: number | null } {
+  const startBaseMs = projectStart ? nextWorkingDay(toMs(projectStart)) : -Infinity;
+  const dataFloorMs =
+    statusDate && (!projectStart || toMs(statusDate) > toMs(projectStart))
+      ? nextWorkingDay(toMs(statusDate))
+      : null;
+  return { startBaseMs, dataFloorMs };
+}
+
+function buildPrepared(
+  tasks: CpmTask[],
+  edges: CpmEdge[],
+  statusDate: string | null | undefined,
+  projectStart: string | null | undefined,
+): PreparedForwardPass {
+  const { startBaseMs, dataFloorMs } = milestoneFloors(statusDate, projectStart);
   const template = new Map<string, TaskState>();
   for (const t of tasks) {
     const state = toTaskState(t);
@@ -613,10 +650,10 @@ function buildPrepared(tasks: CpmTask[], edges: CpmEdge[]): PreparedForwardPass 
     const followsWork = task.atDayEndHint ?? (predecessors.get(task.id) ?? []).length > 0;
     task.startDisplay = !followsWork;
     task.instantMs = followsWork ? task.earlyFinishMs + MS_PER_DAY : task.earlyStartMs;
-    task.linkInstantMs = floorHeldLink(task, task.instantMs, task.startDisplay);
+    task.linkInstantMs = floorHeldLink(task, dataFloorMs, startBaseMs);
   }
 
-  return { predecessors, order: topologicalSort(tasks, edges, inDegree), template };
+  return { predecessors, order: topologicalSort(tasks, edges, inDegree), template, startBaseMs };
 }
 
 /**
@@ -628,11 +665,13 @@ export function prepareCpmForwardPass(
   tasks: CpmTask[],
   edges: CpmEdge[],
   calendar?: PreviewCalendar | null,
+  statusDate?: string | null,
+  projectStart?: string | null,
 ): PreparedForwardPass {
   const previous = activeWorkingDay;
   activeWorkingDay = buildWorkingDayPredicate(calendar);
   try {
-    return buildPrepared(tasks, edges);
+    return buildPrepared(tasks, edges, statusDate, projectStart);
   } finally {
     activeWorkingDay = previous;
   }
@@ -657,10 +696,18 @@ function runPrepared(
     preds: prepared.predecessors.get(targetTaskId) ?? [],
     stateMap,
     dataDateMs,
+    startBaseMs: prepared.startBaseMs,
   });
 
   // --- Forward pass ---
-  relaxForward(prepared.order, stateMap, prepared.predecessors, targetTaskId, dataDateMs);
+  relaxForward(
+    prepared.order,
+    stateMap,
+    prepared.predecessors,
+    targetTaskId,
+    dataDateMs,
+    prepared.startBaseMs,
+  );
 
   // --- Collect results ---
   return collectResults(stateMap);
@@ -746,6 +793,7 @@ export function runCpmForwardPass(
     (dragged, net) => applyDrag(dragged, newStartIso, statusDate, net, projectStart),
     calendar,
     statusDate,
+    projectStart,
   );
 }
 
@@ -756,7 +804,9 @@ export function runCpmForwardPass(
  * Finish-to-Finish or Start-to-Finish link drives it, in which case the start
  * moves and the finish holds, as the server re-solves it (#5459); the new finish
  * ripples through downstream FS/SS/FF/SF constraints exactly as a reschedule's
- * start shift does. `statusDate` floors every task the pass moves (#5463). Extends the live preview to the resize gesture, which previously ran
+ * start shift does. `statusDate` floors every task the pass moves (#5463), and
+ * `projectStart` tells a milestone held by the project start apart from one held
+ * by its own floor (#4225). Extends the live preview to the resize gesture, which previously ran
  * no CPM pass at all (the commit path's duration count is plain
  * arithmetic with no cascade).
  *
@@ -769,6 +819,7 @@ export function runCpmResizeForwardPass(
   newDurationDays: number,
   calendar?: PreviewCalendar | null,
   statusDate?: string | null,
+  projectStart?: string | null,
 ): {
   results: PreviewTaskResult[];
   worstMilestone: PreviewMilestone | null;
@@ -780,6 +831,7 @@ export function runCpmResizeForwardPass(
     (resized, net) => applyResize(resized, newDurationDays, net),
     calendar,
     statusDate,
+    projectStart,
   );
 }
 
@@ -896,7 +948,7 @@ function applyDrag(
       // A milestone is placed as an instant by the same rule the pass uses for
       // every other milestone, with the (floored) drop offered as its SNET.
       dragged.plannedStartMs = earlyStartMs;
-      placeMilestone(dragged, net.preds, net.stateMap);
+      placeMilestone(dragged, net.preds, net.stateMap, null, net.startBaseMs);
       return;
     }
     const networkMs = latestConstraint(net.preds, net.stateMap, dragged);
@@ -908,8 +960,8 @@ function applyDrag(
     // The early start yields to the cap (a completed task cannot still be
     // waiting to start), but the bar still paints from the drop, which the
     // commit stores as `planned_start` (#5458). A drop AFTER the capped finish
-    // would paint an inverted bar; the server stores exactly that today (filed
-    // separately), so the preview keeps the capped start there rather than draw
+    // would paint an inverted bar; the server stores exactly that today
+    // (TODO(#5500)), so the preview keeps the capped start there rather than draw
     // a bar that ends before it begins.
     setEarlyWindow(dragged, cappedStartMs, plannedStartMs);
     if (dragged.spanStartMs > dragged.earlyFinishMs) dragged.spanStartMs = cappedStartMs;
@@ -938,9 +990,9 @@ function applyDrag(
     // A drop at or before the project start is held by the project-start floor
     // instead, which only bounds where a milestone is shown: it links from the
     // instant itself (#4225, #4635, the server's `_early_start_floors`).
-    const startBaseMs = projectStart ? nextWorkingDay(toMs(projectStart)) : -Infinity;
     const earliest = earliestEquivalentMidnight(earlyStartMs);
-    dragged.linkInstantMs = earlyStartMs > startBaseMs && earliest < earlyStartMs ? earliest : null;
+    dragged.linkInstantMs =
+      earlyStartMs > net.startBaseMs && earliest < earlyStartMs ? earliest : null;
   }
 }
 
@@ -1049,18 +1101,37 @@ function floorMovedAtDataDate(
 }
 
 /**
- * The midnight a milestone shown at `instantMs` links from when nothing but its
- * own floors (recorded and planned starts) holds it there (#5461), or null when
- * it links from where it is shown. Used for a milestone this pass does not
- * re-place; {@link placeMilestone} derives the link of one it does.
+ * The latest floor that holds a milestone's LINK, or null: its recorded start,
+ * and its `planned_start` and the data date when they sit after the project
+ * start's first working day `startBaseMs`. At or before it they are the
+ * project-start floor, which only bounds where a milestone is shown (#4225,
+ * #4635, the server's `_floor_above_start` / `_equivalent_link`).
  */
-function floorHeldLink(task: TaskState, instantMs: number, startDisplay: boolean): number | null {
-  if (!startDisplay) return null;
-  let heldBy: number | null = null;
-  for (const floor of [task.actualStartMs, task.plannedStartMs]) {
-    if (floor !== null && (heldBy === null || floor > heldBy)) heldBy = floor;
+function linkFloor(task: TaskState, dataFloorMs: number | null, startBaseMs: number): number | null {
+  let heldBy: number | null = task.actualStartMs;
+  for (const floor of [task.plannedStartMs, dataFloorMs]) {
+    if (floor !== null && floor > startBaseMs && (heldBy === null || floor > heldBy)) {
+      heldBy = floor;
+    }
   }
-  if (heldBy === null || heldBy !== instantMs) return null;
+  return heldBy;
+}
+
+/**
+ * The midnight a milestone links from when nothing but its own floors (recorded
+ * and planned starts, the data date) holds it at its instant (#5461), or null
+ * when it links from where it is shown. Used for a milestone this pass does not
+ * re-place; {@link placeMilestone} derives the link of one it does. `dataFloorMs`
+ * is the data date as the server floors a milestone with it (`milestoneFloors`).
+ */
+function floorHeldLink(
+  task: TaskState,
+  dataFloorMs: number | null,
+  startBaseMs: number,
+): number | null {
+  if (!task.startDisplay || task.instantMs === null) return null;
+  const heldBy = linkFloor(task, dataFloorMs, startBaseMs);
+  if (heldBy === null || heldBy !== task.instantMs || heldBy === startBaseMs) return null;
   const earliest = earliestEquivalentMidnight(heldBy);
   return earliest < heldBy ? earliest : null;
 }
@@ -1124,6 +1195,7 @@ function relaxForward(
   predecessors: Map<string, CpmEdge[]>,
   draggedTaskId: string,
   dataDateMs: number | null,
+  startBaseMs: number,
 ): void {
   for (const taskId of order) {
     if (taskId === draggedTaskId) continue; // Already set by the caller.
@@ -1136,10 +1208,10 @@ function relaxForward(
 
     if (task.instantMs !== null) {
       const before = task.instantMs;
-      placeMilestone(task, preds, stateMap);
+      placeMilestone(task, preds, stateMap, null, startBaseMs);
       // A milestone the pass moves is floored at the data date too (#5463).
       if (dataDateMs !== null && task.instantMs !== before && task.instantMs < dataDateMs) {
-        placeMilestone(task, preds, stateMap, dataDateMs);
+        placeMilestone(task, preds, stateMap, dataDateMs, startBaseMs);
       }
       continue;
     }
@@ -1184,7 +1256,8 @@ function placeMilestone(
   task: TaskState,
   preds: CpmEdge[],
   stateMap: Map<string, TaskState>,
-  dataDateMs: number | null = null,
+  dataDateMs: number | null,
+  startBaseMs: number,
 ): void {
   let bestInstant = -Infinity;
   let bestStart = false;
@@ -1197,13 +1270,13 @@ function placeMilestone(
     }
   };
   // Floors first, as the server offers them: on an exact tie the floor keeps its
-  // own (verbatim) day.
-  let heldBy: number | null = null;
+  // own (verbatim) day. One at or before the project start still places the
+  // milestone (standing in for the project-start floor this pass omits) but does
+  // not hold its link (`linkFloor`).
   for (const floor of [task.actualStartMs, task.plannedStartMs, dataDateMs]) {
-    if (floor === null) continue;
-    offer(floor, true, floor);
-    if (heldBy === null || floor > heldBy) heldBy = floor;
+    if (floor !== null) offer(floor, true, floor);
   }
+  const heldBy = linkFloor(task, dataDateMs, startBaseMs);
   // The latest predecessor proposal, for the floor-held link below (#5461).
   let predBest = -Infinity;
   let linked = false;
@@ -1240,12 +1313,14 @@ function placeMilestone(
   task.startDisplay = bestStart;
   // A floor holding the milestone above its predecessors makes it link from the
   // latest proposal raised to the floor's earliest equivalent midnight, read as
-  // the start of a day (#5461, the server's `_equivalent_link`).
-  task.linkInstantMs = null;
-  if (heldBy !== null && predBest < heldBy) {
+  // the start of a day (#5461, the server's `_equivalent_link`). Held only by the
+  // project start, it links from the latest proposal itself (#4225).
+  let linkMs = predBest;
+  if (heldBy !== null && predBest < heldBy && heldBy !== startBaseMs) {
     const earliest = earliestEquivalentMidnight(heldBy);
-    if (earliest < heldBy) task.linkInstantMs = Math.max(predBest, earliest);
+    linkMs = earliest < heldBy ? Math.max(predBest, earliest) : heldBy;
   }
+  task.linkInstantMs = linkMs < bestInstant ? linkMs : null;
   task.earlyStartMs = bestDay;
   task.earlyFinishMs = bestDay;
   task.spanStartMs = bestDay;

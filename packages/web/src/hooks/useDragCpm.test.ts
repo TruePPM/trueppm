@@ -461,6 +461,23 @@ describe('useDragCpm', () => {
         expect.objectContaining({ type: 'RESIZE_START', statusDate: '2027-03-10' }),
       );
     });
+
+    it('sends the project start at resize start, so a project-start-held milestone links from its own instant (#4225)', () => {
+      const engine = new ControllableEngine();
+      renderHook(() =>
+        useDragCpm({
+          engine,
+          tasks: TASKS,
+          links: LINKS,
+          ariaLiveRef: makeAriaRef(),
+          projectStart: '2027-03-08',
+        }),
+      );
+      void act(() => engine.emit('resize-task', { id: 't1' }));
+      expect(workerMock.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'RESIZE_START', projectStart: '2027-03-08' }),
+      );
+    });
   });
 
   describe('project calendar (#4170)', () => {
