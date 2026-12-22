@@ -1242,7 +1242,7 @@ velocity sampling, `derive_value()` explainability) are stable and exercised
 by the fuzz, mutation, and MS-Project-parity suites described in
 [CONTRIBUTING.md](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CONTRIBUTING.md).
 
-**Known limitations open on `main`**, grouped by area — every item below is
+**Known limitations open against 0.4 and `main`**, grouped by area — every item below is
 an open issue. Nothing in this list is fixed on `main` yet, except where a bullet
 says a 0.5 change bounds it (the Scale bullet); a fix scheduled for a later release
 is still open:
