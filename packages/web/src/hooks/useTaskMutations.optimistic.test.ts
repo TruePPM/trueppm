@@ -451,7 +451,7 @@ describe('useUpdateTask optimisticTaskPatch mapping', () => {
   });
 
   it('maps duration, planned_start, story_points, remaining_points and sprint into the cache', async () => {
-    qc.setQueryData<Task[]>(['tasks', 'p1'], [baseTask]);
+    qc.setQueryData<Task[]>(['tasks', 'p1'], [{ ...baseTask, durationIsPlaceholder: true }]);
     const { result } = renderHook(() => useUpdateTask(), { wrapper: makeWrapper(qc) });
 
     result.current.mutate({
@@ -469,6 +469,8 @@ describe('useUpdateTask optimisticTaskPatch mapping', () => {
       expect(t.duration).toBe(12);
     });
     const [t] = qc.getQueryData<Task[]>(['tasks', 'p1']) ?? [];
+    // The server clears this on a duration write, so F8 stops walking to the row at once.
+    expect(t.durationIsPlaceholder).toBe(false);
     expect(t.plannedStart).toBe('2026-02-02');
     expect(t.storyPoints).toBe(8);
     expect(t.remainingPoints).toBe(3);

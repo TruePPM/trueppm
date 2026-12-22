@@ -86,6 +86,7 @@ export interface TaskScheduleRow {
   is_phase: boolean;
   parent_id: string | null;
   duration: number;
+  duration_is_placeholder: boolean;
   remaining_duration: number;
   percent_complete: number;
   planned_start: string | null;

@@ -8407,6 +8407,8 @@ def _spawn_occurrence(
         project=template.project,
         name=template.name,
         duration=template.duration,
+        # A copied default is still a default nobody chose (#2760).
+        duration_is_placeholder=template.duration_is_placeholder,
         is_milestone=template.is_milestone,
         # Copy delivery_mode too so a recurring milestone stays coupled (#1773) —
         # occurrences are non-WBS (never enter the rollup), but keep them honest.

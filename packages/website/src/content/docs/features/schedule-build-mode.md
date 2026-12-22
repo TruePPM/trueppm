@@ -77,7 +77,7 @@ The Schedule list is in one of three focus states at any time. The same keys do 
 | Alt + ↑ / ↓ | Move the row **and its subtree** among its same-indent siblings — no-op on a selection that spans more than one parent |
 | ⌘ V / Ctrl + V | Paste rows from a spreadsheet — see [Paste rows from a spreadsheet](#paste-rows-from-a-spreadsheet) below |
 | ⌘ Z / Ctrl + Z | Undo the most recent structural change — a move, indent, outdent, reorder, or grouping. While a paste receipt strip is showing, undoes the paste instead. See [Undoing a structural change](#undoing-a-structural-change) |
-| F8 | Jump to the next row that needs attention — an unresolved `@owner` mention, or a row a recent paste couldn't infer a duration or an owner for |
+| F8 | Jump to the next row that needs attention — an unresolved `@owner` mention, a pasted row nobody has given a duration yet, or a row a recent paste couldn't infer an owner for |
 | Shift + F8 | Jump to the previous such row |
 | F7 | Jump to the next row that still **needs dates** — no committed start yet |
 | Shift + F7 | Jump to the previous such row |
@@ -243,7 +243,7 @@ until you act on it:
 | `⌘ Z` / **Undo** | Removes the whole paste as one step, keeping any row you've already edited since, and the rows above it. Needs the Project Manager role — see below |
 | **Keep** | Dismisses the strip; the rows stay |
 | **Map columns…** | Corrects a wrong column guess and re-applies the paste under the new mapping |
-| `F8` | Walks to the next row the paste couldn't infer a duration for, or whose Owner it couldn't resolve |
+| `F8` | Walks to the next row that still has no duration, or whose Owner the paste couldn't resolve |
 
 **Undoing a paste needs the Project Manager role — pasting does not.** Team Member and
 above can paste rows; reversing a paste in a single step is Project Manager and above.
@@ -255,7 +255,10 @@ them.
 
 Rows without a resolved duration are never treated as failures — they commit like every
 other pasted row, and `F8` is how you find and fix them afterward, on your schedule, not
-the paste's.
+the paste's. From 0.5, TruePPM will remember which rows these are: `F8` will keep finding
+them after you dismiss the receipt or reload the page, and will find them for a colleague
+who opens the same plan. A row drops out as soon as someone sets its duration, including
+setting it to the 1 day it already shows.
 
 **An Owner column is matched against the project's team, and the receipt says when it
 couldn't be.** A name is resolved against the people on *this* project — never a

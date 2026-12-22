@@ -31,7 +31,10 @@ from trueppm_api.apps.projects.models import (
     TaskRelation,
     TaskSuggestedAssignee,
 )
-from trueppm_api.apps.projects.serializers import CalendarExceptionSerializer
+from trueppm_api.apps.projects.serializers import (
+    DURATION_IS_PLACEHOLDER_HELP,
+    CalendarExceptionSerializer,
+)
 from trueppm_api.apps.timetracking.models import TimeEntry
 from trueppm_api.core.schema_fields import SyncChangesField
 
@@ -187,6 +190,10 @@ class SyncTaskSerializer(serializers.ModelSerializer[Task]):
     # by the same prefetch. NB: offline *rendering* additionally needs the field definitions
     # synced (deferred per ADR-0528); this map is forward-compatible until that lands.
     custom_fields = serializers.SerializerMethodField()
+    # The same reading the REST list serves (#2760): false on a container or milestone.
+    duration_is_placeholder = serializers.BooleanField(
+        source="has_placeholder_duration", read_only=True, help_text=DURATION_IS_PLACEHOLDER_HELP
+    )
 
     def get_custom_fields(self, obj: Task) -> dict[str, Any]:
         from trueppm_api.apps.projects.custom_field_values import build_custom_fields_map
@@ -220,6 +227,7 @@ class SyncTaskSerializer(serializers.ModelSerializer[Task]):
             "wbs_path",
             "status",
             "duration",
+            "duration_is_placeholder",
             "percent_complete",
             "notes",
             "planned_start",

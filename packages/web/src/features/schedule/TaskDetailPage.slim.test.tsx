@@ -44,6 +44,7 @@ const SLIM: TaskScheduleRow = {
   is_phase: false,
   parent_id: null,
   duration: 3,
+  duration_is_placeholder: false,
   remaining_duration: 3,
   percent_complete: 0,
   planned_start: null,

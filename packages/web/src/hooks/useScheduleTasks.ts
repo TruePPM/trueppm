@@ -93,6 +93,8 @@ export interface ApiTask {
   own_status?: string | null;
   own_estimate?: number | null;
   auto_container?: boolean;
+  /** Nobody chose `duration`; a bulk create defaulted it (#2760). */
+  duration_is_placeholder?: boolean;
   /** Server-computed phase verdict (ADR-0293, #1753). Absent on a server that
    *  hasn't shipped #1753 yet — `mapTask` maps a missing key to `undefined`,
    *  and callers fall back to the client-side derivation in `isPhaseTask()`. */
@@ -459,6 +461,7 @@ export function mapTask(t: ApiTask): Task {
     ownStatus: t.own_status,
     ownEstimate: t.own_estimate,
     autoContainer: t.auto_container,
+    durationIsPlaceholder: t.duration_is_placeholder,
     status: t.status,
     statusSource: t.status_source,
     statusRollupCount: t.status_rollup_count,

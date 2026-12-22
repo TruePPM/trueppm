@@ -115808,6 +115808,11 @@
                         ],
                         "description": "Unit this task's duration is entered and displayed in. Presentation only — `duration` is always working days.\n\n* `days` - Days\n* `hours` - Hours"
                     },
+                    "duration_is_placeholder": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True while `duration` is the default a bulk create stored because the row sent no duration. Cleared by the next write that sends `duration` or `planned_finish`, even with an unchanged value. False on a row with children and on a milestone, whose duration is not an estimate. False does not prove that a person chose the duration: rows created another way are never flagged."
+                    },
                     "structure_role": {
                         "allOf": [
                             {
@@ -116562,6 +116567,7 @@
                     "custom_fields",
                     "dates_locked_by_sprint",
                     "dor_blockers",
+                    "duration_is_placeholder",
                     "dwell_days",
                     "early_finish",
                     "early_start",
@@ -119704,6 +119710,11 @@
                         "readOnly": true,
                         "description": "Duration in working days"
                     },
+                    "duration_is_placeholder": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True while `duration` is the default a bulk create stored because the row sent no duration. Cleared by the next write that sends `duration` or `planned_finish`, even with an unchanged value. False on a row with children and on a milestone, whose duration is not an estimate. False does not prove that a person chose the duration: rows created another way are never flagged."
+                    },
                     "percent_complete": {
                         "type": "number",
                         "format": "double",
@@ -119927,6 +119938,7 @@
                     "deadline",
                     "delivery_mode",
                     "duration",
+                    "duration_is_placeholder",
                     "early_finish",
                     "early_start",
                     "estimate_status",
@@ -120368,6 +120380,11 @@
                             }
                         ],
                         "description": "Unit this task's duration is entered and displayed in. Presentation only — `duration` is always working days.\n\n* `days` - Days\n* `hours` - Hours"
+                    },
+                    "duration_is_placeholder": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True while `duration` is the default a bulk create stored because the row sent no duration. Cleared by the next write that sends `duration` or `planned_finish`, even with an unchanged value. False on a row with children and on a milestone, whose duration is not an estimate. False does not prove that a person chose the duration: rows created another way are never flagged."
                     },
                     "structure_role": {
                         "allOf": [
@@ -121130,6 +121147,7 @@
                     "custom_fields",
                     "dates_locked_by_sprint",
                     "dor_blockers",
+                    "duration_is_placeholder",
                     "dwell_days",
                     "early_finish",
                     "early_start",

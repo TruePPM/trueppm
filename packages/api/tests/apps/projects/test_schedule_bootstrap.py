@@ -47,6 +47,7 @@ EXPECTED_FIELDS = {
     "is_phase",
     "parent_id",
     "duration",
+    "duration_is_placeholder",
     "remaining_duration",
     "percent_complete",
     "planned_start",

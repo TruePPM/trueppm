@@ -703,6 +703,10 @@ def _apply_create(index: int, op: dict[str, Any], ctx: BulkContext, out: BulkOut
         "wbs_path": wbs_path,
         "is_subtask": is_subtask,
         "source_kind": ctx.source_kind,
+        # The caller gave no duration (nor a finish to derive one from), so the model
+        # default is about to stand in for an estimate. Recorded here because the
+        # stored `1` is indistinguishable from a chosen one afterwards (#2760).
+        "duration_is_placeholder": ("duration" not in data and data.get("planned_finish") is None),
     }
     if row_id is not None:
         save_kwargs["id"] = row_id

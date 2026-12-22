@@ -33,6 +33,7 @@ export { MilestoneDatePopover } from './MilestoneDatePopover';
 export { SprintPrompt } from './SprintPrompt';
 export { findRowByPredicate } from './rowWalk';
 export { usePasteMany } from './pasteMany/usePasteMany';
+export { rowNeedsPasteAttention } from './pasteMany/pasteDurationNav';
 export { PasteReceiptStrip } from './pasteMany/PasteReceiptStrip';
 export { PasteColumnMappingDialog } from './pasteMany/PasteColumnMappingDialog';
 export { isMultiRowPaste } from './pasteMany/parsePastedText';

@@ -359,7 +359,12 @@ vi.mock('@/hooks/useTaskMutations', async (importOriginal) => {
     ...actual,
     useIndentTask: () => ({ mutate: vi.fn(), isPending: false, variables: undefined }),
     useOutdentTask: () => ({ mutate: vi.fn(), isPending: false, variables: undefined }),
-    useUpdateTask: () => ({ mutate: updateTaskMutate, mutateAsync: updateTaskMutateAsync, isPending: false, variables: undefined }),
+    useUpdateTask: () => ({
+      mutate: updateTaskMutate,
+      mutateAsync: updateTaskMutateAsync,
+      isPending: false,
+      variables: undefined,
+    }),
     useDeleteTask: () => ({ mutate: deleteTaskMutate, isPending: false, variables: undefined }),
     useRestoreTask: () => ({ mutate: vi.fn(), isPending: false, variables: undefined }),
     useCreateTask: () => ({
@@ -3279,6 +3284,24 @@ describe('ScheduleView — F8/Shift+F8 unresolved-owner-token navigation (#2727,
     const preventDefault = vi.fn();
     act(() => capturedKeyBindings['f8']?.({ preventDefault } as unknown as KeyboardEvent));
     expect(preventDefault).toHaveBeenCalled();
+    expect(capturedBuildMode!.focus.state.rowId).toBe('u2');
+  });
+
+  it('F8 stops on a row nobody gave a duration, with no paste receipt showing (#2760)', () => {
+    mockTasks = [
+      { ...FIXTURE_TASKS[0], id: 'u1', wbs: '1', name: 'Plan', parentId: null },
+      {
+        ...FIXTURE_TASKS[0],
+        id: 'u2',
+        wbs: '2',
+        name: 'Build',
+        parentId: null,
+        durationIsPlaceholder: true,
+      },
+    ];
+    renderSchedule();
+    const e = { preventDefault: vi.fn() } as unknown as KeyboardEvent;
+    act(() => capturedKeyBindings['f8']?.(e));
     expect(capturedBuildMode!.focus.state.rowId).toBe('u2');
   });
 

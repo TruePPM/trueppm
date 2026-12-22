@@ -1348,6 +1348,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Returns an ``{items, total_count}`` envelope; ``truncated: true`` is added
         when more tasks match than were returned — narrow with a filter to see the
         rest rather than reasoning over a partial set.
+        ``duration_is_placeholder: true`` on a task means nobody gave it a duration and
+        the 1-day value is a server default; do not present it as an estimate.
 
         Args:
             project_id: The project's UUID (required).

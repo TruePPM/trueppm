@@ -1,40 +1,25 @@
 import type { Task } from '@/types';
-import { findRowByPredicate } from '../rowWalk';
 
 /**
- * Find the next (or previous) visible row whose id is in `needsDurationIds`,
- * wrapping around the list — F8 / Shift+F8 walking to a row a recent paste
- * created without a resolvable duration (#2724). These rows are legal, not
- * errors: the server defaults `duration` to 1 day, and this walk is how an
- * author reviews and fixes the guesses paste-many couldn't make.
+ * Whether F8 / Shift+F8 should stop on `task` for a reason that began with a paste:
+ * nobody has given it a duration, or its Owner cell matched nobody on the roster
+ * (#3033). One predicate, one key: the documented F8 wording is "a row that needs
+ * attention", and a binding per paste warning would add a key per warning.
  *
- * Scoped to the *last paste's* ids, not derived from task state — unlike the
- * unresolved-`@owner` walk, "needs a duration" has no token embedded in the
- * row to re-detect later, so the set is only meaningful while its receipt
- * strip is still showing.
+ * The duration half reads the server's `durationIsPlaceholder` (#2760), so it still
+ * works after the receipt is dismissed, after a reload, and for a collaborator who
+ * did not paste, and it stops as soon as someone sets a duration. `needsDurationIds`
+ * (this session's last paste) only covers a row whose server answer has not arrived.
+ *
+ * The dropped-owner half has no server fact behind it, so it lasts as long as the
+ * receipt does.
  */
-export function findMissingDurationRow(
-  visibleTasks: Task[],
-  needsDurationIds: ReadonlySet<string>,
-  currentId: string | null,
-  direction: 'forward' | 'backward',
-): Task | null {
-  if (needsDurationIds.size === 0) return null;
-  return findRowByPredicate(visibleTasks, currentId, direction, (task) =>
-    needsDurationIds.has(task.id),
-  );
-}
-
-/**
- * The rows F8 / Shift+F8 walk for the paste receipt that is showing: those
- * created without a resolvable duration, plus those whose Owner cell the roster
- * could not resolve (#3033). One union, one key — the documented F8 wording is
- * "a row that needs attention", and a separate binding for each paste warning
- * would add a key per warning. A row in both sets is walked once.
- */
-export function pasteAttentionIds(
+export function rowNeedsPasteAttention(
+  task: Task,
   needsDurationIds: ReadonlySet<string>,
   droppedOwnerIds: ReadonlySet<string>,
-): Set<string> {
-  return new Set([...needsDurationIds, ...droppedOwnerIds]);
+): boolean {
+  return (
+    droppedOwnerIds.has(task.id) || (task.durationIsPlaceholder ?? needsDurationIds.has(task.id))
+  );
 }

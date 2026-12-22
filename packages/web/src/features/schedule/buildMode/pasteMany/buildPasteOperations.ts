@@ -55,7 +55,7 @@ export interface BuiltPasteBatch {
   /** Rows created without the owner their cell asked for, with the text that failed
    *  and why. The receipt reports the two reasons as separate counts; the row ids are
    *  carried so a later change can walk to them the way F8 walks `needsDurationIds`,
-   *  which `usePasteMany` now unions into the F8 walk (#3033). */
+   *  which `rowNeedsPasteAttention` does for the F8 walk (#3033). */
   droppedOwners: DroppedOwner[];
 }
 
@@ -168,8 +168,7 @@ export function buildPasteOperations(
   // `tasks/bulk` rejects that whole row — so a task would be lost, not just its estimate.
   canWriteEstimates = true,
 ): BuiltPasteBatch {
-  const { nameIndex, durationIndex, ownerIndex, unitsIndex, pertIndices } =
-    columnIndices(columns);
+  const { nameIndex, durationIndex, ownerIndex, unitsIndex, pertIndices } = columnIndices(columns);
   // The header row named the columns, it did not describe a task — it must never
   // reach the batch as a row of its own (`inferColumns` already excluded it from
   // its own shape-sampling; this is the corresponding exclusion for row building).

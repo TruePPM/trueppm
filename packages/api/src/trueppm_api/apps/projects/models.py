@@ -331,6 +331,10 @@ _HISTORY_EXCLUDED_TASK = [
     # milestone_link_on (#5089) is CPM output too: the engine's link-instant
     # hand-back, never a user edit.
     "milestone_link_on",
+    # duration_is_placeholder (#2760) is server bookkeeping that only moves with a
+    # `duration` write, which history already records. Tracking it would name a field
+    # no client sent in the ADR-0217 merge header.
+    "duration_is_placeholder",
     # Seed provenance (ADR-0786 §6). edited_at is excluded for a hard reason, not
     # to save space: it changes on *every* human write by construction, so tracking
     # it would name it in every ADR-0217 field-level merge header and make it a
@@ -4265,6 +4269,22 @@ class Task(VersionedModel):
             "Presentation only — `duration` is always working days."
         ),
     )
+    # Nobody has given this row a duration: `tasks/bulk/` created it without one and
+    # the model default filled in (#2760). Kept as a column because the default (1) is
+    # also a legitimate estimate, so the value alone cannot say which it is. It is a
+    # fact about the AUTHOR's estimate, so it survives the row becoming a container
+    # (the estimate is parked in `own_estimate`) or a milestone. Readers want
+    # `has_placeholder_duration`, which answers for `duration` as it stands now.
+    # `db_default` keeps a previous-image pod's INSERT valid mid-rollout.
+    duration_is_placeholder = models.BooleanField(
+        default=False,
+        db_default=False,
+        editable=False,
+        help_text=(
+            "Set when a bulk create omitted the duration and the default was stored; "
+            "cleared by the next write that supplies one."
+        ),
+    )
     # Declared identity (#2950). Governs rendering, board grouping, creation
     # affordances and vocabulary — never computation. See StructureRole.
     structure_role = models.CharField(
@@ -5107,6 +5127,17 @@ class Task(VersionedModel):
                 old_status=old_status,
                 new_status=self.status,
             )
+
+    @property
+    def has_placeholder_duration(self) -> bool:
+        """Whether ``duration``, as it reads now, is a default nobody chose (#2760).
+
+        False while the row is a container or a milestone even if the column is set:
+        ``duration`` is then a rollup or a pinned zero, not the default. The column is
+        left alone so the answer comes back if the row returns to being work.
+        Reads only columns of this row, so serializing it adds no query.
+        """
+        return self.duration_is_placeholder and self.own_estimate is None and not self.is_milestone
 
     def clean_fields(self, exclude: Collection[str] | None = None) -> None:
         """Validate fields, keeping NULL ``estimate_status`` valid while ``''`` is not.

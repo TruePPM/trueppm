@@ -186,6 +186,22 @@ def test_daily_generates_within_horizon_not_eagerly(template: Task) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("placeholder", [True, False])
+def test_an_occurrence_copies_whether_the_duration_was_chosen(
+    template: Task, placeholder: bool
+) -> None:
+    """The occurrence copies the template's duration, so a defaulted one stays marked (#2760)."""
+    Task.objects.filter(pk=template.pk).update(duration_is_placeholder=placeholder)
+    template.refresh_from_db()
+    rule = _make_rule(template)
+    _generate_due_occurrences(rule, horizon_days=2, now=NOON)
+    spawned = Task.objects.filter(recurrence_rule=rule).values_list(
+        "duration_is_placeholder", flat=True
+    )
+    assert set(spawned) == {placeholder}
+
+
+@pytest.mark.django_db
 def test_weekly_only_generates_matching_weekdays(template: Task) -> None:
     # Monday (bit 1) + Wednesday (bit 4) = 5.
     rule = _make_rule(template, frequency=TaskRecurrenceFrequency.WEEKLY, weekdays=5)
