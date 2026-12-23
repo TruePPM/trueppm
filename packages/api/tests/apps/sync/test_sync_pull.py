@@ -1780,7 +1780,7 @@ def test_paged_delta_serves_each_rollup_row_exactly_once(
         for n in range(3)
     ]
     since = authed_client.get(_url(project), {"since": "0"}).data["timestamp"]
-    for t in [chain[-1], *loose]:
+    for t in [chain[3], chain[-1], *loose]:
         t.percent_complete = 40
         t.save()
 
