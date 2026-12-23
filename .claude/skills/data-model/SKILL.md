@@ -34,6 +34,9 @@ Design Django models following TruePPM conventions.
 - Always test migrations forward AND backward (reversible migrations)
 - Large tables: use `AddField` + `RunSQL` for index creation (avoid lock contention)
 
+## Column ownership
+- State which columns are user-written and which are computed. A background recompute writes only the computed ones; a column both can write needs a version predicate on the write or a single owner. Check every bulk-update field list against the serializer's writable fields.
+
 ## Output Format
 For each model, produce:
 1. Django model class with all fields, indexes, and constraints

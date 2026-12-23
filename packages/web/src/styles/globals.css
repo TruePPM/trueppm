@@ -321,6 +321,9 @@
     --amber:    #DE9326;  --amber-d:  #9C6614;  --amber-l:  #FBF0DC;
     --crit:     #CF4438;  --crit-d:   #A8352B;  --crit-l:   #FBE6E4;
     --info:     #2F6FD1;  --info-l:   #E5EEFB;  --violet:   #6D4AC4;  --agile: #6D4AC4;
+    /* --agile (#2654, web rule 491): a data encoding for the scrum delivery mode
+       (row gutter, canvas band, legend swatch), never a surface theme or a
+       register cue keyed to methodology. */
     --teal:     #0D9488;  --kanban:   #0D9488;
 
     /* radius · elevation · motion (golden) */

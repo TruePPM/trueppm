@@ -44,6 +44,7 @@ These rules are enforced at review time. Violations block merge.
 395. **When a fix's acceptance is "N surfaces state one message", a source scan for the canonical LITERAL cannot enforce it — the scan sees re-typing, and re-typing is never the failure mode; divergence is.** → [rule](../../docs/design/invariants/395-when-a-fix-s-acceptance-is-n-surfaces-state-one-message-a.md)
 414. **A forbidden-shape source scan must match the code SHAPE the violation takes, not a bare substring search for the forbidden text — a substring search also flags the prose that documents the bug it forbids.** → [rule](../../docs/design/invariants/414-a-forbidden-shape-source-scan-must-match-the-code-shape.md)
 451. **Plain language first, jargon behind a disclosure.** → [rule](../../docs/design/invariants/451-plain-language-first-jargon-behind-a-disclosure.md)
+491. **Warmth on decoration, formality on data: register follows what a surface is (working surface or artifact quoted upward), never the methodology behind the work.** → [rule](../../docs/design/invariants/491-register-follows-what-a-surface-is.md)
 
 ## Accessibility floors
 

@@ -48,6 +48,8 @@ Uniformity or Sustainability rates MEDIUM or LOW.
 - Are spacing, typography, and component sizes consistent with Tailwind defaults?
 - Do mobile and web versions of the same feature feel like the same product?
 
+**Shared formatters.** When a shared formatter exists for a value class (dates, instants, durations, currency), a direct locale or `Intl` formatting call in feature code is a finding. Propose or extend a lint rule for it rather than fixing only that site.
+
 ### 3. Responsiveness
 - Does the layout adapt at 428px, 768px, 1024px, 1280px breakpoints?
 - Are touch targets ≥44px on mobile?
@@ -120,6 +122,8 @@ These are concrete patterns derived from prior pre-release audit findings that s
 - **Conditional permission-gated affordances** — admin-only or role-restricted controls must be hidden entirely from the DOM (`{isAdmin && (...)}`), never rendered as `disabled` with reduced opacity. A disabled focusable button announces "[label], dimmed" to screen readers and is a dead affordance. Grep: `grep -rnE 'disabled=\{!(isAdmin|isOrgAdmin|isPMOAdmin|hasRole)' packages/web/src/`.
 
 ### 6.2 OSS / Enterprise Boundary Surfacing (governed by rule 231 / ADR-0266)
+
+**Before accepting any Enterprise badge or disabled Enterprise control, confirm OSS does not already ship the capability**: search the API URL routes, the models and the published docs for the noun. A mislabel is a boundary bug, not a copy nit.
 
 The shared goal is unchanged: an OSS surface bordering Enterprise must not make *missing* Enterprise features read as *broken or unfinished OSS*. What changed (ADR-0266, frontend **rule 231**) is the **preferred remedy** and, critically, the recognition that the OSS daily path must **not** carry ambient upsell — TruePPM's adoption-first GTM means the free tier is complete for one team, and the Enterprise need is discovered *structurally at the seam*, not through padlocks sprinkled across the shell.
 
@@ -197,6 +201,8 @@ Severity: a primary daily surface that is route-only, or a headline advertised c
 ### Enterprise controls on team-scoped surfaces (rule 231)
 
 Sweep project-settings, program-settings and modal surfaces as well as the daily-path shell for disabled or locked controls that advertise Enterprise capability ("Learn about Enterprise", locked rows, greyed-out formats). A dead Enterprise control on a surface a team uses to run its own project is a premature upsell, and it is worse when it does not check the running edition.
+
+A sweep that runs only on diffs never reaches old violations. The rule is held between audits by a standing test that fails on a disabled control carrying Enterprise copy outside an allowlist of seams; when the sweep finds a shape that test misses, extend the test in the same change.
 
 ## Output Format
 

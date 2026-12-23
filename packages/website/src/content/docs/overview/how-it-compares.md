@@ -20,7 +20,7 @@ footnotes, because vendor packaging changes and a stale citation is worse than
 none — re-verify against the linked source before quoting one. The LibrePlan
 Monte Carlo footnote cites LibrePlan's own source files, not its feature list,
 because the distinction it draws is a methodological one that a feature list
-cannot settle. The rest of the claims in both tables reflect our
+cannot settle. The rest of the claims in the other tables reflect our
 own reading of each vendor's public documentation and product pages; they are not
 individually dated and footnoted, so treat them as directionally correct rather than
 independently audited. Claims about TruePPM's own capabilities are checkable against
@@ -232,6 +232,46 @@ TruePPM does not have them. See
 infrastructure with a real API, a team that works in sprints without the PM
 maintaining a parallel plan, probabilistic forecasts without buying a second product,
 and an engine you can verify rather than trust.
+
+## Against modern work management
+
+Asana, monday.com, ClickUp and Linear are where many evaluators arrive from, and this
+comparison is about a category rather than a feature audit: we have not source-checked
+these products the way we checked LibrePlan, their plans change often, and several offer
+timeline views, dependencies or a critical-path highlight on some tiers. Check the tier
+you would actually be on.
+
+| | TruePPM | Modern work management (as a category) |
+|---|---|---|
+| Where dates come from | **Computed** by a CPM engine from durations, dependencies and a working calendar | Mostly entered by people; some tools shift dependent items when one moves |
+| Critical path and float | Both, on every task | Varies by product and plan; a timeline view is not by itself either one |
+| Forecast finish date | **P50 / P80 / P95** from Monte Carlo over the whole dependency network | Not the category's focus |
+| Self-hosted | **Yes**, Apache 2.0 | Primarily vendor-hosted SaaS |
+| Breadth: custom fields and statuses, automations, templates, docs | **Narrow** — six fixed statuses, no automation builder, no docs surface | **Far broader** |
+| Polish and onboarding | Pre-1.0, with rough edges | **Much more refined** |
+| Integrations | Few | **Large app marketplaces** |
+| Mobile | No native app (an installable web app ships in 0.5) | **Native iOS and Android apps** |
+
+If your work is a list of items with owners and due dates, and nobody needs to know which
+slip moves the end date, **use one of these tools**. They will serve you better than
+TruePPM does. TruePPM is for the plan where one task's delay moves another's start and
+somebody has to say, with a probability, when the whole thing finishes.
+
+## If you run on a spreadsheet plus Jira
+
+This is the starting point TruePPM is built for: a schedule in Excel or Google Sheets
+that somebody keeps in step with Jira by hand, on a project where Primavera P6 would be
+overkill. The spreadsheet holds the dates and Jira holds the work, so neither one can
+tell you what a slip costs.
+
+- **Bring the spreadsheet in.** [CSV / Excel import](/features/csv-import-export/)
+  shipped in 0.4: map the columns, and the rows become a network the engine can schedule.
+- **Keep Jira.** Each contributor can mirror their own assigned issues into My Work, one
+  way and read-only. That is a personal view, not a project-wide sync: it does not build
+  the schedule from your Jira project. For that there is a basic
+  [offline import](/features/jira-import/) of a Jira Server or Data Center XML export.
+- **What you give up.** A spreadsheet takes any column and any formula you like, and
+  TruePPM does not. Jira stays the better issue tracker.
 
 ## On Monte Carlo pricing
 

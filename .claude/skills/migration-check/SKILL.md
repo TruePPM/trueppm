@@ -68,6 +68,7 @@ You are auditing Django migrations for a TruePPM branch before merge.
   dedicated `chore/squash-migrations` branch after a major release
 
 - [ ] **Additive does not mean downtime-free.** For every `AddConstraint`, non-concurrent `AddIndex`, `ExclusionConstraint`, or `RunSQL CREATE EXTENSION` in the release's migration set, check whether it takes a table lock proportional to row count or needs a database privilege. If it does, check that the release's upgrade notes (`getting-started/upgrade.md`) name it. Upgrade notes that list only the destructive ops, and claim "no downtime beyond migrate", are wrong when an additive op locks a large table. `make migration-upgrade-notes-check` (`api:migration-upgrade-notes`) enforces the naming half for unreleased migrations; it cannot judge whether the note is accurate.
+- [ ] **Search the whole published docs tree before reporting operator documentation as missing** (`grep -rn "<term>" packages/website/src/content/docs/`), and quote the command in the finding. The upgrade page is not the only place a step can be documented.
 
 ## How to Verify Locally
 

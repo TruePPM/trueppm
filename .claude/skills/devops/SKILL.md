@@ -55,6 +55,13 @@ Tag → all above + deploy production + publish PyPI (scheduler)
 - Backups: pg_dump daily, WAL archiving for point-in-time recovery
 - Schema changes: online-only (no exclusive locks on large tables)
 
+## Background tasks
+- A broad per-item exception handler in a task re-raises the soft time limit signal (or documents why not); a sweep over an unbounded set is ordered and resumable.
+
+## Drills and mirrored config
+- A drill pins the shape it claims to exercise (replica count, rollout strategy) independently of production-tuned values, and asserts that the shape was actually observed.
+- When the same setting is rendered into more than one config surface, a script enforces parity between them; a per-review read does not hold.
+
 ## Monitoring
 - Prometheus metrics: django-prometheus middleware + custom business metrics
 - Grafana dashboards: API latency (p50/p95/p99), Celery queue depth, WS connections

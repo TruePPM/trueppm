@@ -119,6 +119,10 @@ checklist inline:
 ### Sibling write-path parity
 - When the diff adds a side effect to one write path (parent resync, rollup, broadcast, audit row) or adds a gate to it, list every other path that writes the same model (REST, sync upload, importers, service helpers) and confirm each got the same change, or is tracked as a deliberate divergence. A fix landed on one path only is a regression waiting on whichever client uses the other.
 
+### Mirrored config and CI drills
+- A change to one of several mirrored config surfaces (proxy configs, chart templates, compose files) needs a script-enforced parity check across all of them. Run the existing one; if the value it does not cover drifted, extend the script rather than comparing by eye.
+- A drill that claims a shape (more than one replica, a rolling update) sets that shape itself instead of inheriting it from production-tuned values, and asserts it was observed.
+
 ### Stale Mocks
 - [ ] If a module's exported API changed (new function, renamed arg, removed export),
   every test file that mocks that module has been updated

@@ -111,6 +111,7 @@ When the test exists because a bug was found, scaffold for the **class**:
   declared schema and an actual response — the durable test asserts the *invariant between
   them*. A 0.4 blocker survived ~99% line coverage because every test checked each path in
   isolation and none checked that they agreed.
+- **Port negative tests across the peer set.** When a fix lands on one member of a set of peers (importers, exporters, job types, sibling endpoints), port its negative tests to every sibling in the same MR. A test named "never X" must not assert a risky complement of X as intended behavior without a comment citing the security decision that allows it.
 - **Guard against vacuous passes.** A parametrized or scanning test that matches zero cases
   passes silently. Assert a non-zero denominator.
 

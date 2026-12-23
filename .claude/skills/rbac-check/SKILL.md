@@ -12,6 +12,16 @@ description: >
 
 You are auditing TruePPM's role-based access control for a new or modified endpoint.
 
+## Run with security-review
+
+On a branch diff this is **Checklist A** of one shared gate: read the diff once, run this
+checklist, then run `security-review`'s as Checklist B over the same read, following
+"Pre-MR gate on a diff" in `.claude/skills/security-review/SKILL.md`. Report them under
+separate headings and record both `gate: rbac-check` and `gate: security-review` ledger
+lines. A role-matrix PASS does not answer the object-level or who-receives-the-output
+questions; answer those in Checklist B. A full-codebase audit (`pre-release`) still runs
+the two skills separately.
+
 ## TruePPM's 5-Role Model
 
 | Role | Scope | Key Permissions |
@@ -23,6 +33,8 @@ You are auditing TruePPM's role-based access control for a new or modified endpo
 | `Viewer` | Project | Read-only across all project data |
 
 ## Checklist
+
+**Cross-surface rules:** read `.claude/security-invariants.md`. If the diff touches a rule listed there, check every surface in its table, not only the ones in the diff, and report a surface that does not enforce it.
 
 ### Authentication
 - [ ] Every viewset/view has `permission_classes` explicitly set — no implicit defaults
@@ -53,6 +65,9 @@ You are auditing TruePPM's role-based access control for a new or modified endpo
 - [ ] Write serializers explicitly list `fields` — no `__all__`
 - [ ] `read_only_fields` covers server-computed values (`server_version`, CPM outputs)
 - [ ] User-controlled FK fields validate the related object belongs to the same project
+
+### Who receives the output
+- [ ] **A persisted job, artifact or download built with the requester's permissions is readable only by that requester** — the role matrix says who may create it; this row says who may read it. Check list, detail, download and de-duplication each: access keyed to the parent resource hands one caller's view to every role that can reach the parent.
 
 ### Gate parity across write paths
 - [ ] For every model with more than one write path (REST, sync upload, importers, service helpers), the create/update/delete role gate is identical on every path, or the difference is documented at both sites. A gate added to REST later (e.g. a plan-author check) is the usual source of drift; enumerate the writers by grepping `.objects.create(`/`.save(`/`.soft_delete(` for the model, not by recalling them.

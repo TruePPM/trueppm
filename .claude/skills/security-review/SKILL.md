@@ -15,6 +15,36 @@ You are a security architect reviewing TruePPM code, configuration, or design.
 
 ## When Invoked
 
+### Pre-MR gate on a diff: one read, two checklists with `rbac-check`
+
+When a branch changes views, serializers, permissions, URLs, consumers, auth, sync or
+upload paths, `rbac-check` and `security-review` are **one gate invocation**. Read the diff
+once (with the views, services and querysets it reaches), then run two labeled checklists
+over that one read, in this order. Invoking either skill name runs both. Skip Phase 1
+below: its sub-agents scan the whole repository, which is for a full audit, not a diff.
+
+- **Checklist A: role matrix** — every item in `.claude/skills/rbac-check/SKILL.md`.
+- **Checklist B: OWASP, IDOR and exposure** — the Review Checklist and every later section
+  of this file that the diff touches.
+
+Checklist A does not absorb these two questions. Answer both explicitly, per endpoint,
+job or artifact, in Checklist B even when A passed:
+
+1. **Object level** — is *this* object checked against *this* caller, not only the
+   caller's role somewhere?
+2. **Who receives the output** — for anything computed with the caller's permissions
+   (a response, export, job result, notification or broadcast), who else can read it?
+
+Report the two checklists under separate headings, each with its own verdict, and record
+**two** ledger lines even when one finds nothing:
+
+```
+gate: rbac-check — <N> findings
+gate: security-review — <M> findings
+```
+
+Count a finding once, under the checklist whose item caught it.
+
 ### Phase 1 — Research (Sonnet sub-agents, in parallel)
 
 Spawn these sub-agents concurrently using the Agent tool with `subagent_type: "Explore"` and `model: "sonnet"`. Pass both on every call, and end every prompt with this line: *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*
@@ -33,12 +63,16 @@ Using the research results, evaluate each finding against the checklist below. P
 
 ## Review Checklist
 
+**Cross-surface rules:** read `.claude/security-invariants.md`. If the diff touches a rule listed there, check every surface in its table, not only the ones in the diff, and report a surface that does not enforce it.
+
 ### Authentication & Authorization
 - [ ] JWT tokens: short-lived access (15min), refresh rotation enabled, secure storage
 - [ ] API keys: hashed in DB, scoped per-project, revocable
 - [ ] RBAC: every viewset has explicit permission classes (no default allow)
 - [ ] Object-level permissions: users cannot access other projects' data
 - [ ] **Destructive/replace operations keyed on a natural key verify caller ownership** — any delete-or-replace path that locates its target by a user-supplied natural key (code, slug, name, email, external id) must verify the caller's ownership/membership of the matched row *and* honor any sample/seed/tombstone guard before deleting. A natural key collides across users — it is never a cross-user identity. Flag any "look up by natural key, then delete/overwrite" path that skips the membership check or the protected-row guard.
+- [ ] **An import or create path never writes children into a row it merely matched by name** — a path that resolves a caller-supplied name or slug against a shared catalog must either create its own row or match on full semantic identity, and must not add or change child rows under a row this request did not create. For every name lookup and get-or-create in importer and create code, ask who else owns the row that comes back.
+- [ ] **Output computed with the requester's permissions is keyed to the requester** — for every persisted job, artifact or download whose content depends on who asked, list, detail, download and de-duplication are all keyed to the requester, not only to the parent resource. A second caller with less access must get neither the first caller's result nor a de-duplicated handle to it.
 - [ ] WebSocket auth: JWT validated on connect, not just in headers
 - [ ] **Permission classes fail CLOSED when they cannot resolve their subject** — a permission class that locates its scope object (project, board, program, org) from a URL kwarg, query param, or request body must `return False` when that lookup yields nothing, not fall through to `return True`. The dangerous shape is a guard written as "if I can find the project and the caller is not a member, deny" — which silently permits every request where the project cannot be resolved at all (renamed kwarg, collection-level `@action`, `?project=` filter instead of a path segment, nested route the class was not written for). Read each `IsProject*`/`IsBoard*`/`IsOrg*` class's resolution step and confirm the not-found branch denies. Also confirm the class is actually *reached*: a `permission_classes` list shadowed by a `get_permissions()` override, or a declarative class whose URL kwarg name does not match the route, is inert regardless of what it returns.
 - [ ] **Every identity-linking path states its rule for privileged accounts** — any path that binds an external identity or claim to an existing local account by matching an attribute (SSO verified-email auto-link, invite accept, importer, directory sync) must either refuse superuser/staff targets or require an explicit operator opt-in, and must refuse before writing the link row. Otherwise whoever controls a matching address at the IdP owns the account. Grep the auth app for `is_superuser`/`is_staff`: zero hits on a linking path is the finding.
@@ -175,7 +209,16 @@ For each finding:
 **Risk**: What could happen if exploited
 **Remediation**: How to fix it
 **Priority**: Fix now / Fix before release / Track
+**Regression test**: path::test_name (required once the finding is confirmed)
 ```
+
+**A confirmed finding that is fixed lands with a pinned regression test in the same MR.**
+"Add it to a follow-up issue" does not fill the field. The test cites the issue number in
+its docstring, exercises the specific fail-closed (or fail-open) boundary rather than a
+happy path, and has been seen to fail with the guard removed. Where the guard can be
+dropped or reordered by a refactor, call it directly as well as over HTTP (the pattern of
+`packages/api/tests/apps/integrations/test_auth_guard_branches.py`). A finding that is
+reported but not fixed writes `none (not fixed)` and keeps its Priority.
 
 Severities: CRITICAL (exploitable, data exposure), HIGH (likely exploitable),
 MEDIUM (defense-in-depth gap), LOW (hardening opportunity), INFO (best practice).

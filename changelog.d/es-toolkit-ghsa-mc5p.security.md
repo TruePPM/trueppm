@@ -1,0 +1,1 @@
+The web client and docs site now resolve `es-toolkit` 1.54.0, clearing GHSA-mc5p-3gj7-h877. The docs site's build-time `domutils` now resolves 4.1.x through an npm override (it was 3.2.2), clearing GHSA-42h4-gpjh-8xhf and four moderate `domutils` advisories fixed in 4.1.0.
