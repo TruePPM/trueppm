@@ -861,6 +861,20 @@ describe('<SettingsShell> rail filter (#2320)', () => {
     expect(screen.queryByText('System')).not.toBeInTheDocument();
   });
 
+  it('badges a read-only section in filter results, inside its accessible name (#2326)', () => {
+    const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === 'access')!;
+    item.readOnly = true;
+    try {
+      renderShell();
+      // Unfiltered, the rail is browsed by position and carries no badge.
+      expect(screen.getByRole('button', { name: 'Access' })).toBeInTheDocument();
+      fireEvent.change(filterInput(), { target: { value: 'access' } });
+      expect(screen.getByRole('button', { name: /^Access\s*Read-only$/ })).toBeInTheDocument();
+    } finally {
+      delete item.readOnly;
+    }
+  });
+
   it('matches on keywords, not just the visible label', () => {
     renderShell();
     // "rbac" is a keyword on Access, not in its label.

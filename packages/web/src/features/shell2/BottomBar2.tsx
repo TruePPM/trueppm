@@ -88,7 +88,12 @@ export function BottomBar2() {
           </button>
         </Tooltip>
         {right.map(tab)}
-        <button type="button" onClick={() => openPalette(true)} className={TAB}>
+        <button
+          type="button"
+          aria-label="Search tasks, people, epics, projects and settings"
+          onClick={() => openPalette(true)}
+          className={TAB}
+        >
           <SearchIcon className="h-[22px] w-[22px]" aria-hidden="true" />
           Search
         </button>

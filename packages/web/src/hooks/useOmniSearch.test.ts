@@ -24,7 +24,14 @@ function makeWrapper(qc: QueryClient) {
 }
 
 function envelope(results: unknown) {
-  return { data: { count: Array.isArray(results) ? results.length : 0, next: null, previous: null, results } };
+  return {
+    data: {
+      count: Array.isArray(results) ? results.length : 0,
+      next: null,
+      previous: null,
+      results,
+    },
+  };
 }
 
 describe('useOmniSearch', () => {
@@ -61,6 +68,16 @@ describe('useOmniSearch', () => {
     expect(getMock).toHaveBeenCalledWith('/me/search/', {
       params: { q: 'login', type: 'epic,story,task,milestone' },
     });
+  });
+
+  it('reports hasMore when the server holds further pages (#3895)', async () => {
+    getMock.mockResolvedValueOnce({
+      data: { count: 80, next: '/next', previous: null, results: [] },
+    });
+
+    const { result } = renderHook(() => useOmniSearch('login'), { wrapper: makeWrapper(qc) });
+
+    await waitFor(() => expect(result.current.hasMore).toBe(true));
   });
 
   it('is inert when disabled — never hits the network', async () => {

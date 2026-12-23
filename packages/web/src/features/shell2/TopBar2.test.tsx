@@ -17,10 +17,18 @@ afterEach(() => {
   mockBreakpoint = 'sm';
 });
 
+// Both triggers carry the same name and only CSS (which jsdom does not apply)
+// hides one, so pick by the breakpoint class.
+function searchTrigger(at: 'phone' | 'desktop') {
+  return screen
+    .getAllByRole('button', { name: 'Search tasks, people, epics, projects and settings' })
+    .find((b) => b.classList.contains('md:hidden') === (at === 'phone'))!;
+}
+
 describe('TopBar2 phone quick-find (#1592)', () => {
   it('shows a Search icon button on a phone that opens the palette by tap', () => {
     render(<TopBar2 />);
-    const btn = screen.getByRole('button', { name: 'Search projects and tasks' });
+    const btn = searchTrigger('phone');
     expect(btn).toHaveAttribute('aria-haspopup', 'dialog');
     // 44px target, and hidden from md up where the labelled ⌘K trigger takes over.
     expect(btn.className).toContain('h-11');
@@ -34,7 +42,7 @@ describe('TopBar2 phone quick-find (#1592)', () => {
   it('keeps the desktop trigger alongside it, opening the same palette', () => {
     mockBreakpoint = 'lg';
     render(<TopBar2 />);
-    fireEvent.click(screen.getByRole('button', { name: /Search or run a command/ }));
+    fireEvent.click(searchTrigger('desktop'));
     expect(useCommandPaletteStore.getState().open).toBe(true);
   });
 });

@@ -148,6 +148,7 @@ import { RecalculatingBadge } from '@/features/project/RecalculatingBadge';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { UnscheduledGutter } from './UnscheduledGutter';
 import { MobileSchedule } from './mobile/MobileSchedule';
+import { ScheduleSearchButton } from './ScheduleSearchButton';
 import { useUnscheduledTasks } from '@/hooks/useUnscheduledTasks';
 import { computePlannedByPhase, type PhasePlannedBadge } from './plannedByPhase';
 import { computeRowModes, type RowMode } from './deliveryModePresentation';
@@ -161,6 +162,7 @@ import {
   type ClassificationError,
 } from './classification/useClassificationPopover';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useShellStore } from '@/stores/shellStore';
 import {
   ToolbarOverflowMenu,
   type ToolbarOverflowItem,
@@ -6861,6 +6863,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
   // corollary) — and it leaves a control's location dependent on a scroll
   // offset nothing announces. The ladder demotes instead, so every control has
   // exactly one place at any given width.
+  const sidebarCollapsed = useShellStore((st) => st.sidebarCollapsed);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const overflowSlotRef = useRef<HTMLButtonElement>(null);
   const demotionLiveRef = useRef<HTMLSpanElement>(null);
@@ -6887,6 +6890,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
     projectId ?? '',
     pendingCount > 0,
     visibleTasks.length,
+    sidebarCollapsed,
   ].join('|');
   const { step: fitStep } = useToolbarFit(toolbarRef, !isMobile, inventorySignature, ladder);
   useDemotionAnnounce({
@@ -7053,6 +7057,8 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
           })}
         />
       )}
+      {/* Only while the collapsed rail hides the sidebar's ⌘K opener (#3895). */}
+      {sidebarCollapsed && <ScheduleSearchButton />}
       {/* Session trail (#2948). Lives in the toolbar rather than the Forecast
           strip the prototype drew it in: that strip early-returns whenever there
           is no Monte Carlo result yet, which is exactly the fresh project where

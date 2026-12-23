@@ -84,12 +84,13 @@ export function TopBar2() {
       <StatusSlot />
       <button
         type="button"
+        aria-label="Search tasks, people, epics, projects and settings"
         onClick={() => openPalette(true)}
         // 32px visual on a 48px bar; the sized `before:` box makes it a 44px target (rules 5, 330).
         className="relative hidden h-8 items-center gap-2 rounded-md border border-p1-hairline bg-p1-surface-0 px-2.5 text-xs text-p1-text-3 before:absolute before:left-0 before:top-1/2 before:h-11 before:w-full before:-translate-y-1/2 before:content-[''] hover:border-p1-hairline-strong hover:text-p1-text-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-p1-focus md:flex md:w-[220px] lg:w-[260px]"
       >
         <SearchIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-left">Search or run a command</span>
+        <span className="min-w-0 flex-1 truncate text-left">Search tasks, people…</span>
         <kbd className="rounded border border-p1-hairline bg-p1-surface-2 px-1 font-mono text-xs leading-4 text-p1-text-2">
           {modifierKeyLabel()}K
         </kbd>
@@ -97,7 +98,7 @@ export function TopBar2() {
       {/* Phone quick-find (#1592): the same palette as ⌘K, opened by tap. 44px target. */}
       <button
         type="button"
-        aria-label="Search projects and tasks"
+        aria-label="Search tasks, people, epics, projects and settings"
         aria-haspopup="dialog"
         onClick={() => openPalette(true)}
         className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-p1-text-2 hover:text-p1-text-1 focus:outline-none focus:ring-2 focus:ring-p1-focus md:hidden"

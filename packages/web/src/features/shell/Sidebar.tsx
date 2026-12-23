@@ -1282,12 +1282,12 @@ function JumpTier({
       <button
         type="button"
         onClick={() => openPalette(true)}
-        aria-label="Search or jump to (command palette)"
+        aria-label="Search tasks, people, epics, projects and settings (command palette)"
         aria-keyshortcuts="Meta+K Control+K"
         className="flex w-full items-center gap-2 h-8 rounded-control border border-chrome-border/15 bg-chrome-surface-raised px-2.5 text-chrome-text-secondary hover:text-chrome-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:ring-offset-chrome-surface"
       >
         <SearchIcon className="h-4 w-4 shrink-0" />
-        <span className="text-[13px]">Search or jump to…</span>
+        <span className="text-[13px]">Search tasks, people…</span>
         <kbd className="tppm-mono ml-auto shrink-0 rounded-chip border border-chrome-border/20 px-1.5 py-0.5 text-xs">
           {modifierKeyLabel()}K
         </kbd>

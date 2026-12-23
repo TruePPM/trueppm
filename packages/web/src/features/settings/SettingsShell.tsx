@@ -1,3 +1,4 @@
+import { READ_ONLY_BADGE } from './readOnlyBadge';
 import {
   Fragment,
   useCallback,
@@ -72,6 +73,12 @@ export interface SettingsNavItem {
    * explicitly rather than infer it from `to`.
    */
   external?: boolean;
+  /**
+   * An operator-status section: it reports a value whose lever is an env var or
+   * Helm value, so nothing on it can be changed here (web-rule 274). Badges the
+   * row in the rail filter and in ⌘K so that is known before clicking (#2326).
+   */
+  readOnly?: boolean;
 }
 
 export interface SettingsNavGroup {
@@ -790,6 +797,14 @@ export function SettingsShell({
                           {item.icon}
                         </span>
                         {item.label}
+                        {/* Only on filter results (#2326): the unfiltered rail is
+                        browsed by position, a search result is chosen blind. Real
+                        text, so it is part of the button's accessible name. */}
+                        {item.readOnly && trimmedRailFilter && (
+                          <span className="tppm-mono ml-auto shrink-0 rounded-chip border border-neutral-border px-1.5 text-xs font-normal text-neutral-text-secondary">
+                            {READ_ONLY_BADGE}
+                          </span>
+                        )}
                         {/* Route-departure tool page (#2252): a trailing ↗ signals
                         "opens a separate page" so these items don't read as
                         scroll-spy sections. aria-hidden — the label carries the

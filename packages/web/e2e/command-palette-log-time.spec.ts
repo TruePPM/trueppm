@@ -48,7 +48,9 @@ async function setup(page: Page, opts: { selfRole?: number; seed?: boolean } = {
   // `goto` resolves before the app has mounted (the shell also waits on the
   // /edition/ read), and a ⌘K pressed before then is dropped. Wait for the shell.
   await expect(
-    page.getByRole('button', { name: 'Search or jump to (command palette)' }),
+    page.getByRole('button', {
+      name: 'Search tasks, people, epics, projects and settings (command palette)',
+    }),
   ).toBeVisible();
 }
 

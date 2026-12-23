@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { useProjects } from '@/hooks/useProjects';
 import { usePrograms } from '@/hooks/usePrograms';
 import { useProjectId } from '@/hooks/useProjectId';
+import { useProgramId } from '@/hooks/useProgramId';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useResourceSearch } from '@/hooks/useResourceSearch';
 import { useOmniSearch } from '@/hooks/useOmniSearch';
@@ -30,9 +31,14 @@ import type { Methodology } from '@/types';
 import type { CommandItem, PinTarget } from './commandItems';
 import { buildOmniSearchItems } from './omniSearch';
 import { buildRefItems } from './refSearch';
+import { buildSettingsSections } from './settingsItems';
+import {
+  RECENT_SETTINGS_SHOWN,
+  useRecentSettingIds,
+  useRecordSettingsVisits,
+} from './recentSettings';
+import { useEntitySettings } from './useEntitySettings';
 import { usePaletteRefLookup } from '@/hooks/usePaletteRefLookup';
-import { buildWorkspaceNavGroups } from '@/features/settings/workspace/workspaceNav';
-import { ME_SETTINGS_LINKS } from '@/features/me/MeSettingsSubNav';
 import { useFeedbackStore } from '@/stores/feedbackStore';
 import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
 import { programPath, projectPath } from '@/lib/refPath';
@@ -377,41 +383,15 @@ function buildJumps(
   return jumps;
 }
 
-// ---- Settings sections (ADR-0606/#2319) ------------------------------------
-// Individual settings sections as a query-only group so typing "smtp" / "oidc"
-// jumps straight to Email & SMTP / Single sign-on. Workspace sections derive from
-// the SAME builder that feeds the rail and are admin-gated as a whole; personal
-// sections come from ME_SETTINGS_LINKS and are ungated.
-function buildSettingsSections(isWorkspaceAdmin: boolean, go: Go): CommandItem[] {
-  const settingsSections: CommandItem[] = [];
-  if (isWorkspaceAdmin) {
-    for (const group of buildWorkspaceNavGroups({ linked: true })) {
-      for (const item of group.items) {
-        if (item.id === 'trash' || !item.to) continue; // trash → cold jump above
-        settingsSections.push({
-          id: `settings:ws:${item.id}`,
-          label: item.label,
-          group: 'settings',
-          tag: 'Settings',
-          detail: 'Workspace',
-          keywords: item.keywords,
-          run: go(item.to),
-        });
-      }
-    }
-  }
-  for (const link of ME_SETTINGS_LINKS) {
-    settingsSections.push({
-      id: `settings:me:${link.to}`,
-      label: link.label,
-      group: 'settings',
-      tag: 'Settings',
-      detail: 'Personal',
-      keywords: link.keywords,
-      run: go(link.to),
-    });
-  }
-  return settingsSections;
+// ---- Recent settings (cold-only, #2325) ------------------------------------
+// Stored ids are resolved against the sections built for this user right now, so
+// a removed or no-longer-permitted section drops out instead of dead-ending.
+function buildRecentSettings(ids: string[], sections: CommandItem[]): CommandItem[] {
+  const byId = new Map(sections.map((s) => [s.id, s]));
+  return ids
+    .flatMap((id) => byId.get(id) ?? [])
+    .slice(0, RECENT_SETTINGS_SHOWN)
+    .map((s) => ({ ...s, id: `recent-${s.id}`, group: 'recentSettings' as const }));
 }
 
 // ---- Tier 2: Labels (#2334) ------------------------------------------------
@@ -611,6 +591,11 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   // closed palette or a non-project route never fetches it. Usually already warm
   // from the Board, which reads the same `['labels', projectId]` cache key.
   const { data: labels } = useLabels(tier2Id);
+  const currentProgramId = useProgramId();
+  useRecordSettingsVisits(user?.id, currentProjectId, currentProgramId);
+  const recentSettingIds = useRecentSettingIds(enabled ? user?.id : undefined);
+  // Settings sections of the project/program in context (#2322).
+  const entitySettings = useEntitySettings(enabled);
 
   const currentProject = useMemo(
     () => projects?.find((p) => p.id === currentProjectId) ?? null,
@@ -629,7 +614,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   // floor — so a cold palette never fetches. The endpoint enforces access scope
   // server-side; the client only renders what it is handed.
   const omniEnabled = enabled && trimmedQuery.length > 0;
-  const { data: omniResults } = useOmniSearch(trimmedQuery, omniEnabled);
+  const { data: omniResults, hasMore: omniHasMore } = useOmniSearch(trimmedQuery, omniEnabled);
   // Find-by-key tier (#3888): a key or `PLAT-T-10` reference, resolved server-side.
   const resolvedRef = usePaletteRefLookup(trimmedQuery, enabled);
 
@@ -698,7 +683,10 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     // task drawer on the lens's own landing view (#2441) or the program backlog (an
     // intake item).
     const omniItems: CommandItem[] = omniEnabled
-      ? buildOmniSearchItems(omniResults ?? [], go, user?.role_context ?? 'unified')
+      ? buildOmniSearchItems(omniResults ?? [], go, user?.role_context ?? 'unified').map((i) => ({
+          ...i,
+          moreOnServer: omniHasMore,
+        }))
       : [];
     const epicItems = omniItems.filter((i) => i.group === 'epic');
     const storyItems = omniItems.filter((i) => i.group === 'story');
@@ -710,7 +698,11 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     const recentItems = buildRecentItems(recentEnabled, recentProjects, go);
     const isWorkspaceAdmin = (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE;
     const jumps = buildJumps(programs, projects, isWorkspaceAdmin, go);
-    const settingsSections = buildSettingsSections(isWorkspaceAdmin, go);
+    const settingsSections = buildSettingsSections(isWorkspaceAdmin, entitySettings, go);
+    const recentSettings = buildRecentSettings(
+      trimmedQuery.length === 0 ? recentSettingIds : [],
+      settingsSections,
+    );
     const { backlog, board } = buildBacklogAndBoard(projects, go);
     const actions = [
       ...buildActions(theme, setTheme, toggleSidebar, act, openFeedbackRef.current),
@@ -734,6 +726,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       ...omniTaskItems,
       ...pinnedRows,
       ...recentItems,
+      ...recentSettings,
       ...jumps,
       ...settingsSections,
       ...backlog,
@@ -747,6 +740,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     people,
     peopleEnabled,
     omniResults,
+    omniHasMore,
     omniEnabled,
     resolvedRef,
     recentProjects,
@@ -772,5 +766,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     canManageBacklog,
     user,
     iteration,
+    entitySettings,
+    recentSettingIds,
   ]);
 }

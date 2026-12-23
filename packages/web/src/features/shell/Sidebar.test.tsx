@@ -487,7 +487,7 @@ describe('Sidebar footer — identity + settings gear', () => {
 describe('Sidebar rail — Tier 3 "Jump"', () => {
   it('opens the command palette from the ⌘K trigger', () => {
     renderRail();
-    fireEvent.click(screen.getByRole('button', { name: /Search or jump to/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Search tasks, people.*command palette/i }));
     expect(useCommandPaletteStore.getState().open).toBe(true);
   });
 
@@ -1183,7 +1183,7 @@ describe('Sidebar rail — preserved behaviors', () => {
     // contract, and it is the ONLY tier that goes away.
     useShellStore.setState({ sidebarCollapsed: true, sidebarUserControlled: true });
     renderRail();
-    expect(screen.queryByRole('button', { name: /Search or jump to/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Search tasks, people.*command palette/i })).not.toBeInTheDocument();
   });
 });
 

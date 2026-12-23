@@ -31,6 +31,8 @@ const OMNI_SEARCH_DEFAULT_TYPES = 'epic,story,task,milestone';
  * `results` (a palette shows a capped, scannable set — it never pages). The shape
  * is guarded (`Array.isArray`) so a malformed or unexpected body can never reach
  * `.map` in the palette and tear the app down via the root error boundary.
+ * `hasMore` is true when the server has further pages, so a caller can say its
+ * list is partial.
  */
 export function useOmniSearch(query: string, enabled = true, types = OMNI_SEARCH_DEFAULT_TYPES) {
   const trimmed = query.trim();
@@ -45,16 +47,20 @@ export function useOmniSearch(query: string, enabled = true, types = OMNI_SEARCH
 
   const active = enabled && debounced.length >= OMNI_SEARCH_MIN_Q;
 
-  return useQuery({
+  const search = useQuery({
     queryKey: ['me', 'search', types, debounced],
     queryFn: async () => {
       const res = await apiClient.get<PaginatedResponse<OmniSearchResult>>('/me/search/', {
         params: { q: debounced, type: types },
       });
       const results = res.data?.results;
-      return Array.isArray(results) ? results : [];
+      return {
+        results: Array.isArray(results) ? results : [],
+        hasMore: Boolean(res.data?.next),
+      };
     },
     staleTime: 30_000,
     enabled: active,
   });
+  return { ...search, data: search.data?.results, hasMore: search.data?.hasMore ?? false };
 }

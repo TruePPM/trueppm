@@ -13,12 +13,14 @@ import { useTogglePin } from '@/hooks/usePins';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useProjectId } from '@/hooks/useProjectId';
+import { useProgramId } from '@/hooks/useProgramId';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { filterCommandItems, type CommandItem } from './commandItems';
 import { promoteTopMatches } from './searchRanking';
 import { useCrossProjectViewItems } from './useCrossProjectViewItems';
 import { useCommandItems } from './useCommandItems';
 import { LogTimeForm } from './LogTimeForm';
+import { unlistedEntitySettings } from './settingsItems';
 
 const GROUP_LABEL: Record<CommandItem['group'], string> = {
   reference: 'Reference',
@@ -40,6 +42,7 @@ const GROUP_LABEL: Record<CommandItem['group'], string> = {
   omniTask: 'Tasks in all projects',
   pinned: 'Pinned',
   recent: 'Recent',
+  recentSettings: 'Recent settings',
   jump: 'Jump to',
   settings: 'Settings',
   backlog: 'Backlog',
@@ -72,6 +75,7 @@ const GROUP_ORDER: CommandItem['group'][] = [
   'projectView',
   'pinned',
   'recent',
+  'recentSettings',
   'jump',
   'settings',
   'backlog',
@@ -157,7 +161,7 @@ function withinResultCaps(
   counts: Map<CommandItem['group'], number>,
 ): boolean {
   const { group } = item;
-  if (group === 'recent') return !hasQuery;
+  if (group === 'recent' || group === 'recentSettings') return !hasQuery;
   if (!hasQuery && QUERY_ONLY_GROUPS.has(group)) return false;
   const cap = RESULT_CAPS[group];
   if (cap === undefined) return true;
@@ -269,7 +273,15 @@ function PaletteOption({
         )}
         <span className="min-w-0 truncate">{item.label}</span>
         {item.detail && (
-          <span className="tppm-mono hidden shrink-0 text-xs text-neutral-text-secondary sm:inline">
+          // A settings row's detail is its scope, the only thing telling two
+          // same-named sections apart, so it stays visible on a phone (#2322).
+          <span
+            className={`tppm-mono text-xs text-neutral-text-secondary ${
+              item.group === 'settings' || item.group === 'recentSettings'
+                ? 'min-w-0 truncate'
+                : 'hidden shrink-0 sm:inline'
+            }`}
+          >
             {item.detail}
           </span>
         )}
@@ -278,6 +290,11 @@ function PaletteOption({
         {item.gated && (
           <span className="tppm-mono rounded-chip bg-semantic-at-risk-bg px-1.5 py-0.5 text-xs text-semantic-at-risk">
             EE
+          </span>
+        )}
+        {item.badge && (
+          <span className="tppm-mono rounded-chip border border-neutral-border px-1.5 py-0.5 text-xs text-neutral-text-secondary">
+            {item.badge}
           </span>
         )}
         <span
@@ -357,6 +374,9 @@ function PaletteResultsBody({
     return (
       <p className="px-4 py-6 text-center text-sm text-neutral-text-secondary">
         No matches for “{query}”.
+        <span className="mt-1 block text-xs">
+          Search covers tasks, people, epics, stories, milestones, projects, programs and settings.
+        </span>
       </p>
     );
   }
@@ -366,6 +386,13 @@ function PaletteResultsBody({
       {fallback && (
         <p className="px-3 pb-1 pt-2 text-sm text-neutral-text-secondary" role="note">
           No matches for “{query}” here — these views exist in other projects.
+        </p>
+      )}
+      {/* The server returned one page of more work-item matches, so a group can be
+      short without its own "Showing first N" cue firing (#3895). */}
+      {items.some((i) => i.moreOnServer) && (
+        <p className="px-3 pb-1 pt-2 text-xs text-neutral-text-secondary" role="note">
+          Not every matching work item is listed — type more of the title to narrow it.
         </p>
       )}
       {GROUP_ORDER.map((group) => (
@@ -417,6 +444,11 @@ export function CommandPalette() {
   // query drives the server-side people tier (ADR-0401).
   const allItems = useCommandItems(open, query);
   const currentProjectId = useProjectId();
+  const currentProgramId = useProgramId();
+  const unlisted = unlistedEntitySettings(
+    query,
+    currentProjectId ? 'project' : currentProgramId ? 'program' : null,
+  );
 
   const crossProjectViews = useCrossProjectViewItems(open, query);
   const directMatches = useMemo(
@@ -562,7 +594,7 @@ export function CommandPalette() {
                 aria-controls="cmdk-listbox"
                 aria-activedescendant={activeItem ? `cmdk-opt-${activeItem.id}` : undefined}
                 aria-autocomplete="list"
-                placeholder="Search or jump to…"
+                placeholder="Search tasks, people, epics, projects, settings…"
                 value={query}
                 onKeyDown={onKeyDown}
                 onChange={(e) => {
@@ -580,7 +612,21 @@ export function CommandPalette() {
             Only shown cold (no query) when there is no project in context. */}
             {!currentProjectId && !query.trim() && (
               <p className="border-b border-neutral-border px-4 py-1.5 text-xs text-neutral-text-secondary">
-                Open a project to search its tasks and sprint.
+                Type to find tasks, people, epics, projects and settings. Open a project for its
+                sprint and labels.
+              </p>
+            )}
+
+            {/* Project/program sections are indexed only from inside one, so say so
+            instead of quietly offering another scope's section, or nothing (#2322). */}
+            {unlisted.length > 0 && (
+              <p
+                role="note"
+                className="border-b border-neutral-border px-4 py-1.5 text-xs text-neutral-text-secondary"
+              >
+                {unlisted.length === 2
+                  ? 'Project and program settings aren’t listed here. Open the project or program, then search again.'
+                  : `${unlisted[0] === 'project' ? 'Project' : 'Program'} settings aren’t listed here. Open a ${unlisted[0]}, then search again.`}
               </p>
             )}
 

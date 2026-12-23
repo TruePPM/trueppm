@@ -3,14 +3,29 @@ import { renderHook } from '@testing-library/react';
 import { recordLastTask } from '@/lib/lastTask';
 
 import { useCommandItems } from './useCommandItems';
-import type { CommandItem } from './commandItems';
+import { filterCommandItems, type CommandItem } from './commandItems';
 
 // ---- Mocks: data hooks, router, stores ------------------------------------
 const navigate = vi.fn();
-vi.mock('react-router', () => ({ useNavigate: () => navigate }));
+let currentLocation = { pathname: '/', hash: '' };
+vi.mock('react-router', () => ({
+  useNavigate: () => navigate,
+  useLocation: () => currentLocation,
+}));
 
 let currentId: string | undefined = 'p1';
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => currentId }));
+// Contextual settings sections (#2322): the entity in context and its payload.
+let currentProgramId: string | undefined;
+let entityProject: Record<string, unknown> | undefined;
+let adminSettingsAccess: boolean | undefined;
+vi.mock('@/hooks/useProgramId', () => ({ useProgramId: () => currentProgramId }));
+vi.mock('@/hooks/useProject', () => ({
+  useProject: (pid?: string) => ({ data: pid ? entityProject : undefined }),
+}));
+vi.mock('@/hooks/useProgram', () => ({
+  useProgram: (pid?: string) => ({ data: pid ? { id: pid, name: 'Platform' } : undefined }),
+}));
 // The palette gates its "Report a bug" action on the workspace setting (#2392);
 // stub it so these tier-assembly tests need no QueryClient.
 vi.mock('@/features/settings/hooks/useWorkspaceSettings', () => ({
@@ -42,7 +57,11 @@ vi.mock('@/hooks/useResourceSearch', () => ({
 // Default to no results; a test sets `omniResults` + a query to assert epic/story
 // items. `omniSearch` is a spy so the enabled/gating argument can be asserted.
 let omniResults: import('@/api/types').OmniSearchResult[] = [];
-const omniSearch = vi.fn((_query: string, _enabled?: boolean) => ({ data: omniResults }));
+let omniHasMore = false;
+const omniSearch = vi.fn((_query: string, _enabled?: boolean) => ({
+  data: omniResults,
+  hasMore: omniHasMore,
+}));
 vi.mock('@/hooks/useOmniSearch', () => ({
   useOmniSearch: (query: string, enabled?: boolean) => omniSearch(query, enabled),
 }));
@@ -140,7 +159,12 @@ let hiddenViews: string[] = [];
 let userWorkspaceRole: number | undefined;
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
-    user: { id: 'u1', hidden_views: hiddenViews, workspace_role: userWorkspaceRole },
+    user: {
+      id: 'u1',
+      hidden_views: hiddenViews,
+      workspace_role: userWorkspaceRole,
+      can_access_admin_settings: adminSettingsAccess,
+    },
     isLoading: false,
   }),
 }));
@@ -182,11 +206,16 @@ const byId = (items: CommandItem[]) => new Map(items.map((i) => [i.id, i]));
 
 afterEach(() => {
   currentId = 'p1';
+  currentProgramId = undefined;
+  currentLocation = { pathname: '/', hash: '' };
+  entityProject = undefined;
+  adminSettingsAccess = undefined;
   hiddenViews = [];
   userWorkspaceRole = undefined;
   peopleResults = [];
   recentResults = [];
   omniResults = [];
+  omniHasMore = false;
   resolvedRef = undefined;
   labelCatalog = [];
   pinnedResults = [];
@@ -269,6 +298,116 @@ describe('useCommandItems — tier assembly', () => {
     expect(items.has('settings:ws:trash')).toBe(false);
   });
 
+  describe('in-context entity settings sections (#2322)', () => {
+    const project = { id: 'p1', name: 'Atlas', methodology: 'HYBRID', iteration_label: null };
+    const sections = (prefix: string) => {
+      const { result } = renderHook(() => useCommandItems(true, ''));
+      return result.current.filter((i) => i.id.startsWith(prefix));
+    };
+
+    it('indexes a project admin’s sections, scoped by name and deep-linked by hash', () => {
+      entityProject = { ...project, my_role: 300 };
+      userWorkspaceRole = 300;
+      const items = sections('settings:');
+      const calendars = items.find((i) => i.id === 'settings:project:p1:calendars');
+      expect(calendars?.detail).toBe('Project · Atlas');
+      calendars?.run();
+      expect(navigate).toHaveBeenCalledWith('/projects/p1/settings#calendars');
+      // The workspace section of a similar name stays distinguishable, and second.
+      const ws = items.findIndex((i) => i.id === 'settings:ws:calendar');
+      expect(items[ws]?.detail).toBe('Workspace');
+      expect(items.indexOf(calendars!)).toBeLessThan(ws);
+    });
+
+    it('returns no section rows for the entity name or scope word alone', () => {
+      entityProject = { ...project, my_role: 300 };
+      userWorkspaceRole = 300;
+      const items = sections('settings:');
+      const hits = (q: string) => filterCommandItems(items, q).map((i) => i.id);
+      expect(hits('atlas')).toEqual([]);
+      // "Project ·" is in every row's detail; only a section's own words may match.
+      expect(hits('project ·')).toEqual([]);
+      for (const hit of filterCommandItems(items, 'project')) {
+        if (!hit.id.startsWith('settings:project:')) continue;
+        expect(`${hit.label} ${hit.keywords ?? ''}`.toLowerCase()).toContain('project');
+      }
+      expect(hits('working calendar')).toContain('settings:project:p1:calendars');
+    });
+
+    it('lists only the member rail for a project member', () => {
+      entityProject = { ...project, my_role: 100 };
+      expect(sections('settings:project:').map((i) => i.id)).toEqual([
+        'settings:project:p1:template-divergence',
+      ]);
+    });
+
+    it('omits the agile-only sections on a waterfall project', () => {
+      entityProject = { ...project, methodology: 'WATERFALL', my_role: 300 };
+      const ids = sections('settings:project:').map((i) => i.id);
+      expect(ids).toContain('settings:project:p1:general');
+      expect(ids).not.toContain('settings:project:p1:signal-privacy');
+    });
+
+    it('lists nothing while the project is unresolved', () => {
+      expect(sections('settings:project:')).toEqual([]);
+    });
+
+    it('returns no program section rows for the program name alone', () => {
+      currentId = undefined;
+      currentProgramId = 'prog1';
+      adminSettingsAccess = true;
+      const items = sections('settings:program:');
+      expect(items.length).toBeGreaterThan(0);
+      expect(filterCommandItems(items, 'platform')).toEqual([]);
+    });
+
+    it('indexes program sections only for a user who can open program settings', () => {
+      currentId = undefined;
+      currentProgramId = 'prog1';
+      expect(sections('settings:program:')).toEqual([]);
+      adminSettingsAccess = true;
+      const risk = sections('settings:program:').find(
+        (i) => i.id === 'settings:program:prog1:risk',
+      );
+      expect(risk?.detail).toBe('Program · Platform');
+      risk?.run();
+      expect(navigate).toHaveBeenCalledWith('/programs/prog1/settings#risk');
+    });
+  });
+
+  it('badges only the operator-status sections read-only (#2326)', () => {
+    userWorkspaceRole = 300;
+    const { result } = renderHook(() => useCommandItems(true, ''));
+    expect(result.current.filter((i) => i.badge === 'Read-only').map((i) => i.id)).toEqual([
+      'settings:ws:rate-limit',
+      'settings:ws:observability',
+    ]);
+  });
+
+  describe('recent settings (#2325)', () => {
+    const recents = (query = '') =>
+      renderHook(() => useCommandItems(true, query)).result.current.filter(
+        (i) => i.group === 'recentSettings',
+      );
+
+    it('records a visited section and offers it on the cold palette only', () => {
+      userWorkspaceRole = 300;
+      currentLocation = { pathname: '/settings', hash: '#sso' };
+      renderHook(() => useCommandItems(false, ''));
+      expect(recents().map((i) => [i.label, i.detail])).toEqual([['Single sign-on', 'Workspace']]);
+      expect(recents('s')).toEqual([]);
+    });
+
+    it('drops a section the user can no longer open', () => {
+      userWorkspaceRole = 100;
+      window.localStorage.setItem(
+        'trueppm:recent-settings:u1',
+        JSON.stringify(['settings:ws:sso', 'settings:ws:gone', 'settings:me:/me/settings/general']),
+      );
+      expect(recents().map((i) => i.id)).toEqual(['recent-settings:me:/me/settings/general']);
+    });
+  });
+
   it('omits admin-only workspace settings sections for a non-admin, keeping personal ones (#2319)', () => {
     const { result } = renderHook(() => useCommandItems(true, 'general'));
     const items = byId(result.current);
@@ -348,6 +487,26 @@ describe('useCommandItems — tier assembly', () => {
 
     // The omni-search hook was gated ON (open + non-empty query).
     expect(omniSearch).toHaveBeenCalledWith('login', true);
+  });
+
+  it('marks omni rows when the server holds more matches than it returned (#3895)', () => {
+    omniHasMore = true;
+    omniResults = [
+      {
+        id: 'ep1',
+        kind: 'task',
+        type: 'epic',
+        title: 'Login flow',
+        program_id: 'prog1',
+        program_name: 'Platform',
+        project_id: 'p1',
+        project_name: 'Atlas',
+        parent_epic_id: null,
+        parent_epic_name: null,
+      },
+    ];
+    const { result } = renderHook(() => useCommandItems(true, 'login'));
+    expect(byId(result.current).get('omni:task:ep1')?.moreOnServer).toBe(true);
   });
 
   it('leads with the resolved reference row and opens it under the current key (#3888)', () => {
