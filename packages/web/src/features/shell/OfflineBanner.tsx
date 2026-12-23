@@ -1,8 +1,59 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { WarningIcon } from '@/components/Icons';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { usePendingWriteCount } from '@/hooks/useSyncStatus';
 import { isQueued, needsAttention, useOutboxStore } from '@/lib/pwa/outbox';
+
+/**
+ * Below `md` the banner is a bottom sheet (#5246): `order-1` seats it under the
+ * page content and above the bottom nav, which takes `order-2`. It stays in flow,
+ * so it never covers either. From `md` up it is the strip under the TopBar. Both
+ * are one DOM node, so the live region is never remounted by a resize.
+ */
+const SHEET =
+  'order-1 flex min-h-11 items-center justify-center gap-2 rounded-t-card border-t px-4 pt-3 ' +
+  'pb-[max(0.75rem,env(safe-area-inset-bottom))] text-xs font-medium shadow-pop ' +
+  'md:order-none md:min-h-0 md:rounded-none md:border-b md:border-t-0 md:py-1.5 md:shadow-none';
+
+/**
+ * While the phone sheet is showing, publishes the distance from the viewport
+ * bottom to the sheet's top edge as `--offline-banner-top` on the root element.
+ * Fixed controls don't take part in the flex column, so they offset themselves
+ * with `bottom-[max(<own offset>,var(--offline-banner-top,0px))]`. Unset from
+ * `md` up, where the banner is at the top, and whenever it is hidden.
+ */
+function usePublishSheetTop(visible: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!visible || !el) return;
+    const root = document.documentElement;
+    const phone = window.matchMedia?.('(max-width: 767px)');
+    const publish = () => {
+      if (phone?.matches) {
+        const top = window.innerHeight - el.getBoundingClientRect().top;
+        root.style.setProperty('--offline-banner-top', `${Math.ceil(top)}px`);
+      } else {
+        root.style.removeProperty('--offline-banner-top');
+      }
+    };
+    publish();
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
+    resize?.observe(el);
+    // The bottom nav mounts and unmounts by route, which moves the sheet
+    // without resizing it.
+    const siblings = new MutationObserver(publish);
+    if (el.parentElement) siblings.observe(el.parentElement, { childList: true });
+    window.addEventListener('resize', publish);
+    return () => {
+      resize?.disconnect();
+      siblings.disconnect();
+      window.removeEventListener('resize', publish);
+      root.style.removeProperty('--offline-banner-top');
+    };
+  }, [visible]);
+  return ref;
+}
 
 /**
  * Global connectivity indicator (WCAG 4.1.3 status messages).
@@ -46,18 +97,19 @@ export function OfflineBanner({
   const syncing = !offline && reconnecting && pendingWrites > 0;
   const attentionOnly = !offline && !syncing && attention > 0;
 
+  const ref = usePublishSheetTop(offline || syncing || attentionOnly);
+
   return (
     <div
+      ref={ref}
       role="status"
       aria-live="polite"
       className={
-        offline
-          ? 'flex items-center justify-center gap-2 border-b border-semantic-at-risk bg-semantic-at-risk-bg px-4 py-1.5 text-xs font-medium text-semantic-at-risk'
+        offline || attentionOnly
+          ? `${SHEET} border-semantic-at-risk bg-semantic-at-risk-bg text-semantic-at-risk`
           : syncing
-            ? 'flex items-center justify-center gap-2 border-b border-brand-primary/40 bg-brand-primary/5 px-4 py-1.5 text-xs font-medium text-neutral-text-primary'
-            : attentionOnly
-              ? 'flex items-center justify-center gap-2 border-b border-semantic-at-risk bg-semantic-at-risk-bg px-4 py-1.5 text-xs font-medium text-semantic-at-risk'
-              : 'sr-only'
+            ? `${SHEET} border-brand-primary/40 bg-brand-primary/5 text-neutral-text-primary`
+            : 'sr-only'
       }
     >
       {attentionOnly && (

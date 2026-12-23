@@ -228,32 +228,68 @@ test.describe('Grid view responsive layout (#1701)', () => {
     expect(overflow).toBeLessThanOrEqual(1);
   });
 
-  test('toolbar reflows above the list without overlapping it on a narrow phone (#1708)', async ({ page }) => {
-    // 320px is the narrowest supported width — the toolbar wraps to multiple
-    // rows here. The pre-fix bug clamped the wrapping toolbar to a fixed `h-9`,
-    // so the wrapped rows overflowed the box and rendered on top of the first
-    // task row (the "+ Task"/"CSV" controls overlapping the list).
-    await page.setViewportSize({ width: 320, height: 800 });
+  for (const width of [320, 360, 390]) {
+    test(`toolbar does not overlap the list at ${width}px (#1708, #1710)`, async ({ page }) => {
+      // 320px is the narrowest supported width — the toolbar wraps to multiple
+      // rows here. The pre-fix bug clamped the wrapping toolbar to a fixed `h-9`,
+      // so the wrapped rows overflowed the box and rendered on top of the first
+      // task row (the "+ Task"/"CSV" controls overlapping the list).
+      await page.setViewportSize({ width, height: 800 });
+      await setup(page);
+      await page.goto(`${BASE_URL}/grid`);
+
+      const tree = page.getByRole('treegrid', { name: 'Outline task tree' });
+      await expect(tree).toBeVisible({ timeout: 10_000 });
+
+      // The bottom-most toolbar control (the overflow trigger) must sit fully above
+      // the first task row — no vertical overlap.
+      const triggerBottom = await page
+        .getByRole('button', { name: 'Grid secondary controls' })
+        .evaluate((el) => el.getBoundingClientRect().bottom);
+      const firstRowTop = await tree
+        .getByRole('row')
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().top);
+      expect(firstRowTop).toBeGreaterThanOrEqual(triggerBottom - 1);
+
+      // Search takes its own full-width row on mobile — the placeholder is legible,
+      // not squeezed to an icon-only sliver sharing the mode-toggle row.
+      await expect(page.getByPlaceholder('Search tasks…')).toBeVisible();
+
+      // #1710: secondary controls live in the overflow menu below md.
+      await expect(page.getByRole('button', { name: 'Export tasks as CSV' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Grid secondary controls' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Export tasks as CSV' })).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: 'Expand all' })).toBeVisible();
+    });
+  }
+
+  test('overflow menu selects every row in flat mode (#1710)', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.addInitScript((projectId) => {
+      localStorage.setItem(`trueppm.grid.mode.${projectId}.v1`, 'flat');
+    }, FIXTURE_PROJECT_ID);
     await setup(page);
     await page.goto(`${BASE_URL}/grid`);
+    await expect(page.getByRole('grid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 
+    await page.getByRole('button', { name: 'Grid secondary controls' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Select all tasks' }).click();
+    await expect(page.getByText('2 selected')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+  });
+
+  test('overflow menu adds a child of the selected outline row (#1710)', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await setup(page);
+    await page.goto(`${BASE_URL}/grid`);
     const tree = page.getByRole('treegrid', { name: 'Outline task tree' });
     await expect(tree).toBeVisible({ timeout: 10_000 });
 
-    // The bottom-most toolbar control (+ Task) must sit fully above the first
-    // task row — no vertical overlap.
-    const addTaskBottom = await page
-      .getByRole('button', { name: '+ Task' })
-      .evaluate((el) => el.getBoundingClientRect().bottom);
-    const firstRowTop = await tree
-      .getByRole('row')
-      .first()
-      .evaluate((el) => el.getBoundingClientRect().top);
-    expect(firstRowTop).toBeGreaterThanOrEqual(addTaskBottom - 1);
-
-    // Search takes its own full-width row on mobile — the placeholder is legible,
-    // not squeezed to an icon-only sliver sharing the mode-toggle row.
-    await expect(page.getByPlaceholder('Search tasks…')).toBeVisible();
+    await tree.getByText('Stakeholder interviews').click();
+    await page.getByRole('button', { name: 'Grid secondary controls' }).click();
+    await page.getByRole('menuitem', { name: 'Add child task' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
   });
 });
 
@@ -294,6 +330,12 @@ test.describe('bulk-delete confirm strip — pausable dwell (#3394)', () => {
   const playState = (bar: import('@playwright/test').Locator) =>
     bar.evaluate((el) => getComputedStyle(el).animationPlayState);
 
+  // Releasing the pause remounts the bar (its `key` bumps, ConfirmDeleteStrip.tsx), so a
+  // single read taken in that window lands on a detached node and gets '' back. Poll:
+  // each attempt re-resolves the locator, and it still fails if the bar never runs.
+  const expectRunning = (bar: import('@playwright/test').Locator) =>
+    expect.poll(() => playState(bar), { message: 'the shrink bar should be running' }).toBe('running');
+
   test('auto-cancels after the dwell when left alone, despite focusing itself', async ({ page }) => {
     const { strip, bar } = await armTheStrip(page);
     // Confirm really does hold focus — so this also proves the mount autofocus is
@@ -302,7 +344,7 @@ test.describe('bulk-delete confirm strip — pausable dwell (#3394)', () => {
     // Park the pointer well away: `click()` leaves it over the Delete button, which
     // the strip then renders on top of, and hover alone would hold the pause.
     await page.mouse.move(0, 0);
-    expect(await playState(bar)).toBe('running');
+    await expectRunning(bar);
     await expect(strip).toBeHidden({ timeout: 8_000 });
   });
 
@@ -315,7 +357,7 @@ test.describe('bulk-delete confirm strip — pausable dwell (#3394)', () => {
     expect(await playState(bar)).toBe('paused');
 
     await page.mouse.move(0, 0);
-    expect(await playState(bar)).toBe('running');
+    await expectRunning(bar);
     await expect(strip).toBeHidden({ timeout: 8_000 });
   });
 

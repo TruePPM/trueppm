@@ -8,6 +8,7 @@ import { BlockerSection } from './BlockerSection';
 import { useBlockerOutboxStore } from '@/features/blocker/offline/blockerOutboxStore';
 import type { QueuedBlockerOp } from '@/features/blocker/offline/blockerQueue';
 import { useDrawerSectionStore, revealKey } from '@/stores/drawerSectionStore';
+import { ComposerDirtyProvider } from '../ComposerDirtyContext';
 
 /** The PATCH payload shape `BlockerSection` hands to `useUpdateTask().mutate`. */
 type UpdateTaskVars = {
@@ -599,5 +600,23 @@ describe('BlockerSection — offline save + sync announcements', () => {
     expect(screen.queryByText('queued')).toBeNull();
     expect(screen.getByText('2h blocked')).toBeInTheDocument();
     expect(screen.getByLabelText(/Blocker flag queued/i)).toBeInTheDocument();
+  });
+});
+
+describe('BlockerSection unsaved text', () => {
+  it('reports a typed reason as unsaved (#2153)', () => {
+    setTask({ blockedAgeSeconds: null, blockedReason: '', blockerType: '' });
+    const onDirtyChange = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ComposerDirtyProvider onDirtyChange={onDirtyChange}>
+          <BlockerSection taskId="task-1" projectId="proj-1" canEdit />
+        </ComposerDirtyProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /flag as blocked/i }));
+    expect(onDirtyChange).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'permit' } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   });
 });

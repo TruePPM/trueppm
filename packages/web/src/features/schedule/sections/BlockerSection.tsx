@@ -1,3 +1,4 @@
+import { useReportComposerDirty } from '../ComposerDirtyContext';
 import { LockIcon } from '@/components/Icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -125,6 +126,13 @@ export function BlockerSection({ taskId, projectId, userRole, canEdit }: DrawerS
   const linkOptions = useMemo(
     () => (tasks ?? []).filter((t) => t.id !== taskId).map((t) => ({ id: t.id, name: t.name })),
     [tasks, taskId],
+  );
+
+  // Only the typed reason counts as unsaved text (#2153).
+  useReportComposerDirty(
+    reason !== null &&
+      reason.trim() !== (task?.blockedReason ?? '') &&
+      (formOpen || task?.blockedAgeSeconds != null),
   );
 
   if (!task) return null;

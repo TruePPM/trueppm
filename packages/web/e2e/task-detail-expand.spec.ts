@@ -279,3 +279,41 @@ test.describe('Task page over the slim Schedule bootstrap (#3382)', () => {
     expect(patches).toEqual([]);
   });
 });
+
+test.describe('Task focus view — log time (#1669)', () => {
+  async function openWithPermission(page: Page, status: number) {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: FIXTURE_PROJECTS,
+      projectId: PROJECT_ID,
+      tasks: [{ ...FIXTURE_TASKS[0], can_log_time: true }],
+    });
+    await page.route(`**/api/v1/tasks/${TASK_ID}/time-entries/`, (route) =>
+      route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify(status === 201 ? { id: 'te-1' } : { detail: 'nope' }),
+      }),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/tasks/${TASK_ID}`);
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Log time', exact: true }).click();
+    await main.getByRole('button', { name: 'Log hours' }).click();
+    const form = page.getByRole('form', { name: 'Log time on Foundation' });
+    await form.getByLabel('Hours').fill('1.5');
+    await form.getByRole('button', { name: 'Log time' }).click();
+    return form;
+  }
+
+  test('logs time and collapses the form', async ({ page }) => {
+    const form = await openWithPermission(page, 201);
+    await expect(form).toHaveCount(0);
+    await expect(page.getByText('1.5h logged on Foundation')).toBeVisible();
+  });
+
+  test('keeps the form open with an error when the write fails', async ({ page }) => {
+    const form = await openWithPermission(page, 400);
+    await expect(form.getByRole('alert')).toContainText("Couldn't log time");
+  });
+});

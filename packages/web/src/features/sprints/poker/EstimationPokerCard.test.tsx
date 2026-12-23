@@ -51,6 +51,7 @@ describe('EstimationPokerCard', () => {
   it('renders nothing when no unestimated candidates and no live round', () => {
     const { container } = render(
       <EstimationPokerCard
+        scale="fibonacci"
         sprintId="sp1"
         candidates={[{ id: 't2', name: 'Done', story_points: 5 }]}
         canFacilitate
@@ -60,36 +61,83 @@ describe('EstimationPokerCard', () => {
   });
 
   it('idle: facilitator gets a Start poker button for the next unestimated task', () => {
-    render(<EstimationPokerCard sprintId="sp1" candidates={CANDIDATES} canFacilitate />);
+    render(
+      <EstimationPokerCard
+        scale="fibonacci"
+        sprintId="sp1"
+        candidates={CANDIDATES}
+        canFacilitate
+      />,
+    );
     const btn = screen.getByRole('button', { name: /Start poker · Login redesign/ });
     fireEvent.click(btn);
     expect(openMock).toHaveBeenCalledWith({ sprintId: 'sp1', taskId: 't1' });
   });
 
   it('idle: a non-facilitator sees the count but no Start button', () => {
-    render(<EstimationPokerCard sprintId="sp1" candidates={CANDIDATES} canFacilitate={false} />);
+    render(
+      <EstimationPokerCard
+        scale="fibonacci"
+        sprintId="sp1"
+        candidates={CANDIDATES}
+        canFacilitate={false}
+      />,
+    );
     expect(screen.getByText(/1 candidate still unestimated/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Start poker/ })).toBeNull();
   });
 
   it('open: shows the card row + tally and lets a member vote', () => {
-    useSprintPokerMock.mockReturnValue({ sessions: [session({ vote_count: 2 })], isLoading: false, error: null });
-    render(<EstimationPokerCard sprintId="sp1" candidates={CANDIDATES} canFacilitate={false} />);
+    useSprintPokerMock.mockReturnValue({
+      sessions: [session({ vote_count: 2 })],
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <EstimationPokerCard
+        scale="fibonacci"
+        sprintId="sp1"
+        candidates={CANDIDATES}
+        canFacilitate={false}
+      />,
+    );
     expect(screen.getByText('2 of 5 voted')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: '8 points' }));
     expect(voteMock).toHaveBeenCalledWith({ sprintId: 'sp1', sessionId: 's1', value: 8 });
   });
 
   it('open: a facilitator can reveal once a vote exists', () => {
-    useSprintPokerMock.mockReturnValue({ sessions: [session({ vote_count: 1 })], isLoading: false, error: null });
-    render(<EstimationPokerCard sprintId="sp1" candidates={CANDIDATES} canFacilitate />);
+    useSprintPokerMock.mockReturnValue({
+      sessions: [session({ vote_count: 1 })],
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <EstimationPokerCard
+        scale="fibonacci"
+        sprintId="sp1"
+        candidates={CANDIDATES}
+        canFacilitate
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Reveal' }));
     expect(revealMock).toHaveBeenCalledWith({ sprintId: 'sp1', sessionId: 's1' });
   });
 
   it('open: a non-facilitator sees no Reveal/Cancel controls', () => {
-    useSprintPokerMock.mockReturnValue({ sessions: [session({ vote_count: 1 })], isLoading: false, error: null });
-    render(<EstimationPokerCard sprintId="sp1" candidates={CANDIDATES} canFacilitate={false} />);
+    useSprintPokerMock.mockReturnValue({
+      sessions: [session({ vote_count: 1 })],
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <EstimationPokerCard
+        scale="fibonacci"
+        sprintId="sp1"
+        candidates={CANDIDATES}
+        canFacilitate={false}
+      />,
+    );
     expect(screen.queryByRole('button', { name: 'Reveal' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
@@ -104,7 +152,14 @@ describe('EstimationPokerCard', () => {
       ],
     });
     useSprintPokerMock.mockReturnValue({ sessions: [revealed], isLoading: false, error: null });
-    render(<EstimationPokerCard sprintId="sp1" candidates={CANDIDATES} canFacilitate />);
+    render(
+      <EstimationPokerCard
+        scale="fibonacci"
+        sprintId="sp1"
+        candidates={CANDIDATES}
+        canFacilitate
+      />,
+    );
     // Outlier surfaced (spread 3..13 → outlier at 13).
     expect(screen.getByText(/Outlier at 13/)).toBeTruthy();
     // Consensus default is the mode (3) → the commit pill offers 3.
@@ -122,8 +177,39 @@ describe('EstimationPokerCard', () => {
       votes: [{ voter: { id: 'u1', username: 'a', display_name: 'Alice' }, value: 5, comment: '' }],
     });
     useSprintPokerMock.mockReturnValue({ sessions: [revealed], isLoading: false, error: null });
-    render(<EstimationPokerCard sprintId="sp1" candidates={CANDIDATES} canFacilitate={false} />);
+    render(
+      <EstimationPokerCard
+        scale="fibonacci"
+        sprintId="sp1"
+        candidates={CANDIDATES}
+        canFacilitate={false}
+      />,
+    );
     expect(screen.getByText(/Waiting for the facilitator/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Commit/ })).toBeNull();
+  });
+
+  it('T-shirt: revealed votes, outlier and commit use size labels, commit sends the integer', () => {
+    const voter = { id: 'u1', username: 'bo', display_name: 'Bo' };
+    useSprintPokerMock.mockReturnValue({
+      sessions: [
+        session({
+          state: 'revealed',
+          votes: [
+            { voter, value: 2, comment: '' },
+            { voter, value: 2, comment: '' },
+            { voter, value: 8, comment: '' },
+          ],
+        }),
+      ],
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <EstimationPokerCard scale="tshirt" sprintId="sp1" candidates={CANDIDATES} canFacilitate />,
+    );
+    expect(screen.getByText(/Outlier at XL/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Commit · S' }));
+    expect(commitMock.mock.calls[0][0]).toMatchObject({ points: 2 });
   });
 });

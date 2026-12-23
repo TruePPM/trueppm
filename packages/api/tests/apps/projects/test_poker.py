@@ -11,7 +11,9 @@ Participant = a default-team member.
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
@@ -19,16 +21,20 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.estimation_scale import ALL_CARD_VALUES, SCALE_CARD_VALUES
 from trueppm_api.apps.projects.models import (
     Calendar,
+    EstimationScale,
     PokerSession,
     PokerVote,
+    Program,
     Project,
     Sprint,
     SprintState,
     Task,
 )
 from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
+from trueppm_api.apps.workspace.models import Workspace
 
 User = get_user_model()
 
@@ -525,7 +531,170 @@ class TestCommitCancel:
 
 
 # ---------------------------------------------------------------------------
-# 6. Broadcast
+# 6. Cards follow the project's estimation scale (#2105)
+# ---------------------------------------------------------------------------
+
+
+def _set_scale(project: Project, scale: str) -> None:
+    project.estimation_scale = scale
+    project.save(update_fields=["estimation_scale"])
+
+
+@pytest.mark.django_db
+class TestScaleCards:
+    def _session(self, admin_client: APIClient, sprint: Sprint, task: Task) -> PokerSession:
+        return PokerSession.objects.get(pk=_open(admin_client, sprint, task).data["id"])
+
+    @pytest.mark.parametrize("scale", EstimationScale.values)
+    def test_vote_accepts_exactly_the_scale(
+        self,
+        scale: str,
+        admin_client: APIClient,
+        member_client: APIClient,
+        project: Project,
+        sprint: Sprint,
+        task: Task,
+        setup_team: Team,
+    ) -> None:
+        _set_scale(project, scale)
+        session = self._session(admin_client, sprint, task)
+        accepted = []
+        for value in range(0, 23):
+            r = member_client.post(_action_url(session, "vote"), {"value": value}, format="json")
+            assert r.status_code in (200, 400), r.data
+            if r.status_code == 200:
+                assert r.data["my_vote"]["value"] == value
+                accepted.append(value)
+            else:
+                assert list(r.data) == ["value"]
+        assert tuple(accepted) == SCALE_CARD_VALUES[scale]
+        unsure = member_client.post(_action_url(session, "vote"), {"value": None}, format="json")
+        assert unsure.status_code == 200
+
+    @pytest.mark.parametrize("scale", EstimationScale.values)
+    def test_commit_accepts_exactly_the_scale(
+        self,
+        scale: str,
+        admin_client: APIClient,
+        project: Project,
+        sprint: Sprint,
+        task: Task,
+        setup_team: Team,
+    ) -> None:
+        _set_scale(project, scale)
+        accepted = []
+        session = self._session(admin_client, sprint, task)
+        for points in range(0, 23):
+            r = admin_client.post(_action_url(session, "commit"), {"points": points}, format="json")
+            assert r.status_code in (200, 400), r.data
+            if r.status_code == 200:
+                task.refresh_from_db()
+                assert task.story_points == points
+                accepted.append(points)
+                session = self._session(admin_client, sprint, task)
+            else:
+                assert list(r.data) == ["points"]
+        assert tuple(accepted) == SCALE_CARD_VALUES[scale]
+
+    @pytest.mark.parametrize("scope", ["program", "workspace"])
+    def test_inherited_scale_applies(
+        self,
+        scope: str,
+        admin_client: APIClient,
+        member_client: APIClient,
+        project: Project,
+        sprint: Sprint,
+        task: Task,
+        setup_team: Team,
+    ) -> None:
+        if scope == "program":
+            project.program = Program.objects.create(name="P", estimation_scale="linear")
+            project.save(update_fields=["program"])
+        else:
+            workspace = Workspace.load()
+            workspace.estimation_scale = "linear"
+            workspace.save(update_fields=["estimation_scale"])
+        session = self._session(admin_client, sprint, task)
+        url = _action_url(session, "vote")
+        assert member_client.post(url, {"value": 13}, format="json").status_code == 400
+        assert member_client.post(url, {"value": 7}, format="json").status_code == 200
+
+    def test_scale_changed_mid_round_keeps_votes_and_commits_a_voted_value(
+        self,
+        admin_client: APIClient,
+        member_client: APIClient,
+        member2_client: APIClient,
+        project: Project,
+        sprint: Sprint,
+        task: Task,
+        setup_team: Team,
+    ) -> None:
+        session = self._session(admin_client, sprint, task)
+        member_client.post(_action_url(session, "vote"), {"value": 13}, format="json")
+        _set_scale(project, "linear")
+
+        # New votes follow the new scale; the vote already cast is kept.
+        stale = member2_client.post(_action_url(session, "vote"), {"value": 21}, format="json")
+        assert stale.status_code == 400
+        assert "not a card on this project's estimation scale" in str(stale.data["value"])
+        fresh = member2_client.post(_action_url(session, "vote"), {"value": 7}, format="json")
+        assert fresh.status_code == 200
+        assert member_client.get(_sprint_poker_url(sprint)).data[0]["my_vote"]["value"] == 13
+
+        revealed = admin_client.post(_action_url(session, "reveal"))
+        assert sorted(v["value"] for v in revealed.data["votes"]) == [7, 13]
+
+        # 21 is on neither the scale nor the table; 13 was voted, so it can be committed.
+        commit = _action_url(session, "commit")
+        assert admin_client.post(commit, {"points": 21}, format="json").status_code == 400
+        r = admin_client.post(commit, {"points": 13}, format="json")
+        assert r.status_code == 200, r.data
+        task.refresh_from_db()
+        assert task.story_points == 13
+
+    def test_commit_before_reveal_does_not_disclose_an_off_scale_vote(
+        self,
+        admin_client: APIClient,
+        member_client: APIClient,
+        project: Project,
+        sprint: Sprint,
+        task: Task,
+        setup_team: Team,
+    ) -> None:
+        """The voted-value exception would otherwise answer "did anyone vote 13?"."""
+        session = self._session(admin_client, sprint, task)
+        member_client.post(_action_url(session, "vote"), {"value": 13}, format="json")
+        _set_scale(project, "linear")
+        url = _action_url(session, "commit")
+        voted = admin_client.post(url, {"points": 13}, format="json")
+        assert voted.status_code == 400
+        assert admin_client.post(url, {"points": 21}, format="json").status_code == 400
+        session.refresh_from_db()
+        assert session.state == "open"
+
+
+def test_card_values_match_the_web_deck() -> None:
+    """The server's cards and the web's ``scalePoints`` lists are the same rule twice."""
+    root = Path(__file__).resolve().parents[5]
+    source = (root / "packages/web/src/lib/storyPoints.ts").read_text()
+
+    def numbers(name: str) -> tuple[int, ...]:
+        match = re.search(rf"const {name} = \[([\d, ]+)\]", source)
+        assert match, f"{name} not found in storyPoints.ts"
+        return tuple(int(n) for n in match.group(1).split(","))
+
+    tshirt = tuple(int(n) for n in re.findall(r"label: '\w+', value: (\d+)", source))
+    assert {
+        "fibonacci": numbers("FIBONACCI"),
+        "linear": numbers("LINEAR"),
+        "tshirt": tshirt,
+    } == SCALE_CARD_VALUES
+    assert set(SCALE_CARD_VALUES) == set(EstimationScale.values)
+    assert set(ALL_CARD_VALUES) == {v for cards in SCALE_CARD_VALUES.values() for v in cards}
+
+
+# ---------------------------------------------------------------------------
+# 7. Broadcast
 # ---------------------------------------------------------------------------
 
 

@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ROLE_ADMIN } from '@/lib/roles';
 import type { TaskAttachment, TaskComment } from '@/types';
 import { CommentSection } from './CommentSection';
+import { ComposerDirtyProvider } from '../ComposerDirtyContext';
 
 // This section and the CommentComposer inside it read the read-only demo gate
 // (ADR-1197 D3, #3926). Mocked so these specs keep rendering the section bare; the
@@ -928,5 +929,37 @@ describe('CommentSection — read-only demo (ADR-1197 D3, web rule 430)', () => 
     const composer = screen.getByRole('combobox');
     expect(composer).toBeInTheDocument();
     expect(composer).toBeDisabled();
+  });
+});
+
+describe('CommentSection edit unsaved text', () => {
+  it('reports a changed edit draft as unsaved (#2153)', () => {
+    useCommentsMock.mockReturnValue({
+      comments: [
+        {
+          id: 'c1',
+          body: 'hello',
+          author: { id: 'u1', username: 'alice', display_name: 'Alice' },
+          created_at: new Date().toISOString(),
+          edited_at: null,
+          parent: null,
+          replies: [],
+          mentions: [],
+          attachments: [],
+        },
+      ],
+      isLoading: false,
+      error: null,
+    });
+    const onDirtyChange = vi.fn();
+    render(
+      <ComposerDirtyProvider onDirtyChange={onDirtyChange}>
+        <CommentSection taskId="t1" projectId="p1" canEdit />
+      </ComposerDirtyProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this comment' }));
+    expect(onDirtyChange).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByDisplayValue('hello'), { target: { value: 'hello there' } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   });
 });

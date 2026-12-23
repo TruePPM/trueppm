@@ -18,7 +18,7 @@ import { registerOssDrawerSections } from './sections';
 import { SectionList } from './TaskDetailDrawer';
 import { UnsavedChangesDialog } from '@/components/dialog';
 import { ComposerDirtyProvider } from './ComposerDirtyContext';
-import { useLeaveGuard } from './leaveGuard';
+import { requestLeave, useLeaveGuard } from './leaveGuard';
 import { TaskDescriptionField } from './TaskDescriptionField';
 import { TaskScheduleStrip } from './TaskScheduleStrip';
 
@@ -112,7 +112,8 @@ export function TaskDetailPage() {
   const seedRef = useRef({ id: task?.id, name: task?.name ?? '', notes: task?.notes ?? '' });
   const descScrollRef = useRef(0);
   // Name and Description commit on blur, but unstaged composer text does not, so
-  // a section navigating away asks first.
+  // whatever leaves through `requestLeave` (a section, "Back to schedule") asks
+  // first. Shell navigation (sidebar, browser back) is not guarded.
   const [composerDirty, setComposerDirty] = useState(false);
   const leaveGuard = useLeaveGuard({ dirty: composerDirty });
   useEffect(() => {
@@ -223,6 +224,12 @@ export function TaskDetailPage() {
       <div className="mx-auto max-w-3xl p-6">
         <Link
           to={backLink}
+          onClick={(e) => {
+            // A modified click opens a new tab and leaves this page as it is.
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            requestLeave(() => void navigate(backLink));
+          }}
           className="text-sm text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
         >
           ← Back to schedule

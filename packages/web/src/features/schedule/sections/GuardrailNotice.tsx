@@ -1,3 +1,4 @@
+import { useReportComposerDirty } from '../ComposerDirtyContext';
 import { useState } from 'react';
 import type { GuardrailWarning } from '@/hooks/useTaskMutations';
 import { GuardrailBreachHelp } from './GuardrailBreachHelp';
@@ -26,6 +27,7 @@ interface Props {
 export function GuardrailNotice({ warnings, onUndo, onKeep }: Props) {
   const [showReason, setShowReason] = useState(false);
   const [reason, setReason] = useState('');
+  useReportComposerDirty(showReason && reason.trim() !== '');
 
   if (warnings.length === 0) return null;
 

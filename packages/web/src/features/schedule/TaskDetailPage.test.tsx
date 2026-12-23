@@ -27,12 +27,26 @@ vi.mock('@/hooks/useTaskMutations', () => ({
 }));
 // Stub the heavy section renderer + schedule strip so the page test stays a unit;
 // capture their props to assert the server canEdit verdict is threaded through.
-vi.mock('./TaskDetailDrawer', () => ({
-  SectionList: (props: { canEdit?: boolean }) => {
-    sectionListSpy(props);
-    return <div data-testid="section-list" />;
-  },
-}));
+vi.mock('./TaskDetailDrawer', async () => {
+  const { useState } = await import('react');
+  const { useReportComposerDirty } = await import('./ComposerDirtyContext');
+  return {
+    SectionList: function SectionList(props: { canEdit?: boolean }) {
+      sectionListSpy(props);
+      const [text, setText] = useState('');
+      useReportComposerDirty(text !== '');
+      return (
+        <div data-testid="section-list">
+          <input
+            aria-label="Section draft"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+      );
+    },
+  };
+});
 vi.mock('./TaskScheduleStrip', () => ({
   TaskScheduleStrip: (props: { canEdit?: boolean }) => {
     scheduleStripSpy(props);
@@ -158,6 +172,41 @@ describe('TaskDetailPage', () => {
     expect(sectionListSpy).toHaveBeenCalledWith(expect.objectContaining({ canEdit: false }));
     expect(mutate).not.toHaveBeenCalled();
   });
+
+  it('asks before "Back to schedule" drops typed text, and leaves at once when clean', () => {
+    TASKS = [{ id: 't1', name: 'Foundation', canEdit: true }];
+    const view = renderBack();
+    const draft = screen.getByRole('textbox', { name: 'Section draft' });
+    fireEvent.change(draft, { target: { value: 'half a note' } });
+
+    fireEvent.click(screen.getByRole('link', { name: /Back to schedule/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Keep editing/ }));
+    expect(draft).toHaveValue('half a note');
+    expect(screen.queryByTestId('schedule-route')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: /Back to schedule/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Discard/ }));
+    expect(screen.getByTestId('schedule-route')).toBeInTheDocument();
+    view.unmount();
+
+    renderBack();
+    fireEvent.click(screen.getByRole('link', { name: /Back to schedule/ }));
+    expect(screen.getByTestId('schedule-route')).toBeInTheDocument();
+  });
+
+  function renderBack() {
+    return render(
+      <MemoryRouter initialEntries={['/projects/p1/tasks/t1']}>
+        <Routes>
+          <Route path="/projects/:projectId/tasks/:taskId" element={<TaskDetailPage />} />
+          <Route
+            path="/projects/:projectId/schedule"
+            element={<div data-testid="schedule-route" />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
 
   // ----- Task references (ADR-1237 §7) -----------------------------------------
 

@@ -16,8 +16,11 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from trueppm_api.apps.projects.estimation_scale import (
+    SCALE_CARD_VALUES,
+    resolve_effective_estimation_scale,
+)
 from trueppm_api.apps.projects.models import (
-    POKER_CARD_VALUES,
     PokerSession,
     PokerSessionState,
     PokerVote,
@@ -70,17 +73,28 @@ def _locked(session_id: Any) -> PokerSession:
         raise PokerConflict("not_found", "Poker session not found.") from None
 
 
+def _scale_cards(session: PokerSession) -> tuple[int, ...]:
+    """The cards of the project's *current* effective estimation scale."""
+    sprint = Sprint.objects.select_related("project__program").get(pk=session.sprint_id)
+    return SCALE_CARD_VALUES[resolve_effective_estimation_scale(sprint.project)]
+
+
+def _refuse_card(field: str, value: int) -> ValidationError:
+    return ValidationError({field: f"{value} is not a card on this project's estimation scale."})
+
+
 def cast_vote(*, session_id: Any, voter: Any, value: int | None, comment: str) -> PokerSession:
     """Upsert the caller's vote while the round is OPEN.
 
     Idempotent on ``unique(session, voter)`` — re-running converges to the same vote.
+    The card must be on the scale in force now, even if the round opened under another.
     """
-    if value is not None and value not in POKER_CARD_VALUES:
-        raise ValidationError({"value": f"Invalid card '{value}'."})
     with transaction.atomic():
         session = _locked(session_id)
         if session.state != PokerSessionState.OPEN:
             raise PokerConflict("not_open", "Voting is closed for this round.")
+        if value is not None and value not in _scale_cards(session):
+            raise _refuse_card("value", value)
         PokerVote.objects.update_or_create(
             session=session,
             voter=voter,
@@ -116,13 +130,21 @@ def commit_points(*, session_id: Any, points: int) -> PokerSession:
     """Commit the agreed value: {OPEN, REVEALED} -> COMMITTED; write ``Task.story_points``.
 
     Writing ``story_points`` triggers no CPM reschedule (it is an agile-only field).
+
+    ``points`` must be on the project's scale, or be a value voted in this round: if the
+    scale changed after the votes were cast, the team's agreed number must still commit.
+    The voted-value exception needs a *revealed* round — before reveal, accepting or
+    refusing it would tell the facilitator whether someone cast that hidden card.
     """
-    if points not in POKER_CARD_VALUES:
-        raise ValidationError({"points": f"Invalid card '{points}'."})
     with transaction.atomic():
         session = _locked(session_id)
         if session.state not in _LIVE_STATES:
             raise PokerConflict("not_live", "This round is already closed.")
+        if points not in _scale_cards(session) and not (
+            session.state == PokerSessionState.REVEALED
+            and session.votes.filter(value=points).exists()
+        ):
+            raise _refuse_card("points", points)
         task = Task.objects.select_for_update().get(pk=session.task_id)
         task.story_points = points
         task.save(update_fields=["story_points"])

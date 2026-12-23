@@ -3,7 +3,8 @@
 Story-point estimates are stored as a single integer (``Task.story_points`` /
 ``BacklogItem.story_points``). The ``estimation_scale`` enum decides only which
 input widget and display label the client renders for that integer — Fibonacci,
-Linear, or T-shirt — never the stored value or any velocity/rollup math. The scale
+Linear, or T-shirt — and which cards an estimation-poker round accepts
+(``SCALE_CARD_VALUES``), never the stored value or any velocity/rollup math. The scale
 is set at the workspace by default and may be overridden per program or project.
 The *effective* scale is resolved here, computed-on-read (ADR-0108) — there is no
 stored/denormalized effective column to keep in sync. Clients (web, mobile, MCP)
@@ -39,6 +40,20 @@ ESTIMATION_SCALE_FIELD = "estimation_scale"
 #: Which scope supplied the effective scale. No ``system_default`` — the Workspace
 #: root is non-null, so resolution always terminates in a real scope.
 EstimationScaleSource = Literal["project", "program", "workspace"]
+
+#: The integers each scale deals as estimation-poker cards (T-shirt sizes as their
+#: mapped integers). Only poker validates against these: a direct ``story_points`` write
+#: accepts any integer, so off-scale legacy values survive (ADR-0510). Mirrors
+#: ``scalePoints`` in ``packages/web/src/lib/storyPoints.ts``; a test compares the two.
+SCALE_CARD_VALUES: dict[str, tuple[int, ...]] = {
+    "fibonacci": (1, 2, 3, 5, 8, 13, 21),
+    "linear": (1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
+    "tshirt": (1, 2, 3, 5, 8),
+}
+
+#: Every card some scale deals. The request schema's enum; the round's own project
+#: narrows it to one scale.
+ALL_CARD_VALUES: tuple[int, ...] = tuple(sorted(set().union(*SCALE_CARD_VALUES.values())))
 
 
 def _parent_value(obj: Program | Project, *, workspace: Workspace) -> str:

@@ -12,6 +12,7 @@
  * per-provider card extensions.
  */
 
+import { useReportComposerDirty } from '../ComposerDirtyContext';
 import { useState } from 'react';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import { canEditTask } from '@/lib/roles';
@@ -239,6 +240,9 @@ function ExternalLinkRow({ link: storedLink, projectId, taskId, canEdit }: Exter
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(link.custom_title);
   const [draftLabels, setDraftLabels] = useState<string[]>(link.labels);
+  useReportComposerDirty(
+    editing && (draftTitle !== link.custom_title || draftLabels.join() !== link.labels.join()),
+  );
 
   const title = linkDisplayTitle(link);
   const ts = link.fetched_at ? formatRelative(new Date(link.fetched_at)) : 'never refreshed';
@@ -450,7 +454,8 @@ function ExternalLinkRow({ link: storedLink, projectId, taskId, canEdit }: Exter
       )}
       {refreshFailed && (
         <span className="text-xs text-semantic-critical mt-1" role="alert">
-          <WarningIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" /> Couldn&apos;t refresh — try again.
+          <WarningIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" />{' '}
+          Couldn&apos;t refresh — try again.
         </span>
       )}
       {remove.isError && (
@@ -474,6 +479,9 @@ function AddLinkInput({ projectId, taskId }: AddLinkInputProps) {
   const [labels, setLabels] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const detected = detectProvider(url);
+  // Title and labels only render while a URL is detected, so counting them would
+  // report "unsaved" text nobody can see once the URL is cleared.
+  useReportComposerDirty(url.trim() !== '');
 
   function handleSubmit() {
     if (!detected) return;
@@ -582,7 +590,12 @@ export function ExternalLinksSection({
   return (
     <div className="flex flex-col gap-2">
       {isLoading && (
-        <div role="status" className="flex flex-col gap-2" aria-busy="true" aria-label="Loading links">
+        <div
+          role="status"
+          className="flex flex-col gap-2"
+          aria-busy="true"
+          aria-label="Loading links"
+        >
           {[0, 1].map((i) => (
             <div
               key={i}
@@ -604,7 +617,10 @@ export function ExternalLinksSection({
           className="text-xs text-neutral-text-secondary border border-dashed border-neutral-border
             bg-neutral-surface-sunken rounded-card px-4 py-3"
         >
-          <LinkIcon aria-hidden="true" className="inline-block w-3.5 h-3.5 mr-1 align-text-bottom" />
+          <LinkIcon
+            aria-hidden="true"
+            className="inline-block w-3.5 h-3.5 mr-1 align-text-bottom"
+          />
           Paste a GitLab, GitHub, Drive, Dropbox, Box, or OneDrive URL. Git links show live status;
           cloud-file links show a preview. Add a title and labels.
         </p>

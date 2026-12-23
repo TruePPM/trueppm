@@ -150,7 +150,7 @@ export function RosterPage() {
         type="button"
         onClick={() => setShowAddCombobox(true)}
         aria-label="Add team member"
-        className="md:hidden fixed bottom-16 right-4 w-14 h-14 rounded-full
+        className="md:hidden fixed bottom-[max(4rem,calc(var(--offline-banner-top,0px)+8px))] right-4 w-14 h-14 rounded-full
           bg-brand-primary border border-brand-primary
           text-neutral-text-inverse flex items-center justify-center
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2

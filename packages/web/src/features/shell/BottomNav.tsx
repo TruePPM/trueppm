@@ -120,7 +120,7 @@ export function BottomNav() {
     <>
       <nav
         aria-label="View"
-        className="md:hidden flex items-stretch h-14 border-t border-chrome-border bg-chrome-surface"
+        className="order-2 md:hidden flex items-stretch h-14 border-t border-chrome-border bg-chrome-surface"
       >
         {primary.map((view) => {
           const meta = VIEW_TAB_META[view];

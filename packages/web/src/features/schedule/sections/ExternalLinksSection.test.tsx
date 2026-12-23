@@ -5,6 +5,7 @@ import { ExternalLinksSection } from './ExternalLinksSection';
 import { StatusBadge } from '@/components/linkPresentation';
 import type { ExternalLinkStatus, TaskExternalLink } from '@/hooks/useTaskLinks';
 import { ROLE_MEMBER, ROLE_VIEWER } from '@/lib/roles';
+import { ComposerDirtyProvider } from '../ComposerDirtyContext';
 
 // Shape of the `mutate(vars, opts)` call the section drives — a typed signature
 // so the per-test success/error callbacks are checked rather than `any`.
@@ -454,7 +455,9 @@ describe('ExternalLinksSection — refresh', () => {
     vi.clearAllMocks();
     baseMocks();
     useLinksMock.mockReturnValue({
-      links: [link({ id: 'l1', title: 'MR 5', provider: 'github', url: 'https://github.com/a/b/pull/5' })],
+      links: [
+        link({ id: 'l1', title: 'MR 5', provider: 'github', url: 'https://github.com/a/b/pull/5' }),
+      ],
       isLoading: false,
       error: null,
     });
@@ -1074,5 +1077,55 @@ describe('ExternalLinksSection — LabelChipInput guards', () => {
       expect.objectContaining({ labels: ['x'.repeat(40)] }),
       expect.anything(),
     );
+  });
+});
+
+describe('ExternalLinksSection unsaved text', () => {
+  function renderDirty() {
+    const onDirtyChange = vi.fn();
+    render(
+      <ComposerDirtyProvider onDirtyChange={onDirtyChange}>
+        <ExternalLinksSection taskId="t1" projectId="p1" userRole={ROLE_MEMBER} />
+      </ComposerDirtyProvider>,
+    );
+    return onDirtyChange;
+  }
+
+  beforeEach(() => {
+    useRefreshMock.mockReturnValue({ mutate: vi.fn(), isPending: false });
+    useCreateMock.mockReturnValue({ mutate: vi.fn(), isPending: false, isError: false });
+    useDeleteMock.mockReturnValue({ mutate: vi.fn(), isPending: false, isError: false });
+    useUpdateMock.mockReturnValue({ mutate: vi.fn(), isPending: false, isError: false });
+  });
+
+  it('reports a typed URL as unsaved (#2153)', () => {
+    useLinksMock.mockReturnValue({ links: [], isLoading: false, error: null });
+    const onDirtyChange = renderDirty();
+    fireEvent.change(screen.getByLabelText('Add a link URL'), { target: { value: 'x.io' } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('reports a changed link title as unsaved (#2153)', () => {
+    useLinksMock.mockReturnValue({
+      links: [link({ custom_title: 'Spec' })],
+      isLoading: false,
+      error: null,
+    });
+    const onDirtyChange = renderDirty();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Spec' }));
+    expect(onDirtyChange).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Link title'), { target: { value: 'Spec v2' } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('reads clean once the URL is cleared, though a hidden title was typed', () => {
+    useLinksMock.mockReturnValue({ links: [], isLoading: false, error: null });
+    const onDirtyChange = renderDirty();
+    const url = screen.getByLabelText('Add a link URL');
+    fireEvent.change(url, { target: { value: 'https://example.com/spec' } });
+    fireEvent.change(screen.getByLabelText('Link title'), { target: { value: 'Spec' } });
+    fireEvent.change(url, { target: { value: '' } });
+    expect(screen.queryByLabelText('Link title')).not.toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
 });

@@ -976,7 +976,8 @@ class EstimationScale(models.TextChoices):
     T-shirt sizes carry a hidden numeric map (client-side, ``lib/storyPoints.ts``):
     XS→1, S→2, M→3, L→5, XL→8, so ``story_points`` stays an integer under every
     scale and off-scale legacy values still display (no backend validation of
-    on-scale membership — the scale constrains the picker, not the domain).
+    on-scale membership — the scale constrains the picker, not the domain). The one
+    exception is an estimation-poker card, checked against ``SCALE_CARD_VALUES``.
     """
 
     FIBONACCI = "fibonacci", "Fibonacci (1, 2, 3, 5, 8, 13, 21)"
@@ -8835,17 +8836,13 @@ class PokerSessionState(models.TextChoices):
     CANCELLED = "cancelled", "Cancelled"
 
 
-# The Fibonacci card set a vote value is validated against (serializer-enforced). ``null``
-# is the "?" / unsure card. Kept here so the model, serializer, and tests share one source.
-POKER_CARD_VALUES: tuple[int, ...] = (1, 2, 3, 5, 8, 13, 21)
-
-
 class PokerSession(models.Model):
     """One estimation-poker round on a single task during sprint planning (ADR-0179, #863).
 
     A facilitator (Scrum-Master/Product-Owner facet or Admin) opens a session for an
-    unestimated candidate; team members vote on a Fibonacci card hidden until reveal; the
-    facilitator commits the agreed value, which writes ``Task.story_points``.
+    unestimated candidate; team members vote on a card from the project's estimation scale,
+    hidden until reveal; the facilitator commits the agreed value, which writes
+    ``Task.story_points``.
 
     Plain ``models.Model`` — a single-team ceremony record, NOT a ``VersionedModel`` and
     deliberately NOT in the sync union or any project export (the ``SignalCeilingRaise*``
@@ -8909,9 +8906,11 @@ class PokerVote(models.Model):
     """One participant's estimate in a poker round (ADR-0179, #863).
 
     One vote per member (``unique(session, voter)``), changeable via upsert while the
-    session is ``open`` — the ``SignalCeilingRaiseVote`` template. ``value`` is a Fibonacci
-    card (:data:`POKER_CARD_VALUES`) or ``null`` for the "?" / unsure card. Plain
-    ``models.Model``; never synced, exported, or aggregated across sessions (ADR-0179 §1).
+    session is ``open`` — the ``SignalCeilingRaiseVote`` template. ``value`` is a card
+    from the project's estimation scale when the vote was cast, or ``null`` for the
+    "?" / unsure card. The scale can change afterwards, so a stored value may be off the
+    current one. Plain ``models.Model``; never synced, exported, or aggregated across
+    sessions (ADR-0179 §1).
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -8925,7 +8924,7 @@ class PokerVote(models.Model):
         on_delete=models.CASCADE,
         related_name="poker_votes",
     )
-    # null == the "?" / unsure card; a non-null value is one of POKER_CARD_VALUES.
+    # null == the "?" / unsure card.
     value = models.PositiveSmallIntegerField(null=True, blank=True)
     comment = models.CharField(max_length=280, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)

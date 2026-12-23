@@ -263,6 +263,11 @@ workflow:
       changes:
         - packages/api/**/*
         - packages/scheduler/**/*
+        # Only the web sources `test_poker.py` (the card deck) and
+        # `test_webhook_format.py` (the webhook event list) read. Other reads
+        # from outside the package are not listed here (#5493).
+        - packages/web/src/lib/storyPoints.ts
+        - packages/web/src/features/settings/components/integrations/events.ts
         - .gitlab-ci.yml
 
 .rules-web: &rules-web
@@ -278,6 +283,11 @@ workflow:
         # `web:test` at all, and the red lands on main instead — on whoever
         # pushes next, in a job they have no reason to read (#3963).
         - packages/wasm-scheduler/fixtures/**/*
+        # Only the docs pages `connectorManifest.test.ts` (the roadmap) and
+        # `mcpExamplePrompts.test.ts` (the MCP page) read. Other reads from
+        # outside the package are not listed here (#5493).
+        - packages/website/src/content/docs/overview/roadmap.md
+        - packages/website/src/content/docs/features/mcp-server.md
         - .gitlab-ci.yml
 
 .rules-mobile: &rules-mobile

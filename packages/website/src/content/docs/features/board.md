@@ -326,7 +326,7 @@ The board toolbar (top of the board) groups its controls into these clusters:
 
 **Log time from a card.** Clicking a card opens its popover; **Log time** (shown only if you can log time on that task) expands an inline form for **Hours** (`1.5` or `1:30`), **Date** (defaults to today) and an optional note. Submitting logs the entry, closes the popover and announces "1.5h logged on *task name*". A refusal from the server appears inline and keeps the form open. **Escape** closes the form first, then the popover. The entry appears on your [Timesheet](/features/timesheet/).
 
-Both additions are on the classic board described on this page. The redesigned board (see below) has no My tasks lens and no card popover, and its cards open the task detail drawer, which does not log time. In 0.4 the My tasks banner has no My Work link, and the card popover offers only **Open detail** and **Edit**.
+Both additions are on the classic board described on this page. The redesigned board (see below) has no My tasks lens and no card popover, and its cards open the task detail drawer, where a **Log time** section will offer **Log hours** to anyone who can log time on the task. In 0.4 the My tasks banner has no My Work link, and the card popover offers only **Open detail** and **Edit**.
 :::
 
 ## Search

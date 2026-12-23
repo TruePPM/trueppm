@@ -43,8 +43,8 @@ from trueppm_api.apps.access.permissions import (
     can_manage_scope_with_facet,
 )
 from trueppm_api.apps.projects import poker_services
+from trueppm_api.apps.projects.estimation_scale import ALL_CARD_VALUES
 from trueppm_api.apps.projects.models import (
-    POKER_CARD_VALUES,
     PokerSession,
     PokerSessionState,
     Project,
@@ -139,16 +139,24 @@ class OpenPokerSerializer(serializers.Serializer[Any]):
 
 
 class CastVoteSerializer(serializers.Serializer[Any]):
-    """POST body — the caller's estimate (``value`` null = the "?" card)."""
+    """POST body — the caller's estimate (``value`` null = the "?" card).
 
-    value = serializers.ChoiceField(choices=POKER_CARD_VALUES, allow_null=True)
+    ``value`` must be a card on the project's ``effective_estimation_scale``; the enum
+    lists the cards of every scale, and a card from another scale is refused with a 400.
+    """
+
+    value = serializers.ChoiceField(choices=ALL_CARD_VALUES, allow_null=True)
     comment = serializers.CharField(required=False, allow_blank=True, max_length=280, default="")
 
 
 class CommitPokerSerializer(serializers.Serializer[Any]):
-    """POST body — the agreed value written to ``Task.story_points``."""
+    """POST body — the agreed value written to ``Task.story_points``.
 
-    points = serializers.ChoiceField(choices=POKER_CARD_VALUES)
+    ``points`` must be a card on the project's ``effective_estimation_scale`` or, once the
+    round is revealed, a value someone voted. The enum lists the cards of every scale.
+    """
+
+    points = serializers.ChoiceField(choices=ALL_CARD_VALUES)
 
 
 # ---------------------------------------------------------------------------

@@ -72,6 +72,9 @@ class PokerVote(models.Model):              # db_table "projects_poker_vote"
     updated_at = DateTimeField(auto_now=True)
     constraints = [UniqueConstraint(fields=["session", "voter"], name="poker_one_vote_per_member")]
 ```
+> **Superseded 2026-12-21 (#2105):** the card set is the project's effective estimation
+> scale, checked in `poker_services.py`. See ADR-0510.
+
 `value` is validated in the serializer against the Fibonacci card set `{1,2,3,5,8,13,21}`
 (or null). Comment cap 280.
 

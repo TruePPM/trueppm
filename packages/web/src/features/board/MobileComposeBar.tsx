@@ -54,7 +54,7 @@ export function MobileComposeBar({
     <div
       // Sits ON the 56px bottom nav (`h-14`), not over the board — the whole
       // point is that the destination column stays visible above it.
-      className="fixed bottom-14 inset-x-0 z-20 md:hidden border-t border-neutral-border
+      className="fixed bottom-[max(3.5rem,var(--offline-banner-top,0px))] inset-x-0 z-20 md:hidden border-t border-neutral-border
         bg-neutral-surface-raised px-3 py-2"
       ref={compose.containerRef}
       data-testid="mobile-compose-bar"

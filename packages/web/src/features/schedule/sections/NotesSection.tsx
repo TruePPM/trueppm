@@ -13,6 +13,7 @@
  * Decisions views. Read-only viewers see a static "Decision" badge when flagged.
  */
 
+import { useReportComposerDirty } from '../ComposerDirtyContext';
 import type { ReactElement } from 'react';
 import { PinIcon, ScaleIcon } from '@/components/Icons';
 import { useState } from 'react';
@@ -123,6 +124,7 @@ function NoteRow({
       },
     );
   const [draft, setDraft] = useState(note.body);
+  useReportComposerDirty(isEditing && draft !== note.body);
 
   const author = note.author?.display_name ?? 'Unknown';
   const ts = formatRelative(new Date(note.created_at));

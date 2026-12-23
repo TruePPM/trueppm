@@ -57,7 +57,7 @@ export function PwaInstallPrompt({ eligible }: { eligible?: boolean }) {
   return (
     <section
       aria-labelledby={titleId}
-      className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] mx-auto max-w-md rounded-card border border-neutral-border bg-neutral-surface-raised p-4 text-neutral-text-primary shadow-pop"
+      className="fixed inset-x-4 bottom-[max(calc(1rem+env(safe-area-inset-bottom)),calc(var(--offline-banner-top,0px)+8px))] z-[60] mx-auto max-w-md rounded-card border border-neutral-border bg-neutral-surface-raised p-4 text-neutral-text-primary shadow-pop"
       data-testid="pwa-install-prompt"
     >
       <div className="flex items-start gap-3">

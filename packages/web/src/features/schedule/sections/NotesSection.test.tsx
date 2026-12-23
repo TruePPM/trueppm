@@ -6,6 +6,7 @@ import { useToastStore } from '@/components/Toast';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_VIEWER } from '@/lib/roles';
 import type { TaskNote } from '@/types';
 import { NotesSection } from './NotesSection';
+import { ComposerDirtyProvider } from '../ComposerDirtyContext';
 
 const navigateMock = vi.hoisted(() => vi.fn());
 vi.mock('react-router', async (importOriginal) => ({
@@ -722,5 +723,21 @@ describe('NotesSection — flag confirmation (#1783)', () => {
 
   it('shows no toast when the flag is removed', () => {
     expect(flagReturning(false)).toBeNull();
+  });
+});
+
+describe('NotesSection edit unsaved text', () => {
+  it('reports a changed edit draft as unsaved (#2153)', () => {
+    useNotesMock.mockReturnValue({ notes: [note({ created_at: new Date().toISOString() })], isLoading: false, error: null });
+    const onDirtyChange = vi.fn();
+    render(
+      <ComposerDirtyProvider onDirtyChange={onDirtyChange}>
+        <NotesSection taskId="t1" projectId="p1" canEdit />
+      </ComposerDirtyProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this note' }));
+    expect(onDirtyChange).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Edit note'), { target: { value: 'changed' } });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   });
 });

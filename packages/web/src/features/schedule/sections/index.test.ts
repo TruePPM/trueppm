@@ -298,3 +298,12 @@ describe('registerOssDrawerSections — isPopulated (progressive disclosure, ADR
     }
   });
 });
+
+describe('registerOssDrawerSections — Log time (#1669)', () => {
+  it('renders only when the server says the viewer can log time', () => {
+    const logTime = getSections().find((s) => s.id === 'log-time')!;
+    expect(logTime.canRender!(ctx({ task: { ...regularTask, canLogTime: true } }))).toBe(true);
+    expect(logTime.canRender!(ctx({ task: { ...regularTask, canLogTime: false } }))).toBe(false);
+    expect(logTime.canRender!(ctx({ task: regularTask }))).toBe(false);
+  });
+});

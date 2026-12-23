@@ -35,7 +35,7 @@ export function ToastHost() {
   const action = useToastStore((s) => s.action);
   return (
     <div
-      className="pointer-events-none fixed bottom-[22px] left-1/2 z-[70] flex -translate-x-1/2 flex-col items-center gap-2.5"
+      className="pointer-events-none fixed bottom-[max(22px,calc(var(--offline-banner-top,0px)+8px))] left-1/2 z-[70] flex -translate-x-1/2 flex-col items-center gap-2.5"
       role="status"
       aria-live="polite"
       aria-atomic="false"

@@ -669,7 +669,7 @@ export function ProgramRollupPage() {
             role={toast.variant === 'error' ? 'alert' : 'status'}
             aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
             className={[
-              'fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-card border border-neutral-border text-[13px] font-medium',
+              'fixed bottom-[max(1.5rem,calc(var(--offline-banner-top,0px)+8px))] right-6 z-50 px-4 py-2.5 rounded-card border border-neutral-border text-[13px] font-medium',
               toast.variant === 'error'
                 ? 'bg-semantic-critical text-semantic-on-critical'
                 : 'bg-neutral-text-primary text-neutral-text-inverse',
