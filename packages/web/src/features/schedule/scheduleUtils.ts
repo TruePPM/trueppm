@@ -195,7 +195,7 @@ export function computeInitialFraming(
  * the slice read the local calendar day.
  *
  * This is the client's answer, and the server's date-gated auto-promote (#336)
- * compares against `timezone.localdate()` — its own. The two can disagree by a
+ * compares against the project's date (`project_today`). The two can disagree by a
  * day at the boundary; see #3075, which owns disclosing that transition.
  */
 export function todayLocalIso(): string {

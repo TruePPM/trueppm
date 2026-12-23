@@ -29,13 +29,14 @@ import statistics
 import uuid
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, timedelta, tzinfo
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from trueppm_api.apps.scheduling.models import MOVEMENT_SILENT_REASONS, ScheduleRequestReason
@@ -87,6 +88,10 @@ def project_today(project: Any, *, workspace: Any = None) -> date:
     the server on UTC, a project in the Americas would be floored at tomorrow for its
     whole local evening, and one at UTC+13 at yesterday for part of its morning (#5189).
 
+    ``project=None`` is the clock for a value that belongs to no single project (a
+    cross-project week window, a roster default): the workspace's zone, then the
+    server's.
+
     The zone comes from the same chain the quiet-hours window uses
     (``notifications.services.resolve_quiet_hours_timezone``): ``Project.timezone``,
     then ``Workspace.timezone``, then ``settings.TIME_ZONE``, then UTC; an unparseable
@@ -102,20 +107,84 @@ def project_today(project: Any, *, workspace: Any = None) -> date:
     caller resolving many projects at once, so a list costs one workspace read, not one
     per row.
     """
+    return timezone.localdate(timezone=project_zone(project, workspace=workspace))
+
+
+def project_zone(project: Any, *, workspace: Any = None) -> tzinfo:
+    """The wall clock :func:`project_today` reads, for bucketing timestamps into project days."""
     from trueppm_api.apps.notifications.services import resolve_quiet_hours_timezone
 
     key = (getattr(project, "timezone", "") or "") if project is not None else ""
+    zone: tzinfo
     cached = getattr(project, _PROJECT_ZONE_CACHE_ATTR, None)
     if cached is not None and cached[0] == key:
         zone = cached[1]
     else:
-        zone, _source = resolve_quiet_hours_timezone(project, workspace=workspace)
+        resolved, _source = resolve_quiet_hours_timezone(project, workspace=workspace)
+        zone = resolved
         if project is not None:
             # An object that refuses attributes (slots, a frozen stub) just resolves
             # every time.
             with contextlib.suppress(AttributeError):
                 setattr(project, _PROJECT_ZONE_CACHE_ATTR, (key, zone))
-    return timezone.localdate(timezone=zone)
+    return zone
+
+
+def workspace_clock() -> Any:
+    """The workspace zone, read once, to pass as ``workspace=`` across a fan-out.
+
+    Never ``None``, so a caller that holds it makes no further workspace read.
+    """
+    from trueppm_api.apps.notifications.services import _workspace_timezone_name
+
+    return SimpleNamespace(timezone=_workspace_timezone_name())
+
+
+def project_zones(project_ids: Any) -> dict[Any, tzinfo]:
+    """``project_id -> project_zone`` for many projects, in two queries.
+
+    A read that needs several per-project dates resolves this once and passes it down,
+    rather than calling :func:`project_todays` in each helper.
+    ``project_ids`` may be a list or a subquery.
+    """
+    from trueppm_api.apps.projects.models import Project
+
+    rows = list(Project.objects.filter(pk__in=project_ids).values_list("pk", "timezone"))
+    if not rows:
+        return {}
+    clock = workspace_clock()
+    return {pk: project_zone(SimpleNamespace(timezone=name), workspace=clock) for pk, name in rows}
+
+
+def project_todays(project_ids: Any) -> dict[Any, date]:
+    """``project_id -> project_today`` for many projects, in two queries.
+
+    For program and cross-project reads, where there is no single "today": each row is
+    judged on its own project's clock. ``project_ids`` may be a list or a subquery.
+    """
+    return {
+        pk: timezone.localdate(timezone=zone) for pk, zone in project_zones(project_ids).items()
+    }
+
+
+def ids_by_today(todays: dict[Any, date]) -> dict[date, list[Any]]:
+    """Group a :func:`project_todays` map by date (at most three distinct dates exist)."""
+    grouped: dict[date, list[Any]] = {}
+    for pk, day in todays.items():
+        grouped.setdefault(day, []).append(pk)
+    return grouped
+
+
+def today_q(todays: dict[Any, date], lookup: str) -> Q:
+    """``Q`` comparing ``lookup`` against each row's own project's today.
+
+    ``today_q(todays, "early_finish__lt")`` is "late on its project's clock" as one
+    predicate, so a cross-project query stays one query.
+    """
+    q = Q(pk__in=[])
+    for day, ids in ids_by_today(todays).items():
+        q |= Q(project_id__in=ids, **{lookup: day})
+    return q
 
 
 def resolve_cpm_status_date(project: Any) -> date:

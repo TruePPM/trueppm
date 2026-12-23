@@ -406,7 +406,15 @@ from trueppm_api.apps.projects.task_placement import PlacementUnplaceableCode
 from trueppm_api.apps.projects.wbs_paths import wbs_order
 from trueppm_api.apps.scheduling.finish_reading import FINISH_READING_FIELDS
 from trueppm_api.apps.scheduling.models import ScheduleRequestReason
-from trueppm_api.apps.scheduling.services import collect_recalculates, recalc_lock_order
+from trueppm_api.apps.scheduling.services import (
+    collect_recalculates,
+    project_today,
+    project_todays,
+    project_zone,
+    recalc_lock_order,
+    today_q,
+    workspace_clock,
+)
 from trueppm_api.apps.scheduling.services import enqueue_recalculate as _enqueue_recalculate
 from trueppm_api.apps.sync.conflict import FieldLevelMergeMixin, check_field_conflict
 from trueppm_api.apps.webhooks.models import (
@@ -4077,7 +4085,7 @@ class ProjectViewSet(
                 # Anchor on today, but clamp the anchor into [first, last] so a
                 # schedule entirely in the past or future still yields its nearest
                 # real days rather than an empty window.
-                anchor = min(max(timezone.localdate(), first), last)
+                anchor = min(max(project_today(project), first), last)
                 window = datetime.timedelta(weeks=_DEFAULT_WINDOW_WEEKS)
                 window_start = (
                     _parse_date(start_str, "start") if start_str else max(anchor - window, first)
@@ -4455,7 +4463,7 @@ class ProjectViewSet(
                         status=status.HTTP_400_BAD_REQUEST,
                     )
             else:
-                today = timezone.localdate()
+                today = project_today(project)
                 start_date = today - datetime.timedelta(days=today.weekday())
         except ValueError:
             return Response(
@@ -4520,7 +4528,7 @@ class ProjectViewSet(
                 status=status.HTTP_409_CONFLICT,
             )
 
-        today = timezone.localdate()
+        today = project_today(project)
         start_date = today - datetime.timedelta(days=today.weekday())
         heatmap = aggregate_utilization_weekly(project, start_date, 8, "none")
 
@@ -5238,28 +5246,29 @@ class ProjectViewSet(
             for task in Task.objects.filter(pk__in=promoted_ids, is_deleted=False):
                 tasks_by_id[task.pk] = task
 
-        today = timezone.now().date()
+        clock = workspace_clock()
         rows: list[dict[str, Any]] = []
         for it in items:
             promoted_task = tasks_by_id.get(it.promoted_task_id) if it.promoted_task_id else None
             # Skip if the action item has been promoted AND that task is COMPLETE.
             if promoted_task is not None and promoted_task.status == TaskStatus.COMPLETE:
                 continue
-            rows.append(self._retro_carryover_row(it, promoted_task, today, project.code))
+            rows.append(self._retro_carryover_row(it, promoted_task, project, clock))
         return Response({"items": rows}, status=status.HTTP_200_OK)
 
     @staticmethod
     def _retro_carryover_row(
-        item: Any, promoted_task: Any, today: datetime.date, code: str = ""
+        item: Any, promoted_task: Any, project: Any, clock: Any
     ) -> dict[str, Any]:
         """Shape one unresolved retro action item for the planning carryover lane.
 
         ``promoted_task`` is None when the item was never promoted to a Task,
         which is a valid unresolved state — the promoted-task fields go null
-        rather than the row being dropped. ``code`` is the project key; the
+        rather than the row being dropped. ``project.code`` is the project key; the
         source sprint and the promoted task both belong to that project, so it
         qualifies both references (#3888).
         """
+        code = project.code
         from trueppm_api.apps.projects.models import format_qualified_ref, format_short_id_display
 
         from_sprint = item.retro.sprint
@@ -5280,7 +5289,7 @@ class ProjectViewSet(
                 if promoted_task
                 else None
             ),
-            "age_days": (today - item.created_at.date()).days,
+            "age_days": _retro_age_days(project, item.created_at, clock),
             "assignee_id": item.assignee_id,
             "assignee_username": (
                 getattr(item.assignee, "username", None) if item.assignee_id else None
@@ -15770,7 +15779,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         project = get_object_or_404(Project, pk=pk, is_deleted=False)
         self.check_object_permissions(request, project)
 
-        today = timezone.localdate()
+        today = project_today(project)
         # BACKLOG is deliberately absent: an un-triaged intake card is not committed
         # delivery and CPM never schedules it, so it cannot be "late" (#3676).
         active_statuses = [
@@ -15945,7 +15954,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         # The boundary is a server fact so every client agrees on "this week"; the
         # feed itself is the changelog's (ADR-0201), which owns history_user gating.
         changes_since = timezone.make_aware(
-            datetime.datetime.combine(week_start, datetime.time.min)
+            datetime.datetime.combine(week_start, datetime.time.min), project_zone(project)
         )
 
         # ── Added time (schedule risk premium) ─────────────────────────────
@@ -15991,11 +16000,17 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         # Composed only when the P80 or CPM finish is a start-of-day reading.
         if cached_mc is not None:
             risk_premium = risk_premium_for_forecast_payload(
-                cached_mc, today=today, calendar_for=lambda: compose_project_calendar(project)
+                cached_mc,
+                today=today,
+                zone=project_zone(project),
+                calendar_for=lambda: compose_project_calendar(project),
             )
         else:
             risk_premium = build_risk_premium(
-                latest_run, today=today, calendar_for=lambda: compose_project_calendar(project)
+                latest_run,
+                today=today,
+                zone=project_zone(project),
+                calendar_for=lambda: compose_project_calendar(project),
             )
         # Promoted here for the same reason the premium is (#3140): this endpoint is
         # what cards, MCP health reads and rollups consult instead of running a
@@ -16010,6 +16025,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 plan_version_current=project.last_sync_version,
                 recalculated_at=project.recalculated_at,
                 today=today,
+                zone=project_zone(project),
             )
             if cached_mc is not None
             else forecast_staleness_from_run(
@@ -16017,6 +16033,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 plan_version_current=project.last_sync_version,
                 recalculated_at=project.recalculated_at,
                 today=today,
+                zone=project_zone(project),
             )
         )
 
@@ -16132,7 +16149,7 @@ class ProjectAttentionView(APIView):
         project = get_object_or_404(Project, pk=pk, is_deleted=False)
         self.check_object_permissions(request, project)
 
-        today = timezone.localdate()
+        today = project_today(project)
         # Bucket concatenation order is the response order — the client renders
         # items as given rather than re-sorting by severity, so this sequence is
         # part of the contract and must not be rearranged.
@@ -16526,7 +16543,7 @@ class ProjectAttentionView(APIView):
 class ProjectMyTasksView(APIView):
     """Tasks assigned to the requesting user that are due in the current calendar week.
 
-    "Current week" is Monday–Sunday of the week containing today (UTC).  Only
+    "Current week" is Monday–Sunday of the week containing today on the project's clock.  Only
     non-complete tasks are returned; tasks are ordered by ``early_finish`` ascending
     so the most urgent appears first.
 
@@ -16572,7 +16589,7 @@ class ProjectMyTasksView(APIView):
         project = get_object_or_404(Project, pk=pk, is_deleted=False)
         self.check_object_permissions(request, project)
 
-        today = timezone.localdate()
+        today = project_today(project)
         # ISO week: Monday = 0
         week_start = today - datetime.timedelta(days=today.weekday())
         # engine-boundary-ok: calendar bookkeeping, not schedule math
@@ -21591,7 +21608,7 @@ class MeActiveSprintsView(APIView):
         # capacity helper's calendar read doesn't re-introduce a per-sprint query.
         capacities = capacity_summaries_for_sprints(sprints)
 
-        today = timezone.localdate()
+        clock = workspace_clock()
         results: list[dict[str, Any]] = []
         # Velocity band + ADR-0104 gate are per PROJECT, so resolving them inside the
         # loop cost ~5 queries per project the caller sits on (#1630). Both are now one
@@ -21609,7 +21626,9 @@ class MeActiveSprintsView(APIView):
             remaining = snapshot_list[0].remaining_points if snapshot_list else committed
             # The burndown owner's pace formula (ADR-1314 amendment, #4778), not a
             # second copy of it: this card echoes `/sprints/{id}/burndown/`.
-            day, trend_pts = sprint_trend_points(sprint, remaining, today)
+            day, trend_pts = sprint_trend_points(
+                sprint, remaining, project_today(sprint.project, workspace=clock)
+            )
 
             cap = capacities[sprint.pk]
             project_id = str(sprint.project_id)
@@ -21819,7 +21838,10 @@ class MeWorkView(McpReadableViewMixin, generics.ListAPIView[Task]):
         # value can't be None at runtime because IsAuthenticated rejected
         # anonymous callers earlier in the request lifecycle.
         user_pk = self.request.user.pk or -1
-        today = timezone.localdate()
+        # Due and overdue are judged per row, on the row's own project's clock.
+        todays = project_todays(
+            Task.objects.filter(_my_work_assigned_q(user_pk)).values("project_id")
+        )
         # ``?open=1`` (#4783) drops COMPLETE tasks server-side. It only ever
         # NARROWS the caller's own assignment set — it is applied on top of the
         # assignee/membership scope above, never in place of it — so it cannot
@@ -21873,7 +21895,7 @@ class MeWorkView(McpReadableViewMixin, generics.ListAPIView[Task]):
             .annotate(
                 _group_rank=Case(
                     When(
-                        Q(_due__lte=today) & ~Q(status=TaskStatus.COMPLETE),
+                        today_q(todays, "_due__lte") & ~Q(status=TaskStatus.COMPLETE),
                         then=Value(0),
                     ),
                     When(sprint__state=SprintState.ACTIVE, then=Value(1)),
@@ -22213,7 +22235,9 @@ class MeWorkView(McpReadableViewMixin, generics.ListAPIView[Task]):
         # Due-today count — drives the Sidebar "My Work" badge. Coalesce the
         # same cascade the serializer's `due` field uses so the count matches
         # exactly what the UI shows.
-        today = timezone.localdate()
+        todays = project_todays(
+            Task.objects.filter(_my_work_assigned_q(user_pk)).values("project_id")
+        )
         due_today_base = Task.objects.filter(
             _my_work_assigned_q(user_pk),
             is_deleted=False,
@@ -22236,7 +22260,7 @@ class MeWorkView(McpReadableViewMixin, generics.ListAPIView[Task]):
                     output_field=DateField(),
                 )
             )
-            .filter(_due=today)
+            .filter(today_q(todays, "_due"))
             .count()
         )
 
@@ -22277,7 +22301,7 @@ class MeWorkView(McpReadableViewMixin, generics.ListAPIView[Task]):
             from trueppm_api.apps.projects.services import me_work_signals
 
             me_work_signals_payload = me_work_signals(
-                request.user, active_sprints_list, today, mcp_excluded
+                request.user, active_sprints_list, None, mcp_excluded
             )
             external_blocks = me_work_external_blocks(request.user)
 
@@ -22340,13 +22364,20 @@ def _me_work_retro_action_items(user: Any, mcp_excluded: Any | None = None) -> l
     automatic row filter, so both row sources drop it into their own query rather
     than inheriting one (#3001).
     """
-    today = timezone.now().date()
-    suggested_rows, seen_task_ids = _retro_suggested_rows(user, today, mcp_excluded)
-    return suggested_rows + _retro_owned_rows(user, today, seen_task_ids, mcp_excluded)
+    clock = workspace_clock()
+    suggested_rows, seen_task_ids = _retro_suggested_rows(user, clock, mcp_excluded)
+    return suggested_rows + _retro_owned_rows(user, clock, seen_task_ids, mcp_excluded)
+
+
+def _retro_age_days(project: Any, created_at: datetime.datetime, clock: Any) -> int:
+    """Whole days since ``created_at``, both ends on the project's clock."""
+    zone = project_zone(project, workspace=clock)
+    today = project_today(project, workspace=clock)
+    return (today - timezone.localdate(created_at, timezone=zone)).days
 
 
 def _retro_suggested_rows(
-    user: Any, today: datetime.date, mcp_excluded: Any | None = None
+    user: Any, clock: Any, mcp_excluded: Any | None = None
 ) -> tuple[list[dict[str, Any]], set[uuid.UUID]]:
     """PENDING retro suggestions addressed to ``user``, newest retro first.
 
@@ -22436,7 +22467,7 @@ def _retro_suggested_rows(
                     getattr(s.suggested_by, "username", None) if s.suggested_by_id else None
                 ),
                 "reason": s.reason,
-                "age_days": (today - action_item.created_at.date()).days,
+                "age_days": _retro_age_days(s.task.project, action_item.created_at, clock),
                 "story_points": action_item.story_points,
             }
         )
@@ -22447,7 +22478,7 @@ def _retro_suggested_rows(
 
 def _retro_owned_rows(
     user: Any,
-    today: datetime.date,
+    clock: Any,
     seen_task_ids: set[uuid.UUID],
     mcp_excluded: Any | None = None,
 ) -> list[dict[str, Any]]:
@@ -22536,7 +22567,7 @@ def _retro_owned_rows(
                 "suggested_by_id": None,
                 "suggested_by_username": None,
                 "reason": "",
-                "age_days": (today - it.created_at.date()).days,
+                "age_days": _retro_age_days(from_sprint.project, it.created_at, clock),
                 "story_points": it.story_points,
             }
         )
@@ -23045,7 +23076,7 @@ class ProjectBurnView(APIView):
         until_param = request.query_params.get("until")
 
         since = self._parse_date(since_param) if since_param else project.start_date
-        until = self._parse_date(until_param) if until_param else timezone.localdate()
+        until = self._parse_date(until_param) if until_param else project_today(project)
 
         if since is None or until is None:
             return Response(
@@ -23058,7 +23089,8 @@ class ProjectBurnView(APIView):
         # stepping past `date.max`, which was a 500 rather than a 400 (#3566). It
         # has to be its own check because `since=until=9999-12-31` is a zero-day
         # span the window cap below would happily accept.
-        max_until = timezone.localdate() + datetime.timedelta(days=MAX_BURN_HORIZON_DAYS)
+        # engine-boundary-ok: input horizon bound, not schedule math
+        max_until = project_today(project) + datetime.timedelta(days=MAX_BURN_HORIZON_DAYS)
         if until > max_until:
             return Response(
                 {

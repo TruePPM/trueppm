@@ -288,10 +288,12 @@ def test_working_time_end_day_keeps_its_pre_library_answer(seed: int) -> None:
 
 def _standup_day(mask: int, ranges: list[tuple[date, date]], today: date) -> date:
     exc = [SimpleNamespace(exc_start=lo, exc_end=hi) for lo, hi in ranges]
-    project = SimpleNamespace(
-        calendar=SimpleNamespace(working_days=mask, exceptions=SimpleNamespace(all=lambda: exc))
-    )
     tz = dj_timezone.get_current_timezone()
+    # Its own zone: without one the project clock falls through to the workspace row.
+    project = SimpleNamespace(
+        timezone=dj_timezone.get_current_timezone_name(),
+        calendar=SimpleNamespace(working_days=mask, exceptions=SimpleNamespace(all=lambda: exc)),
+    )
     now = datetime.combine(today, time(12), tzinfo=tz)
     start = standup._last_working_day_start(project, SimpleNamespace(activated_at=None), now)
     return dj_timezone.localtime(start, tz).date()

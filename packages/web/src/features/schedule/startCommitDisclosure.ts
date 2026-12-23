@@ -18,8 +18,8 @@
  *
  * ## Whose "today"
  *
- * The server's, and nothing else will do. The rule is gated on Django's
- * `timezone.localdate()` under `settings.TIME_ZONE`; a browser-side `new Date()`
+ * The project's, as the server resolves it, and nothing else will do. The rule is gated
+ * on `project_today` (#5213); a browser-side `new Date()`
  * disagrees with it across a timezone boundary, which is the one case where the answer
  * matters, and a hint that is wrong at the boundary is worse than no hint. So the date
  * comes from the project payload's `server_date` (#3075) and this module takes it as an

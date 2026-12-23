@@ -108,14 +108,13 @@ def project_expense_totals(
     Soft-deleted expenses do not count. A project with no expenses gets zero totals
     and no occurrences.
     """
-    from django.utils import timezone
-
     from trueppm_api.apps.projects.models import Expense
+    from trueppm_api.apps.scheduling.services import project_today, project_todays
 
-    today = today or timezone.localdate()
     out: dict[Any, ExpenseTotals] = {pid: ExpenseTotals() for pid in project_ids}
     if not out:
         return out
+    todays = dict.fromkeys(out, today) if today is not None else project_todays(list(out))
     rows = (
         Expense.objects.filter(project_id__in=list(out), is_deleted=False)
         .order_by("created_at", "id")
@@ -123,10 +122,11 @@ def project_expense_totals(
     )
     for row in rows:
         totals = out[row["project_id"]]
+        day = todays.get(row["project_id"]) or project_today(None)
         for occ in occurrences_of(row):
             totals.occurrences.append(occ)
             totals.at_completion += occ.amount
-            if occ.date <= today:
+            if occ.date <= day:
                 totals.to_date += occ.amount
     for totals in out.values():
         totals.occurrences.sort(key=lambda o: (o.date, str(o.expense_id)))

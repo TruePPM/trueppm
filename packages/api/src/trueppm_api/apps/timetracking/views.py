@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -42,6 +41,7 @@ from rest_framework.views import APIView
 from trueppm_api.apps.access.permissions import CanLogTime, IsProjectNotArchived
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.models import Task
+from trueppm_api.apps.scheduling.services import project_today, workspace_clock
 from trueppm_api.apps.timetracking import review, services
 from trueppm_api.apps.timetracking.models import (
     NON_PROJECT_CATEGORIES,
@@ -404,8 +404,9 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
         if (from_raw is None) != (to_raw is None):
             raise ValidationError(f"Provide both '{start_name}' and '{end_name}', or neither.")
         if from_raw is None or to_raw is None:
-            # Default to the current ISO week (Monday..Sunday).
-            today = timezone.localdate()
+            # Default to the current ISO week (Monday..Sunday). The week spans
+            # projects, so it is the workspace's clock.
+            today = project_today(None)
             start = today - timedelta(days=today.weekday())
             # engine-boundary-ok: calendar bookkeeping, not schedule math
             end = start + timedelta(days=6)
@@ -433,7 +434,9 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
             .order_by("entry_date", "created_at")
         )
 
-        today = timezone.localdate()
+        # A row's "today" is its project's; non-project time uses the workspace's.
+        clock = workspace_clock()
+        cross_project_today = project_today(None, workspace=clock)
         by_day: dict[str, int] = {}
         by_cell: dict[str, int] = {}
         today_minutes = 0
@@ -445,6 +448,11 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
             cell = f"{e.task_id or ''}|{iso}"
             by_cell[cell] = by_cell.get(cell, 0) + e.minutes
             week_minutes += e.minutes
+            today = (
+                project_today(e.task.project, workspace=clock)
+                if e.task is not None
+                else cross_project_today
+            )
             if e.entry_date == today:
                 today_minutes += e.minutes
 

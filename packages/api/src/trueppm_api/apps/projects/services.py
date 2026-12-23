@@ -15,7 +15,7 @@ import calendar
 import logging
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 from decimal import Decimal
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -38,6 +38,7 @@ from trueppm_api.apps.projects.export_crypto import (
     EncryptionRequest,
 )
 from trueppm_api.apps.projects.keys import KeyAssignmentError as KeyAssignmentError
+from trueppm_api.apps.scheduling.services import project_today, project_zone
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -634,7 +635,19 @@ def capacity_check(sprint: Any) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
-def upsert_burndown_for_sprint(sprint: Any, snapshot_date: date | None = None) -> None:
+def _project_zone_by_id(project_id: str | uuid.UUID) -> tzinfo:
+    """:func:`project_zone` for a caller that holds only the project id."""
+    from trueppm_api.apps.projects.models import Project
+
+    zone: tzinfo = project_zone(
+        Project.objects.filter(pk=project_id).only("pk", "timezone").first()
+    )
+    return zone
+
+
+def upsert_burndown_for_sprint(
+    sprint: Any, snapshot_date: date | None = None, *, overwrite: bool = True
+) -> None:
     """Compute and UPSERT today's burn snapshot for a sprint.
 
     Called inline from the task_status_changed signal; safe under
@@ -644,7 +657,9 @@ def upsert_burndown_for_sprint(sprint: Any, snapshot_date: date | None = None) -
 
     Args:
         sprint: Sprint instance (must be ACTIVE for the signal path).
-        snapshot_date: Date to write; defaults to today (UTC).
+        snapshot_date: Date to write; defaults to today on the project's clock.
+        overwrite: ``False`` leaves an existing row for that date alone (a Beat sweep
+            running well after the day ended, when today's state is not that day's).
     """
     from django.db import IntegrityError
 
@@ -655,7 +670,15 @@ def upsert_burndown_for_sprint(sprint: Any, snapshot_date: date | None = None) -
     )
 
     if snapshot_date is None:
-        snapshot_date = timezone.localdate()
+        snapshot_date = project_today(sprint.project)
+
+    if (
+        not overwrite
+        and SprintBurnSnapshot.objects.filter(
+            sprint_id=sprint.pk, snapshot_date=snapshot_date
+        ).exists()
+    ):
+        return
 
     # ADR-0102 §2: exclude pending mid-sprint injections — a pending task
     # contributes ZERO to remaining/completed/scope-change points. The burndown
@@ -1168,8 +1191,12 @@ def _daily_burn_series(
     *,
     chart_type: str,
     metric: str,
+    tz: tzinfo,
 ) -> list[dict[str, Any]]:
     """Reconstruct each day's scope/actual from the per-task history index.
+
+    ``tz`` is the project's clock: a day ends at the project's midnight, the same clock
+    the caller's window end was read on.
 
     ``by_task`` lists are newest-first, so the first row whose ``history_date``
     falls on or before the end of a day *is* that task's state on that day. A
@@ -1178,9 +1205,7 @@ def _daily_burn_series(
     """
     series: list[dict[str, Any]] = []
     for day in days:
-        end_of_day = datetime.combine(
-            day, datetime.max.time(), tzinfo=timezone.get_current_timezone()
-        )
+        end_of_day = datetime.combine(day, datetime.max.time(), tzinfo=tz)
         scope, completed = _burn_totals_at(by_task, end_of_day, metric=metric)
         series.append(
             {
@@ -1319,7 +1344,7 @@ def _windowed_history_by_task(
 
 
 def _burn_history_index(
-    project_id: str | uuid.UUID, since: date, until: date
+    project_id: str | uuid.UUID, since: date, until: date, *, tz: tzinfo
 ) -> dict[Any, list[dict[str, Any]]]:
     """Index the project's history for ``[since, until]``, newest-first per task.
 
@@ -1328,9 +1353,9 @@ def _burn_history_index(
     re-querying per curve (#3566).
 
     Bounded on both axes (#3579): the rows inside the window plus one carry-in row per
-    task, via :func:`_windowed_history_by_task`.
+    task, via :func:`_windowed_history_by_task`. ``tz`` is the project's clock and must be
+    the one the replay buckets days by, or the window cuts off the last day's edits.
     """
-    tz = timezone.get_current_timezone()
     return _windowed_history_by_task(
         project_id,
         datetime.combine(since, datetime.min.time(), tzinfo=tz),
@@ -1378,13 +1403,12 @@ def burn_series_combined(
         )
 
     days = _date_range_inclusive(since, until)
-    by_task = _burn_history_index(project_id, since, until)
+    tz = _project_zone_by_id(project_id)
+    by_task = _burn_history_index(project_id, since, until, tz=tz)
 
     series: list[dict[str, Any]] = []
     for day in days:
-        end_of_day = datetime.combine(
-            day, datetime.max.time(), tzinfo=timezone.get_current_timezone()
-        )
+        end_of_day = datetime.combine(day, datetime.max.time(), tzinfo=tz)
         scope, completed = _burn_totals_at(by_task, end_of_day, metric=metric)
         series.append(
             {
@@ -1462,9 +1486,10 @@ def burn_series(
         )
 
     days = _date_range_inclusive(since, until)
-    by_task = _burn_history_index(project_id, since, until)
+    tz = _project_zone_by_id(project_id)
+    by_task = _burn_history_index(project_id, since, until, tz=tz)
 
-    series = _daily_burn_series(by_task, days, chart_type=chart_type, metric=metric)
+    series = _daily_burn_series(by_task, days, chart_type=chart_type, metric=metric, tz=tz)
     _apply_ideal_curve(series, chart_type=chart_type, day_count=len(days))
 
     payload: dict[str, Any] = {
@@ -1842,8 +1867,6 @@ def compute_sprint_burn_status(sprint: Any, snapshots: list[Any]) -> dict[str, A
     import math
     from datetime import timedelta
 
-    from django.utils import timezone
-
     committed = sprint.committed_points or 0
     if committed <= 0 or not snapshots:
         return {
@@ -1853,7 +1876,7 @@ def compute_sprint_burn_status(sprint: Any, snapshots: list[Any]) -> dict[str, A
             "projected_finish_date": None,
         }
 
-    today = timezone.localdate()
+    today = project_today(sprint.project)
     remaining = snapshots[-1].remaining_points
     day, trend_points = sprint_trend_points(sprint, remaining, today)
 
@@ -1940,9 +1963,6 @@ def me_work_signals(
     from trueppm_api.apps.access.models import ProjectMembership
     from trueppm_api.apps.projects.lifecycle import exclude_draft_projects
 
-    if today is None:
-        today = timezone.localdate()
-
     signals: dict[str, Any] = {}
 
     # The user's member projects — the aggregate scope. One query, reused below.
@@ -2005,7 +2025,9 @@ def me_work_signals(
     return signals
 
 
-def _schedule_health_signal(member_project_ids: list[Any], today: date) -> dict[str, Any] | None:
+def _schedule_health_signal(
+    member_project_ids: list[Any], today: date | None = None
+) -> dict[str, Any] | None:
     """Worst-first reduce of the per-project SPI-proxy band.
 
     ``None`` when every member project is ``unknown`` — no baseline or CPM basis
@@ -7592,7 +7614,7 @@ def sprint_forecast(
 
     import numpy as np
 
-    today = timezone.localdate()
+    today = timezone.localdate(timezone=_project_zone_by_id(project_id))
     p50_sprints = int(np.ceil(float(np.percentile(counts, 50))))
     p80_sprints = int(np.ceil(float(np.percentile(counts, 80))))
     # Pace the continuous percentile (not the rounded sprint count) onto the
@@ -7829,9 +7851,11 @@ def flow_metrics(project_id: str | uuid.UUID, *, window_days: int = 90) -> dict[
     HistoricalTask = Task.history.model
 
     window_days = max(1, min(int(window_days), MAX_FLOW_WINDOW_DAYS))
-    until_date = timezone.localdate()
+    # Window end and timestamp bucketing share one clock, or an evening completion west
+    # of the server falls outside the window it happened in.
+    tz = _project_zone_by_id(project_id)
+    until_date = timezone.localdate(timezone=tz)
     since_date = until_date - timedelta(days=window_days - 1)
-    tz = timezone.get_current_timezone()
     window_start = datetime.combine(since_date, datetime.min.time(), tzinfo=tz)
     window_end = datetime.combine(until_date, datetime.max.time(), tzinfo=tz)
 
@@ -8088,9 +8112,11 @@ def _project_weekly_throughput(
     # Cap defensively, matching flow_metrics(): the only current caller hardcodes 90,
     # but an unbounded window would scan the full retained history.
     window_days = max(1, min(int(window_days), MAX_FLOW_WINDOW_DAYS))
-    until_date = timezone.localdate()
+    # Window end and timestamp bucketing share one clock, or an evening completion west
+    # of the server falls outside the window it happened in.
+    tz = _project_zone_by_id(project_id)
+    until_date = timezone.localdate(timezone=tz)
     since_date = until_date - timedelta(days=window_days - 1)
-    tz = timezone.get_current_timezone()
     window_start = datetime.combine(since_date, datetime.min.time(), tzinfo=tz)
     window_end = datetime.combine(until_date, datetime.max.time(), tzinfo=tz)
 
@@ -8241,7 +8267,7 @@ def throughput_forecast(
         return base
     counts = sampled.counts
 
-    today = timezone.localdate()
+    today = timezone.localdate(timezone=_project_zone_by_id(project_id))
     # Pace the continuous percentile (in weeks) onto the calendar so P80/P95 land
     # strictly after P50.
     p50_days = round(float(np.percentile(counts, 50)) * 7)
@@ -8433,7 +8459,7 @@ def _generate_due_occurrences(
         else []
     )
 
-    today = (now or timezone.now()).date()
+    today = timezone.localdate(now, timezone=project_zone(template.project))
     anchor = template.planned_start or today
 
     window = _occurrence_horizon(rule, today, horizon_days)

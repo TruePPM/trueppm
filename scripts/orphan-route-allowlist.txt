@@ -1,0 +1,8 @@
+# Routes that are deliberately called by no TruePPM client (#3662).
+# One "<route>  # <reason>" per line; the reason is required.
+/api/v1/auth/oidc/callback/  # the identity provider's redirect target
+/api/v1/integrations/projects/{project_pk}/git-webhook/  # inbound, called by the git host (ADR-0158)
+/api/v1/projects/{id}/acceptance-results/  # inbound, called by a CI pipeline (ADR-0148)
+/api/v1/health/beat/  # operator and monitoring probe
+/api/v1/health/dead-letter/  # operator and monitoring probe
+/api/v1/health/email/  # operator and monitoring probe

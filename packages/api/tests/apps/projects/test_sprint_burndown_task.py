@@ -1,4 +1,4 @@
-"""Execution coverage for the nightly burndown Beat task.
+"""Execution coverage for the hourly burndown Beat task.
 
 `test_sprint_burndown.py` covers the inline service (`upsert_burndown_for_sprint`);
 this file covers the Beat task that iterates active sprints and swallows

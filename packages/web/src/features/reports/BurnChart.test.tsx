@@ -51,7 +51,13 @@ vi.mock('@/hooks/useSprints', () => ({
   useSprintBurndown: vi.fn(),
 }));
 
+vi.mock('@/hooks/useProject', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useProject')>()),
+  useProject: vi.fn(() => ({ data: undefined })),
+}));
+
 import { useBurnChart } from './hooks/useBurnChart';
+import { useProject } from '@/hooks/useProject';
 import { useSprintBurndown } from '@/hooks/useSprints';
 
 const mockUseBurnChart = vi.mocked(useBurnChart);
@@ -1306,11 +1312,27 @@ describe('BurnChart — date window bounds', () => {
     );
   }
 
-  it('constrains the pickers to the span and future limits the server enforces', () => {
+  function projectDate(server_date: string | undefined) {
+    vi.mocked(useProject).mockReturnValue({ data: { server_date } } as ReturnType<
+      typeof useProject
+    >);
+  }
+  afterEach(() => projectDate(undefined));
+
+  // The browser and UTC are both on 2026-04-20; the project may be a day either side.
+  it.each([
+    ['2026-04-19', '2026-05-20'],
+    ['2026-04-21', '2026-05-22'],
+  ])("bounds To at the project's date + 31 days (project on %s)", (serverDate, max) => {
+    projectDate(serverDate);
     projectWithData();
     renderWithProviders(<BurnChart projectId="proj-1" />);
-    // To date: at most today + 31 days.
-    expect(screen.getByLabelText('To date')).toHaveAttribute('max', '2026-05-21');
+    expect(screen.getByLabelText('To date')).toHaveAttribute('max', max);
+  });
+
+  it('constrains the From picker to the span limit the server enforces', () => {
+    projectWithData();
+    renderWithProviders(<BurnChart projectId="proj-1" />);
     // From date: at most 366 days before the shown To date (the echoed 2026-04-14).
     expect(screen.getByLabelText('From date')).toHaveAttribute('min', '2025-04-13');
   });

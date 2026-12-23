@@ -412,8 +412,9 @@ def test_cost_facts_query_count_is_independent_of_project_count(
         h.resource(f"X{i}", u, "1.00")
         h.log(h.task(p), u, 60)
         pids.append(p.pk)
-    # 6 for labor cost, plus 1 for every project's expenses (ADR-1462).
-    with django_assert_max_num_queries(7):
+    # 6 for labor cost, plus 1 for every project's expenses (ADR-1462), plus 4 to read
+    # each project's clock once (the zones, and the workspace row in a savepoint; #5385).
+    with django_assert_max_num_queries(11):
         out = project_cost_facts(pids)
     assert len(out) == 5
 

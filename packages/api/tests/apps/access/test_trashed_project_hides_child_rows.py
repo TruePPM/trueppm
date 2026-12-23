@@ -319,17 +319,18 @@ def test_dependency_list_endpoint_end_to_end(world: World) -> None:
 def test_my_work_retro_rows_drop_a_trashed_project(world: World) -> None:
     from trueppm_api.apps.projects.models import RetroActionItem, SprintRetro
     from trueppm_api.apps.projects.views import _retro_owned_rows
+    from trueppm_api.apps.scheduling.services import workspace_clock
 
     promoted = Task.objects.create(
         project=world.project, name="Retro follow-up", duration=1, assignee=world.owner
     )
     retro = SprintRetro.objects.create(sprint=world.sprint)
     RetroActionItem.objects.create(retro=retro, text="fix it", promoted_task_id=promoted.pk)
-    today = datetime.date(2026, 4, 2)
-
-    assert _retro_owned_rows(world.owner, today, set()), "control: the row must show while live"
+    assert _retro_owned_rows(world.owner, workspace_clock(), set()), (
+        "control: the row must show while live"
+    )
     _trash(world.project)
-    assert _retro_owned_rows(world.owner, today, set()) == []
+    assert _retro_owned_rows(world.owner, workspace_clock(), set()) == []
 
 
 def test_my_weekly_time_entries_drop_a_trashed_project(world: World) -> None:

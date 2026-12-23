@@ -34,22 +34,17 @@ export function isWindowClamped(echoed: { clamped?: boolean } | undefined): bool
 }
 
 /**
- * Today's UTC calendar date. The server bounds `until` with
- * `timezone.localdate()` and `TIME_ZONE = "UTC"`, so the picker bound must use
- * the UTC day too: a local date east of UTC would offer a last day the server
- * refuses with a 400.
+ * Latest selectable `until`: the server horizon (the project's today + 31 days),
+ * further capped so the span from `since` never exceeds the server's 366-day window.
+ *
+ * `projectToday` is the project payload's `server_date`. The server bounds `until` on
+ * the project's clock, so a browser or UTC date would offer a day it refuses with a
+ * 400, or withhold one it accepts. Until that date is known the horizon is left out
+ * rather than guessed; the server still enforces it.
  */
-export function utcTodayIso(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10);
-}
-
-/**
- * Latest selectable `until`: the server horizon (today + 31 days), further
- * capped so the span from `since` never exceeds the server's 366-day window.
- */
-export function burnMaxUntil(utcToday: string, since?: string): string {
-  const horizon = shiftIsoDate(utcToday, BURN_MAX_FUTURE_DAYS);
+export function burnMaxUntil(projectToday: string | undefined, since?: string): string | undefined {
+  const horizon = projectToday ? shiftIsoDate(projectToday, BURN_MAX_FUTURE_DAYS) : undefined;
   if (!since) return horizon;
   const spanCap = shiftIsoDate(since, BURN_MAX_SPAN_DAYS);
-  return spanCap < horizon ? spanCap : horizon;
+  return horizon && horizon < spanCap ? horizon : spanCap;
 }

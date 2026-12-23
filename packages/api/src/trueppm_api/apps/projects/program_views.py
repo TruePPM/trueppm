@@ -129,7 +129,7 @@ from trueppm_api.apps.projects.views import (
     _ScheduleNotComputedError,
     pin_limit_detail,
 )
-from trueppm_api.apps.scheduling.services import project_today
+from trueppm_api.apps.scheduling.services import project_today, project_zones
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdmin
 from trueppm_api.core.detail_lookup import DetailLookupIgnoresSearchMixin
 from trueppm_api.core.export_downloads import stream_export_job_or_error
@@ -3183,7 +3183,6 @@ class ProgramViewSet(
         # correlated `Subquery` over `Task` stacked in the same `.annotate()`
         # (Django disambiguates with `U0`/`U1` instead) can be relied on to
         # preserve. See that function's docstring for why.
-        today = timezone.localdate()
         # ---------------------------------------------------------------------
         # THIS ACTION BUILDS ITS OWN QUERYSET, and therefore inherits NOTHING from
         # ProjectScopedViewSet.get_queryset — not its `pk__in=member_project_ids`
@@ -3359,7 +3358,7 @@ class ProgramViewSet(
         # change. A second query (the grouped Task aggregate), not a per-row
         # query: project_rows is the full bounded page, not one row at a time.
         project_rows = list(qs)
-        drift_counts = drift_counts_by_project([p.id for p in project_rows], today)
+        drift_counts = drift_counts_by_project([p.id for p in project_rows])
         for p in project_rows:
             # Dynamic attributes, same as the other `_change_reason`-style
             # non-field writes in this app — there is no model field to type
@@ -3589,12 +3588,15 @@ class ProgramViewSet(
         program = self.get_object()
         role = effective_program_role(request, program.pk)
         excluded = mcp_excluded_project_ids(request)
+        # Every figure below judges a project on its own clock; resolve the clocks once.
+        zones = project_zones(Project.objects.filter(program=program).values("pk"))
         schedule_bands: dict[Any, str] = {}
         spi_detail: dict[Any, tuple[float | None, str | None]] = {}
         payload = compute_program_rollup(
             program,
             schedule_bands_out=schedule_bands,
             spi_out=spi_detail,
+            zones=zones,
             # ADR-0678 T1 (#2482): this is a program-scoped read that aggregates
             # CHILD PROJECT data, so the mixin's row filter (which sees only the
             # Program row) does not reach it. Opted-out projects are dropped here.
@@ -3633,6 +3635,7 @@ class ProgramViewSet(
             exclude_project_ids=excluded,
             schedule_bands=schedule_bands,
             spi_detail=spi_detail,
+            zones=zones,
             # Row order follows baseline slip; an agent without Baselines read gets a
             # stable name order so the ranking cannot be read off the rows (#5201).
             slip_ordered=not agent_lacks_read(request, "baselines"),
@@ -3643,7 +3646,7 @@ class ProgramViewSet(
         payload["forecast"] = (
             kpi_entry
             if kpi_entry is not None and kpi_entry.get("available")
-            else p80_completion_entry([row["id"] for row in payload["projects"]])
+            else p80_completion_entry([row["id"] for row in payload["projects"]], zones=zones)
         )
         # Counts only over the projects the caller can open: a count that included a
         # redacted project would disclose its band or risk total by subtraction.
@@ -3659,7 +3662,7 @@ class ProgramViewSet(
             if worst is None
             else {"id": str(worst["id"]), "name": worst["name"], "health": worst["health"]}
         )
-        payload["next_milestone"] = next_program_milestone(member_of, timezone.localdate())
+        payload["next_milestone"] = next_program_milestone(member_of, zones=zones)
         # The lead P80 and the rows are defined whether or not the KPI is enabled.
         payload["definitions"]["p80_completion"] = METRIC_DEFINITIONS["rollup.p80_completion"]
         # The range beside it (#2408): the lead figure carries P50 and P95 too.

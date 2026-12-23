@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ApiSprint } from '@/types';
 import { DateFormatEcho } from '@/components/DateFormatEcho';
 import type { BurnVariant, BurnMetric } from './hooks/useBurnChart';
-import { BURN_MAX_SPAN_DAYS, burnMaxUntil, shiftIsoDate, utcTodayIso } from './burnWindow';
+import { BURN_MAX_SPAN_DAYS, burnMaxUntil, shiftIsoDate } from './burnWindow';
 import { CHART_COLORS, type ScopeChange } from './burnChartData';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
@@ -110,6 +110,7 @@ export function BurnChartControls({
   until,
   onUntilChange,
   windowClamped = false,
+  projectToday,
 }: {
   variant: BurnVariant;
   onVariantChange: (v: BurnVariant) => void;
@@ -121,10 +122,12 @@ export function BurnChartControls({
   onUntilChange: (v: string | undefined) => void;
   /** The server shortened the window; say so rather than let the chart look complete. */
   windowClamped?: boolean;
+  /** The project's date (`server_date`), which the server bounds the window on. */
+  projectToday: string | undefined;
 }) {
-  const utcToday = utcTodayIso();
-  const maxUntil = burnMaxUntil(utcToday, since);
-  const minSince = shiftIsoDate(until ?? utcToday, -BURN_MAX_SPAN_DAYS);
+  const maxUntil = burnMaxUntil(projectToday, since);
+  const windowEnd = until ?? projectToday;
+  const minSince = windowEnd ? shiftIsoDate(windowEnd, -BURN_MAX_SPAN_DAYS) : undefined;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-neutral-surface-raised">
       <div

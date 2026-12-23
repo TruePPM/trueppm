@@ -133,7 +133,7 @@ or `no_baseline`, rather than left out.
 - **Since the previous update**: tasks completed and milestones slipped. On the
   first update both are null with the reason `no_previous_update`.
   - *Completed* counts tasks whose actual finish falls on or after the **day** the
-    previous update was posted, in the server's time zone. It is day-granular, so
+    previous update was posted, in the project's time zone. It is day-granular, so
     two updates posted on the same day both count that day's completions.
   - *Slipped* counts milestones whose CPM finish moved later between the two
     snapshots. Only the milestones inside each snapshot's 50-row cap are compared,

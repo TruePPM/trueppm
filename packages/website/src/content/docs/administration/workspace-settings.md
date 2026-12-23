@@ -110,7 +110,7 @@ With the new shell turned on (`?ff=shell_v2`), settings keeps every page and eve
 |---|---|---|---|
 | `name` | string | `"TruePPM Workspace"` | Display name shown in the nav header and email footers. |
 | `subdomain` | string | `""` | **Read-only via the API.** Reserved for a future hosted edition; self-hosted installs leave this blank. |
-| `timezone` | string (IANA) | `"UTC"` | Fallback timezone for a project that sets none of its own. From 0.4 its one effect is anchoring that project's notification quiet-hours window — it is **not** a display timezone. See [Default timezone](#default-timezone). |
+| `timezone` | string (IANA) | `"UTC"` | Fallback timezone for a project that sets none of its own. In 0.4 its one effect is anchoring that project's notification quiet-hours window. From 0.5 it will also decide that project's "today", and the current week in the people load view and in cross-project API requests that name none. It is **not** a display timezone. See [Default timezone](#default-timezone). |
 | `fiscal_year_start_month` | integer (1–12) | `1` | Fiscal-year start month. Drives quarter labels across the workspace, including the [Schedule timeline](/features/schedule-toolbar/#fiscal-quarters). |
 | `fiscal_year_start_day` | integer (1–31) | `1` | Fiscal-year start day, validated against the month (year-agnostic: February caps at 28; 30-day months reject 31). **Carried for the display label only** — quarter boundaries are computed from `fiscal_year_start_month` alone, so a fiscal year set to April 6 still labels Q1 as beginning April 1. See [Settings that are stored but not yet read](#settings-that-are-stored-but-not-yet-read). |
 | `fiscal_year_start_display` | string | `"January 1"` | **Read-only.** Human label derived from month + day, e.g. `"April 6"`. |
@@ -152,9 +152,24 @@ rates and budgets.
 own. In 0.4 it has exactly one effect: it decides what wall-clock time a
 project's [notification quiet
 hours](/features/settings/project-notifications/#quiet-hours) mean. A window of
-20:00–07:00 is 20:00–07:00 *here*. From 0.5 it will also decide which date is
-"today" for a project with no status date, the date the schedule and Monte Carlo
-floor remaining work at.
+20:00–07:00 is 20:00–07:00 *here*.
+
+From 0.5 it will also decide which date is "today":
+
+- **For a project with no timezone of its own**, in every value measured from today:
+  the default data date the schedule and Monte Carlo floor remaining work at, overdue
+  and due-today counts, SPI, sprint days remaining, burndown days, the standup's
+  window and the date of a time entry that an API call creates without one.
+- **For views that span projects**, where no single project's clock applies: which
+  week the people load view opens on, and which week an API request for the weekly
+  timesheet or the timesheet review returns when it names none. A project's own
+  timezone will not change these.
+
+In 0.4 those values use the server's date, which is UTC in the shipped chart.
+
+The web app is different: its time-entry forms fill in your browser's date, and its
+weekly timesheet and timesheet review open on your browser's current week. Neither
+timezone setting changes that.
 
 The chain resolves top-down and stops at the first usable value:
 
@@ -185,14 +200,13 @@ ever shifts a task's stored calendar dates.
 
 ### Settings that are stored but not yet read
 
-Four fields on this page save, round-trip on reload, and are returned by the API —
+Three fields on this page save, round-trip on reload, and are returned by the API —
 and **nothing in the product consumes them**. They are listed here rather than hidden
 because the control is live: changing one produces a saved value and no behavior
 change, with nothing to tell you which of the two happened.
 
 | Field | What it does today | What would make it real |
 |---|---|---|
-| `timezone` | Nothing. A project's own **Time zone** anchors that project's [notification quiet hours](/features/settings/project-notifications/#quiet-hours), and when it is blank the window falls back to the *server's* timezone — UTC — not to this value. No display anywhere derives from it either: task dates are calendar dates that no timezone moves, and timestamps follow your [personal timezone](/features/timezone-and-date-format/#timezone). | [#3377](https://gitlab.com/trueppm/trueppm/-/issues/3377) — make this value the fallback the quiet-hours resolver actually reads |
 | `work_week` | Nothing. Every schedule's working days come from the project's effective [working calendar](/administration/working-calendars/) (`Calendar.working_days`), resolved workspace → program → project. A workspace on a Sunday–Thursday week that sets this field still gets Monday–Friday schedules. **Set working days on a calendar instead** — that path works today. | [#75](https://gitlab.com/trueppm/trueppm/-/issues/75) — workspace-level working-week defaults feeding calendar resolution (milestone 0.8) |
 | `default_project_view` | Nothing, and its replacement is not the project's `default_view` either — that column is [also unread](/administration/project-settings/#general). Opening a project takes you to the view your own [view focus](/features/view-focus/) prefers, so two people opening the same project land in different places no matter what either setting says. | [#3234](https://gitlab.com/trueppm/trueppm/-/issues/3234) tracks this field; [#3380](https://gitlab.com/trueppm/trueppm/-/issues/3380) decides whether a project's `default_view` should take precedence over the per-user focus |
 | `fiscal_year_start_day` | Contributes to the `fiscal_year_start_display` label only. Quarter boundaries on the [Schedule timeline](/features/schedule-toolbar/#fiscal-quarters) derive from `fiscal_year_start_month` alone. A UK operator setting **April 6** sees "April 6" confirmed here and Q1 drawn from **April 1**. | [#3234](https://gitlab.com/trueppm/trueppm/-/issues/3234) — day-precision fiscal quarters |

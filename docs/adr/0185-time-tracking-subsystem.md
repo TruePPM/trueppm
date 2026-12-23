@@ -131,6 +131,7 @@ pollute every aggregate query and the versioned sync stream with in-flight noise
 seconds, rounds to the nearest minute (floor at 1), creates a `TimeEntry`
 (`source=timer`, `entry_date = localdate(started_at)`), and deletes the `ActiveTimer`
 row — atomically in one transaction.
+*Amended 2026-12-21 (#5385):* that `localdate(started_at)` is read on the task's project clock.
 
 **Stale/abandoned timer policy.** A timer left running over a weekend must not log
 thousands of minutes. `GET /me/timer/` returns `stale: true` once elapsed exceeds
@@ -344,6 +345,7 @@ migration.
   - *Time-zone of `entry_date`* — server uses `timezone.localdate()` (caller TZ via the
     existing middleware), matching `/me/work`'s "today" bucket; a timer crossing midnight
     dates to `localdate(started_at)`.
+    *Amended 2026-12-21 (#5385):* a timer's `entry_date`, and an API entry's default, are dated on the task's project clock, not `timezone.localdate()`.
   - *Backdating* — manual `entry_date` is rejected if in the future or older than
     `TIMETRACKING_BACKDATE_DAYS` (settings, default 60) so a contributor can fill last
     week but not rewrite arbitrary history.

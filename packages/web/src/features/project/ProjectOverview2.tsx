@@ -65,7 +65,7 @@ export interface Overview2Data extends AddedTimeFacts {
   over_allocated_count?: number | null;
   over_allocated_reason?: 'withheld' | null;
   over_allocated_window?: { start: string; end: string } | null;
-  /** The start of the changes feed: this Monday 00:00, the server's (#5103). */
+  /** The start of the changes feed: this Monday 00:00, on the project's clock (#5103). */
   changes_since?: string;
   /** When the server computed this payload (ADR-1314). */
   as_of?: string;

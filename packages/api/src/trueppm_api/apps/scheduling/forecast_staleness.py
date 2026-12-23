@@ -98,7 +98,7 @@ import datetime
 from collections.abc import Mapping
 from typing import Any, Literal, TypedDict
 
-from .risk_premium import STALE_AFTER_DAYS
+from .risk_premium import STALE_AFTER_DAYS, run_age_days
 
 #: The forecast correctness epoch (#5064). Stamped on every Monte Carlo run — the
 #: persisted ``MonteCarloRun.engine_epoch`` and the ``mc_latest`` cache entry — and
@@ -241,6 +241,7 @@ def forecast_staleness_facts(
     taken_at: datetime.datetime | None,
     recalculated_at: datetime.datetime | None,
     today: datetime.date,
+    zone: datetime.tzinfo | None = None,
     engine_epoch: int | None = None,
 ) -> ForecastStalenessFacts:
     """Build the staleness slice for one forecast response.
@@ -253,8 +254,11 @@ def forecast_staleness_facts(
     (ADR-0698 §2): both of its inputs move underneath a 24-hour cache entry. The plan
     version advances every time anyone writes to the project, and ``today`` advances on
     its own.
+
+    ``today`` is on the project's clock (``project_today``); ``zone`` is that clock, so the
+    run's date is read on it too. Without it the run's date is the server's.
     """
-    age_days = (today - taken_at.date()).days if taken_at is not None else None
+    age_days = run_age_days(taken_at, today=today, zone=zone)
     # Both timestamps are timezone-aware in practice, but a legacy cache entry can carry a
     # naive one; comparing the two would raise TypeError and 500 a read path. Treat an
     # unusable pair as "no evidence of a recalc" rather than letting it decide anything.
@@ -281,6 +285,7 @@ def forecast_staleness_from_run(
     plan_version_current: int | None,
     recalculated_at: datetime.datetime | None,
     today: datetime.date,
+    zone: datetime.tzinfo | None = None,
     ignore_epoch: bool = False,
 ) -> ForecastStalenessFacts:
     """Derive the staleness slice from a persisted :class:`.models.MonteCarloRun`.
@@ -313,6 +318,7 @@ def forecast_staleness_from_run(
         taken_at=run.taken_at,
         recalculated_at=recalculated_at,
         today=today,
+        zone=zone,
         # getattr: a caller may hand a row loaded with `.only(...)` predating the column.
         engine_epoch=None if ignore_epoch else getattr(run, "engine_epoch", None),
     )
@@ -337,6 +343,7 @@ def forecast_staleness_for_payload(
     plan_version_current: int | None,
     recalculated_at: datetime.datetime | None,
     today: datetime.date,
+    zone: datetime.tzinfo | None = None,
 ) -> ForecastStalenessFacts:
     """Derive the staleness slice from a cached Monte Carlo forecast dict.
 
@@ -361,5 +368,6 @@ def forecast_staleness_for_payload(
         taken_at=parsed_at,
         recalculated_at=recalculated_at,
         today=today,
+        zone=zone,
         engine_epoch=_parse_int(payload.get("engine_epoch")),
     )

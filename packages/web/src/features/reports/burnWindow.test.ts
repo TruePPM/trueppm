@@ -8,7 +8,6 @@ import {
   burnMaxUntil,
   daysBetween,
   isWindowClamped,
-  utcTodayIso,
 } from './burnWindow';
 
 describe('server constant parity', () => {
@@ -27,10 +26,10 @@ describe('server constant parity', () => {
   });
 });
 
-describe('utcTodayIso / burnMaxUntil', () => {
-  it('uses the UTC day, not the local one, near the date line', () => {
-    expect(utcTodayIso(new Date('2026-05-10T23:30:00Z'))).toBe('2026-05-10');
-    expect(utcTodayIso(new Date('2026-05-11T00:00:00Z'))).toBe('2026-05-11');
+describe('burnMaxUntil', () => {
+  it('leaves the horizon out, but keeps the span cap, while the project date is unknown', () => {
+    expect(burnMaxUntil(undefined)).toBeUndefined();
+    expect(burnMaxUntil(undefined, '2026-05-01')).toBe('2027-05-02');
   });
 
   it('caps To at today + 31 days when since is unset or recent', () => {

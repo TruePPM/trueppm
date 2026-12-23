@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -46,6 +45,7 @@ from trueppm_api.apps.access.permissions import (
     IsNotTokenForTimesheetReview,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.scheduling.services import project_today
 from trueppm_api.apps.timetracking import review
 from trueppm_api.apps.timetracking.models import (
     ReportingLine,
@@ -186,7 +186,7 @@ class ReportingLineDetailView(IdempotencyMixin, APIView):
 def _week_param(request: Request) -> Any:
     raw = request.query_params.get("week")
     if raw is None:
-        return _monday_of(timezone.localdate())
+        return _monday_of(project_today(None))
     return _monday_of(_parse_iso_date(raw, "week"))
 
 

@@ -129,6 +129,8 @@ from trueppm_api.apps.scheduling.services import (
     build_sched_tasks,
     enqueue_recalculate,
     forecast_diagnostic,
+    project_today,
+    project_zone,
     record_monte_carlo_run,
     resolve_cpm_status_date,
 )
@@ -1530,7 +1532,8 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                     "n_simulations": cached.get("n_simulations", cached.get("runs")),
                     **risk_premium_for_forecast_payload(
                         cached,
-                        today=timezone.localdate(),
+                        today=project_today(project),
+                        zone=project_zone(project),
                         calendar_for=lambda: compose_project_calendar(project),
                     ),
                     # Same read-time discipline, different reason (#3140): the entry
@@ -1545,7 +1548,8 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                         cached,
                         plan_version_current=project.last_sync_version,
                         recalculated_at=project.recalculated_at,
-                        today=timezone.localdate(),
+                        today=project_today(project),
+                        zone=project_zone(project),
                     ),
                     # Same read-time discipline (ADR-1314): the commitment is today's.
                     **forecast_commitment_facts(
@@ -1617,7 +1621,12 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                 # The same call `ProjectOverviewView` makes, on the same row — so the
                 # Overview card and every forecast surface read one derivation of what
                 # a premium of 0 means, and cannot disagree (ADR-0698).
-                **build_risk_premium(latest, today=timezone.localdate(), calendar_for=calendar_for),
+                **build_risk_premium(
+                    latest,
+                    today=project_today(project),
+                    zone=project_zone(project),
+                    calendar_for=calendar_for,
+                ),
                 # Persisted with the run since #3140. Legacy rows carry none and classify
                 # as `unknown` rather than `current` — the client then keeps Rerun
                 # reachable and makes no staleness claim it cannot support.
@@ -1625,7 +1634,8 @@ class MonteCarloLatestView(McpReadableViewMixin, APIView):
                     latest,
                     plan_version_current=project.last_sync_version,
                     recalculated_at=project.recalculated_at,
-                    today=timezone.localdate(),
+                    today=project_today(project),
+                    zone=project_zone(project),
                 ),
                 **forecast_commitment_facts(
                     project,
@@ -3402,7 +3412,7 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
         pk = project.pk
         plan_version_current = project.last_sync_version
         recalculated_at = project.recalculated_at
-        today = timezone.localdate()
+        today = project_today(project)
         cached, latest = latest_forecast_result(pk)
         if cached is not None:
             return Response(
@@ -3423,6 +3433,7 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
                         plan_version_current=plan_version_current,
                         recalculated_at=recalculated_at,
                         today=today,
+                        zone=project_zone(project),
                     ),
                 }
             )
@@ -3459,6 +3470,7 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
                     plan_version_current=plan_version_current,
                     recalculated_at=recalculated_at,
                     today=today,
+                    zone=project_zone(project),
                 ),
             }
         )

@@ -116,13 +116,18 @@ def test_windowed_replay_matches_unbounded_replay(project: Project) -> None:
     for chart_type in ("burndown", "burnup"):
         for metric in ("tasks", "points"):
             new = _daily_burn_series(
-                _burn_history_index(project.pk, since, until),
+                _burn_history_index(project.pk, since, until, tz=timezone.get_current_timezone()),
                 days,
                 chart_type=chart_type,
                 metric=metric,
+                tz=timezone.get_current_timezone(),
             )
             old = _daily_burn_series(
-                _old_index(project, until), days, chart_type=chart_type, metric=metric
+                _old_index(project, until),
+                days,
+                chart_type=chart_type,
+                metric=metric,
+                tz=timezone.get_current_timezone(),
             )
             assert new == old, (chart_type, metric)
             assert any(p["scope"] for p in new), (chart_type, metric)
@@ -137,7 +142,12 @@ def test_rows_read_do_not_grow_with_pre_window_history(project: Project) -> None
     _restamp_creation(t, _at(today - timedelta(days=100)))
 
     def rows_read() -> int:
-        return sum(len(v) for v in _burn_history_index(project.pk, since, until).values())
+        return sum(
+            len(v)
+            for v in _burn_history_index(
+                project.pk, since, until, tz=timezone.get_current_timezone()
+            ).values()
+        )
 
     baseline = rows_read()
     for i in range(12):
@@ -152,7 +162,9 @@ def test_history_reads_are_two_queries_and_carry_in_is_distinct_on(project: Proj
     Task.objects.create(project=project, name="t", duration=1)
     today = timezone.localdate()
     with CaptureQueriesContext(connection) as ctx:
-        _burn_history_index(project.pk, today - timedelta(days=1), today)
+        _burn_history_index(
+            project.pk, today - timedelta(days=1), today, tz=timezone.get_current_timezone()
+        )
     hist = [q["sql"] for q in ctx.captured_queries if "historicaltask" in q["sql"].lower()]
     assert len(hist) == 2
     carry = [q for q in hist if "DISTINCT ON" in q]
@@ -196,9 +208,11 @@ def test_equal_history_date_tiebreaks_on_history_id(project: Project) -> None:
     _edit(t, stamp, status=TaskStatus.COMPLETE)  # same instant, larger history_id
 
     # Carry-in path: both rows pre-date the window.
-    carry = _burn_history_index(project.pk, since, until)[t.pk]
+    carry = _burn_history_index(project.pk, since, until, tz=timezone.get_current_timezone())[t.pk]
     assert [r["status"] for r in carry] == [TaskStatus.COMPLETE]
 
     # Window path: both rows inside a window containing the instant.
-    win = _burn_history_index(project.pk, today - timedelta(days=40), until)[t.pk]
+    win = _burn_history_index(
+        project.pk, today - timedelta(days=40), until, tz=timezone.get_current_timezone()
+    )[t.pk]
     assert [r["status"] for r in win] == [TaskStatus.COMPLETE, TaskStatus.NOT_STARTED]

@@ -386,7 +386,9 @@ describe('WorkspaceGeneralPage — contextual help', () => {
     // longer holds. Pair the new sentence with the absence of both stale claims —
     // appending a correction beside an over-claim is not a fix.
     expect(
-      screen.getByText(/Anchors quiet hours for any project that sets no timezone of its own/i),
+      screen.getByText(
+        /Anchors quiet hours for any project that sets no timezone of its own, and decides its “today”/i,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Saved here, but nothing reads it/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Used for due dates and Gantt rendering/i)).not.toBeInTheDocument();

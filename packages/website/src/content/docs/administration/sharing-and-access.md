@@ -1,6 +1,7 @@
 ---
 title: Sharing & Access Inheritance
 description: How public sharing and guest access inherit from the workspace down to programs and projects, who can override each scope, and which General settings live at which scope.
+documentedFor: "0.5"
 ---
 
 Two access settings — **public sharing** and **guest access** — are set once at the
@@ -190,6 +191,12 @@ override them when a local exception is genuinely needed.
 
 ### Scope-specific by design
 
+:::note[Ships in 0.5]
+The **Time zone** row describes one change that ships in 0.5: the zone will decide what
+"today" is. In the current release it anchors quiet hours only. The rest of this page
+describes the current release.
+:::
+
 These deliberately exist only at certain scopes — they describe something about *that*
 scope and there is nothing to inherit.
 
@@ -198,7 +205,7 @@ scope and there is nothing to inherit.
 | **Visibility** | Project | Describes a single project's discoverability; it is not a value a parent hands down. |
 | **Health** | Project | A RAG health indicator is a property of one project's current state; it is not inherited. |
 | **Methodology** | Project | The Waterfall/Agile/Hybrid preset drives that project's tab visibility and defaults; each project chooses its own. |
-| **Time zone** | Workspace **and** Project | Both scopes carry the field, but they do not form a cascade: a project's time zone anchors that project's [quiet hours](/features/settings/project-notifications/#quiet-hours) and, when the project sets none, falls back to the workspace time zone and then to the server's UTC. From 0.5 it also decides the project's default data date ("today"). Neither one changes how dates are displayed to you — that follows your [personal time zone](/features/timezone-and-date-format/#timezone). A **program has no time zone** — it is a coordination grouping, not a place where work is scheduled, so there is nothing to set or inherit. |
+| **Time zone** | Workspace **and** Project | Both scopes carry the field, but they do not form a cascade: a project's time zone anchors that project's [quiet hours](/features/settings/project-notifications/#quiet-hours) and, when the project sets none, falls back to the workspace time zone and then to the server's UTC. From 0.5 the same chain will decide the project's "today": its default data date, overdue and due-today counts, SPI, burndown days, the standup and the date of a time entry that an API call creates without one. The workspace time zone will also decide the current week in the people load view and in API requests that name no week. The web app's time-entry forms and timesheet weeks follow your browser's date. Neither time zone changes how dates are displayed to you — that follows your [personal time zone](/features/timezone-and-date-format/#timezone). A **program has no time zone** — it is a coordination grouping, not a place where work is scheduled, so there is nothing to set or inherit. |
 | **Accent color** | Program | A program's accent color is part of its visual identity for wayfinding; projects and the workspace do not carry one. |
 | **Export** | Program | Program-level export packages the program's projects together; it is a program operation with no per-project or workspace equivalent. |
 

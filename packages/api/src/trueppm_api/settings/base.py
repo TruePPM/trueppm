@@ -825,11 +825,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "projects.drain_sprint_close_requests",
         "schedule": 30.0,
     },
-    # Daily burndown snapshot: writes yesterday's row for every ACTIVE sprint
-    # — covers days with no task status changes (signal handler covers today).
+    # Burndown snapshot: closes yesterday's row for every ACTIVE sprint — covers days
+    # with no task status changes and edits after a day's last one (signal handler covers
+    # today). Hourly because "yesterday" turns over at each project's own midnight (#5385).
     "update-sprint-burndown-snapshots": {
         "task": "projects.update_sprint_burndown_snapshots",
-        "schedule": crontab(hour=1, minute=0),
+        "schedule": crontab(minute=5),
     },
     # Nightly cleanup: deletes COMPLETED/FAILED SprintCloseRequest rows >7 days.
     "purge-sprint-close-requests": {

@@ -169,12 +169,12 @@ describe('ProjectGeneralPage', () => {
     expect(screen.getByRole('combobox', { name: /default view/i })).not.toBeDisabled();
   });
 
-  it('scopes the timezone hint to quiet hours and drops the due-date claim', () => {
+  it('scopes the timezone hint to its two effects and drops the due-date claim', () => {
     renderPage();
     expect(
-      screen.getByText(/Anchors this project's notification quiet hours/i),
+      screen.getByText(/Anchors this project's notification quiet hours and decides its “today”/i),
     ).toBeInTheDocument();
-    // The single reader is the notifications quiet-hours anchor. Task dates are
+    // It anchors quiet hours and the project's "today" (#5385). Task dates are
     // calendar dates, so no timezone can move them, and displayed instants come
     // from the viewer's own Profile.timezone.
     expect(

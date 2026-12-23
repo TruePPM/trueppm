@@ -12,11 +12,12 @@ See ADR-0037 for the full spec.
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Any
 
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
@@ -842,6 +843,66 @@ def _warn_sweep_truncated(task_name: str, unreached: list[object]) -> None:
     )
 
 
+#: How long after a project's midnight the sweep may still rewrite the day that ended.
+#: Longer than the hourly cadence so a missed or truncated run (#4420) is caught up by a
+#: later one; bounded so a lost cache marker cannot write an afternoon's state onto
+#: yesterday.
+_BURNDOWN_CLOSE_WINDOW = timedelta(hours=3)
+
+
+def _burndown_day_closed_key(sprint_pk: object, day: date) -> str:
+    return f"burndown-day-closed:{sprint_pk}:{day.isoformat()}"
+
+
+def _should_close_burndown_day(sprint: Any, *, today: date, zone: tzinfo) -> bool:
+    """Whether this run is the sprint's first since its project's midnight.
+
+    The signal path writes a day's row on a status change only, so points or scope edited
+    after the day's last status change are missing from it. The first run after midnight
+    rewrites the row with the state the day ended on; a later run must not, because by then
+    the state is today's. A cache failure answers yes inside the window: a repeat rewrite an
+    hour later is a smaller error than a stale row that nothing corrects.
+    """
+    midnight = timezone.make_aware(datetime.combine(today, time.min), zone)
+    if timezone.now() - midnight >= _BURNDOWN_CLOSE_WINDOW:
+        return False
+    try:
+        return cache.get(_burndown_day_closed_key(sprint.pk, today)) is None
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        logger.warning("burndown day-closed marker read failed", exc_info=True)
+        return True
+
+
+def _was_active_on(sprint: Any, day: date, *, zone: tzinfo) -> bool:
+    """Whether the sprint had been activated by the end of ``day`` on its project's clock.
+
+    A day that ended before activation has no burndown state to record. Writing one gives
+    the chart a point the sprint never had, turns its burn status from ``no_snapshots``
+    into a pace, and pairs the standup's burndown delta with a day of planning. A sprint
+    with no activation time (imported, or older than the field) is not held back.
+    """
+    if sprint.activated_at is None:
+        return True
+    activated_on: date = timezone.localdate(sprint.activated_at, timezone=zone)
+    return activated_on <= day
+
+
+def _mark_burndown_day_closed(sprint: Any, *, today: date) -> None:
+    """Record that the sprint's previous day has had its closing rewrite."""
+    try:
+        cache.set(
+            _burndown_day_closed_key(sprint.pk, today),
+            1,
+            int(_BURNDOWN_CLOSE_WINDOW.total_seconds()),
+        )
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        logger.warning("burndown day-closed marker write failed", exc_info=True)
+
+
 @idempotent_task(
     lock_key_template="update_sprint_burndown_snapshots",
     lock_ttl=300,
@@ -853,27 +914,50 @@ def _warn_sweep_truncated(task_name: str, unreached: list[object]) -> None:
     name="projects.update_sprint_burndown_snapshots",
 )
 def update_sprint_burndown_snapshots(self: object) -> None:
-    """Write yesterday's burndown row for every ACTIVE sprint.
+    """Close yesterday's burndown row for every ACTIVE sprint.
 
-    Beat: 01:00 UTC daily. Real-time UPSERTs from the task_status_changed
-    signal cover today's row; this Beat task fills in days where no status
-    changed (and therefore no signal fired).
+    Beat: hourly. Real-time UPSERTs from the task_status_changed signal cover
+    today's row; this Beat task covers days where no status changed (no signal fired)
+    and points or scope edited after a day's last status change. "Yesterday" is the day
+    before today on each sprint's project clock. The first run after that clock's
+    midnight writes the row, replacing one the signal left; every later run that day
+    only fills a missing row, because the state has moved on. A day before the sprint's
+    activation gets no row.
     """
     from trueppm_api.apps.projects.models import Sprint, SprintState
     from trueppm_api.apps.projects.services import upsert_burndown_for_sprint
+    from trueppm_api.apps.scheduling.services import project_zone, workspace_clock
 
-    yesterday = timezone.localdate() - timedelta(days=1)
+    # "Yesterday" is per project (#5385), so the sweep runs hourly: some project's
+    # midnight falls in every hour.
+    clock = workspace_clock()
     # Deterministic order plus a resume cursor: a truncated run saves the last
     # completed sprint so the next run starts after it and wraps (#4420), instead of
     # re-cutting the same tail forever. The WARNING names the unreached sprints.
     sprints = rotate_after_cursor(
         "update_sprint_burndown_snapshots",
-        list(Sprint.objects.filter(state=SprintState.ACTIVE, is_deleted=False).order_by("pk")),
+        list(
+            Sprint.objects.filter(state=SprintState.ACTIVE, is_deleted=False)
+            .select_related("project")
+            .order_by("pk")
+        ),
         lambda s: s.pk,
     )
     for index, sprint in enumerate(sprints):
         try:
-            upsert_burndown_for_sprint(sprint, snapshot_date=yesterday)
+            zone = project_zone(sprint.project, workspace=clock)
+            today = timezone.localdate(timezone=zone)
+            yesterday = today - timedelta(days=1)  # engine-boundary-ok: calendar day
+            if not _was_active_on(sprint, yesterday, zone=zone):
+                continue
+            closing = _should_close_burndown_day(sprint, today=today, zone=zone)
+            upsert_burndown_for_sprint(
+                sprint,
+                snapshot_date=yesterday,
+                overwrite=closing,
+            )
+            if closing:
+                _mark_burndown_day_closed(sprint, today=today)
         except SoftTimeLimitExceeded:
             # Per-item fault isolation must not swallow the task-level time limit:
             # an `except Exception` below would log this as one sprint's failure and
@@ -925,7 +1009,7 @@ def generate_recurring_occurrences(self: object) -> None:
         "generate_recurring_occurrences",
         list(
             TaskRecurrenceRule.objects.filter(is_deleted=False)
-            .select_related("task", "task__assignee")
+            .select_related("task", "task__assignee", "task__project")
             .order_by("pk")
         ),
         lambda r: r.pk,

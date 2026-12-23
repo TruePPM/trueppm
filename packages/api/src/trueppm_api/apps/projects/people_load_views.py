@@ -32,6 +32,7 @@ from trueppm_api.apps.projects.utilization import (
     PEOPLE_LOAD_REASON_CHOICES,
     compute_people_load,
 )
+from trueppm_api.apps.scheduling.services import project_today
 from trueppm_api.core.dateparse import exceeds_window_ceiling
 
 #: Default and ceiling for the ``weeks`` parameter. The ceiling bounds the per-day
@@ -136,7 +137,8 @@ class PeopleLoadSerializer(serializers.Serializer[dict[str, Any]]):
 def _parse_params(request: Request) -> tuple[datetime.date, int, uuid.UUID | None] | Response:
     """Validate ``week_start`` / ``weeks`` / ``program``; a 400 ``Response`` on bad input."""
     errors: dict[str, list[str]] = {}
-    today = timezone.localdate()
+    # A cross-project roster has no single project clock: the workspace's.
+    today = project_today(None)
     raw_start = request.query_params.get("week_start")
     start = today
     if raw_start:

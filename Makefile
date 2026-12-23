@@ -191,6 +191,10 @@ api-engine-boundary-check: ## Fail when the API reimplements engine math outside
 	@python3 scripts/check-api-engine-boundary.py --self-test
 	@python3 scripts/check-api-engine-boundary.py
 
+orphan-route-report: ## Report API routes that no client or doc refers to; not a gate (#3662)
+	@python3 scripts/report-orphan-routes.py --self-test
+	@python3 scripts/report-orphan-routes.py
+
 on-commit-durability-check: ## Fail on an on_commit callback that dispatches Celery without an outbox row (#2473)
 	@python3 scripts/check-on-commit-durability.py --self-test
 	@python3 scripts/check-on-commit-durability.py
