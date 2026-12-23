@@ -13,7 +13,13 @@ import { setupAuth, setupApiMocks, setupCatchAll, type UserFixture } from './fix
 const PROJECT_ID = 'e2e-tzdf-0000-0000-0000-000000000001';
 
 const FIXTURE_PROJECTS = [
-  { id: PROJECT_ID, name: 'Apollo Platform', description: '', start_date: '2026-01-01', calendar: 'default' },
+  {
+    id: PROJECT_ID,
+    name: 'Apollo Platform',
+    description: '',
+    start_date: '2026-01-01',
+    calendar: 'default',
+  },
 ];
 
 function user(timezone: string, dateFormat: string): UserFixture {
@@ -79,6 +85,9 @@ test.describe('Timezone & date format preferences (ADR-0410)', () => {
     await search.fill('london');
     await page.getByRole('option', { name: 'Europe/London' }).click();
     await expect(page.getByRole('button', { name: 'Timezone: Europe/London' })).toBeVisible();
+
+    // Both saves must have reached the server before the reload, or it re-reads stale prefs.
+    await expect.poll(() => state).toEqual({ timezone: 'Europe/London', date_format: 'iso' });
 
     // Reload — both prefs are re-read from /auth/me/ and stay set.
     await page.reload();

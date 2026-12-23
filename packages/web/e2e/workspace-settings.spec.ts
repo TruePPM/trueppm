@@ -1665,7 +1665,8 @@ test.describe('Workspace Danger page', () => {
     await page.goto('/settings/danger');
     await page.getByRole('button', { name: 'Export all data' }).click();
 
-    expect(exportPosted).toBe(true);
+    // The POST leaves a tick after click() resolves, so wait for it rather than read the flag.
+    await expect.poll(() => exportPosted).toBe(true);
     await expect(page.getByText(/Export queued/i)).toBeVisible();
   });
 
