@@ -628,7 +628,8 @@ test.describe('Timesheet — non-project time (#5243)', () => {
 
     // The stateful mock serves the entry back on the refetch: 11:00 + 8:00.
     await expect(page.getByLabel('Week total 19:00')).toBeVisible();
-    expect(posts).toHaveLength(1);
+    // The total is optimistic and can render before the POST is sent, so poll for it.
+    await expect.poll(() => posts.length).toBe(1);
     expect(posts[0].url).toMatch(/\/api\/v1\/me\/time-entries\/$/);
     expect(posts[0].body).toMatchObject({ minutes: 480, category: 'pto' });
     // PTO is now a task-less row, so the control no longer offers it.
