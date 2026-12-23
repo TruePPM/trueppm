@@ -90,10 +90,16 @@ test.describe('Self-hosted fonts (#2419)', () => {
     expect(fontRequests).toContain('/fonts/inter-latin.woff2');
 
     // Every face the browser resolved must have come from this origin.
-    const loaded = await page.evaluate(() =>
-      Array.from(document.fonts).map((f) => ({ family: f.family, status: f.status })),
-    );
-    expect(loaded.length).toBeGreaterThan(0);
-    expect(loaded.some((f) => f.family.includes('Inter') && f.status === 'loaded')).toBe(true);
+    // `document.fonts.ready` can resolve before the app has rendered text that asks for the
+    // face (axios sends the boot read a tick late), so poll for the face rather than read once.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Array.from(document.fonts).some(
+            (f) => f.family.includes('Inter') && f.status === 'loaded',
+          ),
+        ),
+      )
+      .toBe(true);
   });
 });

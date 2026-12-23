@@ -491,7 +491,12 @@ test.describe('e2e schema guard — the guard is wired', () => {
         body: JSON.stringify({ ...validMePayload(), first_name: 'E2E' }),
       }),
     );
+    // axios sends the boot read a tick after navigation settles; without waiting for it
+    // the test ends before the guard has thrown and reports a false pass.
+    const meRead = page.waitForRequest('**/api/v1/auth/me/');
     await page.goto('/');
+    await meRead;
+    await page.waitForLoadState('networkidle');
     // The app fetches /auth/me/ on boot; the guard throws inside that route
     // handler, which ends the test. This assertion is never reached — and if it
     // ever is, `test.fail()` turns the pass into the failure that reports it.

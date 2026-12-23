@@ -206,9 +206,10 @@ test.describe('Project export bundle card', () => {
     await page.getByRole('checkbox', { name: /lost passphrase can’t be recovered/ }).check();
     await startButton.click();
 
-    expect(posted).toEqual([
-      { encryption: { mode: 'passphrase', passphrase: 'correct horse battery' } },
-    ]);
+    // The POST leaves a tick after click() resolves, so poll for it rather than read it at once.
+    await expect
+      .poll(() => posted)
+      .toEqual([{ encryption: { mode: 'passphrase', passphrase: 'correct horse battery' } }]);
     await expect(page.getByTestId('export-encryption-state')).toHaveText(
       'Encrypted with a passphrase',
     );

@@ -1507,7 +1507,11 @@ async def test_presence_keepalive_re_adds_the_group_membership() -> None:
         ),
     ):
         task = asyncio.create_task(consumer._presence_keepalive())
-        await asyncio.sleep(0.05)
+        # Wait for the second tick rather than sleeping a fixed time: a loaded runner
+        # can starve the loop and land only one refresh inside any fixed window.
+        async with asyncio.timeout(5):
+            while consumer.channel_layer.group_add.await_count < 2:
+                await asyncio.sleep(0.01)
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task

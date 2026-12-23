@@ -272,7 +272,11 @@ async function gotoSchedule(
     }),
   );
   await page.route('**/api/v1/projects/*/velocity/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sprints: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sprints: [] }),
+    }),
   );
   // #3680: a literal `null` 200 body doesn't match the endpoint's declared
   // response schema (and never matched the real API either — no run yet is a
@@ -515,7 +519,9 @@ test.describe('TaskDetailDrawer redesign — tabs', () => {
     for (const label of ['Start', 'Finish', 'Float']) {
       await expect(schedule.getByRole('group', { name: label })).toBeVisible();
     }
-    await expect(schedule.getByRole('button', { name: /Duration, 10 days\. Edit\./ })).toBeVisible();
+    await expect(
+      schedule.getByRole('button', { name: /Duration, 10 days\. Edit\./ }),
+    ).toBeVisible();
     await expect(drawer.getByText('10d', { exact: true })).toBeVisible();
     // Overview is the first Details section → expanded → Assignees visible.
     await expect(drawer.getByRole('region', { name: 'Assignees' })).toBeVisible();
@@ -776,9 +782,7 @@ test.describe('TaskDetailDrawer redesign — tab grouping', () => {
               history_user: 'alice',
               history_user_display: 'alice',
               detail: {
-                diff: [
-                  { field: 'parent_governance_inherited', old: 'True', new: 'False' },
-                ],
+                diff: [{ field: 'parent_governance_inherited', old: 'True', new: 'False' }],
               },
               diff: [{ field: 'parent_governance_inherited', old: 'True', new: 'False' }],
             },
@@ -894,7 +898,9 @@ test.describe('TaskDetailDrawer redesign — Save/Cancel (#1977)', () => {
     await expect(drawer).not.toBeVisible();
   });
 
-  test('close button while dirty prompts the guard instead of silently saving', async ({ page }) => {
+  test('close button while dirty prompts the guard instead of silently saving', async ({
+    page,
+  }) => {
     const drawer = await openDrawer(page, 'Discovery & Design');
     await drawer.getByRole('textbox', { name: 'Task name' }).fill('Dirty name');
     await drawer.getByRole('button', { name: 'Close task detail' }).click();
@@ -1102,7 +1108,8 @@ test.describe('TaskDetailDrawer — progress-to-100 auto-status confirm (#2639)'
 
     await dialog.getByRole('button', { name: 'Send to Review' }).click();
     await expect(dialog).not.toBeVisible();
-    expect(progressPatches).toBe(1);
+    // The PATCH leaves a tick after the dialog closes, so poll for it.
+    await expect.poll(() => progressPatches).toBe(1);
 
     // The PATCH itself carries only percent_complete — the server (covered by
     // the pytest role matrix, test_contributor_progress_100_routes_to_review)
@@ -1134,7 +1141,8 @@ test.describe('TaskDetailDrawer — progress-to-100 auto-status confirm (#2639)'
 
     await dialog.getByRole('button', { name: 'Mark Complete' }).click();
     await expect(dialog).not.toBeVisible();
-    expect(progressPatches).toBe(1);
+    // The PATCH leaves a tick after the dialog closes, so poll for it.
+    await expect.poll(() => progressPatches).toBe(1);
 
     // The PATCH itself carries only percent_complete — the server (covered by
     // the pytest role matrix, test_pm_progress_100_auto_completes_task) is
