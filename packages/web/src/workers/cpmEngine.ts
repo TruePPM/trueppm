@@ -28,8 +28,13 @@
  *     floor does. `statusDate` is the ALREADY-RESOLVED date — the caller does
  *     the `?? today` half of `resolve_cpm_status_date()` — so this stays a pure
  *     function of its inputs; omit it and no data-date floor is applied.
+ *     A data date on or before the project start floors nothing on the server
+ *     (`_data_date_floor`); the project start does instead. The preview keeps
+ *     the data date under the drop there, as a bound never above the server's,
+ *     except on an SF-linked target, which the server floors at neither.
  *
- * Floor 3 also applies to every task the pass MOVES (#5463), and only to those.
+ * Floor 3 also applies to every task the pass MOVES (#5463), and only to those,
+ * by the server's rule: a data date on or before the project start floors none.
  * Since #3535 the pass pulls tasks back as well as pushing them out, so a pull-in
  * or a lead can derive a start before the data date, which the server never
  * allows. A task the pass leaves where the last server CPM run put it is not
@@ -95,9 +100,13 @@
  * calendar-day lag out of a Monday-held milestone counts from Saturday 00:00
  * (#5461, the server's `_earliest_equivalent_midnight` / `_equivalent_link`,
  * #4883, #5094). A milestone this pass re-places derives that link instant by the
- * engine's rule; one it does not re-place derives it from its own floors, which
- * is exact unless one of its predecessors (not in the subgraph) proposes a
- * midnight inside that non-working run or at the floor itself. A milestone held
+ * engine's rule. One it does not re-place (a fixed predecessor from outside the
+ * cone) is sent only the day it is shown on, and its own predecessors are not in
+ * the subgraph, so the midnight it links from is READ, not derived: first by rule
+ * of thumb (its own floors, else the shown midnight), then settled against the
+ * dates the server stored for its successors (`settleHeldLinks`). Where those
+ * dates cannot tell two midnights of the same non-working run apart, the rule of
+ * thumb stands and can be off by up to that run, in either direction. A milestone held
  * by the project start links from its own instant (#4225): a `planned_start` or
  * data date at or before the project start's first working day is that floor,
  * not one of its own, so it does not move the link. Every pass honors that when
@@ -107,8 +116,10 @@
  *
  * Every floor and input the preview omits on purpose. Each is an early-start
  * LOWER bound or a predecessor, so omitting it can only let the preview show a
- * date EARLIER than the server's, never a slip the server will not honor; all
- * are reconciled by the server on commit:
+ * date EARLIER than the server's; all are reconciled by the server on commit.
+ * That direction holds for these omissions only: the link midnight of a fixed
+ * milestone (above) is an approximate reading, and it is the one known way the
+ * preview can still show a date a day or two LATER than the server's.
  *  - the project-start floor, which the pull-to-commit prompt (#868/#884)
  *    covers at commit time instead. A drag that pulls work before the project
  *    start now carries its successors back with it, so the preview can show a
@@ -587,8 +598,13 @@ function runForwardPassCore(
 interface TargetNetwork {
   preds: CpmEdge[];
   stateMap: Map<string, TaskState>;
-  /** The data date snapped to a working day, or null when the caller sent none. */
+  /**
+   * The data date snapped to a working day, or null when the caller sent none:
+   * the floor under the DRAG TARGET's drop (floor 3 in the file header).
+   */
   dataDateMs: number | null;
+  /** See {@link PreparedForwardPass.dataFloorMs}: the floor under a start the pass moves. */
+  movedFloorMs: number | null;
   /** See {@link PreparedForwardPass.startBaseMs}. */
   startBaseMs: number;
 }
@@ -605,6 +621,13 @@ export interface PreparedForwardPass {
    * before it is the project-start floor, which never moves a link (#4225).
    */
   startBaseMs: number;
+  /**
+   * The data date as the server floors work with it (`_data_date_floor`): snapped
+   * to a working day, and null when the caller sent none or when it sits on or
+   * before the project start, where it floors nothing (#5184). The floor under
+   * every start the pass moves (#5463), and the one a milestone's link reads.
+   */
+  dataFloorMs: number | null;
 }
 
 /**
@@ -654,7 +677,86 @@ function buildPrepared(
     task.linkInstantMs = floorHeldLink(task, dataFloorMs, linkStartBase(preds, startBaseMs));
   }
 
-  return { predecessors, order: topologicalSort(tasks, edges, inDegree), template, startBaseMs };
+  const prepared: PreparedForwardPass = {
+    predecessors,
+    order: topologicalSort(tasks, edges, inDegree),
+    template,
+    startBaseMs,
+    dataFloorMs,
+  };
+  settleHeldLinks(prepared);
+  return prepared;
+}
+
+/** The most guessed milestone links one gesture checks against the stored schedule. */
+const MAX_HELD_LINK_CHECKS = 8;
+
+/**
+ * How many tasks a pass with NO gesture would move off the dates the server
+ * stored: the stored dates this preview's reading of the network cannot explain.
+ */
+function unexplainedDates(prepared: PreparedForwardPass): number {
+  const stateMap = new Map<string, TaskState>();
+  for (const [id, state] of prepared.template) stateMap.set(id, { ...state });
+  relaxForward(
+    prepared.order,
+    stateMap,
+    prepared.predecessors,
+    null,
+    prepared.dataFloorMs,
+    prepared.startBaseMs,
+  );
+  let count = 0;
+  for (const [id, state] of stateMap) {
+    const stored = prepared.template.get(id);
+    if (
+      stored &&
+      (state.earlyStartMs !== stored.earlyStartMs || state.earlyFinishMs !== stored.earlyFinishMs)
+    ) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Settle the midnight each fixed (out-of-cone) milestone links from against the
+ * stored schedule.
+ *
+ * The client is sent the day a milestone is shown on, not the midnight its
+ * successors measure from, and the two differ when the milestone opens a working
+ * day after a non-working run: the server links it from whichever midnight of
+ * that run its own predecessors and floors put it on. Those predecessors are not
+ * in the subgraph, so the first reading is a rule of thumb: the close of the last
+ * working day before a milestone held on its own floor ({@link floorHeldLink}),
+ * the shown midnight for any other. The dates the server stored for the
+ * milestone's successors are evidence of the midnight the last run used: a
+ * reading that explains strictly more of them replaces the rule of thumb. When
+ * the stored dates cannot tell the readings apart the first one stays.
+ */
+function settleHeldLinks(prepared: PreparedForwardPass): void {
+  const open: TaskState[] = [];
+  for (const task of prepared.template.values()) {
+    if (!task.fixedInput || task.instantMs === null || !task.startDisplay) continue;
+    if (earliestEquivalentMidnight(task.instantMs) < task.instantMs) open.push(task);
+    if (open.length === MAX_HELD_LINK_CHECKS) break;
+  }
+  if (open.length === 0) return;
+  let unexplained = unexplainedDates(prepared);
+  for (const task of open) {
+    const shownMs = task.instantMs as number;
+    const first = task.linkInstantMs;
+    for (let ms = shownMs; ms >= earliestEquivalentMidnight(shownMs); ms -= MS_PER_DAY) {
+      if (unexplained === 0) return;
+      const reading = ms === shownMs ? null : ms;
+      if (reading === first) continue;
+      const kept = task.linkInstantMs;
+      task.linkInstantMs = reading;
+      const count = unexplainedDates(prepared);
+      if (count < unexplained) unexplained = count;
+      else task.linkInstantMs = kept;
+    }
+  }
 }
 
 /**
@@ -690,6 +792,9 @@ function runPrepared(
   const stateMap = new Map<string, TaskState>();
   for (const [id, state] of prepared.template) stateMap.set(id, { ...state });
   // Snapped on the active calendar, so this runs inside the calendar scope.
+  // Only the drag target's own drop reads this one; every start the pass MOVES
+  // is floored by `prepared.dataFloorMs`, which is null for a data date on or
+  // before the project start, as the server's is.
   const dataDateMs = statusDate ? nextWorkingDay(toMs(statusDate)) : null;
 
   // --- Override the gesture's target task ---
@@ -697,6 +802,7 @@ function runPrepared(
     preds: prepared.predecessors.get(targetTaskId) ?? [],
     stateMap,
     dataDateMs,
+    movedFloorMs: prepared.dataFloorMs,
     startBaseMs: prepared.startBaseMs,
   });
 
@@ -706,7 +812,7 @@ function runPrepared(
     stateMap,
     prepared.predecessors,
     targetTaskId,
-    dataDateMs,
+    prepared.dataFloorMs,
     prepared.startBaseMs,
   );
 
@@ -803,7 +909,9 @@ export function runCpmForwardPass(
  *
  * A resize changes the task's working-day duration. Its start holds unless a
  * Finish-to-Finish or Start-to-Finish link drives it, in which case the start
- * moves and the finish holds, as the server re-solves it (#5459); the new finish
+ * moves and the finish holds, as the server re-solves it (#5459), down to the
+ * bounds on the start itself (its other links, its floors, the project start);
+ * past those the start holds and the finish moves. The new window
  * ripples through downstream FS/SS/FF/SF constraints exactly as a reschedule's
  * start shift does. `statusDate` floors every task the pass moves (#5463), and
  * `projectStart` tells a milestone held by the project start apart from one held
@@ -931,8 +1039,15 @@ function applyDrag(
   const plannedStartMs = nextWorkingDay(toMs(newStartIso));
   let earlyStartMs = plannedStartMs;
   // Completed work is historical: the server never floors it at the data date.
-  if (net.dataDateMs !== null && !dragged.isComplete && net.dataDateMs > earlyStartMs) {
-    earlyStartMs = net.dataDateMs;
+  // A data date on or before the project start floors nothing on the server
+  // either; the project start does, which this preview leaves to the commit
+  // prompt. The data date still stands in for it here, as a bound that is never
+  // above the server's, except on an SF-linked target: the server takes the
+  // project-start floor off that one too, so nothing holds its drop.
+  const dropFloorMs =
+    net.movedFloorMs ?? (net.preds.some((e) => e.type === 'SF') ? null : net.dataDateMs);
+  if (dropFloorMs !== null && !dragged.isComplete && dropFloorMs > earlyStartMs) {
+    earlyStartMs = dropFloorMs;
   }
   if (dragged.actualStartMs !== null && dragged.actualStartMs > earlyStartMs) {
     earlyStartMs = dragged.actualStartMs;
@@ -1035,7 +1150,8 @@ function completedNoActualsCap(
 
 /**
  * Change the resized task's WORKING-DAY DURATION in place, holding its start
- * fixed (issue #4237) — a resize drags the right edge only, unlike a drag
+ * fixed (issue #4237) unless a finish link drives it (#5459, see the body) — a
+ * resize drags the right edge only, unlike a drag
  * which moves the whole bar. Recomputes the finish from the new duration via
  * {@link setEarlyWindow}, which is what lets `relaxForward` cascade the shift
  * through downstream FS/SS/FF/SF constraints exactly as a reschedule's start
@@ -1059,28 +1175,44 @@ function applyResize(
   net: TargetNetwork,
 ): void {
   if (!resized || resized.isPinned || resized.isMilestone) return;
+  // Only a link that bounds the FINISH makes the start depend on the duration.
   // Completed work is out of the network (ADR-0136): no link re-solves it.
-  const linked = !resized.isComplete && net.preds.some((e) => net.stateMap.has(e.sourceId));
-  const oldNetworkMs = linked ? latestConstraint(net.preds, net.stateMap, resized) : -Infinity;
+  const finishPreds = resized.isComplete
+    ? []
+    : net.preds.filter((e) => e.type === 'FF' || e.type === 'SF');
+  const storedStartMs = resized.earlyStartMs;
+  const oldFinishDrivenMs = latestConstraint(finishPreds, net.stateMap, resized);
   const deltaDays = newDurationDays - resized.durationDays;
   resized.durationDays = newDurationDays;
   resized.effectiveDurationDays = Math.max(0, resized.effectiveDurationDays + deltaDays);
 
-  // Re-solve the start from the incoming links (#5459), as the drag target is.
-  // An FF or SF link bounds the FINISH, so the start it implies depends on the
-  // duration: the server keeps the finish where the link puts it and moves the
-  // start, and nothing downstream moves. Floors do not depend on the duration.
-  // When the old start sat above the network, a floor held it there, possibly
-  // one this preview cannot see (the project start, a sprint), and it still
-  // does; otherwise only the floors the preview knows can hold it.
-  let earlyStartMs = resized.earlyStartMs;
-  if (Number.isFinite(oldNetworkMs)) {
-    const floorMs =
-      oldNetworkMs < resized.earlyStartMs
-        ? resized.earlyStartMs
-        : applyStartFloors(resized, -Infinity);
-    earlyStartMs = Math.max(latestConstraint(net.preds, net.stateMap, resized), floorMs);
-    earlyStartMs = floorMovedAtDataDate(earlyStartMs, resized.earlyStartMs, net.dataDateMs);
+  // The server takes `ES = max(start-side bounds, start the finish links
+  // back-solve)` (#5459). The start-side bounds (FS and SS links, every floor)
+  // do not depend on the duration, so the stored start already answers them and
+  // the preview does not re-derive it from links it reads less exactly than the
+  // server does (a milestone predecessor links from a midnight the client is not
+  // sent). Three cases:
+  //  - no FF or SF link, or one the preview reads as later than the stored
+  //    start (its model does not explain that start): the start holds;
+  //  - the finish links sat BELOW the stored start: a start-side bound held it
+  //    there, possibly one this preview cannot see (a sprint, another project's
+  //    predecessor), and still does. The start can only move later;
+  //  - the finish links sat AT the stored start: they drove it. The start
+  //    follows them, down to the start-side bounds the preview knows, including
+  //    the project start, which the server takes off an SF-linked task only.
+  let earlyStartMs = storedStartMs;
+  if (Number.isFinite(oldFinishDrivenMs) && oldFinishDrivenMs <= storedStartMs) {
+    let heldMs = storedStartMs;
+    if (oldFinishDrivenMs === storedStartMs) {
+      const startPreds = net.preds.filter((e) => e.type === 'FS' || e.type === 'SS');
+      const knownMs = Math.max(
+        applyStartFloors(resized, latestConstraint(startPreds, net.stateMap, resized)),
+        linkStartBase(net.preds, net.startBaseMs),
+      );
+      heldMs = Math.min(storedStartMs, knownMs);
+    }
+    earlyStartMs = Math.max(heldMs, latestConstraint(finishPreds, net.stateMap, resized));
+    earlyStartMs = floorMovedAtDataDate(earlyStartMs, storedStartMs, net.movedFloorMs);
   }
   // The resized task's own `planned_start` never changes — unlike a drag,
   // which replaces it with the drop date — so the span floor is the stored one.
@@ -1117,7 +1249,11 @@ function linkStartBase(preds: CpmEdge[], startBaseMs: number): number {
  * project-start floor, which only bounds where a milestone is shown (#4225,
  * #4635, the server's `_floor_above_start` / `_equivalent_link`).
  */
-function linkFloor(task: TaskState, dataFloorMs: number | null, startBaseMs: number): number | null {
+function linkFloor(
+  task: TaskState,
+  dataFloorMs: number | null,
+  startBaseMs: number,
+): number | null {
   let heldBy: number | null = task.actualStartMs;
   for (const floor of [task.plannedStartMs, dataFloorMs]) {
     if (floor !== null && floor > startBaseMs && (heldBy === null || floor > heldBy)) {
@@ -1191,8 +1327,8 @@ function setEarlyWindow(task: TaskState, earlyStartMs: number, spanFloorMs: numb
  * (floor 3 — a task it moves IS floored, #5463), the project start (#868/#884
  * handles it at commit), the sprint start (#5460) and cross-project
  * predecessors (#5462). All are ES lower bounds or predecessors, so omitting
- * them can only ever let the preview show a date EARLIER than the server's —
- * never a slip it will not honor.
+ * them can only ever let the preview show a date EARLIER than the server's.
+ * (The file header names the one reading that can err later.)
  *
  * The dragged task is skipped: its start is the user's input, not something the
  * network derives. Completed tasks are skipped too — the server pins every one
@@ -1203,7 +1339,7 @@ function relaxForward(
   order: string[],
   stateMap: Map<string, TaskState>,
   predecessors: Map<string, CpmEdge[]>,
-  draggedTaskId: string,
+  draggedTaskId: string | null,
   dataDateMs: number | null,
   startBaseMs: number,
 ): void {
