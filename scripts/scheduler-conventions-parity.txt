@@ -1,0 +1,38 @@
+# Written by scripts/check-scheduler-conventions-parity.py --update.
+offset Float and output: 3
+offset Links and constraints: -1
+offset Monte Carlo: 1
+offset Progress and actuals: 1
+offset Units and calendars: -1
+only-readme #4437
+only-readme #4514
+only-readme #4527
+only-readme #4540
+only-readme #4819
+only-readme #5042
+only-readme ADR-1474
+only-page #4174
+only-page #4183
+only-page #4203
+only-page #4281
+only-page #4332
+only-page #4343
+only-page #4344
+only-page #4345
+only-page #4431
+only-page #4436
+only-page #4523
+only-page #4526
+only-page #4601
+only-page #4677
+only-page #4702
+only-page #4830
+only-page #5020
+only-page #5055
+only-page #5094
+only-page #5183
+only-page #5205
+only-page #5208
+only-page #5227
+only-page #5229
+only-page #5407

@@ -87,6 +87,7 @@ describe('lag is stated in calendar days (#3882)', () => {
     expect(LAG_HELP).toContain(
       'Weekends and holidays count toward lag, unlike task durations, which count working days.',
     );
+    expect(LAG_HELP).toContain('moves forward to a working day');
   });
 
   it('formatLagCalendarDays signs the value and spells the unit out', () => {

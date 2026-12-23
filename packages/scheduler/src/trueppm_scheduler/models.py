@@ -731,7 +731,12 @@ class Dependency:
             project calendar). A 2-day FS lag after a Friday finish therefore
             lands on Monday, the same as no lag. A lead (negative lag) follows
             the same rule and snaps forward, never backward. A sub-day lag is
-            refused with ``InvalidScheduleInput``.
+            refused with ``InvalidScheduleInput``. An FF or SF link between
+            tasks on **different** calendars reads its anchor on the
+            predecessor's calendar and places the successor's finish on the
+            successor's: with no lag the successor only has to reach the anchor
+            in working time on its own week, and a lead counts back from that
+            finish (ADR-1574).
     """
 
     predecessor_id: str

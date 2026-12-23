@@ -1,8 +1,69 @@
 ---
 title: "Schedule dates"
-description: "Committed, computed and actual dates on the Schedule: what each one means, when the server changes a date, and scheduling before the project start."
+description: "Why a task has its dates and why they move, what critical and late dates mean, committed, computed and actual dates, and scheduling before the project start."
 documentedFor: "0.5"
 ---
+
+## Why is this date here, and why did it move?
+
+The engine starts each unfinished task on the **latest** date that any of these
+allows, then moves forward to a working day:
+
+| What holds the date | What it does |
+|---|---|
+| **Data date** | Unfinished work is never scheduled before it. It is the project's status date (**Project settings → General → Status date**), or today when none is set. It has no effect until it is later than the project start. |
+| **Predecessors and lag** | A linked task waits for its predecessor. Lag is counted in calendar days. See [the lag field](/features/schedule/editing/#creating-a-dependency). |
+| **Calendar** | Work happens only on [working days](/features/calendars/). Weekends and holidays stretch a task's dates. |
+| **Start no earlier than** | Your committed start. It holds a task later, never earlier. See below. |
+| **Actual dates** | A task in progress keeps its remaining work at or after its actual start. A finished task keeps its recorded dates, and its successors follow them. |
+| **Sprint start** | A task in a sprint with no committed start of its own waits for the sprint to start. Milestones do not. |
+| **Project start** | Nothing starts before it, with [one exception](#scheduling-before-the-project-start). |
+
+The data date is the most common reason a date changes on a project that is
+underway. The schedule picks up the new date the next time it is recalculated.
+
+### A worked example
+
+The project starts on Monday 1 March 2027 and works Monday to Friday. **Design**
+(5 days) is followed by **Build** (5 days), then **Test** (3 days). **Guide**
+(2 days) also follows Design. All links are finish-to-start with no lag.
+
+| | Design finishes | Build | Test finishes |
+|---|---|---|---|
+| The plan, before work starts | Fri 5 Mar | 8–12 Mar | Wed 17 Mar |
+| Data date Wed 10 Mar, Design started 1 Mar and is 40% done | Fri 12 Mar | 15–19 Mar | Wed 24 Mar |
+| Data date Mon 15 Mar, still 40% done | Wed 17 Mar | 18–24 Mar | Mon 29 Mar |
+
+At 40%, Design has 3 of its 5 days left. Those 3 days cannot sit in the past, so
+they start on the data date. Its bar still begins on 1 March, when the work
+began. Build and Test follow. Nobody edited the plan between the last two rows:
+only the data date moved.
+
+### Why is nothing critical, or everything?
+
+A task is **critical** when its float is zero and it is not complete. Float is
+the number of working days it can slip before the project finish moves.
+
+- **Everything is critical** when every task sits on a chain that ends on the
+  project finish. One unbroken chain does this, and so do parallel chains of
+  equal length.
+- **Nothing is critical** when every task is complete. It can also happen when
+  completed work is recorded as finishing later than all the work still open.
+  The finished work then holds the project finish, and every open task has float.
+- **Only the longest task or chain is critical** when tasks are not
+  linked to each other. Add the missing dependencies.
+
+### Late start and late finish
+
+**Late start** and **late finish** are the latest dates a task can start and
+finish without moving the project finish. The engine works them out backward from
+the finish. **Float** is the working days between the early start and the late
+start. The Schedule shows the float; the two late dates are in the task API
+(`late_start`, `late_finish`).
+
+In the second row of the example, Guide is scheduled for 15–16 March. Its late
+start is 23 March and its late finish is 24 March, so it has 6 days of float.
+Design, Build and Test have none, and are critical.
 
 ## Committed vs computed start dates
 
@@ -24,8 +85,13 @@ A committed start is a **start-no-earlier-than (SNET)** constraint. On each
 forward pass the engine takes the later of the two:
 
 ```text
-early_start = max(computed early_start, committed start, project start)
+early_start = latest of: predecessors plus lag, committed start,
+              data date, actual start, project start
 ```
+
+(In a sprint, a task with no committed start takes the sprint start in its
+place. [Why is this date here?](#why-is-this-date-here-and-why-did-it-move) has
+the full list.)
 
 So it is a **floor, not a pin**. Committing 12 May does not hold the task on
 12 May — it stops the task from drifting *earlier* than 12 May. A predecessor

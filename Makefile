@@ -699,6 +699,10 @@ config-doc-links-check: ## Run the docs:config-links check (in the docs:static C
 	@# worse than none, because it reads as authoritative. <1s, no network.
 	@bash scripts/check-config-doc-links.sh
 
+scheduler-conventions-parity-check: ## Run the docs:scheduler-conventions-parity check (in the docs:static CI job) locally
+	@python3 scripts/check-scheduler-conventions-parity.py --self-test
+	@python3 scripts/check-scheduler-conventions-parity.py
+
 docs-tree-split-check: ## Run the docs:tree-split check (in the docs:static CI job) locally (#2928)
 	@# No *.md basename may exist in both docs/ and the published website tree,
 	@# and no source pointer may name a docs/<published-tree>/ page that is not
@@ -1032,6 +1036,7 @@ pre-push-checks: docs-api-routes-check
 pre-push-checks: error-codes-documented-check
 pre-push-checks: helm-walkthrough-drift-check
 pre-push-checks: correctness-ledger-check
+pre-push-checks: scheduler-conventions-parity-check
 pre-push-checks: e2e-catchall-check
 pre-push-checks: e2e-fixture-clock-check
 pre-push-checks: demo-nginx-allowlist-check

@@ -4690,8 +4690,8 @@ class ProjectViewSet(
         Returns task counts, health signals, and recency metadata in a single
         request so the shell avoids waterfall fetches on every project view.
 
-        At-risk: incomplete tasks with total_float <= 5 working days (or
-        negative float, which means already late).
+        At-risk: incomplete tasks with total_float <= 5 working days. Negative
+        float is not computed yet, so late tasks are not singled out.
         Critical: incomplete tasks where is_critical=True.
 
         Both counts are leaf rows only — a phase's ``total_float`` and

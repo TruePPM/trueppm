@@ -12,6 +12,12 @@ the Workspace → Program → Project inheritance model resolves the calendar th
 schedules a project, who may override it, and how a calendar change ripples through the
 schedule.
 
+**Changing hours per day or the calendar's time zone does not move any scheduled
+date.** The schedule engine counts whole working days, so among the calendar's settings
+only the working days and the exceptions move dates. Hours per day is still used for
+[capacity figures and for estimates typed in hours](/features/calendars/), which are
+turned into whole days when you enter them.
+
 For what a calendar itself contains — working days, hours per day, timezone, holiday
 exceptions, and how multiple calendars compose as overlays on one project — see
 [Calendars](/features/calendars/). This page is about **which** calendar applies at a

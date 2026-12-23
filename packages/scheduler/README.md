@@ -174,7 +174,8 @@ Conventions:
   `calendar_id` is ignored and the task uses `Project.calendar`.
 - **Lag** on a dependency edge is applied as calendar days (above) and then
   snapped on the **successor's** calendar: the constraint lands where the wait is
-  actually consumed.
+  actually consumed. An FF or SF link between two different calendars has its own
+  rule, under [Conventions](#conventions).
 - It is fully backward compatible — a project with no `calendars` registry
   schedules byte-for-byte as before.
 - Both passes honor them: the CPM `schedule()` pass (early/late dates, float,
@@ -612,11 +613,12 @@ Smaller exported names that the sections above do not cover:
 
 ## Conventions
 
-Every modeling rule the engine commits to, one line each, with the issue or ADR
-that decided it. **Differs** marks the rules where a schedule built in MS Project
+The engine's main modeling rules, one line each, with the issue or ADR that
+decided it. **Differs** marks the rules where a schedule built in MS Project
 or Primavera P6 can come out differently here; everything else follows their
-convention. The same list, with the comparison spelled out, is on
-[Scheduler Conventions](https://docs.trueppm.com/features/scheduler-conventions/).
+convention.
+[Scheduler Conventions](https://docs.trueppm.com/features/scheduler-conventions/)
+is the fuller list, with the comparison spelled out.
 Which of these behaviors are independently verified, which are known defects and
 which are deliberate limitations is on the
 [Scheduler correctness ledger](https://docs.trueppm.com/architecture/scheduler-correctness-ledger/).
@@ -636,6 +638,7 @@ which are deliberate limitations is on the
 - `Calendar.hours_per_day` and `Calendar.timezone` are **inert** — they round-trip and change no date. **Differs.** ([#4131](https://gitlab.com/trueppm/trueppm/-/issues/4131))
 - Lag counts **calendar days**; the resulting date always snaps **forward** to the successor's next working day — a lead (negative lag) follows the same rule and never snaps backward. **Differs** — MS Project and P6 count lag in working time by default. ([#2534](https://gitlab.com/trueppm/trueppm/-/issues/2534); open question [#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535))
 - Per-task calendars: duration expands on the task's own calendar, lag is consumed on the successor's. ([ADR-0120](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/0120-cross-project-dependencies-within-program.md))
+- An **FF or SF link between tasks on different calendars** reads its anchor on the predecessor's calendar and places the successor's finish on the successor's: a positive lag counts calendar days from the anchor and snaps forward to the successor's next working day; with no lag the successor only has to reach the anchor in working time on its own week, so a Monday-to-Friday task linked FF to a seven-day task that ends on Saturday finishes on Friday; a lead counts back from that zero-lag finish. Late dates and float invert the same rule. In 0.4 a zero-lag or lead link finished that task on the following Monday. **Unverified** against MS Project or P6 for a zero-lag or lead link. ([ADR-1574](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1574-ff-sf-links-across-calendars.md), [#4639](https://gitlab.com/trueppm/trueppm/-/issues/4639))
 
 **Links and constraints**
 
@@ -1156,20 +1159,16 @@ release it is scheduled for:
 
 **Committed for 0.5.** 0.5 will run a hardening pass over the engine
 ([#3988](https://gitlab.com/trueppm/trueppm/-/issues/3988)) rather than ship
-new scheduling features; the following are `release::committed` for 0.5 —
-they will ship with 0.5 or that release will slip:
-
-- **Scheduling semantics** — the calendar-day-vs-working-day lag question will be
-  decided ([#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535));
-  deadline-driven negative float will surface "behind committed date" in CPM
-  output ([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)); and
-  partial resource allocation (e.g. someone at 60%) will be enforced in the
-  CPM/leveling pass
-  ([#84](https://gitlab.com/trueppm/trueppm/-/issues/84),
-  [#744](https://gitlab.com/trueppm/trueppm/-/issues/744)).
+new scheduling features. The
+[roadmap](https://docs.trueppm.com/overview/roadmap/) is the current list of
+what 0.5 commits to.
 
 May also land in 0.5, but not yet committed (reserve, stretch, or not yet
-triaged): the remaining MS-Project-parity gaps
+triaged): the calendar-day-versus-working-day lag question
+([#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535)), deadline-driven
+negative float, shown as "behind committed date" in CPM output
+([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)), and the remaining
+MS-Project-parity gaps
 ([#4327](https://gitlab.com/trueppm/trueppm/-/issues/4327),
 [#4319](https://gitlab.com/trueppm/trueppm/-/issues/4319)).
 
@@ -1183,7 +1182,10 @@ and will start the hybrid human/AI engine depth begun in 0.5: sub-day scheduling
 an explicit effort-vs-duration split, and a probabilistic human-fallback
 branch for agent-delivered work. 0.6 is also planned to bring the OSS resource-leveling
 pass: CPM assumes infinite resources today, and leveling will resolve the
-conflicts the 0.5 pre-commit warning only flags. 0.7 is planned to bring
+conflicts the 0.5 pre-commit warning only flags, including partial allocation
+such as someone at 60%
+([#84](https://gitlab.com/trueppm/trueppm/-/issues/84),
+[#744](https://gitlab.com/trueppm/trueppm/-/issues/744)). 0.7 is planned to bring
 resource-constrained Monte Carlo once the sampler's own correctness checks are
 in place, and probabilistic branching (conditional
 paths sampled per run). 0.8 is planned to add task splitting (interruptible,

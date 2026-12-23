@@ -43,9 +43,10 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "and on track when neither holds."
     ),
     "at_risk_count": (
-        "Incomplete leaf tasks with 5 or fewer working days of total float, including "
-        "tasks already late (negative float). Drawer subtasks are excluded, and a task whose "
-        "only children are epics or recurring tasks counts as a leaf."
+        "Incomplete leaf tasks with 5 or fewer working days of total float. Negative float "
+        "is not computed yet, so the count does not single out tasks already late. Drawer "
+        "subtasks are excluded, and a task whose only children are epics or recurring tasks "
+        "counts as a leaf."
     ),
     "critical_count": (
         "Incomplete leaf tasks on the critical path. Drawer subtasks are excluded, and a "
