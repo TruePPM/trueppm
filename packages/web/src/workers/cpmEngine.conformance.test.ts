@@ -179,6 +179,7 @@ const OUT_OF_SCOPE: Record<string, string> = {
   progress_completed_milestone_capped_at_data_date: 'adapter: does not thread actuals/status date',
   // The same cap on completed work with an actual_start and no actual_finish.
   progress_completed_actual_start_capped_at_data_date: 'adapter: does not thread actuals/status date',
+  progress_completed_non_working_actual_start_capped: 'adapter: does not thread actuals/status date',
   progress_completed_no_actuals_seven_day_chain: 'adapter: does not thread actuals/status date',
   progress_completed_no_actuals_milestone_instant: 'adapter: does not thread actuals/status date',
   progress_completed_actuals_milestone_instant: 'adapter: does not thread actuals/status date',

@@ -1328,9 +1328,10 @@ def test_duration_walk_spends_only_working_days(project: Project) -> None:
         ):
             # Completed work with only a recorded start is cut short at the data date,
             # keeping that start: the one sanctioned shortfall, and it must end on the
-            # last working day on or before the data date.
+            # last working day on or before the data date, or on the start itself when no
+            # working day lies between the two.
             cap = project.status_date
-            while not cal.is_working_day(cap):
+            while cap > t.actual_start and not cal.is_working_day(cap):
                 cap -= timedelta(days=1)
             assert t.early_finish == cap, (
                 f"{t.id}: completed window {t.early_start}..{t.early_finish} is short of "

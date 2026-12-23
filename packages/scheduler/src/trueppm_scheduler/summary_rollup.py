@@ -19,6 +19,20 @@ from trueppm_scheduler.models import Task
 __all__ = ["roll_up_summary"]
 
 
+def _finishes_at_day_start(row: Task) -> bool:
+    """Whether a scheduled row's ``early_finish`` is the *start* of that day.
+
+    Only an instant can be: a milestone, or open work with no remaining work
+    (ADR-1474), that the pass did not put at the end of its day. Work ends when its
+    last day does. A row that is itself a rolled-up summary states its own edge, so a
+    caller may roll up already-rolled phases and get the edge its leaves give.
+    """
+    if row.summary_at_day_end is not None:
+        return not row.summary_at_day_end
+    instant = row.duration == timedelta(0) or (row.zero_remaining and not _is_complete(row))
+    return instant and not row.milestone_at_day_end
+
+
 def roll_up_summary(
     task_id: str, leaves: Iterable[Task], *, name: str | None = None
 ) -> Task | None:
@@ -31,6 +45,13 @@ def roll_up_summary(
       the rolled ``early_start``, when no leaf carries one).
     - ``early_finish`` / ``late_finish``: the latest leaf value (``late_finish``
       falls back to the rolled ``early_finish``).
+    - ``summary_at_day_end``: which edge of its day ``early_finish`` is. ``False``
+      (the start) only when every leaf finishing on that day is a milestone at the
+      start of it; one leaf ending there makes it ``True``. The dates alone cannot
+      say, and a start-of-day finish is the same working-time point as the end of
+      the working day before it, so a consumer measuring the summary's slip or its
+      working-day length needs the edge. ``milestone_at_day_end`` stays ``False``:
+      a summary is not a milestone, whatever its zero duration suggests.
     - ``total_float``: the tightest float among the **incomplete** leaves,
       because a group is only as flexible as its least flexible piece of
       *remaining* work. A completed leaf (``actual_finish`` set, or
@@ -81,4 +102,7 @@ def roll_up_summary(
     summary.total_float = min(floats) if floats else timedelta(days=0)
     summary.free_float = timedelta(days=0)
     summary.is_critical = any(t.is_critical for t in open_rows)
+    summary.summary_at_day_end = not all(
+        _finishes_at_day_start(t) for t in leaf_rows if t.early_finish == summary.early_finish
+    )
     return summary

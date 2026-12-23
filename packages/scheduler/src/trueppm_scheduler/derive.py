@@ -14,9 +14,9 @@ same ``max``/``min`` the engine evaluated, over inputs (the predecessors'/
 successors' final early/late dates) taken from a completed
 :class:`~trueppm_scheduler.engine.ScheduleResult`. Because those inputs are
 already final, deriving one task's one value needs only the ``<= degree(task)``
-dependency edges incident to the task, gathered by one filtered scan of the
-dependency list — no graph rebuild and no whole-network re-pass — and the
-reported binding date equals the engine's
+dependency edges incident to the task, read from an index of the project built once
+per result (:class:`_ScheduleIndex`) — no graph rebuild and no whole-network re-pass —
+and the reported binding date equals the engine's
 computed value (asserted by the library's unit tests). Nothing is fabricated: a
 contribution is emitted only for a constraint the engine actually evaluates.
 
@@ -29,7 +29,8 @@ sensitivity tornado) is already a first-class engine output surfaced by the API
 from __future__ import annotations
 
 import enum
-from collections.abc import Callable
+import weakref
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
@@ -80,7 +81,7 @@ from trueppm_scheduler.engine.backward import _ff_latest_finish
 from trueppm_scheduler.engine.calendar_math import _elapsed_working_days
 from trueppm_scheduler.engine.forward import _data_date_floor
 from trueppm_scheduler.engine.milestones import _edge_bound
-from trueppm_scheduler.engine.results import _scheduled_from
+from trueppm_scheduler.engine.results import _DERIVE_INDEX_ATTR, _scheduled_from
 from trueppm_scheduler.engine.validate import _reject_children_map, _validate_project
 from trueppm_scheduler.models import (
     Calendar,
@@ -160,9 +161,10 @@ class ContributionKind(enum.StrEnum):
     #: non-working day (a recorded actual the engine keeps verbatim) and, through
     #: the LS-pullback branch, on a working-day ``early_finish`` too (#3963).
     LATE_WINDOW_FLOOR = "late_window_floor"
-    #: ADR-0752 ``scheduled_start``: the calendar back-off of the task's full
-    #: duration from ``early_finish``, for an in-progress task with no
-    #: ``actual_start``.
+    #: A start computed, not recorded: the calendar back-off of the task's full
+    #: duration from its finish. Cited for ``scheduled_start`` of an in-progress task
+    #: with no ``actual_start`` (ADR-0752), and for ``early_start`` of a completed one
+    #: whose finish is recorded or capped at the data date.
     FULL_DURATION_BACKOFF = "full_duration_backoff"
 
 
@@ -349,59 +351,74 @@ def _completed_forward_contribs(
 ) -> list[DerivationContribution]:
     """Provenance for a completed task, which the engine pins out of network logic (ADR-0136).
 
-    The honest binding is the recorded actual — or, for a 100%-complete task with no
-    actuals, the term ``engine._pinned_placement`` laid its full duration from: the
-    un-floored project start, or its ``planned_start`` (SNET) when that is later
-    (#4343). Never a predecessor link: no predecessor moves a completed task. The
-    contributions are emitted finish-first or start-first to mirror which actual the
-    engine treated as authoritative.
+    Mirrors ``engine._pinned_placement``, and never cites a predecessor link: no
+    predecessor moves a completed task. An ``actual_start`` / ``actual_finish`` term is
+    emitted only for a *recorded* actual and carries the recorded day. A date the
+    engine worked out from the duration says so instead: ``duration_from_early_start``
+    for a finish laid forward from the start, ``full_duration_backoff`` for a start
+    laid back from the finish. Citing an actual for one of those told a user (and an
+    agent) that a fact was recorded when nobody recorded it.
+
+    With no actuals at all the anchor is the un-floored project start, or the
+    ``planned_start`` (SNET) when that is later (#4343). A zero-duration task is one
+    instant, so whatever pins one of its dates binds both.
     """
-    contribs: list[DerivationContribution] = []
-    if task.actual_finish is not None and task.duration.days == 0:
-        # A closed milestone is pinned at (actual_finish, actual_finish) by the engine
-        # (#4458), so actual_finish binds both quantities; actual_start is context only.
-        contribs.append(
+    full_days = task.duration.days
+    binds_start = not want_finish or full_days == 0
+    binds_finish = want_finish or full_days == 0
+
+    def backed_off_start() -> DerivationContribution:
+        return DerivationContribution(
+            kind=ContributionKind.FULL_DURATION_BACKOFF,
+            imposed_date=task.early_start,
+            slack_days=full_days,
+            is_binding=not want_finish,
+        )
+
+    def laid_forward_finish() -> DerivationContribution:
+        return DerivationContribution(
+            kind=ContributionKind.DURATION_FROM_EARLY_START,
+            imposed_date=task.early_finish,
+            slack_days=full_days,
+            is_binding=want_finish,
+        )
+
+    if task.actual_finish is not None:
+        contribs = [
             DerivationContribution(
                 kind=ContributionKind.ACTUAL_FINISH,
                 imposed_date=task.actual_finish,
-                is_binding=True,
+                is_binding=binds_finish,
             )
-        )
+        ]
         if task.actual_start is not None:
+            # A closed milestone is pinned at (actual_finish, actual_finish) by the
+            # engine (#4458), so its actual_start is context only.
             contribs.append(
                 DerivationContribution(
                     kind=ContributionKind.ACTUAL_START,
                     imposed_date=task.actual_start,
-                    is_binding=False,
+                    is_binding=not binds_finish,
                 )
             )
-    elif task.actual_finish is not None:
-        contribs.append(
-            DerivationContribution(
-                kind=ContributionKind.ACTUAL_FINISH,
-                imposed_date=task.early_finish,
-                is_binding=want_finish,
-            )
-        )
-        contribs.append(
+        elif full_days:
+            contribs.append(backed_off_start())
+        return contribs
+
+    if task.actual_start is not None:
+        contribs = [
             DerivationContribution(
                 kind=ContributionKind.ACTUAL_START,
-                imposed_date=task.early_start,
-                is_binding=not want_finish,
+                imposed_date=task.actual_start,
+                is_binding=binds_start,
             )
-        )
-    elif task.actual_start is not None:
-        contribs.append(
-            DerivationContribution(
-                kind=ContributionKind.ACTUAL_START,
-                imposed_date=task.early_start,
-                is_binding=not want_finish,
-            )
-        )
+        ]
+        if not full_days:
+            return contribs
         # The engine caps the full span at the data date but keeps the recorded start,
         # so a finish short of that span is the data date's doing, not the duration's.
         # Read off the engine's own placement so the two cannot disagree on the gate.
-        full_finish = _finish_from_start(task.actual_start, task.duration.days, cal)
+        full_finish = _finish_from_start(task.actual_start, full_days, cal)
         if (
             status_date is not None
             and task.early_finish is not None
@@ -416,75 +433,57 @@ def _completed_forward_contribs(
                 )
             )
         else:
-            contribs.append(
-                DerivationContribution(
-                    kind=ContributionKind.ACTUAL_FINISH,
-                    imposed_date=task.early_finish,
-                    is_binding=want_finish,
-                )
-            )
-    else:
-        # 100%-complete with no recorded actuals: full duration from the later of the
-        # un-floored project start and the SNET — exactly the two terms
-        # engine._pinned_placement compares, with the one it picked flagged. The data
-        # date is not a start candidate (completed work is historical), but it caps the
-        # finish (#4539): when that span would run past it, the data date binds both
-        # quantities and the anchors are context only.
-        start_base = _next_working_day(project_start, cal)
-        anchors = [
+            contribs.append(laid_forward_finish())
+        return contribs
+
+    # 100%-complete with no recorded actuals: full duration from the later of the
+    # un-floored project start and the SNET — exactly the two terms
+    # engine._pinned_placement compares, with the one it picked flagged. The data date
+    # is not a start candidate (completed work is historical), but it caps the finish
+    # (#4539): when that span would run past it, the data date sets the finish, the
+    # start is backed off from there, and the anchors are context only.
+    start_base = _next_working_day(project_start, cal)
+    anchors = [
+        DerivationContribution(
+            kind=ContributionKind.PROJECT_START,
+            imposed_date=start_base,
+            calendar_days_added=_days_between(project_start, start_base),
+        )
+    ]
+    if task.planned_start is not None:
+        snet = _next_working_day(task.planned_start, cal)
+        anchors.append(
             DerivationContribution(
-                kind=ContributionKind.PROJECT_START,
-                imposed_date=start_base,
-                calendar_days_added=_days_between(project_start, start_base),
+                kind=ContributionKind.PLANNED_START_SNET,
+                imposed_date=snet,
+                calendar_days_added=_days_between(task.planned_start, snet),
+            )
+        )
+    latest = max(c.imposed_date for c in anchors if c.imposed_date is not None)
+    # Same gate as the engine: a data date on or before the project start caps
+    # nothing (#4635); one after it caps even on the start's own day (#5184).
+    if (
+        status_date is not None
+        and status_date > project_start
+        and _finish_from_start(latest, full_days, cal) > status_date
+    ):
+        cap = _prev_working_day(status_date, cal)
+        capped = [
+            DerivationContribution(
+                kind=ContributionKind.DATA_DATE,
+                imposed_date=cap,
+                calendar_days_added=_days_between(status_date, cap),
+                is_binding=binds_finish,
             )
         ]
-        if task.planned_start is not None:
-            snet = _next_working_day(task.planned_start, cal)
-            anchors.append(
-                DerivationContribution(
-                    kind=ContributionKind.PLANNED_START_SNET,
-                    imposed_date=snet,
-                    calendar_days_added=_days_between(task.planned_start, snet),
-                )
-            )
-        latest = max(c.imposed_date for c in anchors if c.imposed_date is not None)
-        # Same gate as the engine: a data date on or before the project start caps
-        # nothing (#4635); one after it caps even on the start's own day (#5184).
-        capped = (
-            status_date is not None
-            and status_date > project_start
-            and _finish_from_start(latest, task.duration.days, cal) > status_date
-        )
-        if capped and status_date is not None:
-            # The cap pins the FINISH at the last working day on or before the data
-            # date; the start is that finish backed off by the duration, so the
-            # start's binding must name the start the engine placed, not the cap.
-            cap = _prev_working_day(status_date, cal)
-            # The None arm is unreachable: _derive_scheduled_start asserts early_start is not None.
-            imposed = cap if want_finish or task.early_start is None else task.early_start
-            contribs.append(
-                DerivationContribution(
-                    kind=ContributionKind.DATA_DATE,
-                    imposed_date=imposed,
-                    calendar_days_added=_days_between(status_date, imposed),
-                    is_binding=True,
-                )
-            )
-            contribs.extend(anchors)
-            return contribs
-        if not want_finish:
-            # The later anchor binds; a tie keeps the first, as _flag_binding does
-            # for anchors.
-            next(c for c in anchors if c.imposed_date == latest).is_binding = True
-        contribs.extend(anchors)
-        contribs.append(
-            DerivationContribution(
-                kind=ContributionKind.EARLY_START,
-                imposed_date=task.early_finish,
-                is_binding=want_finish,
-            )
-        )
-    return contribs
+        if full_days:
+            capped.append(backed_off_start())
+        return [*capped, *anchors]
+    if binds_start:
+        # The later anchor binds; a tie keeps the first, as _flag_binding does
+        # for anchors.
+        next(c for c in anchors if c.imposed_date == latest).is_binding = True
+    return [*anchors, laid_forward_finish()] if full_days else anchors
 
 
 def _derive_scheduled_start(
@@ -899,7 +898,9 @@ def _derive_backward(
     engine would display for it, so each term is comparable with the value.
     """
     if _is_complete(task):
-        # Completed → late == early → zero float; the finish anchor is its own finish.
+        # Completed → late == early → zero float. Each late date is the task's own
+        # pinned date: the project finish does not hold finished work, so citing it
+        # with this task's date named a finish the project does not have.
         contribs = [
             DerivationContribution(
                 kind=ContributionKind.EARLY_START,
@@ -907,7 +908,7 @@ def _derive_backward(
                 is_binding=want_start,
             ),
             DerivationContribution(
-                kind=ContributionKind.PROJECT_FINISH,
+                kind=ContributionKind.EARLY_FINISH,
                 imposed_date=task.late_finish,
                 is_binding=not want_start,
             ),
@@ -1450,6 +1451,156 @@ def _derive_free_float(
     return ff_days, contribs
 
 
+@dataclass(frozen=True)
+class _MilestoneMaps:
+    """The whole-project half of the milestone rule: the same for every derivation."""
+
+    instants: dict[str, _Instant]
+    late_instants: dict[str, date]
+    finish_instant: date
+    link_instants: dict[str, _Instant]
+    free_instants: dict[str, date]
+    #: Every live milestone, as a set the per-task code can hold.
+    ids: frozenset[str]
+    #: Each task's links into live milestones that read its instant.
+    successors: dict[str, list[tuple[str, Dependency]]]
+    #: Memo of :func:`_inheriting_paths`, which summarizes each milestone once.
+    inheritors: dict[str, _Inheritors] = field(default_factory=dict)
+
+
+_NO_LINKS: Mapping[str, Dependency] = {}
+
+
+@dataclass
+class _ScheduleIndex:
+    """What a derivation looks up in a project and its result, built once for the pair.
+
+    Rebuilding these maps for every value made explaining every task of a schedule
+    quadratic, so the index is kept on the :class:`ScheduleResult` beside the milestone
+    pass state, private and off the dataclass like it.
+
+    **When it is reused.** Only for a result :func:`schedule` returned for this very
+    ``project`` object, and only while the project and the result still hold the same
+    containers (``tasks``, ``dependencies``, ``calendar``, ``calendars`` and the
+    result's ``tasks``) with the same length and last element (:meth:`describes`).
+    Adding or removing a task or link, or assigning a new list, therefore rebuilds it.
+    Editing a task in place, or replacing an element inside a list, is not detected,
+    because finding it means reading the list, which is the cost this index removes: the
+    result's own dates are stale by then too, and :func:`derive_value` documents that the
+    project must be unchanged since it was scheduled. Any other result — unpickled,
+    copied, or paired with another project object — is indexed afresh on each call.
+
+    The containers are held by reference, not by ``id()``: an id can be reused once its
+    object is freed, and a reused one would make a stale index look current.
+    """
+
+    project: weakref.ref[Project]
+    containers: tuple[object, ...]
+    sizes: tuple[int, ...]
+    rows: dict[str, Task]
+    calendars: dict[str, Calendar] | None
+    preds: dict[str, dict[str, Dependency]]
+    succs: dict[str, dict[str, Dependency]]
+    #: The project has a task placed as an instant, so the milestone maps are needed.
+    has_instants: bool
+    #: Filled on first use: a value on a task the project lacks must be refused first.
+    milestones: _MilestoneMaps | None = None
+
+    @staticmethod
+    def _held(project: Project, result: ScheduleResult) -> tuple[object, ...]:
+        return (
+            project.tasks,
+            project.dependencies,
+            result.tasks,
+            project.calendars,
+            project.calendar,
+            project.tasks[-1] if project.tasks else None,
+            project.dependencies[-1] if project.dependencies else None,
+            result.tasks[-1] if result.tasks else None,
+        )
+
+    @staticmethod
+    def _sizes(project: Project, result: ScheduleResult) -> tuple[int, ...]:
+        return (
+            len(project.tasks),
+            len(project.dependencies),
+            len(result.tasks),
+            len(project.calendars or ()),
+        )
+
+    @classmethod
+    def build(cls, project: Project, result: ScheduleResult) -> _ScheduleIndex:
+        """Index ``project`` and ``result`` in one scan of the tasks and the links.
+
+        The dicts keyed by the far endpoint mirror the engine graph's adjacency
+        semantics exactly: insertion-ordered, and the last duplicate (predecessor,
+        successor) pair wins. (schedule() rejects such duplicates outright, so the
+        tiebreak only matters for a caller passing a prebuilt ``result`` for input the
+        engine would refuse.)
+        """
+        preds: dict[str, dict[str, Dependency]] = {}
+        succs: dict[str, dict[str, Dependency]] = {}
+        for dep in project.dependencies:
+            preds.setdefault(dep.successor_id, {})[dep.predecessor_id] = dep
+            succs.setdefault(dep.predecessor_id, {})[dep.successor_id] = dep
+        return cls(
+            project=weakref.ref(project),
+            containers=cls._held(project, result),
+            sizes=cls._sizes(project, result),
+            rows={t.id: t for t in result.tasks},
+            calendars=_resolve_task_calendars(project),
+            preds=preds,
+            succs=succs,
+            # Open work with no remaining work is an instant too (ADR-1474).
+            has_instants=any(t.duration.days == 0 or t.zero_remaining for t in project.tasks),
+        )
+
+    def describes(self, project: Project, result: ScheduleResult) -> bool:
+        """Whether this index still describes ``project`` and ``result`` (class docstring)."""
+        return (
+            self.project() is project
+            and self.sizes == self._sizes(project, result)
+            and all(
+                a is b for a, b in zip(self.containers, self._held(project, result), strict=True)
+            )
+        )
+
+    def milestone_maps(self, project: Project, result: ScheduleResult) -> _MilestoneMaps:
+        """The project's milestone maps, computed on the first call."""
+        if self.milestones is None:
+            self.milestones = self._milestone_maps(project, result)
+        return self.milestones
+
+    def _milestone_maps(self, project: Project, result: ScheduleResult) -> _MilestoneMaps:
+        if not self.has_instants:
+            end = _safe_offset(result.project_finish, timedelta(days=1))
+            return _MilestoneMaps({}, {}, end, {}, {}, frozenset(), {})
+        replayed = _milestone_replay(project, result)
+        late_instants = replayed[1]
+        successors: dict[str, list[tuple[str, Dependency]]] = {}
+        if late_instants:
+            by_id = {t.id: t for t in project.tasks}
+            for dep in project.dependencies:
+                pred_task = by_id.get(dep.predecessor_id)
+                if pred_task is not None and not _reads_instant(pred_task, dep.dep_type):
+                    continue  # measured from a start, not the instant (ADR-1474)
+                if dep.successor_id in late_instants:
+                    successors.setdefault(dep.predecessor_id, []).append((dep.successor_id, dep))
+        return _MilestoneMaps(*replayed, frozenset(late_instants), successors)
+
+
+def _schedule_index(project: Project, result: ScheduleResult) -> _ScheduleIndex:
+    """The kept index for this project and result, or a fresh one (:class:`_ScheduleIndex`)."""
+    if not _scheduled_from(result, project):
+        return _ScheduleIndex.build(project, result)
+    kept = getattr(result, _DERIVE_INDEX_ATTR, None)
+    if isinstance(kept, _ScheduleIndex) and kept.describes(project, result):
+        return kept
+    index = _ScheduleIndex.build(project, result)
+    setattr(result, _DERIVE_INDEX_ATTR, index)
+    return index
+
+
 @dataclass
 class _MilestoneContext:
     """What one derivation needs to replay the milestone-instant rule (#4079)."""
@@ -1469,7 +1620,7 @@ def _milestone_context(
     task: Task,
     preds: list[tuple[Task, DependencyType, timedelta]],
     cal: Calendar,
-    default_cal: Calendar,
+    index: _ScheduleIndex,
 ) -> _MilestoneContext:
     """Milestone kinds and instants around ``task``, recovered only when needed.
 
@@ -1486,42 +1637,32 @@ def _milestone_context(
     one included — can move it off the end of the finish day. Seeding an ordinary
     task from ``project_finish + 1`` there cites a finish the engine never used and
     blames a pullback that never ran (#4157). Without milestones the two seeds are
-    the same instant, so a milestone-free project still derives in O(degree).
+    the same instant.
+
+    The whole-project maps are read from ``index`` (:meth:`_ScheduleIndex.milestone_maps`):
+    building them reads every task and link once, and after that a derivation on the
+    same index does work proportional to this task's links. A milestone's first
+    derivation also summarizes the zero-lag milestone chain after it, once.
     """
-    task_calendars = _resolve_task_calendars(project)
+    maps = index.milestone_maps(project, result)
     # Free float compares a milestone successor at its free-float instant (#4180).
-    instants, late_instants, finish_instant, link_instants, free_instants = (
-        _milestone_replay(project, result)
-        # Open work with no remaining work is an instant too (ADR-1474).
-        if any(t.duration.days == 0 or t.zero_remaining for t in project.tasks)
-        else ({}, {}, _safe_offset(result.project_finish, timedelta(days=1)), {}, {})
-    )
+    instants, late_instants = maps.instants, maps.late_instants
+    link_instants, free_instants = maps.link_instants, maps.free_instants
 
     def cal_of(tid: str) -> Calendar:
-        return _cal_for(tid, default_cal, task_calendars)
+        return _cal_for(tid, project.calendar, index.calendars)
 
     # The calendars a milestone's reading carries onto at zero lag, as the backward
     # pass caps it (engine._inheriting_paths, #4526). Only milestones have them.
-    inherited_memo: dict[str, _Inheritors] = {}
-    milestone_succs: dict[str, list[tuple[str, Dependency]]] = {}
-    by_id = {t.id: t for t in project.tasks}
-    if late_instants:
-        for dep in project.dependencies:
-            pred_task = by_id.get(dep.predecessor_id)
-            if pred_task is not None and not _reads_instant(pred_task, dep.dep_type):
-                continue  # measured from a start, not the instant (ADR-1474)
-            if dep.successor_id in late_instants:
-                milestone_succs.setdefault(dep.predecessor_id, []).append((dep.successor_id, dep))
-
     def inherited(tid: str) -> _Inheritors | None:
         if tid not in late_instants:
             return None
         return _inheriting_paths(
             tid,
-            lambda n: milestone_succs.get(n, []),
+            lambda n: maps.successors.get(n, []),
             late_instants.__contains__,
             cal_of,
-            inherited_memo,
+            maps.inheritors,
             result.project_finish,
         )
 
@@ -1618,8 +1759,8 @@ def _milestone_context(
         milestone,
         own_instants,
         links,
-        finish_instant,
-        frozenset(late_instants),
+        maps.finish_instant,
+        maps.ids,
     )
 
 
@@ -1627,9 +1768,11 @@ def _resolve_result(project: Project, result: object) -> ScheduleResult:
     """``result``, or :func:`schedule` of ``project`` when it is ``None``.
 
     A supplied result skips the schedule() that validates ``project``, so refuse here
-    what schedule() refuses, before anything reads the project (#4837). A result
-    schedule() made from this very object was validated already, which keeps a loop
-    explaining every task of one schedule O(degree) per call.
+    what schedule() refuses, before anything reads the project (#4837). That
+    validation reads the whole project on every call. A result schedule() made from
+    this very object was validated already and skips it. With the index kept on that
+    result (:class:`_ScheduleIndex`), the first value explained costs time proportional
+    to the tasks and links, and each one after it to its own task's links.
     """
     if result is None:
         return schedule(project)
@@ -1658,7 +1801,10 @@ def derive_value(
             ``total_float`` / ``free_float`` / ``scheduled_start``).
         result: A precomputed :class:`~trueppm_scheduler.engine.ScheduleResult` for
             ``project``. When omitted, ``schedule(project)`` is run. Passing the
-            already-computed result avoids scheduling the network twice. It must
+            already-computed result avoids scheduling the network twice. The first
+            call on a result also indexes the project; later calls on the same
+            ``project`` and ``result`` objects reuse that index, so explaining every
+            task costs one scan of the project plus each task's own links. It must
             come from ``schedule(project)`` on this same ``project`` object,
             unchanged since that call: a ``project`` mutated in place after
             scheduling yields stale derived values.
@@ -1709,30 +1855,19 @@ def derive_value(
 
     result = _resolve_result(project, result)
 
-    task_map: dict[str, Task] = {t.id: t for t in result.tasks}
+    index = _schedule_index(project, result)
+    task_map = index.rows
     task = task_map.get(task_id) if isinstance(task_id, str) else None
     if task is None:
         raise UnknownTaskError(f"Task {_short_repr(task_id)} is not in the project.")
 
-    task_calendars = _resolve_task_calendars(project)
+    task_calendars = index.calendars
     default_cal = project.calendar
     cal = _cal_for(task_id, default_cal, task_calendars)
 
-    # Only the <= degree(task_id) edges incident to the target are ever read, so a
-    # single filtering scan of the dependency list suffices — rebuilding the full
-    # graph here cost O(V + E) time plus a transient whole-adjacency
-    # allocation per explained value (#1859). The dicts keyed by the far endpoint
-    # mirror the engine graph's adjacency semantics exactly: insertion-ordered, and the
-    # last duplicate (predecessor, successor) pair wins. (schedule() rejects such
-    # duplicates outright, so the tiebreak only matters for a caller passing a
-    # prebuilt ``result`` for input the engine would refuse.)
-    pred_deps: dict[str, Dependency] = {}
-    succ_deps: dict[str, Dependency] = {}
-    for dep in project.dependencies:
-        if dep.successor_id == task_id:
-            pred_deps[dep.predecessor_id] = dep
-        if dep.predecessor_id == task_id:
-            succ_deps[dep.successor_id] = dep
+    # Only the <= degree(task_id) edges incident to the target are ever read (#1859).
+    pred_deps = index.preds.get(task_id, _NO_LINKS)
+    succ_deps = index.succs.get(task_id, _NO_LINKS)
 
     # ``result`` may predate the project (a dependency added since it was computed),
     # in which case an endpoint of this task's own edges has no row in it. Name the
@@ -1754,7 +1889,7 @@ def derive_value(
     # Milestone instants (#4079). Their kind is not in the result, and it can chain
     # through other milestones upstream, so it comes from the pass state schedule()
     # kept, or a replay when the result did not come from schedule(project) (#4524).
-    mctx = _milestone_context(project, result, task, preds, cal, default_cal)
+    mctx = _milestone_context(project, result, task, preds, cal, index)
     late_refs, early_refs = mctx.late_refs, mctx.early_refs
     milestone, own_instants, links = mctx.milestone, mctx.own_instants, mctx.links
 

@@ -47,6 +47,39 @@ change between releases. Pin an exact version (e.g.
   already-expanded project) raises `InvalidScheduleInput`, as do `derive_value()`
   on a project carrying the field and `perturb_task_duration()` on a summary id
   ([#4171](https://gitlab.com/trueppm/trueppm/-/issues/4171)).
+- `Task.summary_at_day_end`, set by `roll_up_summary` on the row it returns: which
+  edge of its day the summary's `early_finish` is. `False` (the start) only when
+  every leaf finishing on that day is a start-of-day milestone; `None` on any other
+  row, and then left out of `to_dict()`. A summary's zero duration with
+  `milestone_at_day_end` `False` does not mean the start of the day
+  ([#5442](https://gitlab.com/trueppm/trueppm/-/issues/5442)).
+
+### Fixed
+
+- A 100%-complete task with an `actual_start` on a non-working day and no
+  `actual_finish` is now capped at the data date before the next working day too. It
+  was laid out over its full duration, past the data date, so the project finish and
+  `monte_carlo()` read late until a working day had passed
+  ([#5441](https://gitlab.com/trueppm/trueppm/-/issues/5441)).
+- `derive_value()` names the true cause of a completed task's dates. It cited
+  `actual_start` or `actual_finish` for a date nobody recorded, labeled a finish
+  computed from the duration `early_start`, and cited `project_finish` with the task's
+  own date. An actual is now cited only when it is recorded; a computed date is
+  `duration_from_early_start` or `full_duration_backoff`; a completed task's late
+  finish cites its own `early_finish`. No date changes and no `ContributionKind` is
+  added ([#5443](https://gitlab.com/trueppm/trueppm/-/issues/5443)).
+- With more than one calendar, `monte_carlo()` percentiles (the project's and each
+  target's) agree with the same quantile of `distribution`: at least that share of runs
+  finish on or before the date, and less than that share plus one run strictly before
+  it. A lagged milestone beside a crew on another calendar could move a P80 by days,
+  and by 16 across a two-week closure. Single-calendar projects do not change
+  ([#5440](https://gitlab.com/trueppm/trueppm/-/issues/5440)).
+- `derive_value(..., result=result)` no longer reads the whole project on every call.
+  The maps it needs are built on the first call and kept on `result`, so explaining
+  every task of a schedule is no longer quadratic. They are reused only for the
+  `project` object `schedule()` returned `result` for, and rebuilt when a task or link
+  is added or removed or a list is replaced
+  ([#5457](https://gitlab.com/trueppm/trueppm/-/issues/5457)).
 
 ## [0.5.0a2] - 2026-12-15
 

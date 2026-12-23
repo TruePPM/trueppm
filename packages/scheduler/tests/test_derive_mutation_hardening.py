@@ -56,7 +56,7 @@ them:
   ``result.project_finish`` → ``None``: ``_backward_successor_terms`` reads it only
   when ``finish_instant`` is falsy, and ``_milestone_context`` always supplies one.
   ``next(..., )`` without a default: every derivation branch flags a binding.
-* ``_milestone_context`` ``if any(zero-duration) or True``: the replay is keyed
+* ``_ScheduleIndex`` ``has_instants`` always true: the replay is keyed
   on the whole project since #4157, so the mutant only adds it to a project with
   no milestone — where ``engine._finish_instant`` over no instants is
   ``project_finish + 1``, the seed the original computes directly. Before #4157
@@ -97,6 +97,7 @@ from trueppm_scheduler.derive import (
     _LinkContext,
     _milestone_context,
     _pred_forward_contribution,
+    _ScheduleIndex,
 )
 
 MON = date(2026, 1, 5)
@@ -747,6 +748,7 @@ def test_milestone_context_early_refs_refuse_an_unscheduled_successor() -> None:
     project = _project([_task("A", 1)], [])
     result = schedule(project)
     task = result.tasks[0]
-    mctx = _milestone_context(project, result, task, [], Calendar(), Calendar())
+    index = _ScheduleIndex.build(project, result)
+    mctx = _milestone_context(project, result, task, [], Calendar(), index)
     with pytest.raises(AssertionError):
         mctx.early_refs(_half("S", early_finish=_D), DependencyType.FS, timedelta(0))

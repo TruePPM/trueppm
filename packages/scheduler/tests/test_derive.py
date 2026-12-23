@@ -860,8 +860,9 @@ def test_completed_no_actuals_data_date_cap_binds_at_the_value_5079() -> None:
     es = derive_value(project, "t1", Quantity.EARLY_START, result=result)
     assert es.value == "2026-12-31"
     assert es.binding is not None
-    assert es.binding.kind == "data_date"
+    assert es.binding.kind == "full_duration_backoff"
     assert es.binding.imposed_date == date(2026, 12, 31)
     ef = derive_value(project, "t1", Quantity.EARLY_FINISH, result=result)
     assert ef.binding is not None
+    assert ef.binding.kind == "data_date"
     assert ef.binding.imposed_date == date(2027, 1, 1)

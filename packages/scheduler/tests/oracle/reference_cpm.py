@@ -671,7 +671,11 @@ def _pinned(project: RefProject, tid: str) -> tuple[Span, date]:
     yields to that cap; a data date at or before the project start caps nothing
     (#4635). A recorded ``actual_start`` with no ``actual_finish`` takes the same
     cap on its finish but keeps its start, so it ends where an ``actual_finish`` on
-    the data date would end it (#5043); a start after the cap is left uncapped.
+    the data date would end it (#5043). Such a task occupied the days from its start
+    to the data date, so its last day is the last of *those* days that works on its
+    calendar; when none of them works, the only day on record is the start itself.
+    There are no such days when the start is after the data date, and the task keeps
+    its full span (the one exemption the README states).
     """
     cal = project.calendar_of(tid)
     n = project.durations[tid]
@@ -702,8 +706,12 @@ def _pinned(project: RefProject, tid: str) -> tuple[Span, date]:
     if recorded.actual_start is not None:
         start = recorded.actual_start
         finish = finish_from_start(start, n, cal)
-        if cap is not None and start < cap < finish:
-            finish = cap
+        if cap is not None and project.status_date is not None:
+            elapsed = (project.status_date - start).days + 1
+            occupied = [start + i * ONE_DAY for i in range(elapsed)]
+            if occupied:
+                last = max((d for d in occupied if cal.is_working(d)), default=start)
+                finish = min(finish, last + ONE_DAY)
         return (start, finish), start
     start = base if snet is None else max(base, start_at_or_after(snet, cal))
     finish = finish_from_start(start, n, cal)

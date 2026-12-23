@@ -72,7 +72,16 @@ def task_finish_at_day_start(task: Any, *, milestone_at_day_end: bool | None = N
     ``task`` is a Django ``Task`` (milestone = ``is_milestone``) or an engine
     ``trueppm_scheduler.Task`` from a ``ScheduleResult``, which has no
     ``is_milestone`` and is a milestone when its ``duration`` is zero.
+
+    A **stored** summary row reads as the end of its day here: its own columns do not
+    say otherwise. The edge is its leaves', so a per-row consumer that can meet a
+    phase also asks :func:`summaries_at_day_start` (#5442). An engine row from
+    ``roll_up_summary`` states the edge itself (``summary_at_day_end``); a scheduler
+    older than that field leaves it unset.
     """
+    summary_at_day_end = getattr(task, "summary_at_day_end", None)
+    if summary_at_day_end is not None:
+        return not summary_at_day_end
     if milestone_at_day_end is None:
         milestone_at_day_end = bool(getattr(task, "milestone_at_day_end", False))
     is_milestone = getattr(task, "is_milestone", None)
@@ -91,6 +100,133 @@ def values_finish_at_day_start(row: Mapping[str, Any]) -> bool | None:
     if row.get("early_finish") is None:
         return None
     return task_finish_at_day_start(SimpleNamespace(**{f: row[f] for f in FINISH_READING_FIELDS}))
+
+
+def summaries_at_day_start(rows: Iterable[tuple[Any, date | None, bool | None, Any]]) -> set[Any]:
+    """The summary rows of one project whose finish is the *start* of its day (#5442).
+
+    ``rows`` are ``(key, finish, at_day_start, wbs_path)`` for one project's rows, all
+    of them or at least every row finishing on a day any of them does. That includes
+    rows whose task has left the plan since: a missing leaf cannot vote, and the phase
+    it ended would flip to the start of its day. Read a baseline's rows through
+    :func:`snapshot_summaries_at_day_start`, which sees to that. A summary's
+    finish is one of its leaves', and it is the start of that day only when every leaf
+    under it that finishes on the day does so at its start: the rule
+    ``trueppm_scheduler.roll_up_summary`` states as ``summary_at_day_end`` and
+    :func:`latest_finish` applies to the whole project. Without it a phase closed by a
+    start-of-day milestone reads a working day later than the milestone itself, and
+    reports a slip the milestone does not have.
+
+    WHY it is read off the stored rows rather than persisted beside them: a baseline
+    captured before the edge was known froze its phases as end of day, so the baseline
+    side needs this derivation whatever the live side stores. It costs no query when
+    the caller already holds the rows, and it also holds on a scheduler release
+    without the field.
+
+    Returns the keys of the rows that have another row on the same day inside their
+    WBS subtree and read as the start of it. A row without one keeps its own reading.
+    """
+    by_day: dict[date, list[tuple[Any, bool, str]]] = {}
+    for key, finish, at_start, wbs_path in rows:
+        if finish is not None and wbs_path:
+            by_day.setdefault(finish, []).append((key, bool(at_start), str(wbs_path)))
+    found: set[Any] = set()
+    for on_day in by_day.values():
+        if not any(at_start for _, at_start, _ in on_day):
+            continue
+        above = {path: _wbs_ancestors(path) for _, _, path in on_day}
+        parents = {ancestor for ancestors in above.values() for ancestor in ancestors}
+        # Per ancestor path: does every leaf under it that finishes this day do so at
+        # its start? A nested summary is a parent, so only leaves vote.
+        starts: dict[str, bool] = {}
+        for _, at_start, path in on_day:
+            if path in parents:
+                continue
+            for ancestor in above[path]:
+                starts[ancestor] = starts.get(ancestor, True) and at_start
+        found.update(key for key, _, path in on_day if starts.get(path, False))
+    return found
+
+
+def _wbs_ancestors(path: str) -> list[str]:
+    """Every proper ancestor of an ltree path, nearest the root first."""
+    parts = path.split(".")
+    return [".".join(parts[:i]) for i in range(1, len(parts))]
+
+
+def live_summaries_at_day_start(project_id: Any) -> set[Any]:
+    """:func:`summaries_at_day_start` over a project's stored tasks. One query.
+
+    Only the days a start-of-day milestone finishes on are read: no other day can
+    have such a summary.
+    """
+    from trueppm_api.apps.projects.models import Task
+
+    live = Task.objects.filter(
+        project_id=project_id, is_deleted=False, early_finish__isnull=False
+    ).order_by()
+    days = live.filter(is_milestone=True, milestone_at_day_end=False).values("early_finish")
+    return summaries_at_day_start(
+        (row["id"], row["early_finish"], values_finish_at_day_start(row), row["wbs_path"])
+        for row in live.filter(early_finish__in=days).values(
+            "id", "early_finish", "wbs_path", *FINISH_READING_FIELDS
+        )
+    )
+
+
+def snapshot_summaries_at_day_start(
+    rows: Iterable[tuple[Any, date | None, bool | None]], paths: Mapping[Any, Any]
+) -> set[Any]:
+    """:func:`summaries_at_day_start` over one baseline's ``(task_id, finish, at_day_start)``.
+
+    ``paths`` maps a task id to its WBS path and must hold every live task that has a
+    row. A task without one has been deleted or purged, so which phase it closed is no
+    longer known: a deleted row is left on its old path by a renumber, which is not a
+    place it can be read at. When such a leaf finished at the end of a day, no summary
+    is re-read on that day and each keeps the edge its capture stored.
+
+    A snapshot row stores no WBS path, so a live task's current one stands in: a leaf
+    moved to another phase since the capture is read under its new phase, and either
+    phase can then report the wrong edge of a day the leaf finished on. A baseline
+    captured before phase edges were stored holds end of day for every phase, so
+    removing a leaf that finished at the end of the day a phase's own edge was the start
+    of can show that phase a one-day gain it does not have.
+    """
+    held = list(rows)
+    unplaced = {finish for key, finish, at_start in held if not at_start and key not in paths}
+    return summaries_at_day_start(
+        (key, finish, at_start, paths.get(key))
+        for key, finish, at_start in held
+        if finish not in unplaced
+    )
+
+
+def baseline_summaries_at_day_start(baseline_id: Any) -> set[Any]:
+    """The ``task_id`` of each baselined summary whose finish is the start of its day.
+
+    Two queries (one when no baselined task finishes at the start of a day). A
+    snapshot row carries no WBS path, so it is the task's current one if it is live;
+    a soft-deleted task is placed like a purged one, because a renumber leaves it on
+    its old path, with the limits :func:`snapshot_summaries_at_day_start` states for a
+    task moved to another phase or purged since. The rows a capture already stored as
+    start of day are not all returned: a caller ORs this with the row's own
+    ``finish_at_day_start``.
+    """
+    from trueppm_api.apps.projects.models import BaselineTask, Task
+
+    snapshot = BaselineTask.objects.filter(baseline_id=baseline_id, finish__isnull=False)
+    days = snapshot.filter(finish_at_day_start=True).values("finish")
+    rows = list(
+        snapshot.filter(finish__in=days).values_list("task_id", "finish", "finish_at_day_start")
+    )
+    if not rows:
+        return set()
+    paths = dict(
+        Task.objects.filter(
+            id__in=[task_id for task_id, _, _ in rows], is_deleted=False
+        ).values_list("id", "wbs_path")
+    )
+    return snapshot_summaries_at_day_start(rows, paths)
 
 
 def live_work_predecessor_edges() -> Any:

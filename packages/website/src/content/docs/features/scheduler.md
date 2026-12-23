@@ -619,6 +619,8 @@ In 0.4 these values are plain strings with no published list.
 
 From 0.5, `derive_value()` will type its vocabulary: `binding.kind` as `ContributionKind`, `quantity` as `Quantity`, `pass_` as `DerivationPass` and `dep_type` (also on `DrivingEdge`, and on the `GraphEdge` that `to_graph` returns) as `DependencyType`. All are `StrEnum`s, so comparing with a string keeps working and `to_dict()` emits the same strings. A later release may add a `ContributionKind`, so keep a default branch. One change to check for: `str(DependencyType.FS)` will return `"FS"` rather than `"DependencyType.FS"`.
 
+For a completed task, the derivation will name only facts: `actual_start` and `actual_finish` will be cited only when that date was recorded, a date worked out from the duration will be `duration_from_early_start` or `full_duration_backoff`, and the late dates will cite the task's own `early_start` and `early_finish`.
+
 ### CLI
 
 ```bash

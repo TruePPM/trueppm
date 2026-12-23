@@ -20,6 +20,8 @@ Use summary tasks to group related work into phases, deliverables, or work packa
 | **% complete** | Duration-weighted average of the children's own percent complete |
 | **Critical** | Marked critical if **any** task beneath it is on the critical path — the chain of dependent work driving the project's finish date |
 
+When a phase ends in a milestone that sits at the **start** of its day (a gate held to a Monday, with the last work done on Friday), that day holds no work, so the phase's duration will not count it, and its variance against a baseline will match the milestone's. This ships in 0.5; in 0.4 such a phase is one day too long and reports a one-day slip.
+
 Summary tasks cannot hold resource assignments, time entries, or direct dependencies. Add those on leaf tasks; the rollup will update on the next scheduler run.
 
 The write restriction above is strictest for a **phase** — a summary with a real task nested under it, as opposed to one whose only children are checklist [subtasks](/features/subtasks/). See [Phases](#phases) below for exactly what's locked, why, and how the two cases differ.

@@ -7744,11 +7744,43 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         baseline: date | None = getattr(obj, "baseline_finish", None)
         if baseline is None or obj.early_finish is None:
             return None
+        base_at_start: bool | None = getattr(obj, "baseline_finish_at_day_start", None)
+        at_start = task_finish_at_day_start(obj)
+        if getattr(obj, "is_summary", False) and not obj.is_milestone:
+            live, baselined = self._summaries_at_day_start(obj)
+            at_start = obj.pk in live
+            # Set only on a hit: a stored ``None`` means the edge is unknown.
+            if obj.pk in baselined:
+                base_at_start = True
         return self._finish_vs_baseline_days(
-            obj,
-            (baseline, getattr(obj, "baseline_finish_at_day_start", None)),
-            (obj.early_finish, task_finish_at_day_start(obj)),
+            obj, (baseline, base_at_start), (obj.early_finish, at_start)
         )
+
+    def _summaries_at_day_start(self, obj: Task) -> tuple[set[Any], set[Any]]:
+        """The project's phases finishing at the start of their day, live and baselined.
+
+        A phase's edge is its leaves' (#5442), which its own row does not carry. Read
+        per project and baseline and memoized on the root serializer's context, like
+        the calendar below: a list costs a fixed set of queries, and none when no
+        phase on it has a baseline finish.
+        """
+        from trueppm_api.apps.scheduling.finish_reading import (
+            baseline_summaries_at_day_start,
+            live_summaries_at_day_start,
+        )
+
+        context = cast("dict[str, Any]", self.context)
+        cache: dict[Any, tuple[set[Any], set[Any]]] = context.setdefault(
+            "_summaries_at_day_start", {}
+        )
+        baseline_id = getattr(obj, "baseline_annotated_id", None)
+        key = (obj.project_id, baseline_id)
+        if key not in cache:
+            cache[key] = (
+                live_summaries_at_day_start(obj.project_id),
+                baseline_summaries_at_day_start(baseline_id) if baseline_id else set(),
+            )
+        return cache[key]
 
     def _finish_vs_baseline_days(
         self,

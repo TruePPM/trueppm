@@ -16,7 +16,9 @@ from typing import Any
 
 from trueppm_api.apps.scheduling.finish_reading import (
     Finish,
+    baseline_summaries_at_day_start,
     latest_finish,
+    summaries_at_day_start,
     task_finish_at_day_start,
     working_time_end_day,
 )
@@ -111,9 +113,10 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
 
     A task is listed when the absolute start **or** finish delta is at least
     ``min_days``; ``min_days=0`` lists every task present on both sides,
-    including those with no dates to compare. Two queries, whatever the size (when
-    ``baseline.project`` is not loaded, one more), plus
-    one when a task finishing on the baseline's last day has been deleted since.
+    including those with no dates to compare. Three queries, whatever the size (when
+    ``baseline.project`` is not loaded, one more), plus one when a baselined task
+    finishes at the start of its day, and one when a task finishing on the baseline's
+    last day has been deleted since.
     """
     snapshot = {
         row["task_id"]: row
@@ -137,6 +140,15 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
     count = _memoized_count(calendar)
     code = baseline.project.code
     summary_ids = _summary_task_ids(live)
+    # A phase's edge is its leaves', on both sides (#5442). The baseline side is read
+    # off the snapshot too: a capture from before the edge was known froze every phase
+    # as end of day, and comparing that with a start of day would report a pull-in. It
+    # needs the whole snapshot, not the live tasks' rows: a leaf deleted since still
+    # decides where the baselined phase ended.
+    live_at_start = summaries_at_day_start(
+        (t.pk, t.early_finish, task_finish_at_day_start(t), t.wbs_path) for t in live
+    )
+    base_at_start = baseline_summaries_at_day_start(baseline.pk)
     rows: list[dict[str, Any]] = []
     added = 0
     for task in live:
@@ -146,9 +158,9 @@ def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Va
             continue
         # The SPAN start (ADR-0752), matching what the capture froze (#2623).
         current_start = task.scheduled_start or task.early_start
-        current_at_start = task_finish_at_day_start(task)
+        current_at_start = task_finish_at_day_start(task) or task.pk in live_at_start
         finish_delta = _finish_delta(
-            (base["finish"], base["finish_at_day_start"]),
+            (base["finish"], True if task.pk in base_at_start else base["finish_at_day_start"]),
             (task.early_finish, current_at_start),
             calendar,
             count,

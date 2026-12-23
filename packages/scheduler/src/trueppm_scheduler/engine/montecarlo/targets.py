@@ -117,10 +117,11 @@ class _TargetCollector:
         maximum over all of them. So a target could read the start of a Monday while
         the project reads the end of the Friday before it: one working instant, and a
         later date. The capped reading is still at or after the target's own position,
-        but it can sit ahead of ``distribution``'s own quantile. On mixed calendars the
-        project's reading can be a gap day no run reports (the "Limit" on
-        :func:`_mc_percentiles`); a capped target then shows that day, even one its
-        own calendar does not work.
+        but with one calendar it can sit ahead of ``distribution``'s own quantile. With
+        several it cannot: the project's reading is held at or after its own quantile by
+        shown day, which no target's exceeds. It can still be a gap day no run reports
+        (the "Limit" on :func:`_mc_percentiles`); a capped target then shows that day,
+        even one its own calendar does not work.
         """
         out: dict[str, TargetForecast] = {}
         runs = self.shown.shape[0]
