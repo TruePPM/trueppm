@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link } from 'react-router';
-import type { ApiSprint, MilestoneRollup } from '@/types';
+import type { ApiSprint, MilestoneRollup, MilestoneTargetingSprint } from '@/types';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { ROLE_SCHEDULER } from '@/lib/roles';
@@ -46,11 +46,16 @@ interface Props {
  * vs. milestone variance. Days-out (today vs milestone) and variance (sprint
  * finish vs milestone) answer different questions and are stacked, not
  * collapsed.
+ *
+ * More than one targeting sprint (#2644): the rollup aggregates work this sprint's
+ * team does not own, so it is captioned as the milestone's and every feeding sprint
+ * is listed. With one sprint nothing about the card changes.
  */
 export function AdvancingToMilestoneCard({ sprint, projectId, predecessorsInSprint }: Props) {
   const itl = useIterationLabel(projectId);
   const detail = sprint.target_milestone_detail;
   const rollup = detail?.rollup ?? null;
+  const feederCount = detail?.targeting_sprint_count ?? 1;
 
   // CPM annotation (issue 551): join the milestone task from the already-loaded
   // schedule task list (warm TanStack Query cache — the parent SprintsView
@@ -98,6 +103,18 @@ export function AdvancingToMilestoneCard({ sprint, projectId, predecessorsInSpri
           {rollup && rollup.rollup_basis !== 'none' && rollup.percent_complete != null && (
             <RollupBlock
               rollup={rollup}
+              label={itl}
+              feederCount={feederCount}
+              onCriticalPath={milestoneTask?.isCritical ?? null}
+              totalFloatDays={milestoneTask?.totalFloat ?? null}
+            />
+          )}
+
+          {feederCount > 1 && detail.targeting_sprints && (
+            <FeedingSprints
+              count={feederCount}
+              sprints={detail.targeting_sprints}
+              currentSprintId={sprint.id}
               label={itl}
               onCriticalPath={milestoneTask?.isCritical ?? null}
               totalFloatDays={milestoneTask?.totalFloat ?? null}
@@ -217,6 +234,8 @@ function BindingProvenance({ sprint, drifted }: { sprint: ApiSprint; drifted: bo
 interface RollupBlockProps {
   rollup: MilestoneRollup;
   label: IterationLabelForms;
+  /** Server count of sprints feeding the milestone; above 1 this is not one sprint's figure. */
+  feederCount: number;
   /** CPM critical-path flag of the milestone task (issue 551). Null until CPM runs. */
   onCriticalPath: boolean | null;
   /** CPM total float (working days) of the milestone task (issue 551). Null until CPM runs. */
@@ -230,7 +249,14 @@ interface RollupBlockProps {
  * persistent, clickable chip (#550) — replacing the former hover-only ⓘ — that
  * opens the scope-change audit drawer with the per-event delta.
  */
-function RollupBlock({ rollup, label, onCriticalPath, totalFloatDays }: RollupBlockProps) {
+function RollupBlock({
+  rollup,
+  label,
+  feederCount,
+  onCriticalPath,
+  totalFloatDays,
+}: RollupBlockProps) {
+  const shared = feederCount > 1;
   const percent = rollup.percent_complete!;
   const scopeSprintId = rollup.scope_change_sprint_id ?? null;
   // Fetch the delta only for this one card (single instance) so the chip can
@@ -247,16 +273,21 @@ function RollupBlock({ rollup, label, onCriticalPath, totalFloatDays }: RollupBl
         {Math.round(percent)}%
       </span>
       <p className="text-xs text-neutral-text-secondary">
+        {shared && 'Whole milestone, '}
         {rollup.rollup_basis === 'tasks' ? 'by tasks' : 'by points'}
         {' · '}
-        {rollup.sprint_count > 1
-          ? `across ${rollup.sprint_count} ${label.lowerPlural}`
-          : `this ${label.lower}`}
+        {shared
+          ? `across ${feederCount} ${label.lowerPlural}`
+          : rollup.sprint_count > 1
+            ? `across ${rollup.sprint_count} ${label.lowerPlural}`
+            : `this ${label.lower}`}
       </p>
       {rollup.variance_days != null && (
         <VarianceChip
           days={rollup.variance_days}
-          iterationSingular={label.singular}
+          // The rollup's variance is the latest-finishing sprint's, which with several
+          // sprints need not be the one on screen.
+          planLabel={shared ? `Latest ${label.lower} plan` : `${label.singular} plan`}
           onCriticalPath={onCriticalPath}
           totalFloatDays={totalFloatDays}
         />
@@ -272,7 +303,8 @@ function RollupBlock({ rollup, label, onCriticalPath, totalFloatDays }: RollupBl
 
 interface VarianceChipProps {
   days: number;
-  iterationSingular: string;
+  /** Whose plan the variance describes, e.g. "Sprint plan". */
+  planLabel: string;
   /** CPM critical-path flag of the milestone task (issue 551). */
   onCriticalPath: boolean | null;
   /** CPM total float (working days) of the milestone task (issue 551). */
@@ -290,19 +322,14 @@ interface VarianceChipProps {
  * milestone with 8d of float is amber; the same slip on a 1d-float or critical
  * milestone is red. See {@link milestoneVarianceAnnotation}.
  */
-function VarianceChip({ days, iterationSingular, onCriticalPath, totalFloatDays }: VarianceChipProps) {
+function VarianceChip({ days, planLabel, onCriticalPath, totalFloatDays }: VarianceChipProps) {
   const { tone, annotation, ariaAnnotation } = milestoneVarianceAnnotation({
     varianceDays: days,
     totalFloatDays,
     onCriticalPath,
   });
 
-  const base =
-    days < 0
-      ? `${iterationSingular} plan: ${days}d ahead`
-      : days === 0
-        ? `${iterationSingular} plan: on time`
-        : `${iterationSingular} plan: +${days}d slip`;
+  const base = `${planLabel}: ${varianceText(days)}`;
   const label = annotation ? `${base} · ${annotation}` : base;
   const ariaLabel = ariaAnnotation ? `${base}, ${ariaAnnotation}` : base;
 
@@ -312,6 +339,104 @@ function VarianceChip({ days, iterationSingular, onCriticalPath, totalFloatDays 
       aria-label={ariaLabel}
     >
       {label}
+    </span>
+  );
+}
+
+function varianceText(days: number): string {
+  if (days < 0) return `${days}d ahead`;
+  return days === 0 ? 'on time' : `+${days}d slip`;
+}
+
+interface FeedingSprintsProps {
+  count: number;
+  /** Worst variance first, as the server orders them. */
+  sprints: MilestoneTargetingSprint[];
+  currentSprintId: string;
+  label: IterationLabelForms;
+  onCriticalPath: boolean | null;
+  totalFloatDays: number | null;
+}
+
+/**
+ * "Fed by N sprints" disclosure naming every sprint behind the milestone rollup (#2644).
+ *
+ * Collapsed by default so the card's height is unchanged until asked. Each row carries
+ * the sprint's own variance; no points or velocity, which belong to that sprint's team.
+ */
+function FeedingSprints({
+  count,
+  sprints,
+  currentSprintId,
+  label,
+  onCriticalPath,
+  totalFloatDays,
+}: FeedingSprintsProps) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        className="inline-flex min-h-6 items-center gap-1 self-start text-xs font-medium text-neutral-text-secondary hover:text-neutral-text-primary
+          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded"
+      >
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        Fed by {count} {label.lowerPlural}
+      </button>
+      {open && (
+        <ul id={listId} className="flex flex-col gap-1.5">
+          {sprints.map((s) => (
+            <li key={s.id} className="flex items-center justify-between gap-2 text-xs">
+              <span className="min-w-0 break-words text-neutral-text-primary">
+                {s.name}
+                {s.id === currentSprintId && (
+                  <span className="text-neutral-text-secondary"> (this {label.lower})</span>
+                )}
+              </span>
+              <FeederStatus
+                sprint={s}
+                onCriticalPath={onCriticalPath}
+                totalFloatDays={totalFloatDays}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function FeederStatus({
+  sprint,
+  onCriticalPath,
+  totalFloatDays,
+}: {
+  sprint: MilestoneTargetingSprint;
+  onCriticalPath: boolean | null;
+  totalFloatDays: number | null;
+}) {
+  if (sprint.variance_days == null) {
+    return (
+      <span className="shrink-0 text-neutral-text-secondary">
+        {sprint.state === 'COMPLETED' ? 'Completed' : 'No milestone date'}
+      </span>
+    );
+  }
+  // A critical milestone is one with no float. Passing that, rather than the critical
+  // flag, keeps a sprint that is ahead from turning red in a row with no room to say why.
+  const { tone } = milestoneVarianceAnnotation({
+    varianceDays: sprint.variance_days,
+    totalFloatDays: onCriticalPath ? 0 : totalFloatDays,
+  });
+  return (
+    <span
+      className={`tppm-mono shrink-0 inline-flex items-center px-2 py-0.5 rounded border bg-transparent ${varianceToneChipClass(tone)}`}
+    >
+      {varianceText(sprint.variance_days)}
     </span>
   );
 }

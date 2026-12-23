@@ -916,7 +916,7 @@ def test_the_notice_speaks_for_every_surface_except_the_one_with_no_reader() -> 
         ENFORCED_SURFACE_KEYS,
         SURFACE_LABELS,
     )
-    from trueppm_api.apps.projects.surface_visibility import SURFACE_KEYS
+    from trueppm_api.apps.projects.surface_visibility import SURFACE_CONSUMERS, SURFACE_KEYS
 
     # Non-vacuity first: an empty registry would satisfy the label assertion below
     # while proving nothing, which is how a pinning test goes quietly useless.
@@ -925,6 +925,9 @@ def test_the_notice_speaks_for_every_surface_except_the_one_with_no_reader() -> 
     # Every surface is either spoken for by the notice or is the one documented
     # exception. A new key lands in neither and fails here.
     assert set(ENFORCED_SURFACE_KEYS) | {"time_tracking"} == set(SURFACE_KEYS)
+    # The notice has no copy of its own: it speaks for exactly the surfaces the API
+    # reports as having a consumer (#3400).
+    assert {k for k in SURFACE_KEYS if SURFACE_CONSUMERS[k]} == ENFORCED_SURFACE_KEYS
     assert set(SURFACE_LABELS) == set(SURFACE_KEYS)
 
 

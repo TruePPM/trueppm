@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { AdvancingToMilestoneCard } from './AdvancingToMilestoneCard';
@@ -312,6 +313,81 @@ describe('AdvancingToMilestoneCard', () => {
       />,
     );
     expect(screen.getByText(/across 3 sprints/i)).toBeInTheDocument();
+  });
+});
+
+describe('milestone fed by several sprints (#2644)', () => {
+  const FEEDERS = [
+    { id: 'sp-late', name: 'Avionics 7', state: 'ACTIVE' as const, variance_days: 4 },
+    { id: 'sprint-1', name: 'Telemetry 7', state: 'ACTIVE' as const, variance_days: -2 },
+    { id: 'sp-done', name: 'Ground 6', state: 'COMPLETED' as const, variance_days: null },
+  ];
+  const card = (detail: Parameters<typeof makeMilestone>[0]) => (
+    <AdvancingToMilestoneCard
+      sprint={makeSprint({ id: 'sprint-1', target_milestone_detail: makeMilestone(detail) })}
+      projectId="proj-1"
+    />
+  );
+  const many = {
+    rollup: makeRollup({ sprint_count: 4, variance_days: 4 }),
+    targeting_sprint_count: 3,
+    targeting_sprints: FEEDERS,
+  };
+
+  it('captions the rollup as the milestone total, not this sprint', () => {
+    renderWithRouter(card(many));
+    // The server count, which leaves out the canceled fourth sprint.
+    expect(screen.getByText('Whole milestone, by points · across 3 sprints')).toBeInTheDocument();
+    expect(screen.getByText(/^Latest sprint plan: \+4d slip/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Sprint plan:/)).not.toBeInTheDocument();
+  });
+
+  it('expands to name every feeding sprint with its own variance, in server order', async () => {
+    renderWithRouter(card(many));
+    const toggle = screen.getByRole('button', { name: 'Fed by 3 sprints' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Avionics 7')).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Avionics 7+4d slip',
+      'Telemetry 7 (this sprint)-2d ahead',
+      'Ground 6Completed',
+    ]);
+  });
+
+  it('colors each row by its own variance, even on a critical milestone', async () => {
+    mockCardTasks.push(milestoneTask({ isCritical: true, totalFloat: 0 }));
+    renderWithRouter(card(many));
+    await userEvent.click(screen.getByRole('button', { name: 'Fed by 3 sprints' }));
+    expect(screen.getByText('+4d slip').className).toMatch(/text-semantic-critical/);
+    expect(screen.getByText('-2d ahead').className).toMatch(/text-semantic-on-track/);
+  });
+
+  it('says why a planned sprint has no variance', async () => {
+    renderWithRouter(
+      card({
+        ...many,
+        targeting_sprints: FEEDERS.map((f) => ({ ...f, state: 'PLANNED', variance_days: null })),
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Fed by 3 sprints' }));
+    expect(screen.getAllByText('No milestone date')).toHaveLength(3);
+  });
+
+  it('renders one targeting sprint exactly as an API without the fields does', () => {
+    const rollup = makeRollup();
+    const before = renderWithRouter(card({ rollup }));
+    const expected = before.container.innerHTML;
+    before.unmount();
+    const { container } = renderWithRouter(
+      card({ rollup, targeting_sprint_count: 1, targeting_sprints: [FEEDERS[1]] }),
+    );
+    expect(container.innerHTML).toBe(expected);
+    expect(expected).toContain('by points · this sprint');
+    expect(expected).toContain('Sprint plan: +3d slip');
   });
 });
 

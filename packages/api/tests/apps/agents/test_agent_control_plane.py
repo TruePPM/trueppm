@@ -1987,6 +1987,7 @@ _OTHER_AREA_KEY = re.compile(
 _BODY_SCAN_REVIEWED: dict[str, str] = {
     "effective_surface_visibility.baselines": "whether the Baselines tab is shown",
     "inherited_surface_visibility.baselines": "whether the Baselines tab is shown",
+    "surface_consumers.baselines": "whether any client reads the Baselines toggle; a constant",
     "show_baselines": "whether the Baselines tab is shown; a UI flag",
     "forecast_diagnostic.tasks_with_variance": "tasks with a three-point spread; not a baseline",
     "pending_commitment_slip": "a sprint-commitment scope change (ADR-1485), not a baseline",

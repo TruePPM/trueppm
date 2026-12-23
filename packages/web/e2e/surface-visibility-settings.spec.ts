@@ -50,6 +50,14 @@ function projectDetail(overrides: Record<string, unknown> = {}) {
       baselines: true,
       monte_carlo: true,
     },
+    // Which preferences any client acts on; the page derives its inert rows from it (#3400).
+    surface_consumers: {
+      reporting: true,
+      time_tracking: false,
+      baselines: true,
+      monte_carlo: true,
+      default_view: false,
+    },
     ...overrides,
   };
 }

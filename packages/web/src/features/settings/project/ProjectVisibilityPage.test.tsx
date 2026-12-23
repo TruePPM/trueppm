@@ -55,6 +55,13 @@ const SEED_PROJECT = {
     baselines: true,
     monte_carlo: true,
   },
+  surface_consumers: {
+    reporting: true,
+    time_tracking: false,
+    baselines: true,
+    monte_carlo: true,
+    default_view: false,
+  },
 };
 
 function renderPage() {
@@ -166,6 +173,42 @@ describe('ProjectVisibilityPage', () => {
     });
     expect(within(group).getByText(/its value has no effect either way/i)).toBeInTheDocument();
     expect(within(group).queryByText(/turning this off/i)).not.toBeInTheDocument();
+  });
+
+  it('makes Time tracking editable once the server says something reads it (#3400)', () => {
+    useProject.mockReturnValue({
+      data: {
+        ...SEED_PROJECT,
+        surface_consumers: { ...SEED_PROJECT.surface_consumers, time_tracking: true },
+      },
+    });
+    renderPage();
+    expect(
+      screen.getByRole('radiogroup', { name: 'Show the Time tracking surface' }),
+    ).toBeInTheDocument();
+    // None of the "nothing reads it" copy may survive: row hint, note or page subtitle.
+    expect(screen.queryByText(/nothing reads it|no surface reads|read by nothing/i)).toBeNull();
+  });
+
+  it('makes any other surface inert when the server says nothing reads it (#3400)', () => {
+    useProject.mockReturnValue({
+      data: {
+        ...SEED_PROJECT,
+        surface_consumers: { ...SEED_PROJECT.surface_consumers, baselines: false },
+      },
+    });
+    renderPage();
+    const group = screen.getByRole('group', { name: /^Show the Baselines surface:/ });
+    expect(within(group).getByText(/no surface reads this setting/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Time tracking and Baselines are stored but read by nothing/),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps every toggle editable against an API that does not send the fact', () => {
+    useProject.mockReturnValue({ data: { ...SEED_PROJECT, surface_consumers: undefined } });
+    renderPage();
+    expect(screen.getAllByRole('radiogroup')).toHaveLength(4);
   });
 
   it('never promises a roadmap it does not have', () => {

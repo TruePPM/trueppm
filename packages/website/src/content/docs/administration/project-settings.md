@@ -76,7 +76,8 @@ The **General** page edits the project's identity:
   route on it: opening a project takes you to the view your own
   [view focus](/features/view-focus/) prefers, so two people opening the same project
   land in different places regardless of what is set here. The value is saved, returned
-  by the API, and shown on an empty schedule among the project's stated facts.
+  by the API, and shown on an empty schedule among the project's stated facts. From 0.5
+  the API will say so itself: `surface_consumers.default_view` will be `false`.
 - **Public sharing** and **guest access** — these inherit from the workspace (or the
   project's program) and a Project Manager or Project Admin can override them per project. A control with no
   override reads **Inherit (On/Off)**, showing the value that would apply from the parent
@@ -470,6 +471,14 @@ one surface is excluded from that notice.
 Making it real needs a per-task delivery signal on the My Work payload, which is a
 feature rather than a wiring fix; nothing tracks it yet. Until then, treat the row as a
 statement of intent, not as a control.
+
+From 0.5, the project payload will carry this fact so that a client or an AI agent does
+not have to know it. `GET /api/v1/projects/{id}/` will return `surface_consumers`, a
+read-only map of `reporting`, `time_tracking`, `baselines`, `monte_carlo` and
+`default_view`. `false` means that nothing in TruePPM acts on the stored value, so
+`effective_surface_visibility.time_tracking: false` does not mean that your team cannot
+log time. The map is the same for every project and is not a permission signal. The
+settings page will take its inert rows from the same map.
 
 ## Sharing
 

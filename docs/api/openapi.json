@@ -88743,6 +88743,41 @@
                 "description": "* `actual` - actual\n* `forecast` - forecast",
                 "x-trueppm-enum": "open"
             },
+            "MilestoneTargetingSprint": {
+                "type": "object",
+                "description": "One sprint feeding a milestone (``services._targeting_sprint_rows``, #2644).\n\nCarries dates and names only: a team's points and velocity stay behind their own\naudience gate (ADR-0104).",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StateEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "variance_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Calendar days this sprint's planned finish lands after (+) or before (-) the milestone. Null for a completed sprint and when the milestone has no computed finish."
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "state",
+                    "variance_days"
+                ]
+            },
             "MinProficiencyEnum": {
                 "enum": [
                     1,
@@ -98941,6 +98976,35 @@
                         ],
                         "readOnly": true
                     },
+                    "surface_consumers": {
+                        "type": "object",
+                        "description": "Whether any client acts on each stored view preference. `false` means no client acts on the value: it is saved and returned, and at most displayed back. Do not read the matching `effective_surface_visibility` entry, or `default_view`, as a statement about which views or features a user gets. It is not a permission signal.",
+                        "properties": {
+                            "reporting": {
+                                "type": "boolean"
+                            },
+                            "time_tracking": {
+                                "type": "boolean"
+                            },
+                            "baselines": {
+                                "type": "boolean"
+                            },
+                            "monte_carlo": {
+                                "type": "boolean"
+                            },
+                            "default_view": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo",
+                            "default_view"
+                        ],
+                        "readOnly": true
+                    },
                     "forecast_calibration_capture": {
                         "type": "boolean"
                     },
@@ -99114,7 +99178,8 @@
                     "percent_complete",
                     "server_date",
                     "server_version",
-                    "start_date"
+                    "start_date",
+                    "surface_consumers"
                 ]
             },
             "ProjectApiToken": {
@@ -100430,6 +100495,35 @@
                         ],
                         "readOnly": true
                     },
+                    "surface_consumers": {
+                        "type": "object",
+                        "description": "Whether any client acts on each stored view preference. `false` means no client acts on the value: it is saved and returned, and at most displayed back. Do not read the matching `effective_surface_visibility` entry, or `default_view`, as a statement about which views or features a user gets. It is not a permission signal.",
+                        "properties": {
+                            "reporting": {
+                                "type": "boolean"
+                            },
+                            "time_tracking": {
+                                "type": "boolean"
+                            },
+                            "baselines": {
+                                "type": "boolean"
+                            },
+                            "monte_carlo": {
+                                "type": "boolean"
+                            },
+                            "default_view": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo",
+                            "default_view"
+                        ],
+                        "readOnly": true
+                    },
                     "forecast_calibration_capture": {
                         "type": "boolean"
                     },
@@ -100682,6 +100776,7 @@
                     "server_version",
                     "start_date",
                     "start_floor",
+                    "surface_consumers",
                     "unresolved_assignee_count"
                 ]
             },
@@ -103286,6 +103381,35 @@
                         ],
                         "readOnly": true
                     },
+                    "surface_consumers": {
+                        "type": "object",
+                        "description": "Whether any client acts on each stored view preference. `false` means no client acts on the value: it is saved and returned, and at most displayed back. Do not read the matching `effective_surface_visibility` entry, or `default_view`, as a statement about which views or features a user gets. It is not a permission signal.",
+                        "properties": {
+                            "reporting": {
+                                "type": "boolean"
+                            },
+                            "time_tracking": {
+                                "type": "boolean"
+                            },
+                            "baselines": {
+                                "type": "boolean"
+                            },
+                            "monte_carlo": {
+                                "type": "boolean"
+                            },
+                            "default_view": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "reporting",
+                            "time_tracking",
+                            "baselines",
+                            "monte_carlo",
+                            "default_view"
+                        ],
+                        "readOnly": true
+                    },
                     "forecast_calibration_capture": {
                         "type": "boolean"
                     },
@@ -103467,7 +103591,8 @@
                     "server_date",
                     "server_version",
                     "skipped_links",
-                    "start_date"
+                    "start_date",
+                    "surface_consumers"
                 ]
             },
             "ProjectRetroCarryover": {
@@ -113684,6 +113809,16 @@
                             }
                         ],
                         "nullable": true
+                    },
+                    "targeting_sprint_count": {
+                        "type": "integer",
+                        "description": "How many sprints feed this milestone's rollup. Unlike `rollup.sprint_count`, canceled sprints are not counted."
+                    },
+                    "targeting_sprints": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MilestoneTargetingSprint"
+                        }
                     }
                 },
                 "required": [
@@ -113692,6 +113827,8 @@
                     "name",
                     "predecessor_ids",
                     "rollup",
+                    "targeting_sprint_count",
+                    "targeting_sprints",
                     "wbs_path"
                 ]
             },

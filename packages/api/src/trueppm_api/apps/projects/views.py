@@ -7274,18 +7274,18 @@ def _attach_target_milestone_rollups(sprints: list[Sprint]) -> None:
 
     Mirror of ``_attach_milestone_rollups`` for ``SprintSerializer
     .get_target_milestone_detail`` — batches every linked target milestone in a
-    constant number of queries and stashes the payload as
-    ``_target_milestone_rollup`` on each sprint.
+    constant number of queries and stashes the rollup and its targeting sprints as
+    ``_target_milestone_feed`` on each sprint.
     """
-    from trueppm_api.apps.projects.services import batch_compute_milestone_rollups
+    from trueppm_api.apps.projects.services import batch_milestone_feeds
 
     milestones = [s.target_milestone for s in sprints if s.target_milestone_id is not None]
     if not milestones:
         return
-    rollups = batch_compute_milestone_rollups(milestones)
+    feeds = batch_milestone_feeds(milestones)
     for sprint in sprints:
         if sprint.target_milestone_id is not None:
-            sprint._target_milestone_rollup = rollups.get(  # type: ignore[attr-defined]
+            sprint._target_milestone_feed = feeds.get(  # type: ignore[attr-defined]
                 sprint.target_milestone_id
             )
 

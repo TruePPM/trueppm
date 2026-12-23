@@ -16,7 +16,7 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Methodology, Project
-from trueppm_api.apps.projects.surface_visibility import SURFACE_KEYS
+from trueppm_api.apps.projects.surface_visibility import SURFACE_CONSUMERS, SURFACE_KEYS
 
 User = get_user_model()
 
@@ -145,6 +145,48 @@ def test_effective_surface_visibility_in_serializer(
     # Waterfall: all on.
     assert eff == {"reporting": True, "time_tracking": True, "baselines": True, "monte_carlo": True}
     assert inh == {"reporting": True, "time_tracking": True, "baselines": True, "monte_carlo": True}
+
+
+@pytest.mark.django_db
+def test_surface_consumers_tells_an_inert_preference_from_a_wired_one(
+    waterfall_project: Project,
+) -> None:
+    """A client can tell that time_tracking and default_view change nothing (#3400).
+
+    The flag must not follow the project's own value: the point is that a stored
+    ``show_time_tracking=False`` is still reported as having no consumer.
+    """
+    waterfall_project.show_time_tracking = False
+    waterfall_project.save()
+    client = _client_for(waterfall_project, Role.MEMBER, "sv_consumers")
+    resp = client.get(f"/api/v1/projects/{waterfall_project.pk}/")
+    assert resp.status_code == 200
+    assert resp.data["effective_surface_visibility"]["time_tracking"] is False
+    assert resp.data["surface_consumers"] == {
+        "reporting": True,
+        "time_tracking": False,
+        "baselines": True,
+        "monte_carlo": True,
+        "default_view": False,
+    }
+
+
+@pytest.mark.django_db
+def test_surface_consumers_is_read_only(waterfall_project: Project) -> None:
+    """An Admin PATCH cannot change it: it describes the clients, not the project."""
+    client = _client_for(waterfall_project, Role.ADMIN, "sv_consumers_admin")
+    resp = client.patch(
+        f"/api/v1/projects/{waterfall_project.pk}/",
+        {"surface_consumers": {"time_tracking": True}},
+        format="json",
+    )
+    assert resp.status_code == 200
+    assert resp.data["surface_consumers"]["time_tracking"] is False
+
+
+def test_every_surface_declares_whether_it_has_a_consumer() -> None:
+    """A fifth surface cannot be added without stating whether anything reads it."""
+    assert set(SURFACE_CONSUMERS) == {*SURFACE_KEYS, "default_view"}
 
 
 @pytest.mark.django_db

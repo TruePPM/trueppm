@@ -301,6 +301,42 @@ test.describe('Sprint → milestone rollup card (ADR-0074)', () => {
     await expect(card.getByLabel(/Sprint plan: \+3d slip/i)).toBeVisible();
   });
 
+  test('a milestone fed by two sprints names both without opening either (#2644)', async ({
+    page,
+  }) => {
+    await setupCommon(page);
+    const sprint = makeSprint({ ...BASELINE_ROLLUP, sprint_count: 2 }) as {
+      target_milestone_detail: object;
+    };
+    sprint.target_milestone_detail = {
+      ...sprint.target_milestone_detail,
+      targeting_sprint_count: 2,
+      targeting_sprints: [
+        { id: 'sp-other', name: 'Avionics hardening', state: 'PLANNED', variance_days: 3 },
+        { id: 'sp-active', name: 'Telemetry & FAT prep', state: 'ACTIVE', variance_days: -7 },
+      ],
+    };
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: 1, next: null, previous: null, results: [sprint] }),
+      }),
+    );
+
+    await page.goto(BASE_URL);
+    const card = page.getByRole('region', { name: /Advancing to Milestone/i });
+    await expect(card.getByText('Whole milestone, by points · across 2 sprints')).toBeVisible({
+      timeout: 10_000,
+    });
+    await card.getByRole('button', { name: 'Fed by 2 sprints' }).click();
+    const rows = card.getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText('Avionics hardening');
+    await expect(rows.nth(0)).toContainText('+3d slip');
+    await expect(rows.nth(1)).toContainText('(this sprint)');
+  });
+
   test('annotates the variance chip with "critical path" when the milestone is critical (#551)', async ({
     page,
   }) => {

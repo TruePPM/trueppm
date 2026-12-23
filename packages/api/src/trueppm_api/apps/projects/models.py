@@ -1979,8 +1979,8 @@ class Project(VersionedModel):
     # gate. Making it real needs a per-task delivery flag on the My Work payload,
     # which is a feature nobody has filed, not a wiring fix. Until then the
     # settings control renders inert with a bound note (Pattern A) and the
-    # config-change notice suppresses this arm — see
-    # ``config_notice.ENFORCED_SURFACE_KEYS``.
+    # config-change notice suppresses this arm — both derive from
+    # ``surface_visibility.SURFACE_CONSUMERS``, served as ``surface_consumers``.
     show_time_tracking = models.BooleanField(null=True, blank=True)
     show_baselines = models.BooleanField(null=True, blank=True)
     show_monte_carlo = models.BooleanField(null=True, blank=True)

@@ -45,6 +45,8 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from celery.exceptions import SoftTimeLimitExceeded
 from django.db import transaction
 
+from .surface_visibility import CONSUMED_SURFACE_KEYS
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -56,8 +58,7 @@ logger = logging.getLogger(__name__)
 #: Kept here rather than derived from the key so the notice reads as product copy
 #: ("Monte Carlo") rather than as a column name ("monte_carlo"). The map stays
 #: complete even though ``time_tracking`` is currently unreachable through
-#: :data:`ENFORCED_SURFACE_KEYS` — restoring that key is then a one-line change
-#: rather than a re-derivation.
+#: :data:`ENFORCED_SURFACE_KEYS` — wiring that surface up then needs no edit here.
 SURFACE_LABELS: dict[str, str] = {
     "reporting": "Reporting",
     "time_tracking": "Time tracking",
@@ -80,21 +81,17 @@ SURFACE_LABELS: dict[str, str] = {
 #: point. :func:`capture_project_surface` builds both snapshots, so restricting it
 #: suppresses the clause AND stops a time-tracking-only flip from being a
 #: :class:`SurfaceChange` at all (which would otherwise emit a notice whose only
-#: remaining sentence is "Nothing you own moved."). Add the key back the day a
-#: surface reads the flag; see ``Project.show_time_tracking``.
+#: remaining sentence is "Nothing you own moved."). See
+#: ``Project.show_time_tracking``.
 #:
-#: **Known hole, tracked as #3400.** This set is the has-a-consumer fact, and it
-#: lives here — client-side of the API — so the REST surface still serves
-#: ``effective_surface_visibility.time_tracking`` as a bare boolean an agent reads
-#: as a real answer. #3400 moves the fact beside ``SURFACE_KEYS`` and serves it,
-#: which also collapses the three places that must currently be edited in lockstep
-#: (this set, the settings page's ``notEnforced`` string, and the docs section)
-#: into one. Do not add a fourth unbound copy; extend #3400 instead.
+#: The fact itself lives in ``surface_visibility.SURFACE_CONSUMERS``, which the API
+#: also serves as ``surface_consumers``; this is the notice's name for it. Flip the
+#: value there, never here.
 #:
 #: Pinned against the live ``SURFACE_KEYS`` by ``test_config_change_notice``'s
 #: ``test_the_notice_speaks_for_every_surface_except_the_one_with_no_reader`` —
 #: an allowlist omits a NEW key by default, and that failure is silent.
-ENFORCED_SURFACE_KEYS: frozenset[str] = frozenset({"reporting", "baselines", "monte_carlo"})
+ENFORCED_SURFACE_KEYS: frozenset[str] = CONSUMED_SURFACE_KEYS
 
 #: Projects whose surface notices are resolved, rendered and written together.
 #:
