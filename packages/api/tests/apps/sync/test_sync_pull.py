@@ -1656,3 +1656,146 @@ def test_delta_pull_after_a_sprint_retarget_re_serves_the_old_milestone(
     served = _delta_tasks(authed_client, project, since)
     assert str(milestone.pk) in served
     assert str(other.pk) in served
+
+
+def _task_rows_examined(sql: str) -> int:
+    """Rows PostgreSQL read from ``projects_task`` to run ``sql``, subplans included.
+
+    Sums, over every plan node on the table, the rows it emitted plus the rows its
+    filter and recheck discarded, times its loop count: the work a scan did, whichever
+    access path the planner chose.
+    """
+    with connection.cursor() as cur:
+        cur.execute(f"EXPLAIN (ANALYZE, FORMAT JSON) {sql}")
+        raw = cur.fetchone()[0]
+    plan = (json.loads(raw) if isinstance(raw, str) else raw)[0]["Plan"]
+    total = 0
+    stack = [plan]
+    while stack:
+        node = stack.pop()
+        if node.get("Relation Name") == "projects_task":
+            per_loop = (
+                node.get("Actual Rows", 0)
+                + node.get("Rows Removed by Filter", 0)
+                + node.get("Rows Removed by Index Recheck", 0)
+            )
+            total += per_loop * node.get("Actual Loops", 1)
+        stack.extend(node.get("Plans", []))
+    return int(total)
+
+
+@pytest.mark.django_db
+def test_delta_pull_task_reads_follow_the_delta_not_the_project_size(
+    authed_client: APIClient, project: Project, calendar: Calendar
+) -> None:
+    """#5400 acceptance: a deep-tree delta's query cost does not grow with the project.
+
+    Serving ancestors by ORing them into the tasks source's filter turned its range seek
+    on ``task_proj_syncseq_idx`` into a scan and sort of every project row. This counts
+    the rows each task query actually reads (EXPLAIN ANALYZE), so a plan that scans the
+    project — or another project's sprinted tasks — fails it, where a query count
+    cannot tell the difference.
+    """
+    from trueppm_api.apps.projects.models import SprintState
+
+    depth = 12
+    chain = [
+        Task.objects.create(
+            project=project, name=f"L{n}", duration=1, wbs_path=".".join(["1"] * (n + 1))
+        )
+        for n in range(depth)
+    ]
+    filler = 2000
+    Task.objects.bulk_create(  # safe-bulk-create: test filler below the delta floor
+        Task(
+            project=project,
+            name=f"F{n}",
+            short_id=f"F-{n}",
+            duration=1,
+            wbs_path=str(100 + n),
+            server_version=1,
+            sync_seq=1,
+        )
+        for n in range(filler)
+    )
+    # Another project's sprinted tasks: the milestone lookup must not read them.
+    other = Project.objects.create(name="Other", start_date=date(2026, 1, 1), calendar=calendar)
+    other_sprint = Sprint.objects.create(
+        project=other,
+        name="S",
+        start_date=date(2026, 4, 1),
+        finish_date=date(2026, 4, 14),
+        state=SprintState.ACTIVE,
+    )
+    Task.objects.bulk_create(  # safe-bulk-create: test filler in another project
+        Task(
+            project=other,
+            name=f"O{n}",
+            short_id=f"O-{n}",
+            duration=1,
+            wbs_path=str(n + 1),
+            sprint=other_sprint,
+            server_version=1,
+            sync_seq=1,
+        )
+        for n in range(1000)
+    )
+    with connection.cursor() as cur:
+        cur.execute("ANALYZE projects_task")
+    project.refresh_from_db()
+    since = int(project.last_sync_version)
+
+    chain[-1].percent_complete = 50
+    chain[-1].save()
+
+    with CaptureQueriesContext(connection) as ctx:
+        resp = authed_client.get(_url(project), {"since": str(since)})
+    assert {t["id"] for t in resp.data["changes"]["tasks"]["updated"]} == {str(t.pk) for t in chain}
+
+    task_queries = [
+        q["sql"]
+        for q in ctx.captured_queries
+        if q["sql"].lstrip().upper().startswith("SELECT") and 'FROM "projects_task"' in q["sql"]
+    ]
+    assert task_queries
+    examined = {sql: _task_rows_examined(sql) for sql in task_queries}
+    # The changed leaf, its 11 ancestors and the index probes around them: tens of rows,
+    # against 3,000+ task rows on the table.
+    assert sum(examined.values()) < 200, examined
+
+
+@pytest.mark.django_db
+def test_paged_delta_serves_each_rollup_row_exactly_once(
+    authed_client: APIClient, project: Project, membership: ProjectMembership
+) -> None:
+    """The rollup rows are a second "tasks" segment: paging across it skips and repeats nothing."""
+    chain = [
+        Task.objects.create(
+            project=project, name=f"L{n}", duration=1, wbs_path=".".join(["1"] * (n + 1))
+        )
+        for n in range(8)
+    ]
+    loose = [
+        Task.objects.create(project=project, name=f"T{n}", duration=1, wbs_path=str(n + 2))
+        for n in range(3)
+    ]
+    since = authed_client.get(_url(project), {"since": "0"}).data["timestamp"]
+    for t in [chain[-1], *loose]:
+        t.percent_complete = 40
+        t.save()
+
+    seen: list[str] = []
+    cursor = None
+    pages = 0
+    while True:
+        params = {"since": str(since), "page_size": "3"}
+        if cursor:
+            params["cursor"] = cursor
+        data = authed_client.get(_url(project), params).data
+        seen += [t["id"] for t in data["changes"]["tasks"]["updated"]]
+        pages += 1
+        cursor = data["next_cursor"]
+        if cursor is None:
+            break
+    assert sorted(seen) == sorted({str(t.pk) for t in [*chain, *loose]})
+    assert pages > 3

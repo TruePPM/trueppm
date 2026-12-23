@@ -3841,7 +3841,7 @@ def restamp_for_sync_delta(model: Any, ids: Any) -> None:
 
     A milestone's sync ``percent_complete`` rolls up the sprints that target it, and
     the delta pull finds those milestones through the changed rows' *current* links
-    (``ProjectSyncView._task_delta_filter``, #5400). A task that left a sprint and a
+    (``ProjectSyncView._rollup_task_rows``, #5400). A task that left a sprint and a
     sprint retargeted away from a milestone no longer link to the row whose rollup
     moved, so the writer, the one place that still knows the old link, restamps it.
     ``server_version`` is left alone (see ``stamp_rows_with_sync_seq``).

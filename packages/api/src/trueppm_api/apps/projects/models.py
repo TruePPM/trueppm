@@ -3969,7 +3969,7 @@ def restamp_wbs_lineage(task_ids: Iterable[Any]) -> int:
 
     A summary row's ``percent_complete`` and ``is_phase`` are read-time rollups of its
     subtree. The delta pull serves the ancestors of every changed row
-    (``ProjectSyncView._task_delta_filter``), but it reads the changed rows' *current*
+    (``ProjectSyncView._rollup_task_rows``), but it reads the changed rows' *current*
     paths, so a row a child moved *out of* is invisible to it: the former parent keeps
     its old rollup on every offline client until something edits it. Every structural
     path that takes a row out of a subtree (outdent, move, undo) calls this with the

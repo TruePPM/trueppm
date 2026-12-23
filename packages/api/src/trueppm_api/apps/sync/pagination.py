@@ -70,7 +70,13 @@ if TYPE_CHECKING:
 # A single sync source: (collection_name, base_queryset, serializer_class). The
 # base queryset already carries the project scope, the ``<version_field>__gt=since``
 # floor, and any RBAC/visibility filters (retro visibility, per-user time entries).
-SyncSource = tuple[str, "QuerySet[Any]", Any]
+#
+# The queryset slot may instead be a zero-argument callable returning one, which the
+# pager calls only when the drain reaches that source: a source whose filter costs
+# queries to build (the project pull's rollup rows, #5400) then costs nothing on the
+# pages that stop before it. Two sources may share a collection name; their rows land
+# in the same buckets, each source keeping its own keyset segment of the stream.
+SyncSource = tuple[str, "QuerySet[Any] | Callable[[], QuerySet[Any]]", Any]
 
 #: Largest value a cursor component may take: the ceiling of the signed 64-bit
 #: ``BigIntegerField`` the ``sync_seq`` columns it is compared against are stored
@@ -242,7 +248,8 @@ def paginate_changes(
     start = cursor.index if cursor is not None else 0
 
     for i in range(start, len(sources)):
-        name, qs, serializer_class = sources[i]
+        name, source, serializer_class = sources[i]
+        qs = source() if callable(source) else source
 
         # Intra-table resume: seek strictly past (version, row_id). A fresh-table
         # cursor (row_id is None) or the very first page applies only the
@@ -263,7 +270,13 @@ def paginate_changes(
         has_more_in_source = len(rows) > remaining
         rows = rows[:remaining]
         if rows:
-            changes[name] = collect(rows, serializer_class)
+            collected = collect(rows, serializer_class)
+            bucket = changes[name]
+            if any(bucket.values()):
+                # A second source for the same collection on this page: append, so
+                # the earlier source's rows on this page are not overwritten.
+                collected = {key: [*bucket[key], *collected[key]] for key in bucket}
+            changes[name] = collected
         remaining -= len(rows)
 
         if has_more_in_source:

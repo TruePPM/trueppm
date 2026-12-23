@@ -348,3 +348,9 @@ sprint of a changed task, at its current rollup. A parent a task was moved out o
 move, undo), the sprint a task left, and a milestone a sprint was retargeted away from are
 re-served too. A client upserts those rows like any other, so a phase's percent and
 `is_phase` flag, and a milestone's percent, are current after the next pull.
+
+On a paged pull those re-served rows come at the end of the drain, after every other
+collection, still under the `tasks` key: a client that drains every page until
+`next_cursor` is null receives them with no change. Building them reads only the
+changed rows and the rows they move, so a delta pull's cost follows the size of the
+delta, not the size of the project.

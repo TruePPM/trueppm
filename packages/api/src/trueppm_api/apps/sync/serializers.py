@@ -160,7 +160,7 @@ class SyncTaskSerializer(serializers.ModelSerializer[Task]):
     is computed when the row is pulled. A child's edit bumps the child's
     ``sync_seq``, not the parent's, so the pull view adds the changed rows' ancestors,
     and the milestones their sprints target, to a delta
-    (``ProjectSyncView._task_delta_filter``, #5400). A row the change no longer points
+    (``ProjectSyncView._rollup_task_rows``, #5400). A row the change no longer points
     at (a former parent, a sprint a task left, a milestone a sprint was retargeted away
     from) is restamped by its writer instead.
     """
