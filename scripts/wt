@@ -56,8 +56,9 @@
 #                                         run after upgrading makes one glab call per
 #                                         closed labeled issue and can take a few
 #                                         minutes on a large backlog; `make pre-push`
-#                                         discards prune's output, so run it once by
-#                                         hand to see progress and warnings. Nothing
+#                                         discards prune's warnings (stderr), not its
+#                                         progress lines; run it once by hand to see
+#                                         the warnings. Nothing
 #                                         runs this after a GitLab merge: run it yourself.
 #   scripts/wt prune-dbs [--yes]          Drop test databases with no live worktree
 #                                         behind them. Skips any database something

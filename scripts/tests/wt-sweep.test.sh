@@ -168,5 +168,20 @@ git -C "$D" worktree add -q -b feat/601-x "$TMP/wts/601-x" main 2>/dev/null
 run remove 601
 check "success: says released"                 "$(grep -q 'released check-out of #601' <<<"$RUN_OUT"; echo $?)"
 
+echo "Case 7: prune of a merged worktree whose label removal fails"
+reset_stub
+P7="$TMP/wts/700-x"
+git -C "$D" worktree add -q -b feat/700-x "$P7" main 2>/dev/null
+git -C "$P7" -c user.email=t@t.co -c user.name=t commit -q --allow-empty -m w700
+git -C "$P7" push -q -u origin feat/700-x 2>/dev/null
+git -C "$D" merge -q --no-ff feat/700-x -m "Merge feat/700-x" 2>/dev/null
+git -C "$D" push -q origin main 2>/dev/null
+git -C "$D" push -q origin --delete feat/700-x 2>/dev/null
+echo 700 > "$STUB/fail_unlabel"
+run prune
+check "exit 0"                                 "$RUN_RC"
+check "retry command shown"                    "$(grep -q 'scripts/wt release 700' <<<"$RUN_OUT"; echo $?)"
+check "no released comment"                    "$([[ "$(notes)" == 0 ]]; echo $?)"
+
 if [[ "$fail" -ne 0 ]]; then echo "wt-sweep.test.sh: $fail FAILED"; exit 1; fi
 echo "wt-sweep.test.sh: all passed"

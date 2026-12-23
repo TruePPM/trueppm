@@ -112,8 +112,8 @@ wt: another agent/worktree is likely on it. Re-run with --force to take it over.
   and the summary counts only releases that worked (`Locks released on closed
   issues: N`). The first prune after upgrading makes one GitLab call per closed
   labeled issue, so on a large backlog it can take a few minutes; `make pre-push`
-  runs prune with its output discarded, so run `scripts/wt prune` once by hand to see
-  progress and any warnings. The nightly `chore:release-stale-wip-labels` job is the
+  discards prune's warnings (stderr), so run `scripts/wt prune` once by hand to see
+  any warnings. The nightly `chore:release-stale-wip-labels` job is the
   unattended backstop; it only writes when `WIP_SWEEP_TOKEN` (api scope) is set in
   CI/CD variables, and otherwise just reports.
 
