@@ -20,6 +20,7 @@ from trueppm_scheduler import (
     Calendar,
     DateRange,
     InvalidScheduleInput,
+    models,
     next_working_day,
     nth_working_day,
     previous_working_day,
@@ -144,3 +145,41 @@ def test_helpers_are_public_from_the_root_and_the_module() -> None:
     for name in calendar_module.__all__:
         assert name in trueppm_scheduler.__all__
         assert getattr(trueppm_scheduler, name) is getattr(calendar_module, name)
+
+
+def test_walks_validate_calendar_fields_once_per_field_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The O(exceptions) field check must not run on every walk (#5470)."""
+    calls: list[str] = []
+    real = models._validate_calendar_fields
+
+    def counting(cal: Calendar, label: str) -> None:
+        calls.append(label)
+        real(cal, label)
+
+    monkeypatch.setattr(models, "_validate_calendar_fields", counting)
+    cal = Calendar(exceptions=[DateRange(start=_BASE, end=_BASE)])
+    for _ in range(3):
+        next_working_day(_BASE, cal)
+        previous_working_day(_BASE, cal)
+        nth_working_day(_BASE, 2, cal)
+        working_day_count(_BASE, _BASE + _ONE, cal)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "bad"),
+    [
+        ("working_days", 200),
+        ("hours_per_day", float("nan")),
+        ("timezone", 5),
+        ("exceptions", ["2026-01-01"]),
+    ],
+)
+def test_walks_revalidate_a_reassigned_field(name: str, bad: object) -> None:
+    cal = Calendar()
+    next_working_day(_BASE, cal)
+    setattr(cal, name, bad)
+    # Twice: a refusal must not be remembered as a pass.
+    for _ in range(2):
+        with pytest.raises(InvalidScheduleInput):
+            next_working_day(_BASE, cal)

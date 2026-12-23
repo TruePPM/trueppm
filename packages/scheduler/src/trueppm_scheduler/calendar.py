@@ -29,7 +29,7 @@ from trueppm_scheduler.engine.calendar_math import (
 from trueppm_scheduler.engine.errors import InvalidScheduleInput
 from trueppm_scheduler.engine.limits import MAX_PROJECT_WORK_DAYS
 from trueppm_scheduler.engine.validate import _require_plain_date
-from trueppm_scheduler.models import Calendar, _short_repr, _validate_calendar_fields
+from trueppm_scheduler.models import Calendar, _short_repr
 
 __all__ = [
     "next_working_day",
@@ -50,7 +50,7 @@ def _check_args(calendar: object, **days: object) -> None:
     if not isinstance(calendar, Calendar):
         raise InvalidScheduleInput(f"calendar must be a Calendar, got {_short_repr(calendar)}.")
     # The same field checks schedule() applies; the walks assume them.
-    _validate_calendar_fields(calendar, "Calendar")
+    calendar._ensure_valid()
     for label, value in days.items():
         if value is None:
             raise InvalidScheduleInput(f"{label} must be a date, got None.")

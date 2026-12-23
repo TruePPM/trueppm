@@ -1013,6 +1013,15 @@ class Calendar:
         field(default=None, init=False, repr=False, compare=False)
     )
 
+    # The field objects the public calendar walks last validated (#5470). The API
+    # calls those walks once per day, and ``_validate_calendar_fields`` is O(E), so
+    # it runs once per field set rather than once per call. Compared by identity and
+    # held by strong reference, like the index cache above: reassigning any of the
+    # four fields re-validates.
+    _checked: tuple[int, float, str, Sequence[DateRange]] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
     def __setattr__(self, name: str, value: Any) -> None:
         """Set an attribute, normalizing ``exceptions`` to an immutable tuple."""
         # Normalize any accepted iterable to the immutable tuple the cache relies on.
@@ -1033,6 +1042,31 @@ class Calendar:
         # object.__setattr__, not zero-arg super(): slots=True rebuilds the class, which
         # leaves super()'s __class__ cell pointing at the discarded original.
         object.__setattr__(self, name, value)
+
+    def _ensure_valid(self) -> None:
+        """:func:`_validate_calendar_fields`, skipped while the fields are unchanged.
+
+        Only a success is remembered, so a malformed calendar is refused on every call.
+        """
+        checked = self._checked
+        if (
+            checked is not None
+            and checked[0] is self.working_days
+            and checked[1] is self.hours_per_day
+            and checked[2] is self.timezone
+            and checked[3] is self.exceptions
+        ):
+            return
+        _validate_calendar_fields(self, "Calendar")
+        # A non-tuple can only arrive by bypassing __setattr__, and could then be
+        # mutated in place without changing identity, so it is never remembered.
+        if type(self.exceptions) is tuple:
+            self._checked = (
+                self.working_days,
+                self.hours_per_day,
+                self.timezone,
+                self.exceptions,
+            )
 
     def is_working_day(self, d: date) -> bool:
         """Return whether ``d`` is a working day under this calendar.
