@@ -569,7 +569,8 @@ test.describe('Monte Carlo Schedule Integration (#333)', () => {
 
     await rerun.click();
     await expect(status).toHaveText('Recomputing…');
-    expect(runCallCount).toBe(1);
+    // The pending state renders before the POST is sent, so poll for it.
+    await expect.poll(() => runCallCount).toBe(1);
   });
 
   test('Rerun SURVIVES a reload — the predicate is a server fact, not session state (#3140)', async ({

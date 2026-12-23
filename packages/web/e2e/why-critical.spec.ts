@@ -319,7 +319,8 @@ test.describe('Why critical drawer section', () => {
         name: "Near-critical, 2 working days float. Show why it's near-critical.",
       }),
     ).toHaveText('Near-critical · 2 wd float');
-    expect(calls()).toBeGreaterThanOrEqual(1);
+    // The badge comes from the task row, so it can render before the chain GET is sent.
+    await expect.poll(calls).toBeGreaterThanOrEqual(1);
   });
 
   test('a non-critical task without a deep link shows no section and no badge', async ({

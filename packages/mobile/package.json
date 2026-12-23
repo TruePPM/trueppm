@@ -18,7 +18,7 @@
   },
   "overrides": {
     "argparse": "^2.0.1",
-    "postcss-selector-parser": "^7.1.6",
+    "postcss-selector-parser": "^7.1.8",
     "minimatch@^10": "^11.0.1"
   },
   "dependencies": {
