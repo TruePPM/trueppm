@@ -25,11 +25,11 @@ import { GridFilteredEmptyState } from './GridEmptyState';
 import { taskDndAnnouncements } from '@/lib/dndAnnouncements';
 import { linkRefusalMessage } from '@/hooks/restoreRefusal';
 import type { Task } from '@/types';
-import type { GridFilterState } from './filters';
-import { matchesFilters, hasAnyFilter } from './filters';
+import type { GridMatch } from './filters';
 
 interface OutlineModeProps {
-  filters: GridFilterState;
+  /** Ids that survive the shared filter; null when nothing is filtering. */
+  match: GridMatch;
   onClearFilters: () => void;
   /** Overrides the default filtered-empty state — the Grid supplies one
    *  carrying the multi-facet diagnosis (#2387). */
@@ -64,7 +64,7 @@ function compareTasksByWbs(a: Task, b: Task): number {
  * descendant. Ancestors of matches stay visible to preserve tree integrity.
  */
 export function OutlineMode({
-  filters, onClearFilters, expandAllCounter, collapseAllCounter, filteredEmptyState,
+  match, onClearFilters, expandAllCounter, collapseAllCounter, filteredEmptyState,
 }: OutlineModeProps) {
   const projectId = useProjectId() ?? null;
   const { tasks, links } = useScheduleTasks(undefined, { bootstrap: true });
@@ -109,11 +109,11 @@ export function OutlineMode({
   // even when a leaf matches but its parent doesn't.
   const visibleTasks = useMemo(() => {
     const base = tasks ?? [];
-    if (!hasAnyFilter(filters)) return base;
+    if (match === null) return base;
     const byId = new Map(base.map((t) => [t.id, t]));
     const keep = new Set<string>();
     for (const task of base) {
-      if (matchesFilters(task, filters)) {
+      if (match.has(task.id)) {
         let current: Task | undefined = task;
         while (current) {
           if (keep.has(current.id)) break;
@@ -123,7 +123,7 @@ export function OutlineMode({
       }
     }
     return base.filter((t) => keep.has(t.id));
-  }, [tasks, filters]);
+  }, [tasks, match]);
 
   // Expand all root-level summaries on first load.
   useEffect(() => {
@@ -357,7 +357,7 @@ export function OutlineMode({
       handleIndentOutdent, handleSiblingMove, handleNavigate],
   );
 
-  if (visibleTasks.length === 0 && hasAnyFilter(filters)) {
+  if (visibleTasks.length === 0 && match !== null) {
     return filteredEmptyState ?? <GridFilteredEmptyState onClear={onClearFilters} />;
   }
 

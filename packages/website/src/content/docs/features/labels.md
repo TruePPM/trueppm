@@ -35,6 +35,15 @@ On the **Table / Grid** the selection is part of the URL as `?fl=<label-id>[,<id
 
 If a project has no labels yet, the facet still opens and explains where labels come from, with a link to the project's label settings.
 
+:::note[Ships in 0.5]
+The Table / Grid's **Owner**, **Status** and **Label** controls and its search box will be
+replaced by one **Filter** button, which will also offer Sprint, Epic, Overdue, Critical and
+Blocked. The server will decide what matches, so filtering will need a connection; if it can't
+be applied, the Grid will keep every row and say so. The URL key will become `?label=`, and
+`?fl=` links will keep working. The next section, and the notes above about the Grid's panel,
+keyboard model and offline behavior, describe 0.4.
+:::
+
 ### Owner and Status on the Table / Grid
 
 The Table / Grid toolbar carries three facets, reading left to right: **Owner**, **Status**, **Label**. They are one control with three option lists, so what you learn on any of them applies to the others — the same panel, the same counts, the same keyboard model, the same chips below.

@@ -11,6 +11,7 @@ import { useTaskDrawerStore } from '@/stores/taskDrawerStore';
 import { useTaskSelectionStore } from '@/stores/taskSelectionStore';
 import { useWbsStore } from '@/stores/wbsStore';
 import { ROLE_MEMBER, ROLE_SCHEDULER, ROLE_VIEWER } from '@/lib/roles';
+import type { MatchParams } from '@/test/fakeTaskMatch';
 import type { Task, Methodology } from '@/types';
 
 // This file mounts the full GridView (TanStack Virtual + Query + router) ~104
@@ -57,16 +58,24 @@ beforeEach(() => {
   useTaskSelectionStore.setState({ selectedIds: new Set<string>() });
   projectIdMock = 'proj-1';
   projectDataUndefined = false;
+  matchStatusMock = null;
   labelsMock = [
-    { id: 'l1', name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
-    { id: 'l2', name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
+    { id: L1, name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
+    { id: L2, name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
   ];
   resourcePoolMock = [
-    { resourceId: 'r1', resource: { name: 'Alice Smith' } },
-    { resourceId: 'r2', resource: { name: 'Bob Jones' } },
-    { resourceId: 'r3', resource: { name: 'Carol Nunes' } },
+    { resourceId: R1, resource: { name: 'Alice Smith' } },
+    { resourceId: R2, resource: { name: 'Bob Jones' } },
+    { resourceId: R3, resource: { name: 'Carol Nunes' } },
   ];
 });
+
+// Real ids are UUIDs, and the shared filter refuses anything else.
+const R1 = '11111111-1111-4111-8111-111111111111';
+const R2 = '22222222-2222-4222-8222-222222222222';
+const R3 = '33333333-3333-4333-8333-333333333333';
+const L1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const L2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 const mockTasks: Task[] = [
   {
@@ -83,7 +92,7 @@ const mockTasks: Task[] = [
     isSummary: true,
     isMilestone: false,
     status: 'IN_PROGRESS',
-    assignees: [{ resourceId: 'r1', name: 'Alice Smith', units: 100 }],
+    assignees: [{ resourceId: R1, name: 'Alice Smith', units: 100 }],
     notes: '',
   },
   {
@@ -101,8 +110,8 @@ const mockTasks: Task[] = [
     isMilestone: false,
     status: 'COMPLETE',
     assignees: [
-      { resourceId: 'r1', name: 'Alice Smith', units: 100 },
-      { resourceId: 'r2', name: 'Bob Jones', units: 50 },
+      { resourceId: R1, name: 'Alice Smith', units: 100 },
+      { resourceId: R2, name: 'Bob Jones', units: 50 },
     ],
     notes: '',
   },
@@ -120,7 +129,7 @@ const mockTasks: Task[] = [
     isSummary: false,
     isMilestone: false,
     status: 'NOT_STARTED',
-    assignees: [{ resourceId: 'r2', name: 'Bob Jones', units: 100 }],
+    assignees: [{ resourceId: R2, name: 'Bob Jones', units: 100 }],
     notes: '',
   },
 ];
@@ -137,6 +146,18 @@ let scheduleTasksMockReturn: {
   isLoading: boolean;
   error: unknown;
 } = { tasks: mockTasks, links: [], isLoading: false, error: null };
+
+// The server decides what matches; this answers from the same mocked rows.
+let matchStatusMock: 'first-load' | 'error' | null = null;
+vi.mock('@/components/filters/shared/useTaskMatch', async () => {
+  const { fakeTaskMatch } = await import('@/test/fakeTaskMatch');
+  return {
+    useTaskMatch: (_: string | null, params: MatchParams) =>
+      matchStatusMock
+        ? { status: matchStatusMock, ids: null, retry: () => undefined }
+        : fakeTaskMatch(scheduleTasksMockReturn.tasks ?? [], params),
+  };
+});
 
 vi.mock('@/hooks/useScheduleTasks', () => ({
   useScheduleTasks: () => scheduleTasksMockReturn,
@@ -227,8 +248,8 @@ interface LabelRow {
 }
 // `undefined` models the catalog query before it resolves.
 let labelsMock: LabelRow[] | undefined = [
-  { id: 'l1', name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
-  { id: 'l2', name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
+  { id: L1, name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
+  { id: L2, name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
 ];
 vi.mock('@/hooks/useLabels', () => ({
   useLabels: () => ({ data: labelsMock }),
@@ -242,9 +263,9 @@ interface PoolRow {
 }
 // `undefined` models the pool query before it resolves.
 let resourcePoolMock: PoolRow[] | undefined = [
-  { resourceId: 'r1', resource: { name: 'Alice Smith' } },
-  { resourceId: 'r2', resource: { name: 'Bob Jones' } },
-  { resourceId: 'r3', resource: { name: 'Carol Nunes' } },
+  { resourceId: R1, resource: { name: 'Alice Smith' } },
+  { resourceId: R2, resource: { name: 'Bob Jones' } },
+  { resourceId: R3, resource: { name: 'Carol Nunes' } },
 ];
 vi.mock('@/hooks/useProjectResourcePool', () => ({
   useProjectResourcePool: () => ({ data: resourcePoolMock }),
@@ -520,45 +541,6 @@ describe('GridView — group-by', () => {
   });
 });
 
-describe('GridView — search and filtering', () => {
-  beforeEach(() => {
-    projectMethodology = 'AGILE'; // flat default for search assertions
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-  });
-
-  it('filters tasks by search term in flat mode', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    expect(await screen.findByText('Planning')).toBeInTheDocument();
-    expect(screen.getByText('Design')).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText('Search tasks'), 'design');
-    await waitFor(
-      () => {
-        expect(screen.queryByText('Planning')).not.toBeInTheDocument();
-        expect(screen.getByText('Design')).toBeInTheDocument();
-      },
-      { timeout: 1000 },
-    );
-  });
-
-  it('shows filtered-empty state when search yields no matches', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.type(screen.getByLabelText('Search tasks'), 'zzzzzzz');
-    expect(await screen.findByText(/no tasks match these filters/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /clear filters/i })).toBeInTheDocument();
-  });
-
-  it('Clear filters button resets the search', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.type(screen.getByLabelText('Search tasks'), 'zzzzzzz');
-    await user.click(await screen.findByRole('button', { name: /clear filters/i }));
-    expect(await screen.findByText('Planning')).toBeInTheDocument();
-  });
-});
-
 describe('GridView — empty / loading / error states', () => {
   it('shows the no-tasks empty state when project has zero tasks', async () => {
     scheduleTasksMockReturn = { tasks: [], links: [], isLoading: false, error: null };
@@ -722,18 +704,9 @@ describe('GridView — extra coverage', () => {
     await user.click(checkboxes[0]);
     await user.click(await screen.findByRole('button', { name: /^delete$/i }));
     await user.click(await screen.findByRole('button', { name: /^cancel$/i }));
-    expect(await screen.findByRole('searchbox', { name: /search tasks/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Filter' })).toBeInTheDocument();
   });
 
-  it('clearing chips via × removes the corresponding filter', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.type(screen.getByLabelText('Search tasks'), 'design');
-    const removeBtn = await screen.findByLabelText(/Remove "design" filter/i);
-    await user.click(removeBtn);
-    // Chip strip is gone; full task list returns.
-    expect(screen.queryByLabelText(/Remove "design" filter/i)).not.toBeInTheDocument();
-  });
 
   it('renders the empty-state CTA when project has zero tasks', async () => {
     scheduleTasksMockReturn = { tasks: [], links: [], isLoading: false, error: null };
@@ -750,15 +723,6 @@ describe('GridView — extra coverage', () => {
     expect(await screen.findByRole('dialog', { name: /task form/i })).toBeInTheDocument();
   });
 
-  it('clicking the search-chip × clears the chip', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    const search = screen.getByLabelText('Search tasks');
-    await user.type(search, 'planning');
-    const chipRemove = await screen.findByLabelText(/Remove "planning" filter/i);
-    await user.click(chipRemove);
-    expect(screen.queryByLabelText(/Remove "planning" filter/i)).not.toBeInTheDocument();
-  });
 
   it('Expand/Collapse all buttons are visible in outline mode and clickable', async () => {
     projectMethodology = 'HYBRID'; // outline default
@@ -811,19 +775,6 @@ describe('GridView — extra coverage', () => {
     await user.click(screen.getByRole('button', { name: /^\+ task$/i }));
     await user.click(screen.getByText(/close form/i));
     expect(screen.queryByRole('dialog', { name: /task form/i })).not.toBeInTheDocument();
-  });
-});
-
-describe('GridView — URL-synced filters (#2046)', () => {
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-  });
-
-  it('seeds the search filter from ?q= so a shared/reloaded link restores it', async () => {
-    await renderGrid(['/projects/proj-1/grid?q=Design']);
-    const searchBox = await screen.findByRole('searchbox', { name: /search tasks/i });
-    expect(searchBox).toHaveValue('Design');
   });
 });
 
@@ -922,35 +873,6 @@ describe('GridView — outline + Child parenting (#2078)', () => {
     const dialog = await screen.findByRole('dialog', { name: /task form/i });
     // Modal is parented to the selected task id (t3 = Design).
     expect(within(dialog).getByTestId('parent-id')).toHaveTextContent('t3');
-  });
-});
-
-describe('GridView — chip removal branches (#2046)', () => {
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-  });
-
-  it('removing the Overdue chip reverts the derived flat view to the persisted mode', async () => {
-    const user = userEvent.setup();
-    await renderGrid(['/projects/proj-1/grid?due=overdue']);
-    // Derived flat view while overdue.
-    await screen.findByRole('grid', { name: /item list/i });
-    await user.click(screen.getByLabelText(/Remove Overdue filter/i));
-    // Overdue cleared → effective mode falls back to the HYBRID outline default.
-    await waitFor(() => {
-      expect(screen.getByRole('treegrid', { name: /outline task tree/i })).toBeInTheDocument();
-    });
-  });
-
-  it('removing the Owner and Status chips clears each filter', async () => {
-    const user = userEvent.setup();
-    await renderGrid(['/projects/proj-1/grid?owner=Alice&status=IN_PROGRESS']);
-    // Both chips seed from the URL.
-    await user.click(await screen.findByLabelText(/Remove Owner: Alice filter/i));
-    expect(screen.queryByLabelText(/Remove Owner: Alice filter/i)).not.toBeInTheDocument();
-    await user.click(screen.getByLabelText(/Remove Status: .* filter/i));
-    expect(screen.queryByLabelText(/Remove Status: .* filter/i)).not.toBeInTheDocument();
   });
 });
 
@@ -1060,197 +982,6 @@ describe('GridView — authoring gate (#2145, rewired to can_author in #3034)', 
   });
 });
 
-describe('GridView — label facet (#2383)', () => {
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    labelsMock = [
-      {
-        id: 'l1',
-        name: 'Needs review',
-        color: 'teal',
-        position: 0,
-        serverVersion: 1,
-        taskCount: 0,
-      },
-      { id: 'l2', name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
-    ];
-  });
-
-  it('renders the Label trigger in the toolbar', async () => {
-    await renderGrid();
-    expect(await screen.findByRole('button', { name: 'Label: any' })).toBeInTheDocument();
-  });
-
-  it('seeds the selection from ?fl= so a shared link restores it', async () => {
-    await renderGrid(['/projects/proj-1/grid?fl=l1']);
-    expect(await screen.findByRole('button', { name: /Label: Needs review/ })).toBeInTheDocument();
-    // The chip strip mounts for a label-only filter.
-    expect(
-      screen.getByRole('button', { name: 'Remove filter: label Needs review' }),
-    ).toBeInTheDocument();
-  });
-
-  it('is purely additive — an existing ?owner=&status= link is unaffected', async () => {
-    // The regression this guards: adopting `?fl=` must not rewrite, redirect, or
-    // invalidate a Grid link bookmarked before the facet existed.
-    await renderGrid(['/projects/proj-1/grid?owner=Alice%20Smith&status=IN_PROGRESS']);
-    // Assert on the chips' remove buttons, not the bare text: since #2387 the
-    // toolbar trigger reads "Status: In progress" too, so `getByText` would hit
-    // two nodes. `?owner=` here is a *name* (the pre-#2387 format) and must
-    // still resolve — the predicate matches resource id or name.
-    expect(await screen.findByLabelText('Remove Owner: Alice Smith filter')).toBeInTheDocument();
-    expect(screen.getByLabelText('Remove Status: In progress filter')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Label: any' })).toBeInTheDocument();
-    expect(window.location.search).not.toContain('fl=');
-  });
-
-  it('ignores a ?fl= id the catalog no longer knows, rather than filtering everything out', async () => {
-    await renderGrid(['/projects/proj-1/grid?fl=deleted-label']);
-    // Trigger reports no *resolvable* selection and the rows are not emptied.
-    expect(await screen.findByRole('button', { name: 'Label: any' })).toBeInTheDocument();
-    expect(screen.getByText('Planning')).toBeInTheDocument();
-  });
-
-  it('offers the label-settings route when the project has no labels', async () => {
-    labelsMock = [];
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.click(await screen.findByRole('button', { name: 'Label: none yet' }));
-    expect(screen.getByText('No labels in this project yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open label settings' })).toBeInTheDocument();
-  });
-});
-
-describe('GridView — Owner and Status facets (#2387)', () => {
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    labelsMock = [
-      {
-        id: 'l1',
-        name: 'Needs review',
-        color: 'teal',
-        position: 0,
-        serverVersion: 1,
-        taskCount: 0,
-      },
-      { id: 'l2', name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
-    ];
-    resourcePoolMock = [
-      { resourceId: 'r1', resource: { name: 'Alice Smith' } },
-      { resourceId: 'r2', resource: { name: 'Bob Jones' } },
-      { resourceId: 'r3', resource: { name: 'Carol Nunes' } },
-    ];
-  });
-
-  it('renders all three facet triggers, left to right', async () => {
-    await renderGrid();
-    // The gap this issue closes: Owner and Status had working state, working
-    // predicates and removable chips, but no control to *set* them.
-    expect(await screen.findByRole('button', { name: 'Owner: any' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Status: any' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Label: any' })).toBeInTheDocument();
-  });
-
-  it('selecting an owner filters the rows and mirrors into ?owner=', async () => {
-    const user = userEvent.setup();
-    const { search } = await renderGridWithRouter();
-    await user.click(await screen.findByRole('button', { name: 'Owner: any' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Alice Smith/ }));
-    await waitFor(() => expect(search()).toContain('owner=r1'));
-    // Alice is on Planning and Requirements; Design (Bob only) drops out.
-    expect(screen.getByText('Requirements')).toBeInTheDocument();
-    expect(screen.queryByText('Design')).not.toBeInTheDocument();
-  });
-
-  it('ORs within the Owner facet — two owners widen the result', async () => {
-    const user = userEvent.setup();
-    const { search } = await renderGridWithRouter();
-    await user.click(await screen.findByRole('button', { name: 'Owner: any' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Alice Smith/ }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Bob Jones/ }));
-    // Comma-separated, in selection order — the same list format as `?fl=`.
-    await waitFor(() => expect(search()).toContain('owner=r1%2Cr2'));
-    // Both chips are present — one per value, so either can be dropped alone.
-    expect(screen.getByLabelText('Remove Owner: Alice Smith filter')).toBeInTheDocument();
-    expect(screen.getByLabelText('Remove Owner: Bob Jones filter')).toBeInTheDocument();
-  });
-
-  it('shows a visible 0 for a roster member with no rows here', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.click(await screen.findByRole('button', { name: 'Owner: any' }));
-    // Carol is on the project but owns none of the loaded tasks.
-    expect(screen.getByRole('menuitemcheckbox', { name: /Carol Nunes/ })).toHaveTextContent('0');
-  });
-
-  it('restores a multi-value ?owner= and ?status= from the URL', async () => {
-    await renderGrid(['/projects/proj-1/grid?owner=r1,r2&status=IN_PROGRESS,COMPLETE']);
-    expect(await screen.findByLabelText('Remove Owner: Alice Smith filter')).toBeInTheDocument();
-    expect(screen.getByLabelText('Remove Owner: Bob Jones filter')).toBeInTheDocument();
-    expect(screen.getByLabelText('Remove Status: In progress filter')).toBeInTheDocument();
-    expect(screen.getByLabelText('Remove Status: Done filter')).toBeInTheDocument();
-  });
-
-  it('drops an unrecognized ?status= value rather than rendering an unremovable chip', async () => {
-    await renderGrid(['/projects/proj-1/grid?status=IN_PROGRESS,CANCELLED']);
-    expect(await screen.findByLabelText('Remove Status: In progress filter')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Remove Status: CANCELLED/)).not.toBeInTheDocument();
-  });
-
-  it('opens one panel at a time — opening Status closes Owner', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.click(await screen.findByRole('button', { name: 'Owner: any' }));
-    expect(screen.getByRole('menu', { name: 'Filter by owner' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Status: any' }));
-    // No stacking: the Owner panel is gone, not merely behind the Status one.
-    expect(screen.queryByRole('menu', { name: 'Filter by owner' })).not.toBeInTheDocument();
-    expect(screen.getByRole('menu', { name: 'Filter by status' })).toBeInTheDocument();
-  });
-
-  it('lists the chips in toolbar order and clears them all at once', async () => {
-    const user = userEvent.setup();
-    const { search } = await renderGridWithRouter([
-      '/projects/proj-1/grid?owner=r1&status=IN_PROGRESS&fl=l1',
-    ]);
-    const removeLabels = (await screen.findAllByRole('button'))
-      .map((b) => b.getAttribute('aria-label'))
-      .filter((l): l is string => Boolean(l?.startsWith('Remove ')));
-    expect(removeLabels).toEqual([
-      'Remove Owner: Alice Smith filter',
-      'Remove Status: In progress filter',
-      'Remove filter: label Needs review',
-    ]);
-    await user.click(screen.getByRole('button', { name: 'Clear all' }));
-    // Every key is dropped, not merely emptied — an unfiltered grid has a clean URL.
-    await waitFor(() => expect(search()).not.toContain('owner='));
-    expect(search()).not.toContain('status=');
-    expect(search()).not.toContain('fl=');
-  });
-
-  it('names each facet and offers the most useful drop when nothing matches', async () => {
-    const user = userEvent.setup();
-    // Carol owns nothing and COMPLETE has rows, so the intersection is empty.
-    await renderGrid(['/projects/proj-1/grid?owner=r3&status=COMPLETE']);
-    expect(await screen.findByText(/No tasks match both filters/)).toBeInTheDocument();
-    // Each facet's standalone count is stated, so an empty intersection reads as
-    // an intersection rather than as a broken filter.
-    expect(screen.getByText(/Each filter has rows on its own/)).toBeInTheDocument();
-    // Dropping Owner recovers the COMPLETE rows; dropping Status recovers none,
-    // because Carol owns nothing. The offer is the one that actually helps.
-    await user.click(screen.getByRole('button', { name: /^Drop Owner:/ }));
-    expect(await screen.findByText('Requirements')).toBeInTheDocument();
-  });
-
-  it('keeps the plain single-facet empty state when only one filter is active', async () => {
-    await renderGrid(['/projects/proj-1/grid?owner=r3']);
-    expect(await screen.findByText('No tasks match these filters')).toBeInTheDocument();
-    expect(screen.queryByText(/Each filter has rows on its own/)).not.toBeInTheDocument();
-  });
-});
-
 describe('GridView — no project in scope', () => {
   beforeEach(() => {
     projectIdMock = undefined;
@@ -1258,14 +989,7 @@ describe('GridView — no project in scope', () => {
     projectAgileFeatures = false;
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
     labelsMock = [
-      {
-        id: 'l1',
-        name: 'Needs review',
-        color: 'teal',
-        position: 0,
-        serverVersion: 1,
-        taskCount: 0,
-      },
+      { id: L1, name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
     ];
     useTaskDrawerStore.setState({ task: null, projectId: null });
   });
@@ -1312,14 +1036,6 @@ describe('GridView — no project in scope', () => {
     expect(exportTasksToCsv).toHaveBeenCalledWith(expect.any(Array), 'tasks-view-export.csv');
   });
 
-  it('offers no label-settings shortcut without a project to route to', async () => {
-    labelsMock = [];
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.click(await screen.findByRole('button', { name: 'Label: none yet' }));
-    expect(screen.getByText('No labels in this project yet')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Open label settings' })).not.toBeInTheDocument();
-  });
 
   it('never enters the delete confirm flow without a project', async () => {
     const user = userEvent.setup();
@@ -1351,100 +1067,6 @@ describe('GridView — project not yet loaded', () => {
     const select = await screen.findByLabelText(/group by dimension/i);
     // agile_features === true is unknowable without the project, so Sprint is withheld.
     expect(within(select).queryByRole('option', { name: /sprint/i })).not.toBeInTheDocument();
-  });
-});
-
-describe('GridView — facet catalogs not yet resolved', () => {
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-  });
-
-  it('renders empty facet catalogs rather than throwing when neither query has resolved', async () => {
-    labelsMock = undefined;
-    resourcePoolMock = undefined;
-    await renderGrid();
-    expect(await screen.findByRole('button', { name: 'Label: none yet' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Owner: none yet' })).toBeInTheDocument();
-    // Rows still render — an unresolved catalog is not a filter.
-    expect(screen.getByText('Planning')).toBeInTheDocument();
-  });
-});
-
-describe('GridView — mobile facet presentation', () => {
-  interface FakeMql {
-    matches: boolean;
-    media: string;
-    onchange: null;
-    addListener: () => void;
-    removeListener: () => void;
-    addEventListener: (type: string, cb: (e: MediaQueryListEvent) => void) => void;
-    removeEventListener: () => void;
-    dispatchEvent: () => boolean;
-  }
-
-  /** Fake `matchMedia` whose `(max-width: …)` answer is flippable at runtime. */
-  function installMatchMedia(startMobile: boolean) {
-    const listeners: ((e: MediaQueryListEvent) => void)[] = [];
-    let mobile = startMobile;
-    vi.stubGlobal(
-      'matchMedia',
-      (query: string): FakeMql => ({
-        matches: /^\(max-width:/.test(query) ? mobile : /^\(min-width:/.test(query),
-        media: query,
-        onchange: null,
-        addListener: () => {},
-        removeListener: () => {},
-        addEventListener: (_type, cb) => {
-          listeners.push(cb);
-        },
-        removeEventListener: () => {},
-        dispatchEvent: () => false,
-      }),
-    );
-    return (next: boolean) => {
-      mobile = next;
-      act(() => {
-        listeners.forEach((cb) => cb({ matches: next } as MediaQueryListEvent));
-      });
-    };
-  }
-
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('opens the facets as bottom sheets below the md breakpoint', async () => {
-    installMatchMedia(true);
-    await renderGrid();
-    // presentation="sheet" ⇒ the trigger advertises a dialog, not a menu.
-    expect(await screen.findByRole('button', { name: 'Owner: any' })).toHaveAttribute(
-      'aria-haspopup',
-      'dialog',
-    );
-    expect(screen.getByRole('button', { name: 'Status: any' })).toHaveAttribute(
-      'aria-haspopup',
-      'dialog',
-    );
-  });
-
-  it('reverts to popovers when the viewport widens past the breakpoint', async () => {
-    const setMobile = installMatchMedia(true);
-    await renderGrid();
-    const trigger = await screen.findByRole('button', { name: 'Owner: any' });
-    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
-    setMobile(false);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Owner: any' })).toHaveAttribute(
-        'aria-haspopup',
-        'menu',
-      ),
-    );
   });
 });
 
@@ -1669,77 +1291,6 @@ describe('GridView — loading skeleton shape', () => {
   });
 });
 
-describe('GridView — facet panel dismissal', () => {
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    labelsMock = [
-      {
-        id: 'l1',
-        name: 'Needs review',
-        color: 'teal',
-        position: 0,
-        serverVersion: 1,
-        taskCount: 0,
-      },
-    ];
-  });
-
-  it('Escape closes the Status panel and leaves no facet open', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.click(await screen.findByRole('button', { name: 'Status: any' }));
-    expect(screen.getByRole('menu', { name: 'Filter by status' })).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    await waitFor(() =>
-      expect(screen.queryByRole('menu', { name: 'Filter by status' })).not.toBeInTheDocument(),
-    );
-  });
-
-  it('Escape closes the Label panel and leaves no facet open', async () => {
-    const user = userEvent.setup();
-    await renderGrid();
-    await user.click(await screen.findByRole('button', { name: 'Label: any' }));
-    expect(screen.getByRole('menu', { name: 'Filter by label' })).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    await waitFor(() =>
-      expect(screen.queryByRole('menu', { name: 'Filter by label' })).not.toBeInTheDocument(),
-    );
-  });
-});
-
-describe('GridView — offline filtering note', () => {
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-  });
-
-  afterEach(() => {
-    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
-  });
-
-  it('says filtering is limited to the loaded rows while offline with a facet active', async () => {
-    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
-    await renderGrid(['/projects/proj-1/grid?owner=r1']);
-    expect(
-      await screen.findByText('Offline — filtering the 3 rows already loaded'),
-    ).toBeInTheDocument();
-  });
-
-  it('shows no offline note when a facet is active but the browser is online', async () => {
-    await renderGrid(['/projects/proj-1/grid?owner=r1']);
-    await screen.findByLabelText('Remove Owner: Alice Smith filter');
-    expect(screen.queryByText(/Offline — filtering/)).not.toBeInTheDocument();
-  });
-
-  it('shows no offline note when offline with no facet filter active', async () => {
-    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
-    await renderGrid();
-    await screen.findByRole('button', { name: 'Owner: any' });
-    expect(screen.queryByText(/Offline — filtering/)).not.toBeInTheDocument();
-  });
-});
-
 describe('GridView — empty-project toolbar', () => {
   beforeEach(() => {
     scheduleTasksMockReturn = { tasks: [], links: [], isLoading: false, error: null };
@@ -1764,7 +1315,6 @@ describe('GridView — empty-project toolbar', () => {
     expect(screen.getByLabelText('Select all tasks')).toBeInTheDocument();
     expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /export tasks as csv/i })).toBeDisabled();
-    expect(screen.getByText('0 / 0 shown')).toBeInTheDocument();
   });
 
   it('opens and closes the create modal from the empty-project toolbar', async () => {
@@ -1779,128 +1329,6 @@ describe('GridView — empty-project toolbar', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: /task form/i })).not.toBeInTheDocument(),
     );
-  });
-});
-
-describe('GridView — label chip and settings route', () => {
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    labelsMock = [
-      {
-        id: 'l1',
-        name: 'Needs review',
-        color: 'teal',
-        position: 0,
-        serverVersion: 1,
-        taskCount: 0,
-      },
-      { id: 'l2', name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
-    ];
-  });
-
-  it('removing a label chip clears that label from the filter and the URL', async () => {
-    const user = userEvent.setup();
-    const { search } = await renderGridWithRouter(['/projects/proj-1/grid?fl=l1,l2']);
-    await user.click(
-      await screen.findByRole('button', { name: 'Remove filter: label Needs review' }),
-    );
-    // Only the clicked label leaves; the other stays selected.
-    await waitFor(() => expect(search()).toContain('fl=l2'));
-    expect(
-      screen.queryByRole('button', { name: 'Remove filter: label Needs review' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Remove filter: label Blocked' }),
-    ).toBeInTheDocument();
-  });
-
-  it('announces the plural label count once the selection settles', async () => {
-    await renderGrid(['/projects/proj-1/grid?fl=l1,l2']);
-    // Debounced (600ms) so a burst of toggles reads once, as a shape: "2 labels".
-    expect(
-      await screen.findByText(/0 of 3 rows — 2 labels/, undefined, { timeout: 3000 }),
-    ).toBeInTheDocument();
-  });
-
-  it('routes to label settings from the empty label panel', async () => {
-    labelsMock = [];
-    const user = userEvent.setup();
-    const { pathname } = await renderGridWithRouter(['/projects/proj-1/grid']);
-    await user.click(await screen.findByRole('button', { name: 'Label: none yet' }));
-    await user.click(screen.getByRole('button', { name: 'Open label settings' }));
-    await waitFor(() => expect(pathname()).toBe('/projects/proj-1/settings/labels'));
-  });
-});
-
-describe('GridView — zero-result diagnosis drops (#2387)', () => {
-  // Same rows, but finishing in the future so none of them is overdue — that lets
-  // the Overdue facet be the one whose removal recovers the most rows.
-  const futureTasks: Task[] = mockTasks.map((t) => ({
-    ...t,
-    start: '2099-05-01',
-    finish: '2099-05-10',
-  }));
-
-  beforeEach(() => {
-    projectMethodology = 'HYBRID';
-    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
-    labelsMock = [
-      {
-        id: 'l1',
-        name: 'Needs review',
-        color: 'teal',
-        position: 0,
-        serverVersion: 1,
-        taskCount: 0,
-      },
-    ];
-  });
-
-  it('summarizes a multi-value facet as "first +N" and drops the search that recovers most', async () => {
-    const user = userEvent.setup();
-    await renderGrid(['/projects/proj-1/grid?q=zzz-no-match&owner=r1,r2']);
-    const diagnosis = within(await screen.findByTestId('grid-filtered-empty'));
-    expect(diagnosis.getByText(/No tasks match both filters/)).toBeInTheDocument();
-    // Two owners are compacted rather than listed in full.
-    expect(diagnosis.getByText('Owner: Alice Smith +1')).toBeInTheDocument();
-    // Dropping the search recovers the two owner rows; dropping the owners recovers none.
-    await user.click(screen.getByRole('button', { name: 'Drop "zzz-no-match"' }));
-    expect(await screen.findByText('Planning')).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: /search tasks/i })).toHaveValue('');
-  });
-
-  it('drops the Status facet when that is the recovery worth offering', async () => {
-    const user = userEvent.setup();
-    await renderGrid(['/projects/proj-1/grid?owner=r1&status=NOT_STARTED']);
-    expect(await screen.findByText(/No tasks match both filters/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Drop Status:/ }));
-    // Alice's two rows come back; the status chip is gone.
-    expect(await screen.findByText('Planning')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Remove Status: /)).not.toBeInTheDocument();
-  });
-
-  it('drops the Label facet when no loaded row carries the selected label', async () => {
-    const user = userEvent.setup();
-    await renderGrid(['/projects/proj-1/grid?owner=r1&fl=l1']);
-    const diagnosis = within(await screen.findByTestId('grid-filtered-empty'));
-    expect(diagnosis.getByText(/No tasks match both filters/)).toBeInTheDocument();
-    expect(diagnosis.getByText('Label: Needs review')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Drop Label: Needs review' }));
-    expect(await screen.findByText('Planning')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Label: any' })).toBeInTheDocument();
-  });
-
-  it('drops the Overdue drill-down when nothing loaded is actually late', async () => {
-    const user = userEvent.setup();
-    scheduleTasksMockReturn = { tasks: futureTasks, links: [], isLoading: false, error: null };
-    await renderGrid(['/projects/proj-1/grid?due=overdue&owner=r1']);
-    const diagnosis = within(await screen.findByTestId('grid-filtered-empty'));
-    expect(diagnosis.getByText(/No tasks match both filters/)).toBeInTheDocument();
-    expect(diagnosis.getByText('Overdue')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Drop Overdue' }));
-    expect(await screen.findByText('Planning')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Remove Overdue filter/)).not.toBeInTheDocument();
   });
 });
 
@@ -2010,5 +1438,100 @@ describe('GridView — phone overflow menu (#1710, web rules 110–112)', () => 
     await user.click(screen.getByRole('menuitem', { name: 'Add child task' }));
     const dialog = await screen.findByRole('dialog', { name: /task form/i });
     expect(within(dialog).getByTestId('parent-id')).toHaveTextContent('t3');
+  });
+});
+
+describe('GridView — shared filter', () => {
+  beforeEach(() => {
+    useTaskDrawerStore.setState({ task: null, projectId: null });
+    projectMethodology = 'AGILE'; // flat
+    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
+  });
+
+  it('shows only the rows the server matched and counts them against every row', async () => {
+    await renderGrid([`/projects/proj-1/grid?owner=${R1}`]);
+    expect(await screen.findByText('Requirements')).toBeInTheDocument();
+    expect(screen.queryByText('Design')).not.toBeInTheDocument();
+    expect(screen.getByTestId('filter-result')).toHaveTextContent('2 of 3 rows');
+    expect(
+      screen.getByRole('button', { name: 'Remove Owner: Alice Smith filter' }),
+    ).toBeInTheDocument();
+  });
+
+  it('writes a pick to the URL under the shared key', async () => {
+    const user = userEvent.setup();
+    const { search } = await renderGridWithRouter();
+    await user.click(await screen.findByRole('button', { name: 'Filter' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Bob Jones/ }));
+    await waitFor(() => expect(search()).toBe(`?owner=${R2}`));
+    expect(screen.queryByText('Planning')).not.toBeInTheDocument();
+  });
+
+  it('restores a link made with the older label key and an owner name', async () => {
+    const { search } = await renderGridWithRouter([
+      `/projects/proj-1/grid?owner=Alice%20Smith&fl=${L1}`,
+    ]);
+    expect(
+      await screen.findByRole('button', { name: 'Remove Label: Needs review filter' }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(Object.fromEntries(new URLSearchParams(search()))).toEqual({ owner: R1, label: L1 }),
+    );
+  });
+
+  it('still resolves an old link while the open drawer writes the same URL', async () => {
+    useTaskDrawerStore.setState({ task: mockTasks[2], projectId: 'proj-1' });
+    const { search } = await renderGridWithRouter(['/projects/proj-1/grid?owner=Alice%20Smith']);
+    await waitFor(() => expect(new URLSearchParams(search()).get('owner')).toBe(R1));
+    expect(new URLSearchParams(search()).get('task')).toBe('t3');
+  });
+
+  it('says when nothing matches, and Clear filters brings the rows back', async () => {
+    const user = userEvent.setup();
+    await renderGrid([`/projects/proj-1/grid?owner=${R3}`]);
+    expect(await screen.findByText('No tasks match these filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /export tasks as csv/i })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('Planning')).toBeInTheDocument();
+  });
+
+  it('keeps the parents of a match in the outline', async () => {
+    projectMethodology = 'HYBRID'; // outline
+    await renderGrid(['/projects/proj-1/grid?critical=1']);
+    expect(await screen.findByText('Requirements')).toBeInTheDocument();
+    expect(screen.getByText('Planning')).toBeInTheDocument();
+    expect(screen.queryByText('Design')).not.toBeInTheDocument();
+  });
+
+  it('removing the Overdue chip reverts the derived flat view to the persisted mode', async () => {
+    projectMethodology = 'HYBRID';
+    const user = userEvent.setup();
+    await renderGrid(['/projects/proj-1/grid?due=overdue']);
+    await screen.findByRole('grid', { name: /item list/i });
+    await user.click(screen.getByRole('button', { name: 'Remove Overdue filter' }));
+    expect(await screen.findByRole('treegrid', { name: /outline task tree/i })).toBeInTheDocument();
+  });
+
+  it('exports only the matched rows', async () => {
+    const user = userEvent.setup();
+    exportTasksToCsv.mockClear();
+    await renderGrid(['/projects/proj-1/grid?critical=1']);
+    await user.click(await screen.findByRole('button', { name: /export tasks as csv/i }));
+    const rows = exportTasksToCsv.mock.calls[0][0] as Task[];
+    expect(rows.map((t) => t.id)).toEqual(['t2']);
+  });
+
+  it('draws no rows until an opening filter is answered, but shows its chip', async () => {
+    matchStatusMock = 'first-load';
+    await renderGrid(['/projects/proj-1/grid?critical=1']);
+    expect(await screen.findByRole('button', { name: 'Remove Critical filter' })).toBeInTheDocument();
+    expect(screen.queryByText('Planning')).not.toBeInTheDocument();
+  });
+
+  it('keeps every row when the filter fails, and says so', async () => {
+    matchStatusMock = 'error';
+    await renderGrid(['/projects/proj-1/grid?critical=1']);
+    expect(await screen.findByText('Planning')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Filter not applied, showing all');
   });
 });

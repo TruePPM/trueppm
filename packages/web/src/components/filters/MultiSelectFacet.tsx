@@ -1,13 +1,7 @@
 /**
- * The shared multi-select facet control — one trigger + one panel, used by the
- * Grid's Owner, Status and Label facets. ADR-0624, issue #2387.
- *
- * #2383 built this keyboard model once, inside `LabelFacet`. #2387 adds two more
- * facets to the same toolbar, and the design's whole premise is that the three
- * read as one coherent set: same trigger, same panel, same chip, same keys. So
- * the machinery moved here and `LabelFacet` / `OwnerFacet` / `StatusFacet` are
- * now thin wrappers that supply options and copy. Three copies of a roving
- * tabindex would have drifted within one release.
+ * The multi-select facet control — one trigger + one panel — behind `LabelFacet` on the
+ * product backlog and the v1 Board (ADR-0624). The Grid, Board and Schedule filter through
+ * `shared/FilterBar` instead.
  *
  * Why this is still not `FacetDropdown` (the program-backlog Type/Tags control):
  * that component makes every option its own tab stop and has no room for a

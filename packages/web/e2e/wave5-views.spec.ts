@@ -156,8 +156,8 @@ test.describe('Grid view — Flat mode (#334)', () => {
     await expect(page.getByRole('grid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
   });
 
-  test('renders search input in the toolbar', async ({ page }) => {
-    await expect(page.getByRole('searchbox', { name: 'Search tasks' })).toBeVisible();
+  test('renders the Filter button in the toolbar', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
   });
 
   test('renders status pills for Done and Not started', async ({ page }) => {
@@ -173,8 +173,8 @@ test.describe('Grid view — Flat mode (#334)', () => {
   });
 
   test('search filters rows by task name', async ({ page }) => {
-    const input = page.getByRole('searchbox', { name: 'Search tasks' });
-    await input.fill('Design');
+    await page.getByRole('button', { name: 'Filter', exact: true }).click();
+    await page.getByRole('searchbox', { name: 'Search tasks' }).fill('Design');
     await expect(page.getByText('Design Sprint')).toBeVisible();
     await expect(page.getByText('Backend Build')).toBeHidden();
   });

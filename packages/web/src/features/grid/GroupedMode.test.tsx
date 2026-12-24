@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GroupedMode } from './GroupedMode';
-import { emptyFilters } from './filters';
 import type { Task } from '@/types';
 
 beforeEach(() => {
@@ -121,7 +120,7 @@ function renderGrouped(
   props: Partial<Parameters<typeof GroupedMode>[0]> = {},
 ) {
   return render(
-    <GroupedMode groupBy={groupBy} filters={emptyFilters()} onClearFilters={vi.fn()} {...props} />,
+    <GroupedMode groupBy={groupBy} match={null} onClearFilters={vi.fn()} {...props} />,
   );
 }
 
@@ -191,7 +190,7 @@ describe('GroupedMode — group key resolution', () => {
     render(
       <GroupedMode
         groupBy="phase"
-        filters={{ search: 'no-match', ownerIds: [], statuses: [], dueFilter: 'all', labelIds: [] as const }}
+        match={new Set<string>()}
         onClearFilters={vi.fn()}
       />,
     );
@@ -202,7 +201,7 @@ describe('GroupedMode — group key resolution', () => {
     render(
       <GroupedMode
         groupBy="phase"
-        filters={{ search: 'no-match', ownerIds: [], statuses: [], dueFilter: 'all', labelIds: [] as const }}
+        match={new Set<string>()}
         onClearFilters={vi.fn()}
         filteredEmptyState={<p>Two facets are fighting</p>}
       />,

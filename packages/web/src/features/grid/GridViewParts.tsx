@@ -4,29 +4,25 @@
  * These are extracted for one measured reason: `GridView`'s cognitive complexity
  * lived almost entirely in its JSX, not in its state. With the render tree stubbed
  * out the component body scores nothing — the conditional density of the tree
- * (mode switch, toast, facet row) was carrying the whole number. Each piece below is
+ * (mode switch, toast) was carrying the whole number. Each piece below is
  * a self-contained conditional region, so the shell reads as composition instead of
  * a wall of `{cond && …}`.
  */
 
-import type { ComponentProps, Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
-import type { Task, TaskStatus } from '@/types';
-import { LabelFacet } from '@/components/filters/LabelFacet';
-import { OwnerFacet } from '@/components/filters/OwnerFacet';
-import { StatusFacet } from '@/components/filters/StatusFacet';
+import type { ReactNode } from 'react';
+import type { Task } from '@/types';
 import { FlatMode } from './FlatMode';
 import { GroupedMode } from './GroupedMode';
 import { OutlineMode } from './OutlineMode';
 import { TaskFormModal } from '@/features/board/TaskFormModal';
-import type { GridFilterState } from './filters';
+import type { GridMatch } from './filters';
 import type { GridGroupBy, GridMode } from './persistence';
-import type { GridFacetKey } from './useGridUrlFilters';
 
 /** The one visible mode. Exactly one of the three renders; there is no "none" state. */
 export function GridModeBody({
   mode,
   groupBy,
-  filters,
+  match,
   onClearFilters,
   filteredEmptyState,
   onOpenDetail,
@@ -36,7 +32,7 @@ export function GridModeBody({
 }: {
   mode: GridMode;
   groupBy: GridGroupBy;
-  filters: GridFilterState;
+  match: GridMatch;
   onClearFilters: () => void;
   filteredEmptyState: ReactNode;
   onOpenDetail: (task: Task) => void;
@@ -47,7 +43,7 @@ export function GridModeBody({
   if (mode === 'outline') {
     return (
       <OutlineMode
-        filters={filters}
+        match={match}
         onClearFilters={onClearFilters}
         filteredEmptyState={filteredEmptyState}
         expandAllCounter={expandAllCounter}
@@ -59,7 +55,7 @@ export function GridModeBody({
     return (
       <GroupedMode
         groupBy={groupBy}
-        filters={filters}
+        match={match}
         onClearFilters={onClearFilters}
         filteredEmptyState={filteredEmptyState}
         onOpenDetail={onOpenDetail}
@@ -69,91 +65,12 @@ export function GridModeBody({
   }
   return (
     <FlatMode
-      filters={filters}
+      match={match}
       onClearFilters={onClearFilters}
       filteredEmptyState={filteredEmptyState}
       onOpenDetail={onOpenDetail}
       canEdit={canEdit}
     />
-  );
-}
-
-/**
- * Owner · Status · Label, left→right — the same order the chip strip lists them in
- * below. One `openFacet` means opening any of the three closes the other two.
- */
-export function GridFacetRow({
-  ownerTriggerRef,
-  statusTriggerRef,
-  labelTriggerRef,
-  ownerCandidates,
-  ownerCounts,
-  ownerIds,
-  setOwnerIds,
-  statusCounts,
-  statuses,
-  setStatuses,
-  labels,
-  labelCounts,
-  labelIds,
-  setLabelIds,
-  openFacet,
-  setOpenFacet,
-  presentation,
-  onOpenLabelSettings,
-}: {
-  ownerTriggerRef: RefObject<HTMLButtonElement | null>;
-  statusTriggerRef: RefObject<HTMLButtonElement | null>;
-  labelTriggerRef: RefObject<HTMLButtonElement | null>;
-  ownerCandidates: ComponentProps<typeof OwnerFacet>['candidates'];
-  ownerCounts: ComponentProps<typeof OwnerFacet>['counts'];
-  ownerIds: string[];
-  setOwnerIds: Dispatch<SetStateAction<string[]>>;
-  statusCounts: ComponentProps<typeof StatusFacet>['counts'];
-  statuses: TaskStatus[];
-  setStatuses: Dispatch<SetStateAction<TaskStatus[]>>;
-  labels: ComponentProps<typeof LabelFacet>['labels'];
-  labelCounts: ComponentProps<typeof LabelFacet>['counts'];
-  labelIds: string[];
-  setLabelIds: Dispatch<SetStateAction<string[]>>;
-  openFacet: GridFacetKey | null;
-  setOpenFacet: (next: GridFacetKey | null) => void;
-  presentation: ComponentProps<typeof OwnerFacet>['presentation'];
-  onOpenLabelSettings: (() => void) | undefined;
-}) {
-  return (
-    <>
-      <OwnerFacet
-        triggerRef={ownerTriggerRef}
-        candidates={ownerCandidates}
-        counts={ownerCounts}
-        selected={ownerIds}
-        onChange={setOwnerIds}
-        open={openFacet === 'owner'}
-        onOpenChange={(next) => setOpenFacet(next ? 'owner' : null)}
-        presentation={presentation}
-      />
-      <StatusFacet
-        triggerRef={statusTriggerRef}
-        counts={statusCounts}
-        selected={statuses}
-        onChange={setStatuses}
-        open={openFacet === 'status'}
-        onOpenChange={(next) => setOpenFacet(next ? 'status' : null)}
-        presentation={presentation}
-      />
-      <LabelFacet
-        triggerRef={labelTriggerRef}
-        labels={labels}
-        counts={labelCounts}
-        selected={labelIds}
-        onChange={setLabelIds}
-        open={openFacet === 'label'}
-        onOpenChange={(next) => setOpenFacet(next ? 'label' : null)}
-        presentation={presentation}
-        onOpenLabelSettings={onOpenLabelSettings}
-      />
-    </>
   );
 }
 

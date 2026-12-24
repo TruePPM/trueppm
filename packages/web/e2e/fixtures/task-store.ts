@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { taskMatchBody } from './task-match';
 
 /**
  * A **stateful** task store for specs that assert on the DOM *after* a write.
@@ -206,6 +207,8 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
   // closure, and each fulfils the route itself.
   const handleGet = async (route: Route, id: string | undefined) => {
     if (id === undefined) {
+      const match = taskMatchBody(route.request().url(), rows);
+      if (match) return route.fulfill(json(match));
       return route.fulfill(json({ count: rows.length, next: null, previous: null, results: rows }));
     }
     const row = rows.find((r) => r.id === id);

@@ -1,3 +1,4 @@
+import { taskMatchBody } from './task-match';
 import type { Page } from '@playwright/test';
 
 import { installSchemaGuard } from './schema-guard';
@@ -717,7 +718,10 @@ export async function setupApiMocks(page: Page, opts: ApiMockOptions = {}): Prom
   // ----- Tasks + dependencies (default-only — most tests override) -----
   await page.route('**/api/v1/tasks/**', (route) => {
     if (route.request().method() === 'GET') {
-      return route.fulfill(jsonResponse(paginated(opts.tasks ?? [])));
+      const rows = (opts.tasks ?? []) as Record<string, unknown>[];
+      return route.fulfill(
+        jsonResponse(taskMatchBody(route.request().url(), rows) ?? paginated(rows)),
+      );
     }
     return route.continue();
   });

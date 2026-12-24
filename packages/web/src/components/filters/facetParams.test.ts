@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OWNER_PARAM, STATUS_PARAM, parseIdList, serializeIdList } from './facetParams';
+import { parseIdList, serializeIdList } from './facetParams';
 import { parseLabelIds, serializeLabelIds } from './labelFilter';
 
 describe('parseIdList', () => {
@@ -40,14 +40,6 @@ describe('serializeIdList', () => {
 
   it('round-trips through parse', () => {
     expect(parseIdList(serializeIdList(['x', 'y', 'z']))).toEqual(['x', 'y', 'z']);
-  });
-});
-
-describe('param keys', () => {
-  it('keeps the keys the Grid already shipped', () => {
-    // Renaming either would break every existing bookmark for no gain.
-    expect(OWNER_PARAM).toBe('owner');
-    expect(STATUS_PARAM).toBe('status');
   });
 });
 

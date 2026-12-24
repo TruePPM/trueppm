@@ -4,14 +4,14 @@ import { getPhase } from './getPhase';
 import { GridFilteredEmptyState } from './GridEmptyState';
 import { GridSurface } from './GridSurface';
 import { type ListItem } from './VirtualRows';
-import type { GridFilterState } from './filters';
+import type { GridMatch } from './filters';
 import { useGridTaskRows, useUrlSyncedGridSort } from './useGridTaskRows';
 
 interface FlatModeProps {
-  filters: GridFilterState;
+  /** Ids that survive the shared filter; null when nothing is filtering. */
+  match: GridMatch;
   onClearFilters: () => void;
-  /** Overrides the default filtered-empty state — the Grid supplies one
-   *  carrying the multi-facet diagnosis (#2387). */
+  /** Overrides the default filtered-empty state. */
   filteredEmptyState?: ReactNode;
   onOpenDetail?: (task: Task) => void;
   /** Member+ authoring (#2145) — gates the per-row select checkbox. */
@@ -23,10 +23,10 @@ interface FlatModeProps {
  * with no hierarchy. Reads filter/search state from the GridView shell.
  *
  * Mirrors the legacy `TaskListView` body without the toolbar (the shell owns
- * search, filter chips, and bulk-action chrome).
+ * the filter bar and bulk-action chrome).
  */
 export function FlatMode({
-  filters,
+  match,
   onClearFilters,
   onOpenDetail,
   canEdit = true,
@@ -44,7 +44,7 @@ export function FlatMode({
     handleRename,
     tasksById,
     filtered,
-  } = useGridTaskRows({ filters, sort });
+  } = useGridTaskRows({ match, sort });
 
   const listItems = useMemo<ListItem[]>(
     () =>

@@ -4,7 +4,7 @@
  * A phase's status is computed server-side (`status_source`). The pill must read
  * as derived (dashed, the word "rolled up", a sr-only completion), an empty
  * phase must show an em dash rather than Not started, and a committed leaf keeps
- * the plain pill. Boilerplate mirrors grid-owner-status-facets.spec.ts.
+ * the plain pill. Boilerplate mirrors grid-shared-filter.spec.ts.
  */
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';

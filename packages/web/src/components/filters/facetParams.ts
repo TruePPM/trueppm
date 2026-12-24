@@ -1,24 +1,8 @@
 /**
- * Query-string primitives shared by every multi-select facet (Owner, Status,
- * Label). ADR-0624, issue #2387.
- *
- * One parser and one serializer, so the three facets cannot drift into three
- * subtly different list formats. The format is deliberately the one `?fl=`
- * shipped with in ADR-0620: a comma-separated list of opaque ids.
- *
- * Why that matters for backward compatibility: a **one-value param is just a
- * one-item list**. Every `?owner=Alice&status=IN_PROGRESS` link that worked
- * against the old single-value fields parses to `['Alice']` / `['IN_PROGRESS']`
- * and resolves exactly as before — no redirect, no migration notice, no
- * "your link is out of date" state to design.
+ * List codec for a comma-separated query value of opaque ids. The shared task filter has
+ * its own validating parser (`shared/sharedFilters`); this one serves the older `?fl=`
+ * label facet on the backlog and v1 board pages.
  */
-
-/** Query key for the Owner facet. Comma-separated resource ids (or names — see
- *  `taskMatchesOwners` for why both are accepted). */
-export const OWNER_PARAM = 'owner';
-
-/** Query key for the Status facet. Comma-separated `TaskStatus` values. */
-export const STATUS_PARAM = 'status';
 
 /**
  * Parse a comma-separated param value into ids, dropping blanks and duplicates
