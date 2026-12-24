@@ -428,6 +428,25 @@ describe('cpmWorker held drop (#5194)', () => {
     });
   });
 
+  describe('held by a task in another project', () => {
+    const X: CpmTask = { ...P, id: 'X', name: '', external: true };
+    const fromX = { ...FS, sourceId: 'X' } as CpmEdge;
+    const drop = (tasks: CpmTask[], edges: CpmEdge[], newStartIso: string) => {
+      send({ type: 'DRAG_START', draggedTaskId: 'A', subgraph: { tasks, edges } });
+      send({ type: 'DRAG_MOVE', seq: 1, newStartIso });
+      return lastResult();
+    };
+
+    it.each([
+      ['only the other project holds it', [X, A], [fromX], '2025-01-08', '2025-01-13', true],
+      ['a task here holds it as far', [X, P, A], [fromX, FS], '2025-01-08', '2025-01-13', false],
+      ['only a task here holds it', [P, A], [FS], '2025-01-08', '2025-01-13', false],
+      ['the drop is later than the hold', [X, A], [fromX], '2025-01-20', '2025-01-20', false],
+    ])('%s', (_name, tasks, edges, to, draggedStart, heldByOtherProject) => {
+      expect(drop(tasks, edges, to)).toMatchObject({ draggedStart, heldByOtherProject });
+    });
+  });
+
   it('answers no drop on a resize', () => {
     send({ type: 'RESIZE_START', resizedTaskId: 'A', subgraph: SUBGRAPH_A });
     send({ type: 'RESIZE_MOVE', seq: 1, newDurationDays: 8 });

@@ -242,6 +242,7 @@ export function useDragCpm({
               draggedStart: msg.draggedStart ?? null,
               draggedAtDayEnd: msg.draggedAtDayEnd ?? false,
               draggedStartFor: msg.forStartIso ?? null,
+              heldByOtherProject: msg.heldByOtherProject ?? false,
             },
       );
 

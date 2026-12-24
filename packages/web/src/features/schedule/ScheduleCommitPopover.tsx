@@ -25,6 +25,13 @@ export type CommitAction =
       kind: 'reschedule';
       oldStartIso: string;
       newStartIso: string;
+      /**
+       * The start-no-earlier-than date Confirm saves, set only when the preview keeps
+       * the task where it is because of a task in another project. The dates then do
+       * not change on screen, so the popover names the date being saved instead of a
+       * move, and says who holds the task.
+       */
+      heldSaveIso?: string;
       /** The preview worker's cascade summary — downstream count and finish shift (#4314). */
       cascade?: DragCascadeSummary | null;
     }
@@ -233,8 +240,15 @@ export function ScheduleCommitPopover({
       : 'Resize task?';
   const verb = action.kind === 'reschedule' ? 'Reschedule' : 'Resize';
 
-  const changeText =
-    action.kind === 'reschedule'
+  const heldSaveIso = action.kind === 'reschedule' ? action.heldSaveIso : undefined;
+  const heldNote =
+    action.kind === 'reschedule' && heldSaveIso && !demoRefusal
+      ? `A task in another project keeps this one at ${formatShortDate(action.newStartIso)} in the preview. The server decides when you save.`
+      : null;
+
+  const changeText = heldSaveIso
+    ? `Start no earlier than ${formatShortDate(heldSaveIso)}`
+    : action.kind === 'reschedule'
       ? `${formatShortDate(action.oldStartIso)} → ${formatShortDate(action.newStartIso)}`
       : `${action.oldDurationDays}d → ${action.newDurationDays}d`;
 
@@ -263,9 +277,13 @@ export function ScheduleCommitPopover({
       aria-describedby={
         demoRefusal
           ? 'schedule-commit-demo-notice'
-          : cascadeText
-            ? 'schedule-commit-change schedule-commit-cascade'
-            : 'schedule-commit-change'
+          : [
+              'schedule-commit-change',
+              heldNote && 'schedule-commit-held',
+              cascadeText && 'schedule-commit-cascade',
+            ]
+              .filter(Boolean)
+              .join(' ')
       }
       // ADR-0064 — Schedule canvas overlays are desktop-only.
       className="fixed z-[70] hidden lg:block bg-neutral-surface border border-neutral-border rounded-card p-3"
@@ -281,6 +299,16 @@ export function ScheduleCommitPopover({
       >
         {changeText}
       </div>
+
+      {heldNote && (
+        <div
+          id="schedule-commit-held"
+          data-testid="commit-popover-held"
+          className="mt-0.5 text-xs text-neutral-text-secondary"
+        >
+          {heldNote}
+        </div>
+      )}
 
       {cascadeText && (
         <div

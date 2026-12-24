@@ -350,4 +350,9 @@ export interface ResultMessage {
    * `draggedStart` must check that this matches the drop it is acting on (#5194).
    */
   forStartIso?: string | null;
+  /**
+   * True when `draggedStart` is held by a task in another project: the same pass
+   * without those anchors places the task earlier. Computed for a DRAG_MOVE only.
+   */
+  heldByOtherProject?: boolean;
 }

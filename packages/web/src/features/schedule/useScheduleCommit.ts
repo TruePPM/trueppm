@@ -67,6 +67,8 @@ export interface ScheduleCommitState {
   newStart: string;
   newFinish: string;
   newDuration: number;
+  /** For a milestone, whether the shown position sits at the end of its day. */
+  newAtDayEnd?: boolean;
   /** Viewport coordinates for the popover anchor (center-x, top-y of bar). */
   anchor: { x: number; y: number };
   /** The refusal from a failed PATCH, or null — the popover reads its own Confirm label off it. */
@@ -283,7 +285,7 @@ export function heldDropPosition(
   taskId: string,
   dropIso: string,
   snappedDropIso: string,
-): { start: string; atDayEnd: boolean } | null {
+): { start: string; atDayEnd: boolean; byOtherProject: boolean } | null {
   if (cascade?.taskId !== taskId) return null;
   const start = cascade.draggedStart;
   if (!start || cascade.draggedStartFor !== dropIso) return null;
@@ -292,7 +294,7 @@ export function heldDropPosition(
     ? isoFromUtcMs(new Date(start + 'T00:00:00Z').getTime() + DAY_MS)
     : start;
   if (heldInstantIso <= snappedDropIso) return null;
-  return { start, atDayEnd };
+  return { start, atDayEnd, byOtherProject: cascade.heldByOtherProject ?? false };
 }
 
 export function useScheduleCommit({
@@ -428,11 +430,17 @@ export function useScheduleCommit({
       // gesture that moved nothing is the wrong place to ask for an invisible
       // constraint edit — so nothing is written, and the toast says so rather
       // than leaving the release silent.
-      if (
-        held &&
+      //
+      // Not when a task in ANOTHER project is what holds it. The server may leave
+      // that link out (a project still in draft is not in the program pass) and the
+      // client is not told, so refusing here would lose a drop the server accepts.
+      // The popover opens instead, says what is held and what will be saved, and the
+      // server decides (ADR-0599).
+      const staysPut =
+        held !== null &&
         shown.newStart === task.start &&
-        (!task.isMilestone || shownAtDayEnd === Boolean(task.milestoneAtDayEnd))
-      ) {
+        (!task.isMilestone || shownAtDayEnd === Boolean(task.milestoneAtDayEnd));
+      if (staysPut && !held.byOtherProject) {
         setScheduleActionToast({
           message: `This task can't start before ${formatDayLabel(task.start)} — it stays where it is, and the drop wasn't saved.`,
         });
@@ -465,6 +473,7 @@ export function useScheduleCommit({
           kind: 'reschedule',
           oldStartIso: task.start,
           newStartIso: shown.newStart,
+          ...(staysPut ? { heldSaveIso: proposed.newStart } : {}),
         },
         originalStart: task.start,
         originalFinish: task.finish,
@@ -473,6 +482,7 @@ export function useScheduleCommit({
         newStart: shown.newStart,
         newFinish: shown.newFinish,
         newDuration: shown.newDuration,
+        ...(task.isMilestone ? { newAtDayEnd: shownAtDayEnd } : {}),
         anchor,
         error: null,
         demoRefusal: false,
@@ -800,7 +810,13 @@ export function useScheduleCommit({
             // kind of value the keyboard path sends — while the optimistic bar
             // stays at the held start the popover named (#5194).
             planned_start: plannedStart,
-            optimistic: { start: newStart, finish: newFinish },
+            // A held milestone keeps the end-of-day edge too: when the server also
+            // holds it, no date moves, so no later event would restore it.
+            optimistic: {
+              start: newStart,
+              finish: newFinish,
+              ...(state.newAtDayEnd ? { milestoneAtDayEnd: true } : {}),
+            },
             // This popover is already anchored at the moved bar, so it renders the
             // demo's refusal itself (ADR-1197 D3) and the global toast stands down.
             // The keyboard and snap paths deliberately do NOT set this: they have no

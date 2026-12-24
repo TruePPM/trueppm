@@ -102,6 +102,21 @@ describe('ScheduleCommitPopover', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
+  it('names the date being saved and the hold when another project keeps the task in place', () => {
+    renderPopover({
+      action: makeRescheduleAction({
+        oldStartIso: '2026-06-05',
+        newStartIso: '2026-06-05',
+        heldSaveIso: '2026-05-20',
+      }),
+    });
+    expect(screen.getByText('Start no earlier than May 20')).toBeInTheDocument();
+    expect(screen.queryByText(/→/)).toBeNull();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      /another project keeps this one at Jun 5 in the preview\. The server decides when you save\./,
+    );
+  });
+
   it('renders the Resize title and duration range for resize actions', () => {
     renderPopover({ action: makeResizeAction() });
     expect(screen.getByText('Resize task?')).toBeInTheDocument();

@@ -530,8 +530,13 @@ export function useRescheduleTask() {
                 // moved. Clear it: a later CPM delta whose finish equals this
                 // optimistic one would otherwise keep it, and this hook does not
                 // re-fetch. The WebSocket handler re-fetches a baselined row left
-                // without a value (#4203).
-                baselineFinishVarianceDays: undefined,
+                // without a value (#4203). A drop held in place moved no finish and
+                // brings no delta to refetch on, so its value stays.
+                baselineFinishVarianceDays:
+                  optimistic.finish === t.finish &&
+                  Boolean(optimistic.milestoneAtDayEnd) === Boolean(t.milestoneAtDayEnd)
+                    ? t.baselineFinishVarianceDays
+                    : undefined,
               };
             })
           : old,

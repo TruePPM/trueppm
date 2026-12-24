@@ -787,10 +787,10 @@ function mapDependency(d: ApiDependency): TaskLink {
  * Map the project's dependency rows, marking each link whose predecessor lives in
  * another project with that task's stored dates.
  *
- * An incoming cross-project link that holds nothing is dropped: one still pending
- * the downstream team's acceptance is outside the server's network (ADR-0120 D2),
- * and a predecessor with no dates (it left the schedulable set, ADR-1152) has none
- * to hold a successor at.
+ * An incoming cross-project link still pending the downstream team's acceptance is
+ * dropped: it is outside the server's network (ADR-0120 D2), and accepting it
+ * refetches this list. A predecessor with no dates (it left the schedulable set,
+ * ADR-1152) has none to hold a successor at, so its link is kept with a null anchor.
  */
 function mapProjectDependencies(deps: ApiDependency[], projectId: string): TaskLink[] {
   const mapped: TaskLink[] = [];
@@ -800,18 +800,29 @@ function mapProjectDependencies(deps: ApiDependency[], projectId: string): TaskL
       mapped.push(mapDependency(d));
       continue;
     }
-    if (d.pending_acceptance || !card.early_start || !card.early_finish) continue;
+    if (d.pending_acceptance) continue;
     mapped.push({
       ...mapDependency(d),
-      externalPredecessor: {
-        start: card.early_start,
-        finish: card.early_finish,
-        isMilestone: card.is_milestone,
-        milestoneAtDayEnd: card.milestone_at_day_end,
-      },
+      externalPredecessor:
+        card.early_start && card.early_finish
+          ? {
+              start: card.early_start,
+              finish: card.early_finish,
+              isMilestone: card.is_milestone,
+              milestoneAtDayEnd: card.milestone_at_day_end,
+            }
+          : null,
     });
   }
   return mapped;
+}
+
+/**
+ * Whether the cached links carry dates of tasks in another project, which only a
+ * recalculation changes: no dependency event is sent when that project moves.
+ */
+export function holdsOtherProjectDates(links: readonly TaskLink[] | undefined): boolean {
+  return links?.some((l) => l.externalPredecessor !== undefined) ?? false;
 }
 
 /**
@@ -1255,6 +1266,10 @@ export function useScheduleTasks(
       return mapProjectDependencies(allDeps, resolvedId!);
     },
     enabled,
+    // Another project's dates go stale with the tasks when the socket is not
+    // delivering, so they are polled with them. A list without any needs no poll.
+    refetchInterval: (query) =>
+      holdsOtherProjectDates(query.state.data) ? fallbackInterval : false,
   });
 
   // ADR-1197 D4 — the read-only demo's preview overlay. Laid over the query's data
@@ -1283,7 +1298,7 @@ export function useScheduleTasks(
   // task. Without this the Gantt rendered every critical-path arrow as
   // non-critical, since the old code read a field that never existed.)
   const links = useMemo(() => {
-    const rawLinks = linksQuery.data?.filter((l) => !l.externalPredecessor);
+    const rawLinks = linksQuery.data?.filter((l) => l.externalPredecessor === undefined);
     if (!rawLinks) return undefined;
     if (!tasks) return rawLinks;
     const criticalTaskIds = new Set(tasks.filter((t) => t.isCritical).map((t) => t.id));

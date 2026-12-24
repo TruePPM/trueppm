@@ -3376,6 +3376,35 @@ describe('useProjectWebSocket — presence and CPM handlers', () => {
     },
   );
 
+  // A program pass that moves only the OTHER project sends this project cpm_complete and
+  // nothing else, so it is the one signal that a cached anchor's dates are stale.
+  it.each([
+    ['dated anchor', { start: '2027-03-01', finish: '2027-03-12' }, true],
+    ['anchor with no dates yet', null, true],
+    ['no link from another project', undefined, false],
+  ])('cpm_complete refetches the links when the cache holds: %s', (_name, anchor, refetches) => {
+    vi.useFakeTimers();
+    qc.setQueryData(
+      ['dependencies', 'proj-1'],
+      [
+        { id: 'local', sourceId: 'a', targetId: 'b', type: 'FS', lag: 0 },
+        { id: 'in', sourceId: 'x', targetId: 'b', type: 'FS', lag: 0, externalPredecessor: anchor },
+      ],
+    );
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatch('cpm_complete', { project_finish: '2026-12-01' });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    const calls = invalidateSpy.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
+    expect(calls.includes('["dependencies","proj-1"]')).toBe(refetches);
+    expect(calls).not.toContain('["tasks","proj-1"]');
+    vi.useRealTimers();
+  });
+
   it('falls back to a generated timestamp when cpm_complete omits project_finish', () => {
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
 

@@ -664,9 +664,11 @@ export interface TaskLink {
    * stored dates the API discloses for it (the ADR-0120 D5 card), which is all this
    * client holds about that task. `useScheduleTasks` returns such links as
    * `externalLinks`, never in `links`, so `links` keeps meaning "links whose
-   * predecessor is a loaded task".
+   * predecessor is a loaded task". Null when that task has no dates today: the link
+   * holds nothing and neither list returns it, but the cache keeps it so that a
+   * recalculation which dates the task is known to matter here.
    */
-  externalPredecessor?: ExternalLinkAnchor;
+  externalPredecessor?: ExternalLinkAnchor | null;
 }
 
 /** The stored dates of a predecessor in another project (see {@link TaskLink.externalPredecessor}). */
@@ -1383,6 +1385,13 @@ export interface DragCascadeSummary {
    * `draggedStart` only when this equals the drop being committed (#5194).
    */
   draggedStartFor?: string | null;
+  /**
+   * True when a task in another project is what holds `draggedStart`: without that
+   * link the preview would place the task earlier. The client cannot tell whether
+   * the server applies the link (it leaves out a project still in draft), so a drop
+   * held this way is never refused in the browser.
+   */
+  heldByOtherProject?: boolean;
 }
 
 /** Drag state machine phases */
