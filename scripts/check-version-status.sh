@@ -56,7 +56,7 @@ FWD_WAIVERS_DEFAULT="packages/website/docs-forward-tense-waivers.txt"
 # Files outside docs_root that the tense and stale-currency scans must still
 # reach, relative to REPO_ROOT (#3996).
 #
-# The CLAUDE.md rule has always said the version-status discipline applies to
+# The .claude/rules/docs.md rule has always said the version-status discipline applies to
 # "any file under packages/website/src/content/docs/ (and README.md)", but this
 # script only ever walked the docs tree — so README was in scope by policy and
 # out of scope by implementation. `remove-ships-in-callouts.sh` already knew
@@ -1509,7 +1509,7 @@ for any task with a start.' || return 1
   wv_case "waiver-page-gone" expect-fail "$(printf 'page.md 1\ngone.md 1')" || return 1
 
   # -- Files outside docs_root (#3996) ---------------------------------------
-  # README.md is named by the CLAUDE.md rule and was never walked by the scan.
+  # README.md is named by the .claude/rules/docs.md rule and was never walked by the scan.
   # These cases pin the three properties the extension has to hold: an extra
   # file IS scanned, a missing one is a silent no-op rather than a crash, and
   # it is exempt from the declaration ratchet (it has no front matter and no

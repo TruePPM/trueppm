@@ -577,7 +577,7 @@ resolve_previous_chart_version() {
   # outranks beta.7 under SemVer precedence, so the skip had gone inert on
   # its own before removal. Unlike resolve-prev-web-image.sh's
   # SKIP_PREV_WEB_VERSIONS (which this function's withdrawn-release handling
-  # is otherwise meant to mirror, per CLAUDE.md), this resolver has no
+  # is otherwise meant to mirror, per .claude/rules/upgrade.md), this resolver has no
   # strictly-below-HEAD self-exclusion mode for a tag build to rediscover
   # beta.7 through — it is only ever called with "at or below HEAD", from
   # helm:upgrade/helm:demo-upgrade on MR/main/schedule pipelines, never from a

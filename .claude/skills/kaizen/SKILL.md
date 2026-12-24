@@ -183,9 +183,9 @@ For each "always use the X agent" rule in `~/.claude/CLAUDE.md`, look for eviden
 
 ### 1f. Documentation drift
 
-Diff `~/.claude/CLAUDE.md` and `CLAUDE.md` against actual recent practice surfaced in 1c–1e. Flag any mandate that practice has clearly abandoned.
+Diff `~/.claude/CLAUDE.md`, `CLAUDE.md` and `.claude/rules/*.md` against actual recent practice surfaced in 1c–1e. Flag any mandate that practice has clearly abandoned.
 
-The harness's own text degrades too. Before using it, verify every issue-number claim in `CLAUDE.md` against the tracker's current state, and every root cause recalled from memory against the job logs. A claim you could not verify is reported as unverified, not as fact.
+The harness's own text degrades too. Before using it, verify every issue-number claim in `CLAUDE.md` and `.claude/rules/*.md` against the tracker's current state, and every root cause recalled from memory against the job logs. A claim you could not verify is reported as unverified, not as fact.
 
 ### 1g. Gate yield — find-rate, not just skip-rate
 
