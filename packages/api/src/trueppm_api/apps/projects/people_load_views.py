@@ -47,7 +47,9 @@ class _PeopleLoadCellSerializer(serializers.Serializer[dict[str, Any]]):
     load_pct = serializers.IntegerField(
         allow_null=True, help_text="Whole-number percent; null when `reason` is set."
     )
-    overallocated = serializers.BooleanField(help_text="`load_pct` is over 100.")
+    overallocated = serializers.BooleanField(
+        help_text="`load_pct` is over 100, or work is booked in a week with no capacity."
+    )
     includes_estimate = serializers.BooleanField(
         help_text=(
             "The week's load includes a full-time estimate for an open task the person "
@@ -70,7 +72,7 @@ class _PeopleLoadPersonSerializer(serializers.Serializer[dict[str, Any]]):
     name = serializers.CharField()
     initials = serializers.CharField()
     job_role = serializers.CharField()
-    overallocated = serializers.BooleanField(help_text="Over 100% in at least one week.")
+    overallocated = serializers.BooleanField(help_text="Over-allocated in at least one week.")
     includes_estimate = serializers.BooleanField(
         help_text="At least one week's load includes a bare-assignee estimate (see `cells`)."
     )
@@ -237,6 +239,7 @@ class MePeopleLoadView(APIView):
         from trueppm_api.apps.projects.signal_privacy_services import (
             can_read_signal_for_projects,
         )
+        from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 
         parsed = _parse_params(request)
         if isinstance(parsed, Response):
@@ -265,7 +268,8 @@ class MePeopleLoadView(APIView):
         readable = can_read_signal_for_projects(request, schedulable, "capacity")
         project_ids = [pid for pid in schedulable if readable.get(pid)]
 
-        payload = compute_people_load(project_ids, week_start, weeks)
+        # Gate 1 leaves only projects where the caller is Scheduler or above.
+        payload = compute_people_load(project_ids, week_start, weeks, access=EVERY_BASELINE)
         if not project_ids and schedulable:
             # An Owner/Admin whose every project withholds the capacity signal is
             # not "without a role": say so, so the UI does not tell them to ask

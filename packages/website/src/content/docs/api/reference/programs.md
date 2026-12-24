@@ -288,7 +288,8 @@ not reach it. If a response does come back truncated, narrow the window or pass
 shape but not a meaning for `max_units`: from 0.4 the per-project endpoint states
 the resource's capacity **on that project** (the roster's `units_override` when one
 is set), while `resource-contention` spans several projects at once and therefore
-states the whole person — the resource's catalog-wide `max_units`. A client that
+states the whole person — the resource's catalog-wide `max_units`, or from 0.5 their
+workspace availability baseline where that is lower. A client that
 joins the two must not compare one against the other.
 
 Each task span in `resource-contention` (and the per-project

@@ -34,6 +34,8 @@ interface Props {
   weekStart: string; // YYYY-MM-DD Monday
   weekEnd: string; // YYYY-MM-DD Sunday
   utilPct: number;
+  /** The server's verdict; true at 0% when work is booked in a week with no capacity. */
+  overallocated: boolean;
   onClose: () => void;
 }
 
@@ -68,6 +70,7 @@ export function HeatmapCellDrawer({
   weekStart,
   weekEnd,
   utilPct,
+  overallocated,
   onClose,
 }: Props) {
   const headerId = `heatmap-drawer-${resourceId}-${weekLabel}`;
@@ -90,7 +93,7 @@ export function HeatmapCellDrawer({
   // it and returns focus to the trigger on close.
   const trapRef = useFocusTrap<HTMLDivElement>(true, onClose);
 
-  const isOverAllocated = utilPct > 100;
+  const noCapacity = overallocated && utilPct <= 100;
   const weekNum = weekLabel.includes('-W') ? `W${weekLabel.split('-W')[1]}` : weekLabel;
 
   return (
@@ -137,7 +140,12 @@ export function HeatmapCellDrawer({
               {weekNum} · {formatDateRange(weekStart, weekEnd)}
             </p>
           </div>
-          {isOverAllocated && <OverallocBadge value={`${utilPct}% over`} className="shrink-0" />}
+          {overallocated && (
+            <OverallocBadge
+              value={noCapacity ? 'No capacity' : `${utilPct}% over`}
+              className="shrink-0"
+            />
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -185,10 +193,12 @@ export function HeatmapCellDrawer({
         </div>
 
         {/* Footer — over-allocation delta */}
-        {isOverAllocated && data && data.length > 0 && (
+        {overallocated && data && data.length > 0 && (
           <div className="px-5 py-3 border-t border-neutral-border bg-semantic-critical-bg shrink-0">
             <p className="text-xs text-semantic-critical tppm-mono">
-              {utilPct - 100}% above capacity this week
+              {noCapacity
+                ? 'Booked with no capacity this week'
+                : `${utilPct - 100}% above capacity this week`}
             </p>
           </div>
         )}

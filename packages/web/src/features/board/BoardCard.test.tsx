@@ -757,6 +757,17 @@ describe('BoardCard', () => {
     expect(screen.getByText('1.4×')).toBeInTheDocument();
   });
 
+  it('says "No capacity" when there is no factor to show (#5113)', () => {
+    renderCard({
+      task: { ...baseTask, assignees: [{ resourceId: 'r1', name: 'Pat Chen', units: 1 }] },
+      overallocByResource: new Map([['r1', Infinity]]),
+      density: 'detailed',
+    });
+    expect(screen.getByText('No capacity')).toBeInTheDocument();
+    expect(screen.getByTitle(/Pat Chen — booked with no capacity during/)).toBeInTheDocument();
+    expect(screen.queryByText(/Infinity/)).not.toBeInTheDocument();
+  });
+
   it('applies the keyboard-focused ring when isKeyboardFocused', () => {
     const { container } = renderCard({ isKeyboardFocused: true });
     // `[data-board-card]`, not `[role="button"]`: the card root is a roleless

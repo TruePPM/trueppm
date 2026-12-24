@@ -24,6 +24,7 @@ import type {
   TaskScheduleRow,
 } from '@/api/types';
 import type { ExternalLinkStatus } from '@/lib/linkStatus';
+import type { CapacitySource } from '@/features/resource/resourceUtils';
 import { computeWbsCodes } from '@/utils/computeWbsCodes';
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency';
 import { fallbackPollInterval, useWsConnectionStore } from '@/stores/wsConnectionStore';
@@ -202,6 +203,9 @@ export interface ApiTask {
   assignee_is_overallocated?: boolean;
   // True when that load includes a full-time estimate for an assigned task with no tracked units (#3059).
   assignee_load_includes_estimate?: boolean;
+  /** The capacity a true `assignee_is_overallocated` was measured against; null otherwise. */
+  assignee_max_units?: string | null;
+  assignee_max_units_source?: CapacitySource | null;
   server_version?: number;
   // Sprint membership (issue #317) — null/absent when not in a sprint.
   sprint?: string | null;

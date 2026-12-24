@@ -63,14 +63,17 @@ export function CapacityPreflight({ capacity, points }: Props) {
   const itl = useIterationLabel();
   const { totals, members } = capacity;
   const membersSuppressed = capacity.capacity_suppressed === true;
-  // Rule 119: `available_hours === 0` means no one has capacity configured
-  // for this {itl} at all — the ratio is 0/0, undefined, not "0% on track"
+  // Rule 119: `available_hours === 0` with nothing committed means no one has
+  // capacity for this {itl} at all — the ratio is 0/0, undefined, not "0% on track"
   // (#3477). A real capacity (nonzero available_hours) with zero committed
   // hours is a real, well-defined zero (rule 416) — the server's `totals.label`
   // still computes `on_track` for it, so the client downgrades that case to
   // the neutral treatment below, mirroring the points chip's `pointsAllZero` guard.
   const hoursNotComputable = isNotComputable(totals.available_hours);
   const hoursCommittedAllZero = isZeroValue(totals.committed_hours);
+  // Hours committed against no capacity (everybody on leave) also have no ratio, but
+  // they are over capacity, not "no assignments".
+  const bookedWithoutCapacity = hoursNotComputable && totals.committed_hours > 0;
   const pointsChip = points ? capacityPointsChip(points.committed, points.capacity) : null;
   const pointsAllZero = pointsChip ? isZeroValue(pointsChip.total) : false;
   const ratioCapped = Math.min(totals.ratio, 1.5);
@@ -107,7 +110,23 @@ export function CapacityPreflight({ capacity, points }: Props) {
         )}
       </div>
 
-      {hoursNotComputable ? (
+      {bookedWithoutCapacity && (
+        <div className="flex items-center gap-4">
+          <div
+            aria-hidden="true"
+            className="shrink-0 w-[88px] h-[88px] rounded-full border-2 border-dashed border-semantic-critical flex items-center justify-center"
+          >
+            <span className="tppm-mono text-sm text-semantic-critical">—</span>
+          </div>
+          <div className="flex flex-col gap-1 min-w-0">
+            <p className="text-sm font-medium text-neutral-text-primary">
+              No capacity, <span className="tppm-mono">{totals.committed_hours}</span> h committed
+            </p>
+            <p className={`text-xs ${LABEL_COLOR.over_capacity}`}>{LABEL_COPY.over_capacity}</p>
+          </div>
+        </div>
+      )}
+      {hoursNotComputable && !bookedWithoutCapacity && (
         <div className="flex items-center gap-4">
           <div
             className="shrink-0 w-[88px] h-[88px] rounded-full border-2 border-dashed border-neutral-border flex items-center justify-center"
@@ -120,7 +139,8 @@ export function CapacityPreflight({ capacity, points }: Props) {
           </div>
           <p className="text-xs text-neutral-text-secondary">{NOT_COMPUTABLE_REASON}</p>
         </div>
-      ) : (
+      )}
+      {!hoursNotComputable && (
         <div className="flex items-start gap-4">
           <svg
             width={88}

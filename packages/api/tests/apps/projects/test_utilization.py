@@ -49,6 +49,7 @@ from trueppm_api.apps.projects.utilization import (
     peak_concurrent_units,
     resolve_working_calendar,
 )
+from trueppm_api.apps.resources.capacity import CapacityProfile, resolve_capacity
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
 User = get_user_model()
@@ -1171,7 +1172,7 @@ class TestWeeklyUtilForResourceDirectly:
     def _row(self, hrs: float, max_units: str, mask: int, days: dict) -> dict:
         return {
             "hours_per_day": hrs,
-            "max_units": max_units,
+            "_capacity": CapacityProfile(resolve_capacity(None, Decimal(max_units))),
             "_mask": mask,
             "_exc_ranges": [],
             "_days": days,
@@ -1185,7 +1186,12 @@ class TestWeeklyUtilForResourceDirectly:
         working_days/max_units, each round to a visibly different integer."""
         row = self._row(1.0, "2.0", 7, {"2026-03-02": {"hours": 2.0, "tasks": []}})  # Mon
         week_dates = [(date(2026, 3, 2), date(2026, 3, 8))]  # Mon..Sun
-        assert _weekly_util_for_resource(row, week_dates) == [33]
+        assert _weekly_util_for_resource(row, week_dates) == {
+            "util": [33],
+            "util_hours": [2.0],
+            "util_capacity_hours": [6.0],
+            "util_overallocated": [False],
+        }
 
     def test_zero_working_days_reads_as_zero_not_undefined_or_a_crash(self) -> None:
         """A calendar with no working day at all in the week (mask=0) makes
@@ -1193,14 +1199,19 @@ class TestWeeklyUtilForResourceDirectly:
         were positive (which would ZeroDivisionError)."""
         row = self._row(8.0, "1.0", 0, {})
         week_dates = [(date(2026, 3, 2), date(2026, 3, 8))]
-        assert _weekly_util_for_resource(row, week_dates) == [0]
+        assert _weekly_util_for_resource(row, week_dates) == {
+            "util": [0],
+            "util_hours": [0.0],
+            "util_capacity_hours": [0.0],
+            "util_overallocated": [False],
+        }
 
     def test_fractional_capacity_below_one_is_not_treated_as_zero(self) -> None:
         """capacity = 0.5 x 1 working day = 0.5 — strictly between 0 and 1, so
         the `> 0` guard (not `> 1`) must still take the real-ratio branch."""
         row = self._row(0.5, "1.0", 1, {"2026-03-02": {"hours": 0.25, "tasks": []}})  # Mon only
         week_dates = [(date(2026, 3, 2), date(2026, 3, 8))]
-        assert _weekly_util_for_resource(row, week_dates) == [50]
+        assert _weekly_util_for_resource(row, week_dates)["util"] == [50]
 
 
 @pytest.mark.django_db

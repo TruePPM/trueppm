@@ -230,8 +230,10 @@ a permission error.
 The Team summary's **over-allocated** count above the heatmap counts the people with a red
 cell in its next 8 weeks, so it uses the same capacity as the grid: the person's units on
 this project's roster and the project calendar when they have no calendar of their own. The
-**Over-allocated** tile on the project Overview measures against each person's default
-units and own calendar instead, so the two can differ for someone on a part-time roster
+**Over-allocated** tile on the project Overview, shown to Schedulers and above, measures
+against each person's default units and own calendar instead (from 0.5, both counts will use
+[workspace availability](#workspace-availability) where it is lower), so the two can differ
+for someone on a part-time roster
 slot or in a week with a project holiday. The Team summary is also not shown until the
 schedule has been computed, where the Overview reads 0.
 
@@ -259,6 +261,45 @@ Two things it deliberately does not change:
 - **`0` means zero, not "unset."** An override of `0` is a real value — rostered on this
   project, holding no capacity here — and is never read as an absent override. Clear the
   field instead to fall back to the resource's max units.
+
+:::note[Ships in 0.5]
+In 0.4 the API returns a person's capacity on a project without saying which of the two
+values it is. From 0.5 it will name the source, so an integration or an assistant can tell
+"half on this project" from "works half-time", and it will return the hours behind each
+load percent. The **overallocated** row in the attention feed will state the capacity it
+measured against, for example "Allocated 60% — over capacity (50% on this project)". The
+fields are listed in the
+[resources API reference](/api/reference/resources/#project-resource-roster).
+:::
+
+## Workspace availability
+
+:::note[Ships in 0.5]
+In 0.4 a member's [availability baseline](/administration/workspace-settings/#availability-baseline)
+is stored and changes nothing on a project. This section describes 0.5.
+:::
+
+A workspace admin can record that someone is available for only part of full time, for
+example 80% from July to September. That baseline will **cap** the person's capacity:
+
+- **The lower figure wins; they are not multiplied.** Someone at 60% max units with a 60%
+  baseline is available 60%, not 36%. A 50% capacity override with an 80% baseline stays 50%.
+- **Only the days it covers count.** Both dates are inclusive and an empty date is open-ended.
+  A task before the baseline starts is measured against the usual capacity. Where a view
+  shows one percentage for a whole window, it is the lowest in that window.
+- **100% means "not set".** It never lowers a max units value above `1.0`. `0%` is a real
+  value: the person has no capacity on those days, and any work booked on them is over capacity.
+- **It needs a linked person.** A resource with no user account has no baseline.
+- **Not everyone sees it.** On a project, the **Scheduler** role and above will see the capped
+  capacity and what it changes. A Viewer or Member will see the usual capacity, with nothing
+  to say that a colleague is available for less, except in their own figures. So the same
+  person can read as over capacity to a Scheduler and not to a Member.
+
+It applies to every view listed above, to a program's resource contention, to load across
+projects and to the allocation check. Two 45% bookings on a person at 80% will be over
+capacity, where before they fit. The API says when the baseline set the number
+(`member_availability`), to the same people. The note on the baseline is shown only with the workspace member,
+never on a project.
 
 The overallocation indicator on a task changes for a second reason: it compared every
 assignee against a flat 100%, with no capacity figure at all. From 0.4 it reads the same
@@ -352,7 +393,9 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
 - Cells are banded **<40 · 40–59 · 60–79 · 80–100 · ▲ 101–115 · ▲ >115** percent.
   Over-allocated cells carry a **▲** as well as a color, and a line above the grid
   says how many people are over capacity in the range.
-- A week with no working time (all of it time off) shows a dash, not 0%.
+- A week with no capacity (all of it time off, or 0% availability) shows a dash, not 0%.
+  If work is booked in it, it is over-allocated and carries the **▲**, and the **≈** when
+  that work is an estimate.
 - The grid is keyboard navigable: Tab reaches one cell, and the arrow keys, Home
   and End move from there.
 - The page states the definition and when the figures were computed. Both come
@@ -376,7 +419,7 @@ which covers one sprint on one project; the
 
 :::note[Ships in 0.5]
 Bookings and the allocation check, `POST /api/v1/allocations/`, ship in 0.5, in
-the API only. In 0.4 there is no booking: you set a roster entry's capacity
+the API and MCP server only, not the web app. In 0.4 there is no booking: you set a roster entry's capacity
 override or assign task units, and you see over-allocation after saving.
 :::
 
@@ -384,9 +427,11 @@ A **booking** holds a share of one person's full time on one project, every week
 from a start date to an end date. A project has one booking per person. Send it
 with `?dry_run=1` to get the verdict without saving anything:
 
-- The ceiling is the person's own **max units**, so someone at `0.6` is over at 70%.
+- The ceiling is the person's own **max units**, so someone at `0.6` is over at 70%. A
+  lower [workspace availability](#workspace-availability) replaces it on the days it covers.
 - Each week is judged on its busiest day across every project, counting only the
-  days of that week inside the booking's window. On a project, the booking and the
+  days of that week inside the booking's window. If the person's availability changes
+  during the week, it is judged on the day furthest over that day's ceiling. On a project, the booking and the
   person's assigned task units are not added together: the larger one counts.
   Tasks without scheduled dates, completed tasks, backlog tasks and a bare assignee
   do not count. Draft projects do not count; archived projects do, as on the
@@ -428,7 +473,12 @@ cannot run, nothing is saved. Checking, saving and accepting all need the
 **Resource Manager** role or above on the project.
 
 The ceiling is enforced on bookings only. Assigning task units still warns and saves.
-Read-only agent tokens cannot use the check yet; agent access is tracked in #5146.
+
+**Agents.** A read-only agent token will be able to ask whether a booking fits, through
+`GET /api/v1/projects/{id}/allocation-check/` or the MCP tool `get_allocation_check`. It
+gets the verdict its owner would get, with two differences: load on a project that is
+closed to agents is withheld from it, and a person who is only on the rosters of such
+projects cannot be checked. It cannot save a booking or accept an overage.
 
 ## What a resource manager can do today
 

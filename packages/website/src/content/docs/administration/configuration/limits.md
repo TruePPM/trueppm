@@ -157,6 +157,9 @@ verdict (both modes; ships in 0.5), latest Monte Carlo, forecast,
 sprint-forecast, the schedule derivation (the "why" behind a computed date), and
 the merged program schedule — each run a CPM or Monte Carlo pass per call, so
 they stack the tighter `mcp_read_compute` bucket **on top of** the baseline `mcp_read` one.
+The allocation check an agent reads (`GET /api/v1/projects/{id}/allocation-check/`, ships
+in 0.5) will use the same bucket: it runs no engine pass, but it judges up to 27 candidate
+windows per call.
 A token calling one of them is bounded by whichever limit it hits first.
 
 A few behaviors are worth knowing:

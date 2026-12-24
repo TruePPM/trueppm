@@ -1044,7 +1044,11 @@ async def _get_resource_utilization(
     capped = False
     for row in data.get("resources") or []:
         days = {
-            day: {k: v[k] for k in ("load_pct", "tasks", "includes_estimate") if k in v}
+            day: {
+                k: v[k]
+                for k in ("load_pct", "hours", "capacity_hours", "tasks", "includes_estimate")
+                if k in v
+            }
             for day, v in (row.get("days") or {}).items()
             if v.get("overallocated")
         }
@@ -1054,6 +1058,8 @@ async def _get_resource_utilization(
                 "resource_id",
                 "resource_name",
                 "max_units",
+                "max_units_source",
+                "hours_per_day",
                 "overallocated",
                 "includes_estimate",
             )
@@ -1080,6 +1086,17 @@ async def _get_resource_utilization(
         "resources": resources,
         "truncated": capped,
     }
+
+
+async def _get_allocation_check(
+    client: TruePPMClient, project_id: str, resource_id: str, share_pct: int, start: str, end: str
+) -> dict[str, Any]:
+    """The server's verdict as sent: a null figure is an answer (``withheld``), not a gap."""
+    payload = await client.get(
+        f"projects/{project_id}/allocation-check/",
+        params={"resource": resource_id, "share_pct": share_pct, **_window_params(start, end)},
+    )
+    return dict(payload) if isinstance(payload, Mapping) else {}
 
 
 async def _get_sprint_commitment_status(client: TruePPMClient, sprint_id: str) -> dict[str, Any]:
@@ -1789,14 +1806,25 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
     ) -> dict[str, Any]:
         """Who is assigned to what, and when, on one project. Read-only.
 
-        Each resource carries ``max_units`` (capacity on this project) and its task
-        spans with ``units``. For the question "who is over-allocated?" use
-        ``get_resource_utilization``, which returns the server's own verdict rather
-        than leaving you to add up units. ``resource_count`` is the number of
-        resources that matched; ``truncated: true`` means some were left out whole,
-        so say the answer covers a capped set, and narrow with ``resource_ids`` or a
-        shorter window to get the rest. Needs the Resource Manager role or higher;
-        ``HTTP 409`` means the schedule has no computed dates yet.
+        Each resource carries ``max_units`` (capacity on this project, as a fraction
+        of full time), ``max_units_source`` and its task spans with ``units``. The
+        source is why the capacity is what it is: ``project_override`` means this
+        project gets only that share of the person, ``resource_default`` means it is
+        the person's own capacity everywhere (``0.50`` is someone who works
+        half-time), ``member_availability`` means a workspace admin recorded that the
+        person is available for only that share, and ``assumed_full_time`` means none is
+        stored. Treat any other value as a newer source and quote it. ``max_units`` is
+        the lowest capacity in the window; ``capacity_periods`` gives it by date, so
+        compare a day's units with the period that contains it. Only people assigned to a
+        task in the window are listed, so a missing person is not a person without
+        capacity. For the
+        question "who is over-allocated?" use ``get_resource_utilization``, which returns
+        the server's own verdict rather than leaving you to add up units.
+        ``resource_count`` is the number of resources that matched; ``truncated: true``
+        means some were left out whole, so say the answer covers a capped set, and narrow
+        with ``resource_ids`` or a shorter window to get the rest. Needs the
+        Resource Manager role or higher; ``HTTP 409`` means the schedule has no computed
+        dates yet.
 
         Args:
             project_id: The project's UUID.
@@ -1819,10 +1847,11 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Like ``get_resource_allocation``, with each span tagged by project. Only
         projects you are a member of contribute, so the absence of contention is not
         proof there is none. ``max_units`` is the person's own capacity, not a
-        per-project override. ``resource_count`` is the number that matched;
-        ``truncated: true`` means some were left out whole, so say the answer covers
-        a capped set, and narrow with ``resource_ids`` or a shorter window. One
-        program only; cross-program leveling is Enterprise. Needs the Resource
+        per-project override (``max_units_source`` and ``capacity_periods`` say so).
+        ``resource_count`` is the
+        number that matched; ``truncated: true`` means some were left out whole, so say
+        the answer covers a capped set, and narrow with ``resource_ids`` or a shorter
+        window. One program only; cross-program leveling is Enterprise. Needs the Resource
         Manager role or higher on the program.
 
         Args:
@@ -1840,8 +1869,15 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
     ) -> dict[str, Any]:
         """Who is over-allocated on one project, as computed by the server. Read-only.
 
-        Each resource has ``overallocated`` (any day above 100% of capacity) and,
-        for those, ``overallocated_days`` with ``load_pct`` and the task ids. Days
+        Each resource has ``overallocated`` (any day above 100% of capacity, or
+        with work booked and no capacity, where ``load_pct`` reads 0) and,
+        for those, ``overallocated_days`` with ``load_pct``, the arithmetic behind it
+        (``hours`` booked against ``capacity_hours``, which is ``hours_per_day`` times
+        the capacity in effect that day) and the task ids. ``max_units`` is the lowest
+        capacity in the window and ``max_units_source`` says whether it is this project's
+        share of the person (``project_override``), the person's own
+        (``resource_default``) or their workspace availability
+        (``member_availability``). Days
         at or under capacity are omitted. ``includes_estimate`` means part of the
         load is estimated from a task's assignee with no explicit assignment.
         ``truncated: true`` means some resources' days were left out (their
@@ -1856,6 +1892,41 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         _require_uuid("project_id", project_id)
         return await _get_resource_utilization(client, project_id, start, end)
+
+    @tool()
+    async def get_allocation_check(
+        project_id: str, resource_id: str, share_pct: int, start: str, end: str
+    ) -> dict[str, Any]:
+        """Would booking this person on this project fit? Nothing is booked. Read-only.
+
+        The verdict a person sees before saving the same booking. ``fits`` is the
+        server's answer; use it as sent rather than adding up units. Each entry of
+        ``weeks`` has ``load_pct`` against its own ``ceiling_pct``, ``over``, and
+        ``breaks`` (over because of this booking; only a breaking week makes ``fits``
+        false). When it does not fit, ``first_breaking_week.contributions`` lists what
+        adds up to that week and ``resolutions`` says what each way out would leave:
+        ``shorten``, ``move`` and ``accept``. Accepting an overage is a decision for a
+        person, with a reason; you can propose it and never make it.
+
+        A null ``load_pct``, ``peak_pct`` or ``pct`` marked ``withheld`` (the
+        ``other_work`` line) means the figure includes work you may not read. It still
+        counts toward ``fits``. Say that it is withheld; do not estimate it.
+
+        The verdict holds for ``as_of`` only. Needs the Resource Manager role or higher
+        on the project; ``HTTP 400`` on ``resource`` means the person is on no roster
+        you manage, or does not exist.
+
+        Args:
+            project_id: The project's UUID.
+            resource_id: The person's resource UUID, such as from ``get_resource_allocation``.
+            share_pct: Share of full time held every week, 0 to 400. It replaces any
+                booking the person already has on this project.
+            start: First day, ``YYYY-MM-DD``.
+            end: Last day, inclusive, ``YYYY-MM-DD``. At most 104 weeks.
+        """
+        _require_uuid("project_id", project_id)
+        _require_uuid("resource_id", resource_id)
+        return await _get_allocation_check(client, project_id, resource_id, share_pct, start, end)
 
     @tool()
     async def get_sprint_commitment_status(sprint_id: str) -> dict[str, Any]:

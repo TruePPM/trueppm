@@ -21,6 +21,7 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Project, Task, TaskStatus
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 from trueppm_api.apps.resources.models import Resource, TaskResource
 
 User = get_user_model()
@@ -145,7 +146,7 @@ class TestAttentionFeed:
         _load(project, user, OVERLAPPING)
         items = self._items(client, project)
         assert [i["task_name"] for i in items] == ["Ada"]
-        assert items[0]["detail"] == "Allocated 120% — over capacity"
+        assert items[0]["detail"] == "Allocated 120% — over capacity (100% on this project)"
 
     def test_peak_is_a_single_day_not_lifetime(
         self, client: APIClient, project: Project, user: Any
@@ -218,7 +219,7 @@ class TestReadsAgree:
 
         warned = any(
             w["code"] == "resource_overallocated"
-            for w in _check_overallocation(res, str(project.pk))
+            for w in _check_overallocation(res, str(project.pk), EVERY_BASELINE)
         )
         resp = client.get(f"/api/v1/projects/{project.pk}/attention/")
         fed = any(i["type"] == "overallocation" for i in resp.data["items"])

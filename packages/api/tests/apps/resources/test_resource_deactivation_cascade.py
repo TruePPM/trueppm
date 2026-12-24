@@ -30,6 +30,7 @@ from rest_framework.test import APIClient
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Program, Project, Task
 from trueppm_api.apps.projects.utilization import compute_team_utilization
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 from trueppm_api.apps.resources.models import (
     ProjectResource,
     Resource,
@@ -410,15 +411,15 @@ class TestTeamUtilizationDenominator:
         at 100%. Leaving her capacity behind reports 50% and tells the PM the
         team got less busy by losing someone.
         """
-        before = compute_team_utilization(project, WINDOW_START, WINDOW_END)
+        before = compute_team_utilization(project, WINDOW_START, WINDOW_END, EVERY_BASELINE)
         assert before["pct"] == pytest.approx(75.0)
 
         _deactivate(client, alice)
-        after = compute_team_utilization(project, WINDOW_START, WINDOW_END)
+        after = compute_team_utilization(project, WINDOW_START, WINDOW_END, EVERY_BASELINE)
         assert after["pct"] == pytest.approx(100.0)
 
         _restore(client, alice)
-        restored = compute_team_utilization(project, WINDOW_START, WINDOW_END)
+        restored = compute_team_utilization(project, WINDOW_START, WINDOW_END, EVERY_BASELINE)
         assert restored["pct"] == pytest.approx(75.0)
 
     def test_idle_roster_member_stops_diluting_the_denominator(
@@ -435,13 +436,13 @@ class TestTeamUtilizationDenominator:
         task = _task(project, "Harden", "1")
         TaskResource.objects.create(task=task, resource=bob, units=Decimal("1.00"))
 
-        assert compute_team_utilization(project, WINDOW_START, WINDOW_END)["pct"] == pytest.approx(
-            50.0
-        )
+        assert compute_team_utilization(project, WINDOW_START, WINDOW_END, EVERY_BASELINE)[
+            "pct"
+        ] == pytest.approx(50.0)
         _deactivate(client, alice)
-        assert compute_team_utilization(project, WINDOW_START, WINDOW_END)["pct"] == pytest.approx(
-            100.0
-        )
+        assert compute_team_utilization(project, WINDOW_START, WINDOW_END, EVERY_BASELINE)[
+            "pct"
+        ] == pytest.approx(100.0)
 
 
 # ---------------------------------------------------------------------------

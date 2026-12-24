@@ -2,7 +2,7 @@
  * Single day cell in the resource grid. Renders a load % bar (rule 91).
  * 32px wide (rule 97). Weekends at 50% opacity (rule 97).
  *
- * Overallocated cells (pct > 100) render as an accessible <button> so the
+ * Overallocated cells render as an accessible <button> so the
  * user can activate the ResourceOverallocationDrawer (rule 89) via click or
  * keyboard (Enter/Space).
  */
@@ -42,7 +42,12 @@ export function ResourceCell({
   // renders them rather than re-deriving from raw hours + capacity.
   const pct = entry?.load_pct ?? 0;
   const color = entry ? loadColorFromHealth(entry.load_health, entry.load_pct) : 'on-track';
-  const barHeight = Math.min(pct, 120); // cap visual bar at 120% to stay in bounds
+  // Hours booked on a day with no capacity: over, with no percentage to draw or read out.
+  const noCapacity = (entry?.overallocated ?? false) && pct <= 100;
+  const barHeight = noCapacity ? 120 : Math.min(pct, 120); // capped to stay in bounds
+  const loadText = noCapacity
+    ? `No capacity, ${hours.toFixed(1)}h booked on ${fmtUtcMedium(iso)}`
+    : `${Math.round(pct)}% load on ${fmtUtcMedium(iso)}`;
 
   const isOverallocated = (entry?.overallocated ?? false) && !!onOpenDrawer && !!entry;
 
@@ -52,9 +57,7 @@ export function ResourceCell({
         <div
           className={`w-4 rounded-chip ${LOAD_BAR_CLASS[color]} opacity-90`}
           style={{ height: `${(barHeight / 120) * 24}px` }}
-          aria-label={
-            isOverallocated ? undefined : `${Math.round(pct)}% load on ${fmtUtcMedium(iso)}`
-          }
+          aria-label={isOverallocated ? undefined : loadText}
         />
       )}
 
@@ -73,6 +76,7 @@ export function ResourceCell({
           taskIds={entry.tasks}
           hoursPerDay={hoursPerDay}
           maxUnits={maxUnits}
+          dayCapacity={entry.capacity_hours}
           loadPct={entry.load_pct}
           loadBand={color}
           onClose={() => setShowTooltip(false)}
@@ -97,7 +101,7 @@ export function ResourceCell({
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary
           focus-visible:ring-inset
         `}
-        aria-label={`${Math.round(pct)}% load on ${fmtUtcMedium(iso)} — overallocated. Press Enter to view details.`}
+        aria-label={`${loadText} — overallocated. Press Enter to view details.`}
         aria-describedby={tooltipId}
         onClick={() =>
           onOpenDrawer({
@@ -126,7 +130,7 @@ export function ResourceCell({
       `}
       tabIndex={hasLoad ? 0 : undefined}
       role={hasLoad ? 'button' : undefined}
-      aria-label={hasLoad ? `${Math.round(pct)}% load on ${fmtUtcMedium(iso)}` : undefined}
+      aria-label={hasLoad ? loadText : undefined}
       aria-describedby={hasLoad ? tooltipId : undefined}
       onMouseEnter={() => hasLoad && setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}

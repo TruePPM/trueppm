@@ -8662,7 +8662,7 @@
                                 }
                             }
                         },
-                        "description": "Array of per-project summary cards, one for each project where the caller owns a non-complete task in that project's ACTIVE sprint. Each entry carries `{project_id, project_name, sprint, capacity_ratio, capacity_label, velocity}`, where `sprint` holds the burndown snapshot (day N of M, points remaining, trend) and `velocity` the rolling forecast range. `capacity_ratio` / `capacity_label` measure committed hours against the resource's capacity ON THAT SPRINT'S PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units. Sorted most-behind first. Empty array when the user has no active sprint work."
+                        "description": "Array of per-project summary cards, one for each project where the caller owns a non-complete task in that project's ACTIVE sprint. Each entry carries `{project_id, project_name, sprint, capacity_ratio, capacity_label, velocity}`, where `sprint` holds the burndown snapshot (day N of M, points remaining, trend) and `velocity` the rolling forecast range. `capacity_ratio` / `capacity_label` measure committed hours against the resource's capacity ON THAT SPRINT'S PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. Sorted most-behind first. Empty array when the user has no active sprint work."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -16862,7 +16862,7 @@
         "/api/v1/programs/{id}/resource-contention/": {
             "get": {
                 "operationId": "v1_programs_resource_contention_retrieve",
-                "description": "Cross-project resource allocation for the within-program contention view (#1149).\n\nThe program-scoped counterpart to ``ProjectViewSet.resource_allocation`` (#85):\nreturns each resource with their task spans across the member projects of this\nprogram **the caller holds live ProjectMembership on** (#4310), each span tagged\nwith its source project, so the client can show who is over-allocated across\nsibling projects in overlapping windows (the contention the GA-launch sample\nprogram deliberately creates). A member project the caller cannot read\ncontributes no spans, the same scoping ``task_search`` applies.\n\nThis is OSS, within-program **visibility** only — it surfaces contention data but\ndoes not level resources or cross a program boundary. Cross-program leveling and the\nportfolio heat map remain Enterprise. Overallocation detection is intentionally\nclient-side (ADR-0031): the caller receives the merged spans and sums daily units\nagainst each resource's ``max_units``.\n\nBounded by ``_ALLOCATION_ASSIGNMENT_LIMIT`` assignment rows, cut on a resource\nboundary and disclosed as ``truncated`` / ``resource_count`` (ADR-1118) — the\nsame contract as the per-project endpoint, and for the same reason: a resource\nreturned with only part of its spans would report a *wrong* load, not an\nincomplete one, because ADR-0031's verdict is summed over the whole set.\n\n``max_units`` here is deliberately the resource's **own** default and NOT a\nper-project ``units_override`` (#3574). This span is cross-project by\nconstruction, so there is no single project whose override applies; and the\noverrides are slices of one person's time rather than additive capacities, so\nsumming them would not produce a total ceiling either. The per-project reads\n(``ProjectViewSet.resource_allocation``, the utilization engine, the heat map,\nthe Overview card) all apply the override; this one states the whole person.\n\nWindowed and rendered on the task's SPAN (``scheduled_start``..``early_finish``,\nADR-0752), not on ``early_start``..``early_finish`` (#2677) — the same defect\nfixed for ``ProjectViewSet.resource_allocation`` and for the utilization heat map\n(#2623): since ADR-0132, ``early_start`` is the *remaining-work* window for an\nin-progress task and narrows toward ``early_finish`` as ``percent_complete``\nrises, which would otherwise misreport cross-project contention as work is\nreported. ``scheduled_start`` falls back to ``early_start`` via ``Coalesce`` for\nrows a CPM run has not yet populated it on.\n\nQuery parameters mirror the per-project endpoint:\n  start    (YYYY-MM-DD, optional) — window start; defaults to the earliest\n           task span start across all member projects. Returns 409 if no\n           member project has CPM dates yet.\n  end      (YYYY-MM-DD, optional) — window end; defaults to the latest early_finish.\n  resource (UUID, optional, repeatable) — filter to specific resource IDs.\n  status   (string, optional, repeatable) — filter tasks by status value.",
+                "description": "Cross-project resource allocation for the within-program contention view (#1149).\n\nThe program-scoped counterpart to ``ProjectViewSet.resource_allocation`` (#85):\nreturns each resource with their task spans across the member projects of this\nprogram **the caller holds live ProjectMembership on** (#4310), each span tagged\nwith its source project, so the client can show who is over-allocated across\nsibling projects in overlapping windows (the contention the GA-launch sample\nprogram deliberately creates). A member project the caller cannot read\ncontributes no spans, the same scoping ``task_search`` applies.\n\nThis is OSS, within-program **visibility** only — it surfaces contention data but\ndoes not level resources or cross a program boundary. Cross-program leveling and the\nportfolio heat map remain Enterprise. Overallocation detection is intentionally\nclient-side (ADR-0031): the caller receives the merged spans and sums daily units\nagainst the ``capacity_periods`` entry covering each day.\n\nBounded by ``_ALLOCATION_ASSIGNMENT_LIMIT`` assignment rows, cut on a resource\nboundary and disclosed as ``truncated`` / ``resource_count`` (ADR-1118) — the\nsame contract as the per-project endpoint, and for the same reason: a resource\nreturned with only part of its spans would report a *wrong* load, not an\nincomplete one, because ADR-0031's verdict is summed over the whole set.\n\n``max_units`` here is deliberately the resource's **own** default and NOT a\nper-project ``units_override`` (#3574). This span is cross-project by\nconstruction, so there is no single project whose override applies; and the\noverrides are slices of one person's time rather than additive capacities, so\nsumming them would not produce a total ceiling either. The per-project reads\n(``ProjectViewSet.resource_allocation``, the utilization engine, the heat map,\nthe Overview card) all apply the override; this one states the whole person,\ncapped by their workspace availability baseline on the days it covers (#5113).\n\nWindowed and rendered on the task's SPAN (``scheduled_start``..``early_finish``,\nADR-0752), not on ``early_start``..``early_finish`` (#2677) — the same defect\nfixed for ``ProjectViewSet.resource_allocation`` and for the utilization heat map\n(#2623): since ADR-0132, ``early_start`` is the *remaining-work* window for an\nin-progress task and narrows toward ``early_finish`` as ``percent_complete``\nrises, which would otherwise misreport cross-project contention as work is\nreported. ``scheduled_start`` falls back to ``early_start`` via ``Coalesce`` for\nrows a CPM run has not yet populated it on.\n\nQuery parameters mirror the per-project endpoint:\n  start    (YYYY-MM-DD, optional) — window start; defaults to the earliest\n           task span start across all member projects. Returns 409 if no\n           member project has CPM dates yet.\n  end      (YYYY-MM-DD, optional) — window end; defaults to the latest early_finish.\n  resource (UUID, optional, repeatable) — filter to specific resource IDs.\n  status   (string, optional, repeatable) — filter tasks by status value.",
                 "summary": "Within-program resource contention (cross-project allocation)",
                 "parameters": [
                     {
@@ -28370,6 +28370,174 @@
                 }
             }
         },
+        "/api/v1/projects/{id}/allocation-check/": {
+            "get": {
+                "operationId": "project_allocation_check",
+                "description": "Judge a proposed booking of one person on this project; save nothing.\n\nThe verdict `POST /api/v1/allocations/?dry_run=1` returns, open to read-only\nagent tokens. Resource Manager or above on the project. A figure that includes\nload the caller may not read is null and marked `withheld`.",
+                "summary": "Verdict for a proposed booking (read-only)",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "end",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Last day of the booking, inclusive; at most 104 weeks.",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "query",
+                        "name": "resource",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The person, who must be on a roster you schedule.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "share_pct",
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 400,
+                            "minimum": 0
+                        },
+                        "description": "Share of full time held every week of the window. 0 removes the booking.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "First day of the booking.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "resources"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationVerdict"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "A parameter failed validation (field-keyed), or `resource` is not on a roster you schedule (the same body as an unknown resource)."
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{id}/archive/": {
             "post": {
                 "operationId": "v1_projects_archive_create",
@@ -28525,7 +28693,11 @@
                                                     "assignee_name": "Priya N.",
                                                     "date": "2026-02-10",
                                                     "detail": "On critical path",
-                                                    "link_target": null
+                                                    "link_target": null,
+                                                    "peak_units": null,
+                                                    "peak_date": null,
+                                                    "max_units": null,
+                                                    "max_units_source": null
                                                 }
                                             ]
                                         },
@@ -28534,7 +28706,7 @@
                                 }
                             }
                         },
-                        "description": "Prioritised attention list, ordered by severity bucket (critical > warning > info). An overallocation item is raised when a resource's committed units on open tasks exceed their capacity ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units. The load on a day is the resource's TaskResource.units on open tasks plus an estimated 1.0 for each open task assigned to the linked user with no TaskResource row of theirs; when such an estimate covers the peak day the detail says so ('includes N task(s) with no tracked units, assumed full-time')."
+                        "description": "Prioritised attention list, ordered by severity bucket (critical > warning > info). An overallocation item is raised when a resource's committed units on open tasks exceed their capacity ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. The load on a day is the resource's TaskResource.units on open tasks plus an estimated 1.0 for each open task assigned to the linked user with no TaskResource row of theirs; when such an estimate covers the peak day the detail says so ('includes N task(s) with no tracked units, assumed full-time'). The item also carries the arithmetic: peak_units (the load) on peak_date, against max_units from max_units_source. All four are null on every other type."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -33280,7 +33452,7 @@
         "/api/v1/projects/{id}/resource-allocation/": {
             "get": {
                 "operationId": "v1_projects_resource_allocation_retrieve",
-                "description": "Per-resource task spans for the allocation timeline view (issue #85).\n\nReturns each resource assigned to the project with their task spans\n(early_start / early_finish / scheduled_start / units / status) within\nthe requested window. Resources with no assignments in the window are\nexcluded.\n\nWindowed and rendered on the task's SPAN\n(``scheduled_start``..``early_finish``, ADR-0752), not on\n``early_start``..``early_finish`` (#2677). Since ADR-0132, ``early_start``\nis the *remaining-work* window for an in-progress task — it shrinks\ntoward ``early_finish`` as ``percent_complete`` rises. Windowing/rendering\non it made reporting progress look like the allocation bar shrinking or\ndropping off the timeline entirely, mirroring the utilization heat map\ndefect fixed in #2623. ``scheduled_start`` falls back to ``early_start``\nvia ``Coalesce`` for rows a CPM run has not yet populated it on — where\nthe two windows coincide anyway for not-started and complete tasks.\n\nOverallocation detection is intentionally client-side: the caller receives\nall spans and computes daily unit sums against max_units. See ADR-0031.\n``max_units`` is the resource's capacity **on this project** — the roster's\n``units_override`` when one is set, else ``Resource.max_units`` (#3574) — so\nthe client's verdict matches the heat map's and the Overview card's.\n\nBounded by ``_ALLOCATION_ASSIGNMENT_LIMIT`` assignment rows, cut on a\nresource boundary and disclosed as ``truncated`` / ``resource_count``\n(ADR-1118). Because ADR-0031's verdict is computed over the whole of a\nresource's spans, a partial resource would report a *wrong* load rather\nthan an incomplete one, so a resource is either returned whole or omitted.\n\nQuery parameters:\n  start    (YYYY-MM-DD, optional) — window start; defaults to earliest\n           task span start across all tasks. Returns 409 if no CPM dates\n           exist.\n  end      (YYYY-MM-DD, optional) — window end; defaults to latest\n           early_finish across all tasks.\n  resource (UUID, optional, repeatable) — filter to specific resource IDs.\n  status   (string, optional, repeatable) — filter tasks by status value.",
+                "description": "Per-resource task spans for the allocation timeline view (issue #85).\n\nReturns each resource assigned to the project with their task spans\n(early_start / early_finish / scheduled_start / units / status) within\nthe requested window. Resources with no assignments in the window are\nexcluded.\n\nWindowed and rendered on the task's SPAN\n(``scheduled_start``..``early_finish``, ADR-0752), not on\n``early_start``..``early_finish`` (#2677). Since ADR-0132, ``early_start``\nis the *remaining-work* window for an in-progress task — it shrinks\ntoward ``early_finish`` as ``percent_complete`` rises. Windowing/rendering\non it made reporting progress look like the allocation bar shrinking or\ndropping off the timeline entirely, mirroring the utilization heat map\ndefect fixed in #2623. ``scheduled_start`` falls back to ``early_start``\nvia ``Coalesce`` for rows a CPM run has not yet populated it on — where\nthe two windows coincide anyway for not-started and complete tasks.\n\nOverallocation detection is intentionally client-side: the caller receives\nall spans and compares each day's unit sum with the ``capacity_periods`` entry\ncovering that day. See ADR-0031.\nThat is the resource's capacity **on this project** — the roster's\n``units_override`` when one is set, else ``Resource.max_units`` (#3574), capped\nby the member's availability baseline on the days it covers (#5113) — so\nthe client's verdict matches the heat map's and the Overview card's.\n\nBounded by ``_ALLOCATION_ASSIGNMENT_LIMIT`` assignment rows, cut on a\nresource boundary and disclosed as ``truncated`` / ``resource_count``\n(ADR-1118). Because ADR-0031's verdict is computed over the whole of a\nresource's spans, a partial resource would report a *wrong* load rather\nthan an incomplete one, so a resource is either returned whole or omitted.\n\nQuery parameters:\n  start    (YYYY-MM-DD, optional) — window start; defaults to earliest\n           task span start across all tasks. Returns 409 if no CPM dates\n           exist.\n  end      (YYYY-MM-DD, optional) — window end; defaults to latest\n           early_finish across all tasks.\n  resource (UUID, optional, repeatable) — filter to specific resource IDs.\n  status   (string, optional, repeatable) — filter tasks by status value.",
                 "parameters": [
                     {
                         "in": "query",
@@ -33360,7 +33532,7 @@
                                 }
                             }
                         },
-                        "description": "Per-resource task spans within the window. max_units is project-effective: the roster's units_override if set, else Resource.max_units. resource_count is the number of resources in scope and truncated is true when the assignment cap (ADR-1118) dropped whole resources from the list — the cut always falls on a resource boundary, so every resource returned carries all of its in-window spans and the client-side overallocation verdict (ADR-0031) stays exact for it. scheduled_start (ADR-0752) is the task's SPAN start — early_start narrows toward early_finish as an in-progress task's percent_complete rises, so the client renders the span (scheduled_start..early_finish), falling back to early_start when scheduled_start is null (not yet recalculated)."
+                        "description": "Per-resource task spans within the window. max_units is project-effective: the roster's units_override if set, else Resource.max_units, capped by the member's availability baseline, and max_units_source says which. It is the lowest capacity in the window; capacity_periods has it day by day. resource_count is the number of resources in scope and truncated is true when the assignment cap (ADR-1118) dropped whole resources from the list — the cut always falls on a resource boundary, so every resource returned carries all of its in-window spans and the client-side overallocation verdict (ADR-0031) stays exact for it. scheduled_start (ADR-0752) is the task's SPAN start — early_start narrows toward early_finish as an in-progress task's percent_complete rises, so the client renders the span (scheduled_start..early_finish), falling back to early_start when scheduled_start is null (not yet recalculated)."
                     },
                     "409": {
                         "content": {
@@ -33486,7 +33658,7 @@
                                 }
                             }
                         },
-                        "description": "Week x person utilization heatmap: integer percent per ISO week, against hours_per_day x max_units x working days. Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units."
+                        "description": "Week x person utilization heatmap: integer percent per ISO week, against hours_per_day x max_units x working days, with both sides of the division beside it (util_hours, util_capacity_hours). Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. Where a row carries `max_units_source`, it says which one that was."
                     },
                     "409": {
                         "content": {
@@ -33582,7 +33754,7 @@
                                 }
                             }
                         },
-                        "description": "Resource KPIs over an 8-week window: avg utilization, over/under-allocation counts, headcount, and contractor count. Utilization and the over-allocation verdict share the heatmap's denominator. Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units."
+                        "description": "Resource KPIs over an 8-week window: avg utilization, over/under-allocation counts, headcount, and contractor count. Utilization and the over-allocation verdict share the heatmap's denominator. Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. Where a row carries `max_units_source`, it says which one that was."
                     },
                     "409": {
                         "description": "Schedule has not been computed; run the scheduler."
@@ -36836,7 +37008,7 @@
                                 }
                             }
                         },
-                        "description": "Per-resource daily utilization: each resource row carries a sparse `days` map keyed by working day (YYYY-MM-DD) to {hours, tasks, load_pct, load_health, overallocated} for the requested window. load_health is on_track | at_risk | critical (>100% load), the same values as every health band; the deprecated load_band carries the same verdict in its 0.4 hyphenated spelling (on-track | at-risk | critical) until 0.6 at the earliest. Each resource also carries a top-level overallocated flag (true if any day exceeds 100%). Each resource row also carries {max_units, hours_per_day, calendar_id, calendar_differs_from_project}; per-day capacity is hours_per_day x max_units, the same denominator load_pct uses. Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units."
+                        "description": "Per-resource daily utilization: each resource row carries a sparse `days` map keyed by working day (YYYY-MM-DD) to {hours, capacity_hours, tasks, load_pct, load_health, overallocated} for the requested window. load_health is on_track | at_risk | critical (>100% load), the same values as every health band; the deprecated load_band carries the same verdict in its 0.4 hyphenated spelling (on-track | at-risk | critical) until 0.6 at the earliest. Each resource also carries a top-level overallocated flag (true if any day exceeds 100%). Each resource row also carries {max_units, max_units_source, hours_per_day, calendar_id, calendar_differs_from_project}; per-day capacity is hours_per_day x max_units, published per day as capacity_hours: load_pct is hours / capacity_hours x 100. Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. Where a row carries `max_units_source`, it says which one that was."
                     },
                     "409": {
                         "content": {
@@ -63238,7 +63410,7 @@
                                 }
                             }
                         },
-                        "description": "Per-person and aggregate capacity for the sprint. Available hours are capacity x sprint working days x hours/day. Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units."
+                        "description": "Per-person and aggregate capacity for the sprint. Available hours are capacity x sprint working days x hours/day. Capacity is the resource's figure ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. Where a row carries `max_units_source`, it says which one that was."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -79941,6 +80113,11 @@
                             }
                         ]
                     },
+                    "ceiling_pct": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "The person's capacity on the day load_pct is for, the figure it is judged against."
+                    },
                     "contributions": {
                         "type": "array",
                         "items": {
@@ -79949,6 +80126,7 @@
                     }
                 },
                 "required": [
+                    "ceiling_pct",
                     "contributions",
                     "load_pct",
                     "reason",
@@ -80036,13 +80214,10 @@
                 "type": "object",
                 "description": "A proposed booking of one person on one project.",
                 "properties": {
-                    "project": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
                     "resource": {
                         "type": "string",
-                        "format": "uuid"
+                        "format": "uuid",
+                        "description": "The person, who must be on a roster you schedule."
                     },
                     "share_pct": {
                         "type": "integer",
@@ -80052,11 +80227,17 @@
                     },
                     "start": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "First day of the booking."
                     },
                     "end": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "Last day of the booking, inclusive; at most 104 weeks."
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid"
                     },
                     "accept_overage": {
                         "type": "boolean",
@@ -80175,7 +80356,8 @@
                     },
                     "ceiling_pct": {
                         "type": "number",
-                        "format": "double"
+                        "format": "double",
+                        "description": "The person's lowest capacity in the window, as a percent of full time: their own max_units, or their workspace availability baseline where that is lower. Each week is judged against its own ceiling_pct."
                     },
                     "peak_pct": {
                         "type": "number",
@@ -80264,6 +80446,11 @@
                             }
                         ]
                     },
+                    "ceiling_pct": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "The person's capacity on the day load_pct is for, the figure it is judged against."
+                    },
                     "over": {
                         "type": "boolean",
                         "description": "With this change, the week is over the ceiling."
@@ -80275,6 +80462,7 @@
                 },
                 "required": [
                     "breaks",
+                    "ceiling_pct",
                     "load_pct",
                     "over",
                     "reason",
@@ -82292,6 +82480,57 @@
                 ],
                 "type": "string",
                 "description": "* `dependencies` - Dependencies",
+                "x-trueppm-enum": "open"
+            },
+            "CapacityPeriod": {
+                "type": "object",
+                "description": "One run of days with a single capacity (:func:`capacity_periods`).",
+                "properties": {
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "First day, or null when open-ended."
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Last day (inclusive), or null when open-ended."
+                    },
+                    "max_units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "readOnly": true
+                    },
+                    "max_units_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect).\n\n* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline"
+                    }
+                },
+                "required": [
+                    "end",
+                    "max_units",
+                    "max_units_source",
+                    "start"
+                ]
+            },
+            "CapacitySourceEnum": {
+                "enum": [
+                    "project_override",
+                    "resource_default",
+                    "assumed_full_time",
+                    "member_availability"
+                ],
+                "type": "string",
+                "description": "* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline",
                 "x-trueppm-enum": "open"
             },
             "CarryOverWarning": {
@@ -94262,7 +94501,7 @@
             },
             "PatchedProjectResourceRequest": {
                 "type": "object",
-                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed: units_override if set, else resource.max_units.",
+                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline for a\nreader who may see it (Scheduler and above, and the person themselves).",
                 "properties": {
                     "project": {
                         "type": "string",
@@ -95688,11 +95927,11 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
+                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "People whose load is over 100% in at least one week of the range."
+                        "description": "People whose load is over 100% in at least one week of the range, or who have work booked in a week with no capacity."
                     }
                 },
                 "required": [
@@ -97858,7 +98097,7 @@
             },
             "ProgramResourceContentionResource": {
                 "type": "object",
-                "description": "One resource row in :meth:`ProgramViewSet.resource_contention`'s ``resources`` list (#3652).\n\n``email`` is deliberately absent (#3599) — see the view for why echoing it\nhere would reopen the #891 harvest control. ``max_units`` is the resource's\nown default, never a per-project override (#3574; see the view docstring).",
+                "description": "One resource row in :meth:`ProgramViewSet.resource_contention`'s ``resources`` list (#3652).\n\n``email`` is deliberately absent (#3599) — see the view for why echoing it\nhere would reopen the #891 harvest control. ``max_units`` is the\nperson's own capacity, never a per-project override (#3574; see the view docstring).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -97874,6 +98113,23 @@
                         "format": "decimal",
                         "readOnly": true
                     },
+                    "max_units_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect). Never `project_override` here: this read spans several projects, so no single project's override applies.\n\n* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline"
+                    },
+                    "capacity_periods": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CapacityPeriod"
+                        },
+                        "readOnly": true,
+                        "description": "The capacity day by day, as consecutive periods that together cover all dates. One entry unless a dated availability baseline starts or ends. Compare a day's units with the period that contains it; `max_units` beside this is the lowest capacity in the requested window."
+                    },
                     "tasks": {
                         "type": "array",
                         "items": {
@@ -97883,8 +98139,10 @@
                     }
                 },
                 "required": [
+                    "capacity_periods",
                     "id",
                     "max_units",
+                    "max_units_source",
                     "name",
                     "tasks"
                 ]
@@ -99970,6 +100228,40 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "peak_units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "On an `overallocation` item, the resource's highest single-day load as a fraction of full time. Null on every other type."
+                    },
+                    "peak_date": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The day `peak_units` falls on. Null on every other type, and when the load comes only from tasks with no schedule dates."
+                    },
+                    "max_units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "On an `overallocation` item, the capacity on this project that `peak_units` exceeds. Null on every other type."
+                    },
+                    "max_units_source": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect). Null on every other type.\n\n* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -99977,6 +100269,10 @@
                     "date",
                     "detail",
                     "link_target",
+                    "max_units",
+                    "max_units_source",
+                    "peak_date",
+                    "peak_units",
                     "severity",
                     "task_id",
                     "task_name",
@@ -102494,7 +102790,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "over_allocated_reason": {
                         "readOnly": true,
@@ -102630,7 +102926,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "changes_since": {
                         "type": "string",
@@ -102969,7 +103265,7 @@
             },
             "ProjectResource": {
                 "type": "object",
-                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed: units_override if set, else resource.max_units.",
+                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline for a\nreader who may see it (Scheduler and above, and the person themselves).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -103009,8 +103305,17 @@
                     "effective_max_units": {
                         "type": "string",
                         "format": "decimal",
-                        "description": "This resource's capacity on this project: the roster's units_override when one is set (0 means rostered here with no capacity here), otherwise the resource's catalog-wide max_units. Rendered to two decimal places.",
+                        "description": "This resource's capacity on this project as of today: the roster's units_override when one is set (0 means rostered here with no capacity here), otherwise the resource's catalog-wide max_units, capped by the member's workspace availability baseline while that is in effect. Rendered to two decimal places.",
                         "readOnly": true
+                    },
+                    "effective_max_units_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect)."
                     },
                     "notes": {
                         "type": "string"
@@ -103074,6 +103379,7 @@
                 },
                 "required": [
                     "effective_max_units",
+                    "effective_max_units_source",
                     "id",
                     "overage_accepted_at",
                     "overage_accepted_by",
@@ -103148,6 +103454,23 @@
                         "format": "decimal",
                         "readOnly": true
                     },
+                    "max_units_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect).\n\n* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline"
+                    },
+                    "capacity_periods": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CapacityPeriod"
+                        },
+                        "readOnly": true,
+                        "description": "The capacity day by day, as consecutive periods that together cover all dates. One entry unless a dated availability baseline starts or ends. Compare a day's units with the period that contains it; `max_units` beside this is the lowest capacity in the requested window."
+                    },
                     "tasks": {
                         "type": "array",
                         "items": {
@@ -103157,8 +103480,10 @@
                     }
                 },
                 "required": [
+                    "capacity_periods",
                     "id",
                     "max_units",
+                    "max_units_source",
                     "name",
                     "tasks"
                 ]
@@ -103369,12 +103694,53 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "max_units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "readOnly": true
+                    },
+                    "max_units_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect).\n\n* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline"
+                    },
                     "util": {
                         "type": "array",
                         "items": {
                             "type": "integer"
                         },
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Whole percent per week: `util_hours` / `util_capacity_hours` x 100."
+                    },
+                    "util_hours": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "double"
+                        },
+                        "readOnly": true,
+                        "description": "Booked hours, per week."
+                    },
+                    "util_capacity_hours": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "double"
+                        },
+                        "readOnly": true,
+                        "description": "Capacity hours per week: hours per day x the capacity in effect, summed over the week's working days. That capacity is `max_units` except in a week outside a dated availability baseline, where it is higher. A week at 0 has no capacity, and its `util` reads 0 for that reason."
+                    },
+                    "util_overallocated": {
+                        "type": "array",
+                        "items": {
+                            "type": "boolean"
+                        },
+                        "readOnly": true,
+                        "description": "One per entry of `util`: over 100%, or any hours booked in a week with no capacity, whose `util` reads 0."
                     },
                     "util_includes_estimate": {
                         "type": "array",
@@ -103391,14 +103757,19 @@
                     "id",
                     "initials",
                     "job_role",
+                    "max_units",
+                    "max_units_source",
                     "name",
                     "util",
-                    "util_includes_estimate"
+                    "util_capacity_hours",
+                    "util_hours",
+                    "util_includes_estimate",
+                    "util_overallocated"
                 ]
             },
             "ProjectResourceRequest": {
                 "type": "object",
-                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed: units_override if set, else resource.max_units.",
+                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline for a\nreader who may see it (Scheduler and above, and the person themselves).",
                 "properties": {
                     "project": {
                         "type": "string",
@@ -103456,7 +103827,7 @@
                     "over_allocated_count": {
                         "type": "integer",
                         "readOnly": true,
-                        "description": "People whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
+                        "description": "People whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours booked and no capacity counts as over. A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
                     },
                     "over_allocated_weeks": {
                         "type": "string",
@@ -104947,6 +105318,12 @@
                         "format": "double",
                         "readOnly": true
                     },
+                    "capacity_hours": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true,
+                        "description": "The denominator of `load_pct`: the row's `hours_per_day` x the capacity in effect that day. That capacity is the row's `max_units` except on a day outside a dated availability baseline, where it is higher. 0 means no capacity on this project; `load_pct` then reads 0 because the ratio is undefined, not because the person is idle."
+                    },
                     "tasks": {
                         "type": "array",
                         "items": {
@@ -104957,7 +105334,8 @@
                     "load_pct": {
                         "type": "number",
                         "format": "double",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "`hours` / `capacity_hours` x 100, to one decimal place. 0 when `capacity_hours` is 0; read `overallocated` for the verdict."
                     },
                     "load_health": {
                         "allOf": [
@@ -104966,7 +105344,7 @@
                             }
                         ],
                         "readOnly": true,
-                        "description": "The day's load verdict: `critical` above 100% load, `at_risk` from 85% to 100%, `on_track` below 85%.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical"
+                        "description": "The day's load verdict: `critical` when `overallocated`, `at_risk` from 85% to 100% load, `on_track` below 85%.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical"
                     },
                     "load_band": {
                         "allOf": [
@@ -104980,7 +105358,8 @@
                     },
                     "overallocated": {
                         "type": "boolean",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Over 100% load, or any hours booked on a day with no capacity."
                     },
                     "includes_estimate": {
                         "type": "boolean",
@@ -104989,6 +105368,7 @@
                     }
                 },
                 "required": [
+                    "capacity_hours",
                     "hours",
                     "includes_estimate",
                     "load_band",
@@ -105003,7 +105383,7 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "A person's booked hours on a working day divided by their capacity that day (hours per day times their units on this project), as a percentage; non-working days and calendar time off carry no capacity and are omitted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate on the resource linked to that person, and a day it reaches is marked as including an estimate."
+                        "description": "A person's booked hours on a working day divided by their capacity that day (hours per day times their units on this project, or their workspace availability baseline where that is lower), as a percentage; non-working days and calendar time off carry no capacity and are omitted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate on the resource linked to that person, and a day it reaches is marked as including an estimate."
                     }
                 },
                 "required": [
@@ -105026,6 +105406,15 @@
                         "type": "string",
                         "format": "decimal",
                         "readOnly": true
+                    },
+                    "max_units_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect).\n\n* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline"
                     },
                     "hours_per_day": {
                         "type": "number",
@@ -105065,6 +105454,7 @@
                     "hours_per_day",
                     "includes_estimate",
                     "max_units",
+                    "max_units_source",
                     "overallocated",
                     "resource_id",
                     "resource_name"
@@ -111928,7 +112318,7 @@
                             "additionalProperties": {}
                         },
                         "readOnly": true,
-                        "description": "Over-capacity warnings at activation, one per over-allocated member (`type: over_capacity`, `member_id`, `member_name`, `committed_hours`, `available_hours`, `suggested_commitment_points`). A caller outside the capacity signal's audience gets one identity-free `{type: over_capacity, detail_suppressed: true}` entry each instead. Activation succeeds regardless; empty when nothing is over capacity."
+                        "description": "Over-capacity warnings at activation, one per over-allocated member (`type: over_capacity`, `member_id`, `member_name`, `committed_hours`, `available_hours`, `max_units`, `max_units_source`, `suggested_commitment_points`). A caller outside the capacity signal's audience gets one identity-free `{type: over_capacity, detail_suppressed: true}` entry each instead. Activation succeeds regardless; empty when nothing is over capacity."
                     }
                 },
                 "required": [
@@ -112433,6 +112823,20 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "max_units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "readOnly": true
+                    },
+                    "max_units_source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect).\n\n* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline"
+                    },
                     "committed_hours": {
                         "type": "number",
                         "format": "double",
@@ -112441,7 +112845,8 @@
                     "available_hours": {
                         "type": "number",
                         "format": "double",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "`max_units` x the sprint's `working_days` x `hours_per_day`. When a dated availability baseline starts or ends inside the sprint, `max_units` is the lowest day's and these hours are summed day by day."
                     },
                     "ratio": {
                         "type": "number",
@@ -112458,6 +112863,8 @@
                     "committed_hours",
                     "initials",
                     "is_over",
+                    "max_units",
+                    "max_units_source",
                     "member_id",
                     "member_name",
                     "ratio"
@@ -116413,13 +116820,33 @@
                         "type": "boolean",
                         "readOnly": true,
                         "default": false,
-                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all."
+                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all. The owner's workspace availability baseline caps it on the days it covers, for a reader who is Scheduler or above on the project or is that owner; other readers get the flag without that cap."
                     },
                     "assignee_load_includes_estimate": {
                         "type": "boolean",
                         "readOnly": true,
                         "default": false,
                         "description": "True only when assignee_is_overallocated is true AND an open task in this project assigned to that owner with no TaskResource row of theirs (counted at an assumed full-time 1.0 instead of a tracked figure) covers an over-capacity day. An estimated task on some other date does not set it. Always false for a row that is not overallocated (#3059)."
+                    },
+                    "assignee_max_units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The capacity assignee_is_overallocated measured the owner against, as a fraction of full time on this project. Null when that flag is false."
+                    },
+                    "assignee_max_units_source": {
+                        "description": "Which stored fact assignee_max_units came from. Null when assignee_is_overallocated is false.",
+                        "nullable": true,
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
                     },
                     "sprint": {
                         "type": "string",
@@ -116750,6 +117177,8 @@
                     "acceptance_criteria",
                     "assignee_is_overallocated",
                     "assignee_load_includes_estimate",
+                    "assignee_max_units",
+                    "assignee_max_units_source",
                     "assignments",
                     "auto_container",
                     "baseline_finish",
@@ -119634,7 +120063,7 @@
                             "additionalProperties": {}
                         },
                         "readOnly": true,
-                        "description": "Soft alerts about the assignment that was saved anyway (ADR-0028, ADR-0033), never blocks. Empty when there are none. Each entry carries a `code` or `type` naming the kind (`overallocation`, `skill_mismatch`) and a `detail` sentence, plus kind-specific keys."
+                        "description": "Soft alerts about the assignment that was saved anyway (ADR-0028, ADR-0033), never blocks. Empty when there are none. Each entry carries a `code` or `type` naming the kind (`overallocation`, `skill_mismatch`) and a `detail` sentence, plus kind-specific keys. `resource_overallocated` carries its arithmetic: `peak_units` (the highest single-day load) on `peak_date` (null when only undated tasks load the resource), against `max_units` from `max_units_source`."
                     }
                 },
                 "required": [
@@ -120986,13 +121415,33 @@
                         "type": "boolean",
                         "readOnly": true,
                         "default": false,
-                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all."
+                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all. The owner's workspace availability baseline caps it on the days it covers, for a reader who is Scheduler or above on the project or is that owner; other readers get the flag without that cap."
                     },
                     "assignee_load_includes_estimate": {
                         "type": "boolean",
                         "readOnly": true,
                         "default": false,
                         "description": "True only when assignee_is_overallocated is true AND an open task in this project assigned to that owner with no TaskResource row of theirs (counted at an assumed full-time 1.0 instead of a tracked figure) covers an over-capacity day. An estimated task on some other date does not set it. Always false for a row that is not overallocated (#3059)."
+                    },
+                    "assignee_max_units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The capacity assignee_is_overallocated measured the owner against, as a fraction of full time on this project. Null when that flag is false."
+                    },
+                    "assignee_max_units_source": {
+                        "description": "Which stored fact assignee_max_units came from. Null when assignee_is_overallocated is false.",
+                        "nullable": true,
+                        "readOnly": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/CapacitySourceEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
                     },
                     "sprint": {
                         "type": "string",
@@ -121330,6 +121779,8 @@
                     "acceptance_criteria",
                     "assignee_is_overallocated",
                     "assignee_load_includes_estimate",
+                    "assignee_max_units",
+                    "assignee_max_units_source",
                     "assignments",
                     "auto_container",
                     "baseline_finish",
@@ -125174,7 +125625,7 @@
                     },
                     "overallocated": {
                         "type": "boolean",
-                        "description": "`load_pct` is over 100."
+                        "description": "`load_pct` is over 100, or work is booked in a week with no capacity."
                     },
                     "includes_estimate": {
                         "type": "boolean",
@@ -125227,7 +125678,7 @@
                     },
                     "overallocated": {
                         "type": "boolean",
-                        "description": "Over 100% in at least one week."
+                        "description": "Over-allocated in at least one week."
                     },
                     "includes_estimate": {
                         "type": "boolean",

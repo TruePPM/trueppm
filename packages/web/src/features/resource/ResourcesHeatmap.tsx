@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { HeatmapResource } from '@/hooks/useResourceHeatmap';
 import { HeatmapCell } from './HeatmapCell';
 import { HeatmapCellDrawer } from './HeatmapCellDrawer';
-import { cellColor } from './cellColor';
+import { cellColor, isWeekOverallocated } from './cellColor';
 
 interface DrawerState {
   resourceId: string;
@@ -153,6 +153,7 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
               <div key={i} role="gridcell" className="flex items-center px-0.5">
                 <HeatmapCell
                   util={util}
+                  overallocated={isWeekOverallocated(resource, i)}
                   resourceName={resource.name}
                   weekLabel={weeks[i]}
                   onClick={() => openDrawer(resource, i)}
@@ -168,8 +169,15 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
       {/* ------------------------------------------------------------------ */}
       <div className="md:hidden space-y-px rounded-card border border-neutral-border overflow-hidden">
         {resources.map((resource) => {
-          const peakUtil = Math.max(...resource.util);
-          const peakWeekIndex = resource.util.indexOf(peakUtil);
+          // Booked with no capacity has no percent to rank, so it leads when no week is over 100.
+          const noCapacityWeek = resource.util.findIndex(
+            (u, i) => u <= 100 && isWeekOverallocated(resource, i),
+          );
+          const maxUtil = Math.max(...resource.util);
+          const noCapacity = noCapacityWeek >= 0 && maxUtil <= 100;
+          const isOver = maxUtil > 100 || noCapacity;
+          const peakWeekIndex = noCapacity ? noCapacityWeek : resource.util.indexOf(maxUtil);
+          const peakText = noCapacity ? 'no capacity' : `${maxUtil}%`;
           const peakWeekNum = weeks[peakWeekIndex]?.includes('-W')
             ? `W${weeks[peakWeekIndex].split('-W')[1]}`
             : weeks[peakWeekIndex];
@@ -178,9 +186,9 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
             <button
               key={resource.id}
               type="button"
-              onClick={() => openDrawer(resource, peakUtil > 100 ? peakWeekIndex : 0)}
+              onClick={() => openDrawer(resource, isOver ? peakWeekIndex : 0)}
               className="w-full flex items-center gap-3 px-4 py-3 bg-neutral-surface border-b border-neutral-border/40 last:border-0 text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-inset"
-              aria-label={`${resource.name}${peakUtil > 100 ? `, over-allocated, peak ${peakUtil}% in ${peakWeekNum}` : `, peak ${peakUtil}% in ${peakWeekNum}`}`}
+              aria-label={`${resource.name}${isOver ? ', over-allocated' : ''}, peak ${peakText} in ${peakWeekNum}`}
             >
               {/* Avatar */}
               <div
@@ -197,21 +205,21 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
                   {resource.name}
                 </p>
                 <p className="text-xs text-neutral-text-secondary truncate">
-                  {resource.job_role || 'Team member'} · peak {peakWeekNum} ({peakUtil}%)
+                  {resource.job_role || 'Team member'} · peak {peakWeekNum} ({peakText})
                 </p>
               </div>
 
               {/* Sparkline: 8 colored squares */}
               <div className="flex items-center gap-0.5 shrink-0" aria-hidden="true">
                 {resource.util.slice(0, 8).map((u, i) => {
-                  const { bg } = cellColor(u);
+                  const { bg } = cellColor(u, isWeekOverallocated(resource, i));
                   return (
                     <div key={i} className="w-4 h-4 rounded-chip" style={{ backgroundColor: bg }} />
                   );
                 })}
               </div>
 
-              {peakUtil > 100 && (
+              {isOver && (
                 <OverallocBadge
                   variant="glyph"
                   className="ml-1 shrink-0 text-xs text-semantic-critical"
@@ -236,6 +244,7 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
           weekStart={drawerWeekStart}
           weekEnd={drawerWeekEnd}
           utilPct={drawerResource.util[drawer.weekIndex]}
+          overallocated={isWeekOverallocated(drawerResource, drawer.weekIndex)}
           onClose={() => setDrawer(null)}
         />
       )}

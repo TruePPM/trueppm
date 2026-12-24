@@ -49,6 +49,7 @@ import {
   type OverviewMetric,
 } from '@/features/project/overviewMetrics';
 import { AddedTimeCard } from '@/features/project/AddedTimeCard';
+import type { CapacitySource } from '@/features/resource/resourceUtils';
 import { BaselineDriftSummary } from '@/features/project/BaselineDriftSummary';
 import {
   addedTimePresentation,
@@ -109,6 +110,11 @@ interface AttentionItem {
   date: string | null;
   detail: string;
   link_target: unknown;
+  /** `overallocation` items only, null on the rest: the load, its day, and the capacity it exceeds. */
+  peak_units?: string | null;
+  peak_date?: string | null;
+  max_units?: string | null;
+  max_units_source?: CapacitySource | null;
 }
 
 interface MyTask {

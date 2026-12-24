@@ -2772,6 +2772,9 @@ SPECTACULAR_SETTINGS = {
         ),
         # #4311: what a rollup row's SPI is measured against.
         "SpiBasisEnum": ["baseline", "no_baseline"],
+        # ADR-1686: published under three field names (max_units_source,
+        # effective_max_units_source, assignee_max_units_source); one component.
+        "CapacitySourceEnum": "trueppm_api.apps.resources.capacity.CapacitySource.choices",
         # #5250: a second serializer reads the scope-change `kind`; pinned so the
         # existing OpenScopeChangeKindEnum keeps its name instead of a choices hash.
         "OpenScopeChangeKindEnum": ["injection", "slip"],

@@ -1,8 +1,15 @@
-"""``POST /allocations/``: check a booking, or save it (#4806, ADR-1500)."""
+"""Check a booking, or save it (#4806, ADR-1500).
+
+``POST /allocations/`` checks or saves. ``GET /projects/{id}/allocation-check/`` only
+checks: it is the route a read-only agent token may call, and :func:`_judge` is the
+one place both of them authorize the caller and compute the verdict.
+"""
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
@@ -22,6 +29,9 @@ from trueppm_api.apps.access.permissions import (
     CanAssignResource,
     IsProjectMember,
     IsProjectNotArchived,
+    IsProjectScheduler,
+    McpReadableViewMixin,
+    McpScope,
     TokenReadOnlyMethods,
     _membership_role,
     assert_project_not_archived,
@@ -37,23 +47,22 @@ from trueppm_api.core.openapi import validation_envelope_400
 logger = logging.getLogger(__name__)
 
 
-class AllocationRequestSerializer(serializers.Serializer[dict[str, Any]]):
-    """A proposed booking of one person on one project."""
+class AllocationProposalSerializer(serializers.Serializer[dict[str, Any]]):
+    """A proposed booking of one person, without the project it is on."""
 
-    project = serializers.UUIDField()
-    resource = serializers.UUIDField()
+    resource = serializers.UUIDField(help_text="The person, who must be on a roster you schedule.")
     share_pct = serializers.IntegerField(
         min_value=0,
         max_value=400,
         help_text="Share of full time held every week of the window. 0 removes the booking.",
     )
-    start = serializers.DateField()
-    end = serializers.DateField()
-    accept_overage = serializers.BooleanField(default=False)
-    reason = serializers.CharField(required=False, allow_blank=True, default="", max_length=500)
+    start = serializers.DateField(help_text="First day of the booking.")
+    end = serializers.DateField(
+        help_text=f"Last day of the booking, inclusive; at most {MAX_BOOKING_WEEKS} weeks."
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Bound the window, and refuse a bare accept."""
+        """Bound the window."""
         if attrs["end"] < attrs["start"]:
             raise serializers.ValidationError({"end": "Must be on or after start."})
         if (attrs["end"] - attrs["start"]).days >= MAX_BOOKING_WEEKS * 7:
@@ -63,6 +72,19 @@ class AllocationRequestSerializer(serializers.Serializer[dict[str, Any]]):
         # The move search looks past ``end``; keep it inside the date type's range.
         if not 2000 <= attrs["start"].year <= attrs["end"].year <= 2200:
             raise serializers.ValidationError({"start": "Dates must fall between 2000 and 2200."})
+        return attrs
+
+
+class AllocationRequestSerializer(AllocationProposalSerializer):
+    """A proposed booking of one person on one project."""
+
+    project = serializers.UUIDField()
+    accept_overage = serializers.BooleanField(default=False)
+    reason = serializers.CharField(required=False, allow_blank=True, default="", max_length=500)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Bound the window, and refuse a bare accept."""
+        attrs = super().validate(attrs)
         if attrs["accept_overage"] and not attrs["reason"].strip():
             raise serializers.ValidationError({"reason": "Accepting an overage requires a reason."})
         return attrs
@@ -99,6 +121,11 @@ class AllocationBreakingWeekSerializer(serializers.Serializer[dict[str, Any]]):
             "load you may not read; the figure is then null. Null otherwise."
         ),
     )
+    ceiling_pct = serializers.FloatField(
+        help_text=(
+            "The person's capacity on the day load_pct is for, the figure it is judged against."
+        )
+    )
     contributions = AllocationContributionSerializer(many=True)
 
 
@@ -114,6 +141,11 @@ class AllocationWeekSerializer(serializers.Serializer[dict[str, Any]]):
             "`withheld` when the figure includes load on a project whose per-person "
             "load you may not read; the figure is then null. Null otherwise."
         ),
+    )
+    ceiling_pct = serializers.FloatField(
+        help_text=(
+            "The person's capacity on the day load_pct is for, the figure it is judged against."
+        )
     )
     over = serializers.BooleanField(help_text="With this change, the week is over the ceiling.")
     breaks = serializers.BooleanField(
@@ -154,7 +186,13 @@ class AllocationVerdictSerializer(serializers.Serializer[dict[str, Any]]):
     """The server's verdict on a proposed booking."""
 
     fits = serializers.BooleanField()
-    ceiling_pct = serializers.FloatField()
+    ceiling_pct = serializers.FloatField(
+        help_text=(
+            "The person's lowest capacity in the window, as a percent of full time: "
+            "their own max_units, or their workspace availability baseline where that is "
+            "lower. Each week is judged against its own ceiling_pct."
+        )
+    )
     peak_pct = serializers.FloatField(allow_null=True)
     peak_reason = serializers.ChoiceField(
         choices=[WITHHELD],
@@ -205,12 +243,163 @@ class AllocationCheckUnavailable(APIException):
     default_detail = "The allocation check could not complete. Nothing was saved."
 
 
+@contextmanager
+def _failure_is_unavailable() -> Iterator[None]:
+    """Turn an unexpected failure into the 503; a refusal keeps its own status.
+
+    Enter it outside any transaction, so "nothing was saved" holds once it raises.
+    """
+    try:
+        yield
+    except (APIException, Http404, DjangoPermissionDenied):
+        raise
+    except Exception as exc:
+        logger.exception("allocation check failed")
+        raise AllocationCheckUnavailable(
+            {
+                "code": AllocationCheckUnavailable.default_code,
+                "detail": AllocationCheckUnavailable.default_detail,
+            }
+        ) from exc
+
+
+def _caller_scope(request: Request) -> tuple[list[str], dict[str, str]]:
+    """``(schedulable ids, {readable id: name})`` for the caller.
+
+    The same two gates, in the same order, as ``MePeopleLoadView``. Gate 1,
+    Scheduler or above on a live non-draft project (the gate on
+    ``/projects/{id}/utilization/``), decides whom the caller may check: a person
+    on one of those rosters. Gate 2, the ADR-0104 ``capacity`` signal, decides
+    whose load the caller may read as a number. A project that passes gate 1 but
+    not gate 2 still counts, as fits or does not fit only, so a team's policy
+    withholds its figures without blocking its own Resource Manager from booking.
+
+    For an agent token a third gate comes first: a project closed to agent reads
+    (ADR-0678) is neither schedulable nor readable. The view's own guard sees only
+    the project in the URL, and this check reads across all of the caller's projects.
+    Its load still counts, unnamed and withheld, like any other load the caller may
+    not read: dropping it would answer "fits" where a person is told it does not.
+    """
+    from trueppm_api.apps.projects.lifecycle import exclude_draft_projects
+    from trueppm_api.apps.projects.mcp_settings import mcp_visible_project_ids
+    from trueppm_api.apps.projects.signal_privacy_services import can_read_signal_for_projects
+
+    memberships = ProjectMembership.objects.filter(
+        user_id=request.user.pk or 0,
+        is_deleted=False,
+        project__is_deleted=False,
+        role__gte=Role.SCHEDULER,
+    )
+    agent_readable = mcp_visible_project_ids(request)
+    if agent_readable is not None:
+        memberships = memberships.filter(project_id__in=agent_readable)
+        # Tells the audit row this read was narrowed (ADR-0678 T8).
+        request._mcp_scope_filtered = True  # type: ignore[attr-defined]
+    rows = exclude_draft_projects(memberships).values_list("project_id", "project__name")
+    names = {str(pid): name for pid, name in rows}
+    readable = can_read_signal_for_projects(request, list(names), "capacity")
+    return list(names), {pid: name for pid, name in names.items() if readable.get(pid)}
+
+
+def _judge(
+    request: Request, project_id: Any, data: dict[str, Any], *, lock: bool
+) -> tuple[Project, Resource, dict[str, Any]]:
+    """Authorize the caller, then judge the proposal. Reads only.
+
+    The read route and ``POST /allocations/`` both go through here, so neither can
+    show a caller more, or judge differently, than the other. ``lock`` takes the
+    person's row for a save, and needs an open transaction.
+    """
+    role = _membership_role(request, project_id)
+    if role is None or role < Role.SCHEDULER:
+        raise PermissionDenied("You need at least Resource Manager role to book people.")
+    assert_project_not_archived(project_id)
+    project = Project.objects.select_related("calendar").get(pk=project_id)
+    schedulable, visible = _caller_scope(request)
+    rostered = (
+        ProjectResource.objects.active()
+        .filter(resource_id=data["resource"], project_id__in=schedulable)
+        .exists()
+    )
+    resources = Resource.objects.filter(pk=data["resource"], is_deleted=False)
+    if lock:
+        # Every save for one person queues here, so the load read below includes any
+        # booking that committed first: two saves cannot jointly exceed the ceiling.
+        resources = resources.select_for_update(of=("self",))
+    resource = resources.select_related("calendar").first()
+    if resource is None or not rostered:
+        # One message for both: a missing person and one outside the caller's scope
+        # must be indistinguishable.
+        raise ValidationError(
+            {"resource": "No active resource with this id on a roster you can read."}
+        )
+    verdict = build_verdict(
+        resource=resource,
+        project=project,
+        share_pct=data["share_pct"],
+        start=data["start"],
+        end=data["end"],
+        visible_projects=visible,
+    )
+    return project, resource, verdict
+
+
+class AllocationCheckView(McpReadableViewMixin, APIView):
+    """What a proposed booking would do to one person's load. Read-only.
+
+    The verdict ``POST /allocations/?dry_run=1`` returns, on a route an ``mcp:read``
+    token may call. It is a separate GET rather than an opening in that POST: the POST
+    saves unless a query parameter says otherwise, and this view has no code that
+    writes a booking and accepts no overage.
+
+    Resource Manager (Scheduler) or above on the project, judged on the token owner's
+    own role. Whose load is shown, withheld or refused is :func:`_judge`'s, shared with
+    the POST. An agent also needs Resources read, and a project closed to agents is
+    withheld from it (ADR-0678).
+    """
+
+    mcp_scope = McpScope.PATH
+    agent_area = "resources"
+    # No engine pass, but up to 27 candidate windows of up to 104 weeks in Python. The
+    # tighter bucket also slows an agent probing for load it is not shown (ADR-1500).
+    mcp_compute_heavy = True
+    project_url_kwarg = "pk"
+    permission_classes = (IsAuthenticated, IsProjectScheduler)
+
+    @extend_schema(
+        operation_id="project_allocation_check",
+        summary="Verdict for a proposed booking (read-only)",
+        tags=["resources"],
+        parameters=[AllocationProposalSerializer],
+        responses={
+            200: AllocationVerdictSerializer,
+            400: validation_envelope_400(
+                "A parameter failed validation (field-keyed), or `resource` is not on a "
+                "roster you schedule (the same body as an unknown resource)."
+            ),
+            503: AllocationErrorSerializer,
+        },
+    )
+    def get(self, request: Request, pk: str) -> Response:
+        """Judge a proposed booking of one person on this project; save nothing.
+
+        The verdict `POST /api/v1/allocations/?dry_run=1` returns, open to read-only
+        agent tokens. Resource Manager or above on the project. A figure that includes
+        load the caller may not read is null and marked `withheld`.
+        """
+        proposal = AllocationProposalSerializer(data=request.query_params)
+        proposal.is_valid(raise_exception=True)
+        with _failure_is_unavailable():
+            _, _, verdict = _judge(request, pk, proposal.validated_data, lock=False)
+        return Response(verdict)
+
+
 class AllocationView(IdempotencyMixin, APIView):
     """Check or save a booking (a weekly share of one person on one project).
 
     Resource Manager (Scheduler) or above on the project, for the dry run as well as
     the save. Accepting an overage needs the same role. Agent (read-only MCP) tokens
-    are refused (agent access is #5146).
+    are refused, dry run included: they read :class:`AllocationCheckView`.
 
     Visibility mirrors ``/me/people-load/`` (ADR-1314): the person must be on the
     live roster of a live, non-draft project where the caller is Scheduler or above,
@@ -267,56 +456,13 @@ class AllocationView(IdempotencyMixin, APIView):
             )
         except serializers.ValidationError as exc:
             raise serializers.ValidationError({"dry_run": exc.detail}) from exc
-        try:
+        with _failure_is_unavailable():
             return self._check_and_save(request, data, dry_run=dry_run)
-        except (APIException, Http404, DjangoPermissionDenied):
-            raise  # a refusal, not a failure: keep its own status
-        except Exception as exc:
-            # The transaction has unwound by here, so "nothing was saved" holds.
-            logger.exception("allocation check failed")
-            raise AllocationCheckUnavailable(
-                {
-                    "code": AllocationCheckUnavailable.default_code,
-                    "detail": AllocationCheckUnavailable.default_detail,
-                }
-            ) from exc
 
     def _check_and_save(self, request: Request, data: dict[str, Any], *, dry_run: bool) -> Response:
-        """Authorize, judge and (unless ``dry_run``) save; ``post`` maps failures to 503."""
-        role = _membership_role(request, data["project"])
-        if role is None or role < Role.SCHEDULER:
-            raise PermissionDenied("You need at least Resource Manager role to book people.")
-        assert_project_not_archived(data["project"])
-        project = Project.objects.select_related("calendar").get(pk=data["project"])
-        schedulable, visible = self._scope(request)
-        rostered = (
-            ProjectResource.objects.active()
-            .filter(resource_id=data["resource"], project_id__in=schedulable)
-            .exists()
-        )
-
+        """Judge and (unless ``dry_run``) save, in one transaction."""
         with transaction.atomic():
-            resources = Resource.objects.filter(pk=data["resource"], is_deleted=False)
-            if not dry_run:
-                # Every save for one person queues here, so the load read below
-                # includes any booking that committed first: two saves cannot jointly
-                # exceed the ceiling.
-                resources = resources.select_for_update(of=("self",))
-            resource = resources.select_related("calendar").first()
-            if resource is None or not rostered:
-                # One message for both: a missing person and one outside the caller's
-                # scope must be indistinguishable.
-                raise ValidationError(
-                    {"resource": "No active resource with this id on a roster you can read."}
-                )
-            verdict = build_verdict(
-                resource=resource,
-                project=project,
-                share_pct=data["share_pct"],
-                start=data["start"],
-                end=data["end"],
-                visible_projects=visible,
-            )
+            project, resource, verdict = _judge(request, data["project"], data, lock=not dry_run)
             result: dict[str, Any] = {
                 "dry_run": dry_run,
                 "saved": False,
@@ -336,37 +482,12 @@ class AllocationView(IdempotencyMixin, APIView):
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
+            # Again, beside the write: the project may have been archived while this save
+            # waited for the person's row lock.
+            assert_project_not_archived(data["project"])
             row = self._save(request, project, resource, data, verdict, accepted=over)
         result.update(saved=True, allocation_id=str(row.pk) if row else None)
         return Response(result)
-
-    def _scope(self, request: Request) -> tuple[list[str], dict[str, str]]:
-        """``(schedulable ids, {readable id: name})`` for the caller.
-
-        The same two gates, in the same order, as ``MePeopleLoadView``. Gate 1,
-        Scheduler or above on a live non-draft project (the gate on
-        ``/projects/{id}/utilization/``), decides whom the caller may check: a person
-        on one of those rosters. Gate 2, the ADR-0104 ``capacity`` signal, decides
-        whose load the caller may read as a number. A project that passes gate 1 but
-        not gate 2 still counts, as fits or does not fit only, so a team's policy
-        withholds its figures without blocking its own Resource Manager from booking.
-        """
-        from trueppm_api.apps.projects.lifecycle import exclude_draft_projects
-        from trueppm_api.apps.projects.signal_privacy_services import (
-            can_read_signal_for_projects,
-        )
-
-        rows = exclude_draft_projects(
-            ProjectMembership.objects.filter(
-                user_id=request.user.pk or 0,
-                is_deleted=False,
-                project__is_deleted=False,
-                role__gte=Role.SCHEDULER,
-            )
-        ).values_list("project_id", "project__name")
-        names = {str(pid): name for pid, name in rows}
-        readable = can_read_signal_for_projects(request, list(names), "capacity")
-        return list(names), {pid: name for pid, name in names.items() if readable.get(pid)}
 
     def _save(
         self,
@@ -430,7 +551,7 @@ class AllocationView(IdempotencyMixin, APIView):
                 body=(
                     f"A booking of {data['share_pct']}% from {data['start']} to {data['end']} "
                     # No load figure: it can include projects the booker cannot read.
-                    f"takes you over your ceiling of {verdict['ceiling_pct']}%, first in "
+                    f"takes you over your ceiling of {week['ceiling_pct']}%, first in "
                     f"the week of {week['week_start']}. "
                     f"Reason given: {row.overage_reason}"
                 ),

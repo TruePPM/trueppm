@@ -12,6 +12,21 @@ interface UpdateMemberPayload {
   availabilityNotes?: string;
 }
 
+/** Every cached read whose denominator is a person's capacity, which the baseline can cap. */
+const CAPACITY_QUERY_ROOTS = [
+  'resource-allocation',
+  'utilization',
+  'resources-heatmap',
+  'resources-summary',
+  'project-resource-pool',
+  'program-resource-contention',
+  'people-load',
+  // Over-allocation flags and counts measured against the same capacity.
+  'project-attention',
+  'project-overview',
+  'tasks',
+] as const;
+
 export function useUpdateWorkspaceMember() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -32,6 +47,14 @@ export function useUpdateWorkspaceMember() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspace-members'] });
+      for (const root of CAPACITY_QUERY_ROOTS) {
+        void queryClient.invalidateQueries({ queryKey: [root] });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['me', 'active-sprints'] });
+      // Keyed `['sprint', id, 'capacity']`: the id sits between the two fixed parts.
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) => queryKey[0] === 'sprint' && queryKey[2] === 'capacity',
+      });
     },
   });
 }

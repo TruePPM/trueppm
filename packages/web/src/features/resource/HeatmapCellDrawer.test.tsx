@@ -61,6 +61,7 @@ const BASE_PROPS = {
   weekStart: '2026-04-27',
   weekEnd: '2026-05-03',
   utilPct: 80,
+  overallocated: false,
   onClose: vi.fn(),
 };
 
@@ -93,14 +94,14 @@ describe('HeatmapCellDrawer', () => {
       expect(screen.queryByText('100% over')).not.toBeInTheDocument();
       unmount();
 
-      renderDrawer({ utilPct: 125 });
+      renderDrawer({ utilPct: 125, overallocated: true });
       expect(await screen.findByText('125% over')).toBeInTheDocument();
     });
   });
 
   describe('over-allocation mark (#1235)', () => {
     it('draws the shared chip at 130% and none at 100%', () => {
-      const { unmount } = renderDrawer({ utilPct: 130 });
+      const { unmount } = renderDrawer({ utilPct: 130, overallocated: true });
       expect(screen.getByTestId('overalloc-chip')).toHaveTextContent('▲130% over');
       unmount();
       renderDrawer({ utilPct: 100 });
@@ -204,7 +205,7 @@ describe('HeatmapCellDrawer', () => {
 
   describe('over-allocation footer', () => {
     it('states the delta above capacity when over-allocated with tasks', async () => {
-      renderDrawer({ utilPct: 125 });
+      renderDrawer({ utilPct: 125, overallocated: true });
       expect(await screen.findByText('25% above capacity this week')).toBeInTheDocument();
     });
 
@@ -216,7 +217,7 @@ describe('HeatmapCellDrawer', () => {
 
     it('is omitted when over-allocated but no tasks came back', async () => {
       resolveWith([]);
-      renderDrawer({ utilPct: 125 });
+      renderDrawer({ utilPct: 125, overallocated: true });
       await screen.findByRole('status');
       expect(screen.getByText('125% over')).toBeInTheDocument();
       expect(screen.queryByText(/above capacity/)).not.toBeInTheDocument();
@@ -261,5 +262,11 @@ describe('HeatmapCellDrawer', () => {
       await userEvent.keyboard('{Escape}');
       await waitFor(() => expect(onClose).not.toHaveBeenCalled());
     });
+  });
+
+  it('says there is no capacity rather than 0% over (#5113)', () => {
+    renderDrawer({ utilPct: 0, overallocated: true });
+    expect(screen.getByText('No capacity')).toBeInTheDocument();
+    expect(screen.queryByText(/% over/)).not.toBeInTheDocument();
   });
 });

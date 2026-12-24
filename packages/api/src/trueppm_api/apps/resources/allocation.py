@@ -42,8 +42,10 @@ from trueppm_api.apps.projects.utilization import (
     _DEFAULT_WORKING_DAYS,
     _count_working_days_in_range,
     _exception_ranges,
+    _first_working_day_in,
     _peak_candidate_days,
 )
+from trueppm_api.apps.resources.capacity import CapacityProfile, own_capacity
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
 #: Longest booking window one check accepts.
@@ -77,6 +79,7 @@ class _Week(NamedTuple):
     by_project: dict[str, Decimal]
     proposal: Decimal  # This change's share on the peak day.
     withheld: bool  # Hidden load falls on the judged days.
+    ceiling: Decimal  # The person's capacity on the judged day.
 
 
 class _Judged(NamedTuple):
@@ -97,14 +100,49 @@ def _pct(value: Decimal) -> float:
     return float(value.quantize(Decimal("0.1")))
 
 
+class _Ceilings(NamedTuple):
+    """The person's capacity on the judged days of one week, as percents."""
+
+    #: First working day of each run of days with one capacity, and that capacity.
+    changes: list[tuple[datetime.date, Decimal]]
+    lowest: Decimal
+
+    def on(self, day: datetime.date) -> Decimal:
+        """The ceiling on ``day``; before the first working day, the lowest of the week."""
+        return next((pct for first, pct in reversed(self.changes) if first <= day), self.lowest)
+
+
+def _ceilings(
+    capacity: CapacityProfile, calendar: _Calendar, start: datetime.date, end: datetime.date
+) -> _Ceilings:
+    """The ceilings of ``start``..``end``, working days only.
+
+    A baseline that takes effect on a Saturday says nothing about the week before it.
+    """
+    changes = [
+        (first, period.capacity.units * _HUNDRED)
+        for period in capacity.periods()
+        if (part := period.clip(start, end)) is not None
+        and (first := _first_working_day_in(calendar.mask, [], *part)) is not None
+    ]
+    return _Ceilings(
+        changes,
+        min((pct for _first, pct in changes), default=capacity.lowest(start, end).units * _HUNDRED),
+    )
+
+
 def _week_load(
     spans: list[_Span],
     calendar: _Calendar,
     week_start: datetime.date,
     window: tuple[datetime.date, datetime.date],
-    ceiling: Decimal,
+    capacity: CapacityProfile,
 ) -> _Week:
-    """The busiest judged day of one week, plus time off on those days as a percent.
+    """The judged day of one week that is furthest over its own ceiling, or closest to it.
+
+    That is the busiest day, unless an availability baseline starts or ends inside the
+    week: then a quieter day at a lower capacity can be the one that breaks. Its load
+    includes the week's time off as a percent of that day's ceiling.
 
     The judged days are the week's overlap with ``window``: a draw on a day the
     booking does not cover says nothing about whether the booking fits.
@@ -117,19 +155,34 @@ def _week_load(
         if s.start <= part_end and s.end >= part_start
     ]
     nominal = _count_working_days_in_range(calendar.mask, [], part_start, part_end)
-    time_off = _ZERO
+    ceilings = _ceilings(capacity, calendar, part_start, part_end)
+    off_share = _ZERO
     if nominal:
         working = _count_working_days_in_range(
             calendar.mask, calendar.exceptions, part_start, part_end
         )
-        time_off = ceiling * Decimal(nominal - working) / Decimal(nominal)
+        off_share = Decimal(nominal - working) / Decimal(nominal)
 
-    best_total, best_proposal = _ZERO, _ZERO
-    best: dict[str, Decimal] = {}
+    withheld = any(s.hidden and s.pct > 0 for s in clipped)
+    # With nothing booked, the tightest day: time off alone never exceeds a ceiling.
+    judged = _Week(
+        week_start,
+        ceilings.lowest * off_share,
+        ceilings.lowest * off_share,
+        {},
+        _ZERO,
+        withheld,
+        ceilings.lowest,
+    )
+    booked = False
     # Judged on the calendar's weekdays *ignoring* exceptions: time off is charged
     # once, as ``time_off``, and a booking inside an all-off week must still count.
-    days = _peak_candidate_days([(s.pct, s.start, s.end) for s in clipped], calendar.mask, [])
-    for day in sorted({d for d in days if part_start <= d <= part_end}):
+    # Load peaks where a span starts; capacity changes where a period does.
+    days = {
+        *_peak_candidate_days([(s.pct, s.start, s.end) for s in clipped], calendar.mask, []),
+        *(first for first, _pct_units in ceilings.changes),
+    }
+    for day in sorted(d for d in days if part_start <= d <= part_end):
         share: dict[str, Decimal] = defaultdict(Decimal)
         tasks: dict[str, Decimal] = defaultdict(Decimal)
         proposal = _ZERO
@@ -140,10 +193,15 @@ def _week_load(
                     proposal += s.pct
         by_project = {pid: max(share[pid], tasks[pid]) for pid in {*share, *tasks}}
         total = sum(by_project.values(), _ZERO)
-        if total > best_total:
-            best_total, best, best_proposal = total, by_project, proposal
-    withheld = any(s.hidden and s.pct > 0 for s in clipped)
-    return _Week(week_start, best_total + time_off, time_off, best, best_proposal, withheld)
+        if total <= 0:
+            continue
+        ceiling = ceilings.on(day)
+        time_off = ceiling * off_share
+        load = total + time_off
+        if not booked or load - ceiling > judged.load - judged.ceiling:
+            booked = True
+            judged = _Week(week_start, load, time_off, by_project, proposal, withheld, ceiling)
+    return judged
 
 
 def _spans(
@@ -306,9 +364,10 @@ def build_verdict(
         calendar_row.working_days if calendar_row else _DEFAULT_WORKING_DAYS,
         _exception_ranges(calendar_row.exceptions) if calendar_row else [],
     )
-    # The ceiling is the person's own default capacity, not a project override:
-    # the check spans every project they are on (see ``capacity.py``).
-    ceiling = resource.max_units * _HUNDRED
+    # The ceiling is the person's own capacity, not a project override: the check spans
+    # every project they are on. It is their default units, capped by their workspace
+    # availability baseline on the days it covers (see ``capacity.py``).
+    capacity = own_capacity(resource)
     share = Decimal(share_pct)
     own = str(project.pk)
     horizon = end + _ONE_WEEK * MOVE_SEARCH_WEEKS
@@ -325,19 +384,21 @@ def build_verdict(
         while cursor <= window_end:
             out.append(
                 _Judged(
-                    _week_load(after_spans, calendar, cursor, window, ceiling),
-                    _week_load(before_spans, calendar, cursor, window, ceiling),
+                    _week_load(after_spans, calendar, cursor, window, capacity),
+                    _week_load(before_spans, calendar, cursor, window, capacity),
                 )
             )
             cursor += _ONE_WEEK
         return out
 
     def over(week: _Week) -> bool:
-        return _pct(week.load) > _pct(ceiling)
+        return _pct(week.load) > _pct(week.ceiling)
 
     def breaks(judged: _Judged) -> bool:
-        # Over the ceiling *because of* this change: it raises the week's peak.
-        return over(judged.after) and _pct(judged.after.load) > _pct(judged.before.load)
+        # Over the ceiling *because of* this change: it raises the week's worst day.
+        # Measured from each day's own ceiling, since the change can move which day that is.
+        after, before = judged
+        return over(after) and _pct(after.load - after.ceiling) > _pct(before.load - before.ceiling)
 
     weeks = evaluate(start, end)
     breaking = next((w.after for w in weeks if breaks(w)), None)
@@ -368,7 +429,7 @@ def build_verdict(
     peak = _peak(weeks)
     return {
         "fits": breaking is None,
-        "ceiling_pct": _pct(ceiling),
+        "ceiling_pct": _pct(min(w.after.ceiling for w in weeks)),
         "peak_pct": peak,
         "peak_reason": WITHHELD if peak is None else None,
         "first_breaking_week": None
@@ -376,6 +437,7 @@ def build_verdict(
         else {
             "week_start": breaking.week_start.isoformat(),
             "load_pct": _figure(breaking.load, breaking.withheld),
+            "ceiling_pct": _pct(breaking.ceiling),
             "reason": WITHHELD if breaking.withheld else None,
             "contributions": _contributions(breaking, project, visible_projects),
         },
@@ -383,6 +445,7 @@ def build_verdict(
             {
                 "week_start": w.after.week_start.isoformat(),
                 "load_pct": _figure(w.after.load, w.after.withheld),
+                "ceiling_pct": _pct(w.after.ceiling),
                 "reason": WITHHELD if w.after.withheld else None,
                 "over": over(w.after),
                 "breaks": breaks(w),

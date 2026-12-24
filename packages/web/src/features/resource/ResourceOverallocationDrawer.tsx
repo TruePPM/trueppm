@@ -19,7 +19,7 @@ import { apiClient } from '@/api/client';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { statusLabel } from './HeatmapCellDrawer';
-import { capacityHours } from './resourceUtils';
+import { dayCapacityHours } from './resourceUtils';
 import type { UtilizationDayEntry } from './resourceUtils';
 
 export interface OverallocationTarget {
@@ -110,7 +110,9 @@ function DrawerBody({
           <h2 className="text-sm font-semibold text-neutral-text-primary">{drawerTitle}</h2>
           {target && (
             <p className="text-xs text-semantic-critical mt-0.5">
-              {Math.round(pct)}% load — {overHours.toFixed(1)}h over {capacity.toFixed(1)}h capacity
+              {capacity > 0
+                ? `${Math.round(pct)}% load — ${overHours.toFixed(1)}h over ${capacity.toFixed(1)}h capacity`
+                : `No capacity this day — ${overHours.toFixed(1)}h booked`}
             </p>
           )}
         </div>
@@ -161,7 +163,7 @@ function DrawerBody({
                 <div>
                   <dt className="text-xs text-neutral-text-secondary">Load</dt>
                   <dd className="font-medium">
-                    <OverallocBadge value={`${Math.round(pct)}%`} />
+                    <OverallocBadge value={capacity > 0 ? `${Math.round(pct)}%` : 'No capacity'} />
                   </dd>
                 </div>
               </dl>
@@ -253,8 +255,7 @@ export function ResourceOverallocationDrawer({ projectId, target, isOpen, onClos
   // desktop shell and closeButtonRef bound to the display:none mobile copy.
   const isMobile = useBreakpoint() === 'sm';
 
-  const capacity = target ? capacityHours(target.hoursPerDay, target.maxUnits) : 0;
-  // load% is server-owned (#989); capacity stays local only for the over-hours math.
+  const capacity = target ? dayCapacityHours(target.entry, target.hoursPerDay, target.maxUnits) : 0;
   const pct = target ? target.entry.load_pct : 0;
   const overHours = target ? Math.max(0, target.entry.hours - capacity) : 0;
   const drawerTitle = target

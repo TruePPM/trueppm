@@ -19,6 +19,7 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Project, Task, TaskStatus
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 from trueppm_api.apps.resources.models import (
     ProjectResource,
     Resource,
@@ -188,7 +189,7 @@ def test_check_overallocation_excludes_backlog_demand(project: Project) -> None:
     TaskResource.objects.create(task=committed, resource=resource, units=Decimal("0.6"))
     TaskResource.objects.create(task=backlog, resource=resource, units=Decimal("0.6"))
 
-    warnings = _check_overallocation(resource, str(project.pk))
+    warnings = _check_overallocation(resource, str(project.pk), EVERY_BASELINE)
     assert warnings == []  # only the committed 0.6 counts → not overallocated
 
 
@@ -205,6 +206,6 @@ def test_check_overallocation_still_fires_on_committed_demand(project: Project) 
     TaskResource.objects.create(task=a, resource=resource, units=Decimal("0.6"))
     TaskResource.objects.create(task=b, resource=resource, units=Decimal("0.6"))
 
-    warnings = _check_overallocation(resource, str(project.pk))
+    warnings = _check_overallocation(resource, str(project.pk), EVERY_BASELINE)
     assert len(warnings) == 1
     assert warnings[0]["code"] == "resource_overallocated"
