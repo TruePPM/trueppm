@@ -40,7 +40,7 @@ _PERCENTILES = ("p50", "p80", "p95")
 class PreviewInputs:
     """Everything the compute needs, read from the database before it starts."""
 
-    #: Unsaved. It carries the start date, the calendar and the program, nothing else.
+    #: Unsaved. It carries the start date and the calendar, nothing else.
     project: Project
     structure: dict[str, Any]
     rows: StructureRows
@@ -71,8 +71,10 @@ def build_preview_inputs(
 ) -> PreviewInputs:
     """Build the network a new project seeded from ``template`` would be scheduled as.
 
-    With no ``calendar`` the project inherits one, as a real project does: the
-    template's program's, then the workspace's, then the system default.
+    With no ``calendar`` the project inherits the workspace's, then the system default,
+    as a project created outside a program does. A program template's program is left
+    off: creating a project from it does not put the project in that program, so its
+    calendar would preview dates the created project does not get.
 
     Raises:
         TemplateStructureError: when the stored document is unusable. ``apply`` refuses
@@ -92,7 +94,7 @@ def build_preview_inputs(
     )
 
     structure = validate_structure(template.structure)
-    project = Project(name="", start_date=start, calendar=calendar, program=template.program)
+    project = Project(name="", start_date=start, calendar=calendar)
     rows = build_structure_rows(
         structure,
         template=template,

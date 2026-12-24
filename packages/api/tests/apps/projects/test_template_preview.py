@@ -166,16 +166,16 @@ def _apply_for_real(
     from trueppm_api.apps.projects.template_tasks import apply_template
     from trueppm_api.apps.scheduling.tasks import _run_schedule
 
-    created = client.post(
-        "/api/v1/projects/",
-        {
-            "name": "Real",
-            "start_date": start.isoformat(),
-            "calendar": str(calendar.pk) if calendar else None,
-            "program": str(template.program_id) if template.program_id else None,
-        },
-        format="json",
-    )
+    # The web's payload (FirstProjectStage `onCreateFromTemplate`): no program, and no
+    # calendar key unless one was chosen.
+    payload = {
+        "name": "Real",
+        "start_date": start.isoformat(),
+        "methodology": template.structure["methodology"],
+    }
+    if calendar:
+        payload["calendar"] = str(calendar.pk)
+    created = client.post("/api/v1/projects/", payload, format="json")
     assert created.status_code == 201, created.data
     project = Project.objects.get(pk=created.data["id"])
     application = TemplateApplication.objects.create(template=template, project=project)
@@ -383,27 +383,34 @@ def test_a_holiday_moves_the_dates(client: APIClient, holidays: Calendar) -> Non
 
 
 def test_no_calendar_inherits_the_one_a_new_project_would(
-    client: APIClient, user: Any, holidays: Calendar
+    client: APIClient, holidays: Calendar
 ) -> None:
     template = _template()
     expected = _preview(client, template, calendar=str(holidays.pk)).data["cpm_finish"]
-
-    program = Program.objects.create(name="P", calendar=holidays)
-    ProgramMembership.objects.create(program=program, user=user, role=Role.ADMIN)
-    scoped = _template(name="Scoped", program=program)
-    from_program = _preview(client, scoped).data
-    assert (from_program["cpm_finish"], from_program["calendar"]["source"]) == (expected, "program")
-    real = _apply_for_real(client, scoped, start=_soon(), calendar=None)
-    assert max(t.early_finish for t in Task.committed.filter(project=real)).isoformat() == expected
-
     workspace = Workspace.load()
     workspace.calendar = holidays
     workspace.save()
-    from_workspace = _preview(client, template).data
-    assert (from_workspace["cpm_finish"], from_workspace["calendar"]["source"]) == (
-        expected,
-        "workspace",
-    )
+    inherited = _preview(client, template).data
+    assert (inherited["cpm_finish"], inherited["calendar"]["source"]) == (expected, "workspace")
+
+
+def test_a_program_template_previews_what_creating_from_it_gives(
+    client: APIClient, user: Any, holidays: Calendar
+) -> None:
+    """The web creates the project outside the program, so its calendar must not apply."""
+    program = Program.objects.create(name="P", calendar=holidays)
+    ProgramMembership.objects.create(program=program, user=user, role=Role.ADMIN)
+    scoped = _template(name="Scoped", program=program)
+
+    preview = _preview(client, scoped).data
+    real = _apply_for_real(client, scoped, start=_soon(), calendar=None)
+
+    assert real.program_id is None
+    assert preview["calendar"]["source"] == "system_default"
+    finish = max(t.early_finish for t in Task.committed.filter(project=real))
+    assert preview["cpm_finish"] == finish.isoformat()
+    with_shutdown = _preview(client, scoped, calendar=str(holidays.pk)).data
+    assert with_shutdown["cpm_finish"] > preview["cpm_finish"]
 
 
 def test_a_locked_workspace_calendar_refuses_a_choice_as_project_create_does(

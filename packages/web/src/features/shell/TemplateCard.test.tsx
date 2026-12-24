@@ -239,3 +239,18 @@ describe('single definition', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe('the carries fallback, for a shape with no phases, gates or links', () => {
+  it('reads in words, never as server keys', () => {
+    render(
+      <TemplateCardBody
+        label="Flat"
+        detail="Three rows"
+        carries={['structure', 'three_point_estimates', 'sprint_length']}
+      />,
+    );
+    expect(
+      screen.getByText(/Carries structure, three-point estimates, sprint length/),
+    ).toBeInTheDocument();
+  });
+});

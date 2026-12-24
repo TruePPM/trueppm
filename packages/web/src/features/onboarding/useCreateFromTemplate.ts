@@ -22,7 +22,8 @@ const TRY_AGAIN = 'Your name, start date and calendar are still here, so you can
  *
  * On the server these are two steps: the apply needs a project to write into. So when the
  * apply fails, the empty project it leaves is removed again. If that removal fails too, the
- * message names the project, and the next attempt removes it before making another.
+ * message names the project, and each later attempt tries to remove it again. A removal that
+ * keeps failing does not block a new attempt.
  *
  * An apply that has not reported by {@link APPLY_WAIT_MS} is not a failure. The job is
  * durable and may still run, so the project is kept and the caller is told it is unsettled.
@@ -32,7 +33,8 @@ export function useCreateFromTemplate() {
   const { mutateAsync: createProject } = useCreateProject();
   const { mutateAsync: applyTemplate } = useApplyTemplate();
   const [phase, setPhase] = useState<CreatePhase>('idle');
-  const leftover = useRef<string | null>(null);
+  // A set, so a removal that fails twice is not forgotten when the next project is made.
+  const leftovers = useRef(new Set<string>());
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -41,17 +43,17 @@ export function useCreateFromTemplate() {
     };
   }, []);
 
-  const removeLeftover = useCallback(async (): Promise<boolean> => {
-    if (leftover.current === null) return true;
-    try {
-      await apiClient.delete(`/projects/${leftover.current}/`);
-      leftover.current = null;
-      return true;
-    } catch {
-      return false;
-    } finally {
-      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+  const removeLeftovers = useCallback(async (): Promise<void> => {
+    if (leftovers.current.size === 0) return;
+    for (const id of [...leftovers.current]) {
+      try {
+        await apiClient.delete(`/projects/${id}/`);
+        leftovers.current.delete(id);
+      } catch {
+        // Stays in the set for the next attempt.
+      }
     }
+    void queryClient.invalidateQueries({ queryKey: ['projects'] });
   }, [queryClient]);
 
   /** The terminal application row, or null when it never reported in time. */
@@ -79,15 +81,18 @@ export function useCreateFromTemplate() {
       templateId: string,
       project: CreateProjectPayload,
     ): Promise<CreateFromTemplateResult> => {
-      const undo = async (reason: string): Promise<CreateFromTemplateResult> => ({
-        ok: false,
-        message: (await removeLeftover())
-          ? `${reason} Nothing was created. ${TRY_AGAIN}`
-          : `${reason} An empty project named “${project.name}” is left in your project list. ${TRY_AGAIN}`,
-      });
+      const undo = async (id: string, reason: string): Promise<CreateFromTemplateResult> => {
+        await removeLeftovers();
+        return {
+          ok: false,
+          message: leftovers.current.has(id)
+            ? `${reason} An empty project named “${project.name}” is left in your project list. ${TRY_AGAIN}`
+            : `${reason} Nothing was created. ${TRY_AGAIN}`,
+        };
+      };
       try {
         setPhase('creating');
-        await removeLeftover();
+        await removeLeftovers();
         let projectId: string;
         try {
           projectId = (await createProject(project)).id;
@@ -97,25 +102,25 @@ export function useCreateFromTemplate() {
             message: extractValidationMessage(err, `We couldn’t create the project. ${TRY_AGAIN}`),
           };
         }
-        leftover.current = projectId;
+        leftovers.current.add(projectId);
         setPhase('applying');
         let applicationId: string;
         try {
           applicationId = (await applyTemplate({ templateId, projectId })).application;
         } catch {
-          return await undo('We couldn’t apply the template.');
+          return await undo(projectId, 'We couldn’t apply the template.');
         }
         const application = await waitForApply(applicationId);
         if (application !== null && application.status !== 'success') {
-          return await undo('The template didn’t finish applying.');
+          return await undo(projectId, 'The template didn’t finish applying.');
         }
-        leftover.current = null;
+        leftovers.current.delete(projectId);
         return { ok: true, projectId, applicationId, settled: application !== null };
       } finally {
         setPhase('idle');
       }
     },
-    [applyTemplate, createProject, removeLeftover, waitForApply],
+    [applyTemplate, createProject, removeLeftovers, waitForApply],
   );
 
   return { run, phase };

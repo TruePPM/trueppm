@@ -55,4 +55,25 @@ describe('useCreateFromTemplate waiting on the apply', () => {
     });
     expect(outcome).toMatchObject({ ok: true, settled: true });
   });
+
+  it('keeps retrying an empty project whose removal failed twice', async () => {
+    let made = 0;
+    post.mockImplementation((url: string) => {
+      if (url === '/projects/') return Promise.resolve({ data: { id: `p${++made}` } });
+      return Promise.reject(new Error('refused'));
+    });
+    del.mockRejectedValue(new Error('down'));
+    const { result } = renderHook(() => useCreateFromTemplate(), { wrapper });
+    const attempt = () =>
+      act(async () => {
+        await result.current.run('tpl-1', { name: 'Clinic', start_date: '2027-01-04' });
+      });
+    await attempt();
+    await attempt(); // p1 fails to delete again, and p2 is made.
+    del.mockReset();
+    del.mockResolvedValue({});
+    await attempt();
+    expect(del).toHaveBeenCalledWith('/projects/p1/');
+    expect(del).toHaveBeenCalledWith('/projects/p2/');
+  });
 });

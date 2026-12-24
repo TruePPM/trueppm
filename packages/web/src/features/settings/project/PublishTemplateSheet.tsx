@@ -53,6 +53,7 @@ const CARRY_LABEL: Record<string, string> = {
   structure: 'Task tree and WBS shape',
   dependencies: 'Dependencies with lag',
   durations: 'Durations',
+  three_point_estimates: 'Three-point estimates',
   milestones: 'Milestones and gates',
   delivery_modes: 'Delivery modes',
   sprint_length: 'Sprint length',

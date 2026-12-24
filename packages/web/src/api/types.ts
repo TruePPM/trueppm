@@ -1658,7 +1658,7 @@ export interface ProjectTemplatePreviewRequest {
 export interface ProjectTemplatePreviewCalendar {
   id: string | null;
   name: string | null;
-  source: 'project' | 'program' | 'workspace' | 'system_default';
+  source: 'project' | 'workspace' | 'system_default';
 }
 
 /** One row applying the template would write, in WBS order. */

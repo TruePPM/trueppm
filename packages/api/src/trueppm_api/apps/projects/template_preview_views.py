@@ -45,7 +45,7 @@ from trueppm_api.core.openapi import validation_envelope_400
 from trueppm_api.core.request_body import object_body
 
 #: Where a preview's calendar came from; `project` is the one the request named.
-PREVIEW_CALENDAR_SOURCES = ["project", "program", "workspace", "system_default"]
+PREVIEW_CALENDAR_SOURCES = ["project", "workspace", "system_default"]
 
 
 @extend_schema_serializer(component_name="ProjectTemplatePreview")
@@ -63,8 +63,9 @@ class TemplatePreviewRequestSerializer(serializers.Serializer[Any]):
         required=False,
         allow_null=True,
         help_text=(
-            "Working calendar. Null or absent inherits one, as a new project does: the "
-            "template's program's calendar, then the workspace's, then Monday to Friday."
+            "Working calendar. Null or absent inherits one, as a new project outside a "
+            "program does: the workspace's, then Monday to Friday. A program template's "
+            "program calendar is not used."
         ),
     )
 
@@ -206,7 +207,8 @@ class ProjectTemplatePreviewView(IdempotencyMixin, APIView):
         description=(
             "CPM dates for every row of the template and a P50 / P80 / P95 finish, for a "
             "start date and calendar. Creates nothing. The dates are the ones a project "
-            "created today with this start and calendar gets from `apply`. Percentiles "
+            "created today outside any program, with this start and calendar, gets from "
+            "`apply`. Percentiles "
             "are repeatable for the same request on the same day; a real project draws "
             "its own random sample, so its percentiles can differ slightly."
         ),
@@ -222,7 +224,7 @@ class ProjectTemplatePreviewView(IdempotencyMixin, APIView):
         )
 
         template = get_object_or_404(
-            visible_to(ProjectTemplate.objects.select_related("program__calendar"), request.user),
+            visible_to(ProjectTemplate.objects.all(), request.user),
             pk=pk,
         )
         body = TemplatePreviewRequestSerializer(data=object_body(request))

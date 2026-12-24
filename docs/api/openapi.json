@@ -27211,7 +27211,7 @@
         "/api/v1/project-templates/{id}/preview/": {
             "post": {
                 "operationId": "project_template_preview",
-                "description": "CPM dates for every row of the template and a P50 / P80 / P95 finish, for a start date and calendar. Creates nothing. The dates are the ones a project created today with this start and calendar gets from `apply`. Percentiles are repeatable for the same request on the same day; a real project draws its own random sample, so its percentiles can differ slightly.",
+                "description": "CPM dates for every row of the template and a P50 / P80 / P95 finish, for a start date and calendar. Creates nothing. The dates are the ones a project created today outside any program, with this start and calendar, gets from `apply`. Percentiles are repeatable for the same request on the same day; a real project draws its own random sample, so its percentiles can differ slightly.",
                 "summary": "Preview the schedule a template would give",
                 "parameters": [
                     {
@@ -105841,7 +105841,7 @@
                                 "$ref": "#/components/schemas/ProjectTemplatePreviewCalendarSourceEnum"
                             }
                         ],
-                        "description": "`project` is the calendar the request named; the others were inherited. `system_default` has no id: Monday to Friday, no holidays.\n\n* `project` - project\n* `program` - program\n* `workspace` - workspace\n* `system_default` - system_default"
+                        "description": "`project` is the calendar the request named; the others were inherited. `system_default` has no id: Monday to Friday, no holidays.\n\n* `project` - project\n* `workspace` - workspace\n* `system_default` - system_default"
                     }
                 },
                 "required": [
@@ -105853,12 +105853,11 @@
             "ProjectTemplatePreviewCalendarSourceEnum": {
                 "enum": [
                     "project",
-                    "program",
                     "workspace",
                     "system_default"
                 ],
                 "type": "string",
-                "description": "* `project` - project\n* `program` - program\n* `workspace` - workspace\n* `system_default` - system_default",
+                "description": "* `project` - project\n* `workspace` - workspace\n* `system_default` - system_default",
                 "x-trueppm-enum": "open"
             },
             "ProjectTemplatePreviewDelta": {
@@ -105899,7 +105898,7 @@
                         "type": "string",
                         "format": "uuid",
                         "nullable": true,
-                        "description": "Working calendar. Null or absent inherits one, as a new project does: the template's program's calendar, then the workspace's, then Monday to Friday."
+                        "description": "Working calendar. Null or absent inherits one, as a new project outside a program does: the workspace's, then Monday to Friday. A program template's program calendar is not used."
                     }
                 },
                 "required": [

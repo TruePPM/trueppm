@@ -395,7 +395,11 @@ synchronous, no outbox, no stored run, no broadcast.
   links. Apply saves them; the preview schedules them through the converters and the
   write-back mapping the recalculation uses. An unsaved `Project` carries the start and
   the calendar, so calendar inheritance and the data date resolve as they would for the
-  real one. Dates, float and criticality are therefore equal, and a test holds them so.
+  real one. It has no program, even for a program template: the web creates the project
+  outside any program, so it inherits the workspace calendar, not the program's. A
+  caller that creates inside a program with its own calendar must name that calendar to
+  preview its dates. Dates, float and criticality are equal, and a test holds them so
+  against the web's create and apply payloads.
 - **Percentiles agree up to sampling noise.** A run's seed covers its task ids, and a
   real project's ids are new. The preview's ids are derived from the template and row, so
   the same request repeats its answer. Making the two draws equal would mean reseeding

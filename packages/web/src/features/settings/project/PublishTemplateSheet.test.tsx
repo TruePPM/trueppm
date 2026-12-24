@@ -60,6 +60,12 @@ describe('PublishTemplateSheet — step 1', () => {
     expect(screen.getByText('Assignees and resources')).toBeInTheDocument();
   });
 
+  it('names three-point estimates rather than showing the server key', () => {
+    open({ carries: ['structure', 'three_point_estimates'] });
+    expect(screen.getByText(/Three-point estimates/)).toBeInTheDocument();
+    expect(screen.queryByText(/three_point_estimates/)).not.toBeInTheDocument();
+  });
+
   it('renders the inventory as text, never as toggles', () => {
     // Per-publish "carries" switches make templates that differ invisibly, which
     // destroys the comparability templates exist for. Asserted, not assumed.

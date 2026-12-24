@@ -1173,7 +1173,8 @@ urlpatterns = [
         ProgramLabelTaskViewSet.as_view({"get": "list"}),
         name="program-label-tasks",
     ),
-    # A plain view, not a viewset action: it opts out of the request transaction.
+    # A plain view. It stays inside the request transaction, so that an API token's
+    # audit row commits with it.
     path(
         "project-templates/<uuid:pk>/preview/",
         ProjectTemplatePreviewView.as_view(),
