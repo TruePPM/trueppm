@@ -614,7 +614,11 @@ test.describe('Availability baseline', () => {
 
     const openTimeline = async () => {
       await page.goto(`/projects/${PROJECT_ID}/resources/allocation`);
-      await expect(page.getByText('Alice Kim')).toBeVisible({ timeout: 10_000 });
+      // Scoped to the page body: the signed-in ADMIN is also "Alice Kim", so the
+      // sidebar shows the same text once /auth/me/ resolves.
+      await expect(page.locator('#main-content').getByText('Alice Kim')).toBeVisible({
+        timeout: 10_000,
+      });
     };
 
     await openTimeline();
