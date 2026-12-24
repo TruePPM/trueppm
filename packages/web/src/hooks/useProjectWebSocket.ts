@@ -136,6 +136,7 @@ import {
   type WsHandler,
   type WsHandlerTable,
 } from './wsHandlerRegistry';
+import { invalidateCost } from '../lib/invalidateCost';
 
 interface WsEnvelope {
   event_type: string;
@@ -874,18 +875,21 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       void queryClient.invalidateQueries({ queryKey: ['sprint', sprintId, 'retro'] });
     }
   });
-  on(['baseline_created', 'baseline_updated', 'baseline_activated', 'baseline_deleted'], (_payload, event_type) => {
-    void queryClient.invalidateQueries({ queryKey: ['baselines', projectIdRef.current] });
-    // A rename changes the name echoed by the changeset and per-task baseline reads.
-    if (event_type === 'baseline_updated') {
-      void queryClient.invalidateQueries({ queryKey: ['changeset', projectIdRef.current] });
-      void queryClient.invalidateQueries({ queryKey: ['task-baseline', projectIdRef.current] });
-    }
-    // Active baseline change affects the task overlay annotation.
-    if (event_type === 'baseline_activated' || event_type === 'baseline_deleted') {
-      scheduleInvalidate('tasks');
-    }
-  });
+  on(
+    ['baseline_created', 'baseline_updated', 'baseline_activated', 'baseline_deleted'],
+    (_payload, event_type) => {
+      void queryClient.invalidateQueries({ queryKey: ['baselines', projectIdRef.current] });
+      // A rename changes the name echoed by the changeset and per-task baseline reads.
+      if (event_type === 'baseline_updated') {
+        void queryClient.invalidateQueries({ queryKey: ['changeset', projectIdRef.current] });
+        void queryClient.invalidateQueries({ queryKey: ['task-baseline', projectIdRef.current] });
+      }
+      // Active baseline change affects the task overlay annotation.
+      if (event_type === 'baseline_activated' || event_type === 'baseline_deleted') {
+        scheduleInvalidate('tasks');
+      }
+    },
+  );
   // ADR-1477: the payload carries counts only, never reason text; refetch the read.
   on('changeset_updated', () => {
     void queryClient.invalidateQueries({ queryKey: ['changeset', projectIdRef.current] });
@@ -1447,7 +1451,7 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
       void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
       // Budget is the main input to cost variance, so a peer's budget edit
       // (a `project_updated`) must refetch the Overview cost rollup (#5103).
-      void queryClient.invalidateQueries({ queryKey: ['project-cost', projectIdRef.current] });
+      invalidateCost(queryClient, projectIdRef.current);
     },
   );
 }
@@ -1572,7 +1576,8 @@ function makeScheduleInvalidate(
           refs.pending.current.add(key);
           continue;
         }
-        void queryClient.invalidateQueries({ queryKey });
+        if (key === 'project-cost') invalidateCost(queryClient, projectIdRef.current);
+        else void queryClient.invalidateQueries({ queryKey });
       }
       if (refs.pending.current.size > 0) {
         refs.timer.current = setTimeout(flush, TASKS_INVALIDATE_DEBOUNCE_MS);

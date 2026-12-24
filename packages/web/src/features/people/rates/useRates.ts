@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
+import { invalidateCost } from '../../../lib/invalidateCost';
 
 /** The part of a catalog resource the Rates tab reads. */
 export interface RateRow {
@@ -105,9 +106,10 @@ export function useSaveRate() {
     mutationFn: ({ id, costRate }: { id: string; costRate: string | null }) =>
       postRate(id, costRate, false),
     onSuccess: () => {
-      for (const key of [ROWS, COVERAGE, 'project-cost', 'program-rollup']) {
+      for (const key of [ROWS, COVERAGE]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
+      invalidateCost(queryClient);
     },
   });
 }

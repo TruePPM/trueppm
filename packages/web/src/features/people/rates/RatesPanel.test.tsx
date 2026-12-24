@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
@@ -103,6 +104,7 @@ describe('RatesPanel', () => {
   });
 
   it('shows the server’s consequence before Save turns on, then saves the same amount', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     const user = userEvent.setup();
     render();
     await user.click(await screen.findByRole('button', { name: 'Add rate for Diego' }));
@@ -122,6 +124,9 @@ describe('RatesPanel', () => {
     ]);
     await user.click(save());
     expect(await screen.findByText('Saved. Diego costs $118.00/h.')).toBeInTheDocument();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
+    invalidate.mockRestore();
     expect(h.post).toHaveBeenLastCalledWith('/resources/r1/rate/', {
       cost_rate: '118',
       dry_run: false,

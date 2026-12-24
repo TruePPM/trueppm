@@ -98,6 +98,7 @@ describe('ExpensesPanel', () => {
   });
 
   it('adds a one-time expense', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     renderPanel();
     await userEvent.click(await screen.findByRole('button', { name: 'Add expense' }));
     const dialog = screen.getByRole('dialog', { name: 'Add expense' });
@@ -111,6 +112,9 @@ describe('ExpensesPanel', () => {
     await userEvent.type(within(dialog).getByLabelText('Note (optional)'), 'Site visit');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save expense' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project-cost', 'p1'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
+    invalidate.mockRestore();
     expect(h.calls).toEqual([
       {
         method: 'post',

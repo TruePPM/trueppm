@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
+import { invalidateCost } from '../../../lib/invalidateCost';
 
 /** One non-labor cost on a project (ADR-1462). `amount` is in the workspace currency. */
 export interface Expense {
@@ -38,8 +39,7 @@ export function useExpenses(projectId: string) {
  * old row behind it. Cost figures are recomputed on read and catch up on their own.
  */
 function refresh(queryClient: QueryClient, projectId: string) {
-  void queryClient.invalidateQueries({ queryKey: ['project-cost', projectId] });
-  void queryClient.invalidateQueries({ queryKey: ['program-rollup'] });
+  invalidateCost(queryClient, projectId);
   return queryClient.invalidateQueries({ queryKey: listKey(projectId) });
 }
 

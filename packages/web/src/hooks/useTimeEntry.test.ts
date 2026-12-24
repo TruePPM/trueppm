@@ -140,12 +140,14 @@ describe('project cost refresh', () => {
     create.result.current.mutate(CREATE_VARS);
     await waitFor(() => expect(create.result.current.isSuccess).toBe(true));
     expect(spy).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
 
     spy.mockClear();
     const del = renderHook(() => useDeleteTimeEntry(), { wrapper });
     del.result.current.mutate({ entryId: 'server-1', entryDate: TODAY });
     await waitFor(() => expect(del.result.current.isSuccess).toBe(true));
     expect(spy).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
   });
 });
 

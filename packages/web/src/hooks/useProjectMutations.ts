@@ -12,6 +12,7 @@ import type {
   ProjectVisibility,
 } from '@/api/types';
 import type { BoardCadence, Methodology } from '@/types';
+import { invalidateCost } from '../lib/invalidateCost';
 
 interface ApiProject {
   id: string;
@@ -265,8 +266,7 @@ export function useUpdateProject(projectId: string | null | undefined) {
         // word for the 30s `staleTime` and then only if something refetched.
         void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId] });
         // `budget` is an input to figures served by the cost endpoint, not this one.
-        void queryClient.invalidateQueries({ queryKey: ['project-cost', projectId] });
-        void queryClient.invalidateQueries({ queryKey: ['program-rollup'] });
+        invalidateCost(queryClient, projectId);
       }
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
     },

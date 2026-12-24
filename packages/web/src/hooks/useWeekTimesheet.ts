@@ -26,6 +26,7 @@ import {
   type WeeklyResponse,
 } from '@/features/timesheet/weekModel';
 import { addDaysIso, cellKeyOf, isTasklessRow } from '@/features/timesheet/weekModel';
+import { invalidateCost } from '../lib/invalidateCost';
 
 /** Query key for a week's timesheet, keyed by its Monday ISO date. */
 export const weekTimesheetKey = (mondayIso: string) => ['timesheet', 'week', mondayIso] as const;
@@ -160,7 +161,7 @@ export function useTimesheetCell(mondayIso: string) {
     onSettled: () => {
       // Reconcile against the server's authoritative fold (real ids, exact totals).
       void qc.invalidateQueries({ queryKey: key });
-      void qc.invalidateQueries({ queryKey: ['project-cost'] });
+      invalidateCost(qc);
     },
   });
 }
