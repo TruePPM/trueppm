@@ -54,7 +54,8 @@ User = get_user_model()
 # +3 since the recompute outbox row is written in the originating transaction: the
 # pending-row INSERT runs inside its own savepoint (savepoint, insert, release).
 # +1 since ADR-1687: the pull looks up the program webhooks for the status change.
-_PULL_QUERY_BOUND = 41
+# +1: one membership read before the response prints the pulled task's qualified id.
+_PULL_QUERY_BOUND = 42
 
 
 # ---------------------------------------------------------------------------
