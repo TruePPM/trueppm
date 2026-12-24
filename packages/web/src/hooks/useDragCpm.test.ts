@@ -1,6 +1,7 @@
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useDragCpm, projectFinishDelta } from './useDragCpm';
+import { useDragCpm, projectFinishDelta, WORKER_REPLY_TIMEOUT_MS } from './useDragCpm';
+import { createCpmWorker } from '@/workers/createCpmWorker';
 import { useDragStore } from '@/stores/dragStore';
 import { GanttEngineStub } from '@/features/schedule/engine';
 import type { GanttEngineEventMap } from '@/features/schedule/engine';
@@ -163,6 +164,64 @@ describe('useDragCpm', () => {
     it('does not post messages when engine is null', () => {
       renderCpm(null);
       expect(workerMock.postMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  // #5464: one input that hung the worker disabled every later preview until the
+  // Schedule view remounted.
+  describe('reply watchdog (#5464)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('restarts a worker that does not answer a move, once per gesture', () => {
+      vi.useFakeTimers();
+      const engine = new ControllableEngine();
+      renderCpm(engine);
+      const spawned = vi.mocked(createCpmWorker).mock.calls.length;
+      void act(() => engine.emit('drag-task', { id: 't1' }));
+      void act(() => engine.emit('drag-task-move', { id: 't1', left: 0 }));
+      act(() => {
+        vi.advanceTimersByTime(WORKER_REPLY_TIMEOUT_MS);
+      });
+      expect(workerMock.terminate).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(createCpmWorker).mock.calls.length).toBe(spawned + 1);
+
+      // The fresh worker holds no subgraph, so the rest of this gesture gets no
+      // reply; that must not restart it again on every move.
+      void act(() => engine.emit('drag-task-move', { id: 't1', left: 100 }));
+      act(() => {
+        vi.advanceTimersByTime(WORKER_REPLY_TIMEOUT_MS);
+      });
+      expect(workerMock.terminate).toHaveBeenCalledTimes(1);
+
+      // The next gesture re-arms it.
+      void act(() => engine.emit('resize-task', { id: 't1' }));
+      void act(() => engine.emit('resize-task-move', { id: 't1', right: 300 }));
+      act(() => {
+        vi.advanceTimersByTime(WORKER_REPLY_TIMEOUT_MS);
+      });
+      expect(workerMock.terminate).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves a worker that answers alone', () => {
+      vi.useFakeTimers();
+      const engine = new ControllableEngine();
+      renderCpm(engine);
+      void act(() => engine.emit('drag-task', { id: 't1' }));
+      void act(() => engine.emit('drag-task-move', { id: 't1', left: 0 }));
+      act(() => {
+        workerMock.simulateResult({
+          type: 'RESULT',
+          seq: 1,
+          draggedTaskId: 't1',
+          results: [],
+          worstMilestone: null,
+          overflowCount: 0,
+        } as ResultMessage);
+        vi.advanceTimersByTime(WORKER_REPLY_TIMEOUT_MS * 2);
+      });
+      expect(workerMock.terminate).not.toHaveBeenCalled();
     });
   });
 
@@ -388,6 +447,35 @@ describe('useDragCpm', () => {
           resizedTaskId: 't1',
           subgraph: { tasks: [], edges: [] },
         }),
+      );
+    });
+
+    it('sends the data date at resize start, so moved tasks are floored (#5463)', () => {
+      const engine = new ControllableEngine();
+      const ariaLiveRef = makeAriaRef();
+      renderHook(() =>
+        useDragCpm({ engine, tasks: TASKS, links: LINKS, ariaLiveRef, statusDate: '2027-03-10' }),
+      );
+      void act(() => engine.emit('resize-task', { id: 't1' }));
+      expect(workerMock.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'RESIZE_START', statusDate: '2027-03-10' }),
+      );
+    });
+
+    it('sends the project start at resize start, so a project-start-held milestone links from its own instant (#4225)', () => {
+      const engine = new ControllableEngine();
+      renderHook(() =>
+        useDragCpm({
+          engine,
+          tasks: TASKS,
+          links: LINKS,
+          ariaLiveRef: makeAriaRef(),
+          projectStart: '2027-03-08',
+        }),
+      );
+      void act(() => engine.emit('resize-task', { id: 't1' }));
+      expect(workerMock.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'RESIZE_START', projectStart: '2027-03-08' }),
       );
     });
   });

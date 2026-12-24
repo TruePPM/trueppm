@@ -240,7 +240,8 @@ const OUT_OF_SCOPE: Record<string, string> = {
   // (`wasm:test` / `scheduler:snapshot-regression` assert it).
   progress_closed_milestone_edge_is_the_pin: 'adapter: does not thread actuals/status date',
   progress_closed_milestone_link_instant_exception: 'adapter: does not thread actuals/status date',
-  progress_closed_milestone_link_instant_handed_back: 'adapter: does not thread actuals/status date',
+  progress_closed_milestone_link_instant_handed_back:
+    'adapter: does not thread actuals/status date',
   // #4915. Several open, on-time and late predecessors behind a signed-off milestone;
   // excluded for the same reason: the fixture feeds actual_finish and live_day_end_on.
   progress_closed_milestone_several_predecessors: 'adapter: does not thread actuals/status date',
@@ -504,6 +505,10 @@ describe('cpmEngine forward-pass conformance with the shared scheduler fixtures'
         fixture.start_date,
         undefined,
         calendar,
+        // The source sits on the project start, which is what holds it there on
+        // the server: a milestone held by the project-start floor links from its
+        // own instant, not from the floor's earliest equivalent midnight (#5461).
+        fixture.start_date,
       );
 
       expect(results).toHaveLength(fixture.tasks.length);

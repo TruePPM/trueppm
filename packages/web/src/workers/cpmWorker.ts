@@ -50,10 +50,9 @@ let residentTargetTaskId: string | null = null;
 // racing in after DRAG_END cleared the slot but before a fresh RESIZE_START
 // landed would otherwise read as a resize of the dragged task).
 let residentMode: 'drag' | 'resize' | null = null;
-// The project's data date for the active drag (issue #2813). Resident for the
-// same reason the subgraph is: it cannot change mid-drag. Always null for a
-// resize — that floor clamps the DRAGGED task's start, and a resize never
-// moves its task's start.
+// The project's data date for the active gesture (issue #2813). Resident for
+// the same reason the subgraph is: it cannot change mid-gesture. A resize carries
+// it too since #5463: it floors every task the pass moves.
 let residentStatusDate: string | null = null;
 // The project's composed calendar for the active gesture (#4170) — resident for
 // the same reason: a drag does not change which days are working.
@@ -77,18 +76,23 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         msg.subgraph.tasks,
         msg.subgraph.edges,
         residentCalendar,
+        residentStatusDate,
+        residentProjectStart,
       );
       residentMode = 'drag';
       return;
 
     case 'RESIZE_START':
       residentTargetTaskId = msg.resizedTaskId;
-      residentStatusDate = null;
+      residentStatusDate = msg.statusDate ?? null;
       residentCalendar = msg.calendar ?? null;
+      residentProjectStart = msg.projectStart ?? null;
       residentPrepared = prepareCpmForwardPass(
         msg.subgraph.tasks,
         msg.subgraph.edges,
         residentCalendar,
+        residentStatusDate,
+        residentProjectStart,
       );
       residentMode = 'resize';
       return;
@@ -136,6 +140,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
           residentTargetTaskId,
           msg.newDurationDays,
           residentCalendar,
+          residentStatusDate,
         );
         emitResult(residentTargetTaskId, results, worstMilestone, msg.seq);
       }

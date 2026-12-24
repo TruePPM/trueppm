@@ -58,6 +58,28 @@ describe('cpmWorker prologue reuse (#2857)', () => {
     expect(postSpy).toHaveBeenCalledTimes(5);
   });
 
+  it.each([
+    ['DRAG_START', { type: 'DRAG_START', draggedTaskId: 'A' }],
+    ['RESIZE_START', { type: 'RESIZE_START', resizedTaskId: 'A' }],
+  ] as const)(
+    '%s hands the data date and project start to the prologue (milestone link floors)',
+    (_name, msg) => {
+      send({
+        ...msg,
+        subgraph,
+        statusDate: '2025-01-13',
+        projectStart: '2025-01-06',
+      } as WorkerRequest);
+      expect(prepare).toHaveBeenCalledWith(
+        subgraph.tasks,
+        subgraph.edges,
+        null,
+        '2025-01-13',
+        '2025-01-06',
+      );
+    },
+  );
+
   it('RECALC stays stateless and does not use the resident prologue', () => {
     send({ type: 'RECALC', seq: 1, draggedTaskId: 'A', newStartIso: '2025-01-08', subgraph });
     expect(prepare).not.toHaveBeenCalled();

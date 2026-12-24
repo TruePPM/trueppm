@@ -337,6 +337,17 @@ use.
 
 Releasing a drag or a resize opens a **Confirm / Cancel** popover. Under the task's own change (the old and new start, or the old and new duration) it carries one line from the same live calculation that drew the preview: how many downstream tasks move, and whether the project finish moves with them, for example "3 downstream tasks move; finish 2d later" or "No downstream tasks move; finish unchanged". The finish clause compares the project's latest finish before and after, so a task that is not on the longest chain reads "finish unchanged" even when its successors shift. This is the in-browser preview; the schedule the server then computes is the one that is saved.
 
+The preview applies the server's rules to the tasks it moves. It is a fast estimate drawn in the browser, and the schedule the server computes when you confirm is the one that is saved. The two agree in these cases:
+
+- A task that has already started, dropped before the data date, is drawn from the date you dropped it on. Its remaining work still starts no earlier than the data date ([#5458](https://gitlab.com/trueppm/trueppm/-/issues/5458)).
+- Resizing a task whose finish is set by a Finish-to-Finish or Start-to-Finish link keeps that finish and moves the start, so nothing linked to its finish moves ([#5459](https://gitlab.com/trueppm/trueppm/-/issues/5459)). That holds while the start has room to move. It does not go earlier than the task's other predecessors, its start-no-earlier-than date, a recorded start or the project start allow (a task with a Start-to-Finish link into it is not held at the project start); from there the start stays and the finish moves, with the tasks after it. A successor linked to the task's start moves with the start.
+- No task the preview moves as a consequence of your edit starts its remaining work before the data date ([#5463](https://gitlab.com/trueppm/trueppm/-/issues/5463)). A data date on or before the project start holds nothing, as on the server.
+- A lag out of a milestone held by its start-no-earlier-than date or by the data date counts from the close of the last working day before that date, as the server counts it: a +1 day lag out of a milestone held on a Monday starts its successor that Monday ([#5461](https://gitlab.com/trueppm/trueppm/-/issues/5461)). A milestone held on the project start counts its lags from the milestone itself.
+
+Two holds are not in the preview yet: the start of a task's sprint, for a sprint task with no start-no-earlier-than date of its own ([#5460](https://gitlab.com/trueppm/trueppm/-/issues/5460)), and a predecessor in another project of the program ([#5462](https://gitlab.com/trueppm/trueppm/-/issues/5462)). The preview can draw such a task earlier than the server then places it. The same goes for a task the preview pulls in to before the project start: the server holds it at the project start, unless a Start-to-Finish link places it.
+
+One reading is approximate. A milestone that sits on the first working day after a weekend or a holiday can count its lags from any midnight of that break, depending on its own predecessors. For a milestone your edit does not move, the preview works that midnight out from the saved dates of the tasks after it. When those dates do not settle it, a task after such a milestone can be drawn a day or two earlier or later than the server then places it.
+
 :::note[Ships in 0.5]
 The cascade line lands in 0.5. In 0.4 the popover states only the dragged task's own change.
 :::
