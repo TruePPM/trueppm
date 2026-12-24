@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProjectResource } from '@/types';
 import { AvatarInitials } from '@/components/AvatarInitials';
 
@@ -16,6 +16,8 @@ export interface AssigneeWorkingRow {
   resourceName: string;
   /** Decimal allocation, e.g. 0.6 = 60%. */
   units: number;
+  /** Why this allocation may go over the person's ceiling. Dropped when units change. */
+  overageReason?: string;
 }
 
 export interface AssigneesEditorProps {
@@ -31,6 +33,8 @@ export interface AssigneesEditorProps {
   onUpdateUnits: (rowIndex: number, units: number) => void;
   /** Remove a row. */
   onRemove: (rowIndex: number) => void;
+  /** What a row's change does to that person's load, shown under the row. */
+  renderRowNotice?: (row: AssigneeWorkingRow) => ReactNode;
 }
 
 function initials(name: string): string {
@@ -58,6 +62,7 @@ export function AssigneesEditor({
   onAdd,
   onUpdateUnits,
   onRemove,
+  renderRowNotice,
 }: AssigneesEditorProps) {
   const [search, setSearch] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -77,52 +82,50 @@ export function AssigneesEditor({
   // Coerce so the running total stays numeric — otherwise reduce concatenates
   // the strings and total.toFixed throws.
   const total = rows.reduce((s, r) => s + Number(r.units), 0);
-  const totalClass = total > 1.0001
-    ? 'text-semantic-at-risk'
-    : 'text-neutral-text-secondary';
+  const totalClass = total > 1.0001 ? 'text-semantic-at-risk' : 'text-neutral-text-secondary';
 
   return (
     <div className="border border-neutral-border rounded-card p-1.5 bg-neutral-surface flex flex-col gap-1">
       {rows.map((row, index) => (
-        <div
-          key={row.resourceId}
-          className="flex items-center gap-2 px-1.5 py-1 rounded-control bg-neutral-surface hover:bg-neutral-surface-sunken/60"
-        >
-          <AvatarInitials initials={initials(row.resourceName)} size="sm" />
-          <span className="text-[13px] font-medium text-neutral-text-primary flex-1 min-w-0 truncate">
-            {row.resourceName}
-          </span>
-          <div className="relative shrink-0">
-            <input
-              type="number"
-              min={0}
-              max={200}
-              step={5}
-              disabled={disabled}
-              value={Math.round(row.units * 100)}
-              onChange={(e) => {
-                const pct = Number(e.target.value);
-                if (Number.isFinite(pct)) onUpdateUnits(index, pct / 100);
-              }}
-              aria-label={`Allocation percent for ${row.resourceName}`}
-              className="w-16 h-7 pl-2 pr-5 text-[13px] tppm-mono text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-text-disabled pointer-events-none"
-            >
-              %
+        <div key={row.resourceId}>
+          <div className="flex items-center gap-2 px-1.5 py-1 rounded-control bg-neutral-surface hover:bg-neutral-surface-sunken/60">
+            <AvatarInitials initials={initials(row.resourceName)} size="sm" />
+            <span className="text-[13px] font-medium text-neutral-text-primary flex-1 min-w-0 truncate">
+              {row.resourceName}
             </span>
+            <div className="relative shrink-0">
+              <input
+                type="number"
+                min={0}
+                max={200}
+                step={5}
+                disabled={disabled}
+                value={Math.round(row.units * 100)}
+                onChange={(e) => {
+                  const pct = Number(e.target.value);
+                  if (Number.isFinite(pct)) onUpdateUnits(index, pct / 100);
+                }}
+                aria-label={`Allocation percent for ${row.resourceName}`}
+                className="w-16 h-7 pl-2 pr-5 text-[13px] tppm-mono text-neutral-text-primary bg-neutral-surface border border-neutral-border rounded-control focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none disabled:opacity-60"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-text-disabled pointer-events-none"
+              >
+                %
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onRemove(index)}
+              disabled={disabled}
+              aria-label={`Remove ${row.resourceName}`}
+              className="w-6 h-6 inline-flex items-center justify-center rounded-control text-neutral-text-secondary hover:bg-neutral-surface-raised focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none disabled:opacity-40 shrink-0"
+            >
+              <span aria-hidden="true">×</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onRemove(index)}
-            disabled={disabled}
-            aria-label={`Remove ${row.resourceName}`}
-            className="w-6 h-6 inline-flex items-center justify-center rounded-control text-neutral-text-secondary hover:bg-neutral-surface-raised focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 focus:outline-none disabled:opacity-40 shrink-0"
-          >
-            <span aria-hidden="true">×</span>
-          </button>
+          {renderRowNotice?.(row)}
         </div>
       ))}
 
@@ -159,9 +162,7 @@ export function AssigneesEditor({
                 >
                   {pr.resource.name}
                   {pr.roleTitle && (
-                    <span className="ml-2 text-xs text-neutral-text-disabled">
-                      {pr.roleTitle}
-                    </span>
+                    <span className="ml-2 text-xs text-neutral-text-disabled">{pr.roleTitle}</span>
                   )}
                 </button>
               </li>

@@ -128,7 +128,8 @@ Someone with no booking is offered the eight weeks shown. To book or change a bo
 2. If it fits, select **Save booking**. At 0% the button reads **Remove booking**.
 3. If a week breaks, the row shows which one, what it comes to and what adds up to it. You
    can take **shorter dates** or **later dates** if some fit, which are checked again before
-   you save, or type a reason and select **Save over the ceiling**.
+   you save, or type a reason and select **Save over the ceiling**. On a phone this opens as a
+   sheet from the bottom of the screen.
 
 If the check cannot run, or the save is refused, your change stays on the row and nothing
 is saved over the ceiling. The rules behind the verdict are in
@@ -139,6 +140,33 @@ project will see the booked share and dates, and **Withheld** for load, ceiling 
 A Resource Manager also sees **withheld** where a figure includes work on a project whose
 load they cannot read. It never means zero. On an archived project bookings can be read but
 not changed.
+
+### Checking load as you assign
+
+:::note[Ships in 0.5]
+The check before an assignment is saved ships in 0.5. In 0.4 an assignment saves first and
+an over-allocation is shown afterwards.
+:::
+
+From 0.5 TruePPM will check a person's load on every project before it saves an assignment.
+This applies wherever you give a task to a person with a percentage: the task panel (opened
+from the schedule, board, grid or sprints), the task form, and a bar on **Team > Allocation**.
+
+- **It fits.** The assignment saves, and the panel says what their fullest week comes to.
+- **It goes over their ceiling.** Nothing is saved. The picker shows the first week that
+  breaks, what it comes to and what adds up to it. Give a reason and select **Save over the
+  ceiling**, or cancel. The task form has its own Save, so there the button reads **Accept the
+  overage**. The reason is kept in the task's activity. On a phone this opens as a sheet from
+  the bottom of the screen.
+- **Load not checked.** The assignment saves, and the message says why there was no answer:
+  the person isn't on the roster of a project where you can see load, the task has no
+  scheduled days left, it is a kind of task that adds no load, or it runs longer than the
+  check covers. It does not mean the person has room. A new task is not checked in the task
+  form, because it has no scheduled dates until it is saved.
+- **The check could not run.** Your change is held, and you can check again.
+
+Assigning needs the **Resource Manager** role or above. Naming people while typing a schedule
+row, pasting rows and importing a file are not checked; they save and warn as before.
 
 ## Assignments across projects
 
@@ -219,6 +247,10 @@ row in the Utilization grid, the Team heatmap and its cell drawer, the allocatio
 timeline and the program Resources tab also carries a **▲**. So do the warning
 shown after you assign someone and the over-allocated chip on a task. In 0.4 some
 of these views mark it with a color or a dot alone.
+
+The skill warning stays soft. Over-allocation will also be
+[checked before the assignment is saved](#checking-load-as-you-assign) in the web app, where
+going over someone's ceiling needs a reason.
 :::
 
 ## Team utilization on the project Overview
@@ -457,8 +489,8 @@ which covers one sprint on one project; the
 
 :::note[Ships in 0.5]
 Bookings and the allocation check, `POST /api/v1/allocations/`, ship in 0.5. In the web app
-you book people [from the Team tab](#booking-people-from-the-team-tab); the check is also in
-the API and MCP server. In 0.4 there is no booking: you set a roster entry's capacity
+you book people [from the Team tab](#booking-people-from-the-team-tab) and
+[check load as you assign](#checking-load-as-you-assign); the check is also in the API and MCP server. In 0.4 there is no booking: you set a roster entry's capacity
 override or assign task units, and you see over-allocation after saving.
 :::
 

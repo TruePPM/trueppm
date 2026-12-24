@@ -46,6 +46,16 @@ vi.mock('@/hooks/useAssignmentMutations', () => ({
   useRemoveAssignment: () => removeMutationMock,
 }));
 
+// Every check fits at once here; what the check itself does has its own file.
+vi.mock('@/hooks/useAllocation', async (importOriginal) => {
+  const { judgedAt } = await import('@/test/allocationFixtures');
+  const state = { result: judgedAt(80), isChecking: false, error: null, retry: vi.fn() };
+  return {
+    ...(await importOriginal<object>()),
+    useAssignmentChecks: (proposals: unknown[]) => proposals.map(() => state),
+  };
+});
+
 let mockAssignments: unknown[] = [];
 let mockIsLoading = false;
 
@@ -327,7 +337,10 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
     fireEvent.change(input, { target: { value: '80' } });
     fireEvent.blur(input);
 
-    expect(updateMutationMock.mutate).toHaveBeenCalledWith({ id: 'a1', units: 0.8 });
+    expect(updateMutationMock.mutate).toHaveBeenCalledWith(
+      { id: 'a1', resourceId: 'r1', units: 0.8, overageReason: undefined },
+      expect.anything(),
+    );
   });
 });
 

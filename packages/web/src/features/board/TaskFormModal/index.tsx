@@ -44,6 +44,15 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { ConfirmDiscardDialog } from '@/features/settings/components/ConfirmDiscardDialog';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { linkRefusalMessage } from '@/hooks/restoreRefusal';
+import { useTaskAssignments } from '@/hooks/useTaskAssignments';
+import {
+  allocationRefusalVerdict,
+  checkBreaks,
+  useAssignmentChecks,
+  type AssignmentCheckState,
+} from '@/hooks/useAllocation';
+import { OverallocBadge } from '@/components/Overalloc';
+import { AssignmentCheckNotice } from '@/features/allocation/AssignmentCheckNotice';
 import { AssigneesEditor, type AssigneeWorkingRow } from './AssigneesEditor';
 import { PredecessorsEditor, type PredecessorWorkingRow } from './PredecessorsEditor';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
@@ -455,6 +464,9 @@ function buildUpdatePayload(
  * cycle gets the structured path message so the user can act on it (ADR-0055).
  */
 function describeAssignmentFailure(err: unknown): string {
+  if (allocationRefusalVerdict(err)) {
+    return 'Saved the task, but not every assignee: one goes over their ceiling. Change the allocation, or accept the overage under their name, and save again.';
+  }
   const cycle = parseCyclicDependencyError(err);
   if (cycle) return formatCycleMessage(cycle);
   if (isClientRejection(err)) {
@@ -652,7 +664,34 @@ export function TaskFormModal({
   const addAssignment = useAddAssignment(projectId);
   const updateAssignment = useUpdateAssignment(task?.id ?? '', projectId);
   const removeAssignment = useRemoveAssignment(task?.id ?? '', projectId);
+  // The task's own assignee list has no row ids, and changing or removing one needs its id.
+  const { data: savedAssignments } = useTaskAssignments(task?.id ?? '');
   const addDependency = useAddDependency(projectId);
+
+  // Rows whose allocation this save would write. A task that does not exist yet has no
+  // dates to check against, so its rows are checked only if the first save leaves some over.
+  const checkTaskId = task?.id ?? createdTaskId;
+  const changedAssignees = form.assignees.filter((row) => {
+    const saved = pristine.assignees.find((p) => p.resourceId === row.resourceId);
+    return !saved || Math.abs(saved.units - row.units) >= 0.001;
+  });
+  const assigneeChecks = useAssignmentChecks(
+    checkTaskId
+      ? changedAssignees.map((row) => ({
+          project: projectId,
+          task: checkTaskId,
+          resource: row.resourceId,
+          units: Number(row.units),
+        }))
+      : [],
+  );
+  const checkByResource = new Map<string, AssignmentCheckState>(
+    checkTaskId ? changedAssignees.map((row, i) => [row.resourceId, assigneeChecks[i]]) : [],
+  );
+  const assigneesHeld = changedAssignees.some((row) => {
+    const check = checkByResource.get(row.resourceId);
+    return check !== undefined && (!check.result || (checkBreaks(check) && !row.overageReason));
+  });
   const removeDependency = useRemoveDependency(projectId);
 
   // Blast radius for the delete confirm (#2055). Mirrors `Task.soft_delete`:
@@ -815,6 +854,7 @@ export function TaskFormModal({
   // Create mode: duration >= 1, except milestones which are always zero-duration.
   const formIsValid =
     form.name.trim().length > 0 &&
+    !assigneesHeld &&
     (isEdit || isMilestoneCreate || form.duration >= 1) &&
     (isEdit || isMilestoneCreate || ['none', 'ok'].includes(readPertCreate(form).kind));
 
@@ -876,48 +916,56 @@ export function TaskFormModal({
     showDiscardConfirm,
   ]);
 
-  // --- Save sequencer -----------------------------------------------------
-  async function syncAssignments(taskId: string) {
-    // Create new (no assignmentId), update changed-units rows that match an
-    // existing assignment by resourceId (we look up the id at save time
-    // because the working copy doesn't track ids), and delete pristine
-    // assignees that are no longer in the working copy.
-    const pristineByResource = new Map(
-      pristine.assignees.map((a) => [a.resourceId, a]),
-    );
-    const workingByResource = new Map(
-      form.assignees.map((a) => [a.resourceId, a]),
-    );
+  function setOverageReason(resourceId: string, overageReason: string | undefined) {
+    setForm((s) => ({
+      ...s,
+      assignees: s.assignees.map((a) =>
+        a.resourceId === resourceId ? { ...a, overageReason } : a,
+      ),
+    }));
+  }
 
-    // Removed assignees — present in pristine, absent in working.
-    for (const [resourceId, original] of pristineByResource) {
-      if (workingByResource.has(resourceId)) continue;
-      // Find the actual task-resource id by matching against task.assignees;
-      // task type doesn't carry the assignment id but the read-side hook
-      // useTaskAssignments does. We omit that lookup for simplicity and
-      // re-run a fetch only on save failures (out of scope refinement —
-      // file follow-up if member-side units edit becomes load-bearing).
-      // For now we approximate by querying the task-resources index by
-      // task+resource. The DELETE endpoint requires the row id, so we
-      // skip if assignmentId is unknown — server reconciles via the next
-      // useTaskAssignments invalidation.
-      if (original.assignmentId) {
-        await removeAssignment.mutateAsync(original.assignmentId);
-      }
+  // --- Save sequencer -----------------------------------------------------
+  function savedAssignmentId(row: AssigneeWorkingRow): string {
+    const id =
+      row.assignmentId ?? savedAssignments?.find((a) => a.resourceId === row.resourceId)?.id;
+    if (!id) {
+      throw new Error(`Couldn't read ${row.resourceName}'s assignment. Reopen the task to retry.`);
     }
-    // Added — absent in pristine, present in working.
-    for (const [resourceId, working] of workingByResource) {
-      if (pristineByResource.has(resourceId)) continue;
-      await addAssignment.mutateAsync({ taskId, resourceId, units: working.units });
+    return id;
+  }
+
+  /** Each write that lands moves into `pristine`, so a retry sends only what is left. */
+  async function syncAssignments(taskId: string) {
+    const working = new Set(form.assignees.map((a) => a.resourceId));
+    for (const original of pristine.assignees) {
+      if (working.has(original.resourceId)) continue;
+      await removeAssignment.mutateAsync(savedAssignmentId(original));
+      setPristine((p) => ({
+        ...p,
+        assignees: p.assignees.filter((a) => a.resourceId !== original.resourceId),
+      }));
     }
-    // Changed-units — present in both, units differ.
-    for (const [resourceId, working] of workingByResource) {
-      const original = pristineByResource.get(resourceId);
-      if (!original) continue;
-      if (Math.abs(original.units - working.units) < 0.001) continue;
-      if (working.assignmentId) {
-        await updateAssignment.mutateAsync({ id: working.assignmentId, units: working.units });
+    for (const row of changedAssignees) {
+      const { resourceId, overageReason } = row;
+      const units = Number(row.units);
+      const isSaved = pristine.assignees.some((a) => a.resourceId === resourceId);
+      if (isSaved) {
+        await updateAssignment.mutateAsync({
+          id: savedAssignmentId(row),
+          resourceId,
+          units,
+          overageReason,
+        });
+      } else {
+        await addAssignment.mutateAsync({ taskId, resourceId, units, overageReason });
       }
+      setPristine((p) => ({
+        ...p,
+        assignees: isSaved
+          ? p.assignees.map((a) => (a.resourceId === resourceId ? row : a))
+          : [...p.assignees, row],
+      }));
     }
   }
 
@@ -1507,14 +1555,38 @@ export function TaskFormModal({
               onUpdateUnits={(index, units) =>
                 setForm((s) => {
                   const next = [...s.assignees];
-                  next[index] = { ...next[index], units };
+                  next[index] = { ...next[index], units, overageReason: undefined };
                   return { ...s, assignees: next };
                 })
               }
               onRemove={(index) =>
                 setForm((s) => ({ ...s, assignees: withoutIndex(s.assignees, index) }))
               }
+              renderRowNotice={(row) =>
+                row.overageReason ? (
+                  <OverageAccepted
+                    row={row}
+                    disabled={isPending}
+                    onChange={() => setOverageReason(row.resourceId, undefined)}
+                  />
+                ) : (
+                  <div className="px-1.5">
+                    <AssignmentCheckNotice
+                      check={checkByResource.get(row.resourceId)}
+                      personName={row.resourceName}
+                      acceptLabel="Accept the overage"
+                      busy={isPending}
+                      onAccept={(reason) => setOverageReason(row.resourceId, reason)}
+                    />
+                  </div>
+                )
+              }
             />
+            {!checkTaskId && form.assignees.length > 0 && (
+              <p className="mt-1 text-xs text-neutral-text-secondary">
+                Load not checked: a new task has no scheduled dates until it is saved.
+              </p>
+            )}
           </div>
         )}
 
@@ -1769,6 +1841,35 @@ export function TaskFormModal({
         />
       )}
     </>
+  );
+}
+
+/** An accepted overage waiting for the form's own Save, with the way to take it back. */
+function OverageAccepted({
+  row,
+  disabled,
+  onChange,
+}: {
+  row: AssigneeWorkingRow;
+  disabled: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-1.5 text-xs text-neutral-text-primary">
+      <span role="status" className="min-w-0 break-words">
+        <OverallocBadge variant="glyph" /> Over the ceiling, accepted: {row.overageReason}
+      </span>
+      <Button
+        variant="secondary"
+        size="sm"
+        className="max-md:h-11"
+        aria-label={`Change the reason for ${row.resourceName}`}
+        disabled={disabled}
+        onClick={onChange}
+      >
+        Change
+      </Button>
+    </div>
   );
 }
 

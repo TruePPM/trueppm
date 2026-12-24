@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
-import { setupCatchAll } from './fixtures';
+import { mockAssignmentCheck, setupCatchAll } from './fixtures';
+import { expectNoA11yViolations } from './fixtures/a11y';
 
 /**
  * Resource assignment E2E tests — TaskDetailDrawer integration (#97).
@@ -237,6 +238,8 @@ async function gotoSchedule(page: import('@playwright/test').Page) {
       }),
     }),
   );
+
+  await mockAssignmentCheck(page);
 
   await page.goto(`/projects/${FIXTURE_PROJECT_ID}/schedule`);
 }
@@ -559,6 +562,119 @@ test.describe('ResourceAssignmentSection — overallocation warning', () => {
     await expect(drawer.getByRole('alert')).toBeVisible();
     await drawer.getByRole('button', { name: 'Dismiss overallocation warning' }).click();
     await expect(drawer.getByRole('alert')).not.toBeVisible();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Capacity check before the save
+// ---------------------------------------------------------------------------
+
+test.describe('ResourceAssignmentSection — capacity check before the save', () => {
+  /** A live list, so what is asserted after a save survives the refetch. */
+  async function mockAssignments(page: import('@playwright/test').Page) {
+    const saves: Record<string, unknown>[] = [];
+    await page.route('**/api/v1/task-resources/**', async (route) => {
+      const row = {
+        id: 'tr-new',
+        task: 't2',
+        resource: 'res-1',
+        resource_name: 'Alice Nguyen',
+        units: '1.00',
+      };
+      if (route.request().method() === 'POST') {
+        saves.push(route.request().postDataJSON() as Record<string, unknown>);
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ ...row, warnings: [] }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          count: saves.length,
+          next: null,
+          previous: null,
+          results: saves.length > 0 ? [row] : [],
+        }),
+      });
+    });
+    return saves;
+  }
+
+  async function pickAlice(page: import('@playwright/test').Page) {
+    const drawer = await openDrawerWithResources(page, 'Discovery & Design');
+    await drawer.getByRole('button', { name: /Add resource/i }).click();
+    await drawer.getByRole('option', { name: 'Alice Nguyen' }).click();
+    return drawer.getByRole('region', { name: 'Assignees' });
+  }
+
+  test('someone who fits is assigned in one step, and the check is reported', async ({ page }) => {
+    await gotoSchedule(page);
+    await mockAssignmentCheck(page, { loadFor: () => 90 });
+    const saves = await mockAssignments(page);
+    const section = await pickAlice(page);
+    await expect(section.getByText(/Fits\. Peak 90% against a ceiling of 100%/)).toBeVisible();
+    await expect(section.getByRole('spinbutton', { name: /for Alice Nguyen/ })).toHaveValue('100');
+    expect(saves).toEqual([{ task: 't2', resource: 'res-1', units: 1, accept_overage: false }]);
+  });
+
+  test('over the ceiling, nothing is saved until the overage is accepted with a reason', async ({
+    page,
+  }, testInfo) => {
+    await gotoSchedule(page);
+    await mockAssignmentCheck(page, { loadFor: (pct) => pct + 30 });
+    const saves = await mockAssignments(page);
+    const section = await pickAlice(page);
+
+    await expect(section.getByRole('alert')).toContainText(
+      'This assignment takes Alice Nguyen to 130% against a ceiling of 100%.',
+    );
+    await expect(section.getByText('None')).toBeVisible();
+    const accept = section.getByRole('button', { name: 'Save over the ceiling' });
+    await accept.click();
+    await expect(section.getByText('Enter a reason to save over the ceiling.')).toBeVisible();
+    await expectNoA11yViolations(page, testInfo);
+    expect(saves).toHaveLength(0);
+
+    await section.getByLabel(/why is this OK/).fill('Launch week');
+    await accept.click();
+    await expect(section.getByRole('spinbutton', { name: /for Alice Nguyen/ })).toBeVisible();
+    await expect(accept).toHaveCount(0);
+    expect(saves).toHaveLength(1);
+    expect(saves[0]).toMatchObject({ accept_overage: true, reason: 'Launch week' });
+  });
+
+  test('a check that fails holds the change', async ({ page }) => {
+    await gotoSchedule(page);
+    await page.route('**/api/v1/projects/*/assignment-check/**', (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 'allocation_check_unavailable',
+          detail: 'The allocation check could not complete. Nothing was saved.',
+        }),
+      }),
+    );
+    const saves = await mockAssignments(page);
+    const section = await pickAlice(page);
+    await expect(section.getByText(/could not complete\. Nothing was saved/)).toBeVisible();
+    await mockAssignmentCheck(page);
+    await section.getByRole('button', { name: 'Check again' }).click();
+    await expect(section.getByRole('spinbutton', { name: /for Alice Nguyen/ })).toBeVisible();
+    expect(saves).toHaveLength(1);
+  });
+
+  test('someone whose load cannot be checked is said to be not checked', async ({ page }) => {
+    await gotoSchedule(page);
+    await mockAssignmentCheck(page, { notJudged: 'not_on_your_roster' });
+    await mockAssignments(page);
+    const section = await pickAlice(page);
+    await expect(section.getByText(/Load not checked for Alice Nguyen/)).toBeVisible();
+    await expect(section.getByText(/Fits/)).toHaveCount(0);
   });
 });
 

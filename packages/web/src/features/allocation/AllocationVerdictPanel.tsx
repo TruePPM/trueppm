@@ -25,6 +25,8 @@ export interface AllocationVerdictPanelProps {
   onShorten?: (start: string, end: string) => void;
   /** Take the later window. Leave out where the caller cannot change dates. */
   onMove?: (start: string, end: string) => void;
+  /** Names the accepting button where accepting does not save by itself. */
+  acceptLabel?: string;
   /** A save is in flight: every way out is inert. */
   busy?: boolean;
 }
@@ -107,6 +109,7 @@ export function AllocationVerdictPanel({
   onAccept,
   onShorten,
   onMove,
+  acceptLabel = 'Save over the ceiling',
   busy = false,
 }: AllocationVerdictPanelProps) {
   const headingId = useId();
@@ -224,7 +227,7 @@ export function AllocationVerdictPanel({
             aria-disabled={busy || undefined}
             onClick={accept}
           >
-            Save over the ceiling
+            {acceptLabel}
           </Button>
           {resolutions && (
             <span className="text-xs text-p1-text-2">

@@ -14,7 +14,6 @@ import { useRef, useState } from 'react';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import type { AllocationResource, AllocationResponse } from './resourceUtils';
 import {
-  capacityForTask,
   parseUTCDate,
   todayISO,
   detectOverallocatedAssignments,
@@ -43,8 +42,8 @@ interface Props {
 interface ActiveEdit {
   assignmentId: string;
   task: AllocationTask;
+  resourceId: string;
   resourceName: string;
-  maxUnits: number;
   /** Row element ref for positioning the popover */
   anchorEl: HTMLElement;
 }
@@ -154,8 +153,8 @@ export function ResourceAllocationTimeline({
           setActiveEdit({
             assignmentId,
             task,
+            resourceId: resource.id,
             resourceName: resource.name,
-            maxUnits: capacityForTask(resource, task),
             anchorEl,
           });
           return;
@@ -311,8 +310,8 @@ export function ResourceAllocationTimeline({
                     <AllocationEditPopover
                       assignmentId={activeEdit.assignmentId}
                       task={activeEdit.task}
+                      resourceId={activeEdit.resourceId}
                       resourceName={activeEdit.resourceName}
-                      maxUnits={activeEdit.maxUnits}
                       onClose={closeEdit}
                       onSaved={handleSaved}
                       projectId={projectId}

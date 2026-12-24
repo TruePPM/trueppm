@@ -1,11 +1,10 @@
 import { useId, type RefObject } from 'react';
-import type { AllocationVerdict } from '@/api/types';
 import { Button } from '@/components/Button';
 import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
-import { AllocationVerdictPanel } from '@/features/allocation/AllocationVerdictPanel';
+import { AllocationVerdictSurface } from '@/features/allocation/AllocationVerdictSurface';
+import { fitsText } from '@/features/allocation/verdictText';
 import { allocationRefusalVerdict, type AllocationCheckState } from '@/hooks/useAllocation';
 import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
-import { fmtUtcMedium } from '@/lib/formatUtcDate';
 
 /** An unsaved booking: what the stepper and the two dates currently say. */
 export interface BookingDraft {
@@ -33,19 +32,6 @@ interface BookingEditorProps {
   onChange: (patch: Partial<BookingDraft>) => void;
   onSave: (overageReason?: string) => void;
   onCancel: () => void;
-}
-
-/** One sentence on a booking that breaks nothing. */
-function fitsText(verdict: AllocationVerdict, removing: boolean): string {
-  const stillOver = verdict.weeks.find((w) => w.over);
-  if (removing) return 'This removes the booking.';
-  if (stillOver) {
-    return `This adds nothing over the ceiling, but the person is already over it in the week of ${fmtUtcMedium(stillOver.week_start)}.`;
-  }
-  if (verdict.peak_pct === null) {
-    return `Fits under a ceiling of ${verdict.ceiling_pct}%. The peak is withheld because it includes work on projects whose load you can't read.`;
-  }
-  return `Fits. Peak ${verdict.peak_pct}% against a ceiling of ${verdict.ceiling_pct}%.`;
 }
 
 /**
@@ -77,7 +63,7 @@ export function BookingEditor({
   else if (!changed) status = 'No change to save.';
   else if (dateError || check.error || breaks) status = '';
   else if (check.isChecking) status = 'Checking…';
-  else if (verdict) status = fitsText(verdict, removing);
+  else if (verdict) status = removing ? 'This removes the booking.' : fitsText(verdict);
 
   const inputClass = `h-11 rounded-md border border-p1-hairline-strong bg-p1-surface-1 px-3 text-sm text-p1-text-1 max-md:text-base ${FOCUS_RING}`;
 
@@ -144,7 +130,7 @@ export function BookingEditor({
       )}
 
       {breaks && changed && (
-        <AllocationVerdictPanel
+        <AllocationVerdictSurface
           verdict={verdict}
           personName={personName}
           change="booking"

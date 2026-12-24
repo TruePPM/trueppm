@@ -24,7 +24,12 @@ vi.mock('./resourceUtils', async (importOriginal) => {
 });
 
 const patchMock = vi.hoisted(() => vi.fn<(url: string, body: unknown) => Promise<unknown>>());
-vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock } }));
+vi.mock('@/api/client', async () => {
+  const { judgedAt } = await import('@/test/allocationFixtures');
+  return {
+    apiClient: { patch: patchMock, get: () => Promise.resolve({ data: judgedAt(75) }) },
+  };
+});
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -618,10 +623,15 @@ describe('ResourceAllocationTimeline — inline allocation edit', () => {
     expect(input.value).toBe('100');
     fireEvent.change(input, { target: { value: '75' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
 
     await waitFor(() => {
-      expect(patchMock).toHaveBeenCalledWith('/task-resources/assign-1/', { units: 0.75 });
+      expect(patchMock).toHaveBeenCalledWith('/task-resources/assign-1/', {
+        units: 0.75,
+        accept_overage: false,
+      });
     });
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

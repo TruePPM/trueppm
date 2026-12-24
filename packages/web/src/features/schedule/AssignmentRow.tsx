@@ -4,6 +4,8 @@ import type { TaskAssignment } from '@/types';
 export interface AssignmentRowProps {
   assignment: TaskAssignment;
   onUnitsChange: (decimal: number) => void;
+  /** The entered allocation while it is held for a capacity check, not saved yet. */
+  heldUnits?: number;
   onRemove: () => void;
   isUpdating: boolean;
   isRemoving: boolean;
@@ -15,6 +17,7 @@ export interface AssignmentRowProps {
 export function AssignmentRow({
   assignment,
   onUnitsChange,
+  heldUnits,
   onRemove,
   isUpdating,
   isRemoving,
@@ -31,10 +34,11 @@ export function AssignmentRow({
     if (Number.isNaN(parsed) || parsed < 1 || parsed > 200) {
       // Revert to current server value
       setDraft(String(serverPct));
+      if (heldUnits !== undefined) onUnitsChange(assignment.units);
       return;
     }
     const decimal = parsed / 100;
-    if (decimal !== assignment.units) {
+    if (decimal !== (heldUnits ?? assignment.units)) {
       onUnitsChange(decimal);
     }
   }
@@ -72,6 +76,7 @@ export function AssignmentRow({
           {/* Units input — integer percent */}
           <input
             type="number"
+            data-assignment-units={assignment.id}
             min={1}
             max={200}
             value={draft}

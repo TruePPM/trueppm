@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { apiClient } from '@/api/client';
 import type {
@@ -7,6 +7,7 @@ import type {
   AllocationRequest,
   AllocationResult,
   AllocationVerdict,
+  AssignmentCheck,
   RosterLoad,
 } from '@/api/types';
 
@@ -45,6 +46,17 @@ export function allocationCheckKey(p: AllocationProposal) {
   return ['allocation-check', p.project, p.resource, p.share_pct, p.start, p.end] as const;
 }
 
+/** Turns true once `id` has stopped changing for `delayMs`. */
+function useSettled(id: string | null, delayMs: number): boolean {
+  const [settledId, setSettledId] = useState<string | null>(null);
+  useEffect(() => {
+    if (id === null) return undefined;
+    const timer = setTimeout(() => setSettledId(id), delayMs);
+    return () => clearTimeout(timer);
+  }, [id, delayMs]);
+  return id !== null && settledId === id;
+}
+
 export interface AllocationCheckState {
   /** The verdict on exactly this proposal, or undefined while there is none. */
   verdict: AllocationVerdict | undefined;
@@ -62,13 +74,10 @@ export interface AllocationCheckState {
  * answer for 60% can never be shown against 80%. Pass null when nothing is proposed.
  */
 export function useAllocationCheck(proposal: AllocationProposal | null): AllocationCheckState {
-  const id = proposal ? JSON.stringify(allocationCheckKey(proposal)) : null;
-  const [settledId, setSettledId] = useState<string | null>(null);
-  useEffect(() => {
-    if (id === null) return undefined;
-    const timer = setTimeout(() => setSettledId(id), CHECK_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [id]);
+  const settled = useSettled(
+    proposal ? JSON.stringify(allocationCheckKey(proposal)) : null,
+    CHECK_DELAY_MS,
+  );
 
   const query = useQuery({
     queryKey: proposal ? allocationCheckKey(proposal) : ['allocation-check', 'none'],
@@ -79,7 +88,7 @@ export function useAllocationCheck(proposal: AllocationProposal | null): Allocat
       });
       return res.data.verdict;
     },
-    enabled: proposal !== null && settledId === id,
+    enabled: proposal !== null && settled,
     retry: false,
     // Someone else's booking can change the answer, so none is kept for later.
     gcTime: 0,
@@ -124,4 +133,75 @@ export function useSaveAllocation() {
       if (verdict) queryClient.setQueryData(allocationCheckKey(body), verdict);
     },
   });
+}
+
+/** Assigning one person to one task at some units, before it is saved. */
+export interface AssignmentProposal {
+  project: string;
+  task: string;
+  resource: string;
+  /** Decimal units, 1 being full time. */
+  units: number;
+}
+
+/** Cache key of one assignment's check. Every field is in it, as for a booking. */
+export function assignmentCheckKey(p: AssignmentProposal) {
+  return ['assignment-check', p.project, p.task, p.resource, p.units.toFixed(2)] as const;
+}
+
+export interface AssignmentCheckState {
+  /** The answer on exactly this proposal. `judged: false` is an answer, and not "fits". */
+  result: AssignmentCheck | undefined;
+  isChecking: boolean;
+  /** Why the check gave no answer. Nothing may be saved while this is set. */
+  error: Error | null;
+  retry: () => void;
+}
+
+/**
+ * What each proposed assignment would do to that person's load
+ * (`GET /projects/{id}/assignment-check/`), in the order given. Writes nothing.
+ *
+ * `delayMs` waits for typing to stop; pass 0 where a proposal is already a decision.
+ */
+export function useAssignmentChecks(
+  proposals: AssignmentProposal[],
+  delayMs: number = CHECK_DELAY_MS,
+): AssignmentCheckState[] {
+  const settled = useSettled(
+    proposals.length > 0 ? JSON.stringify(proposals.map(assignmentCheckKey)) : null,
+    delayMs,
+  );
+  const queries = useQueries({
+    queries: proposals.map((p) => ({
+      queryKey: assignmentCheckKey(p),
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const res = await apiClient.get<AssignmentCheck>(
+          `/projects/${p.project}/assignment-check/`,
+          { params: { task: p.task, resource: p.resource, units: p.units.toFixed(2) }, signal },
+        );
+        return res.data;
+      },
+      enabled: settled,
+      retry: false,
+      gcTime: 0,
+      // An answer can trigger a save, so it must not change because a window got focus.
+      // The server judges again on save, which is what catches a stale one.
+      staleTime: Infinity,
+    })),
+  });
+  return queries.map((query) => {
+    const isError = query.isError && !query.isFetching;
+    return {
+      result: query.data,
+      isChecking: query.data === undefined && !isError,
+      error: isError ? query.error : null,
+      retry: () => void query.refetch(),
+    };
+  });
+}
+
+/** Whether a check found a week over the ceiling. */
+export function checkBreaks(check: AssignmentCheckState | undefined): boolean {
+  return check?.result?.verdict?.fits === false;
 }

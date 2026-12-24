@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, AxiosHeaders } from 'axios';
 import type { BoardCadence, Methodology, Task } from '@/types';
+import { judgedAt } from '@/test/allocationFixtures';
 import { TaskFormModal } from './index';
 import { ROLE_VIEWER } from '@/lib/roles';
 import { auditDialogsAfterEach } from '@/test/a11y';
@@ -122,6 +123,14 @@ vi.mock('@/hooks/useTaskMutations', () => ({
   parseProgressAnchorError: mockParseProgressAnchorError,
 }));
 
+vi.mock('@/hooks/useTaskAssignments', () => ({
+  useTaskAssignments: () => ({ data: [] }),
+}));
+vi.mock('@/hooks/useAllocation', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useAssignmentChecks: (proposals: unknown[]) =>
+    proposals.map(() => ({ error: null, retry: vi.fn(), isChecking: false, result: judgedAt(80) })),
+}));
 vi.mock('@/hooks/useAssignmentMutations', () => ({
   useAddAssignment: () => ({ mutate: vi.fn(), mutateAsync: addAssignmentMutate, isPending: false }),
   useUpdateAssignment: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
@@ -1039,9 +1048,7 @@ describe('TaskFormModal (issue #305)', () => {
 
     // Retry (addAssignmentMutate now resolves via its default mock).
     fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
 
     // The bug: this used to call createTask.mutateAsync a second time and
     // create a duplicate task row. It must still have been called exactly

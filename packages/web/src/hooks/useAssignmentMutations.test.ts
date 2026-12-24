@@ -71,6 +71,7 @@ describe('useAddAssignment', () => {
       task: 't1',
       resource: 'r1',
       units: 0.5,
+      accept_overage: false,
     });
     expect(result.current.data?.assignment).toEqual({
       id: 'a1',
@@ -151,7 +152,7 @@ describe('useUpdateAssignment', () => {
       wrapper: makeWrapper(qc),
     });
 
-    result.current.mutate({ id: 'a1', units: 1 });
+    result.current.mutate({ id: 'a1', resourceId: 'r1', units: 1 });
 
     await waitFor(() => {
       const cached = qc.getQueryData<TaskAssignment[]>(['task-assignments', 't1']);
@@ -167,7 +168,7 @@ describe('useUpdateAssignment', () => {
       wrapper: makeWrapper(qc),
     });
 
-    result.current.mutate({ id: 'a1', units: 1 });
+    result.current.mutate({ id: 'a1', resourceId: 'r1', units: 1 });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     const cached = qc.getQueryData<TaskAssignment[]>(['task-assignments', 't1']);
