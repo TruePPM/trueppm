@@ -191,9 +191,8 @@ test.describe('Board sprint view (#429 / chrome #1138 #1141)', () => {
     await page.goto(`${BASE_URL}/board`);
     // Smart-default lands on the single active sprint (Atlas 4).
     await expect(page).toHaveURL(/[?&]sprint=sprint-atlas-4/);
-    // The header burndown is a lazy chunk (#1536); let it swap in before touching the
-    // card, or the late re-render can close the actions menu mid-interaction.
-    await expect(page.getByLabel(/burndown$/i).first()).toBeVisible();
+    // Wait for the sprint header strip so its arrival cannot shift the card mid-interaction.
+    await expect(page.getByRole('button', { name: /Atlas 4 · / })).toBeVisible();
     const card = page.getByText('In the sprint', { exact: true });
     await expect(card).toBeVisible();
     await card.hover();
@@ -389,6 +388,13 @@ test.describe('Board sprint view (#429 / chrome #1138 #1141)', () => {
 });
 
 test.describe('Board sprint strip', () => {
+  test('shell v2 phone: the column tabs are on the first screen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setup(page);
+    await page.goto(`${BASE_URL}/board?ff=shell_v2`);
+    await expect(page.getByText(/^To Do/).first()).toBeInViewport();
+  });
+
   for (const [width, height, target] of [
     [1280, 800, 'card'],
     [390, 844, 'column'],

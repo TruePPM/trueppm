@@ -17,6 +17,12 @@ lanes — the goal, the dates, the burndown, velocity (how much work the team
 typically finishes per sprint), and planning capacity — so you can see how the
 sprint is tracking without leaving the board to check the separate Sprints page.
 
+:::note[Ships in 0.5]
+The separate sprint header above this panel will start as a one-line strip, so the
+board columns sit higher. See [Board](/features/board/). The panel itself is not
+changed by this.
+:::
+
 ## What you see
 
 - **Header band** (always visible, even while the panel is collapsed): the sprint's short id,

@@ -122,7 +122,7 @@ export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSpr
             <span
               data-testid="sprint-goal"
               title={goal}
-              className="hidden min-w-0 truncate text-neutral-text-secondary sm:block"
+              className="hidden min-w-0 truncate text-neutral-text-secondary md:block"
             >
               · {goal}
             </span>
