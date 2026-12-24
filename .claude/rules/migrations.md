@@ -2,7 +2,6 @@
 paths:
   - "packages/api/**/migrations/**"
   - "packages/api/**/models.py"
-  - "packages/api/**/models/**"
   - "packages/api/**/backfill.py"
 ---
 
