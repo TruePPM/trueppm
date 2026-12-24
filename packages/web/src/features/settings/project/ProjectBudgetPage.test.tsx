@@ -13,11 +13,18 @@ const h = vi.hoisted(() => ({
   urls: [] as string[],
   patches: [] as unknown[],
   getError: null as Error | null,
+  roleError: false,
+  retryRole: vi.fn(),
 }));
 
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'p1' }));
 vi.mock('@/hooks/useCurrentUserRole', () => ({
-  useCurrentUserRole: () => ({ role: h.role, isLoading: false }),
+  useCurrentUserRole: () => ({
+    role: h.role,
+    isLoading: false,
+    isError: h.roleError,
+    refetch: h.retryRole,
+  }),
 }));
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { workspace_role: 300 }, isLoading: false }),
@@ -65,6 +72,8 @@ beforeEach(() => {
   h.urls = [];
   h.patches = [];
   h.getError = null;
+  h.roleError = false;
+  h.retryRole.mockReset();
 });
 
 describe('ProjectBudgetPage', () => {
@@ -139,6 +148,16 @@ describe('ProjectBudgetPage', () => {
     renderPage();
     expect(screen.getByText(/Only this project’s Project Managers/)).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(h.urls).toEqual([]);
+  });
+
+  it('offers a retry, not a refusal, when the role read fails', async () => {
+    h.role = null;
+    h.roleError = true;
+    renderPage();
+    expect(screen.queryByText(/Only this project’s Project Managers/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(h.retryRole).toHaveBeenCalledOnce();
     expect(h.urls).toEqual([]);
   });
 

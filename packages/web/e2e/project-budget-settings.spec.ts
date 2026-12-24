@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { expectNoA11yViolations, setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
 import { DEFAULT_USER } from './fixtures/api-mocks';
+import { pinFixtureClock } from './fixtures/fixture-clock';
 
 /**
  * Project settings › Budget (#4810). The cost read is stateful: the page refetches it
@@ -19,6 +20,7 @@ const NO_RUN = {
 
 async function open(page: Page, { role = 300, missing = 0 } = {}) {
   await setupAuth(page);
+  await pinFixtureClock(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
     tasks: [],

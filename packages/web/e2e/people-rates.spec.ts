@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { expectNoA11yViolations, setupCatchAll } from './fixtures';
+import { pinFixtureClock } from './fixtures/fixture-clock';
 
 /**
  * People › Rates and People › Grants (#4810, #4849).
@@ -39,6 +40,7 @@ async function setup(page: Page, { viewer, refuseSave }: Options) {
     );
     localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
   });
+  await pinFixtureClock(page);
   await setupCatchAll(page);
   await page.route('**/api/v1/auth/me/', (r) =>
     r.fulfill({

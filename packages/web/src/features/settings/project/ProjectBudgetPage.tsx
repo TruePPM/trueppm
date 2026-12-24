@@ -33,7 +33,12 @@ function asTyped(amount: string | null): string {
  */
 export function ProjectBudgetPage() {
   const projectId = useProjectId();
-  const { role, isLoading: roleLoading } = useCurrentUserRole(projectId);
+  const {
+    role,
+    isLoading: roleLoading,
+    isError: roleError,
+    refetch: retryRole,
+  } = useCurrentUserRole(projectId);
   const canEdit = role !== null && role >= ROLE_ADMIN;
   const costQuery = useProjectCost(canEdit && projectId ? projectId : null);
   const cost = canEdit ? costQuery.data : undefined;
@@ -85,7 +90,11 @@ export function ProjectBudgetPage() {
         }
       />
       <div className="px-6 pb-8 max-w-[720px]">
-        {!canEdit && !roleLoading && (
+        {/* A failed role read is unknown, not a refusal: offer a retry instead. */}
+        {roleError && role === null && (
+          <QueryErrorState variant="inline" message="Budget didn’t load" onRetry={retryRole} />
+        )}
+        {!canEdit && !roleLoading && !roleError && (
           <p className={READ_ONLY}>
             Only this project’s Project Managers and Project Admins can see or set its budget. Ask
             one of them to add you as a Project Manager.

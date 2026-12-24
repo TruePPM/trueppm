@@ -177,8 +177,7 @@ relationship for a human to read; it does not reach the engine.
   (the issue is closed because that model merged — verified against `main` for #754:
   `projects/cost.py` exists). From 0.5, the Python engine's Monte Carlo will price
   each simulated schedule at resource rates and report a P50 and P80 cost beside the
-  dates, served on the cost breakdown
-  ([#4809](https://gitlab.com/trueppm/trueppm/-/issues/4809)). The browser will not price runs in 0.5, and the Rust/WASM engine, planned for removal after the 0.5 tag, will not either. That cost comes
+  dates, served on the cost breakdown. The browser will not price runs in 0.5, and the Rust/WASM engine, planned for removal after the 0.5 tag, will not either. That cost comes
   from duration uncertainty priced at resource rates, not from risk-register impacts,
   which stay schedule-only. Recorded expenses (rentals, cloud, licenses, agent token
   bills) are added to actual cost in 0.5 but are not simulated; burn-rate and

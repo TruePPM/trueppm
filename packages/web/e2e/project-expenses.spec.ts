@@ -2,6 +2,7 @@ import { test, expect, type Page } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
 import { DEFAULT_USER } from './fixtures/api-mocks';
 import { expectNoA11yViolationsBothThemes } from './fixtures/a11y';
+import { pinFixtureClock } from './fixtures/fixture-clock';
 
 /**
  * Expenses on the shell v2 project Overview (#4905). The list is one live store: the page
@@ -42,6 +43,7 @@ function row(id: string, fields: Record<string, unknown>): Row {
 
 async function open(page: Page, { refuse = false } = {}) {
   await setupAuth(page);
+  await pinFixtureClock(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
     tasks: [{ id: 't9', project: PID, name: 'Pour foundation' }],
