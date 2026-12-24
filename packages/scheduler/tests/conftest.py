@@ -14,6 +14,9 @@ Two Hypothesis profiles back the two-tier contract-fuzzing strategy (#1456):
   keeps probing new inputs over time. A finding here is triaged into a
   deterministic regression case in ``test_redteam_hardening.py``.
 
+A per-test count overrides the profile, so write it as ``examples(n)`` or
+``fixed_sample(n)`` (``hypothesis_budget.py``); collection rejects anything else.
+
 Select with ``HYPOTHESIS_PROFILE=deep``; the example budget for the deep profile
 is overridable with ``FUZZ_MAX_EXAMPLES``.
 """
@@ -21,9 +24,12 @@ is overridable with ``FUZZ_MAX_EXAMPLES``.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 from hypothesis import HealthCheck, settings
+
+from tests.hypothesis_budget import hard_coded_budgets
 
 # The engine's hard caps (MAX_PROJECT_SPAN_DAYS, MAX_DURATION_DAYS, …) bound the
 # work per example, so a single example is never pathologically slow on its own;
@@ -47,6 +53,20 @@ settings.register_profile(
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "gate"))
 
 
+def _reject_hard_coded_budgets(items: list[pytest.Item]) -> None:
+    """Fail collection for a ``max_examples`` that would not follow the active profile."""
+    found = [
+        f"{path.name}:{line}"
+        for path in sorted({Path(str(item.path)) for item in items})
+        for line in hard_coded_budgets(path.read_text(encoding="utf-8"))
+    ]
+    if found:
+        raise pytest.UsageError(
+            "max_examples must be examples(n) or fixed_sample(n) from "
+            "tests/hypothesis_budget.py, so scheduler:fuzz-deep deepens it: " + ", ".join(found)
+        )
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Fail collection for a Hypothesis property that lacks ``@pytest.mark.fuzz``.
 
@@ -55,6 +75,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     deepened -- silently, because the ``other`` shard treats "nothing selected"
     as success (#4716).
     """
+    _reject_hard_coded_budgets(items)
     unmarked = [
         item.nodeid
         for item in items

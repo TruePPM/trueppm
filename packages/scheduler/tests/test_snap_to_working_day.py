@@ -23,6 +23,7 @@ import pytest
 from hypothesis import Phase, given, settings
 from hypothesis import strategies as st
 
+from tests.hypothesis_budget import examples
 from trueppm_scheduler import Calendar
 from trueppm_scheduler.engine import _snap_to_working_day
 from trueppm_scheduler.models import DateRange
@@ -125,7 +126,7 @@ def _nothing_working_between(cal: Calendar, lo: date, hi: date) -> bool:
 
 @pytest.mark.fuzz
 @settings(
-    max_examples=100,
+    max_examples=examples(100),
     deadline=2000,
     # No shrink phase: a broken direction spins on every example, and shrinking would
     # spend the watchdog budget again on each candidate to minimise a failure that is

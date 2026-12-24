@@ -26,6 +26,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from tests.hypothesis_budget import examples
 from trueppm_scheduler import (
     Calendar,
     DeliveryMode,
@@ -979,7 +980,7 @@ def test_a_velocity_what_if_moves_the_remaining_points_by_delta_at_mean_pace() -
 
 
 @pytest.mark.fuzz
-@settings(max_examples=30, derandomize=True)
+@settings(max_examples=examples(30))
 @given(
     duration_days=st.integers(min_value=1, max_value=12),
     pct=st.integers(min_value=1, max_value=95),
