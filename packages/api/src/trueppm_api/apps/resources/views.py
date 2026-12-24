@@ -85,6 +85,7 @@ from trueppm_api.apps.resources.serializers import (
     SkillSerializer,
     TaskResourceCreateResponseSerializer,
     TaskResourceSerializer,
+    TaskResourceUpdateResponseSerializer,
     TaskSkillRequirementSerializer,
 )
 from trueppm_api.apps.resources.services import (
@@ -1797,14 +1798,14 @@ _OVER_CEILING_409 = OpenApiResponse(
     ),
     update=extend_schema(
         responses={
-            200: TaskResourceSerializer,
+            200: TaskResourceUpdateResponseSerializer,
             409: _OVER_CEILING_409,
             503: AllocationErrorSerializer,
         }
     ),
     partial_update=extend_schema(
         responses={
-            200: TaskResourceSerializer,
+            200: TaskResourceUpdateResponseSerializer,
             409: _OVER_CEILING_409,
             503: AllocationErrorSerializer,
         }
@@ -1837,6 +1838,9 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
     serializer_class = TaskResourceSerializer
     filter_backends = [filters.OrderingFilter]
     queryset = TaskResource.objects.select_related("task__project", "resource")
+
+    #: Set by a write that asked for the ceiling, for its response body.
+    _ceiling_check: dict[str, Any] | None = None
 
     def get_queryset(self) -> QuerySet[TaskResource]:
         # IsAuthenticated guarantees pk is set; assert narrows the type for mypy.
@@ -1927,6 +1931,8 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
 
         data = dict(serializer.data)
         data["warnings"] = warnings
+        if self._ceiling_check is not None:
+            data["ceiling_check"] = self._ceiling_check
         return Response(data, status=status.HTTP_201_CREATED, headers=headers)
 
     def perform_create(self, serializer: BaseSerializer[TaskResource]) -> None:
@@ -2012,7 +2018,7 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
         units = data.get("units")
         if units is None:
             units = stored.units if stored is not None else Decimal("1.00")
-        return hold_or_accept(
+        overage, self._ceiling_check = hold_or_accept(
             self.request,
             data["task"] if stored is None else stored.task,
             resource.pk,
@@ -2020,13 +2026,17 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             accept_overage=accept_overage,
             reason=reason,
         )
+        return overage
 
     def update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Update an assignment; a 409 when it was judged and breaks the ceiling."""
         try:
-            return super().update(request, *args, **kwargs)
+            response = super().update(request, *args, **kwargs)
         except AssignmentOverCeiling as exc:
             return exc.response()
+        if self._ceiling_check is not None:
+            response.data = {**response.data, "ceiling_check": self._ceiling_check}
+        return response
 
     def perform_update(self, serializer: BaseSerializer[TaskResource]) -> None:
         """Save the updated assignment and trigger CPM recalculation and broadcast."""

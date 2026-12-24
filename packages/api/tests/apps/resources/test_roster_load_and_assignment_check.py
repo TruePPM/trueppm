@@ -652,3 +652,21 @@ def test_the_recorded_overage_is_withheld_below_resource_manager(
     assert ("overage" in event["detail"]) is shown
     assert ("Launch week" in response.content.decode()) is shown
     assert event["detail"]["units"] == "0.60"
+
+
+def test_a_write_that_asked_says_whether_the_ceiling_was_judged(world: dict[str, Any]) -> None:
+    judged = {"judged": True, "not_judged_reason": None}
+    unasked = assign(world)
+    assert unasked.status_code == 201 and "ceiling_check" not in unasked.json()
+    TaskResource.objects.all().delete()
+    saved = assign(world, accept_overage=True, reason="Launch week")
+    assert saved.json()["ceiling_check"] == judged
+    url = f"/api/v1/task-resources/{saved.json()['id']}/"
+    client = client_for(world["booker"])
+    changed = client.patch(url, {"units": "0.10", "accept_overage": False}, format="json")
+    assert changed.json()["ceiling_check"] == judged
+    assert "ceiling_check" not in client.patch(url, {"units": "0.20"}, format="json").json()
+    ProjectResource.objects.filter(resource=world["person"]).delete()
+    skipped = client.patch(url, {"units": "0.30", "accept_overage": False}, format="json")
+    assert skipped.status_code == 200
+    assert skipped.json()["ceiling_check"]["judged"] is False

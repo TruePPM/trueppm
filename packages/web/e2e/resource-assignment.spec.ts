@@ -455,13 +455,14 @@ test.describe('ResourceAssignmentSection — add resource flow', () => {
     await expect(drawer.getByRole('combobox', { name: 'Search resources' })).not.toBeVisible();
     // Assignment row appears
     const section = drawer.getByRole('region', { name: 'Assignees' });
-    await expect(section.getByText('Alice Nguyen')).toBeVisible();
+    await expect(section.getByText('Alice Nguyen', { exact: true })).toBeVisible();
     // No warning banner for a clean add
     await expect(drawer.getByRole('alert')).not.toBeVisible();
 
     // The create actually fired against /task-resources/ with the task under
-    // edit, the chosen resource, and full (1.0) allocation.
-    expect(postBody).toMatchObject({ task: 't2', resource: 'res-1', units: 1 });
+    // edit, the chosen resource, and full (1.0) allocation. Polled: the save waits
+    // for the capacity check, so it can land after the list has closed.
+    await expect.poll(() => postBody).toMatchObject({ task: 't2', resource: 'res-1', units: 1 });
   });
 });
 

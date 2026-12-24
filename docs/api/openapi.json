@@ -68700,7 +68700,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TaskResource"
+                                    "$ref": "#/components/schemas/TaskResourceUpdateResponse"
                                 }
                             }
                         },
@@ -68873,7 +68873,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TaskResource"
+                                    "$ref": "#/components/schemas/TaskResourceUpdateResponse"
                                 }
                             }
                         },
@@ -83554,6 +83554,31 @@
                 "type": "string",
                 "description": "* `TECHNICAL` - Technical\n* `EXTERNAL` - External\n* `ORGANIZATIONAL` - Organizational\n* `PROJECT_MANAGEMENT` - Project Management",
                 "x-trueppm-enum": "open"
+            },
+            "CeilingCheck": {
+                "type": "object",
+                "description": "Whether a save that asked for the ceiling was judged against it.",
+                "properties": {
+                    "judged": {
+                        "type": "boolean",
+                        "description": "`false` means the save was not checked; it does not mean the person has room."
+                    },
+                    "not_judged_reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AssignmentNotJudgedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "judged",
+                    "not_judged_reason"
+                ]
             },
             "CeilingProposal": {
                 "type": "object",
@@ -121581,6 +121606,9 @@
                         },
                         "readOnly": true,
                         "description": "Soft alerts about the assignment that was saved anyway (ADR-0028, ADR-0033), never blocks. Empty when there are none. Each entry carries a `code` or `type` naming the kind (`overallocation`, `skill_mismatch`) and a `detail` sentence, plus kind-specific keys. `resource_overallocated` carries its arithmetic: `peak_units` (the highest single-day load) on `peak_date` (null when only undated tasks load the resource), against `max_units` from `max_units_source`."
+                    },
+                    "ceiling_check": {
+                        "$ref": "#/components/schemas/CeilingCheck"
                     }
                 },
                 "required": [
@@ -121622,6 +121650,43 @@
                 },
                 "required": [
                     "resource",
+                    "task"
+                ]
+            },
+            "TaskResourceUpdateResponse": {
+                "type": "object",
+                "description": "200 body of an assignment update: the saved assignment, and the ceiling check.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "resource": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "resource_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$"
+                    },
+                    "ceiling_check": {
+                        "$ref": "#/components/schemas/CeilingCheck"
+                    }
+                },
+                "required": [
+                    "id",
+                    "resource",
+                    "resource_name",
                     "task"
                 ]
             },

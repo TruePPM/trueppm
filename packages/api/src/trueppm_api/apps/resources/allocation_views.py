@@ -483,7 +483,7 @@ def hold_or_accept(
     *,
     accept_overage: bool | None,
     reason: str,
-) -> dict[str, str] | None:
+) -> tuple[dict[str, str] | None, dict[str, Any] | None]:
     """Apply the ceiling to an assignment save that asked for it.
 
     ``accept_overage`` is ``None`` when the client did not send it: such a save warns and
@@ -491,22 +491,28 @@ def hold_or_accept(
     the check keep working. Call it before writing, inside the request's transaction.
 
     Returns:
-        The accepted overage to record on the activity row, or ``None`` when no ceiling
-        was overridden. It carries no load figure, which could include projects a reader
-        of the activity may not see.
+        ``(overage, ceiling_check)``. ``ceiling_check`` says whether the ceiling was
+        judged, with the reasons and disclosure of the assignment check, so a save that
+        was let through unjudged does not read as one that fits; ``None`` when the save
+        did not ask. ``overage`` is the accepted overage to record on the activity row, or
+        ``None`` when no ceiling was overridden. It carries no load figure, which could
+        include projects a reader of the activity may not see.
 
     Raises:
         AssignmentOverCeiling: The assignment breaks a week and was not accepted.
     """
     if accept_overage is None:
-        return None
+        return None, None
     with _failure_is_unavailable():
-        _, verdict = judge_assignment(request, task, resource_id, units, lock=True)
+        not_judged, verdict = judge_assignment(request, task, resource_id, units, lock=True)
+    ceiling_check = {"judged": verdict is not None, "not_judged_reason": not_judged}
     if verdict is None or verdict["fits"]:
-        return None
+        return None, ceiling_check
     if not accept_overage:
         raise AssignmentOverCeiling(verdict)
-    return {"week": verdict["first_breaking_week"]["week_start"], "reason": reason.strip()}
+    week = verdict["first_breaking_week"]["week_start"]
+    overage = {"week": week, "reason": reason.strip()}
+    return overage, ceiling_check
 
 
 class AllocationCheckView(McpReadableViewMixin, APIView):
@@ -748,6 +754,15 @@ class AssignmentCheckQuerySerializer(serializers.Serializer[dict[str, Any]]):
         default=Decimal("1.00"),
         help_text="Units to assign, 1.00 being full time. Replaces units already assigned.",
     )
+
+
+class CeilingCheckSerializer(serializers.Serializer[dict[str, Any]]):
+    """Whether a save that asked for the ceiling was judged against it."""
+
+    judged = serializers.BooleanField(
+        help_text="`false` means the save was not checked; it does not mean the person has room."
+    )
+    not_judged_reason = serializers.ChoiceField(choices=NOT_JUDGED_REASONS, allow_null=True)
 
 
 class AssignmentCheckSerializer(serializers.Serializer[dict[str, Any]]):

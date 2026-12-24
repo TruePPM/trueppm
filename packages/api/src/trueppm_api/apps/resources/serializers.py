@@ -13,6 +13,7 @@ from rest_framework import serializers
 
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import _membership_role
+from trueppm_api.apps.resources.allocation_views import CeilingCheckSerializer
 from trueppm_api.apps.resources.capacity import (
     BaselineAccess,
     EffectiveCapacity,
@@ -638,9 +639,20 @@ class TaskResourceSerializer(serializers.ModelSerializer[TaskResource]):
         return value
 
 
+class TaskResourceUpdateResponseSerializer(TaskResourceSerializer):
+    """200 body of an assignment update: the saved assignment, and the ceiling check."""
+
+    # Schema only: the view adds the key when, and only when, the write sent `accept_overage`.
+    ceiling_check = CeilingCheckSerializer(required=False)
+
+    class Meta(TaskResourceSerializer.Meta):
+        fields = [*TaskResourceSerializer.Meta.fields, "ceiling_check"]
+
+
 class TaskResourceCreateResponseSerializer(TaskResourceSerializer):
     """201 body of ``POST /task-resources/``: the saved assignment plus soft warnings."""
 
+    ceiling_check = CeilingCheckSerializer(required=False)
     warnings = serializers.ListField(
         child=serializers.DictField(),
         read_only=True,
@@ -656,7 +668,7 @@ class TaskResourceCreateResponseSerializer(TaskResourceSerializer):
     )
 
     class Meta(TaskResourceSerializer.Meta):
-        fields = [*TaskResourceSerializer.Meta.fields, "warnings"]
+        fields = [*TaskResourceSerializer.Meta.fields, "warnings", "ceiling_check"]
         read_only_fields = ["warnings"]
 
 

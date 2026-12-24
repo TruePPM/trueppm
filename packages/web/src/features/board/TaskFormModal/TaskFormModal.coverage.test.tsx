@@ -1103,3 +1103,31 @@ it.each(['1', '3'])('edit mode: typing %s in Duration sends it (#2760)', async (
     expect.objectContaining({ duration: Number(typed) }),
   );
 });
+
+it('can change an assignee it saved itself before a later write failed', async () => {
+  mockPool = [
+    { resource: { id: 'r-bob', name: 'Bob Stone' }, roleTitle: '' },
+    { resource: { id: 'r-cara', name: 'Cara Diaz' }, roleTitle: '' },
+  ];
+  addAssignmentMutate
+    .mockResolvedValueOnce({ assignment: { id: 'tr-new' }, warnings: [] })
+    .mockRejectedValueOnce(new Error('assignment blew up'));
+  updateAssignmentMutate.mockClear();
+  renderModal();
+  fireEvent.change(screen.getByLabelText('Task name *'), { target: { value: 'New one' } });
+  for (const name of ['Bob', 'Cara']) {
+    fireEvent.change(screen.getByLabelText('Search people to assign'), { target: { value: name } });
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+  await screen.findByText(/blew up/);
+  fireEvent.change(screen.getByLabelText('Allocation percent for Bob Stone'), {
+    target: { value: '50' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+  await waitFor(() =>
+    expect(updateAssignmentMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'tr-new', units: 0.5 }),
+    ),
+  );
+});

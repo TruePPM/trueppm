@@ -165,8 +165,10 @@ from the schedule, board, grid or sprints), the task form, and a bar on **Team >
   form, because it has no scheduled dates until it is saved.
 - **The check could not run.** Your change is held, and you can check again.
 
-Assigning needs the **Resource Manager** role or above. Naming people while typing a schedule
-row, pasting rows and importing a file are not checked; they save and warn as before.
+Assigning needs the **Resource Manager** role or above. These are not checked, and save and
+warn as before: naming people while typing a schedule row, pasting rows, adding an owner to
+several rows with bulk edit, using **Copy assignees** after duplicating rows, and importing a
+file.
 
 ## Assignments across projects
 

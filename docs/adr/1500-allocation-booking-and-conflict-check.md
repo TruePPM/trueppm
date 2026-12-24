@@ -90,7 +90,8 @@ The Pass 3 design checks an allocation before it is saved and assumes
     days from today on, in place of the person's stored units on that task. It takes the
     role that may assign and decision 7 whole. A person outside decision 7 is not judged
     and the answer says so, identically for an unknown id: load is not disclosed to
-    whoever can name a person, even though the assignment itself is allowed.
+    whoever can name a person, even though the assignment itself is allowed. Agent tokens cannot use
+    this check today: the route does not opt in to them.
 12. An assignment is held against the ceiling only when the write asks for it, by sending
     `accept_overage`. `false` refuses a breaking save with the booking's 409; `true` needs
     a reason, and the week and reason go on the task's activity entry. Left out, ADR-0028

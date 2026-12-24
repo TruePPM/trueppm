@@ -1014,3 +1014,11 @@ def test_the_check_is_bounded_and_spends_the_compute_bucket(world: dict[str, Any
             assert check(client, world, end=end).status_code == 200
         counts.append(len(queries))
     assert counts[0] == counts[1]
+
+
+@pytest.mark.parametrize("route", ["roster-load", "assignment-check"])
+def test_the_session_only_load_reads_refuse_an_agent_token(
+    world: dict[str, Any], route: str
+) -> None:
+    url = f"/api/v1/projects/{world['mine'].pk}/{route}/"
+    assert bearer(world).get(url).status_code == 401

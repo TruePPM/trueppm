@@ -431,6 +431,12 @@ When `judged` is `false`, `verdict` is `null` and `not_judged_reason` is one of
 | `false` | `409` `allocation_over_ceiling` with the `verdict`; nothing saved |
 | `true` with `reason` | Saved. The task's activity entry carries `overage` (`week`, `reason`) |
 
+When `accept_overage` is sent, a `201` or `200` response also carries
+`ceiling_check: {"judged": true, "not_judged_reason": null}`. `judged: false` means the save
+went through without being checked, for the same reasons and with the same disclosure as the
+assignment check: a person on no roster you schedule reads `not_on_your_roster`, the same as
+an unknown one. A write that does not send `accept_overage` has no `ceiling_check` key.
+
 `true` without a `reason` is a `400`. An assignment that cannot be judged is saved.
 
 ### Roster load

@@ -927,8 +927,12 @@ export function TaskFormModal({
 
   // --- Save sequencer -----------------------------------------------------
   function savedAssignmentId(row: AssigneeWorkingRow): string {
+    // A row this session created has its id only on `pristine`: a task that was just
+    // created has no `savedAssignments`, and a re-added row carries none of its own.
     const id =
-      row.assignmentId ?? savedAssignments?.find((a) => a.resourceId === row.resourceId)?.id;
+      row.assignmentId ??
+      pristine.assignees.find((p) => p.resourceId === row.resourceId)?.assignmentId ??
+      savedAssignments?.find((a) => a.resourceId === row.resourceId)?.id;
     if (!id) {
       throw new Error(`Couldn't read ${row.resourceName}'s assignment. Reopen the task to retry.`);
     }
@@ -957,15 +961,23 @@ export function TaskFormModal({
           units,
           overageReason,
         });
+        setPristine((p) => ({
+          ...p,
+          assignees: p.assignees.map((a) => (a.resourceId === resourceId ? row : a)),
+        }));
       } else {
-        await addAssignment.mutateAsync({ taskId, resourceId, units, overageReason });
+        const { assignment } = await addAssignment.mutateAsync({
+          taskId,
+          resourceId,
+          units,
+          overageReason,
+        });
+        // Both copies get the new row id, so a retry can change or remove this person.
+        const saved = { ...row, assignmentId: assignment.id };
+        const withId = (a: AssigneeWorkingRow) => (a.resourceId === resourceId ? saved : a);
+        setForm((f) => ({ ...f, assignees: f.assignees.map(withId) }));
+        setPristine((p) => ({ ...p, assignees: [...p.assignees, saved] }));
       }
-      setPristine((p) => ({
-        ...p,
-        assignees: isSaved
-          ? p.assignees.map((a) => (a.resourceId === resourceId ? row : a))
-          : [...p.assignees, row],
-      }));
     }
   }
 
