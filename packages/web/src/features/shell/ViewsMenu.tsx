@@ -308,6 +308,7 @@ export function ViewsMenu() {
       {isOpen && (
         <div
           ref={menuRef}
+          data-testid="views-menu-panel"
           className="order-last basis-full w-full mt-1 bg-chrome-surface rounded-card border border-neutral-border flex flex-col py-1"
         >
           <div className="px-4 pt-1 pb-2">

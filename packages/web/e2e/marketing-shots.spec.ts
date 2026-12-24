@@ -390,7 +390,7 @@ test.describe('Marketing snapshots — desktop', () => {
       localStorage.setItem('trueppm.resources.viewMode', 'utilization');
     });
     await page.goto(`/projects/${PROJECT_ID}/resources/allocation`);
-    await expect(page.getByRole('group', { name: 'Resource view mode' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('tablist', { name: 'Resource view mode' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Priya Patel').first()).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(700);
     await page.screenshot({ path: path.join(OUT, 'trueppm-06-team.png'), fullPage: false });
