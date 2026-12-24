@@ -118,4 +118,32 @@ describe('MonteCarloGanttMarkers', () => {
     expect(html).not.toContain('bg-semantic-at-risk/40');
     expect(html).not.toContain('bg-semantic-critical/40');
   });
+
+  describe('as-of date (shell v2)', () => {
+    const draw = (shellV2: boolean, lastRunAt: string) =>
+      render(
+        <MonteCarloGanttMarkers
+          shellV2={shellV2}
+          result={{ ...FIXTURE_MC_RESULT, lastRunAt }}
+          scaleData={MOCK_SCALE_DATA}
+          canvasScrollRef={createRef<HTMLDivElement>()}
+        />,
+      );
+
+    it('puts the run date beside P50 and P95, and says it to a screen reader', () => {
+      draw(true, '2026-03-09T14:00:00Z');
+      for (const key of ['p50', 'p95']) {
+        expect(screen.getByTestId(`mc-marker-${key}`)).toHaveTextContent(/as of Mar 9/);
+      }
+      const spoken = screen.getByRole('list', { name: 'Forecast range' });
+      expect(spoken).toHaveTextContent(/P50 finish: .*As of March 9, 2026\./);
+      expect(spoken).toHaveTextContent(/P95 finish: .*As of March 9, 2026\./);
+    });
+
+    it('is absent from v1', () => {
+      draw(false, '2026-03-09T14:00:00Z');
+      expect(screen.getByTestId('mc-marker-p50')).not.toHaveTextContent(/as of/);
+      expect(screen.queryByRole('list')).toBeNull();
+    });
+  });
 });
