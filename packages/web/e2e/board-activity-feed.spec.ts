@@ -99,4 +99,25 @@ test.describe('Board activity feed', () => {
       .poll(() => activityUrls.some((u) => /type=task_created/.test(decodeURIComponent(u))))
       .toBe(true);
   });
+
+  test('filters card moves by destination column and restores it after reload', async ({ page }) => {
+    const activityUrls = await setup(page);
+    await page.goto(`${BASE_URL}/board`);
+    await expect(page.getByText('In Progress')).toBeVisible({ timeout: 10_000 });
+    const toggle = page.getByRole('button', { name: 'Board activity feed' });
+    await toggle.click();
+
+    const panel = page.getByRole('complementary', { name: 'Board activity' });
+    await panel.getByRole('button', { name: 'Cards', pressed: false }).click();
+    const column = panel.getByRole('combobox', { name: 'Filter by destination column' });
+    await column.selectOption('REVIEW');
+    await expect.poll(() => activityUrls.some((u) => u.includes('to_status=REVIEW'))).toBe(true);
+
+    // The rail's open state persists too, so it reopens by itself after the reload.
+    activityUrls.length = 0;
+    await page.reload();
+    await expect(column).toHaveValue('REVIEW');
+    await expect(panel.getByRole('button', { name: 'Cards', pressed: true })).toBeVisible();
+    await expect.poll(() => activityUrls.some((u) => u.includes('to_status=REVIEW'))).toBe(true);
+  });
 });

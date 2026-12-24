@@ -29,6 +29,9 @@ export const FOCUS_RING_INPUT =
  *  list.) */
 export const LIST_GRID = 'grid-cols-[20px_60px_1fr_140px_84px]';
 
+/** `LIST_GRID` with a leading checkbox column for viewers who can pull (#1993). */
+export const LIST_GRID_SELECTABLE = 'grid-cols-[24px_20px_60px_1fr_140px_84px]';
+
 /** Text input / select / textarea base style. */
 export const INPUT_BASE =
   'w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-xs text-neutral-text-primary ' +

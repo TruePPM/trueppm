@@ -191,8 +191,12 @@ test.describe('Board swimlane grouping (#324)', () => {
   test('switching to By epic shows one lane per epic + a "(No epic)" lane, and hides the phase lane', async ({
     page,
   }) => {
+    // Phase grouping: each epic story's card names its epic (#1951).
+    await expect(page.getByTestId('card-epic-chip').filter({ hasText: 'Checkout' })).toHaveCount(2);
     await page.getByRole('button', { name: 'Group lanes by' }).click();
     await page.getByRole('radio', { name: 'By epic' }).click();
+    // The lane header names the epic here, so the chips go away.
+    await expect(page.getByTestId('card-epic-chip')).toHaveCount(0);
 
     // Epic lane headers (the epics never render as cards, so these names are
     // unique to the lane meta). The ungrouped card (g5) falls into "(No epic)".

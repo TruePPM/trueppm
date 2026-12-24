@@ -155,6 +155,12 @@ Each card shows:
 - **CPI badge** — the cost performance index (a ratio showing whether the task is
   running under or over its budgeted cost), shown when cost data is available
 
+:::note[Ships in 0.5]
+**Epic chip.** At comfortable and detailed density, a card that belongs to an epic shows a chip with the epic's color and name (long names are truncated; hover for the full name). It is hidden when you group the board by epic, because the lane header already names it, and at compact density. In 0.4 the card shows only the color dot.
+
+**Density labels.** The third backlog-card density is labeled **Detailed**, matching board cards. It reads **Full** in 0.4. Both settings default to **Comfortable** and are remembered in your browser.
+:::
+
 ### Card health signal
 
 0.4 consolidated a card's stacked delivery chips — float, dwell, cost, and the

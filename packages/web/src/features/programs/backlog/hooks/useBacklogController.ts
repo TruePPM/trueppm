@@ -101,6 +101,18 @@ export interface BacklogController {
   liveMessage: string;
   alertMessage: string;
 
+  /** Rows ticked for a batch pull (#1993). */
+  checkedIds: ReadonlySet<string>;
+  /** The ticked rows that are still PROPOSED and on screen, in list order. */
+  checkedItems: BacklogItem[];
+  batchPullOpen: boolean;
+  toggleChecked: (id: string) => void;
+  clearChecked: () => void;
+  openBatchPull: () => void;
+  closeBatchPull: () => void;
+  /** Clears the selection and announces a committed batch pull. */
+  finishBatchPull: (count: number, project: MemberProject) => void;
+
   pullItem: (item: BacklogItem, project: MemberProject) => void;
   retryPull: () => void;
   dismissToast: () => void;
@@ -173,6 +185,30 @@ export function useBacklogController(
   const myRole = program?.my_role ?? -1;
   const canEdit = myRole >= ROLE_ADMIN;
   const canDelete = myRole >= ROLE_OWNER;
+
+  const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(new Set<string>());
+  const [batchPullOpen, setBatchPullOpen] = useState(false);
+  // Narrowed to what is on screen so a facet change can never pull a hidden row.
+  const checkedItems = useMemo(
+    () =>
+      canEdit
+        ? mainItems.filter((item) => item.status === 'PROPOSED' && checkedIds.has(item.id))
+        : [],
+    [canEdit, mainItems, checkedIds],
+  );
+  const toggleChecked = useCallback((id: string) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
+  const clearChecked = useCallback(() => {
+    setCheckedIds(new Set<string>());
+    setBatchPullOpen(false);
+  }, []);
+  const openBatchPull = useCallback(() => setBatchPullOpen(true), []);
+  const closeBatchPull = useCallback(() => setBatchPullOpen(false), []);
 
   const pullItem = useCallback(
     (item: BacklogItem, project: MemberProject) => {
@@ -263,6 +299,14 @@ export function useBacklogController(
     return 'generic';
   }, [itemsQuery.error, programQuery.error]);
 
+  const finishBatchPull = useCallback(
+    (count: number, project: MemberProject) => {
+      clearChecked();
+      notify(`Pulled ${count} ${count === 1 ? 'item' : 'items'} to ${project.name}.`);
+    },
+    [clearChecked, notify],
+  );
+
   return {
     programId,
     programName: program?.name,
@@ -309,6 +353,15 @@ export function useBacklogController(
     toast,
     liveMessage,
     alertMessage,
+
+    checkedIds,
+    checkedItems,
+    batchPullOpen,
+    toggleChecked,
+    clearChecked,
+    openBatchPull,
+    closeBatchPull,
+    finishBatchPull,
 
     pullItem,
     retryPull,

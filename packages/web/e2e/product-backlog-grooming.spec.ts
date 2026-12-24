@@ -52,7 +52,12 @@ function apiStory(over: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-function groomingPayload(empty = false) {
+function groomingPayload(empty = false): {
+  epics: Array<Record<string, unknown>>;
+  ungrouped: Array<Record<string, unknown>>;
+  health: Record<string, number | null>;
+  scoring: { model: string };
+} {
   if (empty) {
     return {
       epics: [],
@@ -430,6 +435,85 @@ test.describe('Product backlog grooming (#494/#921/#922)', () => {
       type: 'story',
       project: FIXTURE_PROJECT_ID,
     });
+  });
+
+  test('a new bug opens on its story points (#2917)', async ({ page }) => {
+    await setup(page);
+    const created: Array<Record<string, unknown>> = [];
+    // Stateful pair: the refetch after create must return the new row for its drawer.
+    await page.route('**/api/v1/projects/*/product-backlog/', async (route) => {
+      const payload = groomingPayload();
+      if (created.length > 0) {
+        payload.ungrouped.push(apiStory({ id: 'NEW', name: 'Login loops', type: 'bug' }));
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(payload),
+      });
+    });
+    await page.route('**/api/v1/tasks/', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      created.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(apiStory({ id: 'NEW', name: 'Login loops', type: 'bug' })),
+      });
+    });
+    await page.goto(`${BASE_URL}/product-backlog`);
+
+    await page
+      .getByRole('radiogroup', { name: 'Work item type' })
+      .getByText('Bug', { exact: true })
+      .click();
+    const input = page.getByRole('textbox', { name: 'Add a bug' });
+    await input.fill('Login loops');
+    await input.press('Enter');
+
+    const drawer = page.getByRole('dialog', { name: 'Login loops' });
+    await expect(drawer.getByRole('combobox', { name: 'Story points' })).toBeFocused();
+    expect(created[0]).toMatchObject({ name: 'Login loops', type: 'bug', status: 'BACKLOG' });
+  });
+
+  test('pasting a list adds one item per line and shows a receipt (#2917)', async ({ page }) => {
+    await setup(page);
+    let body: { origin?: string; operations: Array<{ data: Record<string, unknown> }> } | undefined;
+    await page.route('**/api/v1/projects/*/tasks/bulk/', async (route) => {
+      body = route.request().postDataJSON() as NonNullable<typeof body>;
+      await route.fulfill({
+        status: 207,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          applied: body.operations.map((_, index) => ({
+            index,
+            id: `00000000-0000-4000-8000-00000000000${index}`,
+            op: 'create',
+            outcome: 'created',
+          })),
+          rejected: [],
+          skipped: [],
+          dependencies: { applied: [], rejected: [] },
+          operation_id: null,
+          can_undo: false,
+        }),
+      });
+    });
+    await page.goto(`${BASE_URL}/product-backlog`);
+
+    const input = page.getByRole('textbox', { name: 'Add a story' });
+    await expect(input).toBeVisible({ timeout: 10_000 });
+    await input.evaluate((el) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', 'Export report\nImport report\n');
+      el.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+      );
+    });
+
+    await expect(page.getByTestId('paste-receipt-strip')).toContainText('2 rows pasted.');
+    expect(body?.origin).toBe('paste');
+    expect(body?.operations.map((o) => o.data.name)).toEqual(['Export report', 'Import report']);
   });
 
   test('shows sprint-commitment chips + legend, and the dynamic subtitle counts (1223)', async ({

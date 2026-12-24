@@ -9,13 +9,16 @@ separate endpoint is added here.
 Permission matrix (ADR-0069 Erratum §4):
   list / retrieve         — IsProgramMember (Viewer+)
   create / update / destroy — IsProgramEditor (Team Member+)
-  pull                    — IsProgramEditor **and** write role on the target project
+  pull / pull_batch       — IsProgramEditor **and** write role on the target project
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.contrib.postgres.search import TrigramSimilarity
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -48,6 +51,7 @@ from trueppm_api.apps.projects import amend
 from trueppm_api.apps.projects.backlog_services import (
     BacklogItemNotPullable,
     CrossProgramPullError,
+    pull_batch_to_project_backlog,
     pull_to_project_backlog,
 )
 from trueppm_api.apps.projects.models import (
@@ -58,7 +62,11 @@ from trueppm_api.apps.projects.models import (
     Project,
     Task,
 )
-from trueppm_api.apps.projects.serializers import BacklogItemSerializer, TaskSerializer
+from trueppm_api.apps.projects.serializers import (
+    BacklogItemBatchPullSerializer,
+    BacklogItemSerializer,
+    TaskSerializer,
+)
 from trueppm_api.core.pagination import CatalogPagination
 from trueppm_api.core.query_params import require_known_value
 from trueppm_api.core.request_body import object_body
@@ -118,6 +126,7 @@ class BacklogItemViewSet(
 
     URL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``
          ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``
+         ``/api/v1/programs/<program_pk>/backlog-items/pull-batch/``
 
     ``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve
     reads to a personal ``mcp:read`` API token — it powers the MCP
@@ -235,6 +244,45 @@ class BacklogItemViewSet(
         # vanishing silently (VersionedModel contract).
         instance.soft_delete()
 
+    def _resolve_pull_target(
+        self, request: Request, program_pk: str, project_id: Any
+    ) -> Project | Response:
+        """Resolve a pull's target project and apply its write gates.
+
+        Shared by ``pull`` and ``pull_batch`` so the two cannot drift. Returns the
+        project, or the refusal ``Response``; an archived project raises.
+        """
+        # Resolve the target project, scoped to this program. A project_id that
+        # is not in the program returns 404-as-400 (cross-program pull rejected).
+        try:
+            project = Project.objects.get(pk=project_id, program_id=program_pk, is_deleted=False)
+        except (Project.DoesNotExist, ValueError, DjangoValidationError):
+            return Response(
+                {"detail": "Target project not found in this program."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Project-level write gate: program-write alone is not enough to drop a
+        # Task into a project — the caller must be able to author the target's
+        # plan. A pull creates a Task, so it takes the plan-authoring rule REST and
+        # sync creates apply (ADR-0773 §2): Member+ minus the resource-management
+        # band. A bare ``role < MEMBER`` let that band create tasks here (#2748).
+        if not role_can_author_plan(_membership_role(request, project.pk)):
+            return Response(
+                {"detail": "You need a role that can author the target project's plan."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        # Archived target projects take no writes, and a pull creates a Task (#3354).
+        # `IsProgramNotClosed` in `get_permissions` gates the *program*; nothing was
+        # checking the project's own lifecycle. `IsProjectNotArchived` cannot cover
+        # this route: the target project comes from the request body, so there is no
+        # `project_pk` kwarg for `has_permission` and `get_object()` returns the
+        # `BacklogItem` — the same blind spot as `ProjectTemplateViewSet.apply`, and
+        # it needs the same explicit assert. Placed after the role check so a caller
+        # without project-write still gets the role refusal first.
+        assert_project_not_archived(project.pk)
+        return project
+
     # Surfaced by the #2840 conformance guard, which scans every module under
     # ``apps/`` rather than ``views.py`` alone. Every part of the inferred contract
     # was wrong: the fallback declared a full BacklogItemRequest body (the real
@@ -294,35 +342,9 @@ class BacklogItemViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Resolve the target project, scoped to this program. A project_id that
-        # is not in the program returns 404-as-400 (cross-program pull rejected).
-        try:
-            project = Project.objects.get(pk=project_id, program_id=program_pk, is_deleted=False)
-        except (Project.DoesNotExist, ValueError, DjangoValidationError):
-            return Response(
-                {"detail": "Target project not found in this program."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # Project-level write gate: program-write alone is not enough to drop a
-        # Task into a project — the caller must be able to author the target's
-        # plan. A pull creates a Task, so it takes the plan-authoring rule REST and
-        # sync creates apply (ADR-0773 §2): Member+ minus the resource-management
-        # band. A bare ``role < MEMBER`` let that band create tasks here (#2748).
-        if not role_can_author_plan(_membership_role(request, project.pk)):
-            return Response(
-                {"detail": "You need a role that can author the target project's plan."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        # Archived target projects take no writes, and a pull creates a Task (#3354).
-        # `IsProgramNotClosed` in `get_permissions` gates the *program*; nothing was
-        # checking the project's own lifecycle. `IsProjectNotArchived` cannot cover
-        # this route: the target project comes from the request body, so there is no
-        # `project_pk` kwarg for `has_permission` and `get_object()` returns the
-        # `BacklogItem` — the same blind spot as `ProjectTemplateViewSet.apply`, and
-        # it needs the same explicit assert. Placed after the role check so a caller
-        # without project-write still gets the role refusal first.
-        assert_project_not_archived(project.pk)
+        project = self._resolve_pull_target(request, program_pk, project_id)
+        if isinstance(project, Response):
+            return project
 
         try:
             task = pull_to_project_backlog(item_id=str(pk), project=project, actor=request.user)
@@ -369,5 +391,84 @@ class BacklogItemViewSet(
                 "task": TaskSerializer(annotated_task, context={"request": request}).data,
                 "backlog_item": BacklogItemSerializer(item).data,
             },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        summary="Pull several backlog items into one project's backlog",
+        request=BacklogItemBatchPullSerializer,
+        responses={
+            201: inline_serializer(
+                name="BacklogItemBatchPullResult",
+                fields={
+                    "results": inline_serializer(
+                        name="BacklogItemBatchPullRow",
+                        fields={
+                            "item_id": serializers.UUIDField(),
+                            "task_id": serializers.UUIDField(),
+                        },
+                        many=True,
+                    )
+                },
+            ),
+            400: OpenApiResponse(
+                description=(
+                    "Empty, repeating or over-long item_ids, or the target project is "
+                    "not in this program."
+                )
+            ),
+            403: OpenApiResponse(
+                description=(
+                    "Caller lacks Team Member+ on the target project, or the target "
+                    "project is archived."
+                )
+            ),
+            404: OpenApiResponse(
+                description="No such program, or an item is not in it. Nothing was pulled."
+            ),
+            409: OpenApiResponse(description="An item is no longer PROPOSED. Nothing was pulled."),
+        },
+    )
+    @action(detail=False, methods=["post"], url_path="pull-batch")
+    def pull_batch(self, request: Request, program_pk: str) -> Response:
+        """Pull up to 100 PROPOSED items into one project's backlog (#1993).
+
+        Body: ``{"project_id": "<uuid>", "item_ids": ["<uuid>", ...]}``. Takes the
+        same program and target-project gates as ``pull`` and is all-or-nothing:
+        if any item cannot be pulled, no Task is created. Returns the new task id
+        per item, in request order.
+        """
+        self._resolve_program()
+        body = BacklogItemBatchPullSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+
+        project = self._resolve_pull_target(request, program_pk, body.validated_data["project_id"])
+        if isinstance(project, Response):
+            return project
+
+        try:
+            # One transaction so a failed changeset record also undoes the pulls.
+            with transaction.atomic():
+                pulled = pull_batch_to_project_backlog(
+                    program_id=program_pk,
+                    item_ids=body.validated_data["item_ids"],
+                    project=project,
+                    actor=request.user,
+                )
+                amend.record_from_request(request, project, "add", [task.pk for _, task in pulled])
+        except BacklogItem.DoesNotExist as exc:
+            # Curated domain message, no server internals.
+            return Response(
+                {"detail": str(exc)},  # codeql[py/stack-trace-exposure]
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except BacklogItemNotPullable as exc:
+            return Response(
+                {"detail": str(exc)},  # codeql[py/stack-trace-exposure]
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        return Response(
+            {"results": [{"item_id": str(i), "task_id": str(t.pk)} for i, t in pulled]},
             status=status.HTTP_201_CREATED,
         )

@@ -4706,6 +4706,27 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
         return cleaned
 
 
+BACKLOG_BATCH_PULL_MAX = 100
+
+
+class BacklogItemBatchPullSerializer(serializers.Serializer[dict[str, Any]]):
+    """Body of ``POST /programs/{id}/backlog-items/pull-batch/`` (#1993).
+
+    The list is bounded because the whole batch runs in one request transaction,
+    holding a row lock on every item until it commits.
+    """
+
+    project_id = serializers.UUIDField()
+    item_ids = serializers.ListField(
+        child=serializers.UUIDField(), min_length=1, max_length=BACKLOG_BATCH_PULL_MAX
+    )
+
+    def validate_item_ids(self, value: list[Any]) -> list[Any]:
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError("item_ids must not repeat an item.")
+        return value
+
+
 class _OwnerFirstAssignmentList(serializers.ListSerializer[Any]):
     """Nested assignments with the task's assignee first (#5366).
 

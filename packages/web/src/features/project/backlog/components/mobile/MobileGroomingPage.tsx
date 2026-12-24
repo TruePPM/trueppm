@@ -30,10 +30,13 @@ import {
   useQuickAddStory,
   useSetDor,
 } from '../../hooks/useProductBacklog';
+import { useOpenWhenLoaded } from '../../useOpenWhenLoaded';
 import { BacklogTruncatedNotice } from '../BacklogTruncatedNotice';
 import { DOR_FILTER_ORDER, DorFilterChip, ToggleChip } from '../GroomingFilterChips';
 import { GroomingSearchInput } from '../GroomingSearchInput';
 import { StoryDetailDrawer } from '../StoryDetailDrawer';
+import { QuickAddTypeSelector } from '../QuickAddTypeSelector';
+import { quickAddNoun, type QuickAddType } from '../../quickAddTypes';
 import { MobileGroomingCard } from './MobileGroomingCard';
 
 const FOCUS_RING =
@@ -253,6 +256,17 @@ export function MobileGroomingPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  const [quickAddType, setQuickAddType] = useState<QuickAddType>('story');
+  // The item whose drawer a quick-add opened (#2917) — it takes focus on story points.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+
+  const requestOpen = useOpenWhenLoaded(data, (id) => {
+    // Another add already underway, or a drawer open: leave focus where it is.
+    const rows = data ? [...data.epics.flatMap((g) => g.stories), ...data.ungrouped] : [];
+    if (quickAddOpen || rows.some((s) => s.id === selectedId)) return;
+    setCreatedId(id);
+    setSelectedId(id);
+  });
 
   // Focus the quick-add title when the sheet opens (jsx-a11y forbids autoFocus; a
   // ref + effect is the sanctioned equivalent, mirroring StoryDetailDrawer).
@@ -313,11 +327,13 @@ export function MobileGroomingPage() {
     const name = draft.trim();
     if (!name) return;
     quickAdd.mutate(
-      { name },
+      { name, type: quickAddType },
       {
-        onSuccess: () => {
+        onSuccess: (id) => {
           setDraft('');
           setQuickAddOpen(false);
+          // Straight on to points and criteria, so intake is one visit (#2917).
+          requestOpen(id);
         },
       },
     );
@@ -389,7 +405,10 @@ export function MobileGroomingPage() {
         truncated={backlog.truncated}
         filterActive={filterActive}
         filtered={filtered}
-        onOpenStory={setSelectedId}
+        onOpenStory={(id) => {
+          setCreatedId(null);
+          setSelectedId(id);
+        }}
         onToggleDor={toggleDor}
       />
 
@@ -397,11 +416,14 @@ export function MobileGroomingPage() {
       <BottomSheet
         isOpen={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
-        ariaLabel="Add a story"
+        ariaLabel={`Add a ${quickAddNoun(quickAddType)}`}
         size="full"
       >
         <div className="flex h-full flex-col gap-4 px-4 pb-[env(safe-area-inset-bottom)] pt-2">
-          <h2 className="text-sm font-semibold text-neutral-text-primary">Add a story</h2>
+          <h2 className="text-sm font-semibold text-neutral-text-primary">
+            Add a {quickAddNoun(quickAddType)}
+          </h2>
+          <QuickAddTypeSelector value={quickAddType} onChange={setQuickAddType} size="md" />
           <input
             ref={quickAddRef}
             type="text"
@@ -413,13 +435,13 @@ export function MobileGroomingPage() {
                 submitQuickAdd();
               }
             }}
-            placeholder="Story title…"
+            placeholder="Title…"
             aria-label="Story title"
             className={`h-11 rounded-control border border-neutral-border bg-neutral-surface px-3 text-sm text-neutral-text-primary placeholder:text-neutral-text-secondary ${FOCUS_RING}`}
           />
           {quickAdd.isError && (
             <p role="alert" className="text-xs text-semantic-critical">
-              Couldn&apos;t add the story — try again.
+              Couldn&apos;t add the {quickAddNoun(quickAddType)} — try again.
             </p>
           )}
           <Button
@@ -428,7 +450,7 @@ export function MobileGroomingPage() {
             onClick={submitQuickAdd}
             disabled={!draft.trim() || quickAdd.isPending}
           >
-            {quickAdd.isPending ? 'Adding…' : 'Add story'}
+            {quickAdd.isPending ? 'Adding…' : `Add ${quickAddNoun(quickAddType)}`}
           </Button>
         </div>
       </BottomSheet>
@@ -441,7 +463,11 @@ export function MobileGroomingPage() {
           story={selectedStory}
           backlog={backlog}
           canManageBacklog={canManageBacklog}
-          onClose={() => setSelectedId(null)}
+          onClose={() => {
+            setCreatedId(null);
+            setSelectedId(null);
+          }}
+          focusPoints={selectedStory.id === createdId}
         />
       )}
     </div>

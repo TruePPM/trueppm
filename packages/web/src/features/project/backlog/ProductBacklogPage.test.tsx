@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, act, within } from '@testing-library/react';
+import { fireEvent, render, screen, act, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -8,6 +8,7 @@ import type { DragStartEvent, DragOverEvent, DragEndEvent } from '@dnd-kit/core'
 import type { Task } from '@/types';
 import type { ProductBacklog } from './types';
 import { ProductBacklogPage } from './ProductBacklogPage';
+import { PENDING_OPEN_MS } from './useOpenWhenLoaded';
 
 // ── Controllable mock state ────────────────────────────────────────────────
 // Everything the DesktopGroomingView reads is funneled through this hoisted
@@ -303,8 +304,16 @@ vi.mock('./components/EpicDetailDrawer', () => ({
   ),
 }));
 vi.mock('./components/StoryDetailDrawer', () => ({
-  StoryDetailDrawer: ({ story, onClose }: { story: Task; onClose: () => void }) => (
-    <div data-testid="story-drawer">
+  StoryDetailDrawer: ({
+    story,
+    onClose,
+    focusPoints,
+  }: {
+    story: Task;
+    onClose: () => void;
+    focusPoints?: boolean;
+  }) => (
+    <div data-testid="story-drawer" data-focus-points={String(focusPoints)}>
       story-drawer-{story.name}
       <button type="button" onClick={onClose}>
         close-story
@@ -420,13 +429,15 @@ function renderPage(initialEntries: string[] = ['/']) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={initialEntries}>
         <ProductBacklogPage />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return { ...view, rerenderPage: () => view.rerender(tree()) };
 }
 
 beforeEach(() => {
@@ -1134,8 +1145,134 @@ describe('Quick-add story', () => {
     const input = screen.getByRole('textbox', { name: 'Add a story' });
     await user.type(input, '  New story  {Enter}');
     expect(h.quickAddMutate).toHaveBeenCalledTimes(1);
-    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'New story' });
+    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'New story', type: 'story' });
     expect(input).toHaveValue('');
+  });
+
+  it('sends the type picked in the segmented control (#2917)', async () => {
+    const user = userEvent.setup();
+    setData(makeBacklog());
+    renderPage();
+    await user.click(screen.getByRole('radio', { name: 'Bug' }));
+    await user.type(screen.getByRole('textbox', { name: 'Add a bug' }), 'Login loops{Enter}');
+    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'Login loops', type: 'bug' });
+  });
+
+  it('resets the type to story when "+ New" asks for a story (#2917)', async () => {
+    const user = userEvent.setup();
+    setData(makeBacklog());
+    const view = renderPage();
+    await user.click(screen.getByRole('radio', { name: 'Bug' }));
+
+    h.intent = { kind: 'story', projectId: 'proj-1' };
+    view.rerenderPage();
+
+    const input = await screen.findByRole('textbox', { name: 'Add a story' });
+    expect(input).toHaveFocus();
+    await user.type(input, 'Export to CSV{Enter}');
+    expect(h.quickAddMutate.mock.calls[0][0]).toEqual({ name: 'Export to CSV', type: 'story' });
+  });
+
+  it('opens the new item on story points, and hands focus back on close (#2917)', async () => {
+    const user = userEvent.setup();
+    const data = makeBacklog();
+    const created = data.ungrouped[0];
+    h.quickAddMutate.mockImplementationOnce(
+      (_vars: unknown, opts?: { onSuccess?: (id: string) => void }) =>
+        opts?.onSuccess?.(created.id),
+    );
+    setData(data);
+    renderPage();
+    const input = screen.getByRole('textbox', { name: 'Add a story' });
+    await user.type(input, 'Sized now{Enter}');
+    expect(screen.getByTestId('story-drawer')).toHaveAttribute('data-focus-points', 'true');
+    input.blur();
+    await user.click(screen.getByRole('button', { name: 'close-story' }));
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
+  it('Shift+Enter adds without opening the drawer (#2917)', async () => {
+    const user = userEvent.setup();
+    const data = makeBacklog();
+    h.quickAddMutate.mockImplementationOnce(
+      (_vars: unknown, opts?: { onSuccess?: (id: string) => void }) =>
+        opts?.onSuccess?.(data.ungrouped[0].id),
+    );
+    setData(data);
+    renderPage();
+    const input = screen.getByRole('textbox', { name: 'Add a story' });
+    await user.type(input, 'Next one{Shift>}{Enter}{/Shift}');
+    expect(screen.queryByTestId('story-drawer')).not.toBeInTheDocument();
+    expect(input).toHaveFocus();
+  });
+
+  /** A create that answers with an id the loaded backlog does not have yet. */
+  function createReturns(id: string) {
+    h.quickAddMutate.mockImplementationOnce(
+      (_vars: unknown, opts?: { onSuccess?: (id: string) => void }) => opts?.onSuccess?.(id),
+    );
+  }
+  function withRow(id: string): ProductBacklog {
+    const base = makeBacklog();
+    return { ...base, ungrouped: [...base.ungrouped, makeStory(id)] };
+  }
+
+  it('opens the drawer once the refetched row arrives (#2917)', async () => {
+    const user = userEvent.setup();
+    createReturns('new1');
+    setData(makeBacklog());
+    const { rerenderPage } = renderPage();
+    await user.type(screen.getByRole('textbox', { name: 'Add a story' }), 'First{Enter}');
+    expect(screen.queryByTestId('story-drawer')).not.toBeInTheDocument();
+    setData(withRow('new1'));
+    rerenderPage();
+    expect(screen.getByTestId('story-drawer')).toHaveAttribute('data-focus-points', 'true');
+  });
+
+  it('keeps focus on a next title typed before the row arrives (#2917)', async () => {
+    const user = userEvent.setup();
+    createReturns('new1');
+    setData(makeBacklog());
+    const { rerenderPage } = renderPage();
+    const input = screen.getByRole('textbox', { name: 'Add a story' });
+    await user.type(input, 'First{Enter}');
+    await user.type(input, 'Second');
+    setData(withRow('new1'));
+    rerenderPage();
+    expect(screen.queryByTestId('story-drawer')).not.toBeInTheDocument();
+    expect(input).toHaveFocus();
+  });
+
+  it('a row that never arrives does not block the next drawer (#2917)', async () => {
+    const user = userEvent.setup();
+    createReturns('past-the-page');
+    setData(makeBacklog());
+    renderPage();
+    const input = screen.getByRole('textbox', { name: 'Add a story' });
+    await user.type(input, 'Lost{Enter}');
+    createReturns(makeBacklog().ungrouped[0].id);
+    await user.type(input, 'Found{Enter}');
+    expect(screen.getByTestId('story-drawer')).toBeInTheDocument();
+  });
+
+  it('stops waiting for a row, so a late page load pops nothing (#2917)', () => {
+    vi.useFakeTimers();
+    try {
+      createReturns('late1');
+      setData(makeBacklog());
+      const { rerenderPage } = renderPage();
+      const input = screen.getByRole('textbox', { name: 'Add a story' });
+      fireEvent.change(input, { target: { value: 'Late' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      act(() => {
+        vi.advanceTimersByTime(PENDING_OPEN_MS);
+      });
+      setData(withRow('late1'));
+      rerenderPage();
+      expect(screen.queryByTestId('story-drawer')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not commit an empty/whitespace title', async () => {

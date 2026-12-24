@@ -238,8 +238,29 @@ the product backlog. This is the standard dual-backlog model — the Product Own
 
 ## Quick add
 
-Capturing a story takes under 30 seconds: type a title, press Enter, and keep going —
+Capturing a story takes under 30 seconds: type a title and press Enter —
 no required fields. Stories land at the bottom of the backlog as a Story, ready to groom.
+
+:::note[Ships in 0.5]
+The type picker, opening the new item on create, and pasting a list will arrive in 0.5.
+In the current release the quick add takes one title at a time, always creates a Story,
+and Enter leaves you in the field for the next one.
+:::
+
+In 0.5 the quick add will work like this:
+
+- **Type.** Pick **Story**, **Bug**, **Spike**, or **Tech debt** beside the field. The
+  choice stays selected, so you can log several bugs in a row.
+- **Enter** will add the item and open its drawer on **Story points**. Set the points,
+  save, and close the drawer to land back in the quick add.
+- **Shift+Enter** will add the item and leave you in the field for the next title. On a
+  phone, the add sheet will open the drawer for each new item.
+- **Paste a list** (desktop) into the field to create one item per line, all of the
+  selected type, up to 500 at a time. Only the first tab-separated column is read, as the
+  title, and a first line reading `Title`, `Name`, `Story`, or `Summary` is skipped as a
+  header. A receipt will say how many rows were added. Pasting needs plan-authoring
+  rights (the Resource Manager role cannot), and **Undo** is offered to Project Manager
+  and above.
 
 ## Who can do what
 

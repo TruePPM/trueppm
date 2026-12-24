@@ -14,6 +14,8 @@ import { matchesSearch } from '../../filter';
 import { BACKLOG_ITEM_TYPES, type BacklogItemType } from '../../types';
 import type { BacklogController } from '../../hooks/useBacklogController';
 import { BacklogToasts } from '../BacklogToasts';
+import { BatchPullConfirm } from '../BatchPullConfirm';
+import { BatchSelectionBar } from '../BatchSelectionBar';
 import { DetailCreate } from '../DetailCreate';
 import { DetailView } from '../DetailView';
 import type { FacetOption } from '../FacetDropdown';
@@ -92,15 +94,29 @@ export function MobileBacklogPage({ controller }: MobileBacklogPageProps) {
     return (
       <li
         key={item.id}
-        className={searchActive && !matchesSearch(item, url.query) ? 'opacity-45' : ''}
+        className={`flex items-center gap-1 ${searchActive && !matchesSearch(item, url.query) ? 'opacity-45' : ''}`}
       >
-        <MobileBacklogCard
-          item={item}
-          query={url.query}
-          canEdit={canEdit}
-          onSelect={() => url.selectItem(item.id)}
-          onPull={() => url.openPull(item.id)}
-        />
+        {/* Beside the card, not inside it: the card is itself a button. */}
+        {canEdit && item.status === 'PROPOSED' && (
+          <label className="flex h-11 w-11 shrink-0 items-center justify-center">
+            <input
+              type="checkbox"
+              checked={controller.checkedIds.has(item.id)}
+              onChange={() => controller.toggleChecked(item.id)}
+              aria-label={`Select ${item.title}`}
+              className={`h-5 w-5 accent-brand-primary ${FOCUS_RING}`}
+            />
+          </label>
+        )}
+        <div className="min-w-0 flex-1">
+          <MobileBacklogCard
+            item={item}
+            query={url.query}
+            canEdit={canEdit}
+            onSelect={() => url.selectItem(item.id)}
+            onPull={() => url.openPull(item.id)}
+          />
+        </div>
       </li>
     );
   }
@@ -201,6 +217,13 @@ export function MobileBacklogPage({ controller }: MobileBacklogPageProps) {
               />
             </div>
           </div>
+
+          <BatchSelectionBar
+            count={controller.checkedItems.length}
+            confirmOpen={controller.batchPullOpen}
+            onPull={controller.openBatchPull}
+            onClear={controller.clearChecked}
+          />
 
           {/* Cards */}
           <div className="flex-1 overflow-y-auto px-3 py-3">
@@ -308,6 +331,24 @@ export function MobileBacklogPage({ controller }: MobileBacklogPageProps) {
         onClose={url.closePull}
         onConfirm={(project) => selectedItem && controller.pullItem(selectedItem, project)}
       />
+
+      <BottomSheet
+        isOpen={controller.batchPullOpen}
+        onClose={controller.closeBatchPull}
+        ariaLabel="Pull selected items"
+        size="full"
+      >
+        {controller.batchPullOpen && (
+          <BatchPullConfirm
+            programId={controller.programId}
+            items={controller.checkedItems}
+            projects={memberProjects}
+            onCancel={controller.closeBatchPull}
+            onPulled={controller.finishBatchPull}
+            tall
+          />
+        )}
+      </BottomSheet>
 
       {/* Filter sheets */}
       <MobileFilterSheet

@@ -251,7 +251,9 @@ describe('CalmToolbar', () => {
     renderToolbar();
     await user.click(screen.getByRole('button', { name: 'Card density' }));
     expect(screen.getByRole('radio', { name: 'Board card density: Compact' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Backlog card density: Full' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('radio', { name: 'Backlog card density: Detailed' }),
+    ).toBeInTheDocument();
   });
 
   it('each density option renders a layout-preview icon so the bar view is discoverable (#1925)', async () => {
@@ -503,8 +505,8 @@ describe('CalmToolbar', () => {
       'tabindex',
       '-1',
     );
-    // Backlog group: "Full" is selected → tabIndex=0
-    expect(screen.getByRole('radio', { name: 'Backlog card density: Full' })).toHaveAttribute(
+    // Backlog group: the third tier (value `full`) is selected → tabIndex=0
+    expect(screen.getByRole('radio', { name: 'Backlog card density: Detailed' })).toHaveAttribute(
       'tabindex',
       '0',
     );

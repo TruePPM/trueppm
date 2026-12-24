@@ -3513,9 +3513,13 @@ describe('phase cost rollup and epic lanes (#2459)', () => {
       },
     ] as Task[];
     renderBoard();
+    // Phase grouping: the card names its epic (#1951).
+    expect(screen.getByTestId('card-epic-chip')).toHaveTextContent('Platform Epic');
     await user.click(screen.getByRole('button', { name: 'Group lanes by' }));
     await user.click(screen.getByRole('radio', { name: 'By epic' }));
     expect(screen.getByRole('group', { name: 'Platform Epic swimlane' })).toBeInTheDocument();
+    // The lane header already names it, so the chip goes away.
+    expect(screen.queryByTestId('card-epic-chip')).not.toBeInTheDocument();
   });
 });
 

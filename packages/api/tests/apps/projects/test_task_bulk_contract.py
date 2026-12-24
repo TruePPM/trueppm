@@ -1697,3 +1697,23 @@ def test_planned_finish_rows_compose_the_calendar_once_per_request(
     plain_one = batch(fresh_tasks(1), {"duration": 4})
     plain_many = batch(fresh_tasks(8), {"duration": 4})
     assert pf_many - pf_one <= plain_many - plain_one, (pf_one, pf_many, plain_one, plain_many)
+
+
+@pytest.mark.django_db
+def test_member_pastes_classified_backlog_rows(project: Project) -> None:
+    """The backlog paste payload (#2917): a Member may batch-create typed BACKLOG rows."""
+    member = _member(project, "member_paste", Role.MEMBER)
+    types = ["bug", "spike", "tech_debt"]
+    operations = [
+        {"op": "create", "data": {"name": f"Pasted {t}", "type": t, "status": "BACKLOG"}}
+        for t in types
+    ]
+
+    with _no_side_effects():
+        r = member.post(url(project), {"operations": operations}, format="json")
+
+    assert r.status_code == 207, r.data
+    assert r.data["rejected"] == []
+    assert sorted(Task.objects.filter(project=project).values_list("type", "status")) == sorted(
+        (t, "BACKLOG") for t in types
+    )

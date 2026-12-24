@@ -336,6 +336,84 @@ def test_keyset_pagination_walks_without_overlap(project: Project, dev: Any) -> 
     assert first_ids.isdisjoint(second_ids)  # no overlap across pages
 
 
+def _move(task: Task, actor: Any, to: str) -> None:
+    task.status = to
+    _save(task, actor)
+
+
+def test_to_status_returns_only_moves_into_that_status(project: Project, dev: Any) -> None:
+    task = Task.objects.create(project=project, name="Card", duration=5)
+    _move(task, dev, TaskStatus.IN_PROGRESS)
+    _move(task, dev, TaskStatus.REVIEW)
+    task.name = "Renamed"  # saved while already in Review: not a move into it
+    _save(task, dev)
+    TaskComment.objects.create(task=task, author=dev, body="note")
+    Task.objects.create(project=project, name="Born in review", duration=1, status="REVIEW")
+
+    results = _client(dev).get(_url(project), {"to_status": "REVIEW"}).data["results"]
+
+    assert _types(results) == ["task_updated"]
+    assert {"field": "status", "old": "IN_PROGRESS", "new": "REVIEW"} in results[0]["changes"]
+
+
+def test_to_status_pages_past_the_bounded_scan(project: Project, dev: Any) -> None:
+    """Old matches behind more than OVERFETCH * limit newer rows are still returned."""
+    task = Task.objects.create(project=project, name="Card", duration=5)
+    for _ in range(2):
+        _move(task, dev, TaskStatus.REVIEW)
+        _move(task, dev, TaskStatus.IN_PROGRESS)
+    for i in range(10):
+        task.name = f"Card {i}"
+        _save(task, dev)
+
+    client = _client(dev)
+    first = client.get(_url(project), {"to_status": "REVIEW", "limit": 1}).data
+    assert len(first["results"]) == 1
+    second = client.get(
+        _url(project), {"to_status": "REVIEW", "limit": 1, "until": first["next_until"]}
+    ).data
+    assert len(second["results"]) == 1
+    assert second["results"][0]["id"] != first["results"][0]["id"]
+    assert second["next_until"] is None
+
+
+def test_to_status_combines_with_actor_sprint_and_type(project: Project, pm: Any, dev: Any) -> None:
+    sprint = Sprint.objects.create(
+        project=project, name="S1", start_date=date(2026, 1, 1), finish_date=date(2026, 1, 14)
+    )
+    inside = Task.objects.create(project=project, name="In", duration=5, sprint=sprint)
+    outside = Task.objects.create(project=project, name="Out", duration=5)
+    _move(inside, dev, TaskStatus.COMPLETE)
+    _move(outside, pm, TaskStatus.COMPLETE)
+
+    def names(**params: str) -> list[str]:
+        resp = _client(dev).get(_url(project), {"to_status": "COMPLETE", **params})
+        assert resp.status_code == 200
+        return [e["task_name"] for e in resp.data["results"]]
+
+    assert names(actor=str(pm.pk)) == ["Out"]
+    assert names(actor="nobody") == []
+    assert names(sprint=str(sprint.pk)) == ["In"]
+    assert names(type="comment_added") == []
+
+
+def test_to_status_hides_assignee_below_admin(project: Project, pm: Any, dev: Any) -> None:
+    task = Task.objects.create(project=project, name="Card", duration=5)
+    task.assignee = pm
+    task.status = TaskStatus.REVIEW
+    _save(task, pm)
+
+    results = _client(dev).get(_url(project), {"to_status": "REVIEW"}).data["results"]
+
+    assignee = next(c for c in results[0]["changes"] if c["field"] == "assignee")
+    assert assignee["new"] is None
+    assert assignee["new_display"] == "Hidden"
+
+
+def test_unknown_to_status_is_400(project: Project, dev: Any) -> None:
+    assert _client(dev).get(_url(project), {"to_status": "DONE"}).status_code == 400
+
+
 # --------------------------------------------------------------------------- #
 # RBAC boundary
 # --------------------------------------------------------------------------- #

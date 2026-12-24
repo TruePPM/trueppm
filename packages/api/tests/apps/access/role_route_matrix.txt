@@ -557,6 +557,7 @@
 -----++  POST api/v1/programs/<program_pk>/api-tokens/::create
 ---++++  POST api/v1/programs/<program_pk>/backlog-items/::create
 ---++++  POST api/v1/programs/<program_pk>/backlog-items/<pk>/pull/::pull
+---++++  POST api/v1/programs/<program_pk>/backlog-items/pull-batch/::pull_batch
 -----++  POST api/v1/programs/<program_pk>/ceremonies/::create
 ---++++  POST api/v1/programs/<program_pk>/decisions/::create
 -----++  POST api/v1/programs/<uuid:program_pk>/external-stakeholders/::create

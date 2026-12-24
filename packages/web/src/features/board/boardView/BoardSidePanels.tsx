@@ -51,6 +51,7 @@ export function BoardSidePanels({
       {projectId && activityOpen && (
         <div className="fixed inset-y-0 right-0 z-30 flex w-full max-w-sm border-l border-neutral-border md:w-80">
           <BoardActivityPanel
+            key={projectId}
             projectId={projectId}
             onClose={onCloseActivity}
             onOpenTask={onOpenTask}

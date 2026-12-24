@@ -19042,7 +19042,7 @@
         "/api/v1/programs/{program_pk}/backlog-items/": {
             "get": {
                 "operationId": "v1_programs_backlog_items_list",
-                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
+                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n     ``/api/v1/programs/<program_pk>/backlog-items/pull-batch/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
                 "parameters": [
                     {
                         "in": "query",
@@ -19202,7 +19202,7 @@
             },
             "post": {
                 "operationId": "v1_programs_backlog_items_create",
-                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
+                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n     ``/api/v1/programs/<program_pk>/backlog-items/pull-batch/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
                 "parameters": [
                     {
                         "in": "path",
@@ -19358,7 +19358,7 @@
         "/api/v1/programs/{program_pk}/backlog-items/{id}/": {
             "get": {
                 "operationId": "v1_programs_backlog_items_retrieve",
-                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
+                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n     ``/api/v1/programs/<program_pk>/backlog-items/pull-batch/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
                 "parameters": [
                     {
                         "in": "path",
@@ -19450,7 +19450,7 @@
             },
             "put": {
                 "operationId": "v1_programs_backlog_items_update",
-                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
+                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n     ``/api/v1/programs/<program_pk>/backlog-items/pull-batch/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
                 "parameters": [
                     {
                         "in": "path",
@@ -19614,7 +19614,7 @@
             },
             "patch": {
                 "operationId": "v1_programs_backlog_items_partial_update",
-                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
+                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n     ``/api/v1/programs/<program_pk>/backlog-items/pull-batch/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
                 "parameters": [
                     {
                         "in": "path",
@@ -19777,7 +19777,7 @@
             },
             "delete": {
                 "operationId": "v1_programs_backlog_items_destroy",
-                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
+                "description": "CRUD + pull for program backlog items.\n\nURL: ``/api/v1/programs/<program_pk>/backlog-items/[<pk>/]``\n     ``/api/v1/programs/<program_pk>/backlog-items/<pk>/pull/``\n     ``/api/v1/programs/<program_pk>/backlog-items/pull-batch/``\n\n``McpReadableViewMixin`` (ADR-0186 §E) additively exposes the list/retrieve\nreads to a personal ``mcp:read`` API token — it powers the MCP\n``list_program_backlog`` tool. Because this viewset overrides\n``get_permissions`` with a per-action list, the MCP token guards are appended\nfrom that wrapper (via ``mcp_token_guards()``) rather than the mixin's default\n``get_permissions``, so no branch — including the write branches — can leak a\ntoken past ``TokenReadOnlyMethods`` / ``TokenHasScope`` / ``TokenIsOwnerScoped``.",
                 "parameters": [
                     {
                         "in": "path",
@@ -19985,6 +19985,131 @@
                     },
                     "409": {
                         "description": "The item is no longer PROPOSED."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/programs/{program_pk}/backlog-items/pull-batch/": {
+            "post": {
+                "operationId": "v1_programs_backlog_items_pull_batch_create",
+                "description": "Pull up to 100 PROPOSED items into one project's backlog (#1993).\n\nBody: ``{\"project_id\": \"<uuid>\", \"item_ids\": [\"<uuid>\", ...]}``. Takes the\nsame program and target-project gates as ``pull`` and is all-or-nothing:\nif any item cannot be pulled, no Task is created. Returns the new task id\nper item, in request order.",
+                "summary": "Pull several backlog items into one project's backlog",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "program_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the program."
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "programs"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BacklogItemBatchPullRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BacklogItemBatchPullRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BacklogItemBatchPullRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BacklogItemBatchPullResult"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Empty, repeating or over-long item_ids, or the target project is not in this program."
+                    },
+                    "403": {
+                        "description": "Caller lacks Team Member+ on the target project, or the target project is archived."
+                    },
+                    "404": {
+                        "description": "No such program, or an item is not in it. Nothing was pulled."
+                    },
+                    "409": {
+                        "description": "An item is no longer PROPOSED. Nothing was pulled."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -39470,6 +39595,14 @@
                             "type": "string"
                         },
                         "description": "Narrow to one sprint's scope (ADR-0412): events whose task is currently in this sprint, plus entered/exited/moved events that reference it. Must be a sprint in this project (404 otherwise)."
+                    },
+                    {
+                        "in": "query",
+                        "name": "to_status",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Only cards moved into this status: BACKLOG, NOT_STARTED, IN_PROGRESS, REVIEW, ON_HOLD, COMPLETE. Returns task_updated events only (empty if `type` excludes task_updated); combines with the other filters."
                     },
                     {
                         "in": "query",
@@ -80621,6 +80754,60 @@
                     "server_version",
                     "title",
                     "updated_at"
+                ]
+            },
+            "BacklogItemBatchPullRequest": {
+                "type": "object",
+                "description": "Body of ``POST /programs/{id}/backlog-items/pull-batch/`` (#1993).\n\nThe list is bounded because the whole batch runs in one request transaction,\nholding a row lock on every item until it commits.",
+                "properties": {
+                    "project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "item_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 100,
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "item_ids",
+                    "project_id"
+                ]
+            },
+            "BacklogItemBatchPullResult": {
+                "type": "object",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BacklogItemBatchPullRow"
+                        }
+                    }
+                },
+                "required": [
+                    "results"
+                ]
+            },
+            "BacklogItemBatchPullRow": {
+                "type": "object",
+                "properties": {
+                    "item_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "item_id",
+                    "task_id"
                 ]
             },
             "BacklogItemPullRequestRequest": {

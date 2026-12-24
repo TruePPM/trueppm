@@ -1,6 +1,6 @@
 """Board-level activity feed endpoint (ADR-0160, #325).
 
-  GET /api/v1/projects/<project_pk>/board/activity?until=&since=&actor=&type=&limit=
+  GET /api/v1/projects/<project_pk>/board/activity?until=&since=&actor=&type=&to_status=&limit=
 
 A read-only, board-scoped, filterable feed of card mutations (status/assignee/points
 changes, sprint entries/exits, comments) aggregated from existing change-history
@@ -30,7 +30,7 @@ from trueppm_api.apps.projects.board_activity import (
     MAX_LIMIT,
     build_board_activity,
 )
-from trueppm_api.apps.projects.models import Project
+from trueppm_api.apps.projects.models import Project, TaskStatus
 from trueppm_api.core.dateparse import parse_datetime
 from trueppm_api.core.query_params import normalize_instant
 
@@ -139,6 +139,15 @@ class BoardActivityView(APIView):
                     "reference it. Must be a sprint in this project (404 otherwise)."
                 ),
             ),
+            OpenApiParameter(
+                "to_status",
+                str,
+                description=(
+                    "Only cards moved into this status: "
+                    f"{', '.join(TaskStatus.values)}. Returns task_updated events only "
+                    "(empty if `type` excludes task_updated); combines with the other filters."
+                ),
+            ),
         ],
         responses={200: OpenApiResponse(BoardActivityResponseSerializer)},
     )
@@ -193,6 +202,10 @@ class BoardActivityView(APIView):
                 )
             sprint_scope = str(sprint.pk)
 
+        to_status = request.query_params.get("to_status") or None
+        if to_status is not None and to_status not in TaskStatus.values:
+            return Response({"to_status": "Unknown status."}, status=status.HTTP_400_BAD_REQUEST)
+
         payload = build_board_activity(
             project,
             until=until,
@@ -202,5 +215,6 @@ class BoardActivityView(APIView):
             limit=limit,
             role=_membership_role(request, project.pk),
             sprint_id=sprint_scope,
+            to_status=to_status,
         )
         return Response(payload)

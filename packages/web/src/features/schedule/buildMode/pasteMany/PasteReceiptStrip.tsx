@@ -119,7 +119,8 @@ interface PasteReceiptStripProps {
   canUndo: boolean | undefined;
   onUndo: () => void;
   onKeep: () => void;
-  onMapColumns: () => void;
+  /** Omitted where the paste has no column mapping (the backlog, #2917). */
+  onMapColumns?: () => void;
   /**
    * Where "add them to the team" goes (#3033) — the project's roster page. Omitted,
    * the sentence stays plain text rather than linking nowhere.
@@ -182,15 +183,17 @@ export function PasteReceiptStrip({
           <span className="text-neutral-text-secondary"> {UNDO_NEEDS_ADMIN_NOTE}</span>
         )}
       </span>
-      <button
-        type="button"
-        onClick={onMapColumns}
-        className="flex-shrink-0 h-7 px-2 rounded text-xs font-medium text-neutral-text-secondary
-          hover:text-neutral-text-primary
-          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
-      >
-        Map columns…
-      </button>
+      {onMapColumns && (
+        <button
+          type="button"
+          onClick={onMapColumns}
+          className="flex-shrink-0 h-7 px-2 rounded text-xs font-medium text-neutral-text-secondary
+            hover:text-neutral-text-primary
+            focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
+        >
+          Map columns…
+        </button>
+      )}
       {canUndo === true && (
         <button
           type="button"

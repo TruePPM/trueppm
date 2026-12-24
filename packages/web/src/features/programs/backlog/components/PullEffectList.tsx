@@ -61,13 +61,17 @@ interface PullEffectListProps {
    */
   projectMethodology?: Methodology;
   className?: string;
+  /** Number of items being pulled; above 1 the copy is pluralized (#1993). */
+  count?: number;
 }
 
 export function PullEffectList({
   projectName,
   projectMethodology,
   className = '',
+  count = 1,
 }: PullEffectListProps) {
+  const many = count > 1;
   const target = projectName ?? 'the project';
   const possessive = projectName ? `${projectName}'s` : 'the project';
   // Lowercased so it reads mid-sentence; the same term the create form uses, so
@@ -79,29 +83,31 @@ export function PullEffectList({
   return (
     <ul className={`space-y-1 text-xs leading-relaxed text-neutral-text-secondary ${className}`}>
       <li>
-        <span aria-hidden="true">• </span>This item becomes Pulled
+        <span aria-hidden="true">• </span>
+        {many ? `These ${count} items become Pulled` : 'This item becomes Pulled'}
       </li>
       {projectMethodology === 'WATERFALL' ? (
         <li>
-          <span aria-hidden="true">• </span>New undated task in {target} — on Schedule,
+          <span aria-hidden="true">• </span>
+          {many ? `${count} new undated tasks` : 'New undated task'} in {target} — on Schedule,
           under Unscheduled
         </li>
       ) : (
         <li>
-          <span aria-hidden="true">• </span>New task in {possessive} backlog
+          <span aria-hidden="true">• </span>
+          {many ? `${count} new tasks` : 'New task'} in {possessive} backlog
         </li>
       )}
       <li>
-        <span aria-hidden="true">• </span>Title, description, {pointsNoun}, and type are
-        copied
+        <span aria-hidden="true">• </span>Title, description, {pointsNoun}, and type are copied
       </li>
       <li>
-        <span aria-hidden="true">• </span>Each tag matches a label in {target}, or creates one —
-        the name trims at 50 characters, and a project already at its label limit takes no new
-        ones
+        <span aria-hidden="true">• </span>Each tag matches a label in {target}, or creates one — the
+        name trims at 50 characters, and a project already at its label limit takes no new ones
       </li>
       <li>
-        <span aria-hidden="true">• </span>Closing the task closes this item
+        <span aria-hidden="true">• </span>
+        {many ? 'Closing a task closes its item' : 'Closing the task closes this item'}
       </li>
     </ul>
   );

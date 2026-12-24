@@ -12,8 +12,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { BoardActivityRow } from './BoardActivityRow';
 import { BoardActivityFilters, type ActorOption } from './BoardActivityFilters';
+import { loadActivityFilters, saveActivityFilters } from './activityFilterStorage';
+import { useBoardConfig } from '@/hooks/useBoardConfig';
 import {
-  DEFAULT_FILTERS,
   useBoardActivity,
   type BoardActivityEvent,
   type BoardActivityFilterState,
@@ -39,11 +40,22 @@ export function BoardActivityPanel({
   isTaskOpenable,
   sprintId,
 }: BoardActivityPanelProps) {
-  // Default to "This sprint" scope when opened in a sprint context, else whole board.
-  const [filters, setFilters] = useState<BoardActivityFilterState>(() => ({
-    ...DEFAULT_FILTERS,
-    scope: sprintId ? 'sprint' : 'board',
-  }));
+  // Last-used filter set for this project (#1277); the host keys the panel by
+  // project. Scope defaults to "This sprint" in a sprint context until one is picked.
+  const [stored, setStored] = useState(() => loadActivityFilters(projectId));
+  const filters: BoardActivityFilterState = {
+    ...stored,
+    scope: sprintId ? (stored.scope ?? 'sprint') : 'board',
+  };
+  const setFilters = (next: BoardActivityFilterState) => {
+    const updated = {
+      ...next,
+      scope: next.scope === filters.scope ? stored.scope : next.scope,
+    };
+    setStored(updated);
+    saveActivityFilters(projectId, updated);
+  };
+  const { columns } = useBoardConfig(projectId);
   const {
     data,
     isLoading,
@@ -64,8 +76,12 @@ export function BoardActivityPanel({
   const actors: ActorOption[] = useMemo(() => {
     const m = new Map<string, string>();
     for (const e of events) if (e.actor_id && e.actor) m.set(e.actor_id, e.actor);
+    // A restored person filter may match nothing loaded; keep it visible in the select.
+    if (stored.actorId && !m.has(stored.actorId)) {
+      m.set(stored.actorId, stored.actorName ?? 'Selected person');
+    }
     return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [events]);
+  }, [events, stored.actorId, stored.actorName]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
@@ -119,6 +135,7 @@ export function BoardActivityPanel({
         actors={actors}
         onChange={setFilters}
         hasSprintScope={!!sprintId}
+        statusOptions={columns}
       />
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">

@@ -15,6 +15,7 @@ Covers:
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -25,15 +26,18 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.projects.commit_moment import commit_project
 from trueppm_api.apps.projects.models import (
     BacklogItem,
     BacklogItemStatus,
     BacklogItemType,
     Calendar,
+    ChangesetEntry,
     Label,
     LabelColor,
     Program,
     Project,
+    ProjectLifecycle,
     Task,
     TaskLabel,
     TaskStatus,
@@ -1193,3 +1197,182 @@ def test_backlog_list_honors_page_size_up_to_200(program: Program, owner: object
     assert len(client.get(url).data["results"]) == 50
     assert len(client.get(url + "?page_size=200").data["results"]) == 200
     assert len(client.get(url + "?page_size=9999").data["results"]) == 200
+
+
+# ---------------------------------------------------------------------------
+# #1993 — batch pull
+# ---------------------------------------------------------------------------
+
+
+def _batch(user: object, program: Program, project_id: object, ids: list) -> Any:
+    return _client(user).post(
+        f"/api/v1/programs/{program.pk}/backlog-items/pull-batch/",
+        {"project_id": str(project_id), "item_ids": [str(i) for i in ids]},
+        format="json",
+    )
+
+
+def _assert_nothing_pulled(project: Project, *items: BacklogItem) -> None:
+    assert not Task.objects.filter(project=project).exists()
+    for item in items:
+        item.refresh_from_db()
+        assert item.pulled_task_id is None
+
+
+@pytest.mark.django_db
+def test_batch_pull_creates_one_backlog_task_per_item_in_request_order(
+    member: object,
+    program: Program,
+    project: Project,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
+    first = _item(program, title="First", tags=["infra"])
+    second = _item(program, title="Second", tags=["infra"])
+    with (
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as broadcast,
+        patch("trueppm_api.apps.webhooks.dispatch.dispatch_webhooks") as webhooks,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        resp = _batch(member, program, project.pk, [second.pk, first.pk])
+
+    assert resp.status_code == 201, resp.data
+    assert [r["item_id"] for r in resp.data["results"]] == [str(second.pk), str(first.pk)]
+    for row in resp.data["results"]:
+        task = Task.objects.get(pk=row["task_id"])
+        assert task.project_id == project.pk
+        assert task.status == TaskStatus.BACKLOG
+        assert task.sprint_id is None
+        item = BacklogItem.objects.get(pk=row["item_id"])
+        assert item.status == BacklogItemStatus.PULLED
+        assert item.pulled_task_id == task.pk
+    events = [c.args[1] for c in broadcast.call_args_list]
+    assert events.count("task_created") == 2
+    assert events.count("label_created") == 1
+    assert [c.args[1] for c in webhooks.call_args_list].count("task.created") == 2
+
+
+@pytest.mark.django_db
+def test_batch_pull_is_all_or_nothing_when_one_item_is_not_proposed(
+    member: object, program: Program, project: Project
+) -> None:
+    ok = _item(program, title="Ok")
+    archived = _item(program, title="Gone", status=BacklogItemStatus.ARCHIVED)
+    resp = _batch(member, program, project.pk, [ok.pk, archived.pk])
+    assert resp.status_code == 409
+    _assert_nothing_pulled(project, ok, archived)
+
+
+@pytest.mark.django_db
+def test_batch_pull_refuses_another_programs_item(
+    member: object, program: Program, project: Project
+) -> None:
+    ok = _item(program, title="Ok")
+    foreign = _item(Program.objects.create(name="Other"), title="Foreign")
+    resp = _batch(member, program, project.pk, [ok.pk, foreign.pk])
+    assert resp.status_code == 404
+    _assert_nothing_pulled(project, ok, foreign)
+
+
+@pytest.mark.django_db
+def test_batch_pull_rolls_back_when_a_later_item_fails(
+    member: object, program: Program, project: Project
+) -> None:
+    from trueppm_api.apps.projects import backlog_services
+
+    items = [_item(program, title="A"), _item(program, title="B")]
+    real = backlog_services._convert_locked_item
+    calls: list[int] = []
+
+    def flaky(*args: Any) -> Any:
+        if calls:
+            raise backlog_services.BacklogItemNotPullable("boom")
+        calls.append(1)
+        return real(*args)
+
+    with patch.object(backlog_services, "_convert_locked_item", flaky):
+        resp = _batch(member, program, project.pk, [i.pk for i in items])
+    assert resp.status_code == 409
+    _assert_nothing_pulled(project, *items)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("who", ["viewer", "stranger", "owner"])
+def test_batch_pull_applies_the_single_pull_role_gates(
+    who: str, request: pytest.FixtureRequest, program: Program, project: Project
+) -> None:
+    # viewer/stranger fail the program gate; owner is not on the target project.
+    item = _item(program)
+    resp = _batch(request.getfixturevalue(who), program, project.pk, [item.pk])
+    assert resp.status_code == 403
+    _assert_nothing_pulled(project, item)
+
+
+@pytest.mark.django_db
+def test_batch_pull_refuses_an_archived_or_foreign_target(
+    member: object, program: Program, project: Project, calendar: Calendar
+) -> None:
+    item = _item(program)
+    elsewhere = Project.objects.create(name="Out", start_date=date(2026, 4, 1), calendar=calendar)
+    ProjectMembership.objects.create(project=elsewhere, user=member, role=Role.MEMBER)
+    assert _batch(member, program, elsewhere.pk, [item.pk]).status_code == 400
+    Project.objects.filter(pk=project.pk).update(is_archived=True)
+    assert _batch(member, program, project.pk, [item.pk]).status_code == 403
+    _assert_nothing_pulled(project, item)
+
+
+@pytest.mark.django_db
+def test_batch_pull_bounds_the_item_list(
+    member: object, program: Program, project: Project
+) -> None:
+    item = _item(program)
+    for ids in ([], [item.pk, item.pk], [uuid.uuid4() for _ in range(101)]):
+        resp = _batch(member, program, project.pk, ids)
+        assert resp.status_code == 400, ids[:2]
+        assert "item_ids" in resp.data
+    _assert_nothing_pulled(project, item)
+
+
+@pytest.mark.django_db
+def test_batch_pull_query_growth_per_item_stays_within_the_single_pull(
+    member: object,
+    program: Program,
+    project: Project,
+    django_assert_max_num_queries: Callable[..., Any],
+) -> None:
+    def measure(count: int) -> int:
+        ids = [_item(program, title=f"Q{count}-{n}").pk for n in range(count)]
+        with django_assert_max_num_queries(10_000) as ctx:
+            assert _batch(member, program, project.pk, ids).status_code == 201
+        return len(ctx.captured_queries)
+
+    measure(1)  # warm per-project rows (sequence, pending recalc)
+    one, five = measure(1), measure(5)
+    assert (five - one) / 4 <= _PULL_QUERY_BOUND / 2, (one, five)
+
+
+@pytest.mark.django_db
+def test_batch_pull_into_a_committed_plan_records_one_add_covering_every_task(
+    member: object, program: Program, project: Project
+) -> None:
+    """ADR-1477 §2: the batch is one structural act, amending the plan once."""
+    project.lifecycle = ProjectLifecycle.DRAFT
+    project.save(update_fields=["lifecycle"])
+    Task.objects.create(
+        project=project,
+        name="Committed work",
+        wbs_path="1",
+        duration=3,
+        early_start=date(2026, 3, 2),
+        early_finish=date(2026, 3, 4),
+    )
+    commit_project(project, user=member)
+    items = [_item(program, title=f"Item {i}") for i in range(3)]
+
+    resp = _batch(member, program, project.pk, [i.pk for i in items])
+
+    assert resp.status_code == 201, resp.data
+    entry = ChangesetEntry.objects.get(project=project)
+    assert (entry.kind, entry.author) == ("add", member)
+    assert sorted(str(pk) for pk in entry.task_ids) == sorted(
+        r["task_id"] for r in resp.data["results"]
+    )

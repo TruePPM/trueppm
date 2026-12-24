@@ -148,6 +148,21 @@ describe('useBacklogController derivation', () => {
   });
 });
 
+describe('useBacklogController batch selection (#1993)', () => {
+  it('drops a ticked row from checkedItems once a facet change hides it', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.allItems).toHaveLength(3));
+
+    act(() => result.current.toggleChecked('BI-1'));
+    expect(result.current.checkedItems.map((i) => i.id)).toEqual(['BI-1']);
+
+    // BI-1 is a story, so a bug-only facet takes it off screen.
+    act(() => result.current.url.setTypes(['bug']));
+    await waitFor(() => expect(result.current.mainItems).toHaveLength(0));
+    expect(result.current.checkedItems).toEqual([]);
+  });
+});
+
 describe('useBacklogController createItem', () => {
   // #2668: nothing ever assigned priority_rank on create, so every item
   // created through the UI kept priority_rank = null forever and "Sorted by

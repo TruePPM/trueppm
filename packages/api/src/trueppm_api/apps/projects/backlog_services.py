@@ -7,7 +7,7 @@ Sprint sovereignty is preserved by design — pull never assigns a sprint
 (Morgan's VoC blocker, resolved in ADR-0069).
 
 Kept as a service (not inline in the view) so the atomic transition is testable
-in isolation and reusable by a future batch-pull from Sprint Planning.
+in isolation and shared by the single pull and the batch pull (#1993).
 """
 
 from __future__ import annotations
@@ -99,15 +99,9 @@ def pull_to_project_backlog(
         CrossProgramPullError: if ``project`` is not in the item's program.
         BacklogItemNotPullable: if the item is not in PROPOSED status.
     """
-    # Call-time import (not module-level) to avoid a views→services→views cycle.
-    # By the time this service runs, the app is fully loaded, so reusing the
-    # canonical task payload builder keeps the pull's task.created shape identical
-    # to the REST create path with zero drift risk.
+    # Call-time imports avoid a views→services→views cycle.
     from trueppm_api.apps.access.permissions import assert_project_not_archived
-    from trueppm_api.apps.projects.views import _task_webhook_payload
     from trueppm_api.apps.scheduling.services import enqueue_recalculate
-    from trueppm_api.apps.sync.broadcast import broadcast_board_event
-    from trueppm_api.apps.webhooks.dispatch import dispatch_webhooks
 
     # A pull creates a Task, and archived plans take no writes (#3354). The view
     # checks this too, but archived is lifecycle state — a property of the target
@@ -117,7 +111,6 @@ def pull_to_project_backlog(
     # opened on a write that must not happen.
     assert_project_not_archived(project.pk)
 
-    new_label_ids: list[str] = []
     with transaction.atomic():
         item = BacklogItem.objects.select_for_update().get(pk=item_id, is_deleted=False)
 
@@ -129,55 +122,145 @@ def pull_to_project_backlog(
                 f"This item is '{item.status}' and can no longer be pulled."
             )
 
-        task = Task.objects.create(
-            project=project,
-            name=item.title,
-            # BacklogItem.description maps to Task.notes — Task has no separate
-            # description field; the Board/drawer render notes as the body.
-            notes=item.description,
-            story_points=item.story_points,
-            # The PO's intake ordering is the whole point of ranking a program
-            # backlog, and it is not reconstructable after the crossing — there is
-            # no un-pull endpoint, so a lost rank cannot be recovered by undoing.
-            # Both fields are nullable PositiveIntegerFields meaning "lower = higher
-            # priority", so the raw value carries: it preserves relative order among
-            # items pulled from the same pool. Ranks are not unique and ties already
-            # break on a secondary sort, so colliding with an existing project task's
-            # rank is harmless — whereas leaving it null sorts the pulled item last
-            # (the 9999 client sentinel), which is the defect (#2906).
-            priority_rank=item.priority_rank,
-            status=TaskStatus.BACKLOG,
-            sprint=None,
-            # ADR-0105: carry the intake item's type into the project work-item
-            # taxonomy so a pulled story/bug/spike keeps its kind. The taxonomies
-            # are reconciled (#1995), so ``.get`` always hits; the TASK fallback is
-            # defensive only (an unknown value can no longer be created).
-            type=_ITEM_TYPE_TO_TASK_TYPE.get(item.item_type, TaskType.TASK),
-        )
+        task, new_label_ids = _convert_locked_item(item, project, actor)
 
-        # Carry the intake item's free-text tags onto the task as project labels
-        # (#1992) so a PO's thematic grouping survives the crossing. Runs inside
-        # the atomic block so a rolled-back pull leaves no orphan labels.
-        new_label_ids = _apply_tags_as_labels(task, project, item.tags, actor)
+    # CPM recalc via the existing scheduling outbox (ADR-0027). A BACKLOG task is
+    # excluded from the CPM graph, so this coalesces to a no-op run today, but we
+    # keep it on the standard Task-create path for consistency and forward-safety.
+    enqueue_recalculate(str(project.pk))
+    _announce_pulled_task(str(project.pk), task, new_label_ids)
+    return task
 
-        item.status = BacklogItemStatus.PULLED
-        item.pulled_task = task
-        item.pulled_at = timezone.now()
-        item.pulled_by = actor if getattr(actor, "is_authenticated", False) else None
-        # server_version is bumped automatically by VersionedModel.save() (it is
-        # stripped from update_fields and incremented via F()), so it is omitted here.
-        item.save(update_fields=["status", "pulled_task", "pulled_at", "pulled_by"])
 
-    project_id = str(project.pk)
+def pull_batch_to_project_backlog(
+    program_id: str,
+    item_ids: list[uuid.UUID],
+    project: Project,
+    actor: Any,
+) -> list[tuple[uuid.UUID, Task]]:
+    """Pull several PROPOSED items into one project's backlog, all or nothing (#1993).
+
+    Every item is locked and checked before any Task is created, so one item that
+    is gone or no longer PROPOSED refuses the whole request. Rows are locked in pk
+    order so two overlapping batches cannot deadlock; Tasks are created in the
+    order the caller listed the items. Each Task gets the same ``task_created``
+    broadcast, ``task.created`` webhook and label events as a single pull, and the
+    project gets one CPM recalc request.
+
+    Args:
+        program_id: The program the items must belong to.
+        item_ids: Distinct ``BacklogItem`` PKs; the caller bounds the length.
+        project: The resolved target ``Project`` (must belong to that program).
+        actor: The user performing the pull.
+
+    Returns:
+        ``(item_id, task)`` pairs in request order.
+
+    Raises:
+        BacklogItem.DoesNotExist: if any id is not a live item of the program.
+        CrossProgramPullError: if ``project`` is not in the program.
+        BacklogItemNotPullable: if any item is not in PROPOSED status.
+    """
+    from trueppm_api.apps.access.permissions import assert_project_not_archived
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate
+
+    assert_project_not_archived(project.pk)
+    if str(project.program_id) != str(program_id):
+        raise CrossProgramPullError("The target project is not part of this program.")
+
+    with transaction.atomic():
+        items = {
+            item.pk: item
+            for item in BacklogItem.objects.select_for_update()
+            .filter(pk__in=item_ids, program_id=program_id, is_deleted=False)
+            .order_by("pk")
+        }
+        missing = [i for i in item_ids if i not in items]
+        if missing:
+            raise BacklogItem.DoesNotExist(
+                f"{len(missing)} of the selected items no longer exist. Nothing was pulled."
+            )
+        blocked = [i for i in item_ids if items[i].status != BacklogItemStatus.PROPOSED]
+        if blocked:
+            raise BacklogItemNotPullable(
+                f"{len(blocked)} of the selected items can no longer be pulled. Nothing was pulled."
+            )
+
+        pulled: list[tuple[uuid.UUID, Task]] = []
+        for item_id in item_ids:
+            task, new_label_ids = _convert_locked_item(items[item_id], project, actor)
+            _announce_pulled_task(str(project.pk), task, new_label_ids)
+            pulled.append((item_id, task))
+        enqueue_recalculate(str(project.pk))
+    return pulled
+
+
+def _convert_locked_item(
+    item: BacklogItem,
+    project: Project,
+    actor: Any,
+) -> tuple[Task, list[str]]:
+    """Create the Task for a locked PROPOSED item and mark the item PULLED.
+
+    The caller holds the row lock inside ``transaction.atomic`` and has already
+    checked program and status.
+
+    Returns:
+        The new Task and the ids of any labels coined from the item's tags.
+    """
+    task = Task.objects.create(
+        project=project,
+        name=item.title,
+        # BacklogItem.description maps to Task.notes — Task has no separate
+        # description field; the Board/drawer render notes as the body.
+        notes=item.description,
+        story_points=item.story_points,
+        # The PO's intake ordering is the whole point of ranking a program
+        # backlog, and it is not reconstructable after the crossing — there is
+        # no un-pull endpoint, so a lost rank cannot be recovered by undoing.
+        # Both fields are nullable PositiveIntegerFields meaning "lower = higher
+        # priority", so the raw value carries: it preserves relative order among
+        # items pulled from the same pool. Ranks are not unique and ties already
+        # break on a secondary sort, so colliding with an existing project task's
+        # rank is harmless — whereas leaving it null sorts the pulled item last
+        # (the 9999 client sentinel), which is the defect (#2906).
+        priority_rank=item.priority_rank,
+        status=TaskStatus.BACKLOG,
+        sprint=None,
+        # ADR-0105: carry the intake item's type into the project work-item
+        # taxonomy so a pulled story/bug/spike keeps its kind. The taxonomies
+        # are reconciled (#1995), so ``.get`` always hits; the TASK fallback is
+        # defensive only (an unknown value can no longer be created).
+        type=_ITEM_TYPE_TO_TASK_TYPE.get(item.item_type, TaskType.TASK),
+    )
+
+    # Carry the intake item's free-text tags onto the task as project labels
+    # (#1992) so a PO's thematic grouping survives the crossing. Runs inside
+    # the atomic block so a rolled-back pull leaves no orphan labels.
+    new_label_ids = _apply_tags_as_labels(task, project, item.tags, actor)
+
+    item.status = BacklogItemStatus.PULLED
+    item.pulled_task = task
+    item.pulled_at = timezone.now()
+    item.pulled_by = actor if getattr(actor, "is_authenticated", False) else None
+    # server_version is bumped automatically by VersionedModel.save() (it is
+    # stripped from update_fields and incremented via F()), so it is omitted here.
+    item.save(update_fields=["status", "pulled_task", "pulled_at", "pulled_by"])
+
+    return task, new_label_ids
+
+
+def _announce_pulled_task(project_id: str, task: Task, new_label_ids: list[str]) -> None:
+    """Defer a pulled Task's board events and ``task.created`` webhook to commit."""
+    from trueppm_api.apps.projects.views import _task_webhook_payload
+    from trueppm_api.apps.sync.broadcast import broadcast_board_event
+    from trueppm_api.apps.webhooks.dispatch import dispatch_webhooks
+
     task_id = str(task.pk)
     # source="backlog_pull" tells external consumers which surface originated the
     # create (ADR-0065 X-Source semantics) so a pull is distinguishable from a
     # board/schedule/sync create on the same task.created event.
     webhook_payload = _task_webhook_payload(task, source="backlog_pull")
-    # CPM recalc via the existing scheduling outbox (ADR-0027). A BACKLOG task is
-    # excluded from the CPM graph, so this coalesces to a no-op run today, but we
-    # keep it on the standard Task-create path for consistency and forward-safety.
-    enqueue_recalculate(project_id)
     transaction.on_commit(
         lambda: broadcast_board_event(project_id, "task_created", {"id": task_id})
     )
@@ -200,7 +283,6 @@ def pull_to_project_backlog(
         dispatch_webhooks(pid, "task.created", wp)
 
     transaction.on_commit(_dispatch)
-    return task
 
 
 def _apply_tags_as_labels(
