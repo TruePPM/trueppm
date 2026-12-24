@@ -17370,6 +17370,17 @@ _PERSON_NAMING_EVENT_TYPES = frozenset(
 )
 
 
+def _without_overage(detail: Any) -> Any:
+    """Copy of a stored assignment ``detail`` with the accepted overage withheld.
+
+    The week and the reason describe the person's load across every project, which a
+    Member or Viewer of this one cannot otherwise read (ADR-1500, decision 7).
+    """
+    if not isinstance(detail, dict) or "overage" not in detail:
+        return detail
+    return {k: v for k, v in detail.items() if k != "overage"}
+
+
 def _without_person(detail: Any) -> Any:
     """Copy of a stored assignment ``detail`` with the person's name and id withheld."""
     if not isinstance(detail, dict):
@@ -17387,6 +17398,7 @@ def _stored_activity_events(
     until: datetime.datetime | None,
     *,
     show_people: bool = True,
+    show_overage: bool = False,
 ) -> tuple[list[tuple[Any, dict[str, Any]]], bool]:
     """Events read verbatim from ``TaskActivityEvent`` for the given ``event_types``.
 
@@ -17404,7 +17416,17 @@ def _stored_activity_events(
     below Admin (``show_people`` false) the name becomes
     :data:`HIDDEN_RELATION_DISPLAY` and the resource id is dropped, matching the diff
     rows. The stored ``detail`` is copied, never mutated. The actor stays visible.
+    ``show_overage`` keeps an accepted overage, for a reader who may see load; it
+    defaults to withheld.
     """
+
+    def shown(event_type: str, detail: Any) -> Any:
+        if event_type not in _PERSON_NAMING_EVENT_TYPES:
+            return detail
+        if not show_overage:
+            detail = _without_overage(detail)
+        return detail if show_people else _without_person(detail)
+
     created_before = {"created_at__lt": until} if until is not None else {}
     rows = list(
         task.activity_events.select_related("actor")
@@ -17419,11 +17441,7 @@ def _stored_activity_events(
                 "event_type": ev.event_type,
                 "actor": _activity_actor(ev.actor),
                 "timestamp": ev.created_at.isoformat(),
-                "detail": (
-                    ev.detail
-                    if show_people or ev.event_type not in _PERSON_NAMING_EVENT_TYPES
-                    else _without_person(ev.detail)
-                ),
+                "detail": shown(ev.event_type, ev.detail),
             },
         )
         for ev in rows[:cap]
@@ -17473,6 +17491,9 @@ def _build_activity_events(
     if "risks" in include:
         sources.append(_stored_activity_events(task, ["risk_linked", "risk_unlinked"], cap, until))
     if "resources" in include:
+        from trueppm_api.apps.access.permissions import _membership_role
+
+        role = _membership_role(request, task.project_id)
         sources.append(
             _stored_activity_events(
                 task,
@@ -17480,6 +17501,7 @@ def _build_activity_events(
                 cap,
                 until,
                 show_people=show_people,
+                show_overage=role is not None and role >= Role.SCHEDULER,
             )
         )
     if "dependencies" in include:

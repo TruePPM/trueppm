@@ -50,6 +50,12 @@ from trueppm_api.apps.projects.utilization import (
     resolve_working_calendar,
     worst_capacity_breach,
 )
+from trueppm_api.apps.resources.allocation_views import (
+    AllocationErrorSerializer,
+    AllocationRefusalSerializer,
+    AssignmentOverCeiling,
+    hold_or_accept,
+)
 from trueppm_api.apps.resources.capacity import (
     BaselineAccess,
     baseline_access,
@@ -1746,6 +1752,14 @@ class ResourceViewSet(
 # Task-resource assignments (extended with skill_mismatch warning)
 # ---------------------------------------------------------------------------
 
+_OVER_CEILING_409 = OpenApiResponse(
+    response=AllocationRefusalSerializer,
+    description=(
+        "`accept_overage` was sent as false and the assignment takes the person over their "
+        "ceiling. Body carries `verdict`; nothing was saved."
+    ),
+)
+
 
 @extend_schema_view(
     list=extend_schema(
@@ -1769,6 +1783,8 @@ class ResourceViewSet(
     create=extend_schema(
         responses={
             201: TaskResourceCreateResponseSerializer,
+            409: _OVER_CEILING_409,
+            503: AllocationErrorSerializer,
             403: OpenApiResponse(
                 description=(
                     "Caller lacks the Resource Manager role on the target project, or that "
@@ -1778,6 +1794,20 @@ class ResourceViewSet(
                 )
             ),
         },
+    ),
+    update=extend_schema(
+        responses={
+            200: TaskResourceSerializer,
+            409: _OVER_CEILING_409,
+            503: AllocationErrorSerializer,
+        }
+    ),
+    partial_update=extend_schema(
+        responses={
+            200: TaskResourceSerializer,
+            409: _OVER_CEILING_409,
+            503: AllocationErrorSerializer,
+        }
     ),
 )
 class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResource]):
@@ -1845,11 +1875,16 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
 
         Returns overallocation and skill_mismatch warnings in the 201 response.
         The assignment is always saved regardless of warnings — these are soft
-        alerts, not hard blocks (ADR-0028, ADR-0033).
+        alerts, not hard blocks (ADR-0028, ADR-0033). The one refusal is asked for: a
+        request that sends `accept_overage` as false gets a 409 when the assignment
+        breaks the person's ceiling.
         """
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self.perform_create(serializer)
+        try:
+            self.perform_create(serializer)
+        except AssignmentOverCeiling as exc:
+            return exc.response()
         headers = self.get_success_headers(serializer.data)
         obj: TaskResource = serializer.instance  # type: ignore[assignment]
         project_id = str(obj.task.project_id)
@@ -1918,6 +1953,7 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             assert_project_not_archived(task.project_id)
         if task and task_is_summary(task):
             raise ValidationError({"task": "Cannot assign resources to a summary task."})
+        overage = self._ceiling_overage(serializer)
         obj = serializer.save()
         project_id = str(obj.task.project_id)
         task_id = str(obj.task.pk)
@@ -1935,6 +1971,7 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             resource=obj.resource,
             actor=self.request.user,
             units_to=obj.units,
+            overage=overage,
         )
         _sync_task_assignee(obj.task_id, self.request, added_user_id=obj.resource.user_id)
 
@@ -1961,6 +1998,36 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             )
         )
 
+    def _ceiling_overage(self, serializer: BaseSerializer[TaskResource]) -> dict[str, str] | None:
+        """Hold or accept this write against the ceiling, when the request asked for it.
+
+        Takes the two request-only fields out of ``validated_data``: neither is a column,
+        so ``save()`` would refuse them.
+        """
+        data = serializer.validated_data
+        accept_overage = data.pop("accept_overage", None)
+        reason = data.pop("reason", "")
+        stored = serializer.instance
+        resource = data.get("resource") or cast(TaskResource, stored).resource
+        units = data.get("units")
+        if units is None:
+            units = stored.units if stored is not None else Decimal("1.00")
+        return hold_or_accept(
+            self.request,
+            data["task"] if stored is None else stored.task,
+            resource.pk,
+            units,
+            accept_overage=accept_overage,
+            reason=reason,
+        )
+
+    def update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Update an assignment; a 409 when it was judged and breaks the ceiling."""
+        try:
+            return super().update(request, *args, **kwargs)
+        except AssignmentOverCeiling as exc:
+            return exc.response()
+
     def perform_update(self, serializer: BaseSerializer[TaskResource]) -> None:
         """Save the updated assignment and trigger CPM recalculation and broadcast."""
         # Capture pre-save state so the audit row can distinguish a resource re-point
@@ -1969,6 +2036,7 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
         old_resource = pre.resource if pre is not None else None
         old_units = pre.units if pre is not None else None
 
+        overage = self._ceiling_overage(serializer)
         obj = serializer.save()
         project_id = str(obj.task.project_id)
         task_id = str(obj.task.pk)
@@ -1994,6 +2062,7 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
                 resource=obj.resource,
                 actor=self.request.user,
                 units_to=obj.units,
+                overage=overage,
             )
             old_resource_id, new_resource_id = str(old_resource.pk), str(obj.resource_id)
 
@@ -2025,6 +2094,7 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
                 actor=self.request.user,
                 units_from=old_units,
                 units_to=obj.units,
+                overage=overage,
             )
 
         _enqueue_recalculate(project_id)

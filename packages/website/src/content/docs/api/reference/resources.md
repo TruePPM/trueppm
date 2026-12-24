@@ -340,8 +340,10 @@ succeeded on an archived project.
 ## Allocation check
 
 :::note[Ships in 0.5]
-`POST /api/v1/allocations/`, `GET /api/v1/projects/{id}/allocation-check/` and the roster
-entry's booking fields ship in 0.5.
+`POST /api/v1/allocations/`, `GET /api/v1/projects/{id}/allocation-check/`,
+`GET /api/v1/projects/{id}/assignment-check/`, `GET /api/v1/projects/{id}/roster-load/`, the
+`accept_overage` and `reason` fields on `/api/v1/task-resources/` and the roster entry's
+booking fields ship in 0.5.
 :::
 
 | Method | Path | Description |
@@ -349,6 +351,8 @@ entry's booking fields ship in 0.5.
 | POST | `/api/v1/allocations/?dry_run=1` | Verdict on a proposed booking; writes nothing |
 | POST | `/api/v1/allocations/` | Check and save the booking |
 | GET | `/api/v1/projects/{id}/allocation-check/` | The same verdict, read-only; open to agent tokens |
+| GET | `/api/v1/projects/{id}/assignment-check/` | Verdict on assigning a person to a task; writes nothing |
+| GET | `/api/v1/projects/{id}/roster-load/` | Every rostered person's booking and load |
 
 Body: `project`, `resource`, `share_pct` (0 to 400; `0` removes the booking),
 `start`, `end` (inclusive, at most 104 weeks, years 2000 to 2200), and optionally
@@ -357,7 +361,8 @@ reason is a `400`. A booking replaces the project's previous one for that person
 
 A `200` returns `dry_run`, `saved`, `allocation_id` (the roster entry, or `null`)
 and `verdict`: `fits`, `ceiling_pct` (the lowest of the window), `peak_pct`, `weeks[]`
-(each with its own `ceiling_pct`, `load_pct`, `over` and `breaks`), `first_breaking_week` (with
+(each with its own `ceiling_pct`, `load_pct`, `over` and `breaks`, and `current_load_pct`, the
+week without the change), `first_breaking_week` (with
 `contributions[]` of kind `this_change`, `other_project`, `other_work` or
 `time_off`), `resolutions` (`shorten`, `move`, `accept`; `null` when it fits),
 `as_of` and `definitions`. Only the days of each week inside the window are
@@ -373,8 +378,8 @@ returned as a number: its `other_work` line has `pct: null`, and any `load_pct` 
 that includes it is `null` with `reason` / `peak_reason` set to `withheld`.
 Because the verdict says whether a booking fits, that load can be inferred from
 repeated checks.
-Draft projects are not counted; archived projects are. Bookings count only here:
-people load, utilization and capacity read task units. A save judges the same
+Draft projects are not counted; archived projects are. Bookings count only here
+and in the two reads below: people load, utilization and capacity read task units. A save judges the same
 way as a dry run, so on unchanged data the two verdicts differ only in `as_of`.
 
 | Status | Meaning |
@@ -392,6 +397,83 @@ read-only agent token is refused, including for a dry run, and uses the read bel
 `share_start`, `share_end` and the `overage_*` fields are read-only on
 `/api/v1/project-resources/`. The `overage_*` values are returned only to the
 Resource Manager role or above and to the booked person; others read them empty.
+
+### Assignment check
+
+`GET /api/v1/projects/{id}/assignment-check/` takes `task`, `resource` and `units` (0.01 to
+2.00, default 1.00) as query parameters and needs Resource Manager or above on the project.
+It saves nothing. The days judged are the task's scheduled days from today on, and `units`
+replaces what the person already has on the task.
+
+```json
+{
+  "judged": true,
+  "not_judged_reason": null,
+  "proposed_pct": 60.0,
+  "verdict": { "fits": false, "...": "as above" }
+}
+```
+
+In this verdict `this_change` is the assignment alone, and the rest of the project's draw on
+the person is a `this_project` line. `resolutions.shorten` and `resolutions.move` are dates
+that fit by load; an assignment has no dates of its own, so taking one means changing the task.
+
+When `judged` is `false`, `verdict` is `null` and `not_judged_reason` is one of
+`not_on_your_roster` (also the answer for an unknown `resource`), `no_upcoming_dates`,
+`not_counted` (a backlog, epic, recurring or complete task) or `window_too_long` (more than
+104 weeks). It does not mean the assignment fits.
+
+`POST`, `PUT` and `PATCH` on `/api/v1/task-resources/` accept two optional fields:
+
+| `accept_overage` | Effect when the assignment breaks a week |
+|---|---|
+| left out | Saved, with any `warnings`, as before |
+| `false` | `409` `allocation_over_ceiling` with the `verdict`; nothing saved |
+| `true` with `reason` | Saved. The task's activity entry carries `overage` (`week`, `reason`) |
+
+`true` without a `reason` is a `400`. An assignment that cannot be judged is saved.
+
+### Roster load
+
+`GET /api/v1/projects/{id}/roster-load/` returns the whole roster in one response, ordered by
+name. `start` (any day; read from its Monday, default this week) and `weeks` (1 to 26, default
+8) set the window. Any project member may call it.
+
+```json
+{
+  "start": "2027-01-04",
+  "end": "2027-02-28",
+  "weeks": 8,
+  "people": [
+    {
+      "id": "0b7c1f0e-5d0e-4c1c-9a53-0a4b5a2f6f11",
+      "resource": "6f1f7c1e-3a0b-4a41-8d11-2f1f0c0f9a22",
+      "resource_name": "Aisha Khan",
+      "role_title": "Developer",
+      "booking": { "share_pct": 60, "start": "2027-01-04", "end": "2027-03-26" },
+      "ceiling_pct": 80.0,
+      "peak_pct": 120.0,
+      "peak_week": "2027-01-11",
+      "over": true,
+      "reason": null,
+      "shares": [
+        { "kind": "this_project", "project_id": "…", "project_name": "Harbor", "pct": 60.0 },
+        { "kind": "other_project", "project_id": "…", "project_name": "Quay", "pct": 60.0 }
+      ]
+    }
+  ],
+  "as_of": "2027-01-05T09:00:00Z",
+  "definitions": { "allocation.load_pct": "…" }
+}
+```
+
+`ceiling_pct`, `peak_pct` and `shares` all describe `peak_week`, the week furthest over its
+ceiling or closest to it. `over` covers every week in the window, withheld load included.
+
+- When the load includes a project you cannot read, `peak_pct` is `null`, `reason` is
+  `withheld`, and that work is one unnamed `other_work` line with a `null` `pct`.
+- Below Resource Manager, and for a person on no live, non-draft roster you schedule, every
+  figure but `booking` is `null`, `shares` is empty and `reason` is `withheld`.
 
 ### Read-only check
 

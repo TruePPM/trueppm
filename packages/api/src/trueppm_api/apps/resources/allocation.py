@@ -1,7 +1,10 @@
 """Allocation conflict check: the weekly verdict for a proposed booking (#4806, ADR-1500).
 
 One function, :func:`build_verdict`, answers both the dry run and the real save, so the
-two cannot disagree. It only reads.
+two cannot disagree. It also judges a proposed task assignment, and
+:func:`build_roster_load` reads a whole roster as it stands; all three measure a week
+with :func:`_week_load`, so a roster row and a verdict cannot disagree either. Nothing
+here writes.
 
 A booking is a share of full time held across an inclusive date window
 (``ProjectResource.share_pct`` / ``share_start`` / ``share_end``). On any day, a
@@ -28,6 +31,7 @@ from __future__ import annotations
 
 import datetime
 from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from decimal import Decimal
 from typing import Any, NamedTuple, cast
 
@@ -45,7 +49,7 @@ from trueppm_api.apps.projects.utilization import (
     _first_working_day_in,
     _peak_candidate_days,
 )
-from trueppm_api.apps.resources.capacity import CapacityProfile, own_capacity
+from trueppm_api.apps.resources.capacity import CapacityProfile, member_baselines, own_capacity
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
 #: Longest booking window one check accepts.
@@ -70,6 +74,7 @@ class _Span(NamedTuple):
     end: datetime.date
     hidden: bool  # The caller may not read this project's per-person load.
     proposal: bool = False
+    task_id: str | None = None  # Set on an assigned task.
 
 
 class _Week(NamedTuple):
@@ -77,7 +82,7 @@ class _Week(NamedTuple):
     load: Decimal
     time_off: Decimal
     by_project: dict[str, Decimal]
-    proposal: Decimal  # This change's share on the peak day.
+    proposal: Decimal  # The share on the peak day of the span marked ``proposal``.
     withheld: bool  # Hidden load falls on the judged days.
     ceiling: Decimal  # The person's capacity on the judged day.
 
@@ -94,6 +99,12 @@ class _Calendar(NamedTuple):
 
 def _monday(day: datetime.date) -> datetime.date:
     return day - day.resolution * day.weekday()
+
+
+def whole_weeks(first: datetime.date, weeks: int) -> tuple[datetime.date, datetime.date]:
+    """The Monday and Sunday bounding ``weeks`` whole weeks from the one holding ``first``."""
+    start = _monday(first)
+    return start, start + _ONE_WEEK * weeks - start.resolution
 
 
 def _pct(value: Decimal) -> float:
@@ -205,74 +216,105 @@ def _week_load(
 
 
 def _spans(
-    resource: Resource,
+    resource_ids: Iterable[Any],
     range_start: datetime.date,
     range_end: datetime.date,
-    project_id: str,
     visible: dict[str, str],
-) -> tuple[list[_Span], list[_Span]]:
-    """Every existing draw on the person that overlaps the range.
+) -> dict[str, list[_Span]]:
+    """Every existing draw on these people that overlaps the range, by resource id.
 
-    Returns ``(others, stored)``: ``stored`` is this project's own booking, which the
-    proposal replaces; ``others`` is everything else, this project's tasks included.
-    Draft projects are left out, as on ``/me/people-load/`` (a half-built plan would
-    put someone over on paper); archived projects count, as they do there.
+    Two queries, whatever the number of people. Draft projects are left out, as on
+    ``/me/people-load/`` (a half-built plan would put someone over on paper); archived
+    projects count, as they do there.
     """
+    ids = list(resource_ids)
+    out: dict[str, list[_Span]] = {str(rid): [] for rid in ids}
     bookings = exclude_draft_projects(
         ProjectResource.objects.active().filter(
-            resource=resource,
+            resource_id__in=ids,
             share_pct__isnull=False,
             share_start__lte=range_end,
             share_end__gte=range_start,
             project__is_deleted=False,
         )
-    ).values_list("project_id", "share_pct", "share_start", "share_end")
-    others: list[_Span] = []
-    stored: list[_Span] = []
-    for pid, pct, start, end in bookings:
+    ).values_list("resource_id", "project_id", "share_pct", "share_start", "share_end")
+    for rid, pid, pct, start, end in bookings:
         # The filter above excludes NULL share and window; ``cast`` narrows for mypy.
-        span = _Span(
-            str(pid),
-            True,
-            Decimal(cast("int", pct)),
-            cast("datetime.date", start),
-            cast("datetime.date", end),
-            str(pid) not in visible,
+        out[str(rid)].append(
+            _Span(
+                str(pid),
+                True,
+                Decimal(cast("int", pct)),
+                cast("datetime.date", start),
+                cast("datetime.date", end),
+                str(pid) not in visible,
+            )
         )
-        (stored if str(pid) == project_id else others).append(span)
     committed = exclude_draft_projects(Task.committed.filter(project__is_deleted=False)).exclude(
         status="COMPLETE"
     )
     rows = (
-        TaskResource.objects.filter(resource=resource, task_id__in=committed.values("pk"))
+        TaskResource.objects.filter(resource_id__in=ids, task_id__in=committed.values("pk"))
         .annotate(
             _span_start=Coalesce(
                 "task__scheduled_start", "task__early_start", output_field=DateField()
             )
         )
         .filter(_span_start__lte=range_end, task__early_finish__gte=range_start)
-        .values_list("task__project_id", "units", "_span_start", "task__early_finish")
-    )
-    others.extend(
-        _Span(
-            str(pid),
-            False,
-            units * _HUNDRED,
-            cast("datetime.date", start),
-            cast("datetime.date", end),
-            str(pid) not in visible,
+        .values_list(
+            "resource_id",
+            "task_id",
+            "task__project_id",
+            "units",
+            "_span_start",
+            "task__early_finish",
         )
-        for pid, units, start, end in rows
     )
-    return others, stored
+    for rid, task_id, pid, units, start, end in rows:
+        out[str(rid)].append(
+            _Span(
+                str(pid),
+                False,
+                units * _HUNDRED,
+                cast("datetime.date", start),
+                cast("datetime.date", end),
+                str(pid) not in visible,
+                task_id=str(task_id),
+            )
+        )
+    return out
+
+
+def _calendar_of(resource: Resource, project: Any) -> _Calendar:
+    """The person's own calendar, else the project's, else Monday to Friday."""
+    row = resource.calendar or project.calendar
+    return _Calendar(
+        row.working_days if row else _DEFAULT_WORKING_DAYS,
+        _exception_ranges(row.exceptions) if row else [],
+    )
+
+
+def _over(week: _Week) -> bool:
+    return _pct(week.load) > _pct(week.ceiling)
 
 
 def _figure(value: Decimal, withheld: bool) -> float | None:
     return None if withheld else _pct(value)
 
 
-def _contributions(week: _Week, project: Any, visible: dict[str, str]) -> list[dict[str, Any]]:
-    """What adds up to a week's load.
+def _line(kind: str, pid: str | None, name: str | None, pct: Decimal | None) -> dict[str, Any]:
+    return {
+        "kind": kind,
+        "project_id": pid,
+        "project_name": name,
+        "pct": None if pct is None else _pct(pct),
+    }
+
+
+def _contributions(
+    week: _Week, own_lines: list[dict[str, Any]], own: str, visible: dict[str, str]
+) -> list[dict[str, Any]]:
+    """What adds up to a week's load, after ``own_lines`` for this project.
 
     A project the caller may not read is never named and its draw never shown: it is
     one ``other_work`` line with a null ``pct``, and the week's ``load_pct`` is null
@@ -280,37 +322,36 @@ def _contributions(week: _Week, project: Any, visible: dict[str, str]) -> list[d
     The hidden part can still be inferred across repeated checks (ADR-1500). When
     nothing is hidden the parts sum to ``load_pct``.
     """
-    own = str(project.pk)
-    own_value = week.by_project.get(own, _ZERO) if own in visible else week.proposal
-    lines: list[dict[str, Any]] = [
-        {
-            "kind": "this_change",
-            "project_id": own,
-            "project_name": project.name,
-            "pct": _pct(own_value),
-        }
-    ]
+    lines = list(own_lines)
     for pid, value in sorted(week.by_project.items()):
         if pid != own and pid in visible:
-            lines.append(
-                {
-                    "kind": "other_project",
-                    "project_id": pid,
-                    "project_name": visible[pid],
-                    "pct": _pct(value),
-                }
-            )
+            lines.append(_line("other_project", pid, visible[pid], value))
     if week.withheld:
-        lines.append({"kind": "other_work", "project_id": None, "project_name": None, "pct": None})
+        lines.append(_line("other_work", None, None, None))
     if week.time_off > 0:
-        lines.append(
-            {
-                "kind": "time_off",
-                "project_id": None,
-                "project_name": None,
-                "pct": _pct(week.time_off),
-            }
-        )
+        lines.append(_line("time_off", None, None, week.time_off))
+    return lines
+
+
+def _change_lines(
+    week: _Week, project: Any, visible: dict[str, str], *, assignment: bool
+) -> list[dict[str, Any]]:
+    """This project's part of a week under a proposal.
+
+    A booking stands for the whole project, so its line is the project's draw. An
+    assignment is one task of several, so the rest of the project's draw is a second
+    ``this_project`` line; without it the picker would show the other tasks as part of
+    the change being made.
+    """
+    own = str(project.pk)
+    if own not in visible:
+        return [_line("this_change", own, project.name, week.proposal)]
+    total = week.by_project.get(own, _ZERO)
+    if not assignment:
+        return [_line("this_change", own, project.name, total)]
+    lines = [_line("this_change", own, project.name, week.proposal)]
+    if total > week.proposal:
+        lines.append(_line("this_project", own, project.name, total - week.proposal))
     return lines
 
 
@@ -339,12 +380,16 @@ def build_verdict(
     *,
     resource: Resource,
     project: Any,
-    share_pct: int,
+    share_pct: int | Decimal,
     start: datetime.date,
     end: datetime.date,
     visible_projects: dict[str, str],
+    task_id: Any = None,
 ) -> dict[str, Any]:
-    """Judge a proposed booking against the person's own ceiling, week by week.
+    """Judge a proposed booking, or a proposed assignment to one task, week by week.
+
+    Each week is judged against the person's own ceiling. The proposal replaces what is
+    stored in its place: this project's booking, or the person's assignment to the task.
 
     Args:
         resource: The person; load their ``calendar__exceptions`` with them.
@@ -355,15 +400,13 @@ def build_verdict(
         visible_projects: ``{project_id: name}`` whose per-person load the caller may
             read (Scheduler or above, and the ADR-0104 ``capacity`` signal). Every
             other project's load is counted but withheld.
+        task_id: Set when the proposal is an assignment of ``share_pct`` to this task
+            over its dates. ``None`` for a booking.
 
     Returns:
         The verdict body described by ``AllocationVerdictSerializer``.
     """
-    calendar_row = resource.calendar or project.calendar
-    calendar = _Calendar(
-        calendar_row.working_days if calendar_row else _DEFAULT_WORKING_DAYS,
-        _exception_ranges(calendar_row.exceptions) if calendar_row else [],
-    )
+    calendar = _calendar_of(resource, project)
     # The ceiling is the person's own capacity, not a project override: the check spans
     # every project they are on. It is their default units, capped by their workspace
     # availability baseline on the days it covers (see ``capacity.py``).
@@ -371,11 +414,22 @@ def build_verdict(
     share = Decimal(share_pct)
     own = str(project.pk)
     horizon = end + _ONE_WEEK * MOVE_SEARCH_WEEKS
-    others, stored = _spans(resource, _monday(start), horizon + _ONE_WEEK, own, visible_projects)
+    assignment = task_id is not None
+    replaced_task = str(task_id) if assignment else None
+    spans = _spans([resource.pk], _monday(start), horizon + _ONE_WEEK, visible_projects)
+    others: list[_Span] = []
+    stored: list[_Span] = []
+    for span in spans[str(resource.pk)]:
+        if span.project_id == own and span.booked != assignment and span.task_id == replaced_task:
+            # The row being replaced. Every member of this project can read it on the
+            # roster or the task, so it is not hidden load.
+            stored.append(span._replace(hidden=False))
+        else:
+            others.append(span)
 
     def evaluate(window_start: datetime.date, window_end: datetime.date) -> list[_Judged]:
         # The proposal is the caller's own input, so it is never hidden.
-        proposal = _Span(own, True, share, window_start, window_end, False, True)
+        proposal = _Span(own, not assignment, share, window_start, window_end, False, True)
         after_spans = [proposal, *others]
         before_spans = [*stored, *others]
         window = (window_start, window_end)
@@ -391,17 +445,17 @@ def build_verdict(
             cursor += _ONE_WEEK
         return out
 
-    def over(week: _Week) -> bool:
-        return _pct(week.load) > _pct(week.ceiling)
-
     def breaks(judged: _Judged) -> bool:
         # Over the ceiling *because of* this change: it raises the week's worst day.
         # Measured from each day's own ceiling, since the change can move which day that is.
         after, before = judged
-        return over(after) and _pct(after.load - after.ceiling) > _pct(before.load - before.ceiling)
+        return _over(after) and _pct(after.load - after.ceiling) > _pct(
+            before.load - before.ceiling
+        )
 
     weeks = evaluate(start, end)
-    breaking = next((w.after for w in weeks if breaks(w)), None)
+    broken = next((w for w in weeks if breaks(w)), None)
+    breaking = broken.after if broken is not None else None
 
     resolutions: dict[str, Any] | None = None
     if breaking is not None:
@@ -433,21 +487,28 @@ def build_verdict(
         "peak_pct": peak,
         "peak_reason": WITHHELD if peak is None else None,
         "first_breaking_week": None
-        if breaking is None
+        if broken is None or breaking is None
         else {
             "week_start": breaking.week_start.isoformat(),
             "load_pct": _figure(breaking.load, breaking.withheld),
+            "current_load_pct": _figure(broken.before.load, broken.before.withheld),
             "ceiling_pct": _pct(breaking.ceiling),
             "reason": WITHHELD if breaking.withheld else None,
-            "contributions": _contributions(breaking, project, visible_projects),
+            "contributions": _contributions(
+                breaking,
+                _change_lines(breaking, project, visible_projects, assignment=assignment),
+                own,
+                visible_projects,
+            ),
         },
         "weeks": [
             {
                 "week_start": w.after.week_start.isoformat(),
                 "load_pct": _figure(w.after.load, w.after.withheld),
+                "current_load_pct": _figure(w.before.load, w.before.withheld),
                 "ceiling_pct": _pct(w.after.ceiling),
                 "reason": WITHHELD if w.after.withheld else None,
-                "over": over(w.after),
+                "over": _over(w.after),
                 "breaks": breaks(w),
             }
             for w in weeks
@@ -455,4 +516,133 @@ def build_verdict(
         "resolutions": resolutions,
         "as_of": timezone.now().isoformat(),
         "definitions": definitions_for(["allocation.load_pct"]),
+    }
+
+
+def _withheld_row(row: ProjectResource) -> dict[str, Any]:
+    """A roster row with the booking every member may read and no load figure."""
+    booked = row.share_pct is not None
+    return {
+        "id": str(row.pk),
+        "resource": str(row.resource_id),
+        "resource_name": row.resource.name,
+        "role_title": row.role_title or row.resource.job_role,
+        "booking": {
+            "share_pct": row.share_pct,
+            "start": row.share_start.isoformat() if row.share_start else None,
+            "end": row.share_end.isoformat() if row.share_end else None,
+        }
+        if booked
+        else None,
+        "ceiling_pct": None,
+        "peak_pct": None,
+        "peak_week": None,
+        "over": None,
+        "reason": WITHHELD,
+        "shares": [],
+    }
+
+
+def build_roster_load(
+    *,
+    rows: Sequence[ProjectResource],
+    project: Any,
+    start: datetime.date,
+    end: datetime.date,
+    visible_projects: dict[str, str],
+    assessable: set[str],
+) -> list[dict[str, Any]]:
+    """Each rostered person's booking and load over a run of whole weeks, as it stands.
+
+    A person's figures are those of one week, the one furthest over its own ceiling or
+    closest to it, so ``over`` always agrees with ``peak_pct`` and ``ceiling_pct`` even
+    when a dated availability baseline gives the weeks different ceilings.
+
+    When any week includes load the caller may not read, the peak is withheld for the
+    whole range, as in a verdict. The week shown is then the first one over, which a
+    verdict names too, or else the busiest by readable load: choosing it by the full
+    load would say when the hidden work peaks.
+
+    Args:
+        rows: Live roster rows, with ``resource__calendar__exceptions`` loaded.
+        project: The project, with its calendar.
+        start: First day, a Monday (:func:`whole_weeks`).
+        end: Last day, a Sunday.
+        visible_projects: As for :func:`build_verdict`.
+        assessable: Ids of the people whose load the caller may ask about at all. The
+            others keep their booking, which every member reads, and nothing else.
+
+    Returns:
+        One ``RosterLoadPersonSerializer`` body per row, in the order given.
+    """
+    judged = [row for row in rows if str(row.resource_id) in assessable]
+    spans = _spans([row.resource_id for row in judged], start, end, visible_projects)
+    baselines = member_baselines([row.resource.user_id for row in judged])
+    return [
+        _roster_row(
+            row,
+            project,
+            spans[str(row.resource_id)],
+            start,
+            end,
+            visible_projects,
+            own_capacity(row.resource, baselines),
+        )
+        if str(row.resource_id) in assessable
+        else _withheld_row(row)
+        for row in rows
+    ]
+
+
+def _roster_row(
+    row: ProjectResource,
+    project: Any,
+    spans: list[_Span],
+    start: datetime.date,
+    end: datetime.date,
+    visible: dict[str, str],
+    capacity: CapacityProfile,
+) -> dict[str, Any]:
+    own = str(project.pk)
+    calendar = _calendar_of(row.resource, project)
+    others = [s for s in spans if not (s.booked and s.project_id == own)]
+    # Read from the row, not from ``spans``: it is shown to every member, and it counts
+    # here even on a draft project, as the proposal does in a verdict.
+    if row.share_pct is not None and row.share_start is not None and row.share_end is not None:
+        booking = _Span(
+            own, True, Decimal(row.share_pct), row.share_start, row.share_end, False, True
+        )
+        others = [booking, *others]
+
+    def read(source: list[_Span]) -> list[_Week]:
+        out = []
+        cursor = start
+        while cursor <= end:
+            out.append(_week_load(source, calendar, cursor, (start, end), capacity))
+            cursor += _ONE_WEEK
+        return out
+
+    def furthest(weeks: list[_Week]) -> int:
+        return max(range(len(weeks)), key=lambda i: weeks[i].load - weeks[i].ceiling)
+
+    full = read(others)
+    withheld = any(week.withheld for week in full)
+    first_over = next((i for i, week in enumerate(full) if _over(week)), None)
+    if not withheld:
+        shown = full[furthest(full)]
+    elif first_over is not None:
+        shown = full[first_over]
+    else:
+        shown = full[furthest(read([s for s in others if not s.hidden]))]
+    # The booking alone when the project's task load is withheld from the caller.
+    own_pct = shown.by_project.get(own, _ZERO) if own in visible else shown.proposal
+    own_lines = [_line("this_project", own, project.name, own_pct)] if own_pct > 0 else []
+    return {
+        **_withheld_row(row),
+        "ceiling_pct": _pct(shown.ceiling),
+        "peak_pct": _figure(shown.load, withheld),
+        "peak_week": shown.week_start.isoformat(),
+        "over": first_over is not None,
+        "reason": WITHHELD if withheld else None,
+        "shares": _contributions(shown, own_lines, own, visible),
     }

@@ -460,7 +460,7 @@ includes it (that week's load, the peak, a resolution's peak) is empty and marke
 `withheld`. This is not a privacy guarantee: because the check answers whether a
 booking fits, load you cannot see can be inferred from repeated checks.
 
-Bookings count only in this check. The people load view, project utilization and
+Bookings count only in this check, the assignment check and the roster load below. The people load view, project utilization and
 sprint capacity read assigned task units, not bookings, so a booking with no tasks
 behind it does not show there.
 
@@ -473,7 +473,20 @@ project is named only if they are a member of it). If the check
 cannot run, nothing is saved. Checking, saving and accepting all need the
 **Resource Manager** role or above on the project.
 
-The ceiling is enforced on bookings only. Assigning task units still warns and saves.
+**Assigning a task.** `GET /api/v1/projects/{id}/assignment-check/` will give the same verdict
+for assigning a person to a task, over the task's remaining scheduled days: the load they
+have now, the load they would have, their ceiling and the first week that breaks. Anyone who
+can assign people on the project can ask. An assignment is held against the ceiling only when
+the request asks for it, and it can then be saved over the ceiling with a reason, which is
+recorded in the task's activity. Otherwise assigning task units still warns and saves. Some
+assignments are not judged, and the answer says why: the person is on no roster you manage,
+the task has no days left on the schedule, or it is a task that adds no load.
+
+**The whole roster.** `GET /api/v1/projects/{id}/roster-load/` will list every person on a
+project's roster with their booking there, their ceiling, their fullest week and what adds up
+to it, over eight weeks from this Monday unless you ask for others. Every project member can
+read it and see the bookings. Load, ceilings and the over flag are for the Resource Manager
+role and above, and follow the same rules about work on other projects as the check.
 
 **Agents.** A read-only agent token will be able to ask whether a booking fits, through
 `GET /api/v1/projects/{id}/allocation-check/` or the MCP tool `get_allocation_check`. It

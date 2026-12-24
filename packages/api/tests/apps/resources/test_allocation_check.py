@@ -416,6 +416,7 @@ def test_days_outside_the_window_are_not_judged(world: dict[str, Any]) -> None:
         {
             "week_start": day(0),
             "load_pct": 10.0,
+            "current_load_pct": 0.0,
             "ceiling_pct": 100.0,
             "reason": None,
             "over": False,

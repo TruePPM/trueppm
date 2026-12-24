@@ -28789,6 +28789,161 @@
                 }
             }
         },
+        "/api/v1/projects/{id}/assignment-check/": {
+            "get": {
+                "operationId": "project_assignment_check",
+                "description": "Judge assigning a person to a task on this project; save nothing.\n\nThe person's load over the task's remaining days, week by week, against their own\nceiling. Resource Manager or above on the project. A figure that includes load the\ncaller may not read is null and marked `withheld`.",
+                "summary": "Verdict for a proposed task assignment (read-only)",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "query",
+                        "name": "resource",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The person.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "task",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A task on this project.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "units",
+                        "schema": {
+                            "type": "string",
+                            "format": "decimal",
+                            "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$",
+                            "default": "1.00"
+                        },
+                        "description": "Units to assign, 1.00 being full time. Replaces units already assigned."
+                    }
+                ],
+                "tags": [
+                    "resources"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssignmentCheck"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "A parameter failed validation, `task` is not a task on this project, or it is a summary task, which takes no assignment."
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{id}/attention/": {
             "get": {
                 "operationId": "v1_projects_attention_retrieve",
@@ -34142,6 +34297,140 @@
                             }
                         },
                         "description": "Body includes an `items` array of unresolved action items from the last one or two completed retros."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/projects/{id}/roster-load/": {
+            "get": {
+                "operationId": "project_roster_load",
+                "description": "Read every rostered person's booking and load, as things stand.\n\nNot paginated: one response is the whole roster. A figure the caller may not read\nis null with `reason` set to `withheld`, never 0.",
+                "summary": "Bookings and load for everyone on a project's roster",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Any day of the first week; read from its Monday. Defaults to this week."
+                    },
+                    {
+                        "in": "query",
+                        "name": "weeks",
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 26,
+                            "minimum": 1,
+                            "default": 8
+                        },
+                        "description": "How many whole weeks to read, counted from the first."
+                    }
+                ],
+                "tags": [
+                    "resources"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RosterLoad"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "`start` or `weeks` failed validation."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -68111,7 +68400,7 @@
             },
             "post": {
                 "operationId": "v1_task_resources_create",
-                "description": "Create a task-resource assignment and return any warnings.\n\nReturns overallocation and skill_mismatch warnings in the 201 response.\nThe assignment is always saved regardless of warnings — these are soft\nalerts, not hard blocks (ADR-0028, ADR-0033).",
+                "description": "Create a task-resource assignment and return any warnings.\n\nReturns overallocation and skill_mismatch warnings in the 201 response.\nThe assignment is always saved regardless of warnings — these are soft\nalerts, not hard blocks (ADR-0028, ADR-0033). The one refusal is asked for: a\nrequest that sends `accept_overage` as false gets a 409 when the assignment\nbreaks the person's ceiling.",
                 "tags": [
                     "resources"
                 ],
@@ -68165,6 +68454,26 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationRefusal"
+                                }
+                            }
+                        },
+                        "description": "`accept_overage` was sent as false and the assignment takes the person over their ceiling. Body carries `verdict`; nothing was saved."
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationError"
+                                }
+                            }
+                        },
+                        "description": ""
                     },
                     "403": {
                         "description": "Caller lacks the Resource Manager role on the target project, or that project is archived (#3414). The project is named only in the request body here, so the refusal comes from the view rather than a permission class — the status and body are the same either way."
@@ -68329,7 +68638,7 @@
             },
             "put": {
                 "operationId": "v1_task_resources_update",
-                "description": "CRUD for task-resource assignments.\n\nPermission model:\n- Read (GET/HEAD/OPTIONS): any project member (Viewer+) via IsProjectMember.\n- Write (POST/PATCH/DELETE): Resource Manager (Role.SCHEDULER) or above via CanAssignResource.\n  The create path additionally checks role in perform_create because has_object_permission\n  is not called before the object exists.\n\nIDOR protection:\nProjectScopedViewSet does not recognise the task→project FK path on TaskResource,\nso get_queryset explicitly scopes to the user's member projects rather than relying\non the mixin fallthrough.",
+                "description": "Update an assignment; a 409 when it was judged and breaks the ceiling.",
                 "parameters": [
                     {
                         "in": "path",
@@ -68405,6 +68714,26 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationRefusal"
+                                }
+                            }
+                        },
+                        "description": "`accept_overage` was sent as false and the assignment takes the person over their ceiling. Body carries `verdict`; nothing was saved."
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationError"
+                                }
+                            }
+                        },
+                        "description": ""
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -68558,6 +68887,26 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationRefusal"
+                                }
+                            }
+                        },
+                        "description": "`accept_overage` was sent as false and the assignment takes the person over their ceiling. Body carries `verdict`; nothing was saved."
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationError"
+                                }
+                            }
+                        },
+                        "description": ""
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -80421,6 +80770,12 @@
                         "format": "double",
                         "nullable": true
                     },
+                    "current_load_pct": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "The same week without this change, on its own busiest day. Null when `load_pct` is, for the same reason."
+                    },
                     "reason": {
                         "nullable": true,
                         "description": "`withheld` when the figure includes load on a project whose per-person load you may not read; the figure is then null. Null otherwise.\n\n* `withheld` - withheld",
@@ -80448,6 +80803,7 @@
                 "required": [
                     "ceiling_pct",
                     "contributions",
+                    "current_load_pct",
                     "load_pct",
                     "reason",
                     "week_start"
@@ -80458,7 +80814,12 @@
                 "description": "One line of a breaking week's load.",
                 "properties": {
                     "kind": {
-                        "$ref": "#/components/schemas/AllocationContributionKindEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AllocationContributionKindEnum"
+                            }
+                        ],
+                        "description": "`this_change` is the proposal. `this_project` is the rest of this project's draw: in an assignment verdict the person's other work here, in a roster read all of it. `other_project` is a project whose load you may read, `other_work` everything you may not, as one unnamed line.\n\n* `this_change` - this_change\n* `this_project` - this_project\n* `other_project` - other_project\n* `other_work` - other_work\n* `time_off` - time_off"
                     },
                     "project_id": {
                         "type": "string",
@@ -80486,12 +80847,13 @@
             "AllocationContributionKindEnum": {
                 "enum": [
                     "this_change",
+                    "this_project",
                     "other_project",
                     "other_work",
                     "time_off"
                 ],
                 "type": "string",
-                "description": "* `this_change` - this_change\n* `other_project` - other_project\n* `other_work` - other_work\n* `time_off` - time_off",
+                "description": "* `this_change` - this_change\n* `this_project` - this_project\n* `other_project` - other_project\n* `other_work` - other_work\n* `time_off` - time_off",
                 "x-trueppm-enum": "open"
             },
             "AllocationError": {
@@ -80754,6 +81116,12 @@
                         "format": "double",
                         "nullable": true
                     },
+                    "current_load_pct": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "The same week without this change, on its own busiest day. Null when `load_pct` is, for the same reason."
+                    },
                     "reason": {
                         "nullable": true,
                         "description": "`withheld` when the figure includes load on a project whose per-person load you may not read; the figure is then null. Null otherwise.\n\n* `withheld` - withheld",
@@ -80783,6 +81151,7 @@
                 "required": [
                     "breaks",
                     "ceiling_pct",
+                    "current_load_pct",
                     "load_pct",
                     "over",
                     "reason",
@@ -81151,6 +81520,59 @@
                     "display_name",
                     "id"
                 ]
+            },
+            "AssignmentCheck": {
+                "type": "object",
+                "description": "Whether an assignment fits, or why that was not judged.",
+                "properties": {
+                    "judged": {
+                        "type": "boolean",
+                        "description": "False when `verdict` is null."
+                    },
+                    "not_judged_reason": {
+                        "nullable": true,
+                        "description": "`not_on_your_roster`: the person is on no live roster you schedule, or does not exist. `no_upcoming_dates`: the task has no scheduled days from today on. `not_counted`: a backlog, epic, recurring or complete task adds no load. `window_too_long`: more than 104 weeks remain. Null when judged. Not judged is not the same as fits.\n\n* `not_on_your_roster` - not_on_your_roster\n* `no_upcoming_dates` - no_upcoming_dates\n* `not_counted` - not_counted\n* `window_too_long` - window_too_long",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AssignmentNotJudgedReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "proposed_pct": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "The assigned units as a percent."
+                    },
+                    "verdict": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AllocationVerdict"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "`resolutions.shorten` and `resolutions.move` are dates that fit by load alone. An assignment has no dates of its own, so taking one means changing the task, and the schedule decides where it lands."
+                    }
+                },
+                "required": [
+                    "judged",
+                    "not_judged_reason",
+                    "proposed_pct",
+                    "verdict"
+                ]
+            },
+            "AssignmentNotJudgedReasonEnum": {
+                "enum": [
+                    "not_on_your_roster",
+                    "no_upcoming_dates",
+                    "not_counted",
+                    "window_too_long"
+                ],
+                "type": "string",
+                "description": "* `not_on_your_roster` - not_on_your_roster\n* `no_upcoming_dates` - no_upcoming_dates\n* `not_counted` - not_counted\n* `window_too_long` - window_too_long",
+                "x-trueppm-enum": "open"
             },
             "AtRiskTask": {
                 "type": "object",
@@ -95767,6 +96189,17 @@
                         "type": "string",
                         "format": "decimal",
                         "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$"
+                    },
+                    "accept_overage": {
+                        "type": "boolean",
+                        "writeOnly": true,
+                        "description": "Send it to have the save judged against the person's ceiling. `false`: a save that breaks a week is refused with a 409. `true`, with a `reason`: it is saved and the overage is recorded on the task's activity. Left out: the save warns and goes through."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "description": "Why the overage was accepted. Required when `accept_overage` is true.",
+                        "maxLength": 500
                     }
                 }
             },
@@ -108885,6 +109318,159 @@
                 "description": "* `points` - points\n* `tasks` - tasks\n* `none` - none",
                 "x-trueppm-enum": "open"
             },
+            "RosterBooking": {
+                "type": "object",
+                "description": "The person's booking on this project.",
+                "properties": {
+                    "share_pct": {
+                        "type": "integer"
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "end",
+                    "share_pct",
+                    "start"
+                ]
+            },
+            "RosterLoad": {
+                "type": "object",
+                "description": "Every rostered person's booking and load over a run of weeks.",
+                "properties": {
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Monday of the first week."
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Sunday of the last week."
+                    },
+                    "weeks": {
+                        "type": "integer"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RosterLoadPerson"
+                        }
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "definitions": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "definitions",
+                    "end",
+                    "people",
+                    "start",
+                    "weeks"
+                ]
+            },
+            "RosterLoadPerson": {
+                "type": "object",
+                "description": "One rostered person: their booking here, and their load in their fullest week.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The roster entry."
+                    },
+                    "resource": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "resource_name": {
+                        "type": "string"
+                    },
+                    "role_title": {
+                        "type": "string",
+                        "description": "The role on this project, else the person's job role."
+                    },
+                    "booking": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RosterBooking"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "The stored booking on this project, whether or not it falls in the window. Null when there is none. Every project member reads it."
+                    },
+                    "ceiling_pct": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "The person's capacity in `peak_week`."
+                    },
+                    "peak_pct": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true,
+                        "description": "Load in `peak_week`: the week furthest over its ceiling, or closest to it."
+                    },
+                    "peak_week": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Monday of the week `ceiling_pct` and `shares` describe. When `peak_pct` is withheld it is the first week over, else the busiest by the load you may read."
+                    },
+                    "over": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "Any week in the window is over its ceiling, withheld load included."
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "description": "`withheld` when a figure in this row is null because you may not read it. Below Resource Manager that is every load figure; otherwise it is `peak_pct`, because the load includes a project whose per-person load you may not read.\n\n* `withheld` - withheld",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AllocationWithheldReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "shares": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AllocationContribution"
+                        },
+                        "description": "What adds up to `peak_week`. Empty when nothing does, or withheld."
+                    }
+                },
+                "required": [
+                    "booking",
+                    "ceiling_pct",
+                    "id",
+                    "over",
+                    "peak_pct",
+                    "peak_week",
+                    "reason",
+                    "resource",
+                    "resource_name",
+                    "role_title",
+                    "shares"
+                ]
+            },
             "RosterUserSummary": {
                 "type": "object",
                 "description": "Roster identity. ``email`` is null unless the roster serializer fills it (#1727).\n\nThe field is fail-closed on its own: it cannot know which roster it is nested in,\nso only :class:`RosterEmailMixin` on the parent row may put an address in it.",
@@ -121021,6 +121607,17 @@
                         "type": "string",
                         "format": "decimal",
                         "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$"
+                    },
+                    "accept_overage": {
+                        "type": "boolean",
+                        "writeOnly": true,
+                        "description": "Send it to have the save judged against the person's ceiling. `false`: a save that breaks a week is refused with a 409. `true`, with a `reason`: it is saved and the overage is recorded on the task's activity. Left out: the save warns and goes through."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "description": "Why the overage was accepted. Required when `accept_overage` is true.",
+                        "maxLength": 500
                     }
                 },
                 "required": [

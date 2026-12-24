@@ -1385,6 +1385,149 @@ export interface PeopleLoadResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Allocation (ADR-1500): the booking check and save (POST /allocations/), the task
+// assignment check (GET /projects/{id}/assignment-check/) and the roster read
+// (GET /projects/{id}/roster-load/). The server computes every figure. A null figure
+// with a `withheld` reason is load the caller may not read: never render it as 0.
+// ---------------------------------------------------------------------------
+
+/** Why a figure is null. */
+export type AllocationWithheld = 'withheld';
+
+/** One line of what adds up to a week. `other_work` is unnamed and its `pct` is null. */
+export interface AllocationContribution {
+  kind: 'this_change' | 'this_project' | 'other_project' | 'other_work' | 'time_off';
+  project_id: string | null;
+  project_name: string | null;
+  pct: number | null;
+}
+
+export interface AllocationWeek {
+  week_start: string;
+  load_pct: number | null;
+  /** The week without the change. Null when `load_pct` is, for the same reason. */
+  current_load_pct: number | null;
+  reason: AllocationWithheld | null;
+  ceiling_pct: number;
+  /** Over the ceiling with this change. */
+  over: boolean;
+  /** Over the ceiling because of this change; only this refuses a save. */
+  breaks: boolean;
+}
+
+export interface AllocationBreakingWeek {
+  week_start: string;
+  load_pct: number | null;
+  current_load_pct: number | null;
+  reason: AllocationWithheld | null;
+  ceiling_pct: number;
+  contributions: AllocationContribution[];
+}
+
+/** What one way out would leave. All fields but `available` are null when it is false. */
+export interface AllocationResolution {
+  available: boolean;
+  start: string | null;
+  end: string | null;
+  peak_pct: number | null;
+  peak_reason: AllocationWithheld | null;
+}
+
+export interface AllocationResolutions {
+  shorten: AllocationResolution;
+  move: AllocationResolution;
+  accept: AllocationResolution;
+}
+
+export interface AllocationVerdict {
+  fits: boolean;
+  ceiling_pct: number;
+  peak_pct: number | null;
+  peak_reason: AllocationWithheld | null;
+  /** Null when it fits. */
+  first_breaking_week: AllocationBreakingWeek | null;
+  weeks: AllocationWeek[];
+  /** Null when it fits. */
+  resolutions: AllocationResolutions | null;
+  as_of: string;
+  definitions: Record<string, string>;
+}
+
+/** Body of POST /allocations/ (`?dry_run=1` to check only). `share_pct: 0` removes it. */
+export interface AllocationRequest {
+  project: string;
+  resource: string;
+  share_pct: number;
+  start: string;
+  end: string;
+  accept_overage?: boolean;
+  /** Required when `accept_overage` is true. */
+  reason?: string;
+}
+
+export interface AllocationResult {
+  dry_run: boolean;
+  saved: boolean;
+  allocation_id: string | null;
+  verdict: AllocationVerdict;
+}
+
+/** The 409 of a booking, or of an assignment sent with `accept_overage: false`. */
+export interface AllocationRefusal {
+  /** `allocation_over_ceiling` */
+  code: string;
+  detail: string;
+  verdict: AllocationVerdict;
+}
+
+export type AssignmentNotJudgedReason =
+  | 'not_on_your_roster'
+  | 'no_upcoming_dates'
+  | 'not_counted'
+  | 'window_too_long';
+
+/** Not judged is not the same as fits: say why instead of showing no warning. */
+export interface AssignmentCheck {
+  judged: boolean;
+  not_judged_reason: AssignmentNotJudgedReason | null;
+  proposed_pct: number;
+  /** Null exactly when `judged` is false. */
+  verdict: AllocationVerdict | null;
+}
+
+export interface RosterBooking {
+  share_pct: number;
+  start: string | null;
+  end: string | null;
+}
+
+export interface RosterLoadPerson {
+  /** The roster entry (`/project-resources/{id}/`). */
+  id: string;
+  resource: string;
+  resource_name: string;
+  role_title: string;
+  /** Readable by every member, whatever `reason` says. */
+  booking: RosterBooking | null;
+  /** `ceiling_pct`, `peak_pct` and `shares` describe `peak_week`. */
+  ceiling_pct: number | null;
+  peak_pct: number | null;
+  peak_week: string | null;
+  over: boolean | null;
+  reason: AllocationWithheld | null;
+  shares: AllocationContribution[];
+}
+
+export interface RosterLoad {
+  start: string;
+  end: string;
+  weeks: number;
+  people: RosterLoadPerson[];
+  as_of: string;
+  definitions: Record<string, string>;
+}
+
+// ---------------------------------------------------------------------------
 // Project status updates (#4803/#4804): GET/POST /projects/{id}/status-updates/
 // ---------------------------------------------------------------------------
 

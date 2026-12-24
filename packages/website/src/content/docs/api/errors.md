@@ -603,8 +603,8 @@ capped sample naming them:
 
 | Code | Status | Meaning | Extra keys |
 |------|--------|---------|-----------|
-| `allocation_over_ceiling` | 409 | Ships in 0.5. A booking takes the person over their capacity ceiling and the overage was not accepted with a reason. Nothing was saved. See [Allocation check](/api/reference/resources/#allocation-check) | `verdict` |
-| `allocation_check_unavailable` | 503 | Ships in 0.5. The allocation check could not complete, so the booking is held and nothing was saved. Retry | — |
+| `allocation_over_ceiling` | 409 | Ships in 0.5. A booking, or a task assignment sent with `accept_overage: false`, takes the person over their capacity ceiling and the overage was not accepted with a reason. Nothing was saved. See [Allocation check](/api/reference/resources/#allocation-check) | `verdict` |
+| `allocation_check_unavailable` | 503 | Ships in 0.5. The allocation check could not complete, so the booking or assignment is held and nothing was saved. Retry | — |
 | `user_already_linked` | `409` | Ships in 0.5. `POST /resources/{id}/link-user/` named a user who already has a linked resource, live or deactivated; `detail` names it. Unlink that resource first. See [Resources](/api/reference/resources/) | — |
 | `protected_reference` | `409` | Generic refused delete — other rows still reference this one | `reference_count`, `references`? |
 | `calendar_in_use` | `409` | The working calendar is still referenced | `reference_count`, `references`? |

@@ -147,6 +147,7 @@ def record_assignment_event(
     actor: Any,
     units_from: Decimal | None = None,
     units_to: Decimal | None = None,
+    overage: dict[str, str] | None = None,
 ) -> None:
     """Write one task-activity audit row for a resource-assignment change (ADR-0394).
 
@@ -163,6 +164,10 @@ def record_assignment_event(
     ``{"from", "to"}`` delta for ``assignee_units_changed`` (mirroring the
     ``cpm_recalculated`` date-delta shape). Decimals are stringified so the JSON detail
     is exact and stable.
+
+    ``overage`` is ``{"week", "reason"}`` when the actor saved over the person's ceiling
+    and said why; the key is absent otherwise. The feed drops it for readers below
+    Resource Manager, because it says something about the person's whole workload.
     """
     build_assignment_event(
         task_id=task_id,
@@ -171,6 +176,7 @@ def record_assignment_event(
         actor=actor,
         units_from=units_from,
         units_to=units_to,
+        overage=overage,
     ).save()
 
 
@@ -182,6 +188,7 @@ def build_assignment_event(
     actor: Any,
     units_from: Decimal | None = None,
     units_to: Decimal | None = None,
+    overage: dict[str, str] | None = None,
 ) -> TaskActivityEvent:
     """Build — but do not save — the audit row :func:`record_assignment_event` writes.
 
@@ -207,6 +214,8 @@ def build_assignment_event(
         }
     else:
         detail["units"] = str(units_to) if units_to is not None else None
+    if overage is not None:
+        detail["overage"] = overage
     return TaskActivityEvent(task_id=task_id, actor=actor, event_type=event_type, detail=detail)
 
 

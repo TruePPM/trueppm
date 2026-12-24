@@ -3,7 +3,8 @@
 ## Status
 
 Accepted (2026-11-25), #4806. Amended 2026-12-21 (#5146): decision 9 gives agent tokens a
-read.
+read. Amended 2026-12-24 (#5327, #330): decisions 10 to 12 add a roster read and judge a
+task assignment.
 
 ## Context
 
@@ -55,7 +56,7 @@ The Pass 3 design checks an allocation before it is saved and assumes
    itself implies). The proposal's own share is always shown. A project that
    passes the role gate but not the signal gate still lets its Resource Manager
    book; its team's policy withholds the figures, not the booking.
-8. Bookings count only in this check. People load, utilization and capacity read
+8. Bookings count only in this check and the reads of decisions 10 and 11. People load, utilization and capacity read
    `TaskResource.units` and are unchanged, so a booking with no task behind it
    does not appear there. The `allocation.load_pct` definition says so.
 9. An agent reads the verdict at `GET /api/v1/projects/{id}/allocation-check/` (#5146).
@@ -69,11 +70,41 @@ The Pass 3 design checks an allocation before it is saved and assumes
    (decision 7) rather than dropped: dropping it would tell an agent a booking fits
    when a person is told it does not. The per-token compute rate limit applies, which
    slows inference by repeated checks and does not prevent it.
+10. A roster is read at `GET /api/v1/projects/{id}/roster-load/` (#5327). No existing
+    read covers it: `/project-resources/` has the booking and no load;
+    `/projects/{id}/utilization/`, `/resource-allocation/` and `/me/people-load/` read
+    task units and not bookings (decision 8), and the first two see one project; the
+    check answers for one proposal. Each week is measured by the function the verdict
+    uses, over two load queries for the whole roster. A row reports one week, the one
+    furthest over its ceiling, so its peak, ceiling and over flag cannot disagree.
+    - Any member may read it, because the booking is already on the roster they read.
+      Load, ceiling and over flag follow decision 7: Scheduler or above here, and the
+      person on a live, non-draft roster the caller schedules. Otherwise they are null
+      with reason `withheld`. ADR-0963's floor, assignment authority, is the same one.
+    - When hidden load is part of any week, the peak is withheld, and the week shown is
+      the first one over or else the busiest by readable load. Choosing it by full load
+      would say when the hidden work peaks, which no single verdict states.
+    - Agent tokens are refused. They have the check of decision 9.
+11. A task assignment is judged at `GET /api/v1/projects/{id}/assignment-check/` (#330)
+    by the same function. The proposal is the assigned units over the task's scheduled
+    days from today on, in place of the person's stored units on that task. It takes the
+    role that may assign and decision 7 whole. A person outside decision 7 is not judged
+    and the answer says so, identically for an unknown id: load is not disclosed to
+    whoever can name a person, even though the assignment itself is allowed.
+12. An assignment is held against the ceiling only when the write asks for it, by sending
+    `accept_overage`. `false` refuses a breaking save with the booking's 409; `true` needs
+    a reason, and the week and reason go on the task's activity entry. Left out, ADR-0028
+    stands: imports, inline owners and existing clients warn and save. The recorded
+    overage is dropped from the activity feed below Scheduler, as the roster entry's is.
+    No load figure is stored.
 
 ## Consequences
 
-- The ceiling is enforced on bookings only. A task assignment still warns and
-  saves (ADR-0028); a booking check sees that load afterwards.
+- The ceiling is enforced on bookings, and on the task assignments that ask for it
+  (decision 12). Any other assignment warns and saves (ADR-0028); a booking check sees
+  that load afterwards.
+- The first assignment of someone new to every roster the caller schedules gets no
+  warning, because decision 7 keeps their load closed until they are rostered.
 - Tasks with no scheduled dates are not counted, as on the heat map.
 - Load the caller cannot see is never displayed as a number, and the ceiling is
   still enforced against it. It is not private from the caller: because the check

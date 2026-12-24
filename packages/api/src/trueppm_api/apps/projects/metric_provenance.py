@@ -267,17 +267,17 @@ METRIC_DEFINITIONS: dict[str, str] = {
     # ── allocation check (#4806) ───────────────────────────────────────
     "allocation.load_pct": (
         "Weekly load = one working day's bookings plus time off, as a percent of full "
-        "time: the day of the week, inside the proposed window, that is furthest over "
+        "time: the day of the week, inside the window judged, that is furthest over "
         "the person's ceiling that day, or closest to it. That is the busiest day unless "
         "their workspace availability changes during the week. Each "
         "project counts the larger of its booked share and its assigned task units "
         "that day, across every non-draft project the person is on (archived ones "
         "included). Time off is the share of those days off, applied to the person's "
         "own ceiling. A week is over when load exceeds that ceiling, and breaks when "
-        "it is over and higher than without the change. Bookings count here only: "
-        "people load, utilization and capacity read assigned task units, not "
-        "bookings. Load on a project whose per-person load you may not read is "
-        "counted but not shown, so a figure that includes it is null."
+        "it is over and higher than without the change. Bookings count only in the "
+        "booking and assignment checks and the roster load: people load, utilization and "
+        "capacity read assigned task units, not bookings. Load on a project whose per-person "
+        "load you may not read is counted but not shown, so a figure that includes it is null."
     ),
     # ── sprint-scoped capacity (#4777): named so it is not read as load ──
     "sprint_capacity.ratio": (

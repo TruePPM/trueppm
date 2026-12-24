@@ -1,15 +1,22 @@
-"""Check a booking, or save it (#4806, ADR-1500).
+"""Check a booking, or save it (#4806, ADR-1500), and read a roster's load.
 
 ``POST /allocations/`` checks or saves. ``GET /projects/{id}/allocation-check/`` only
 checks: it is the route a read-only agent token may call, and :func:`_judge` is the
 one place both of them authorize the caller and compute the verdict.
+
+``GET /projects/{id}/assignment-check/`` judges a *task* assignment the same way, and
+:func:`hold_or_accept` applies that judgment to the write in ``TaskResourceViewSet``.
+``GET /projects/{id}/roster-load/`` reads every rostered person at once. All of them
+resolve what the caller may see through :func:`_caller_scope`.
 """
 
 from __future__ import annotations
 
+import datetime
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from decimal import Decimal
 from typing import Any
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
@@ -39,12 +46,28 @@ from trueppm_api.apps.access.permissions import (
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.notifications.models import NotificationEventType
 from trueppm_api.apps.notifications.services import create_event_notifications
-from trueppm_api.apps.projects.models import Project
-from trueppm_api.apps.resources.allocation import MAX_BOOKING_WEEKS, WITHHELD, build_verdict
+from trueppm_api.apps.projects.metric_provenance import definitions_for
+from trueppm_api.apps.projects.models import Project, Task, TaskStatus
+from trueppm_api.apps.resources.allocation import (
+    MAX_BOOKING_WEEKS,
+    WITHHELD,
+    build_roster_load,
+    build_verdict,
+    whole_weeks,
+)
 from trueppm_api.apps.resources.models import ProjectResource, Resource
+from trueppm_api.apps.resources.services import (
+    MAX_ASSIGNMENT_UNITS,
+    MIN_ASSIGNMENT_UNITS,
+    task_is_summary,
+)
 from trueppm_api.core.openapi import validation_envelope_400
 
 logger = logging.getLogger(__name__)
+
+#: Weeks a roster read covers by default (the span the Team tab shows) and at most.
+ROSTER_LOAD_WEEKS = 8
+MAX_ROSTER_LOAD_WEEKS = 26
 
 
 class AllocationProposalSerializer(serializers.Serializer[dict[str, Any]]):
@@ -94,7 +117,13 @@ class AllocationContributionSerializer(serializers.Serializer[dict[str, Any]]):
     """One line of a breaking week's load."""
 
     kind = serializers.ChoiceField(
-        choices=["this_change", "other_project", "other_work", "time_off"]
+        choices=["this_change", "this_project", "other_project", "other_work", "time_off"],
+        help_text=(
+            "`this_change` is the proposal. `this_project` is the rest of this project's "
+            "draw: in an assignment verdict the person's other work here, in a roster read "
+            "all of it. `other_project` is a project whose load you may read, `other_work` "
+            "everything you may not, as one unnamed line."
+        ),
     )
     project_id = serializers.UUIDField(allow_null=True)
     project_name = serializers.CharField(allow_null=True)
@@ -113,6 +142,13 @@ class AllocationBreakingWeekSerializer(serializers.Serializer[dict[str, Any]]):
 
     week_start = serializers.DateField()
     load_pct = serializers.FloatField(allow_null=True)
+    current_load_pct = serializers.FloatField(
+        allow_null=True,
+        help_text=(
+            "The same week without this change, on its own busiest day. Null when "
+            "`load_pct` is, for the same reason."
+        ),
+    )
     reason = serializers.ChoiceField(
         choices=[WITHHELD],
         allow_null=True,
@@ -134,6 +170,13 @@ class AllocationWeekSerializer(serializers.Serializer[dict[str, Any]]):
 
     week_start = serializers.DateField()
     load_pct = serializers.FloatField(allow_null=True)
+    current_load_pct = serializers.FloatField(
+        allow_null=True,
+        help_text=(
+            "The same week without this change, on its own busiest day. Null when "
+            "`load_pct` is, for the same reason."
+        ),
+    )
     reason = serializers.ChoiceField(
         choices=[WITHHELD],
         allow_null=True,
@@ -301,13 +344,23 @@ def _caller_scope(request: Request) -> tuple[list[str], dict[str, str]]:
     return list(names), {pid: name for pid, name in names.items() if readable.get(pid)}
 
 
-def _judge(
-    request: Request, project_id: Any, data: dict[str, Any], *, lock: bool
-) -> tuple[Project, Resource, dict[str, Any]]:
-    """Authorize the caller, then judge the proposal. Reads only.
+def _rostered(resource_ids: Iterable[Any], schedulable: list[str]) -> set[str]:
+    """Which of these people are on a live roster the caller schedules (ADR-1500 §7)."""
+    return {
+        str(rid)
+        for rid in ProjectResource.objects.active()
+        .filter(resource_id__in=list(resource_ids), project_id__in=schedulable)
+        .values_list("resource_id", flat=True)
+    }
 
-    The read route and ``POST /allocations/`` both go through here, so neither can
-    show a caller more, or judge differently, than the other. ``lock`` takes the
+
+def _authorize(
+    request: Request, project_id: Any, resource_id: Any, *, lock: bool
+) -> tuple[Project, Resource | None, dict[str, str]]:
+    """``(project, person, readable projects)`` for a caller who may check or book here.
+
+    The person is ``None`` both when no such person exists and when they are outside the
+    caller's scope, so no caller of this can tell the two apart. ``lock`` takes the
     person's row for a save, and needs an open transaction.
     """
     role = _membership_role(request, project_id)
@@ -316,20 +369,26 @@ def _judge(
     assert_project_not_archived(project_id)
     project = Project.objects.select_related("calendar").get(pk=project_id)
     schedulable, visible = _caller_scope(request)
-    rostered = (
-        ProjectResource.objects.active()
-        .filter(resource_id=data["resource"], project_id__in=schedulable)
-        .exists()
-    )
-    resources = Resource.objects.filter(pk=data["resource"], is_deleted=False)
+    rostered = _rostered([resource_id], schedulable)
+    resources = Resource.objects.filter(pk=resource_id, is_deleted=False)
     if lock:
         # Every save for one person queues here, so the load read below includes any
         # booking that committed first: two saves cannot jointly exceed the ceiling.
         resources = resources.select_for_update(of=("self",))
     resource = resources.select_related("calendar").first()
-    if resource is None or not rostered:
-        # One message for both: a missing person and one outside the caller's scope
-        # must be indistinguishable.
+    return project, resource if rostered else None, visible
+
+
+def _judge(
+    request: Request, project_id: Any, data: dict[str, Any], *, lock: bool
+) -> tuple[Project, Resource, dict[str, Any]]:
+    """Authorize the caller, then judge the proposed booking. Reads only.
+
+    The read route and ``POST /allocations/`` both go through here, so neither can
+    show a caller more, or judge differently, than the other.
+    """
+    project, resource, visible = _authorize(request, project_id, data["resource"], lock=lock)
+    if resource is None:
         raise ValidationError(
             {"resource": "No active resource with this id on a roster you can read."}
         )
@@ -342,6 +401,112 @@ def _judge(
         visible_projects=visible,
     )
     return project, resource, verdict
+
+
+#: Why an assignment was not judged. The save is then not held: a check that has no
+#: answer is not a refusal.
+NOT_ON_YOUR_ROSTER = "not_on_your_roster"
+NO_UPCOMING_DATES = "no_upcoming_dates"
+NOT_COUNTED = "not_counted"
+WINDOW_TOO_LONG = "window_too_long"
+NOT_JUDGED_REASONS = [NOT_ON_YOUR_ROSTER, NO_UPCOMING_DATES, NOT_COUNTED, WINDOW_TOO_LONG]
+
+
+def _assignment_window(task: Task) -> tuple[datetime.date, datetime.date] | str:
+    """The days an assignment to ``task`` would load, or why it loads none that count.
+
+    The same dates and the same exclusions the load read applies to a stored assignment.
+    Days already past are left out: warning about a week that is over helps nobody.
+    """
+    if task.status == TaskStatus.COMPLETE or not Task.committed.filter(pk=task.pk).exists():
+        return NOT_COUNTED
+    start, end = task.scheduled_start or task.early_start, task.early_finish
+    today = timezone.localdate()
+    if start is None or end is None or end < today:
+        return NO_UPCOMING_DATES
+    start = max(start, today)
+    if (end - start).days >= MAX_BOOKING_WEEKS * 7:
+        return WINDOW_TOO_LONG
+    return start, end
+
+
+def judge_assignment(
+    request: Request, task: Task, resource_id: Any, units: Decimal, *, lock: bool
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Judge assigning ``units`` of a person to ``task``: ``(reason, verdict)``.
+
+    Exactly one of the two is ``None``. The caller needs the role that may assign
+    (Scheduler or above on the project), and sees what a booking check would show them.
+    Someone on no roster the caller schedules is not judged, as for a booking.
+    """
+    project, resource, visible = _authorize(request, task.project_id, resource_id, lock=lock)
+    if resource is None:
+        return NOT_ON_YOUR_ROSTER, None
+    window = _assignment_window(task)
+    if isinstance(window, str):
+        return window, None
+    return None, build_verdict(
+        resource=resource,
+        project=project,
+        share_pct=units * 100,
+        start=window[0],
+        end=window[1],
+        visible_projects=visible,
+        task_id=task.pk,
+    )
+
+
+class AssignmentOverCeiling(Exception):
+    """An assignment save was held: it breaks the ceiling and nobody accepted that."""
+
+    def __init__(self, verdict: dict[str, Any]) -> None:
+        super().__init__("assignment over ceiling")
+        self.verdict = verdict
+
+    def response(self) -> Response:
+        """The 409, in the shape a refused booking has."""
+        return Response(
+            {
+                "code": "allocation_over_ceiling",
+                "detail": "This assignment exceeds the person's ceiling. Nothing was saved.",
+                "verdict": self.verdict,
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+
+
+def hold_or_accept(
+    request: Request,
+    task: Task,
+    resource_id: Any,
+    units: Decimal,
+    *,
+    accept_overage: bool | None,
+    reason: str,
+) -> dict[str, str] | None:
+    """Apply the ceiling to an assignment save that asked for it.
+
+    ``accept_overage`` is ``None`` when the client did not send it: such a save warns and
+    goes through as before (ADR-0028), so importers and API clients that know nothing of
+    the check keep working. Call it before writing, inside the request's transaction.
+
+    Returns:
+        The accepted overage to record on the activity row, or ``None`` when no ceiling
+        was overridden. It carries no load figure, which could include projects a reader
+        of the activity may not see.
+
+    Raises:
+        AssignmentOverCeiling: The assignment breaks a week and was not accepted.
+    """
+    if accept_overage is None:
+        return None
+    with _failure_is_unavailable():
+        _, verdict = judge_assignment(request, task, resource_id, units, lock=True)
+    if verdict is None or verdict["fits"]:
+        return None
+    if not accept_overage:
+        raise AssignmentOverCeiling(verdict)
+    return {"week": verdict["first_breaking_week"]["week_start"], "reason": reason.strip()}
 
 
 class AllocationCheckView(McpReadableViewMixin, APIView):
@@ -568,3 +733,250 @@ class AllocationView(IdempotencyMixin, APIView):
 
         transaction.on_commit(_on_commit)
         return row
+
+
+class AssignmentCheckQuerySerializer(serializers.Serializer[dict[str, Any]]):
+    """A proposed assignment of one person to one task."""
+
+    task = serializers.UUIDField(help_text="A task on this project.")
+    resource = serializers.UUIDField(help_text="The person.")
+    units = serializers.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        min_value=MIN_ASSIGNMENT_UNITS,
+        max_value=MAX_ASSIGNMENT_UNITS,
+        default=Decimal("1.00"),
+        help_text="Units to assign, 1.00 being full time. Replaces units already assigned.",
+    )
+
+
+class AssignmentCheckSerializer(serializers.Serializer[dict[str, Any]]):
+    """Whether an assignment fits, or why that was not judged."""
+
+    judged = serializers.BooleanField(help_text="False when `verdict` is null.")
+    not_judged_reason = serializers.ChoiceField(
+        choices=NOT_JUDGED_REASONS,
+        allow_null=True,
+        help_text=(
+            "`not_on_your_roster`: the person is on no live roster you schedule, or does "
+            "not exist. `no_upcoming_dates`: the task has no scheduled days from today on. "
+            "`not_counted`: a backlog, epic, recurring or complete task adds no load. "
+            f"`window_too_long`: more than {MAX_BOOKING_WEEKS} weeks remain. Null when judged. "
+            "Not judged is not the same as fits."
+        ),
+    )
+    proposed_pct = serializers.FloatField(help_text="The assigned units as a percent.")
+    verdict = AllocationVerdictSerializer(
+        allow_null=True,
+        help_text=(
+            "`resolutions.shorten` and `resolutions.move` are dates that fit by load alone. "
+            "An assignment has no dates of its own, so taking one means changing the task, "
+            "and the schedule decides where it lands."
+        ),
+    )
+
+
+class AssignmentCheckView(APIView):
+    """What assigning a person to a task would do to their load. Read-only.
+
+    For the role that may assign (Scheduler or above). It saves nothing;
+    ``/task-resources/`` applies the same judgment when sent ``accept_overage``.
+    """
+
+    project_url_kwarg = "pk"
+    permission_classes = (IsAuthenticated, IsProjectScheduler)
+
+    @extend_schema(
+        operation_id="project_assignment_check",
+        summary="Verdict for a proposed task assignment (read-only)",
+        tags=["resources"],
+        parameters=[AssignmentCheckQuerySerializer],
+        responses={
+            200: AssignmentCheckSerializer,
+            400: validation_envelope_400(
+                "A parameter failed validation, `task` is not a task on this project, or it "
+                "is a summary task, which takes no assignment."
+            ),
+            503: AllocationErrorSerializer,
+        },
+    )
+    def get(self, request: Request, pk: str) -> Response:
+        """Judge assigning a person to a task on this project; save nothing.
+
+        The person's load over the task's remaining days, week by week, against their own
+        ceiling. Resource Manager or above on the project. A figure that includes load the
+        caller may not read is null and marked `withheld`.
+        """
+        query = AssignmentCheckQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        data = query.validated_data
+        task = Task.objects.filter(pk=data["task"], project_id=pk, is_deleted=False).first()
+        if task is None:
+            raise ValidationError({"task": "No task with this id on this project."})
+        if task_is_summary(task):
+            raise ValidationError({"task": "Cannot assign resources to a summary task."})
+        with _failure_is_unavailable():
+            reason, verdict = judge_assignment(
+                request, task, data["resource"], data["units"], lock=False
+            )
+        return Response(
+            {
+                "judged": verdict is not None,
+                "not_judged_reason": reason,
+                "proposed_pct": float(data["units"] * 100),
+                "verdict": verdict,
+            }
+        )
+
+
+class RosterLoadQuerySerializer(serializers.Serializer[dict[str, Any]]):
+    """The weeks a roster read covers."""
+
+    start = serializers.DateField(
+        required=False,
+        help_text="Any day of the first week; read from its Monday. Defaults to this week.",
+    )
+    weeks = serializers.IntegerField(
+        default=ROSTER_LOAD_WEEKS,
+        min_value=1,
+        max_value=MAX_ROSTER_LOAD_WEEKS,
+        help_text="How many whole weeks to read, counted from the first.",
+    )
+
+    def validate_start(self, value: datetime.date) -> datetime.date:
+        """Keep the window inside the date type's range."""
+        if not 2000 <= value.year <= 2200:
+            raise serializers.ValidationError("Dates must fall between 2000 and 2200.")
+        return value
+
+
+class RosterBookingSerializer(serializers.Serializer[dict[str, Any]]):
+    """The person's booking on this project."""
+
+    share_pct = serializers.IntegerField()
+    start = serializers.DateField(allow_null=True)
+    end = serializers.DateField(allow_null=True)
+
+
+class RosterLoadPersonSerializer(serializers.Serializer[dict[str, Any]]):
+    """One rostered person: their booking here, and their load in their fullest week."""
+
+    id = serializers.UUIDField(help_text="The roster entry.")
+    resource = serializers.UUIDField()
+    resource_name = serializers.CharField()
+    role_title = serializers.CharField(
+        allow_blank=True, help_text="The role on this project, else the person's job role."
+    )
+    booking = RosterBookingSerializer(
+        allow_null=True,
+        help_text=(
+            "The stored booking on this project, whether or not it falls in the window. Null "
+            "when there is none. Every project member reads it."
+        ),
+    )
+    ceiling_pct = serializers.FloatField(
+        allow_null=True, help_text="The person's capacity in `peak_week`."
+    )
+    peak_pct = serializers.FloatField(
+        allow_null=True,
+        help_text="Load in `peak_week`: the week furthest over its ceiling, or closest to it.",
+    )
+    peak_week = serializers.DateField(
+        allow_null=True,
+        help_text=(
+            "Monday of the week `ceiling_pct` and `shares` describe. When `peak_pct` is "
+            "withheld it is the first week over, else the busiest by the load you may read."
+        ),
+    )
+    over = serializers.BooleanField(
+        allow_null=True,
+        help_text="Any week in the window is over its ceiling, withheld load included.",
+    )
+    reason = serializers.ChoiceField(
+        choices=[WITHHELD],
+        allow_null=True,
+        help_text=(
+            "`withheld` when a figure in this row is null because you may not read it. "
+            "Below Resource Manager that is every load figure; otherwise it is `peak_pct`, "
+            "because the load includes a project whose per-person load you may not read."
+        ),
+    )
+    shares = AllocationContributionSerializer(
+        many=True, help_text="What adds up to `peak_week`. Empty when nothing does, or withheld."
+    )
+
+
+class RosterLoadSerializer(serializers.Serializer[dict[str, Any]]):
+    """Every rostered person's booking and load over a run of weeks."""
+
+    start = serializers.DateField(help_text="Monday of the first week.")
+    end = serializers.DateField(help_text="Sunday of the last week.")
+    weeks = serializers.IntegerField()
+    people = RosterLoadPersonSerializer(many=True)
+    as_of = serializers.DateTimeField()
+    definitions = serializers.DictField(child=serializers.CharField())
+
+
+class RosterLoadView(APIView):
+    """The Team tab's table: each rostered person's booking, ceiling, peak and shares.
+
+    Any project member may read it, because the booking is already on the roster they
+    read. Load figures are for Resource Manager (Scheduler) and above, under the same two
+    gates as the booking check; below that they are null and marked ``withheld``, since
+    they describe the person's work on every project.
+    """
+
+    project_url_kwarg = "pk"
+    permission_classes = (IsAuthenticated, IsProjectMember)
+
+    @extend_schema(
+        operation_id="project_roster_load",
+        summary="Bookings and load for everyone on a project's roster",
+        tags=["resources"],
+        parameters=[RosterLoadQuerySerializer],
+        responses={
+            200: RosterLoadSerializer,
+            400: validation_envelope_400("`start` or `weeks` failed validation."),
+        },
+    )
+    def get(self, request: Request, pk: str) -> Response:
+        """Read every rostered person's booking and load, as things stand.
+
+        Not paginated: one response is the whole roster. A figure the caller may not read
+        is null with `reason` set to `withheld`, never 0.
+        """
+        query = RosterLoadQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        weeks = query.validated_data["weeks"]
+        start, end = whole_weeks(query.validated_data.get("start") or timezone.localdate(), weeks)
+        project = Project.objects.select_related("calendar").get(pk=pk)
+        rows = list(
+            ProjectResource.objects.active()
+            .filter(project_id=pk)
+            .select_related("resource__calendar")
+            .prefetch_related("resource__calendar__exceptions")
+            .order_by("resource__name", "pk")
+        )
+        visible: dict[str, str] = {}
+        assessable: set[str] = set()
+        role = _membership_role(request, pk)
+        if role is not None and role >= Role.SCHEDULER:
+            schedulable, visible = _caller_scope(request)
+            assessable = _rostered([row.resource_id for row in rows], schedulable)
+        return Response(
+            {
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "weeks": weeks,
+                "people": build_roster_load(
+                    rows=rows,
+                    project=project,
+                    start=start,
+                    end=end,
+                    visible_projects=visible,
+                    assessable=assessable,
+                ),
+                "as_of": timezone.now().isoformat(),
+                "definitions": definitions_for(["allocation.load_pct"]),
+            }
+        )
