@@ -19658,7 +19658,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         if warnings and not can_read_signal(request, sprint.project_id, "capacity"):
             warnings = [{"type": "over_capacity", "detail_suppressed": True} for _ in warnings]
 
-        data = SprintSerializer(sprint).data
+        data = SprintSerializer(sprint, context={"request": request}).data
         data["warnings"] = warnings
         return Response(data, status=status.HTTP_200_OK)
 
@@ -19900,7 +19900,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 from trueppm_api.apps.projects.services import recompute_milestone_rollup
 
                 recompute_milestone_rollup(sprint.target_milestone_id)
-        return Response(SprintSerializer(sprint).data, status=status.HTTP_200_OK)
+        return Response(
+            SprintSerializer(sprint, context={"request": request}).data, status=status.HTTP_200_OK
+        )
 
     @extend_schema(
         summary="Bind a sprint to a schedule milestone",
@@ -19996,7 +19998,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
-        return Response(SprintSerializer(sprint).data, status=code)
+        return Response(SprintSerializer(sprint, context={"request": request}).data, status=code)
 
     @extend_schema(
         summary="Unbind a sprint from its milestone",
@@ -20044,7 +20046,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 return Response({"detail": _NOT_FOUND_DETAIL}, status=status.HTTP_404_NOT_FOUND)
             self.check_object_permissions(request, sprint)
             sprint = unbind_sprint_milestone(sprint)
-        return Response(SprintSerializer(sprint).data, status=status.HTTP_200_OK)
+        return Response(
+            SprintSerializer(sprint, context={"request": request}).data, status=status.HTTP_200_OK
+        )
 
     @extend_schema(
         parameters=[
@@ -20368,7 +20372,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         snapshot_list = list(sprint.burn_snapshots.all().order_by("snapshot_date"))
         burn = compute_sprint_burn_status(sprint, snapshot_list)
         payload = {
-            "sprint": SprintSerializer(sprint).data,
+            "sprint": SprintSerializer(sprint, context={"request": request}).data,
             "snapshots": SprintBurnSnapshotSerializer(snapshot_list, many=True).data,
             "burn_status": burn["burn_status"],
             "burn_status_reason": burn["burn_status_reason"],

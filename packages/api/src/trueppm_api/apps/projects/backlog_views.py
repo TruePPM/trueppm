@@ -396,7 +396,7 @@ class BacklogItemViewSet(
         return Response(
             {
                 "task": TaskSerializer(annotated_task, context={"request": request}).data,
-                "backlog_item": BacklogItemSerializer(item).data,
+                "backlog_item": BacklogItemSerializer(item, context={"request": request}).data,
             },
             status=status.HTTP_201_CREATED,
         )

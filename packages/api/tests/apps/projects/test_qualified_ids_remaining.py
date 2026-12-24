@@ -298,3 +298,44 @@ def test_carry_over_warning_row_carries_the_qualified_id(project: Project) -> No
         CarryOverWarningSerializer(rows[0]).data["task_qualified_id"]
         == (rows[0]["task_qualified_id"])
     )
+
+
+@pytest.mark.django_db
+def test_backlog_pull_response_carries_the_pulled_task_ref() -> None:
+    program = Program.objects.create(name="Olympus", code="OLY")
+    target = _other_project("Mine", "MINE", program)
+    user = User.objects.create_user(username="qid_puller", password="pw")
+    ProgramMembership.objects.create(program=program, user=user, role=Role.ADMIN)
+    ProjectMembership.objects.create(project=target, user=user, role=Role.ADMIN)
+    item = BacklogItem.objects.create(program=program, title="Pull me")
+    api = APIClient()
+    api.force_authenticate(user=user)
+
+    response = api.post(
+        f"/api/v1/programs/{program.pk}/backlog-items/{item.pk}/pull/",
+        {"project_id": str(target.pk)},
+        format="json",
+    )
+
+    assert response.status_code == 201, response.json()
+    task = Task.objects.get(pk=response.json()["task"]["id"])
+    assert response.json()["backlog_item"]["pulled_task_qualified_id"] == (
+        format_qualified_task_ref(task)
+    )
+
+
+@pytest.mark.django_db
+def test_burndown_names_a_readable_foreign_predecessor(client: APIClient, project: Project) -> None:
+    other = _other_project("Zeus", "ZEUS")
+    ProjectMembership.objects.create(
+        project=other, user=User.objects.get(username="qid_admin"), role=Role.VIEWER
+    )
+    milestone = _task(project, "Gate", "1", is_milestone=True, duration=0)
+    foreign = _task(other, "Foreign", "1")
+    Dependency.objects.create(predecessor=foreign, successor=milestone)
+    sprint = _sprint_on(project, milestone)
+
+    body = client.get(f"/api/v1/sprints/{sprint.pk}/burndown/").json()
+
+    card = body["sprint"]["target_milestone_detail"]
+    assert card["predecessor_qualified_ids"] == [format_qualified_task_ref(foreign)]
