@@ -7,7 +7,7 @@ const AVATAR_CLASS =
 
 interface AssigneeChipProps {
   assignee: Task['assignees'][number];
-  /** Peak overallocation factor for this resource across the task window (>1.0), if any. */
+  /** Peak overallocation factor across the task window (>1.0), if any; `Infinity` with no capacity. */
   overFactor: number | undefined;
   isDetailed: boolean;
 }
@@ -15,9 +15,11 @@ interface AssigneeChipProps {
 function AssigneeChip({ assignee, overFactor, isDetailed }: AssigneeChipProps) {
   // The overallocation tooltip states the calendar-exception caveat explicitly:
   // the factor is a peak over the task window, not a calendar-aware capacity check.
+  const noCapacity = overFactor === Infinity;
+  const factorText = noCapacity ? 'No capacity' : `${overFactor?.toFixed(1)}×`;
   const tooltip = overFactor
-    ? `${assignee.name} — ${overFactor.toFixed(1)}× allocated during this task ` +
-      `(calendar exceptions not applied)`
+    ? `${assignee.name} — ${noCapacity ? 'booked with no capacity' : `${factorText} allocated`} ` +
+      `during this task (calendar exceptions not applied)`
     : `${assignee.name} (${Math.round(assignee.units * 100)}%)`;
   return (
     <span className="relative inline-block" title={tooltip}>
@@ -31,7 +33,7 @@ function AssigneeChip({ assignee, overFactor, isDetailed }: AssigneeChipProps) {
       {overFactor && (
         <>
           <OverallocBadge variant="marker" />
-          {isDetailed && <OverallocBadge className="ml-1" value={`${overFactor.toFixed(1)}×`} />}
+          {isDetailed && <OverallocBadge className="ml-1" value={factorText} />}
         </>
       )}
     </span>

@@ -17,6 +17,8 @@ export interface HeatmapResource {
   /** Booked hours per week, and the capacity hours `util` divides them by. */
   util_hours?: number[];
   util_capacity_hours?: number[];
+  /** The server's verdict per week: over 100%, or booked with no capacity (`util` reads 0). */
+  util_overallocated?: boolean[];
   /** Per week, whether `util` includes a full-time estimate for an open task whose assignee has no resource assignment of theirs (#4936). Optional: older servers omit it. */
   util_includes_estimate?: boolean[];
 }

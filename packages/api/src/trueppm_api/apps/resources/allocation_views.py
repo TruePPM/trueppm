@@ -122,7 +122,9 @@ class AllocationBreakingWeekSerializer(serializers.Serializer[dict[str, Any]]):
         ),
     )
     ceiling_pct = serializers.FloatField(
-        help_text="The person's capacity this week, the figure load_pct is judged against."
+        help_text=(
+            "The person's capacity on the day load_pct is for, the figure it is judged against."
+        )
     )
     contributions = AllocationContributionSerializer(many=True)
 
@@ -141,7 +143,9 @@ class AllocationWeekSerializer(serializers.Serializer[dict[str, Any]]):
         ),
     )
     ceiling_pct = serializers.FloatField(
-        help_text="The person's capacity this week, the figure load_pct is judged against."
+        help_text=(
+            "The person's capacity on the day load_pct is for, the figure it is judged against."
+        )
     )
     over = serializers.BooleanField(help_text="With this change, the week is over the ceiling.")
     breaks = serializers.BooleanField(

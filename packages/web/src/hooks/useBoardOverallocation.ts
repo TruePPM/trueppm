@@ -13,7 +13,7 @@ import {
 } from '@/features/resource/resourceUtils';
 
 export interface BoardOverallocationResult {
-  /** Keyed by `${resourceId}:${taskId}` → peak load factor (units / max_units) */
+  /** Keyed by `${resourceId}:${taskId}` → peak load factor (units / max_units); `Infinity` with no capacity */
   overallocByPair: Map<string, number>;
   /** Threshold currently in use (default 1.0). */
   threshold: number;
@@ -76,9 +76,15 @@ function buildDayUnits(resource: AllocationResource): Map<string, number> {
   return dayUnits;
 }
 
+/** Units over capacity. An unreadable capacity (`NaN`) says nothing, so it is 0. */
+function loadFactor(units: number, max: number): number {
+  if (max > 0) return units / max;
+  return max <= 0 && units > 0 ? Infinity : 0;
+}
+
 /**
- * Peak load factor (daily units / that day's capacity) within a task's own window. A day
- * with no capacity has no factor and is skipped.
+ * Peak load factor (daily units / that day's capacity) within a task's own window. Units
+ * booked on a day with no capacity are over by any measure: `Infinity`.
  */
 function peakFactor(
   task: AllocationTask,
@@ -88,7 +94,8 @@ function peakFactor(
   let peak = 0;
   eachDayInWindow(taskSpanStart(task) as string, task.early_finish as string, (iso) => {
     const max = capacityOn(resource, iso);
-    const factor = max > 0 ? (dayUnits.get(iso) ?? 0) / max : 0;
+    const units = dayUnits.get(iso) ?? 0;
+    const factor = loadFactor(units, max);
     if (factor > peak) peak = factor;
   });
   return peak;

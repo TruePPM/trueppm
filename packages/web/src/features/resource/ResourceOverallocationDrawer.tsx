@@ -110,7 +110,9 @@ function DrawerBody({
           <h2 className="text-sm font-semibold text-neutral-text-primary">{drawerTitle}</h2>
           {target && (
             <p className="text-xs text-semantic-critical mt-0.5">
-              {Math.round(pct)}% load — {overHours.toFixed(1)}h over {capacity.toFixed(1)}h capacity
+              {capacity > 0
+                ? `${Math.round(pct)}% load — ${overHours.toFixed(1)}h over ${capacity.toFixed(1)}h capacity`
+                : `No capacity this day — ${overHours.toFixed(1)}h booked`}
             </p>
           )}
         </div>
@@ -161,7 +163,7 @@ function DrawerBody({
                 <div>
                   <dt className="text-xs text-neutral-text-secondary">Load</dt>
                   <dd className="font-medium">
-                    <OverallocBadge value={`${Math.round(pct)}%`} />
+                    <OverallocBadge value={capacity > 0 ? `${Math.round(pct)}%` : 'No capacity'} />
                   </dd>
                 </div>
               </dl>

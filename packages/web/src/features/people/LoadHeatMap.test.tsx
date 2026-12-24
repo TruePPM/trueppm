@@ -53,6 +53,18 @@ function payload(over: Partial<PeopleLoadResponse> = {}): PeopleLoadResponse {
 
 const props = { isLoading: false, isError: false, onRetry: vi.fn(), label: 'Load grid' };
 
+describe('LoadHeatMap — booked in a week with no capacity (#5113)', () => {
+  it('marks the cell over-allocated though it has no percent', () => {
+    const data = payload();
+    data.people[1].cells[0] = { ...data.people[1].cells[0], overallocated: true };
+    render(<LoadHeatMap {...props} data={data} />);
+    const cell = screen.getByRole('gridcell', {
+      name: /^Bo Park, week of .*: no working time, over-allocated$/,
+    });
+    expect(cell).toHaveTextContent('▲');
+  });
+});
+
 describe('LoadHeatMap estimate disclosure (#3882)', () => {
   it('marks an estimated week with ≈ and says what the grid estimates and leaves out', () => {
     const data = payload();

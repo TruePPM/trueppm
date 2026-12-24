@@ -51,6 +51,8 @@ from trueppm_api.core.schema_fields import DecimalStringField
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
+    from rest_framework.request import Request
+
 # Stand-in when a resource row carries no capacity at all. Mirrors
 # ``Resource.max_units``' own model default (full time), rendered at the field's two
 # decimal places so a fallback and a stored value serialize identically.
@@ -323,17 +325,63 @@ def own_capacity(
     return CapacityProfile(resolve_capacity(None, resource.max_units), baseline)
 
 
+class BaselineAccess(NamedTuple):
+    """Whose availability baselines may shape the capacity one caller reads (ADR-1686).
+
+    A baseline is a fact about a person (leave, part-time hours) that the workspace shows
+    only to its admins, and a capped capacity discloses it. On a project it is for the
+    people who staff it: Scheduler and above. Everyone reads their own. The default
+    grants nothing, so a caller that cannot say who is reading gets uncapped figures.
+    """
+
+    user_id: Any = None
+    #: Projects where the reader is Scheduler or above; ``None`` means every project.
+    project_ids: frozenset[str] | None = frozenset()
+
+    def allows(self, project_id: Any, user_id: Any) -> bool:
+        """Whether a figure on ``project_id`` may be capped by ``user_id``'s baseline."""
+        if user_id is None:
+            return False
+        if self.project_ids is None or str(project_id) in self.project_ids:
+            return True
+        return bool(user_id == self.user_id)
+
+
+#: For a computation whose every reader is already known to be Scheduler or above.
+EVERY_BASELINE = BaselineAccess(project_ids=None)
+
+
+def baseline_access(request: Request, project_ids: Iterable[Any]) -> BaselineAccess:
+    """The baselines the requester may see on ``project_ids``.
+
+    At most one query, and none for a project whose role this request already read.
+    """
+    from trueppm_api.apps.access.models import Role
+    from trueppm_api.apps.access.permissions import effective_project_roles
+
+    granted = (
+        pid
+        for pid, role in effective_project_roles(request, project_ids).items()
+        if role is not None and role >= Role.SCHEDULER
+    )
+    return BaselineAccess(getattr(request.user, "pk", None), frozenset(granted))
+
+
 class CapacityLookup:
     """The per-project capacity of every person on some projects, in two queries.
 
     One reads the projects' rosters, one the workspace's baselines, so a read that spans
     several projects (the batched sprint capacity path, #1012) adds no per-project query.
+
+    ``access`` is required: these figures go to readers of every role, and a baseline the
+    reader may not see must be left out here rather than stripped from each response.
     """
 
-    def __init__(self, project_ids: Iterable[Any]) -> None:
+    def __init__(self, project_ids: Iterable[Any], access: BaselineAccess) -> None:
         from trueppm_api.apps.resources.models import ProjectResource
 
         ids = [pid for pid in project_ids if pid is not None]
+        self._access = access
         self._overrides: dict[tuple[str, str], Decimal | None] = {}
         self._baselines: dict[Any, AvailabilityBaseline] = {}
         if not ids:
@@ -344,7 +392,9 @@ class CapacityLookup:
                 project_id__in=ids, is_deleted=False
             ).values_list("project_id", "resource_id", "units_override")
         }
-        self._baselines = member_baselines()
+        self._baselines = member_baselines(
+            None if access.project_ids is None or access.project_ids else [access.user_id]
+        )
 
     def profile(
         self, project_id: Any, resource_id: Any, user_id: Any, max_units: Decimal | None
@@ -357,7 +407,7 @@ class CapacityLookup:
         override = self._overrides.get((str(project_id), str(resource_id)))
         return CapacityProfile(
             resolve_capacity(override, max_units),
-            self._baselines.get(user_id) if user_id is not None else None,
+            self._baselines.get(user_id) if self._access.allows(project_id, user_id) else None,
         )
 
     def of(self, project_id: Any, resource: Any) -> CapacityProfile:
@@ -365,7 +415,7 @@ class CapacityLookup:
         return self.profile(project_id, resource.pk, resource.user_id, resource.max_units)
 
 
-def resource_capacity(project_id: Any, resource: Any) -> CapacityProfile:
+def resource_capacity(project_id: Any, resource: Any, access: BaselineAccess) -> CapacityProfile:
     """One resource's capacity on one project — a single-row lookup.
 
     For callers that need exactly one pair. Hits the
@@ -382,7 +432,8 @@ def resource_capacity(project_id: Any, resource: Any) -> CapacityProfile:
         .values_list("units_override")
         .first()
     )
-    return own_capacity(resource)._replace(
+    allowed = access.allows(project_id, resource.user_id)
+    return own_capacity(resource, None if allowed else {})._replace(
         base=resolve_capacity(row[0] if row is not None else None, resource.max_units)
     )
 
@@ -393,7 +444,8 @@ def projects_effective_units(
     """``{project_id: {resource_id: units}}`` for every roster row, on one day.
 
     ``day`` defaults to today; capacity can differ on another day when a member's
-    availability baseline is dated.
+    availability baseline is dated. Every baseline applies, so publish the result only to
+    a reader who is Scheduler or above on the project (:func:`baseline_access`).
     """
     from trueppm_api.apps.resources.models import ProjectResource
 
@@ -434,6 +486,10 @@ def project_user_capacities(project_id: Any) -> dict[Any, CapacityProfile]:
     :func:`resolve_capacity` of nothing (full time assumed). Several rows for one user
     tie-break by name, as in the SQL. Three queries, whatever the number of tasks or
     people.
+
+    It reads every baseline and does not ask who is looking: publish a profile's
+    ``capped`` figure only for a row whose annotation, which does ask, says the baseline
+    decided it.
     """
     from django.db.models import Q
 

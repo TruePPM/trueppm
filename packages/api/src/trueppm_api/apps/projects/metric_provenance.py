@@ -261,12 +261,15 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "counts as a full-time estimate, and a week it reaches is marked as including one."
     ),
     "people_load.over_allocated_count": (
-        "People whose load is over 100% in at least one week of the range."
+        "People whose load is over 100% in at least one week of the range, or who have "
+        "work booked in a week with no capacity."
     ),
     # ── allocation check (#4806) ───────────────────────────────────────
     "allocation.load_pct": (
-        "Weekly load = the busiest working day's bookings plus time off, as a percent "
-        "of full time, over the days of the week inside the proposed window. Each "
+        "Weekly load = one working day's bookings plus time off, as a percent of full "
+        "time: the day of the week, inside the proposed window, that is furthest over "
+        "the person's ceiling that day, or closest to it. That is the busiest day unless "
+        "their workspace availability changes during the week. Each "
         "project counts the larger of its booked share and its assigned task units "
         "that day, across every non-draft project the person is on (archived ones "
         "included). Time off is the share of those days off, applied to the person's "
@@ -322,8 +325,10 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "over_allocated_count": (
         "People on this project whose load on this project is over 100% in at least "
         "one week of the next 8 weeks, starting this Monday, time off removed: their "
-        "booked days on this project divided by their default units on each of their "
-        "own working days. Bookings on other projects are not counted, so this is not "
+        "booked days on this project divided by their default units, or their workspace "
+        "availability baseline where that is lower, on each of their own working days. "
+        "A week with work booked and no capacity counts too. "
+        "Shown to Scheduler and above. Bookings on other projects are not counted, so this is not "
         "this week's team utilization. It can differ from the Resources page's "
         "over-allocated count, which applies the project roster's units override and "
         "the project calendar instead of each person's default units and own calendar, and "

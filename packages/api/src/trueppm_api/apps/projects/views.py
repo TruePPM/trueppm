@@ -407,6 +407,7 @@ from trueppm_api.apps.projects.task_keyset import (
 )
 from trueppm_api.apps.projects.task_placement import PlacementUnplaceableCode
 from trueppm_api.apps.projects.wbs_paths import wbs_order
+from trueppm_api.apps.resources.capacity import BaselineAccess, baseline_access
 from trueppm_api.apps.scheduling.finish_reading import FINISH_READING_FIELDS
 from trueppm_api.apps.scheduling.models import ScheduleRequestReason
 from trueppm_api.apps.scheduling.services import (
@@ -4234,6 +4235,7 @@ class ProjectViewSet(
         from django.db.models.functions import Coalesce
 
         from trueppm_api.apps.resources.capacity import (
+            EVERY_BASELINE,
             CapacityLookup,
             capacity_fields,
             capacity_periods,
@@ -4245,8 +4247,9 @@ class ProjectViewSet(
         # This endpoint is scoped to ONE project, so the capacity it publishes is the
         # per-project one: the roster's ``units_override`` when set, else
         # ``Resource.max_units`` (#3574), capped by the member's availability baseline on
-        # the days it covers (#5113). Two queries, whatever the number of people.
-        capacities = CapacityLookup([project.pk])
+        # the days it covers (#5113). Two queries, whatever the number of people. The
+        # action is gated to Scheduler and above, who may see every baseline.
+        capacities = CapacityLookup([project.pk], EVERY_BASELINE)
 
         # --- Resolve window bounds ---
         try:
@@ -4569,7 +4572,7 @@ class ProjectViewSet(
         all_util: list[int] = [u for r in heatmap["resources"] for u in r["util"] if u > 0]
         avg_util = round(sum(all_util) / len(all_util)) if all_util else 0
 
-        over_allocated = [r for r in heatmap["resources"] if any(u > 100 for u in r["util"])]
+        over_allocated = [r for r in heatmap["resources"] if any(r["util_overallocated"])]
         # Under-utilised: assigned in at least one week but avg < 70 % across the window.
         under_utilized = [
             r
@@ -4579,7 +4582,7 @@ class ProjectViewSet(
 
         # Collect distinct over-allocated week labels and format as "W21–W23".
         over_week_indices: list[int] = sorted(
-            {i for r in over_allocated for i, u in enumerate(r["util"]) if u > 100}
+            {i for r in over_allocated for i, over in enumerate(r["util_overallocated"]) if over}
         )
         if over_week_indices:
             first_w = heatmap["weeks"][over_week_indices[0]].split("-W")[1]
@@ -5536,7 +5539,8 @@ def annotate_tasks_queryset(
     field on a bulk result degrades to a per-row live query or a silently-wrong
     default (#998).
 
-    ``request`` supplies the optional ``?baseline=`` override; ``project_id`` scopes
+    ``request`` supplies the optional ``?baseline=`` override and the reader whose role
+    decides whether an owner's availability baseline may flag them; ``project_id`` scopes
     the active-baseline lookup. Both are optional so the non-request bulk re-fetch
     (which passes ``project_id`` explicitly) still gets the full annotation set.
     """
@@ -6164,10 +6168,19 @@ def annotate_tasks_queryset(
     # is over capacity exactly when its load exceeds either. Driven from the membership
     # row, so an owner at the default 100% costs one index probe and never reaches the
     # per-day check.
+    #
+    # Only for a reader who may see that baseline: Scheduler or above on the task's
+    # project, or the owner themselves (``resources.capacity.BaselineAccess`` is the
+    # Python twin). The gate is here and not in the serializer so that no consumer of the
+    # annotation can publish a verdict its reader may not have. A list can span projects,
+    # hence a correlated EXISTS (on the unique (project, user) index) and not one role.
+    # With no request there is no reader to name, so no baseline applies.
     from django.db.models.functions import Greatest
     from django.utils import timezone as _timezone
 
     from trueppm_api.apps.workspace.models import WorkspaceMembership
+
+    reader_id: Any = getattr(getattr(request, "user", None), "pk", None)
 
     def _capped_anchors(prefix: str, qs: Any) -> Any:
         """Anchors over the baseline, each span judged from where the baseline starts."""
@@ -6215,6 +6228,14 @@ def annotate_tasks_queryset(
                 F("availability_percent") * db_models.Value(Decimal("0.01")),
                 output_field=_load_field,
             ),
+        )
+        .filter(
+            Q(user_id=reader_id)
+            | Exists(
+                ProjectMembership.live().filter(
+                    project_id=_pid2, user_id=reader_id, role__gte=Role.SCHEDULER
+                )
+            )
         )
         .annotate(
             _capped_state=Case(
@@ -16156,7 +16177,9 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         week_start = today - datetime.timedelta(days=today.weekday())
         # engine-boundary-ok: calendar bookkeeping, not schedule math
         week_end = week_start + datetime.timedelta(days=6)
-        team_utilization = compute_team_utilization(project, week_start, week_end)
+        team_utilization = compute_team_utilization(
+            project, week_start, week_end, baseline_access(request, [project.pk])
+        )
 
         # ── Over-allocated people, next 8 weeks (#5103) ────────────────────
         # The one owner of "load, time off removed" is compute_people_load (#4777),
@@ -16389,7 +16412,7 @@ class ProjectAttentionView(APIView):
             *self._critical_late_items(project, today),
             *self._unassigned_soon_items(project, today),
             *self._baseline_drift_items(project),
-            *self._overallocation_items(project),
+            *self._overallocation_items(project, baseline_access(request, [project.pk])),
         ]
         # Every row carries the capacity keys so the item keeps one shape; only an
         # overallocation has a denominator to publish.
@@ -16628,7 +16651,9 @@ class ProjectAttentionView(APIView):
             )
         return allocations
 
-    def _overallocation_items(self, project: Project) -> list[dict[str, Any]]:
+    def _overallocation_items(
+        self, project: Project, access: BaselineAccess
+    ) -> list[dict[str, Any]]:
         """Resources whose peak single-day load exceeds their capacity on open tasks.
 
         Open tasks are ``Task.committed`` minus COMPLETE in both passes. The load is
@@ -16640,7 +16665,8 @@ class ProjectAttentionView(APIView):
 
         Capacity is the resource's **per-project** figure — the roster's
         ``units_override`` when one is set, else ``Resource.max_units`` (#3574), capped
-        by the member's availability baseline on the days it covers (#5113).
+        by the member's availability baseline on the days it covers (#5113) when
+        ``access`` lets the reader see it: this feed is open to every project role.
         Comparing against the raw default made this feed disagree with the heat map
         and the Overview card about the same person on the same day.
 
@@ -16663,7 +16689,7 @@ class ProjectAttentionView(APIView):
         from trueppm_api.apps.resources.capacity import CapacityLookup, capacity_fields
         from trueppm_api.apps.resources.models import Resource, TaskResource
 
-        capacities = CapacityLookup([project.pk])
+        capacities = CapacityLookup([project.pk], access)
         open_assignments = (
             # ``.active()`` (#3572): a deactivated person cannot be acted on, so
             # naming them in the attention bucket is an item nobody can clear.
@@ -19577,7 +19603,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                     "activated_at",
                 ]
             )
-            warnings = capacity_check(sprint)
+            warnings = capacity_check(sprint, baseline_access(request, [sprint.project_id]))
             project_id_str = str(sprint.project_id)
             sprint_id_str = str(sprint.pk)
             transaction.on_commit(
@@ -21866,7 +21892,9 @@ class MeActiveSprintsView(APIView):
         # One TaskResource query for every sprint's capacity instead of one per
         # sprint (#1012); project__calendar is select_related above so the shared
         # capacity helper's calendar read doesn't re-introduce a per-sprint query.
-        capacities = capacity_summaries_for_sprints(sprints)
+        capacities = capacity_summaries_for_sprints(
+            sprints, baseline_access(request, {sp.project_id for sp in sprints})
+        )
 
         clock = workspace_clock()
         results: list[dict[str, Any]] = []

@@ -59,7 +59,11 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 if TYPE_CHECKING:
-    from trueppm_api.apps.resources.capacity import CapacityProfile, EffectiveCapacity
+    from trueppm_api.apps.resources.capacity import (
+        BaselineAccess,
+        CapacityProfile,
+        EffectiveCapacity,
+    )
 
 # weekday() returns 0=Mon, 1=Tue, …, 6=Sun.
 
@@ -83,6 +87,15 @@ def _load_band(load_pct: float) -> str:
     if load_pct >= 85:
         return "at_risk"
     return "on_track"
+
+
+def _booked_without_capacity(booked: float, capacity: float) -> bool:
+    """Work booked where the person has none to give: over capacity with no percentage.
+
+    The ratio is undefined and reads 0 in the fields that cannot be null, so every
+    verdict asks this too rather than reading that 0 as idle.
+    """
+    return booked > 0 and capacity <= 0
 
 
 #: The 0.4 hyphenated spelling of each band, still sent as the deprecated
@@ -360,9 +373,9 @@ def worst_capacity_breach(
     it is not, so each period of constant capacity is judged on its own part of every
     span. The day returned has the largest excess, the earliest on a tie.
 
-    Undated work counts on every day, as it does there, except in a period that has
-    already ended: work nobody has scheduled cannot land in the past, so last quarter's
-    leave does not warn about it.
+    Undated work counts on every day, as it does there. In a period that has already
+    ended it is not a breach by itself, because work nobody has scheduled cannot land in
+    the past. It still counts beside dated work that falls inside that period.
     """
     periods = capacity.periods()
     today = timezone.localdate()
@@ -443,10 +456,13 @@ def compute_utilization(
     """
     # Imported here rather than at module scope: resources.models imports Task
     # from this app, so a top-level import would close the cycle.
+    from trueppm_api.apps.resources.capacity import EVERY_BASELINE
     from trueppm_api.apps.resources.models import TaskResource
 
     # Delegate to the internal engine, then count unassigned tasks separately.
-    rows, estimate_counts = _engine_rows_and_counts(project, window_start, window_end)
+    rows, estimate_counts = _engine_rows_and_counts(
+        project, window_start, window_end, EVERY_BASELINE
+    )
 
     # Count tasks in window that have no assignments (unassigned_task_count).
     #
@@ -485,8 +501,8 @@ def compute_utilization(
             units = next(p.capacity.units for p in periods if p.clip(date, date))
             capacity = row["hours_per_day"] * float(units)
             load_pct = round(100.0 * day["hours"] / capacity, 1) if capacity > 0 else 0.0
-            day_over = load_pct > 100
-            band = _load_band(load_pct)
+            day_over = load_pct > 100 or _booked_without_capacity(day["hours"], capacity)
+            band = "critical" if day_over else _load_band(load_pct)
             resource_overallocated = resource_overallocated or day_over
             resource_estimated = resource_estimated or day["estimated"]
             days_out[key] = {
@@ -600,6 +616,7 @@ def aggregate_utilization_weekly(
           "util": [80, 90, 100, 110, 120, ...],  # integer percent per week
           "util_hours": [32.0, ...],             # booked hours, the numerator
           "util_capacity_hours": [40.0, ...],    # capacity hours, the denominator
+          "util_overallocated": [false, ...],    # over 100, or booked with no capacity
           # per week, whether a bare-assignee estimate is part of that percent
           "util_includes_estimate": [false, true, ...]
         }
@@ -625,7 +642,9 @@ def aggregate_utilization_weekly(
     window_end = week_dates[-1][1]
 
     # Reuse the daily engine — it handles calendar logic and prefetch contracts.
-    daily = _compute_utilization_internal(project, weeks_start, window_end)
+    from trueppm_api.apps.resources.capacity import EVERY_BASELINE
+
+    daily = _compute_utilization_internal(project, weeks_start, window_end, EVERY_BASELINE)
 
     resources_out = [
         {
@@ -696,9 +715,10 @@ def _weekly_util_for_resource(
 ) -> dict[str, list[Any]]:
     """Utilization per ISO week for one daily-engine resource row, with its arithmetic.
 
-    Returns three lists, one entry per week: ``util`` (integer percent),
-    ``util_hours`` (booked) and ``util_capacity_hours`` (what it is divided by). A
-    week with no capacity reads 0 percent; its 0.0 capacity is what tells it from idle.
+    Returns four lists, one entry per week: ``util`` (integer percent),
+    ``util_hours`` (booked), ``util_capacity_hours`` (what it is divided by) and
+    ``util_overallocated`` (the verdict). A week with no capacity reads 0 percent; its 0.0
+    capacity tells it from idle, and it is over-allocated if anything is booked in it.
 
     Util percent = (weekly_hours / weekly_capacity) × 100, where weekly_capacity is
     hours_per_day × the units in effect on each working day of the week, from the
@@ -710,17 +730,22 @@ def _weekly_util_for_resource(
     util_by_week: list[int] = []
     hours_by_week: list[float] = []
     capacity_by_week: list[float] = []
+    over_by_week: list[bool] = []
     for wstart, wend in week_dates:
         weekly_hours = _sum_week_hours(row["_days"], wstart, wend)
         weekly_capacity = hrs * row["_capacity"].unit_days(wstart, wend, working_days)
         util_pct = round(100 * weekly_hours / weekly_capacity) if weekly_capacity > 0 else 0
         util_by_week.append(util_pct)
+        over_by_week.append(
+            util_pct > 100 or _booked_without_capacity(weekly_hours, weekly_capacity)
+        )
         hours_by_week.append(round(weekly_hours, 4))
         capacity_by_week.append(round(weekly_capacity, 4))
     return {
         "util": util_by_week,
         "util_hours": hours_by_week,
         "util_capacity_hours": capacity_by_week,
+        "util_overallocated": over_by_week,
     }
 
 
@@ -820,15 +845,17 @@ def _compute_utilization_internal(
     project: Any,
     window_start: datetime.date,
     window_end: datetime.date,
+    access: BaselineAccess,
 ) -> list[dict[str, Any]]:
     """Resource rows of the daily engine; see :func:`_engine_rows_and_counts`."""
-    return _engine_rows_and_counts(project, window_start, window_end)[0]
+    return _engine_rows_and_counts(project, window_start, window_end, access)[0]
 
 
 def _engine_rows_and_counts(
     project: Any,
     window_start: datetime.date,
     window_end: datetime.date,
+    access: BaselineAccess,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Internal variant of compute_utilization that returns raw resource rows.
 
@@ -845,6 +872,10 @@ def _engine_rows_and_counts(
     :func:`aggregate_utilization_weekly` (weekly buckets, and through it
     ``resources/summary``), :func:`compute_team_utilization` (Overview KPI numerator),
     and the over-allocation digest.
+
+    ``access`` says whose availability baselines may cap a row. The heat map reads and
+    the digest pass ``EVERY_BASELINE`` because only Scheduler and above receive them; the
+    Overview is open to every role and passes its reader's own.
     """
     from trueppm_api.apps.resources.capacity import CapacityLookup, capacity_fields
     from trueppm_api.apps.resources.models import TaskResource
@@ -858,7 +889,7 @@ def _engine_rows_and_counts(
     # heat map, ``resources/summary``, the Overview KPI and the weekly digest all
     # read the rows it returns. Resolving the override anywhere else would let two
     # adjacent surfaces report different numbers for the same person (#3574).
-    capacities = CapacityLookup([project.pk])
+    capacities = CapacityLookup([project.pk], access)
 
     # Window by the task's SPAN (scheduled_start..early_finish), not its
     # remaining-work window (early_start..early_finish) — see the module
@@ -1112,6 +1143,7 @@ def compute_team_utilization(
     project: Any,  # trueppm_api.apps.projects.models.Project
     window_start: datetime.date,
     window_end: datetime.date,
+    access: BaselineAccess,
 ) -> dict[str, Any]:
     """Collapse the per-resource daily engine into one project-level utilization percent.
 
@@ -1135,13 +1167,14 @@ def compute_team_utilization(
     Per-project ``units_override`` wins over ``Resource.max_units`` for anyone on
     the roster — that override exists precisely to say "this person is only half
     on this project", and ignoring it would understate their utilization. An
-    availability baseline caps either on the days it covers (#5113). Since
+    availability baseline caps either on the days it covers (#5113), where ``access``
+    lets the reader see it: on a small team the percent gives one person's cap away. Since
     #3574 that resolution happens once, inside the daily engine, so this card and
     every other per-project capacity read share one answer.
     """
     rows_by_id = {
         row["resource_id"]: row
-        for row in _compute_utilization_internal(project, window_start, window_end)
+        for row in _compute_utilization_internal(project, window_start, window_end, access)
     }
 
     project_cal = project.calendar
@@ -1162,7 +1195,7 @@ def compute_team_utilization(
 
     from trueppm_api.apps.resources.capacity import CapacityLookup
 
-    capacities = CapacityLookup([project.pk])
+    capacities = CapacityLookup([project.pk], access)
     load_total = 0.0
     capacity_total = 0.0
     for rid in measured:
@@ -1364,7 +1397,7 @@ def compute_people_load(
       a total across projects.
     - A week with no capacity (all of it time off, or zero units) has
       ``load_pct: null`` and ``reason: "no_capacity"`` rather than a 0% that would
-      read as idle.
+      read as idle. It is over-allocated if anything is booked in it.
 
     For one project, a person with their own calendar and no override reads the
     same weekly figure here as ``aggregate_utilization_weekly`` gives for that
@@ -1447,8 +1480,8 @@ def compute_people_load(
                     {
                         "week_start": wstart.isoformat(),
                         "load_pct": None,
-                        "overallocated": False,
-                        "includes_estimate": False,
+                        "overallocated": _booked_without_capacity(booked, capacity),
+                        "includes_estimate": estimated,
                         "reason": PEOPLE_LOAD_NO_CAPACITY,
                     }
                 )
@@ -1470,7 +1503,7 @@ def compute_people_load(
                 "name": res.name,
                 "initials": _initials(res.name),
                 "job_role": res.job_role or "",
-                "overallocated": peak > 100,
+                "overallocated": any(c["overallocated"] for c in cells),
                 "includes_estimate": any(c["includes_estimate"] for c in cells),
                 "peak_load_pct": peak if peak >= 0 else None,
                 "project_count": len(booking_projects.get(rid, ())),
@@ -1479,7 +1512,9 @@ def compute_people_load(
         )
 
     # Most loaded first: the question this view answers is "who is over".
-    people.sort(key=lambda p: (-(p["peak_load_pct"] or 0), p["name"].lower()))
+    people.sort(
+        key=lambda p: (not p["overallocated"], -(p["peak_load_pct"] or 0), p["name"].lower())
+    )
     return {
         **base,
         "people": people,

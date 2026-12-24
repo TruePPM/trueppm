@@ -21,7 +21,15 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Program, Project, Sprint, Task, TaskStatus
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Program,
+    Project,
+    Sprint,
+    SprintState,
+    Task,
+    TaskStatus,
+)
 from trueppm_api.apps.projects.services import capacity_check, capacity_summary
 from trueppm_api.apps.projects.utilization import (
     Allocation,
@@ -30,6 +38,7 @@ from trueppm_api.apps.projects.utilization import (
     worst_capacity_breach,
 )
 from trueppm_api.apps.resources.capacity import (
+    EVERY_BASELINE,
     AvailabilityBaseline,
     CapacityProfile,
     member_baselines,
@@ -142,6 +151,20 @@ class TestWorstBreach:
             [Allocation(Decimal("0.6"), None, None)], MON_FRI, [], profile
         )
         assert (breach is not None) is over
+
+    def test_undated_work_counts_beside_dated_work_inside_an_ended_baseline(self) -> None:
+        """Neither task is over 50% alone; together they are, on the day the dated one is."""
+        breach = worst_capacity_breach(
+            [
+                Allocation(Decimal("0.3"), None, None),
+                Allocation(Decimal("0.3"), MONDAY, FRIDAY),
+            ],
+            MON_FRI,
+            [],
+            _profile("1.0", 50, None, FRIDAY),
+        )
+        assert breach is not None
+        assert (breach.peak, breach.day) == (Decimal("0.6"), MONDAY)
 
 
 @pytest.fixture
@@ -262,7 +285,7 @@ class TestEveryRead:
         busy = _person(project, "Gus")
         _load(project, busy, "0.75")
         # 30 h booked against 40 h (Gus) + 20 h (Eve, idle at 50%).
-        assert compute_team_utilization(project, MONDAY, FRIDAY)["pct"] == 50.0
+        assert compute_team_utilization(project, MONDAY, FRIDAY, EVERY_BASELINE)["pct"] == 50.0
 
     @pytest.mark.parametrize("rostered", [True, False])
     def test_resource_allocation_publishes_the_periods_a_client_needs(
@@ -319,11 +342,11 @@ class TestEveryRead:
             project=project, name="S1", start_date=MONDAY, finish_date=WEEK2_END
         )
         _load(project, finn, "0.8", end=WEEK2_END, sprint=sprint)
-        (member,) = capacity_summary(sprint)["members"]
+        (member,) = capacity_summary(sprint, EVERY_BASELINE)["members"]
         # 5 days x 8 h + 5 days x 4 h, against 0.8 x 10 x 8.
         assert (member["available_hours"], member["committed_hours"]) == (60.0, 64.0)
         assert (member["max_units"], member["max_units_source"]) == HALF
-        assert len(capacity_check(sprint)) == 1
+        assert len(capacity_check(sprint, EVERY_BASELINE)) == 1
 
     def test_people_load_across_projects(self, project: Project, finn: Resource) -> None:
         other = Project.objects.create(
@@ -351,7 +374,7 @@ class TestEveryRead:
     def test_the_note_behind_a_baseline_is_never_published(
         self, client: APIClient, project: Project, eve: Resource
     ) -> None:
-        """Any workspace member may read the percentage; why it is low stays on the member."""
+        """A Scheduler may read the capped figure; why it is low stays on the member."""
         _load(project, eve)
         for path in (
             f"projects/{project.pk}/utilization/",
@@ -472,15 +495,23 @@ class TestTaskFlag:
 
 
 @pytest.mark.django_db
-def test_query_counts_do_not_scale_with_people(client: APIClient, project: Project) -> None:
+@pytest.mark.parametrize("role", [Role.OWNER, Role.MEMBER])
+def test_query_counts_do_not_scale_with_people(
+    client: APIClient, project: Project, role: int
+) -> None:
+    ProjectMembership.objects.filter(project=project).update(role=role)
     paths = [
-        f"projects/{project.pk}/utilization/",
-        f"projects/{project.pk}/resource-allocation/",
         f"projects/{project.pk}/attention/",
-        f"programs/{project.program_id}/resource-contention/",
+        f"projects/{project.pk}/overview/",
         "project-resources/",
         "tasks/",
     ]
+    if role >= Role.SCHEDULER:
+        paths += [
+            f"projects/{project.pk}/utilization/",
+            f"projects/{project.pk}/resource-allocation/",
+            f"programs/{project.program_id}/resource-contention/",
+        ]
 
     def counts() -> list[int]:
         out = []
@@ -501,3 +532,228 @@ def test_query_counts_do_not_scale_with_people(client: APIClient, project: Proje
     for i in range(1, 5):
         add(f"P{i}")
     assert counts() == one
+
+
+@pytest.mark.django_db
+class TestBookedWithNoCapacity:
+    """0% available with hours booked is over-allocated, though it has no percentage."""
+
+    @pytest.fixture
+    def away(self, project: Project) -> Resource:
+        person = _person(project, "Zoe")
+        _baseline(person.user, 0)
+        return person
+
+    def test_utilization_and_heat_map(
+        self, client: APIClient, project: Project, away: Resource
+    ) -> None:
+        _load(project, away, "1.2")
+        (row,) = _get(client, f"projects/{project.pk}/utilization/", **WINDOW)["resources"]
+        day = row["days"][MONDAY.isoformat()]
+        assert row["overallocated"] is True
+        assert (day["load_pct"], day["load_health"], day["overallocated"]) == (0, "critical", True)
+
+        path = f"projects/{project.pk}/resources/heatmap/"
+        (row,) = _get(client, path, weeks="4", start=WINDOW["start"])["resources"]
+        assert row["util"] == [0, 0, 0, 0]
+        assert row["util_overallocated"] == [True, False, False, False]
+
+    def test_team_summary_counts_them(
+        self, client: APIClient, project: Project, away: Resource
+    ) -> None:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
+        _load(project, away, start=monday, end=monday + timedelta(days=4))
+        summary = _get(client, f"projects/{project.pk}/resources/summary/")
+        assert (summary["over_allocated_count"], summary["over_allocated_weeks"]) == (
+            1,
+            f"W{monday:%V}",
+        )
+
+    def test_people_load_lists_them_first(self, project: Project, away: Resource) -> None:
+        _load(project, _person(project, "Abe"), "0.9")
+        _load(project, away)
+        payload = compute_people_load([project.pk], MONDAY, 2)
+        assert payload["over_allocated_count"] == 1
+        zoe = payload["people"][0]
+        assert (zoe["name"], zoe["overallocated"], zoe["peak_load_pct"]) == ("Zoe", True, None)
+        assert [c["overallocated"] for c in zoe["cells"]] == [True, False]
+
+    def test_sprint_capacity(self, project: Project, away: Resource) -> None:
+        sprint = Sprint.objects.create(
+            project=project, name="S1", start_date=MONDAY, finish_date=FRIDAY
+        )
+        _load(project, away, sprint=sprint)
+        summary = capacity_summary(sprint, EVERY_BASELINE)
+        assert summary["members"][0]["is_over"] is True
+        assert summary["totals"]["label"] == "over_capacity"
+
+
+def _without_clock(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_clock(v) for k, v in value.items() if k != "as_of"}
+    return [_without_clock(v) for v in value] if isinstance(value, list) else value
+
+
+@pytest.mark.django_db
+class TestWhoMaySeeIt:
+    """Below Scheduler, a project read must not tell that a colleague is part-available.
+
+    Each read is taken twice, before and after a colleague gets a 50% baseline. For a
+    Viewer or Member nothing at all may change, which also covers fields nobody thought
+    to name. For a Scheduler the same read must change, or the comparison proves nothing.
+    """
+
+    PATHS = (
+        "project-resources/?project={project}",
+        "tasks/?project={project}",
+        "tasks/{task}/",
+        "projects/{project}/attention/",
+        "projects/{project}/overview/",
+        "sprints/{sprint}/capacity/",
+        "me/active-sprints/",
+    )
+    #: Reads that carry no colleague's capacity for any role.
+    NEVER = ("me/work/", "projects/{project}/sync/")
+    SCHEDULER_ONLY = (
+        "project-resources/{roster}/",
+        "projects/{project}/utilization/",
+        "projects/{project}/resources/heatmap/",
+        "projects/{project}/resources/summary/",
+        "projects/{project}/resource-allocation/",
+        "projects/{project}/allocation-check/",
+        "programs/{program}/resource-contention/",
+    )
+
+    @pytest.fixture
+    def colleague(self, project: Project) -> Resource:
+        return _person(project, "Eve")
+
+    @pytest.fixture
+    def ids(self, project: Project, colleague: Resource) -> dict[str, Any]:
+        monday = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
+        friday = monday + timedelta(days=4)
+        sprint = Sprint.objects.create(
+            project=project,
+            name="S1",
+            start_date=monday,
+            finish_date=friday,
+            state=SprintState.ACTIVE,
+        )
+        task = _load(project, colleague, start=monday, end=friday, sprint=sprint)
+        return {
+            "project": project.pk,
+            "program": project.program_id,
+            "roster": ProjectResource.objects.get(resource=colleague).pk,
+            "task": task.pk,
+            "sprint": sprint.pk,
+            "span": (monday, friday),
+        }
+
+    def _reader(self, project: Project, ids: dict[str, Any], role: int) -> tuple[Any, APIClient]:
+        """Somebody on the project with work of their own in the sprint."""
+        resource = _person(project, f"Reader{role}")
+        ProjectMembership.objects.create(project=project, user=resource.user, role=role)
+        start, end = ids["span"]
+        _load(project, resource, "0.2", start, end, sprint_id=ids["sprint"])
+        c = APIClient()
+        c.force_authenticate(user=resource.user)
+        return resource, c
+
+    @staticmethod
+    def _read(c: APIClient, path: str, ids: dict[str, Any]) -> Any:
+        return _without_clock(_get(c, path.format(**ids)))
+
+    @pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER])
+    @pytest.mark.parametrize("path", [*PATHS, *NEVER])
+    def test_below_scheduler_nothing_changes(
+        self, project: Project, ids: dict[str, Any], colleague: Resource, path: str, role: int
+    ) -> None:
+        _, reader = self._reader(project, ids, role)
+        before = self._read(reader, path, ids)
+        _baseline(colleague.user, 50)
+        assert self._read(reader, path, ids) == before
+
+    @pytest.mark.parametrize("path", PATHS)
+    def test_a_scheduler_sees_the_cap(
+        self, project: Project, ids: dict[str, Any], colleague: Resource, path: str
+    ) -> None:
+        _, reader = self._reader(project, ids, Role.SCHEDULER)
+        before = self._read(reader, path, ids)
+        _baseline(colleague.user, 50)
+        assert self._read(reader, path, ids) != before
+
+    @pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER])
+    @pytest.mark.parametrize("path", SCHEDULER_ONLY)
+    def test_the_load_views_stay_closed_below_scheduler(
+        self, project: Project, ids: dict[str, Any], path: str, role: int
+    ) -> None:
+        _, reader = self._reader(project, ids, role)
+        ProgramMembership.objects.create(
+            program=project.program, user=reader.handler._force_user, role=role
+        )
+        assert reader.get(f"/api/v1/{path.format(**ids)}").status_code == 403
+
+    def test_a_revoked_scheduler_loses_it(
+        self, project: Project, ids: dict[str, Any], colleague: Resource
+    ) -> None:
+        """Revoking keeps the row and its role; a Viewer elsewhere must not read through it."""
+        from trueppm_api.apps.projects.views import annotate_tasks_queryset
+
+        _baseline(colleague.user, 50)
+        resource, _ = self._reader(project, ids, Role.SCHEDULER)
+
+        class _Request:
+            user = resource.user
+            query_params: dict[str, str] = {}  # noqa: RUF012
+
+        def state() -> int:
+            qs = annotate_tasks_queryset(Task.objects.filter(pk=ids["task"]), _Request())  # type: ignore[arg-type]
+            return int(qs.get().assignee_overalloc_state)
+
+        assert state() > 0
+        ProjectMembership.objects.filter(user=resource.user).update(is_deleted=True)
+        assert state() == 0
+
+    def test_a_task_list_across_projects_judges_each_by_its_own_role(
+        self, project: Project, ids: dict[str, Any], colleague: Resource
+    ) -> None:
+        """Scheduler here and Viewer there: one page, one colleague, two answers."""
+        _baseline(colleague.user, 50)
+        resource, reader = self._reader(project, ids, Role.SCHEDULER)
+        other = Project.objects.create(name="Other", start_date=MONDAY, calendar=project.calendar)
+        ProjectMembership.objects.create(project=other, user=resource.user, role=Role.VIEWER)
+        there = _load(other, colleague)
+        rows = {r["id"]: r for r in _get(reader, "tasks/", page_size="50")["results"]}
+        here = rows[str(ids["task"])]
+        assert (here["assignee_is_overallocated"], here["assignee_max_units_source"]) == (
+            True,
+            "member_availability",
+        )
+        assert rows[str(there.pk)]["assignee_is_overallocated"] is False
+        assert rows[str(there.pk)]["assignee_max_units"] is None
+
+    def test_everyone_sees_their_own(self, project: Project, ids: dict[str, Any]) -> None:
+        me, reader = self._reader(project, ids, Role.MEMBER)
+        start, end = ids["span"]
+        mine = _load(project, me, "0.5", start, end)
+        _baseline(me.user, 50)
+        roster = _get(reader, "project-resources/", project=str(project.pk))["results"]
+        (row,) = [r for r in roster if r["resource"] == str(me.pk)]
+        assert (row["effective_max_units"], row["effective_max_units_source"]) == HALF
+        task = _get(reader, f"tasks/{mine.pk}/")
+        assert (task["assignee_max_units"], task["assignee_max_units_source"]) == HALF
+
+    def test_an_over_allocated_task_names_the_uncapped_capacity(
+        self, project: Project, ids: dict[str, Any], colleague: Resource
+    ) -> None:
+        """Over both figures, a Member is told the one they may know."""
+        start, end = ids["span"]
+        _load(project, colleague, "0.6", start, end)  # 1.2 in all
+        _baseline(colleague.user, 50)
+        _, reader = self._reader(project, ids, Role.MEMBER)
+        task = _get(reader, f"tasks/{ids['task']}/")
+        assert task["assignee_is_overallocated"] is True
+        assert (task["assignee_max_units"], task["assignee_max_units_source"]) == FULL
+        items = _get(reader, f"projects/{project.pk}/attention/")["items"]
+        (item,) = [i for i in items if i["type"] == "overallocation"]
+        assert (item["max_units"], item["max_units_source"]) == FULL

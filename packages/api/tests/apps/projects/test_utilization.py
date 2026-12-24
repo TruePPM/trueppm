@@ -1190,6 +1190,7 @@ class TestWeeklyUtilForResourceDirectly:
             "util": [33],
             "util_hours": [2.0],
             "util_capacity_hours": [6.0],
+            "util_overallocated": [False],
         }
 
     def test_zero_working_days_reads_as_zero_not_undefined_or_a_crash(self) -> None:
@@ -1202,6 +1203,7 @@ class TestWeeklyUtilForResourceDirectly:
             "util": [0],
             "util_hours": [0.0],
             "util_capacity_hours": [0.0],
+            "util_overallocated": [False],
         }
 
     def test_fractional_capacity_below_one_is_not_treated_as_zero(self) -> None:

@@ -287,12 +287,15 @@ class ProjectResource(VersionedModel):
 
     @property
     def effective_max_units(self) -> Decimal:
-        """The units of :attr:`effective_capacity`: this person's capacity here today."""
-        return self.effective_capacity.units
+        """The project's override if set, otherwise the resource default.
 
-    @property
-    def effective_capacity(self) -> EffectiveCapacity:
-        """Today's capacity here: the override or the resource default, capped by availability.
+        Never capped by the member's availability baseline: the row cannot know who is
+        reading, and only some readers may see that cap. :meth:`capacity_today` asks.
+        """
+        return self.capacity_today(with_baseline=False).units
+
+    def capacity_today(self, *, with_baseline: bool) -> EffectiveCapacity:
+        """Today's capacity here, capped by availability when ``with_baseline``.
 
         A roster row has no date window, so a dated availability baseline (#5113) is
         read as of today. Delegates to
@@ -310,7 +313,7 @@ class ProjectResource(VersionedModel):
 
         return CapacityProfile(
             resolve_capacity(self.units_override, self.resource.max_units),
-            stored_baseline(self.resource),
+            stored_baseline(self.resource) if with_baseline else None,
         ).on(timezone.localdate())
 
 

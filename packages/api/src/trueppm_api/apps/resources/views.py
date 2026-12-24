@@ -50,7 +50,12 @@ from trueppm_api.apps.projects.utilization import (
     resolve_working_calendar,
     worst_capacity_breach,
 )
-from trueppm_api.apps.resources.capacity import capacity_fields, resource_capacity
+from trueppm_api.apps.resources.capacity import (
+    BaselineAccess,
+    baseline_access,
+    capacity_fields,
+    resource_capacity,
+)
 from trueppm_api.apps.resources.models import (
     Proficiency,
     ProjectResource,
@@ -935,7 +940,9 @@ def _compute_skill_fit(
 _BARE_ASSIGNEE_DEFAULT_UNITS = Decimal("1.0")
 
 
-def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str, str | None]]:
+def _check_overallocation(
+    resource: Resource, project_id: str, access: BaselineAccess
+) -> list[dict[str, str | None]]:
     """Return a warnings list if the resource is overallocated on active tasks.
 
     Overallocation is the **peak units the resource holds on any single working
@@ -973,6 +980,7 @@ def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str,
     Args:
         resource: The Resource being assigned.
         project_id: The project UUID to scope the utilisation peak.
+        access: Whose availability baselines the reader of the warning may see.
 
     Returns:
         A list of warning dicts (overallocation and/or unit-tracking caveat),
@@ -1051,7 +1059,7 @@ def _check_overallocation(resource: Resource, project_id: str) -> list[dict[str,
     )
     mask, exception_ranges = resolve_working_calendar(resource, project)
     breach = worst_capacity_breach(
-        allocations, mask, exception_ranges, resource_capacity(project_id, resource)
+        allocations, mask, exception_ranges, resource_capacity(project_id, resource, access)
     )
 
     if breach is not None:
@@ -1805,7 +1813,10 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             .get(pk=obj.resource_id)
         )
         warnings: list[dict[str, object]] = [
-            dict(w) for w in _check_overallocation(resource_with_skills, project_id)
+            dict(w)
+            for w in _check_overallocation(
+                resource_with_skills, project_id, baseline_access(request, [project_id])
+            )
         ]
 
         # Skill mismatch check — only when the task has requirements.

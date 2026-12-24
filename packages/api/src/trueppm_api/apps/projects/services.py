@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
     from trueppm_api.apps.projects.models import Sprint
-    from trueppm_api.apps.resources.capacity import CapacityLookup
+    from trueppm_api.apps.resources.capacity import BaselineAccess, CapacityLookup
 
 logger = logging.getLogger(__name__)
 
@@ -362,7 +362,7 @@ def _initials(name: str) -> str:
     return (parts[0][0] + parts[-1][0]).upper()
 
 
-def capacity_summary(sprint: Any) -> dict[str, Any]:
+def capacity_summary(sprint: Any, access: BaselineAccess) -> dict[str, Any]:
     """Compute per-person committed/available hours and aggregate totals.
 
     For each resource assigned to a task in the sprint, sum the committed
@@ -374,7 +374,8 @@ def capacity_summary(sprint: Any) -> dict[str, Any]:
 
     Available hours use the resource's capacity **on the sprint's project** — the
     roster's ``units_override`` when one is set, else ``Resource.max_units`` (#3574) —
-    capped by the member's availability baseline on the days it covers (#5113).
+    capped by the member's availability baseline on the days it covers (#5113) where
+    ``access`` lets the reader see it: the panel is read by every project role.
     A sprint belongs to exactly one project, so the per-project override is the right
     capacity here; reading the raw default told a half-time person they had twice the
     hours the heat map credited them with.
@@ -407,12 +408,14 @@ def capacity_summary(sprint: Any) -> dict[str, Any]:
     return _capacity_summary_from_rows(
         sprint,
         assignment_rows,
-        CapacityLookup([sprint.project_id]),
+        CapacityLookup([sprint.project_id], access),
         sched_calendar=project_sched_calendars([sprint.project_id]).get(str(sprint.project_id)),
     )
 
 
-def capacity_summaries_for_sprints(sprints: Any) -> dict[Any, dict[str, Any]]:
+def capacity_summaries_for_sprints(
+    sprints: Any, access: BaselineAccess
+) -> dict[Any, dict[str, Any]]:
     """Batched :func:`capacity_summary` — one ``TaskResource`` query for many sprints.
 
     ``MeActiveSprintsView`` (#230) renders a capacity ratio for every active
@@ -460,7 +463,7 @@ def capacity_summaries_for_sprints(sprints: Any) -> dict[Any, dict[str, Any]]:
     # One lookup covering every project these sprints belong to, so applying the
     # per-project units_override (#3574) does not reintroduce the #1012 N+1.
     project_ids = {s.project_id for s in sprint_list}
-    capacities = CapacityLookup(project_ids)
+    capacities = CapacityLookup(project_ids, access)
     calendars_by_project = project_sched_calendars(project_ids)
     return {
         sprint.pk: _capacity_summary_from_rows(
@@ -506,7 +509,11 @@ def _capacity_summary_from_rows(
         cal = compose_project_calendar(sprint.project)
     hours_per_day = float(cal.hours_per_day)
     working_days = _layered_working_days(cal, sprint.start_date, sprint.finish_date)
-    from trueppm_api.apps.resources.capacity import CapacityLookup, capacity_fields
+    from trueppm_api.apps.resources.capacity import (
+        BaselineAccess,
+        CapacityLookup,
+        capacity_fields,
+    )
 
     if working_days <= 0:
         return {
@@ -523,7 +530,7 @@ def _capacity_summary_from_rows(
             "hours_per_day": hours_per_day,
         }
 
-    lookup = capacities if capacities is not None else CapacityLookup([])
+    lookup = capacities if capacities is not None else CapacityLookup([], BaselineAccess())
     by_resource: dict[Any, dict[str, Any]] = {}
     for (
         resource_id,
@@ -594,7 +601,10 @@ def _capacity_summary_from_rows(
             "available_hours": round(total_available, 2),
             "ratio": round(total_ratio, 4),
             "buffer_hours": round(total_available - total_committed, 2),
-            "label": _capacity_label(total_ratio),
+            # Hours committed against none available have no ratio, and are not on track.
+            "label": _capacity_label(
+                float("inf") if total_committed > 0 >= total_available else total_ratio
+            ),
             "pto_days": 0,
         },
         "working_days": working_days,
@@ -616,14 +626,14 @@ def _capacity_label(ratio: float) -> str:
     return "on_track"
 
 
-def capacity_check(sprint: Any) -> list[dict[str, Any]]:
+def capacity_check(sprint: Any, access: BaselineAccess) -> list[dict[str, Any]]:
     """Backwards-compatible wrapper: returns only the over-capacity warnings.
 
     Used by the activate endpoint (ADR-0037 Q2 amendment) which only surfaces
     over-allocated members. Full per-member data is exposed via
     ``capacity_summary`` and the ``/api/v1/sprints/<pk>/capacity/`` endpoint.
     """
-    summary = capacity_summary(sprint)
+    summary = capacity_summary(sprint, access)
     sprint_total_points = sprint.committed_points or 0
     warnings: list[dict[str, Any]] = []
     for member in summary["members"]:
@@ -2167,6 +2177,7 @@ def _utilization_signal(user: Any, lead_sprint: Any) -> dict[str, Any] | None:
         MY_WORK_UTILIZATION_DEFINED,
         definitions_by_field,
     )
+    from trueppm_api.apps.resources.capacity import BaselineAccess
     from trueppm_api.apps.resources.models import Resource
 
     my_resource_ids = {
@@ -2175,7 +2186,8 @@ def _utilization_signal(user: Any, lead_sprint: Any) -> dict[str, Any] | None:
     if not my_resource_ids:
         return None
 
-    summary = capacity_summary(lead_sprint)
+    # Their own row is the only one read, so their own baseline is the only one needed.
+    summary = capacity_summary(lead_sprint, BaselineAccess(user_id=user.pk))
     mine = [m for m in summary["members"] if m["member_id"] in my_resource_ids]
     committed = sum(float(m["committed_hours"]) for m in mine)
     available = sum(float(m["available_hours"]) for m in mine)

@@ -107,6 +107,7 @@ from trueppm_api.apps.projects.services import (
     sprint_pending_count,
     sprint_scope_change_payload,
 )
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 
 # 2026-01-05 is a Monday — every weekday-sensitive fixture below anchors here so
 # the bitmask arithmetic is readable rather than incidental.
@@ -360,7 +361,7 @@ class TestCapacitySummaryFromRows:
 class TestCapacitySummariesForSprints:
     def test_empty_sprint_list_returns_an_empty_map(self) -> None:
         """No sprints means no TaskResource query and no rows to dispatch."""
-        assert capacity_summaries_for_sprints([]) == {}
+        assert capacity_summaries_for_sprints([], EVERY_BASELINE) == {}
 
 
 # ---------------------------------------------------------------------------
@@ -1983,9 +1984,9 @@ class TestCapacitySummariesForSprintsBatch:
         )
         TaskResource.objects.create(task=task, resource=resource, units=Decimal("1.0"))
 
-        summaries = capacity_summaries_for_sprints([sprint_a, sprint_b])
+        summaries = capacity_summaries_for_sprints([sprint_a, sprint_b], EVERY_BASELINE)
         assert set(summaries) == {sprint_a.pk, sprint_b.pk}
-        assert summaries[sprint_a.pk] == capacity_summary(sprint_a)
+        assert summaries[sprint_a.pk] == capacity_summary(sprint_a, EVERY_BASELINE)
         assert summaries[sprint_a.pk]["totals"]["committed_hours"] == 40.0
         # A sprint with no assignments keeps the same empty-totals shape.
         assert summaries[sprint_b.pk]["members"] == []

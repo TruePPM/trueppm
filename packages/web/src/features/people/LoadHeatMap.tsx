@@ -90,8 +90,8 @@ function cellName(
   estimated: boolean,
 ): string {
   const when = `week of ${fmtUtcShort(week)}`;
-  if (pct == null) return `${person.name}, ${when}: no working time`;
   const over = isOverBand(band) ? ', over-allocated' : '';
+  if (pct == null) return `${person.name}, ${when}: no working time${over}`;
   const est = estimated ? ', includes a full-time estimate' : '';
   return `${person.name}, ${when}: ${pct}% load${over}${est}`;
 }
@@ -212,7 +212,9 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                 </span>
               </div>
               {p.cells.map((cell, c) => {
-                const band = loadBand(cell.load_pct);
+                // Work booked in a week with no capacity has no percent and is still over.
+                const band =
+                  cell.load_pct == null && cell.overallocated ? 'gt115' : loadBand(cell.load_pct);
                 const heat = loadBandCell(band);
                 const isActive = r === ar && c === ac;
                 return (

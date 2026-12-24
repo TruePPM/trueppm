@@ -5550,7 +5550,9 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "three steps: the roster units_override for the Resource that "
             "Resource.user links to the owner (0 included), else that Resource's "
             "max_units, else 1.0 for an owner with no Resource row at all. The "
-            "owner's workspace availability baseline caps it on the days it covers."
+            "owner's workspace availability baseline caps it on the days it covers, "
+            "for a reader who is Scheduler or above on the project or is that owner; "
+            "other readers get the flag without that cap."
         ),
     )
     assignee_load_includes_estimate = _OverallocStateField(
@@ -16614,14 +16616,18 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
     )
     tasks = serializers.ListField(child=serializers.CharField(), read_only=True)
     load_pct = serializers.FloatField(
-        read_only=True, help_text="`hours` / `capacity_hours` x 100, to one decimal place."
+        read_only=True,
+        help_text=(
+            "`hours` / `capacity_hours` x 100, to one decimal place. 0 when "
+            "`capacity_hours` is 0; read `overallocated` for the verdict."
+        ),
     )
     load_health = serializers.ChoiceField(
         choices=["on_track", "at_risk", "critical"],
         read_only=True,
         help_text=(
-            "The day's load verdict: `critical` above 100% load, `at_risk` from 85% to "
-            "100%, `on_track` below 85%."
+            "The day's load verdict: `critical` when `overallocated`, `at_risk` from 85% to "
+            "100% load, `on_track` below 85%."
         ),
     )
     load_band = serializers.ChoiceField(
@@ -16632,7 +16638,10 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
             "Removed no earlier than 0.6."
         ),
     )
-    overallocated = serializers.BooleanField(read_only=True)
+    overallocated = serializers.BooleanField(
+        read_only=True,
+        help_text="Over 100% load, or any hours booked on a day with no capacity.",
+    )
     includes_estimate = serializers.BooleanField(
         read_only=True,
         help_text=(
@@ -16766,6 +16775,14 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
             "and its `util` reads 0 for that reason."
         ),
     )
+    util_overallocated = serializers.ListField(
+        child=serializers.BooleanField(),
+        read_only=True,
+        help_text=(
+            "One per entry of `util`: over 100%, or any hours booked in a week with no "
+            "capacity, whose `util` reads 0."
+        ),
+    )
     util_includes_estimate = serializers.ListField(
         child=serializers.BooleanField(),
         read_only=True,
@@ -16806,7 +16823,9 @@ class ProjectResourcesSummarySerializer(serializers.Serializer[dict[str, Any]]):
             "8 weeks from this Monday, as the resource heat map computes it: booked "
             "hours divided by hours per day times the project roster's units override "
             "(default units when none) times the working days of the person's calendar "
-            "(the project calendar when they have none). A task with only an assignee "
+            "(the project calendar when they have none). A lower workspace availability "
+            "baseline replaces those units on the days it covers, and a week with hours "
+            "booked and no capacity counts as over. A task with only an assignee "
             "counts as a full-time estimate. It can differ from the project Overview's "
             "over_allocated_count, which divides by default units on each person's own "
             "calendar (Monday to Friday when none) and reads 0 rather than 409 when no "

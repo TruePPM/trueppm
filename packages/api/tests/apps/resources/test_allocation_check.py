@@ -807,6 +807,29 @@ def test_a_dated_baseline_judges_only_the_weeks_it_covers(world: dict[str, Any])
     assert verdict["first_breaking_week"]["week_start"] == day(7)
 
 
+@pytest.mark.parametrize(
+    ("elsewhere", "share", "fits", "judged"),
+    [
+        # 90% on Monday fits, though it is above Thursday's ceiling.
+        (60, 30, True, (90.0, 100.0)),
+        # Monday is busier at 80%, and Thursday is the day that breaks.
+        (20, 60, False, (60.0, 50.0)),
+    ],
+)
+def test_a_baseline_starting_mid_week_is_judged_day_by_day(
+    world: dict[str, Any], elsewhere: int, share: int, fits: bool, judged: tuple[float, float]
+) -> None:
+    """The busiest day and the lowest ceiling can be different days of one week."""
+    ProjectResource.objects.filter(project=world["home"]).update(
+        share_pct=elsewhere, share_start=date(0), share_end=date(2)
+    )
+    _baseline(world, 50, availability_effective_from=date(3))
+    verdict = dry(world, share_pct=share, end=day(4)).json()["verdict"]
+    (week,) = verdict["weeks"]
+    assert (week["load_pct"], week["ceiling_pct"]) == judged
+    assert (week["over"], verdict["fits"]) == (not fits, fits)
+
+
 def test_the_overage_notice_names_the_ceiling_of_the_week_it_names(world: dict[str, Any]) -> None:
     ProjectResource.objects.filter(project=world["theirs"]).delete()
     _baseline(world, 50, availability_effective_from=date(14))

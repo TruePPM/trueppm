@@ -27,6 +27,7 @@ from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership,
 from trueppm_api.apps.projects.models import Calendar, Program, Project, Sprint, Task, TaskStatus
 from trueppm_api.apps.projects.services import capacity_check, capacity_summary
 from trueppm_api.apps.resources.capacity import (
+    EVERY_BASELINE,
     CapacitySource,
     project_user_capacities,
     resolve_capacity,
@@ -244,13 +245,16 @@ class TestSourceIsPublished:
         )
         for resource in pair.values():
             _load(project, resource, sprint=sprint)
-        summary = capacity_summary(sprint)
+        summary = capacity_summary(sprint, EVERY_BASELINE)
         assert _sources(summary["members"], "member_name") == {"Ada": OVERRIDE, "Ben": DEFAULT}
         for member in summary["members"]:
             assert member["available_hours"] == (
                 float(member["max_units"]) * summary["working_days"] * summary["hours_per_day"]
             )
-        assert _sources(capacity_check(sprint), "member_name") == {"Ada": OVERRIDE, "Ben": DEFAULT}
+        assert _sources(capacity_check(sprint, EVERY_BASELINE), "member_name") == {
+            "Ada": OVERRIDE,
+            "Ben": DEFAULT,
+        }
 
 
 class TestTaskFlagDenominator:

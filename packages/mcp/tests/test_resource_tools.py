@@ -97,6 +97,14 @@ async def test_utilization_keeps_only_overallocated_days(settings: Settings) -> 
                         "overallocated": True,
                     },
                     "2026-03-03": {"load_pct": 80.0, "tasks": ["t"], "overallocated": False},
+                    # Booked with no capacity: over, at 0%. The flag decides, not the percent.
+                    "2026-03-04": {
+                        "load_pct": 0.0,
+                        "hours": 4.0,
+                        "capacity_hours": 0.0,
+                        "tasks": ["t"],
+                        "overallocated": True,
+                    },
                 },
             }
         ],
@@ -105,7 +113,8 @@ async def test_utilization_keeps_only_overallocated_days(settings: Settings) -> 
         result = await _get_resource_utilization(client, ID)
 
     assert result["resources"][0]["overallocated_days"] == {
-        "2026-03-02": {"load_pct": 160.0, "hours": 6.4, "capacity_hours": 4.0, "tasks": ["t"]}
+        "2026-03-02": {"load_pct": 160.0, "hours": 6.4, "capacity_hours": 4.0, "tasks": ["t"]},
+        "2026-03-04": {"load_pct": 0.0, "hours": 4.0, "capacity_hours": 0.0, "tasks": ["t"]},
     }
     # The verdict arrives with its denominator and where that came from (#3592).
     row = result["resources"][0]

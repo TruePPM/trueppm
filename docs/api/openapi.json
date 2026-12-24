@@ -80116,7 +80116,7 @@
                     "ceiling_pct": {
                         "type": "number",
                         "format": "double",
-                        "description": "The person's capacity this week, the figure load_pct is judged against."
+                        "description": "The person's capacity on the day load_pct is for, the figure it is judged against."
                     },
                     "contributions": {
                         "type": "array",
@@ -80449,7 +80449,7 @@
                     "ceiling_pct": {
                         "type": "number",
                         "format": "double",
-                        "description": "The person's capacity this week, the figure load_pct is judged against."
+                        "description": "The person's capacity on the day load_pct is for, the figure it is judged against."
                     },
                     "over": {
                         "type": "boolean",
@@ -94501,7 +94501,7 @@
             },
             "PatchedProjectResourceRequest": {
                 "type": "object",
-                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline.",
+                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline for a\nreader who may see it (Scheduler and above, and the person themselves).",
                 "properties": {
                     "project": {
                         "type": "string",
@@ -95931,7 +95931,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "People whose load is over 100% in at least one week of the range."
+                        "description": "People whose load is over 100% in at least one week of the range, or who have work booked in a week with no capacity."
                     }
                 },
                 "required": [
@@ -102790,7 +102790,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "over_allocated_reason": {
                         "readOnly": true,
@@ -102926,7 +102926,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units on each of their own working days. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "People on this project whose load on this project is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "changes_since": {
                         "type": "string",
@@ -103265,7 +103265,7 @@
             },
             "ProjectResource": {
                 "type": "object",
-                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline.",
+                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline for a\nreader who may see it (Scheduler and above, and the person themselves).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -103315,7 +103315,7 @@
                             }
                         ],
                         "readOnly": true,
-                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect).\n\n* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline"
+                        "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect)."
                     },
                     "notes": {
                         "type": "string"
@@ -103734,6 +103734,14 @@
                         "readOnly": true,
                         "description": "Capacity hours per week: hours per day x the capacity in effect, summed over the week's working days. That capacity is `max_units` except in a week outside a dated availability baseline, where it is higher. A week at 0 has no capacity, and its `util` reads 0 for that reason."
                     },
+                    "util_overallocated": {
+                        "type": "array",
+                        "items": {
+                            "type": "boolean"
+                        },
+                        "readOnly": true,
+                        "description": "One per entry of `util`: over 100%, or any hours booked in a week with no capacity, whose `util` reads 0."
+                    },
                     "util_includes_estimate": {
                         "type": "array",
                         "items": {
@@ -103755,12 +103763,13 @@
                     "util",
                     "util_capacity_hours",
                     "util_hours",
-                    "util_includes_estimate"
+                    "util_includes_estimate",
+                    "util_overallocated"
                 ]
             },
             "ProjectResourceRequest": {
                 "type": "object",
-                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline.",
+                "description": "Read/write serializer for project roster membership.\n\nresource_detail is read-only expanded; writes use the resource UUID FK.\neffective_max_units is computed as of today: units_override if set, else\nresource.max_units, capped by the member's workspace availability baseline for a\nreader who may see it (Scheduler and above, and the person themselves).",
                 "properties": {
                     "project": {
                         "type": "string",
@@ -103818,7 +103827,7 @@
                     "over_allocated_count": {
                         "type": "integer",
                         "readOnly": true,
-                        "description": "People whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
+                        "description": "People whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours booked and no capacity counts as over. A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
                     },
                     "over_allocated_weeks": {
                         "type": "string",
@@ -105326,7 +105335,7 @@
                         "type": "number",
                         "format": "double",
                         "readOnly": true,
-                        "description": "`hours` / `capacity_hours` x 100, to one decimal place."
+                        "description": "`hours` / `capacity_hours` x 100, to one decimal place. 0 when `capacity_hours` is 0; read `overallocated` for the verdict."
                     },
                     "load_health": {
                         "allOf": [
@@ -105335,7 +105344,7 @@
                             }
                         ],
                         "readOnly": true,
-                        "description": "The day's load verdict: `critical` above 100% load, `at_risk` from 85% to 100%, `on_track` below 85%.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical"
+                        "description": "The day's load verdict: `critical` when `overallocated`, `at_risk` from 85% to 100% load, `on_track` below 85%.\n\n* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical"
                     },
                     "load_band": {
                         "allOf": [
@@ -105349,7 +105358,8 @@
                     },
                     "overallocated": {
                         "type": "boolean",
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Over 100% load, or any hours booked on a day with no capacity."
                     },
                     "includes_estimate": {
                         "type": "boolean",
@@ -116810,7 +116820,7 @@
                         "type": "boolean",
                         "readOnly": true,
                         "default": false,
-                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all. The owner's workspace availability baseline caps it on the days it covers."
+                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all. The owner's workspace availability baseline caps it on the days it covers, for a reader who is Scheduler or above on the project or is that owner; other readers get the flag without that cap."
                     },
                     "assignee_load_includes_estimate": {
                         "type": "boolean",
@@ -121405,7 +121415,7 @@
                         "type": "boolean",
                         "readOnly": true,
                         "default": false,
-                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all. The owner's workspace availability baseline caps it on the days it covers."
+                        "description": "True when the units the task's owner holds on any single day across active tasks in this project exceed their capacity ON THIS PROJECT (tasks with no schedule dates count on every day). The owner is the user linked (Resource.user) to the task's FIRST assignment, the first entry of `assignments`: the `assignee`'s own assignment when there is one, else the first by resource name, then by assignment id. It is the `assignee` field only when the task has no assignment at all, and the flag is false when the first assignment's resource links to no user. The load is the TaskResource.units of resources linked to the owner via Resource.user; a task assigned to them (`assignee`) with no such row counts as full-time (1.0), see assignee_load_includes_estimate. Capacity is resolved in three steps: the roster units_override for the Resource that Resource.user links to the owner (0 included), else that Resource's max_units, else 1.0 for an owner with no Resource row at all. The owner's workspace availability baseline caps it on the days it covers, for a reader who is Scheduler or above on the project or is that owner; other readers get the flag without that cap."
                     },
                     "assignee_load_includes_estimate": {
                         "type": "boolean",
@@ -125615,7 +125625,7 @@
                     },
                     "overallocated": {
                         "type": "boolean",
-                        "description": "`load_pct` is over 100."
+                        "description": "`load_pct` is over 100, or work is booked in a week with no capacity."
                     },
                     "includes_estimate": {
                         "type": "boolean",
@@ -125668,7 +125678,7 @@
                     },
                     "overallocated": {
                         "type": "boolean",
-                        "description": "Over 100% in at least one week."
+                        "description": "Over-allocated in at least one week."
                     },
                     "includes_estimate": {
                         "type": "boolean",

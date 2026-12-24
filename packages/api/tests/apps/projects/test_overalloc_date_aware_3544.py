@@ -21,6 +21,7 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Project, Task, TaskStatus
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 from trueppm_api.apps.resources.models import Resource, TaskResource
 
 User = get_user_model()
@@ -218,7 +219,7 @@ class TestReadsAgree:
 
         warned = any(
             w["code"] == "resource_overallocated"
-            for w in _check_overallocation(res, str(project.pk))
+            for w in _check_overallocation(res, str(project.pk), EVERY_BASELINE)
         )
         resp = client.get(f"/api/v1/projects/{project.pk}/attention/")
         fed = any(i["type"] == "overallocation" for i in resp.data["items"])

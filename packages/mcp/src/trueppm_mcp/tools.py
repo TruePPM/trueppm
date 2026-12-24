@@ -1869,7 +1869,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
     ) -> dict[str, Any]:
         """Who is over-allocated on one project, as computed by the server. Read-only.
 
-        Each resource has ``overallocated`` (any day above 100% of capacity) and,
+        Each resource has ``overallocated`` (any day above 100% of capacity, or
+        with work booked and no capacity, where ``load_pct`` reads 0) and,
         for those, ``overallocated_days`` with ``load_pct``, the arithmetic behind it
         (``hours`` booked against ``capacity_hours``, which is ``hours_per_day`` times
         the capacity in effect that day) and the task ids. ``max_units`` is the lowest

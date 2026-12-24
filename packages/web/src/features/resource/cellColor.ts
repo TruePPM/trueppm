@@ -1,3 +1,10 @@
+import type { HeatmapResource } from '@/hooks/useResourceHeatmap';
+
+/** Whether a week is over-allocated: the server's verdict, or `util` from an older server. */
+export function isWeekOverallocated(resource: HeatmapResource, week: number): boolean {
+  return resource.util_overallocated?.[week] ?? resource.util[week] > 100;
+}
+
 export interface CellColor {
   bg: string;
   fg: string;
@@ -12,8 +19,14 @@ export interface CellColor {
  *  1–100%    → green ramp (brand-primary rgba), white text above 65% alpha
  *  101–110%  → red ramp begins, semantic-critical border, primary text
  *  >110%     → deep red, white text, semantic-critical border
+ *
+ * Over-allocated at 100% or less means work booked with no capacity: deep red.
  */
-export function cellColor(util: number): CellColor {
+export function cellColor(util: number, overallocated = util > 100): CellColor {
+  if (overallocated && util <= 100) {
+    return cellColor(130);
+  }
+
   if (util === 0) {
     return { bg: 'rgb(var(--neutral-surface-sunken))', fg: 'rgb(var(--neutral-text-disabled))' };
   }

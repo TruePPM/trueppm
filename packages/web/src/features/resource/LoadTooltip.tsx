@@ -62,7 +62,8 @@ export function LoadTooltip({
     >
       <div className="font-medium mb-1">{fmtUtcMedium(iso)}</div>
       <div className={`font-semibold ${LOAD_TEXT_CLASS[color]} mb-1`}>
-        {hours.toFixed(1)} h / {capacity.toFixed(1)} h ({Math.round(pct)}%)
+        {hours.toFixed(1)} h / {capacity.toFixed(1)} h (
+        {capacity > 0 ? `${Math.round(pct)}%` : 'no capacity'})
       </div>
       {taskIds.length > 0 && (
         <ul className="list-disc list-inside space-y-0.5 text-neutral-surface/80">

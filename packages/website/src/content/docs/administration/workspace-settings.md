@@ -462,7 +462,9 @@ as `availability_percent`, `availability_effective_from`, `availability_effectiv
 In 0.4 nothing reads the baseline. From 0.5 it will cap what a person can be allocated:
 load, over-allocation warnings and sprint capacity will measure against the baseline on
 the days it covers, wherever it is lower than the person's capacity from the resource
-catalog or the project roster. See
+catalog or the project roster. The lower capacity, and the dates it applies, will be visible
+on a project to its **Schedulers and above**; Viewers and Members will see it only for
+themselves. The note stays with workspace admins and the member. See
 [Workspace availability](/features/resources/#workspace-availability).
 :::
 

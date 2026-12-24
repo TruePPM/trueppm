@@ -211,7 +211,8 @@ See ADR-0774.
 A roster entry carries `units_override`, a per-project capacity override, and the
 read-only `effective_max_units` it resolves to (`units_override` when set — `0`
 included — else the resource's catalog-wide `max_units`). From 0.5 that figure will
-also be capped, as of today, by the workspace member's availability baseline.
+also be capped, as of today, by the workspace member's availability baseline, for a caller
+who may see it (Scheduler or above on the project, or that member).
 
 From 0.5 a roster entry will also carry an **engagement window and availability profile**
 (ADR-0190, phase 1), all writable by Resource Manager and above:
@@ -250,6 +251,13 @@ The capacity is the smaller of the first applicable value (`units_override`, els
 `max_units`, else `1.0`) and the baseline, on the days the baseline covers. A baseline of
 100 is the default and is ignored. A resource with no linked user has no baseline.
 
+The baseline will apply only for a caller who holds **Scheduler or above** on the project, or
+who is the person. For anyone else every figure, flag and source is computed without it, and
+nothing in the response says so. This covers `/project-resources/`, tasks,
+`/projects/{id}/attention/`, `/projects/{id}/overview/`, `/sprints/{id}/capacity/`, the
+warnings on sprint activation and `/me/active-sprints/`; two callers can therefore get
+different verdicts about one person. The other capacity reads require Scheduler.
+
 It is an [open enum](/api/stability/#open-and-exhaustive-enums): accept a value you do not
 recognize. `resource-contention` spans several projects, so it never says
 `project_override`.
@@ -266,15 +274,16 @@ A verdict about one person will also carry the figures it was computed from:
 | Read | Verdict | Computed from |
 |---|---|---|
 | `GET /projects/{id}/utilization/` | `days[].load_pct` | `days[].hours` ÷ `days[].capacity_hours` × 100. `capacity_hours` is `hours_per_day` × the capacity in effect that day. |
-| `GET /projects/{id}/resources/heatmap/` | `util[]` | `util_hours[]` ÷ `util_capacity_hours[]` × 100, one entry per week |
+| `GET /projects/{id}/resources/heatmap/` | `util[]` | `util_hours[]` ÷ `util_capacity_hours[]` × 100, one entry per week. `util_overallocated[]` is the verdict. |
 | `GET /projects/{id}/attention/`, `overallocation` items | the item | `peak_units` on `peak_date`, over `max_units`. All four keys are `null` on other item types. |
 | `POST /task-resources/`, `resource_overallocated` warning | the warning | `peak_units` on `peak_date`, over `max_units` |
 | `GET /sprints/{id}/capacity/` | `members[].is_over` | `committed_hours` over `available_hours`, which is `hours_per_day` × the capacity in effect on each working day, summed |
 | Task `assignee_is_overallocated` | the flag | Over `assignee_max_units`, which is `null` when the flag is `false` |
 
 `peak_date` is `null` when the load comes only from tasks with no schedule dates. A day or
-week with a capacity of `0` still reads 0 percent; the zero capacity is what tells it from
-an idle one. Totals over several people (`/resources/summary/`, the Overview's
+week with a capacity of `0` still reads 0 percent, because there is nothing to divide by.
+With any hours booked it will be over-allocated all the same: read `overallocated` or
+`util_overallocated` for the verdict, not the percentage. Totals over several people (`/resources/summary/`, the Overview's
 `team_utilization_pct`) carry no source, because the people in them can differ.
 
 From 0.5 the over-allocation reads that key on a person will measure the load of the
@@ -414,7 +423,8 @@ The response carries `as_of`, `window`, `weeks` (the Mondays), `scope`
 first; each with `cells[]` of `week_start`, `load_pct`, `overallocated` and
 `reason`), `over_allocated_count`, a payload `reason` (`no_projects`,
 `no_people` or `all_withheld` when `people` is empty) and `definitions`. A week with no working time
-has `load_pct: null` and `reason: "no_capacity"`. Capacity is the person's
+has `load_pct: null` and `reason: "no_capacity"`, and is `overallocated` when anything is
+booked in it. Capacity is the person's
 catalog-wide `max_units`, or their availability baseline on the days it is lower, not a
 roster override.
 

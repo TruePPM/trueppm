@@ -230,8 +230,10 @@ a permission error.
 The Team summary's **over-allocated** count above the heatmap counts the people with a red
 cell in its next 8 weeks, so it uses the same capacity as the grid: the person's units on
 this project's roster and the project calendar when they have no calendar of their own. The
-**Over-allocated** tile on the project Overview measures against each person's default
-units and own calendar instead, so the two can differ for someone on a part-time roster
+**Over-allocated** tile on the project Overview, shown to Schedulers and above, measures
+against each person's default units and own calendar instead (from 0.5, both counts will use
+[workspace availability](#workspace-availability) where it is lower), so the two can differ
+for someone on a part-time roster
 slot or in a week with a project holiday. The Team summary is also not shown until the
 schedule has been computed, where the Overview reads 0.
 
@@ -286,13 +288,17 @@ example 80% from July to September. That baseline will **cap** the person's capa
   A task before the baseline starts is measured against the usual capacity. Where a view
   shows one percentage for a whole window, it is the lowest in that window.
 - **100% means "not set".** It never lowers a max units value above `1.0`. `0%` is a real
-  value: the person has no capacity on those days.
+  value: the person has no capacity on those days, and any work booked on them is over capacity.
 - **It needs a linked person.** A resource with no user account has no baseline.
+- **Not everyone sees it.** On a project, the **Scheduler** role and above will see the capped
+  capacity and what it changes. A Viewer or Member will see the usual capacity, with nothing
+  to say that a colleague is available for less, except in their own figures. So the same
+  person can read as over capacity to a Scheduler and not to a Member.
 
 It applies to every view listed above, to a program's resource contention, to load across
 projects and to the allocation check. Two 45% bookings on a person at 80% will be over
 capacity, where before they fit. The API says when the baseline set the number
-(`member_availability`). The note on the baseline is shown only with the workspace member,
+(`member_availability`), to the same people. The note on the baseline is shown only with the workspace member,
 never on a project.
 
 The overallocation indicator on a task changes for a second reason: it compared every
@@ -387,7 +393,8 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
 - Cells are banded **<40 · 40–59 · 60–79 · 80–100 · ▲ 101–115 · ▲ >115** percent.
   Over-allocated cells carry a **▲** as well as a color, and a line above the grid
   says how many people are over capacity in the range.
-- A week with no working time (all of it time off) shows a dash, not 0%.
+- A week with no working time (all of it time off) shows a dash, not 0%. If work is
+  booked in it, it is over-allocated and carries the **▲**.
 - The grid is keyboard navigable: Tab reaches one cell, and the arrow keys, Home
   and End move from there.
 - The page states the definition and when the figures were computed. Both come
@@ -420,9 +427,10 @@ from a start date to an end date. A project has one booking per person. Send it
 with `?dry_run=1` to get the verdict without saving anything:
 
 - The ceiling is the person's own **max units**, so someone at `0.6` is over at 70%. A
-  lower [workspace availability](#workspace-availability) replaces it in the weeks it covers.
+  lower [workspace availability](#workspace-availability) replaces it on the days it covers.
 - Each week is judged on its busiest day across every project, counting only the
-  days of that week inside the booking's window. On a project, the booking and the
+  days of that week inside the booking's window. If the person's availability changes
+  during the week, it is judged on the day furthest over that day's ceiling. On a project, the booking and the
   person's assigned task units are not added together: the larger one counts.
   Tasks without scheduled dates, completed tasks, backlog tasks and a bare assignee
   do not count. Draft projects do not count; archived projects do, as on the
