@@ -18755,6 +18755,10 @@ class PhaseViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVie
             amend.record_from_request(self.request, instance.project, "add", [instance.pk])
             project_id_str = str(project_pk)
             task_id_str = str(instance.pk)
+            # A new phase is a committed leaf until it gets children, so it needs dates
+            # like any other new task. Live schedules refresh on the recalculation's
+            # events, not on ``task_created``.
+            _enqueue_recalculate(project_id_str)
             transaction.on_commit(
                 lambda: broadcast_board_event(project_id_str, "task_created", {"id": task_id_str})
             )

@@ -4320,7 +4320,7 @@ class ProgramRollupSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class ProgramScheduleLaneSerializer(serializers.Serializer[dict[str, Any]]):
-    """One project lane in :func:`compute_program_schedule`'s ``projects`` list (#3652)."""
+    """One project lane in :func:`render_program_schedule`'s ``projects`` list (#3652)."""
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
@@ -4339,7 +4339,7 @@ class ProgramScheduleLaneSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class ProgramScheduleTaskSerializer(serializers.Serializer[dict[str, Any]]):
-    """One task row in :func:`compute_program_schedule`'s ``tasks`` list (ADR-0120 D5, #3652).
+    """One task row in :func:`render_program_schedule`'s ``tasks`` list (ADR-0120 D5, #3652).
 
     Discriminated by ``is_external``. When ``False`` the requester can read the
     owning project and every field below is populated (mirrors the project
@@ -4380,7 +4380,7 @@ class ProgramScheduleTaskSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class ProgramScheduleLinkSerializer(serializers.Serializer[dict[str, Any]]):
-    """One leaf-level dependency edge in :func:`compute_program_schedule`'s ``links`` list."""
+    """One leaf-level dependency edge in :func:`render_program_schedule`'s ``links`` list."""
 
     predecessor_id = serializers.CharField(read_only=True)
     successor_id = serializers.CharField(read_only=True)
@@ -4392,7 +4392,7 @@ class ProgramScheduleLinkSerializer(serializers.Serializer[dict[str, Any]]):
 class ProgramScheduleSerializer(serializers.Serializer[dict[str, Any]]):
     """Response for ``GET /api/v1/programs/{id}/schedule/`` (ADR-0120 D3/D5, #3652).
 
-    Matches :func:`trueppm_api.apps.projects.program_schedule.compute_program_schedule`
+    Matches :func:`trueppm_api.apps.projects.program_schedule.render_program_schedule`
     exactly — see that function's docstring for the merge/redaction semantics.
     ``start_date``/``finish_date`` and every task-level date are ``null`` on the
     empty-graph path (no member project has a computed schedule yet).

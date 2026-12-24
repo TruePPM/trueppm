@@ -4,9 +4,9 @@
  * There is no program-level WebSocket channel in 0.3, so the program schedule
  * view subscribes to **each member project's** existing channel group and
  * refetches the compute-on-read `GET /programs/{id}/schedule/` whenever a
- * schedule-affecting event arrives. The merged program-true CPM is recomputed
- * on the server on read, so any per-project task/dependency/CPM change can move
- * the cross-project critical path.
+ * schedule-affecting event arrives. The server answers from the current state of
+ * every member project, so any per-project dependency/CPM change can move the
+ * cross-project critical path.
  *
  * Why a purpose-built socket instead of {@link useProjectWebSocket}: that hook
  * writes the shared scheduler/task-run/presence stores, which drive the global
@@ -36,12 +36,17 @@ const INVALIDATE_DEBOUNCE_MS = 300;
  * project's lifecycle is included; collaboration noise (comments, reactions,
  * presence) is deliberately excluded so the program schedule only refetches when
  * the chart can actually change.
+ *
+ * `task_created` is deliberately absent and `task_updated` is filtered by field
+ * (below): a write that can move a date, or add or remove a bar, requests a
+ * recalculation on the server, and `cpm_complete` reports it. Refetching on the
+ * write too would run the merged pass twice per edit for every open page, the first
+ * time before the recalculation it is waiting for (#4094).
  */
 const SCHEDULE_AFFECTING_EVENTS: ReadonlySet<string> = new Set([
   'task_dates_updated',
   'cpm_complete',
   'task_run_completed',
-  'task_created',
   'task_updated',
   'task_deleted',
   'tasks_reordered',
@@ -81,16 +86,33 @@ const SCHEDULE_AFFECTING_EVENTS: ReadonlySet<string> = new Set([
  */
 const NON_SCHEDULE_TASK_RUNS: ReadonlySet<string> = new Set(['scheduling.monte_carlo']);
 
+/**
+ * Fields this page shows that a `task_updated` can change with no recalculation
+ * behind it. The server skips the recalculation only for `name`, `notes`,
+ * `board_lane` and `deadline` (`_NON_SCHEDULE_TASK_FIELDS`), and of those the page
+ * renders the name alone, so a rename has no other signal. A field added to that
+ * server list and shown here must be added here too.
+ */
+const FIELDS_WITHOUT_RECALC: ReadonlySet<unknown> = new Set(['name']);
+
 /** Whether one socket frame can change the merged program schedule. */
 function isScheduleAffectingFrame(envelope: {
   event_type?: string;
-  payload?: { task_name?: unknown } | null;
+  payload?: { task_name?: unknown; changed_fields?: unknown } | null;
 }): boolean {
   const { event_type: eventType } = envelope;
   if (!eventType || !SCHEDULE_AFFECTING_EVENTS.has(eventType)) return false;
   if (eventType === 'task_run_completed') {
     const taskName = envelope.payload?.task_name;
     if (typeof taskName === 'string' && NON_SCHEDULE_TASK_RUNS.has(taskName)) return false;
+  }
+  if (eventType === 'task_updated') {
+    // A frame that names no fields (a token-authenticated inbound write) is "unknown",
+    // and unknown refetches.
+    const fields = envelope.payload?.changed_fields;
+    if (Array.isArray(fields) && fields.length > 0) {
+      return fields.some((field) => FIELDS_WITHOUT_RECALC.has(field));
+    }
   }
   return true;
 }
