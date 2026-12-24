@@ -70,6 +70,10 @@ class World:
                 self._persist(tasks, tasks, dep_type=self.rng.choice(["FS", "FS", "SS"]))
             if linked and i < 2:
                 self._persist(tasks, self.tasks[i + 1])
+        # These rows are never committed, so autovacuum cannot count them. After earlier tests
+        # in the same worker the planner can read the tables as empty and run joins for minutes.
+        with connection.cursor() as cursor:
+            cursor.execute("ANALYZE projects_project, projects_task, projects_dependency")
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
