@@ -130,7 +130,8 @@ export TRUEPPM_WT_BASE="$WTDIR"
 rnum="$(cd "$WTDIR/reltest" && bash "$WT" reserve adr 2>/dev/null)"
 check "reservation made inside the worktree"      "$([[ "$rnum" == "0217" ]]; echo $?)"
 check "ledger has the chore/reltest row"          "$(grep -q 'chore/reltest' "$D4/.git/trueppm-wt-reservations.tsv"; echo $?)"
-( cd "$D4" && bash "$WT" remove reltest >/dev/null 2>&1 )
+( cd "$D4" && bash "$WT" remove reltest >/dev/null 2>&1 ) || true  # the checks below say what happened
+check "an untracked .wt-reservation does not block remove" "$([[ ! -d "$WTDIR/reltest" ]]; echo $?)"
 check "ledger no longer has chore/reltest rows" \
   "$(! grep -q 'chore/reltest' "$D4/.git/trueppm-wt-reservations.tsv"; echo $?)"
 # After release, the freed number is reused on the next reservation.
@@ -191,7 +192,6 @@ check "cmd_new honors --adr/--no-adr"                "$(grep -qE '\-\-no-adr' "$
 check "remove releases reservations"                 "$(grep -q 'ledger_release_branch "\$rm_branch"' "$WT"; echo $?)"
 check "prune releases reservations"                  "$(grep -q 'ledger_release_branch "\$branch"' "$WT"; echo $?)"
 check "remove gates label-clear on issue state"      "$(grep -q 'issue_is_closed "\$rm_issue"' "$WT"; echo $?)"
-check ".wt-reservation is allowlisted in dirty check" "$(grep -q '\\.wt-reservation' "$WT"; echo $?)"
 CODE="$(grep -vE '^[[:space:]]*#' "$WT")"
 # Here-string, not a pipe (#3538): these two expect NO match, so `grep` drains the
 # stream and nothing is signalled today — but the shape is one match away from the
