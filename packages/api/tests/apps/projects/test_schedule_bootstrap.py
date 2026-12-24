@@ -74,6 +74,7 @@ EXPECTED_FIELDS = {
     "executor_kind",
     "agent_state",
     "server_version",
+    "effective_start_floor",
     "assignments",
     "labels",
 }
@@ -225,6 +226,8 @@ def _query_count(client: APIClient, project: Project) -> int:
 
 
 def test_query_count_does_not_grow_with_the_project(owner: Any, project: Project) -> None:
+    from trueppm_api.apps.projects.models import Sprint
+
     _tree(project)
     client = _client(owner)
     small = _query_count(client, project)
@@ -233,6 +236,19 @@ def test_query_count_does_not_grow_with_the_project(owner: Any, project: Project
         Task.objects.create(project=project, name=f"c{i}", wbs_path=f"{i}.1", duration=2)
         Task.objects.create(
             project=project, name=f"m{i}", wbs_path=f"{i}.2", duration=0, is_milestone=True
+        )
+        # Its own sprint per row: effective_start_floor reads the sprint (ADR-0168).
+        Task.objects.create(
+            project=project,
+            name=f"s{i}",
+            wbs_path=f"{i}.3",
+            duration=1,
+            sprint=Sprint.objects.create(
+                project=project,
+                name=f"S{i}",
+                start_date=date(2026, 1, 5),
+                finish_date=date(2026, 1, 16),
+            ),
         )
         assert parent.pk
     assert _query_count(client, project) == small

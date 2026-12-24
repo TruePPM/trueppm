@@ -97,6 +97,20 @@ export interface CpmTask {
    */
   plannedStart?: string | null;
   /**
+   * ISO date string — the start-no-earlier-than date the server schedules the task
+   * with (`effective_start_floor`, #5460): `plannedStart`, else its sprint's start
+   * (ADR-0168). Floors the early start only. The bar never paints from it, because
+   * the committed bar paints from the stored `planned_start`, which a sprint floor
+   * does not set. Absent, `plannedStart` is the floor.
+   */
+  startFloor?: string | null;
+  /**
+   * True for a fixed input in ANOTHER project (#5462), of which only the two early
+   * dates are known: `earlyStart` is then the server's `early_start` (the remaining
+   * work), not the span start.
+   */
+  external?: boolean;
+  /**
    * True for a predecessor from OUTSIDE the dragged cone (#5193): it constrains
    * cone members but is not itself previewed, so its result is not reported.
    */

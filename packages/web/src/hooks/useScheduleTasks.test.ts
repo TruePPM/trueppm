@@ -861,7 +861,7 @@ function makeApiDep(id: string) {
   };
 }
 
-function depPage(results: ReturnType<typeof makeApiDep>[], next: string | null = null) {
+function depPage(results: ApiDependency[], next: string | null = null) {
   return { data: { results, next, previous: null, count: results.length } };
 }
 
@@ -902,7 +902,7 @@ describe('useScheduleTasks dependency pagination (#773)', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     const depCalls = getMock.mock.calls.filter(([url]) => url === '/dependencies/');
-    expect(callParams(depCalls[0])).toEqual({ project: 'proj-1', page_size: 200 });
+    expect(callParams(depCalls[0])).toEqual({ involves_project: 'proj-1', page_size: 200 });
     expect(depCalls.map((c) => callParams(c).page).filter(Boolean)).toEqual([2]);
     expect(depCalls).toHaveLength(2);
   });
@@ -929,6 +929,60 @@ describe('useScheduleTasks dependency pagination (#773)', () => {
     const byId = Object.fromEntries(result.current.links!.map((l) => [l.id, l.isCritical]));
     expect(byId['dc']).toBe(true);
     expect(byId['dm']).toBe(false);
+  });
+
+  it('keeps a link from another project out of `links` and returns it as an anchor (#5462)', async () => {
+    const card = {
+      project_id: 'proj-2',
+      is_milestone: false,
+      early_start: '2027-03-01',
+      early_finish: '2027-03-12',
+      milestone_at_day_end: false,
+    };
+    const incoming = { predecessor: 'ext', successor: 'b', dep_type: 'FS' as const, lag: 0 };
+    getMock.mockImplementation((url: string) => {
+      if (url === '/tasks/') {
+        return Promise.resolve(
+          paginatedResponse([
+            { ...base, id: 'a' },
+            { ...base, id: 'b' },
+          ]),
+        );
+      }
+      if (url === '/dependencies/') {
+        return Promise.resolve(
+          depPage([
+            { id: 'local', predecessor: 'a', successor: 'b', dep_type: 'FS' as const, lag: 0 },
+            // Outgoing cross-project link: its predecessor is ours, so it stays in `links`.
+            {
+              id: 'out',
+              predecessor: 'a',
+              successor: 'ext',
+              dep_type: 'FS' as const,
+              lag: 0,
+              predecessor_card: { ...card, project_id: 'proj-1' },
+            },
+            { id: 'in', ...incoming, pending_acceptance: false, predecessor_card: card },
+            // Neither holds anything on the server: one is unaccepted, one undated.
+            { id: 'pending', ...incoming, pending_acceptance: true, predecessor_card: card },
+            { id: 'undated', ...incoming, predecessor_card: { ...card, early_start: null } },
+          ]),
+        );
+      }
+      return Promise.resolve(paginatedResponse([]));
+    });
+
+    const { result } = renderHook(() => useScheduleTasks('proj-1'), { wrapper: makeWrapper(qc) });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.links!.map((l) => l.id)).toEqual(['local', 'out']);
+    expect(result.current.externalLinks!.map((l) => l.id)).toEqual(['in']);
+    expect(result.current.externalLinks![0].externalPredecessor).toEqual({
+      start: '2027-03-01',
+      finish: '2027-03-12',
+      isMilestone: false,
+      milestoneAtDayEnd: false,
+    });
   });
 });
 
@@ -1426,6 +1480,7 @@ function slimRow(id: string, wbs: string, extra: Partial<TaskScheduleRow> = {}):
     remaining_duration: 3,
     percent_complete: 0,
     planned_start: null,
+    effective_start_floor: null,
     deadline: null,
     early_start: '2026-01-05',
     early_finish: '2026-01-07',

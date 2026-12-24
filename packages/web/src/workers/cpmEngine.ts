@@ -117,23 +117,33 @@
  * Every floor and input the preview omits on purpose. Each is an early-start
  * LOWER bound or a predecessor, so omitting it can only let the preview show a
  * date EARLIER than the server's; all are reconciled by the server on commit.
- * That direction holds for these omissions only: the link midnight of a fixed
- * milestone (above) is an approximate reading, and it is the one known way the
- * preview can still show a date a day or two LATER than the server's.
+ * That direction holds for these omissions only. Two approximate readings can
+ * show a date LATER than the server's: the link midnight of a fixed milestone
+ * (above), by a day or two, and a predecessor in another project (below), by at
+ * most the pull-in it withholds.
  *  - the project-start floor, which the pull-to-commit prompt (#868/#884)
  *    covers at commit time instead. A drag that pulls work before the project
  *    start now carries its successors back with it, so the preview can show a
  *    pre-project-start date the commit prompt then negotiates — the same
  *    disclosure the drag target itself has always had.
- *  - the sprint-start floor on a sprint task with no `planned_start` (ADR-0168).
- *    The server derives it as an engine input and stores nothing, so the web
- *    task carries no floor to send; the preview can slide such a task before
- *    its sprint until the API serves the effective floor (#5460).
- *  - predecessors in ANOTHER project of a linked program (ADR-0120 D3). The
- *    schedule view loads only this project's outgoing links and has no dates for
- *    the other project's tasks, so a task also held by a cross-project
- *    predecessor previews as pulled in when only its local one is (#5462).
  *  - the data date on a task the pass does not move (floor 3 above).
+ *
+ * The sprint-start floor (ADR-0168) is NOT omitted: the API serves each task's
+ * effective start floor and `CpmTask.startFloor` carries it (#5460). It floors the
+ * early start, never the painted span.
+ *
+ * A predecessor in ANOTHER project of a linked program (ADR-0120 D3) is a fixed
+ * anchor at its stored dates (`CpmTask.external`, #5462), because the client is
+ * sent only its two early dates. Three limits follow:
+ *  - a path that leaves this project and comes back is not followed, so a task
+ *    behind one stays where that anchor's stored dates hold it;
+ *  - an SS or SF link out of started work measures from its remaining-work start,
+ *    not the recorded start the server uses, which the API does not disclose;
+ *  - the anchor still holds when its project is a draft, which the server leaves
+ *    out of the program pass.
+ * Each can only overstate the hold, so an external bound is capped at the dates
+ * the server stored for the successor: it can keep a task where it is, never push
+ * it later.
  */
 
 import type { CpmEdge, CpmTask, PreviewMilestone, PreviewTaskResult } from './cpmWorker.types';
@@ -195,10 +205,10 @@ interface TaskState {
   /** Recorded `actual_start` in ms, or null — the in-progress ES floor. */
   actualStartMs: number | null;
   /**
-   * `planned_start` (SNET) in ms, already snapped to a working day, or null.
-   * An ES lower bound AND the span floor: the bar paints
-   * `max(planned_start, scheduled_start)` (ADR-0752), so this is the one piece
-   * of the incoming span that survives a task being re-placed (#3535).
+   * The start-no-earlier-than floor in ms, already snapped to a working day, or
+   * null: `planned_start`, else the sprint start the server floors a sprint task
+   * at (`CpmTask.startFloor`, #5460). An ES lower bound only; the span floor is
+   * {@link plannedStartRawMs}, which a sprint floor never sets.
    */
   plannedStartMs: number | null;
   /**
@@ -231,6 +241,11 @@ interface TaskState {
   baselineFinishMs: number;
   /** A predecessor from outside the dragged cone (#5193): constrains, is not reported. */
   fixedInput: boolean;
+  /** A fixed input in another project (#5462), read from its two early dates alone. */
+  external: boolean;
+  /** Where the last server run put the task: the cap on an external bound (#5462). */
+  storedStartMs: number;
+  storedInstantMs: number | null;
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -432,8 +447,10 @@ function edgeAnchor(edge: CpmEdge, source: TaskState): number {
   // A recorded non-working day reads at its working-time position (#4631,
   // #4702): a weekend finish is the close of Friday, a weekend start the opening
   // of Monday. Every other date here already sits on a working day.
-  const finish = prevWorkingDay(source.earlyFinishMs);
-  const start = nextWorkingDay(linkStartMs(source));
+  // Another project's dates sit on ITS calendar, which this pass does not have, so
+  // they are read as they are (#5462).
+  const finish = source.external ? source.earlyFinishMs : prevWorkingDay(source.earlyFinishMs);
+  const start = source.external ? source.earlyStartMs : nextWorkingDay(linkStartMs(source));
   switch (edge.type) {
     case 'FS':
       return finish + MS_PER_DAY;
@@ -544,8 +561,13 @@ function topologicalSort(
 function constraintFromEdge(edge: CpmEdge, source: TaskState, target: TaskState): number {
   // Lag is calendar days, snapped to the next working day after it is added to
   // the anchor (`edgeAnchor`, which is where a milestone source differs, #4079).
-  const bound = advanceCalendarDays(edgeAnchor(edge, source), edge.lag);
-  if (edge.type === 'FS' || edge.type === 'SS') return bound;
+  let bound = advanceCalendarDays(edgeAnchor(edge, source), edge.lag);
+  const boundsStart = edge.type === 'FS' || edge.type === 'SS';
+  if (source.external) {
+    // The anchor does not move, so the stored dates already satisfy it (#5462).
+    bound = Math.min(bound, boundsStart ? target.storedStartMs : target.baselineFinishMs);
+  }
+  if (boundsStart) return bound;
   // FF/SF bound the target's FINISH; translate that into the equivalent
   // earlyStart over the target's remaining duration.
   return startFromFinish(bound, target.effectiveDurationDays);
@@ -673,6 +695,7 @@ function buildPrepared(
     const followsWork = task.atDayEndHint ?? (predecessors.get(task.id) ?? []).length > 0;
     task.startDisplay = !followsWork;
     task.instantMs = followsWork ? task.earlyFinishMs + MS_PER_DAY : task.earlyStartMs;
+    task.storedInstantMs = task.instantMs;
     const preds = predecessors.get(task.id) ?? [];
     task.linkInstantMs = floorHeldLink(task, dataFloorMs, linkStartBase(preds, startBaseMs));
   }
@@ -966,10 +989,15 @@ function toTaskState(t: CpmTask): TaskState {
   // zero, and laying it out at that would collapse the bar to a single day.
   const effectiveDurationDays =
     isComplete || t.remainingDuration == null ? t.durationDays : t.remainingDuration;
+  const startFloor = t.startFloor ?? t.plannedStart;
+  const external = t.external ?? false;
+  const earlyStartMs = external
+    ? spanStartMs
+    : startFromFinish(earlyFinishMs, effectiveDurationDays);
 
   return {
     id: t.id,
-    earlyStartMs: startFromFinish(earlyFinishMs, effectiveDurationDays),
+    earlyStartMs,
     earlyFinishMs,
     spanStartMs,
     lateFinishMs: toMs(t.lateFinish),
@@ -986,7 +1014,7 @@ function toTaskState(t: CpmTask): TaskState {
     // Snapped on the way in, mirroring the server's
     // `_next_working_day(task.planned_start, cal)` — a SNET pinned to a Sunday
     // constrains the following Monday, not the Sunday.
-    plannedStartMs: t.plannedStart ? nextWorkingDay(toMs(t.plannedStart)) : null,
+    plannedStartMs: startFloor ? nextWorkingDay(toMs(startFloor)) : null,
     plannedStartRawMs: t.plannedStart ? toMs(t.plannedStart) : null,
     isMilestone: t.isMilestone,
     // Placeholder; `runCpmForwardPass` reads the real instant once it knows
@@ -1002,6 +1030,9 @@ function toTaskState(t: CpmTask): TaskState {
     name: t.name,
     baselineFinishMs: earlyFinishMs,
     fixedInput: t.fixedInput ?? false,
+    external,
+    storedStartMs: earlyStartMs,
+    storedInstantMs: null,
   };
 }
 
@@ -1195,8 +1226,8 @@ function applyResize(
   //  - no FF or SF link, or one the preview reads as later than the stored
   //    start (its model does not explain that start): the start holds;
   //  - the finish links sat BELOW the stored start: a start-side bound held it
-  //    there, possibly one this preview cannot see (a sprint, another project's
-  //    predecessor), and still does. The start can only move later;
+  //    there, possibly one this preview cannot see (the project start, a path
+  //    through another project), and still does. The start can only move later;
   //  - the finish links sat AT the stored start: they drove it. The start
   //    follows them, down to the start-side bounds the preview knows, including
   //    the project start, which the server takes off an SF-linked task only.
@@ -1322,13 +1353,12 @@ function setEarlyWindow(task: TaskState, earlyStartMs: number, spanFloorMs: numb
  * regard for where the task previously sat), so this is a convergence, not a
  * new rule.
  *
- * The constraint set is the server's minus the floors and inputs the file
- * header lists as omitted: the data date on a task the pass does not move
- * (floor 3 — a task it moves IS floored, #5463), the project start (#868/#884
- * handles it at commit), the sprint start (#5460) and cross-project
- * predecessors (#5462). All are ES lower bounds or predecessors, so omitting
- * them can only ever let the preview show a date EARLIER than the server's.
- * (The file header names the one reading that can err later.)
+ * The constraint set is the server's minus the floors the file header lists as
+ * omitted: the data date on a task the pass does not move (floor 3 — a task it
+ * moves IS floored, #5463) and the project start (#868/#884 handles it at
+ * commit). Both are ES lower bounds, so omitting them can only ever let the
+ * preview show a date EARLIER than the server's. (The file header names the two
+ * readings that can err later.)
  *
  * The dragged task is skipped: its start is the user's input, not something the
  * network derives. Completed tasks are skipped too — the server pins every one
@@ -1355,8 +1385,10 @@ function relaxForward(
     if (task.instantMs !== null) {
       const before = task.instantMs;
       placeMilestone(task, preds, stateMap, null, startBaseMs);
-      // A milestone the pass moves is floored at the data date too (#5463).
-      if (dataDateMs !== null && task.instantMs !== before && task.instantMs < dataDateMs) {
+      // A milestone the pass moves is floored at the data date too (#5463). One that
+      // lands exactly on it is placed again as well: on a tie the floor wins, which
+      // shows the milestone at the start of the data date (#5465).
+      if (dataDateMs !== null && task.instantMs !== before && task.instantMs <= dataDateMs) {
         placeMilestone(task, preds, stateMap, dataDateMs, startBaseMs);
       }
       continue;
@@ -1427,6 +1459,12 @@ function placeMilestone(
   // The latest predecessor proposal, for the floor-held link below (#5461).
   let predBest = -Infinity;
   let linked = false;
+  // An anchor in another project does not move, so the stored instant already
+  // satisfies it (#5462).
+  const capped = (source: TaskState, instantMs: number): number =>
+    source.external && task.storedInstantMs !== null
+      ? Math.min(instantMs, task.storedInstantMs)
+      : instantMs;
   for (const edge of preds) {
     const source = stateMap.get(edge.sourceId);
     if (!source) continue;
@@ -1435,13 +1473,13 @@ function placeMilestone(
     const seen: CpmEdge = edge.type === 'FF' ? { ...edge, type: 'FS' } : edge;
     if (seen.type === 'SF') {
       // The raw midnight closing the anchor day, plus the lag — never snapped.
-      const raw = edgeAnchor(seen, source) + (1 + seen.lag) * MS_PER_DAY;
+      const raw = capped(source, edgeAnchor(seen, source) + (1 + seen.lag) * MS_PER_DAY);
       const startDisplay = startReading(raw, false);
       offer(raw, startDisplay, instantDay(raw, startDisplay));
       if (raw > predBest) predBest = raw;
       continue;
     }
-    const raw = edgeAnchor(seen, source) + seen.lag * MS_PER_DAY;
+    const raw = capped(source, edgeAnchor(seen, source) + seen.lag * MS_PER_DAY);
     // A milestone predecessor's own reading is only the same midnight as `raw`
     // when the edge carries no lag (#4206 class, TS instance). A nonzero lag
     // lands on a different midnight, so a lagged edge must seed fresh, same as

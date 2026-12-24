@@ -43,6 +43,8 @@ export interface UseKeyboardRescheduleOptions {
   engine: GanttEngine | null;
   tasks: Task[];
   links: TaskLink[];
+  /** Links into these tasks from another project of the program (#5462). */
+  externalLinks?: TaskLink[];
   /** Polite aria-live ref — shared with useDragCpm for milestone slip messages. */
   ariaLiveRef: RefObject<HTMLDivElement | null>;
   /**
@@ -118,6 +120,7 @@ export function useKeyboardReschedule({
   engine,
   tasks,
   links,
+  externalLinks,
   ariaLiveRef,
   ariaAssertiveRef,
   keyboardModeRef,
@@ -143,6 +146,8 @@ export function useKeyboardReschedule({
   const linksRef = useRef(links);
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   useEffect(() => { linksRef.current = links; }, [links]);
+  const externalLinksRef = useRef(externalLinks);
+  useEffect(() => { externalLinksRef.current = externalLinks; }, [externalLinks]);
   // Same stable-ref treatment: read inside an engine event callback, and a
   // status-date change must not tear down and rebuild the key bindings.
   const statusDateRef = useRef(statusDate ?? null);
@@ -216,7 +221,12 @@ export function useKeyboardReschedule({
         newDelta,
         resolveWorkingDayPredicate(calendarRef.current),
       );
-      const subgraph = buildSubgraph(taskId, tasksRef.current, linksRef.current);
+      const subgraph = buildSubgraph(
+        taskId,
+        tasksRef.current,
+        linksRef.current,
+        externalLinksRef.current,
+      );
       const seq = ++seqRef.current;
 
       const msg: RecalcMessage = {

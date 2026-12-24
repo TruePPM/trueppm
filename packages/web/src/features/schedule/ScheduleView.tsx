@@ -1136,6 +1136,7 @@ export function ScheduleView() {
   const {
     tasks: rawTasks,
     links: rawLinks,
+    externalLinks,
     isLoading,
     error,
     isSlim,
@@ -2119,6 +2120,7 @@ export function ScheduleView() {
     engine,
     tasks: allTasks,
     links: allLinks,
+    externalLinks,
     ariaLiveRef,
     keyboardModeRef,
     statusDate,
@@ -2475,6 +2477,7 @@ export function ScheduleView() {
     engine,
     tasks: allTasks,
     links: allLinks,
+    externalLinks,
     ariaLiveRef,
     ariaAssertiveRef,
     keyboardModeRef,

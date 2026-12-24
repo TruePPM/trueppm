@@ -12,6 +12,9 @@
  *    not its finish, so the popover and the live region announce no downstream
  *    move.
  *
+ *  - #5460: a sprint task with no date of its own stops at its sprint start.
+ *  - #5462: a predecessor in another project of the program holds its successor.
+ *
  * Monday-to-Friday calendar; 2027-03-01 is a Monday.
  */
 import type { Page } from '@playwright/test';
@@ -207,5 +210,75 @@ test.describe('Schedule preview follows the server floors (#5458, #5459)', () =>
       /^No downstream tasks move; finish unchanged/,
     );
     await expect(live).not.toHaveText(/slips/);
+  });
+});
+
+test.describe('Schedule preview holds a task at its sprint and at other projects (#5460, #5462)', () => {
+  /** An accepted link from a task in another project, with the card the API sends. */
+  function incomingLink(successor: string) {
+    const card = (id: string, title: string, projectId: string, start: string, finish: string) => ({
+      id,
+      title,
+      hex_id: 'T-1',
+      project_id: projectId,
+      project_name: projectId === PROJECT_ID ? 'Preview Floors Project' : 'Site Works',
+      is_milestone: false,
+      early_start: start,
+      early_finish: finish,
+      is_critical: false,
+      milestone_at_day_end: false,
+    });
+    return {
+      id: 'dep-ext',
+      predecessor: 'ext1',
+      successor,
+      dep_type: 'FS',
+      lag: 0,
+      pending_acceptance: false,
+      predecessor_card: card('ext1', 'Permit', 'other-project', '2027-03-01', '2027-03-12'),
+      successor_card: card(successor, 'Pour slab', PROJECT_ID, '2027-03-15', '2027-03-17'),
+    };
+  }
+  const local = { id: 'dep1', predecessor: 'pf1', successor: 'pf2', dep_type: 'FS', lag: 0 };
+  // A (10d, 03-01 .. 03-12) -FS-> B (3d, 03-15 .. 03-17).
+  const excavate = task('pf1', 'Excavate', '2027-03-01', '2027-03-12', 10);
+  const pour = (extra: Record<string, unknown> = {}) =>
+    task('pf2', 'Pour slab', '2027-03-15', '2027-03-17', 3, { predecessor_count: 1, ...extra });
+
+  /** Shorten "Excavate" by `days` calendar days and return the popover's cascade line. */
+  async function shorten(page: Page, days: number) {
+    const a = await barRect(page, 'Excavate');
+    await pointerGesture(page, a.x + a.width - 4, a.y + a.height / 2, (-days * a.width) / 12);
+    await expect(page.getByRole('dialog', { name: /Resize task/ })).toBeVisible({ timeout: 5_000 });
+    return page.getByTestId('commit-popover-cascade');
+  }
+
+  test('a sprint task is pulled in only as far as its sprint start', async ({ page }) => {
+    await open(page, null, [excavate, pour({ effective_start_floor: '2027-03-08' })], [local]);
+    // 10d -> 3d. The server puts B at 03-08 .. 03-10, a week earlier, not at 03-04.
+    await expect(await shorten(page, 9)).toHaveText(/^1 downstream task moves; finish 7d earlier/);
+  });
+
+  test('a task also waiting on another project does not move', async ({ page }) => {
+    await open(page, null, [excavate, pour()], [local, incomingLink('pf2')]);
+    // 10d -> 2d. The server holds B behind Permit.
+    await expect(await shorten(page, 10)).toHaveText(/^No downstream tasks move; finish unchanged/);
+  });
+
+  test('a task dropped before its predecessor in another project says it is held', async ({
+    page,
+  }) => {
+    // Excavate is there to set the scale; only Permit holds the dropped task.
+    await open(page, null, [excavate, pour()], [incomingLink('pf2')]);
+    const scale = await barRect(page, 'Excavate');
+    const bar = await barRect(page, 'Pour slab');
+    await pointerGesture(
+      page,
+      bar.x + bar.width / 2,
+      bar.y + bar.height / 2,
+      (-7 * scale.width) / 12,
+    );
+    await expect(page.getByText(/can't start before .*15/)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByRole('dialog', { name: /Reschedule task/ })).toHaveCount(0);
   });
 });
