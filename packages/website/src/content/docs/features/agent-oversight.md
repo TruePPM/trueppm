@@ -169,7 +169,8 @@ lacks the other area, rather than sending them empty:
 - **Dependencies** also governs `unmodeled_predecessor_ids` and `unmodeled_dependency` on
   the sprint reforecast preview, `predecessor_count`, `is_blocked`, `readiness` and `schedule_variance_days` on a task
   (the last two also need Baselines read, and `readiness` and `schedule_variance_days` read dependency data) and `dependency_count` on
-  each row of a program's project list.
+  each row of a program's project list. From 0.5, it will also govern the `cause` and
+  `derivation_ref` of each row, and of the top slip, on baseline variance.
 
 One gap remains:
 

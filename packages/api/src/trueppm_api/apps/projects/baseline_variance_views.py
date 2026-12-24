@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -22,6 +22,7 @@ from trueppm_api.apps.access.permissions import (
     McpReadableViewMixin,
     McpScope,
 )
+from trueppm_api.apps.projects.agent_scope import apply_agent_strips
 from trueppm_api.apps.scheduling.calendars import project_sched_calendars
 from trueppm_api.apps.scheduling.derivation_summary import finish_causes
 
@@ -151,6 +152,18 @@ class BaselineVarianceView(McpReadableViewMixin, APIView):
     # Every figure here is a live date subtracted from a baseline snapshot, so a
     # ``baselines=none`` agent must not read it (#5118).
     agent_area = "baselines"
+    # ``cause`` names a driving predecessor and its link, and ``derivation_ref`` is the
+    # argument pair for the Dependencies-area derivation read, so both follow that area.
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        None: {
+            "dependencies": (
+                "results[].cause",
+                "results[].derivation_ref",
+                "summary.top_slip.cause",
+                "summary.top_slip.derivation_ref",
+            )
+        }
+    }
     # One CPM pass per page to derive each row's cause, so it shares the
     # derivation read's cost class and budget.
     mcp_compute_heavy = True
@@ -224,4 +237,6 @@ class BaselineVarianceView(McpReadableViewMixin, APIView):
             "summary": summary,
             "as_of": timezone.now(),
         }
-        return Response(BaselineVarianceSerializer(body).data, status=status.HTTP_200_OK)
+        data = BaselineVarianceSerializer(body).data
+        apply_agent_strips(data, request, self.agent_strips[None])
+        return Response(data, status=status.HTTP_200_OK)
