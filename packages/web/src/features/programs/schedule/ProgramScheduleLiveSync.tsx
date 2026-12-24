@@ -39,14 +39,23 @@ const INVALIDATE_DEBOUNCE_MS = 300;
  *
  * `task_created` is deliberately absent and `task_updated` is filtered by field
  * (below): a write that can move a date, or add or remove a bar, requests a
- * recalculation on the server, and `cpm_complete` reports it. Refetching on the
- * write too would run the merged pass twice per edit for every open page, the first
- * time before the recalculation it is waiting for (#4094).
+ * recalculation on the server, whose end reports it. Refetching on the write too
+ * would run the merged pass twice per edit for every open page, the first time
+ * before the recalculation it is waiting for (#4094).
+ *
+ * That makes every way a recalculation can end part of this set, not only
+ * `cpm_complete`: a refused run sends `task_run_failed`, a timed-out one
+ * `task_run_failed` and `cpm_error`, a canceled one `task_run_cancelled`. The edit
+ * is saved in all of them and this page's endpoint computes from the saved tasks, so
+ * without these the page would keep showing the plan from before the edit.
  */
 const SCHEDULE_AFFECTING_EVENTS: ReadonlySet<string> = new Set([
   'task_dates_updated',
   'cpm_complete',
+  'cpm_error',
   'task_run_completed',
+  'task_run_failed',
+  'task_run_cancelled',
   'task_updated',
   'task_deleted',
   'tasks_reordered',
@@ -78,13 +87,20 @@ const SCHEDULE_AFFECTING_EVENTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Task runs whose completion cannot move the merged schedule. A Monte Carlo run
+ * Task runs whose end, however it ends, cannot move the merged schedule. A Monte Carlo run
  * (#2273) only refreshes the project's forecast cache, and every member project's
  * forecast would otherwise trigger a merged-CPM refetch here. Keyed on the
  * `task_name` the server names on every terminal `task_run_*` event; an event
  * without one (an older API pod mid-rollout) still refetches, the safe direction.
  */
 const NON_SCHEDULE_TASK_RUNS: ReadonlySet<string> = new Set(['scheduling.monte_carlo']);
+
+/** The terminal task-run events, each of which names its `task_name`. */
+const TASK_RUN_ENDED_EVENTS: ReadonlySet<string> = new Set([
+  'task_run_completed',
+  'task_run_failed',
+  'task_run_cancelled',
+]);
 
 /**
  * Fields this page shows that a `task_updated` can change with no recalculation
@@ -102,7 +118,7 @@ function isScheduleAffectingFrame(envelope: {
 }): boolean {
   const { event_type: eventType } = envelope;
   if (!eventType || !SCHEDULE_AFFECTING_EVENTS.has(eventType)) return false;
-  if (eventType === 'task_run_completed') {
+  if (TASK_RUN_ENDED_EVENTS.has(eventType)) {
     const taskName = envelope.payload?.task_name;
     if (typeof taskName === 'string' && NON_SCHEDULE_TASK_RUNS.has(taskName)) return false;
   }

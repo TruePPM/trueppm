@@ -139,6 +139,31 @@ describe('ProgramScheduleLiveSync — per-project close codes (#4375)', () => {
     ).toBe(1);
   });
 
+  it('refetches when the recalculation is refused, times out or is canceled (#4094)', () => {
+    const edit = {
+      event_type: 'task_updated',
+      payload: { id: 't1', changed_fields: ['duration'] },
+    };
+    const ended = (event_type: string, task_name?: string) => ({
+      event_type,
+      payload: { task_run_id: 'r1', task_name },
+    });
+    const timeout = { event_type: 'cpm_error', payload: { error: 'timeout' } };
+    // The edit is saved but no cpm_complete will follow, so the failure is its only signal.
+    expect(refetchesAfter([edit, ended('task_run_failed', 'scheduling.recalculate')])).toBe(1);
+    expect(refetchesAfter([edit, ended('task_run_cancelled', 'scheduling.recalculate')])).toBe(1);
+    expect(refetchesAfter([edit, timeout])).toBe(1);
+    // A timeout sends both frames; the shared debounce makes them one refetch.
+    expect(
+      refetchesAfter([edit, ended('task_run_failed', 'scheduling.recalculate'), timeout]),
+    ).toBe(1);
+    // A forecast run that fails moved nothing; a run that names no task might have.
+    for (const event of ['task_run_failed', 'task_run_cancelled']) {
+      expect(refetchesAfter([ended(event, 'scheduling.monte_carlo')])).toBe(0);
+      expect(refetchesAfter([ended(event)])).toBe(1);
+    }
+  });
+
   it('refetches on a rename, which no recalculation reports (#4094)', () => {
     expect(
       refetchesAfter([

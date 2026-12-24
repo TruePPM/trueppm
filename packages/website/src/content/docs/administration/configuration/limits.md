@@ -64,7 +64,8 @@ A few behaviors are worth knowing:
 - **Reads that run the scheduling engine have their own, lower limits.** The
   schedule derivation (`TRUEPPM_THROTTLE_CPM_ON_READ_RATE`, 60/min) and the merged
   program schedule (`TRUEPPM_THROTTLE_PROGRAM_SCHEDULE_RATE`, 60/min) recompute the
-  critical path on every call. A program schedule read at the 5,000-task program
+  critical path on every call. From 0.5, program schedule reads will share one run
+  until something in the program changes. A program schedule read at the 5,000-task program
   limit took about 470 ms in testing, so one account at 60/min keeps about half a
   CPU core busy at most. At the general 1000/min limit it would be nearly eight
   cores. Lower these rates further on small API workers. See

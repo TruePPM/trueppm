@@ -201,8 +201,9 @@ class ProgramScheduleThrottle(UserRateThrottle):
     """Caps on-read program schedule computes per account (#2839).
 
     ``GET /programs/{id}/schedule/`` runs the deterministic CPM over every member
-    project's merged graph (up to ``MAX_PROGRAM_TASKS``) on each read, uncached, so
-    on the 1000/min account default a scripted loop is a compute amplifier.
+    project's merged graph (up to ``MAX_PROGRAM_TASKS``) on each read that finds a
+    change, so on the 1000/min account default a scripted loop against a program being
+    edited is a compute amplifier.
 
     Measured cost: a 5,000-task merged read (MAX_PROGRAM_TASKS, one or five member
     projects) takes ~460-480 ms end to end on a developer laptop against local
@@ -213,10 +214,12 @@ class ProgramScheduleThrottle(UserRateThrottle):
 
     That is below the live page's theoretical ceiling, on purpose. The page's
     member-project sockets share ONE 300 ms debounce, so an open tab sends at most
-    one refetch per window (200/min, whatever the member count). One edit refetches
-    when its async CPM pass commits: ``cpm_complete`` + ``task_dates_updated``
-    (sometimes ``task_run_completed``) arrive together, so usually one refetch per
-    edit, two when they straddle a window. 60/min trips at roughly 30-60 schedule
+    one refetch per window (200/min, whatever the member count). A task edit
+    refetches when its async CPM pass ends: ``cpm_complete``, ``task_dates_updated``
+    and ``task_run_completed`` arrive together, so usually one refetch per edit, two
+    when they straddle a window. A program with an accepted cross-project link usually
+    costs two: the per-project run hands off to the program pass and reports
+    ``task_run_completed`` without waiting for it. 60/min trips at roughly 30-60 schedule
     edits a minute across the whole program, per viewing account. Readers of an
     unchanged program share one pass (``program_schedule_cache``), so this bounds an
     account whose every read finds a change, not the usual cost. The
