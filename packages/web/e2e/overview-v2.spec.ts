@@ -11,6 +11,7 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { expectNoA11yViolationsBothThemes } from './fixtures/a11y';
+import { DEFAULT_USER } from './fixtures/api-mocks';
 
 const PID = 'e2e-overview-v2-00000000-0000-0000-0000-000000000098';
 
@@ -185,6 +186,8 @@ async function open(page: Page, forecast: Forecast, { baseline = true } = {}) {
   await setupCatchAll(page);
   await setupApiMocks(page, {
     tasks: [{ id: 't9', project: PID, name: 'Pour foundation' }],
+    // A workspace admin: only someone who can set rates gets the "Set rates in People" link.
+    user: { ...DEFAULT_USER, workspace_role: 300 },
   });
   const json = (body: unknown, status = 200) => ({
     status,
@@ -347,6 +350,10 @@ test.describe('shell v2 project overview', () => {
     await expect(page.getByTestId('overview2-tile')).toHaveCount(4);
     await expect(page.getByTestId('not-computable')).toContainText(
       'no cost rates are set for 9 of 12 people',
+    );
+    await expect(page.getByRole('link', { name: 'Set rates in People' })).toHaveAttribute(
+      'href',
+      '/people?view=rates',
     );
     await expect(page.getByRole('link', { name: 'Why this date?' })).toBeVisible();
     const drift = page.getByRole('region', { name: 'Baseline drift' });

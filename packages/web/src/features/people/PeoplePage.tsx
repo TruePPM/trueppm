@@ -9,7 +9,9 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useUpdateHomeOverride } from '@/hooks/useHomeOverride';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { FOCUS_RING } from '@/components/page2/classes';
+import { QueryErrorState } from '@/components/QueryErrorState';
 import { LoadHeatMap } from './LoadHeatMap';
+import { useRateAccess, type RateAccess } from './rates/useRateAccess';
 
 const TimesheetApprovalQueue = lazy(() =>
   import('@/features/timesheet/TimesheetApprovalQueue').then((m) => ({
@@ -21,20 +23,30 @@ const ResourcesPage = lazy(() =>
   import('@/features/resources/ResourcesPage').then((m) => ({ default: m.ResourcesPage })),
 );
 
-type PeopleView = 'capacity' | 'directory' | 'timesheets';
+const RatesPanel = lazy(() =>
+  import('./rates/RatesPanel').then((m) => ({ default: m.RatesPanel })),
+);
+
+const GrantsPanel = lazy(() =>
+  import('./rates/GrantsPanel').then((m) => ({ default: m.GrantsPanel })),
+);
+
+type PeopleView = 'capacity' | 'directory' | 'rates' | 'timesheets' | 'grants';
 const VIEWS: ReadonlyArray<{ key: PeopleView; label: string }> = [
   { key: 'capacity', label: 'Capacity' },
   { key: 'directory', label: 'Directory' },
+  { key: 'rates', label: 'Rates' },
   { key: 'timesheets', label: 'Timesheets' },
+  { key: 'grants', label: 'Grants' },
 ];
 
 /**
  * `/people` — the shell v2 People destination (#4761). Capacity first: the load
  * heat map over the projects where the viewer can read per-person load, with the
- * roster (the v1 resource catalog) as the second tab and the manager's timesheet approval
- * queue third (#4812; Pass 3 draws Directory | Capacity | Rates | Timesheets, but Capacity
- * stays the landing tab, and Rates is not built). Behind `shell_v2`: with the
- * flag off the route sends the person to the v1 catalog at `/resources`.
+ * roster (the v1 resource catalog) second. The one tab order is Capacity, Directory,
+ * Rates, Timesheets, Grants (ADR-1324, People tab order addendum). Rates shows only to a
+ * workspace admin or a Rate editor, and Grants only to a workspace admin. Behind
+ * `shell_v2`: with the flag off the route sends the person to the v1 catalog at `/resources`.
  */
 export function PeoplePage() {
   const v2 = useFeatureFlag(SHELL_V2_FLAG);
@@ -44,20 +56,32 @@ export function PeoplePage() {
 
 function PeoplePageBody() {
   const [params, setParams] = useSearchParams();
+  const access = useRateAccess();
   const requested = params.get('view');
-  const view: PeopleView = VIEWS.some((v) => v.key === requested) ? (requested as PeopleView) : 'capacity';
+  const view: PeopleView = VIEWS.some((v) => v.key === requested)
+    ? (requested as PeopleView)
+    : 'capacity';
+  const visible: Record<PeopleView, boolean> = {
+    capacity: true,
+    directory: true,
+    rates: access.status === 'allowed',
+    timesheets: true,
+    grants: access.isAdmin,
+  };
+  const tabs = VIEWS.filter((v) => visible[v.key]);
   const tabRefs = useRef(new Map<PeopleView, HTMLButtonElement>());
 
   const select = (next: PeopleView, focus = false) => {
     setParams(next === 'capacity' ? {} : { view: next }, { replace: true });
     if (focus) tabRefs.current.get(next)?.focus();
   };
-  const onTabKey = (e: KeyboardEvent) => {
+  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
-    const at = VIEWS.findIndex((v) => v.key === view);
+    // From the focused tab, not the open view: a link can open a view whose tab is hidden.
+    const at = tabs.findIndex((v) => tabRefs.current.get(v.key) === e.currentTarget);
     const step = e.key === 'ArrowRight' ? 1 : -1;
-    select(VIEWS[(at + step + VIEWS.length) % VIEWS.length].key, true);
+    select(tabs[(at + step + tabs.length) % tabs.length].key, true);
   };
 
   return (
@@ -69,9 +93,9 @@ function PeoplePageBody() {
       <div
         role="tablist"
         aria-label="People views"
-        className="mt-3 flex gap-1 border-b border-p1-hairline"
+        className="mt-3 flex gap-1 overflow-x-auto border-b border-p1-hairline"
       >
-        {VIEWS.map((v) => (
+        {tabs.map((v, i) => (
           <button
             key={v.key}
             ref={(el) => {
@@ -83,7 +107,7 @@ function PeoplePageBody() {
             id={`people-tab-${v.key}`}
             aria-selected={view === v.key}
             aria-controls={`people-panel-${v.key}`}
-            tabIndex={view === v.key ? 0 : -1}
+            tabIndex={view === v.key || (!visible[view] && i === 0) ? 0 : -1}
             onClick={() => select(v.key)}
             onKeyDown={onTabKey}
             className="-mb-px h-11 border-b-2 border-transparent px-3 text-sm text-p1-text-2 hover:text-p1-text-1 focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset aria-selected:border-p1-brand aria-selected:font-medium aria-selected:text-p1-text-1"
@@ -95,13 +119,27 @@ function PeoplePageBody() {
       <div
         role="tabpanel"
         id={`people-panel-${view}`}
-        aria-labelledby={`people-tab-${view}`}
+        {...(visible[view]
+          ? { 'aria-labelledby': `people-tab-${view}` }
+          : { 'aria-label': VIEWS.find((v) => v.key === view)?.label })}
         className="pt-4"
       >
-        {view === 'capacity' ? (
+        {!visible[view] ? (
+          <RatesUnavailable access={access} view={view} />
+        ) : view === 'capacity' ? (
           <CapacityPanel />
+        ) : view === 'rates' ? (
+          <Suspense fallback={<LoadingSkeleton label="Loading rates…" variant="rows" rows={5} />}>
+            <RatesPanel isAdmin={access.isAdmin} grant={access.grant} />
+          </Suspense>
+        ) : view === 'grants' ? (
+          <Suspense fallback={<LoadingSkeleton label="Loading grants…" variant="rows" rows={3} />}>
+            <GrantsPanel />
+          </Suspense>
         ) : view === 'timesheets' ? (
-          <Suspense fallback={<LoadingSkeleton label="Loading timesheets…" variant="rows" rows={4} />}>
+          <Suspense
+            fallback={<LoadingSkeleton label="Loading timesheets…" variant="rows" rows={4} />}
+          >
             <TimesheetApprovalQueue />
           </Suspense>
         ) : (
@@ -111,6 +149,29 @@ function PeoplePageBody() {
         )}
       </div>
     </div>
+  );
+}
+
+/** A link to Rates or Grants opened by someone who can't use it: say why, and who can help. */
+function RatesUnavailable({ access, view }: { access: RateAccess; view: PeopleView }) {
+  if (access.status === 'loading') {
+    return <LoadingSkeleton label="Checking your access…" variant="rows" rows={3} />;
+  }
+  if (access.status === 'unknown') {
+    return (
+      <QueryErrorState
+        variant="inline"
+        message="We couldn’t check whether you can see this."
+        onRetry={access.refetch}
+      />
+    );
+  }
+  return (
+    <p className="m-0 max-w-prose text-sm text-p1-text-2">
+      {view === 'grants'
+        ? 'Only workspace admins can see and change grants.'
+        : 'Only workspace admins and Rate editors can see rates. Ask a workspace admin to set a rate or to make you a Rate editor.'}
+    </p>
   );
 }
 

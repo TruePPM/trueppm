@@ -27,7 +27,7 @@ A figure that cannot be computed is stated in one line that names the missing in
 
 A missing budget has no link yet: a Project Manager or Owner sets it [through the API](/features/cost-model/#when-a-figure-cannot-be-computed). When no task has a planned duration, **Add durations in Schedule** opens the schedule.
 
-The **Set rates in People** link opens the project's People page. That page has no rate editor yet; a workspace admin sets rates [through the API](/features/cost-model/#changing-a-rate).
+The **Set rates in People** link opens [People › Rates](/features/cost-model/#people--rates). It is shown to workspace admins and Rate editors, the people who can set a rate. Everyone else is told to ask a workspace admin.
 
 ## Empty and error states
 

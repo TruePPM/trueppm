@@ -23,6 +23,8 @@ import {
 import type { SnapshotRow } from '@/components/page2/SnapshotPanel';
 import { StatusUpdatesSection } from '@/features/project/statusUpdates/StatusUpdatesSection';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { RATES_PATH } from '@/features/people/peoplePath';
+import { useRateAccess } from '@/features/people/rates/useRateAccess';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useProject } from '@/hooks/useProject';
@@ -550,6 +552,7 @@ function formatVariance(value: string, currency: string): string {
  * claim about rates they cannot see.
  */
 function CostVariance({ projectId }: { projectId: string }) {
+  const canSetRates = useRateAccess().status === 'allowed';
   const q = useQuery<Overview2Cost>({
     queryKey: ['project-cost', projectId],
     queryFn: async () => (await apiClient.get<Overview2Cost>(`/projects/${projectId}/cost/`)).data,
@@ -586,10 +589,14 @@ function CostVariance({ projectId }: { projectId: string }) {
       missing={costMissingText(cost)}
       fix={
         cv.reason === 'missing_rates' ? (
-          // TODO(#4810): the People rates editor is not built yet.
-          <Link className="text-p1-brand underline" to={`/projects/${projectId}/resources`}>
-            Set rates in People
-          </Link>
+          canSetRates ? (
+            <Link className="text-p1-brand underline" to={RATES_PATH}>
+              Set rates in People
+            </Link>
+          ) : (
+            // Most project admins can't set a rate, and the link would lead them to a refusal.
+            <span>Ask a workspace admin to set them.</span>
+          )
         ) : cv.reason === 'no_planned_duration' ? (
           <Link className="text-p1-brand underline" to={`/projects/${projectId}/schedule`}>
             Add durations in Schedule

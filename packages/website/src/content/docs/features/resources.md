@@ -379,7 +379,8 @@ you read load one project at a time, on that project's resource heatmap.
 With shell v2 on, the rail's **People** item opens `/people` on the **Capacity**
 tab: a heat map with one row per person and one column per week, eight weeks from
 the current one. The roster you know as the resource catalog is the second tab,
-**Directory**. A person's cell is their load that week across every project where
+**Directory**. Workspace admins and Rate editors also get a
+[**Rates**](/features/cost-model/#people--rates) tab. A person's cell is their load that week across every project where
 you hold the **Scheduler** role or above. That is the same role you need to read a
 project's own resource heatmap, so this view never shows you load you could not
 already see one project at a time. A Member or Viewer role on a project, and a

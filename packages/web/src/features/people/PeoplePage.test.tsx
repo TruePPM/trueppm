@@ -11,9 +11,10 @@ const home = vi.hoisted(() => ({
   mutate: vi.fn(),
   isError: false,
   online: true,
+  me: {} as Record<string, unknown>,
 }));
 vi.mock('@/hooks/useCurrentUser', () => ({
-  useCurrentUser: () => ({ user: { landing: home.landing } }),
+  useCurrentUser: () => ({ user: { landing: home.landing, ...home.me }, isLoading: false }),
 }));
 vi.mock('@/hooks/useHomeOverride', () => ({
   useUpdateHomeOverride: () => ({ mutate: home.mutate, isPending: false, isError: home.isError }),
@@ -26,6 +27,16 @@ vi.mock('@/features/timesheet/TimesheetApprovalQueue', () => ({
 vi.mock('@/features/resources/ResourcesPage', () => ({
   ResourcesPage: () => <div>directory-surface</div>,
 }));
+
+vi.mock('./rates/RatesPanel', () => ({
+  RatesPanel: ({ isAdmin }: { isAdmin: boolean }) => (
+    <div>rates-surface admin={String(isAdmin)}</div>
+  ),
+}));
+vi.mock('./rates/GrantsPanel', () => ({ GrantsPanel: () => <div>grants-surface</div> }));
+
+const GRANT = { scope_all: true, granted_by_name: 'Dana M.', granted_at: '2026-11-03T10:00:00Z' };
+const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent);
 
 const data = {
   as_of: new Date().toISOString(),
@@ -58,6 +69,7 @@ describe('PeoplePage', () => {
   beforeEach(() => {
     localStorage.clear();
     home.landing = { home: 'pm' };
+    home.me = { workspace_role: 100 };
     home.isError = false;
     home.online = true;
     home.mutate.mockClear();
@@ -94,7 +106,10 @@ describe('PeoplePage', () => {
   it('arrow keys cycle through all three tabs', () => {
     renderWithRouter(<PeoplePage />, { initialEntries: ['/people'] });
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Capacity' }), { key: 'ArrowLeft' });
-    expect(screen.getByRole('tab', { name: 'Timesheets' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Timesheets' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('opens the Directory from ?view=directory', async () => {
@@ -127,5 +142,41 @@ describe('PeoplePage', () => {
     renderWithRouter(<PeoplePage />, { initialEntries: ['/people'] });
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save your home screen');
     expect(screen.getByRole('button', { name: 'Make this my home' })).toBeDisabled();
+  });
+
+  it('shows a workspace admin every tab, in the one order', async () => {
+    home.me = { workspace_role: 300 };
+    renderWithRouter(<PeoplePage />, { initialEntries: ['/people'] });
+    expect(tabNames()).toEqual(['Capacity', 'Directory', 'Rates', 'Timesheets', 'Grants']);
+    expect(screen.getByRole('tab', { name: 'Capacity' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Rates' }));
+    expect(await screen.findByText('rates-surface admin=true')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Grants' }));
+    expect(await screen.findByText('grants-surface')).toBeInTheDocument();
+  });
+
+  it('shows a Rate editor Rates but not Grants', async () => {
+    home.me = { workspace_role: 100, rate_editor_grant: GRANT };
+    renderWithRouter(<PeoplePage />, { initialEntries: ['/people?view=rates'] });
+    expect(tabNames()).toEqual(['Capacity', 'Directory', 'Rates', 'Timesheets']);
+    expect(await screen.findByText('rates-surface admin=false')).toBeInTheDocument();
+  });
+
+  it('hides Rates from a member, and a link to it says who can help', () => {
+    renderWithRouter(<PeoplePage />, { initialEntries: ['/people?view=rates'] });
+    expect(tabNames()).toEqual(['Capacity', 'Directory', 'Timesheets']);
+    expect(screen.getByRole('tabpanel', { name: 'Rates' })).toHaveTextContent(
+      'Only workspace admins and Rate editors can see rates.',
+    );
+    expect(screen.queryByText(/rates-surface/)).toBeNull();
+    // The tab strip still has one tab stop although no visible tab is selected.
+    expect(screen.getByRole('tab', { name: 'Capacity' })).toHaveAttribute('tabindex', '0');
+  });
+
+  it('keeps Grants from a Rate editor who opens the link', () => {
+    home.me = { workspace_role: 100, rate_editor_grant: GRANT };
+    renderWithRouter(<PeoplePage />, { initialEntries: ['/people?view=grants'] });
+    expect(screen.queryByText('grants-surface')).toBeNull();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Only workspace admins');
   });
 });

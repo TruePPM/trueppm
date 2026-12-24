@@ -34,6 +34,10 @@ const h = vi.hoisted(() => ({
   role: 300 as number | null,
   methodology: 'HYBRID' as string,
   demo: false,
+  me: { workspace_role: 300 } as Record<string, unknown>,
+}));
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: h.me, isLoading: false }),
 }));
 vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({ role: h.role }),
@@ -539,6 +543,7 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     h.mc = { data: MC, isLoading: false, error: null };
     h.overview = OVERVIEW;
     h.cost = COST;
+    h.me = { workspace_role: 300 };
     h.role = 300;
     h.methodology = 'HYBRID';
   });
@@ -564,8 +569,27 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     expect(await screen.findByTestId('not-computable')).toHaveTextContent(
       'no cost rates are set for 9 of 12 people',
     );
-    expect(screen.getByRole('link', { name: 'Set rates in People' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Set rates in People' })).toHaveAttribute(
+      'href',
+      '/people?view=rates',
+    );
     expect(h.urls).toContain('/projects/p1/cost/');
+  });
+
+  it('offers the link to a Rate editor, and names who can help everyone else', async () => {
+    h.me = {
+      workspace_role: 100,
+      rate_editor_grant: { scope_all: true, granted_by_name: 'Dana', granted_at: '2026-11-03' },
+    };
+    const { unmount } = renderPage();
+    expect(await screen.findByRole('link', { name: 'Set rates in People' })).toBeInTheDocument();
+    unmount();
+    h.me = { workspace_role: 100, rate_editor_grant: null };
+    renderPage();
+    expect(await screen.findByTestId('not-computable')).toHaveTextContent(
+      'Ask a workspace admin to set them.',
+    );
+    expect(screen.queryByRole('link', { name: 'Set rates in People' })).not.toBeInTheDocument();
   });
 
   it('says cost did not load, and recovers on Retry', async () => {
