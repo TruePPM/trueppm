@@ -24,6 +24,7 @@ import {
 } from './projectSettingsNav';
 import { ProjectGeneralPage } from './project/ProjectGeneralPage';
 import { ProjectAccessPage } from './project/ProjectAccessPage';
+import { ProjectBudgetPage } from './project/ProjectBudgetPage';
 import { ProjectCalendarsPage } from './project/ProjectCalendarsPage';
 import { ProjectTeamPage } from './team/ProjectTeamPage';
 import { ProjectSignalPrivacyPage } from './signalPrivacy/ProjectSignalPrivacyPage';
@@ -203,6 +204,9 @@ export function ProjectSettingsPage() {
       </SettingsSection>
       <SettingsSection id="access">
         <ProjectAccessPage />
+      </SettingsSection>
+      <SettingsSection id="budget">
+        <ProjectBudgetPage />
       </SettingsSection>
       <SettingsSection id={TEAM_WORKFLOW_SECTION_ID}>
         <ProjectTeamWorkflowPage />

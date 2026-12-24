@@ -15,6 +15,7 @@ import {
   ShareIcon,
   PlugIcon,
   BellIcon,
+  BudgetIcon,
   AgentIcon,
   CopyIcon,
   SeededUntouchedIcon,
@@ -217,6 +218,16 @@ export function buildProjectSettingsNav({
           icon: (
             <NavIcon>
               <LockIcon aria-hidden="true" />
+            </NavIcon>
+          ),
+        },
+        {
+          id: 'budget',
+          label: 'Budget',
+          keywords: 'cost money currency actual spend bac',
+          icon: (
+            <NavIcon>
+              <BudgetIcon aria-hidden="true" />
             </NavIcon>
           ),
         },

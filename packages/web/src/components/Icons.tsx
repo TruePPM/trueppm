@@ -12,6 +12,27 @@ export interface IconProps {
   'data-testid'?: string;
 }
 
+/** Banknote: the project budget. */
+export function BudgetIcon({ className, ...rest }: IconProps) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...rest}
+    >
+      <rect x="1.75" y="4" width="12.5" height="8" rx="1" />
+      <circle cx="8" cy="8" r="1.75" />
+    </svg>
+  );
+}
+
 /** Clock — a circle with hour/minute hands; the "log time" affordance */
 export function ClockIcon({ className, ...rest }: IconProps) {
   return (

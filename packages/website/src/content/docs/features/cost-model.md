@@ -18,7 +18,7 @@ TruePPM computes cost from data you already keep:
 
 Nothing is entered twice. A contributor logs time the way they always have, and the cost follows from it.
 
-When 0.5 lands, rates are set in **People › Rates** (with the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on) or through the API. The budget and currency are set through the API, and the program overview shows the rolled-up cost KPIs.
+When 0.5 lands, rates are set in **People › Rates** (with the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on) or through the API. The budget is set in [Project settings › Budget](#set-a-budget) and the currency through the API. The [project Overview](/features/project-overview/#p80-cost-beside-the-p80-date) shows the P80 cost beside the P80 date, and the program overview shows the rolled-up cost KPIs.
 
 ## The three inputs
 
@@ -30,6 +30,17 @@ When 0.5 lands, rates are set in **People › Rates** (with the [shell v2 previe
 | **Currency** | Workspace settings | Workspace Admin or Owner | Everyone |
 
 A rate is a stand-in for what a person costs the organization, so it is **never** shown to a Member or a Viewer. That holds everywhere a rate or a cost figure could travel: the resource catalog, the project roster, the project's activity history, exports, share links, agent (MCP) reads, and the program rollup. In the program rollup, the cost KPIs show a number only to someone who is Program Manager or Owner on the program **and** Project Manager or Owner on every project in it. Everyone else sees **Restricted to managers of every project**.
+
+### Set a budget
+
+Open the project's **Settings › Budget**. The page is in both the current shell and the shell v2 preview.
+
+1. Type the total planned cost in **Budget**, without commas. Leave it empty for no budget. It is one number for the whole project: it is not split by month or by task.
+2. Press **Save changes**.
+
+Next to it the page shows three things you cannot change there: **Actual cost** (labor plus expenses to date, or the reason it cannot be computed), the workspace **Currency**, and **Who sees cost** (Project Managers and the Owner of the project). A workspace admin with no role on the project sees none of these amounts, only who to ask.
+
+Share links never carry a budget or a cost.
 
 ### One rate per resource, no history
 
@@ -126,7 +137,7 @@ A cost figure that is missing an input says which input is missing instead of sh
 
 | What you see | Why | What to do |
 |---|---|---|
-| **N projects have no budget** | A project, or one of the program's projects, has no budget, or a budget of 0 | A Project Manager sets `budget` on the project with `PATCH /api/v1/projects/{id}/` |
+| **N projects have no budget** | A project, or one of the program's projects, has no budget, or a budget of 0 | A Project Manager sets it in [Project settings › Budget](#set-a-budget), or with `PATCH /api/v1/projects/{id}/` (`budget`) |
 | **N people have no rate** | Someone who logged time on the project, or who is assigned to one of its tasks, has no rate. Their hours cannot be priced | A workspace admin or a [Rate editor](#rate-editors) sets each person's rate in [People › Rates](#people--rates), or with `POST /api/v1/resources/{id}/rate/`. A workspace admin can rate a deactivated resource too. If the person has **no resource at all** (their entry in the breakdown has no `resource_id`), first create one with their email address (`POST /api/v1/resources/`), then rate it. TruePPM matches a resource with no linked account to the person by email |
 | **No task durations** (`no_planned_duration`) | The project has no leaf tasks, or only milestones and other zero-duration tasks, so earned value has nothing to weight by. Cost variance and the forecasts are unavailable; budget utilization still computes. In the program rollup, cost variance leaves the project out of its total and counts it as not yet scheduled | Add the project's tasks with their durations |
 | **Restricted to managers of every project** | You are not Program Manager or above on the program, or not Project Manager or above on every project in it | Nothing; cost is restricted |
