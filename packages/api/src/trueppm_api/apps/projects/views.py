@@ -6233,7 +6233,10 @@ def annotate_tasks_queryset(
             Q(user_id=reader_id)
             | Exists(
                 ProjectMembership.live().filter(
-                    project_id=_pid2, user_id=reader_id, role__gte=Role.SCHEDULER
+                    project_id=_pid2,
+                    user_id=reader_id,
+                    role__gte=Role.SCHEDULER,
+                    project__is_deleted=False,
                 )
             )
         )
