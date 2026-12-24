@@ -299,16 +299,17 @@ test.describe('Schedule preview holds a task at its sprint and at other projects
 
       const dialog = page.getByRole('dialog', { name: /Reschedule task/ });
       await expect(dialog.locator('#schedule-commit-change')).toHaveText(
-        'Start no earlier than Mar 8',
+        'Saves: start no earlier than Mar 8',
       );
       await expect(page.getByTestId('commit-popover-held')).toContainText(
-        'A task in another project keeps this one at Mar 15',
+        'A task in another project holds this one at Mar 15.',
       );
       const reread = page.waitForResponse(
         (r) => r.request().method() === 'GET' && /\/api\/v1\/tasks\/\?/.test(r.url()),
       );
       await dialog.getByRole('button', { name: 'Reschedule' }).click();
       await expect(dialog).toHaveCount(0);
+      await expect(page.getByText('Saved: start no earlier than Mar 8.')).toBeVisible();
       expect(store.patches).toEqual([{ planned_start: '2027-03-08' }]);
       // The bar ends at the dates the server returned.
       await reread;

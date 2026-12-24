@@ -110,10 +110,26 @@ describe('ScheduleCommitPopover', () => {
         heldSaveIso: '2026-05-20',
       }),
     });
-    expect(screen.getByText('Start no earlier than May 20')).toBeInTheDocument();
-    expect(screen.queryByText(/→/)).toBeNull();
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      /another project keeps this one at Jun 5 in the preview\. The server decides when you save\./,
+      /^Saves: start no earlier than May 20 A task in another project holds this one at Jun 5 ?\. After you save, the schedule is recalculated and may keep it there\.$/,
+    );
+    expect(screen.queryByText(/→/)).toBeNull();
+    // Only the dates are monospaced, not the sentences around them.
+    expect(screen.getByText('May 20')).toHaveClass('tppm-mono');
+    expect(screen.getByText('May 20').parentElement).not.toHaveClass('tppm-mono');
+  });
+
+  it('keeps the move line and names the saved date when another project holds part of the move', () => {
+    renderPopover({
+      action: makeRescheduleAction({
+        oldStartIso: '2026-05-17',
+        newStartIso: '2026-06-05',
+        heldSaveIso: '2026-05-20',
+      }),
+    });
+    expect(screen.getByText('May 17 → Jun 5')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      /May 17 → Jun 5 Saves: start no earlier than May 20 A task in another project holds this one at Jun 5 ?\./,
     );
   });
 

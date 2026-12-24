@@ -352,7 +352,7 @@ export interface ResultMessage {
   forStartIso?: string | null;
   /**
    * True when `draggedStart` is held by a task in another project: the same pass
-   * without those anchors places the task earlier. Computed for a DRAG_MOVE only.
+   * without those anchors places the task earlier. Computed for a DRAG_MOVE and a RECALC.
    */
   heldByOtherProject?: boolean;
 }

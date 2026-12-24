@@ -26,10 +26,10 @@ export type CommitAction =
       oldStartIso: string;
       newStartIso: string;
       /**
-       * The start-no-earlier-than date Confirm saves, set only when the preview keeps
-       * the task where it is because of a task in another project. The dates then do
-       * not change on screen, so the popover names the date being saved instead of a
-       * move, and says who holds the task.
+       * The start-no-earlier-than date Confirm saves, set only when a task in another
+       * project holds the preview later than the drop. The bar then shows the held
+       * date, so the popover also names the date being saved and who holds the task.
+       * When the dates do not change on screen, the saved date replaces the move line.
        */
       heldSaveIso?: string;
       /** The preview worker's cascade summary — downstream count and finish shift (#4314). */
@@ -241,14 +241,30 @@ export function ScheduleCommitPopover({
   const verb = action.kind === 'reschedule' ? 'Reschedule' : 'Resize';
 
   const heldSaveIso = action.kind === 'reschedule' ? action.heldSaveIso : undefined;
+  // Only the dates are monospaced; the sentences around them are prose.
+  const date = (iso: string) => <span className="tppm-mono">{formatShortDate(iso)}</span>;
+  const savesLine = heldSaveIso ? (
+    <>
+      {demoRefusal ? 'Start' : 'Saves: start'} no earlier than {date(heldSaveIso)}
+    </>
+  ) : null;
+  const staysPut =
+    action.kind === 'reschedule' &&
+    Boolean(heldSaveIso) &&
+    action.oldStartIso === action.newStartIso;
   const heldNote =
-    action.kind === 'reschedule' && heldSaveIso && !demoRefusal
-      ? `A task in another project keeps this one at ${formatShortDate(action.newStartIso)} in the preview. The server decides when you save.`
-      : null;
+    action.kind === 'reschedule' && heldSaveIso && !demoRefusal ? (
+      <>
+        {!staysPut && <div>{savesLine}</div>}
+        <div>
+          A task in another project holds this one at {date(action.newStartIso)}. After you save,
+          the schedule is recalculated and may keep it there.
+        </div>
+      </>
+    ) : null;
 
-  const changeText = heldSaveIso
-    ? `Start no earlier than ${formatShortDate(heldSaveIso)}`
-    : action.kind === 'reschedule'
+  const changeText =
+    action.kind === 'reschedule'
       ? `${formatShortDate(action.oldStartIso)} → ${formatShortDate(action.newStartIso)}`
       : `${action.oldDurationDays}d → ${action.newDurationDays}d`;
 
@@ -295,9 +311,9 @@ export function ScheduleCommitPopover({
 
       <div
         id="schedule-commit-change"
-        className="mt-1 text-xs text-neutral-text-secondary tppm-mono"
+        className={`mt-1 text-xs text-neutral-text-secondary${staysPut ? '' : ' tppm-mono'}`}
       >
-        {changeText}
+        {staysPut ? savesLine : changeText}
       </div>
 
       {heldNote && (

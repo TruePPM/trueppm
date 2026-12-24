@@ -473,7 +473,8 @@ export function useScheduleCommit({
           kind: 'reschedule',
           oldStartIso: task.start,
           newStartIso: shown.newStart,
-          ...(staysPut ? { heldSaveIso: proposed.newStart } : {}),
+          // Whether the hold is total or partial, Confirm saves the raw drop.
+          ...(held?.byOtherProject ? { heldSaveIso: proposed.newStart } : {}),
         },
         originalStart: task.start,
         originalFinish: task.finish,
@@ -843,6 +844,12 @@ export function useScheduleCommit({
     rescheduleTask.mutate(payload, {
       onSuccess: () => {
         setState(null);
+        // The bar shows the held date, so a saved hold looks like nothing happened.
+        if (action.kind === 'reschedule' && action.heldSaveIso) {
+          setScheduleActionToast({
+            message: `Saved: start no earlier than ${formatDayLabel(action.heldSaveIso)}.`,
+          });
+        }
         if (ariaAssertiveRef.current) {
           ariaAssertiveRef.current.textContent =
             action.kind === 'reschedule' ? 'Reschedule confirmed.' : 'Resize confirmed.';
@@ -888,6 +895,7 @@ export function useScheduleCommit({
     revertEngine,
     setScheduleError,
     ariaAssertiveRef,
+    setScheduleActionToast,
   ]);
 
   // --- Project-start floor prompt handlers (#868) ---------------------------

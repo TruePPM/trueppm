@@ -10,12 +10,7 @@
  */
 
 import { vi, describe, it, expect, beforeEach, afterAll } from 'vitest';
-import type {
-  CpmEdge,
-  CpmTask,
-  ResultMessage,
-  WorkerRequest,
-} from './cpmWorker.types';
+import type { CpmEdge, CpmTask, ResultMessage, WorkerRequest } from './cpmWorker.types';
 
 // Importing the module registers `self.onmessage` as a side effect.
 import './cpmWorker';
@@ -98,9 +93,7 @@ describe('cpmWorker protocol', () => {
 
     expect(postSpy).toHaveBeenCalledTimes(2);
     expect(lastResult()?.seq).toBe(2);
-    expect(lastResult()?.results.find((r) => r.taskId === 'A')?.earlyStart).toBe(
-      '2025-01-14',
-    );
+    expect(lastResult()?.results.find((r) => r.taskId === 'A')?.earlyStart).toBe('2025-01-14');
   });
 
   it('drops moves after DRAG_END clears the resident subgraph', () => {
@@ -228,9 +221,7 @@ describe('cpmWorker protocol', () => {
 
       expect(postSpy).toHaveBeenCalledTimes(2);
       expect(lastResult()?.seq).toBe(2);
-      expect(lastResult()?.results.find((r) => r.taskId === 'A')?.earlyFinish).toBe(
-        '2025-01-15',
-      );
+      expect(lastResult()?.results.find((r) => r.taskId === 'A')?.earlyFinish).toBe('2025-01-15');
     });
 
     it('drops resize moves after RESIZE_END clears the resident subgraph', () => {
@@ -265,7 +256,10 @@ describe('cpmWorker protocol', () => {
 describe('cpmWorker calendar threading (#4170)', () => {
   // Wed 2025-01-15 is a holiday: a 5-day task dragged to Mon 01-13 works
   // 13, 14, 16, 17, 20 instead of finishing Fri 01-17.
-  const HOLIDAY = { working_days: 0b0011111, exceptions: [{ start: '2025-01-15', end: '2025-01-15' }] };
+  const HOLIDAY = {
+    working_days: 0b0011111,
+    exceptions: [{ start: '2025-01-15', end: '2025-01-15' }],
+  };
 
   const finishOf = (id: string) => lastResult()?.results.find((r) => r.taskId === id)?.earlyFinish;
 
@@ -300,8 +294,14 @@ describe('cpmWorker calendar threading (#4170)', () => {
   it('keeps the RESIZE_START calendar resident for every RESIZE_MOVE', () => {
     // On a calendar with Wed 01-08 off, the server placed 5-day A at Mon 01-06 ..
     // Mon 01-13. Growing it to 6 days lands on Tue 01-14 (Mon–Fri would say 01-13).
-    const midweek = { working_days: 0b0011111, exceptions: [{ start: '2025-01-08', end: '2025-01-08' }] };
-    const onCalendar = { tasks: [{ ...TASK_A, earlyFinish: '2025-01-13', lateFinish: '2025-01-13' }], edges: [] };
+    const midweek = {
+      working_days: 0b0011111,
+      exceptions: [{ start: '2025-01-08', end: '2025-01-08' }],
+    };
+    const onCalendar = {
+      tasks: [{ ...TASK_A, earlyFinish: '2025-01-13', lateFinish: '2025-01-13' }],
+      edges: [],
+    };
     send({ type: 'RESIZE_START', resizedTaskId: 'A', subgraph: onCalendar, calendar: midweek });
     send({ type: 'RESIZE_MOVE', seq: 5, newDurationDays: 6 });
     expect(finishOf('A')).toBe('2025-01-14');
@@ -356,10 +356,18 @@ describe('cpmWorker cascade summary (#4314)', () => {
     // The last link of the chain finishes latest; the preview carries only 10
     // results, so maxFinish must have been summarized before the cap.
     const all = runCpmForwardPass(chain(14).tasks, chain(14).edges, 'A', '2025-01-20');
-    const latest = all.results.map((x) => x.earlyFinish).sort().at(-1);
+    const latest = all.results
+      .map((x) => x.earlyFinish)
+      .sort()
+      .at(-1);
     expect(all.results.filter((x) => x.taskId !== 'A' && x.deltaDays !== 0)).toHaveLength(14);
     expect(r?.maxFinish).toBe(latest);
-    expect(r?.results.map((x) => x.earlyFinish).sort().at(-1)).not.toBe(latest);
+    expect(
+      r?.results
+        .map((x) => x.earlyFinish)
+        .sort()
+        .at(-1),
+    ).not.toBe(latest);
   });
 
   it('does not count a task whose deltaDays is 0', () => {
@@ -445,6 +453,18 @@ describe('cpmWorker held drop (#5194)', () => {
     ])('%s', (_name, tasks, edges, to, draggedStart, heldByOtherProject) => {
       expect(drop(tasks, edges, to)).toMatchObject({ draggedStart, heldByOtherProject });
     });
+  });
+
+  it('answers the other-project hold on a keyboard RECALC too', () => {
+    const X: CpmTask = { ...P, id: 'X', name: '', external: true };
+    send({
+      type: 'RECALC',
+      seq: 1,
+      draggedTaskId: 'A',
+      newStartIso: '2025-01-08',
+      subgraph: { tasks: [X, A], edges: [{ ...FS, sourceId: 'X' } as CpmEdge] },
+    });
+    expect(lastResult()).toMatchObject({ heldByOtherProject: true });
   });
 
   it('answers no drop on a resize', () => {

@@ -134,7 +134,9 @@
  *
  * A predecessor in ANOTHER project of a linked program (ADR-0120 D3) is a fixed
  * anchor at its stored dates (`CpmTask.external`, #5462), because the client is
- * sent only its two early dates. Three limits can only overstate the hold:
+ * sent only its two early dates. When the edited project is itself a draft, the
+ * server applies no incoming cross-project link, so the hooks are given no anchors.
+ * Three limits can only overstate the hold:
  *  - a path that leaves this project and comes back is not followed, so a task
  *    behind one stays where that anchor's stored dates hold it;
  *  - an SS or SF link out of started work measures from its remaining-work start,

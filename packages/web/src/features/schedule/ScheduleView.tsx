@@ -2111,6 +2111,9 @@ export function ScheduleView() {
   // `data_date` (#5212) rather than computed here, so the preview's `?? today`
   // is the project's local today, not the browser's UTC one.
   const statusDate = previewDataDate(projectDetail);
+  // The server applies no incoming cross-project link to a project that is itself
+  // a draft, so neither preview path anchors on one.
+  const previewExternalLinks = projectDetail?.lifecycle === 'draft' ? undefined : externalLinks;
 
   // Drag CPM preview — wires engine events + Web Worker (issue #19). Uses the
   // full dependency graph (`allLinks`), NOT the paint-filtered `links`: the live
@@ -2120,7 +2123,7 @@ export function ScheduleView() {
     engine,
     tasks: allTasks,
     links: allLinks,
-    externalLinks,
+    externalLinks: previewExternalLinks,
     ariaLiveRef,
     keyboardModeRef,
     statusDate,
@@ -2477,7 +2480,7 @@ export function ScheduleView() {
     engine,
     tasks: allTasks,
     links: allLinks,
-    externalLinks,
+    externalLinks: previewExternalLinks,
     ariaLiveRef,
     ariaAssertiveRef,
     keyboardModeRef,

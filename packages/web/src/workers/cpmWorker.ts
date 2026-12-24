@@ -66,20 +66,17 @@ let residentPrepared: PreparedForwardPass | null = null;
 // the dragged task itself; null otherwise, so an ordinary drag runs one pass a move.
 let residentOwnNetwork: PreparedForwardPass | null = null;
 
-/** Prepare `subgraph` without other projects' tasks, if one is a predecessor of `taskId`. */
-function prepareOwnNetwork(
+/** `subgraph` without other projects' tasks, if one is a predecessor of `taskId`. */
+function ownNetwork(
   { tasks, edges }: { tasks: CpmTask[]; edges: CpmEdge[] },
   taskId: string,
-): PreparedForwardPass | null {
+): { tasks: CpmTask[]; edges: CpmEdge[] } | null {
   const external = new Set(tasks.filter((t) => t.external).map((t) => t.id));
   if (!edges.some((e) => e.targetId === taskId && external.has(e.sourceId))) return null;
-  return prepareCpmForwardPass(
-    tasks.filter((t) => !external.has(t.id)),
-    edges.filter((e) => !external.has(e.sourceId)),
-    residentCalendar,
-    residentStatusDate,
-    residentProjectStart,
-  );
+  return {
+    tasks: tasks.filter((t) => !external.has(t.id)),
+    edges: edges.filter((e) => !external.has(e.sourceId)),
+  };
 }
 
 /** Whether `held` sits later than `free`; within a day, a milestone's end is later. */
@@ -104,7 +101,18 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         residentStatusDate,
         residentProjectStart,
       );
-      residentOwnNetwork = prepareOwnNetwork(msg.subgraph, msg.draggedTaskId);
+      {
+        const own = ownNetwork(msg.subgraph, msg.draggedTaskId);
+        residentOwnNetwork =
+          own &&
+          prepareCpmForwardPass(
+            own.tasks,
+            own.edges,
+            residentCalendar,
+            residentStatusDate,
+            residentProjectStart,
+          );
+      }
       residentMode = 'drag';
       return;
 
@@ -262,14 +270,26 @@ function postResult(
   calendar: PreviewCalendar | null,
   projectStart: string | null,
 ): void {
-  const { results, worstMilestone } = runCpmForwardPass(
-    tasks,
-    edges,
+  const pass = (network: { tasks: CpmTask[]; edges: CpmEdge[] }) =>
+    runCpmForwardPass(
+      network.tasks,
+      network.edges,
+      draggedTaskId,
+      newStartIso,
+      statusDate,
+      calendar,
+      projectStart,
+    );
+  const { results, worstMilestone } = pass({ tasks, edges });
+  const own = ownNetwork({ tasks, edges }, draggedTaskId);
+  const held = results.find((r) => r.taskId === draggedTaskId);
+  const free = own ? pass(own).results.find((r) => r.taskId === draggedTaskId) : undefined;
+  emitResult(
     draggedTaskId,
+    results,
+    worstMilestone,
+    seq,
     newStartIso,
-    statusDate,
-    calendar,
-    projectStart,
+    held !== undefined && free !== undefined && isLater(held, free),
   );
-  emitResult(draggedTaskId, results, worstMilestone, seq, newStartIso);
 }

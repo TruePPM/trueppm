@@ -391,6 +391,22 @@ describe('useScheduleCommit', () => {
           { demoRefusalHandled: true },
         ),
       );
+      await waitFor(() =>
+        expect(useScheduleStore.getState().scheduleActionToast?.message).toBe(
+          'Saved: start no earlier than Jan 5.',
+        ),
+      );
+    });
+
+    it('names the saved date when another project holds only part of the move', () => {
+      const engine = new ControllableEngine();
+      const { result } = renderCommit(engine);
+      heldBy('t1', '2026-01-08', '2026-01-04', false, true);
+      act(() => engine.emit('drag-task-end', { id: 't1', left: 3, cancelled: false }));
+      expect(result.current.state!.action).toMatchObject({
+        newStartIso: '2026-01-08',
+        heldSaveIso: '2026-01-05',
+      });
     });
 
     it('ignores a reply that lands after the popover opened — it keeps the raw drop', () => {
@@ -1984,7 +2000,10 @@ describe('useScheduleCommit — reschedules land on the composed calendar (#4170
   it('snap-to-floor steps off a holiday floor and draws a working-day finish', async () => {
     const engine = new ControllableEngine();
     const { result } = renderCommit(engine, {
-      calendar: { working_days: 0b0011111, exceptions: [{ start: '2026-01-20', end: '2026-01-20' }] },
+      calendar: {
+        working_days: 0b0011111,
+        exceptions: [{ start: '2026-01-20', end: '2026-01-20' }],
+      },
       projectStartDate: '2026-01-20',
       effectiveFloorDate: '2026-01-20',
     });
