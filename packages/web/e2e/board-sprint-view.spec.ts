@@ -387,3 +387,28 @@ test.describe('Board sprint view (#429 / chrome #1138 #1141)', () => {
       .toBe(true);
   });
 });
+
+test.describe('Board sprint strip', () => {
+  for (const [width, height, target] of [
+    [1280, 800, 'card'],
+    [390, 844, 'column'],
+  ] as const) {
+    test(`at ${width}x${height} the ${target} is on the first screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await setup(page);
+      await page.goto(`${BASE_URL}/board`);
+      const strip = page.getByRole('button', { name: /Atlas 4.*(Day|Completed|Starts)/ });
+      await expect(strip).toHaveAttribute('aria-expanded', 'false');
+      // Desktop asserts a card; the phone list asserts its first column heading.
+      const first =
+        target === 'card'
+          ? page.getByText('In the sprint', { exact: true }).first()
+          : page.getByText(/next up/i).first();
+      await expect(first).toBeInViewport();
+      await strip.click();
+      await expect(page.getByRole('button', { name: 'Hide sprint details' })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Hide sprint details' })).toBeVisible();
+    });
+  }
+});

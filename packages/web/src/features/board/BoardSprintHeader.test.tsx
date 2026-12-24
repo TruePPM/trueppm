@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { BoardSprintHeader } from './BoardSprintHeader';
@@ -79,6 +79,8 @@ beforeEach(() => {
   // Mid-window so phase === 'during', Day 7 of 14.
   vi.setSystemTime(new Date('2026-03-10T12:00:00'));
   vi.clearAllMocks();
+  // These cases read the expanded panel; the collapsed default has its own block.
+  window.localStorage.setItem('trueppm.board.sprintHeader.expanded', 'true');
 });
 
 // Restore real timers so fake timers don't leak into the next file in the
@@ -166,5 +168,26 @@ describe('BoardSprintHeader (#1138)', () => {
     expect(screen.getByText('Closed')).toBeInTheDocument();
     // After-phase counter reads "Completed {finish}".
     expect(screen.getByLabelText(/Completed/)).toBeInTheDocument();
+  });
+});
+
+describe('BoardSprintHeader collapsed strip', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it('is collapsed by default, expands, and remembers the choice', () => {
+    mockSprintData(makeSprint());
+    const view = renderWithProviders(<BoardSprintHeader sprint={makeSprint()} projectId="p1" />);
+    const strip = screen.getByRole('button', { name: /Sprint 24/ });
+    expect(strip).toHaveAttribute('aria-expanded', 'false');
+    expect(strip).toHaveTextContent('Day 7 of 14');
+    expect(strip).toHaveTextContent('40 pts');
+    fireEvent.click(strip);
+    expect(screen.getByRole('button', { name: 'Hide sprint details' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    view.unmount();
+    renderWithProviders(<BoardSprintHeader sprint={makeSprint()} projectId="p1" />);
+    expect(screen.getByRole('button', { name: 'Hide sprint details' })).toBeInTheDocument();
   });
 });
