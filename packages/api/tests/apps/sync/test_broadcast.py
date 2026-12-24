@@ -1368,6 +1368,9 @@ def test_the_row_bound_used_to_skip_measuring_holds(replay_project: Any) -> None
         assert len(json.dumps(row)) < _MAX_DELTA_ROW_BYTES
 
 
+# The persist step hops through database_sync_to_async, which closes stale
+# connections on the worker thread even though the persist itself is patched.
+@pytest.mark.django_db
 @pytest.mark.asyncio
 async def test_the_async_helper_applies_the_same_cap(settings: Any) -> None:
     settings.TRUEPPM_WS_MAX_DELTA_BYTES = 20_000
