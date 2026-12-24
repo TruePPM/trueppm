@@ -393,7 +393,7 @@ export function UnscheduledTaskRow({
           <div
             ref={menuRef}
             // A dialog, not a menu: it holds a date form. The quick actions are the menu.
-            role="dialog" // dropdown-scroll-ok: grandfathered hand-rolled spec (rule 260); content is 0-2 quick actions + a compact date form, provably bounded
+            role="dialog"
             aria-label={`Actions for ${task.name}`}
             tabIndex={-1}
             onKeyDown={handleMenuKeyDown}
@@ -401,7 +401,11 @@ export function UnscheduledTaskRow({
             className="z-50 bg-neutral-surface border border-neutral-border rounded-card py-2"
           >
             {quickActions.length > 0 && (
-              <div role="menu" aria-label="Quick dates" className="px-1 pb-1 flex flex-col">
+              <div
+                role="menu" // dropdown-scroll-ok: 0-2 quick actions, provably bounded
+                aria-label="Quick dates"
+                className="px-1 pb-1 flex flex-col"
+              >
                 {quickActions.map((a) => (
                   <button
                     key={a.key}
