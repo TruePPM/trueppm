@@ -59,6 +59,9 @@ vi.mock('@/hooks/useProject', async (importOriginal) => ({
 import { useBurnChart } from './hooks/useBurnChart';
 import { useProject } from '@/hooks/useProject';
 import { useSprintBurndown } from '@/hooks/useSprints';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mockUseBurnChart = vi.mocked(useBurnChart);
 const mockUseSprintBurndown = vi.mocked(useSprintBurndown);
@@ -957,7 +960,9 @@ describe('BurnTooltip — reads the Recharts payload array', () => {
       <BurnTooltip
         active
         payload={[
-          { payload: { date: '2026-04-14', remaining: null, completed: null, scope: 40, ideal: 0 } },
+          {
+            payload: { date: '2026-04-14', remaining: null, completed: null, scope: 40, ideal: 0 },
+          },
         ]}
         label="2026-04-14"
         variant="burndown"
@@ -1154,22 +1159,19 @@ describe('BurnChart — sprint trend, forecast & scope legend', () => {
     const { startIso, finishIso, todayIso } = activeWindow();
     // Barely burned (remaining 18 of 20) → actual well above ideal → behind,
     // and a small positive burn rate → a finite forecast date.
-    mockTrendSprint(
-      { start_date: startIso, finish_date: finishIso },
-      [
-        {
-          id: 'sn-b',
-          snapshot_date: todayIso,
-          remaining_points: 0,
-          remaining_task_count: 18,
-          completed_points: 0,
-          completed_task_count: 2,
-          scope_change_points: 0,
-          scope_change_task_count: 0,
-          created_at: todayIso + 'T00:00:00Z',
-        },
-      ],
-    );
+    mockTrendSprint({ start_date: startIso, finish_date: finishIso }, [
+      {
+        id: 'sn-b',
+        snapshot_date: todayIso,
+        remaining_points: 0,
+        remaining_task_count: 18,
+        completed_points: 0,
+        completed_task_count: 2,
+        scope_change_points: 0,
+        scope_change_task_count: 0,
+        created_at: todayIso + 'T00:00:00Z',
+      },
+    ]);
     renderWithProviders(<BurnChart sprintId="sp-t" compact={false} />);
     expect(screen.getByText(/behind of/i)).toBeInTheDocument();
     expect(screen.getByText(/forecast close/i)).toBeInTheDocument();
@@ -1178,22 +1180,19 @@ describe('BurnChart — sprint trend, forecast & scope legend', () => {
   it('omits the forecast date when nothing has burned (burn rate not positive)', () => {
     const { startIso, finishIso, todayIso } = activeWindow();
     // remaining === committed → burnRate 0 → no forecast date.
-    mockTrendSprint(
-      { start_date: startIso, finish_date: finishIso },
-      [
-        {
-          id: 'sn-z',
-          snapshot_date: todayIso,
-          remaining_points: 0,
-          remaining_task_count: 20,
-          completed_points: 0,
-          completed_task_count: 0,
-          scope_change_points: 0,
-          scope_change_task_count: 0,
-          created_at: todayIso + 'T00:00:00Z',
-        },
-      ],
-    );
+    mockTrendSprint({ start_date: startIso, finish_date: finishIso }, [
+      {
+        id: 'sn-z',
+        snapshot_date: todayIso,
+        remaining_points: 0,
+        remaining_task_count: 20,
+        completed_points: 0,
+        completed_task_count: 0,
+        scope_change_points: 0,
+        scope_change_task_count: 0,
+        created_at: todayIso + 'T00:00:00Z',
+      },
+    ]);
     renderWithProviders(<BurnChart sprintId="sp-t" />);
     expect(screen.getByText(/behind of/i)).toBeInTheDocument();
     expect(screen.queryByText(/forecast close/i)).not.toBeInTheDocument();

@@ -374,7 +374,7 @@ export function UnscheduledTaskRow({
           ref={buttonRef}
           type="button"
           aria-label={`Actions for ${task.name}`}
-          aria-haspopup={isBacklog ? 'dialog' : 'menu'}
+          aria-haspopup="dialog"
           aria-expanded={isBacklog ? undefined : menuOpen}
           className="w-6 h-6 flex items-center justify-center rounded-control text-neutral-text-secondary
             hover:text-neutral-text-primary hover:bg-neutral-surface-raised
@@ -391,14 +391,16 @@ export function UnscheduledTaskRow({
         createPortal(
           <div
             ref={menuRef}
-            role="menu" // dropdown-scroll-ok: grandfathered hand-rolled spec (rule 260); content is 0-2 quick actions + a compact date form, provably bounded
+            // A dialog, not a menu: it holds a date form. The quick actions are the menu.
+            role="dialog" // dropdown-scroll-ok: grandfathered hand-rolled spec (rule 260); content is 0-2 quick actions + a compact date form, provably bounded
+            aria-label={`Actions for ${task.name}`}
             tabIndex={-1}
             onKeyDown={handleMenuKeyDown}
             style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: 200 }}
             className="z-50 bg-neutral-surface border border-neutral-border rounded-card py-2"
           >
             {quickActions.length > 0 && (
-              <div className="px-1 pb-1 flex flex-col">
+              <div role="menu" aria-label="Quick dates" className="px-1 pb-1 flex flex-col">
                 {quickActions.map((a) => (
                   <button
                     key={a.key}

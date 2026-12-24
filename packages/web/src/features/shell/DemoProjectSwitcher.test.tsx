@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProvidersAndRouter as render } from '@/test/utils';
 import { DemoProjectSwitcher } from './DemoProjectSwitcher';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock('react-router', async (importOriginal) => ({

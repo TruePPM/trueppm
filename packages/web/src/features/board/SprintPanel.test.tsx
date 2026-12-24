@@ -17,9 +17,7 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: vi.fn(),
 }));
 vi.mock('@/hooks/useSprints', async () => {
-  const actual = await vi.importActual<typeof import('@/hooks/useSprints')>(
-    '@/hooks/useSprints',
-  );
+  const actual = await vi.importActual<typeof import('@/hooks/useSprints')>('@/hooks/useSprints');
   return {
     ...actual,
     useActiveSprint: vi.fn(),
@@ -59,6 +57,9 @@ import {
 } from '@/hooks/useSprints';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import type { Task } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useCurrentUserRoleMock = vi.mocked(useCurrentUserRole);
 const useActiveSprintMock = vi.mocked(useActiveSprint);
@@ -79,16 +80,18 @@ function makeTask(over: Partial<Task>): Task {
   } as unknown as Task;
 }
 
-function renderPanel(opts: {
-  methodology?: 'WATERFALL' | 'AGILE' | 'HYBRID' | undefined;
-  boardCadence?: 'sprint' | 'continuous';
-  sprint?: ApiSprint | null;
-  role?: number | null;
-  velocity?: Partial<ProjectVelocity>;
-  tasks?: Task[];
-  /** Drive the `tasks` hook's not-yet-loaded state (`tasks === undefined`). */
-  tasksUnloaded?: boolean;
-} = {}) {
+function renderPanel(
+  opts: {
+    methodology?: 'WATERFALL' | 'AGILE' | 'HYBRID' | undefined;
+    boardCadence?: 'sprint' | 'continuous';
+    sprint?: ApiSprint | null;
+    role?: number | null;
+    velocity?: Partial<ProjectVelocity>;
+    tasks?: Task[];
+    /** Drive the `tasks` hook's not-yet-loaded state (`tasks === undefined`). */
+    tasksUnloaded?: boolean;
+  } = {},
+) {
   const {
     methodology = 'AGILE',
     boardCadence = 'sprint',
@@ -551,7 +554,9 @@ describe('SprintPanel capacity edge branches', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(updateSprintMock).not.toHaveBeenCalled();
     // Editing state cleared even though nothing saved.
-    expect(screen.getByRole('button', { name: /set planned story-point capacity/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /set planned story-point capacity/i }),
+    ).toBeInTheDocument();
   });
 
   it('rejects a negative capacity draft', () => {
@@ -634,12 +639,28 @@ describe('SprintPanel burndown disclosure persistence (#1983)', () => {
 
 describe('SprintPanel velocity + forecast (#607)', () => {
   const SPRINTS = [
-    { id: '1', name: 'S1', start_date: '2026-01-01', finish_date: '2026-01-14',
-      committed_points: 30, completed_points: 24, committed_task_count: 6, completed_task_count: 5,
-      exclude_from_velocity: false },
-    { id: '2', name: 'S2', start_date: '2026-01-15', finish_date: '2026-01-28',
-      committed_points: 30, completed_points: 32, committed_task_count: 6, completed_task_count: 7,
-      exclude_from_velocity: false },
+    {
+      id: '1',
+      name: 'S1',
+      start_date: '2026-01-01',
+      finish_date: '2026-01-14',
+      committed_points: 30,
+      completed_points: 24,
+      committed_task_count: 6,
+      completed_task_count: 5,
+      exclude_from_velocity: false,
+    },
+    {
+      id: '2',
+      name: 'S2',
+      start_date: '2026-01-15',
+      finish_date: '2026-01-28',
+      committed_points: 30,
+      completed_points: 32,
+      committed_task_count: 6,
+      completed_task_count: 7,
+      exclude_from_velocity: false,
+    },
   ];
 
   it('renders the velocity sparkline and mounts the forecast line when not suppressed', () => {
@@ -802,11 +823,9 @@ describe('SprintPanel persisted state edge branches', () => {
   });
 
   it('still renders a working collapsed panel when localStorage reads throw', async () => {
-    const getItem = vi
-      .spyOn(Storage.prototype, 'getItem')
-      .mockImplementation(() => {
-        throw new Error('storage denied');
-      });
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage denied');
+    });
     try {
       renderPanel({ role: ROLE_SCHEDULER });
       // Both the panel state and the burndown disclosure fall back to closed.

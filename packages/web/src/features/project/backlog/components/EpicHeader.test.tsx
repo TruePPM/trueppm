@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import type { Task } from '@/types';
 import type { EpicGroup } from '../types';
 import { EpicHeader } from './EpicHeader';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // EpicHeader owns its delete mutation; mock the hook module so the test controls the
 // outcome and asserts the call. Editing is delegated to the parent via `onOpen` (the
@@ -105,7 +108,9 @@ describe('EpicHeader edit affordance (#1346)', () => {
         onOpen={onOpen}
       />,
     );
-    expect(screen.queryByRole('button', { name: 'Edit epic Platform Core' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Edit epic Platform Core' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText('Platform Core')).toBeInTheDocument();
   });
 
@@ -149,7 +154,9 @@ describe('EpicHeader progress slot (#3210)', () => {
     expect(bar).toHaveAttribute('tabindex', '0');
     act(() => bar.focus());
     // aria-hidden panel (describe={false}): the bar's own name already says it.
-    expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('25% complete · 2 of 8 pts');
+    expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(
+      '25% complete · 2 of 8 pts',
+    );
     expect(bar).not.toHaveAttribute('aria-describedby');
   });
 

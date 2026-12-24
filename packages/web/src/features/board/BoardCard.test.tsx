@@ -9,11 +9,13 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { DndContext } from '@dnd-kit/core';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { BoardCard } from './BoardCard';
-import { expectNoAxeViolations } from '@/test/a11y';
+import { auditDialogsAfterEach, expectNoAxeViolations } from '@/test/a11y';
 import { LaneCrumbProvider } from './LaneCrumbContext';
 import { EpicNameProvider } from './EpicNameContext';
 import type { Task, TaskStatus } from '@/types';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
+
+auditDialogsAfterEach();
 
 // Wrap the real hook in a spy so a test can count how many times BoardCard's
 // render body actually runs (useIterationLabel is called unconditionally at the

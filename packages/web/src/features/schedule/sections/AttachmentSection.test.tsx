@@ -26,6 +26,9 @@ const demoMode = vi.hoisted(() => ({
 vi.mock('@/hooks/useDemoMode', () => ({ useDemoMode: () => demoMode.value }));
 
 import { ROLE_MEMBER, ROLE_VIEWER } from '@/lib/roles';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useListMock = vi.hoisted(() => vi.fn());
 const useCreateMock = vi.hoisted(() => vi.fn());

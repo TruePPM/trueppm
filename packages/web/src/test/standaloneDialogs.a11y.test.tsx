@@ -12,10 +12,12 @@ import { MobileFilterSheet } from '@/features/programs/backlog/components/mobile
 import { CommitPlanConfirmDialog } from '@/features/project/CommitPlanConfirmDialog';
 import { NotReadyDialog } from '@/features/project/backlog/NotReadyDialog';
 import { BaselinedAuthorConfirmDialog } from '@/features/schedule/BaselinedAuthorConfirmDialog';
+import { OfflineLogTimeCta } from '@/features/pwa/OfflineLogTimeCta';
 import { CaptureBaselineConfirmDialog } from '@/features/schedule/CaptureBaselineConfirmDialog';
 import { TransferOwnershipDialog } from '@/features/settings/components/TransferOwnershipDialog';
 import { SyncStatusModal } from '@/features/shell/SyncStatusModal';
 import { WorkFlyout } from '@/features/shell2/WorkFlyout';
+import type { MyWorkTask } from '@/hooks/useMyWork';
 import { expectNoAxeViolations } from './a11y';
 import { renderWithProvidersAndRouter } from './utils';
 
@@ -193,5 +195,16 @@ describe('standalone dialogs have no axe violations when open', () => {
     fireEvent.focus(screen.getByRole('link', { name: 'Work' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     await expectNoAxeViolations();
+  });
+
+  it('OfflineLogTimeCta sheet', async () => {
+    const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    renderWithProvidersAndRouter(
+      <OfflineLogTimeCta tasks={[{ id: 't1', name: 'Pour footings' } as MyWorkTask]} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Log time/ }));
+    expect(screen.getByRole('dialog', { name: 'Log time' })).toBeInTheDocument();
+    await expectNoAxeViolations();
+    onLine.mockRestore();
   });
 });

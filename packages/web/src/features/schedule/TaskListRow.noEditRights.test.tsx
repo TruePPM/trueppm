@@ -34,6 +34,9 @@ import { useScheduleFocus, type BuildModeApi } from './buildMode';
 import type { Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { READ_ONLY_REFUSAL } from './trail/structuralActs';
+import { auditDialogsAfterEach, treegridHost } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mocks = vi.hoisted(() => ({
   role: null as number | null,
@@ -70,24 +73,57 @@ vi.mock('@/hooks/useTaskMutations', async (importOriginal) => {
 });
 
 const widths: ColumnWidths['widths'] = {
-  wbs: 48, task: 180, links: 76, dur: 52, start: 74, finish: 74, progress: 52, owner: 72, totalFloat: 64, freeFloat: 64,
+  wbs: 48,
+  task: 180,
+  links: 76,
+  dur: 52,
+  start: 74,
+  finish: 74,
+  progress: 52,
+  owner: 72,
+  totalFloat: 64,
+  freeFloat: 64,
 };
 const visible: ColumnWidths['visible'] = {
-  wbs: true, task: true, links: true, dur: true, start: true, finish: true, progress: true, owner: true, totalFloat: true, freeFloat: true,
+  wbs: true,
+  task: true,
+  links: true,
+  dur: true,
+  start: true,
+  finish: true,
+  progress: true,
+  owner: true,
+  totalFloat: true,
+  freeFloat: true,
 };
 
 const base: Task = {
-  id: 't1', wbs: '1.1', name: 'Design Phase', start: '2026-10-05', finish: '2026-10-15',
-  duration: 10, progress: 50, parentId: 't0',
-  isCritical: false, isComplete: false, isSummary: false, isMilestone: false,
-  status: 'NOT_STARTED', assignees: [], notes: '',
+  id: 't1',
+  wbs: '1.1',
+  name: 'Design Phase',
+  start: '2026-10-05',
+  finish: '2026-10-15',
+  duration: 10,
+  progress: 50,
+  parentId: 't0',
+  isCritical: false,
+  isComplete: false,
+  isSummary: false,
+  isMilestone: false,
+  status: 'NOT_STARTED',
+  assignees: [],
+  notes: '',
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.role = null;
   mocks.roleError = false;
-  useScheduleStore.setState({ selectedTaskId: null, scheduleError: null, scheduleActionToast: null });
+  useScheduleStore.setState({
+    selectedTaskId: null,
+    scheduleError: null,
+    scheduleActionToast: null,
+  });
 });
 
 function Harness({
@@ -146,6 +182,7 @@ function renderRow(ui: ReactElement) {
         </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
+    { container: treegridHost() },
   );
 }
 
@@ -433,7 +470,7 @@ describe('Links cell — control for an edge author, text for everyone else', ()
     );
   });
 
-  it('takes the row\'s roving tab stop rather than being its own', () => {
+  it("takes the row's roving tab stop rather than being its own", () => {
     // Without this, Tab walks every row of a 1000-row plan. The invariant is
     // that the control carries the SAME tabindex the row does — 0 on the active
     // row (this harness renders one row, so that is the case observable here),

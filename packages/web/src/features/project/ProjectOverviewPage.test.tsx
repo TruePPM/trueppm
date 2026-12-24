@@ -7,6 +7,9 @@ import { createMemoryRouter, MemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { ProjectOverviewPage, CriticalPathPanel } from './ProjectOverviewPage';
 import { DRAFT_EXCLUSION_SENTENCE } from './draftExclusion';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // Mocks

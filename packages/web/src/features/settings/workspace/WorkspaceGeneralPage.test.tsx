@@ -7,6 +7,9 @@ import { setFeatureFlag } from '@/lib/featureFlags';
 import { WorkspaceGeneralPage } from './WorkspaceGeneralPage';
 import type { WorkspaceSettings } from '../hooks/useWorkspaceSettings';
 import { useEdition } from '@/hooks/useEdition';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Mutable so a test can vary the loaded settings (e.g. an empty subdomain on a
 // self-hosted install) without re-mocking the module (#2013). `isError`/`refetch`

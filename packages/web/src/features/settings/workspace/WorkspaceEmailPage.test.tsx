@@ -4,6 +4,9 @@ import { AxiosError, type AxiosResponse } from 'axios';
 import { WorkspaceEmailPage } from './WorkspaceEmailPage';
 import { useSettingsSaveStore } from '../hooks/useSettingsSaveStore';
 import type { EmailSettings } from '@/hooks/useEmailSettings';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 /** A realistic DRF 400 rejection (a real `apiClient` write rejects with an AxiosError). */
 function axios400(data: unknown): AxiosError {
@@ -211,7 +214,9 @@ describe('WorkspaceEmailPage — SES provider', () => {
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'ses' } });
     const region = screen.getByLabelText<HTMLSelectElement>('SES region');
     expect(region.value).toBe('us-east-1');
-    expect(screen.getByText('email-smtp.us-east-1.amazonaws.com · 587 · STARTTLS')).toBeInTheDocument();
+    expect(
+      screen.getByText('email-smtp.us-east-1.amazonaws.com · 587 · STARTTLS'),
+    ).toBeInTheDocument();
     // Credential placeholder switches to the API-key wording.
     expect(screen.getByLabelText<HTMLInputElement>('API key / SMTP password').placeholder).toMatch(
       /Paste API key/i,
@@ -222,7 +227,9 @@ describe('WorkspaceEmailPage — SES provider', () => {
     render(<WorkspaceEmailPage />);
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'ses' } });
     fireEvent.change(screen.getByLabelText('SES region'), { target: { value: 'eu-west-1' } });
-    expect(screen.getByText('email-smtp.eu-west-1.amazonaws.com · 587 · STARTTLS')).toBeInTheDocument();
+    expect(
+      screen.getByText('email-smtp.eu-west-1.amazonaws.com · 587 · STARTTLS'),
+    ).toBeInTheDocument();
   });
 
   it('derives the SES provider and region from a saved SES relay host', () => {
@@ -424,7 +431,9 @@ describe('WorkspaceEmailPage — send test email', () => {
     render(<WorkspaceEmailPage />);
     fireEvent.change(screen.getByLabelText('From name'), { target: { value: 'Dirty' } });
     expect(screen.getByRole('button', { name: 'Send test email' })).toBeDisabled();
-    expect(screen.getByText(/Save your changes first to test the new transport/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Save your changes first to test the new transport/i),
+    ).toBeInTheDocument();
   });
 
   it('renders the send-test failure result', () => {
@@ -510,9 +519,9 @@ describe('WorkspaceEmailPage — delivery-limit copy matches the field it descri
     fireEvent.click(
       screen.getByRole('button', { name: /About the Max queued emails per batch options/i }),
     );
-    expect(
-      screen.getByRole('link', { name: /Delivery limits/i }).getAttribute('href'),
-    ).toContain('#from-identity-and-delivery-limits');
+    expect(screen.getByRole('link', { name: /Delivery limits/i }).getAttribute('href')).toContain(
+      '#from-identity-and-delivery-limits',
+    );
   });
 });
 
@@ -618,7 +627,9 @@ describe('WorkspaceEmailPage — field editing', () => {
       target: { value: 'support@truescope.io' },
     });
     fireEvent.change(screen.getByLabelText('DKIM selector'), { target: { value: 'sel1' } });
-    fireEvent.change(screen.getByLabelText('Max queued emails per batch'), { target: { value: '25' } });
+    fireEvent.change(screen.getByLabelText('Max queued emails per batch'), {
+      target: { value: '25' },
+    });
     fireEvent.change(screen.getByLabelText('Throttle per minute'), { target: { value: '10' } });
 
     await act(async () => {
@@ -668,9 +679,7 @@ describe('WorkspaceEmailPage — provider derivation and switching', () => {
     );
     // M365 is not Gmail → no App-Password walkthrough, and the label is plain.
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Gmail App password/i }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gmail App password/i })).not.toBeInTheDocument();
   });
 
   it('pre-fills the Microsoft 365 host/port/security when the preset is picked', () => {
@@ -784,7 +793,9 @@ describe('WorkspaceEmailPage — numeric field clearing', () => {
     render(<WorkspaceEmailPage />);
 
     fireEvent.change(screen.getByLabelText('SMTP port'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Max queued emails per batch'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Max queued emails per batch'), {
+      target: { value: '' },
+    });
     fireEvent.change(screen.getByLabelText('Throttle per minute'), { target: { value: '' } });
 
     expect(screen.getByLabelText<HTMLInputElement>('SMTP port').value).toBe('0');
@@ -835,13 +846,17 @@ describe('WorkspaceEmailPage — save-failure surfacing', () => {
     useUpdateEmailSettings.mockReturnValue({ mutateAsync, isPending: false });
     render(<WorkspaceEmailPage />);
 
-    fireEvent.change(screen.getByLabelText('SMTP host'), { target: { value: 'mail.internal.test' } });
+    fireEvent.change(screen.getByLabelText('SMTP host'), {
+      target: { value: 'mail.internal.test' },
+    });
     await act(async () => {
       await useSettingsSaveStore.getState().triggerSave();
     });
 
     expect(await screen.findByText(egressMessage)).toBeInTheDocument();
-    expect(screen.queryByText(/check the host, port, security, and credentials/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/check the host, port, security, and credentials/i),
+    ).not.toBeInTheDocument();
   });
 
   it('summarizes field-only rejections and highlights the credential inline', async () => {
@@ -1000,7 +1015,9 @@ describe('WorkspaceEmailPage — Username guidance (#2552)', () => {
     const input = screen.getByLabelText('SMTP username');
     const describedBy = input.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
-    expect(document.getElementById(describedBy!)?.textContent).toMatch(/Required — the full Gmail/i);
+    expect(document.getElementById(describedBy!)?.textContent).toMatch(
+      /Required — the full Gmail/i,
+    );
   });
 
   it('shows no username field for SendGrid, whose username is server-fixed', () => {

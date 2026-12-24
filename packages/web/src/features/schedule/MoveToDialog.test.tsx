@@ -3,14 +3,44 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { MoveToDialog } from './MoveToDialog';
 import type { OutlineDragRow } from './outlineDrag';
-import { expectNoAxeViolations } from '@/test/a11y';
+import { auditDialogsAfterEach, expectNoAxeViolations } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const ROWS: OutlineDragRow[] = [
-  { id: 'phase', name: 'Mobilization', wbs: '1', parentId: null, isMilestone: false, hasChildren: true },
-  { id: 'a', name: 'Survey', wbs: '1.1', parentId: 'phase', isMilestone: false, hasChildren: false },
-  { id: 'kid', name: 'Sub-survey', wbs: '1.1.1', parentId: 'a', isMilestone: false, hasChildren: false },
+  {
+    id: 'phase',
+    name: 'Mobilization',
+    wbs: '1',
+    parentId: null,
+    isMilestone: false,
+    hasChildren: true,
+  },
+  {
+    id: 'a',
+    name: 'Survey',
+    wbs: '1.1',
+    parentId: 'phase',
+    isMilestone: false,
+    hasChildren: false,
+  },
+  {
+    id: 'kid',
+    name: 'Sub-survey',
+    wbs: '1.1.1',
+    parentId: 'a',
+    isMilestone: false,
+    hasChildren: false,
+  },
   { id: 'gate', name: 'NTP', wbs: '2', parentId: null, isMilestone: true, hasChildren: false },
-  { id: 'tail', name: 'Closeout', wbs: '3', parentId: null, isMilestone: false, hasChildren: false },
+  {
+    id: 'tail',
+    name: 'Closeout',
+    wbs: '3',
+    parentId: null,
+    isMilestone: false,
+    hasChildren: false,
+  },
 ];
 
 function setup(taskId = 'a') {

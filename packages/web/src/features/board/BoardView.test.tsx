@@ -2965,6 +2965,9 @@ describe('mobile create FAB (#605)', () => {
 // ===========================================================================
 
 import { facetsStorageKey, serializeFacets } from './boardFacets';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // #2681 — capture BoardView's real onDragStart/onDragEnd handlers so tests can
 // fire synthetic drag events without jsdom having to drive @dnd-kit's pointer

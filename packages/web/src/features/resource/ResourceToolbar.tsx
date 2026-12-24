@@ -104,7 +104,7 @@ export function ResourceToolbar({
       >
         {/* Segmented control: Timeline | Utilization */}
         <div
-          role="group"
+          role="tablist"
           aria-label="Resource view mode"
           className="flex border border-neutral-border rounded overflow-hidden flex-shrink-0"
         >
@@ -230,7 +230,10 @@ export function ResourceToolbar({
             ].join(' ')}
           >
             {myAllocationActive && (
-              <CheckIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+              <CheckIcon
+                className="inline-block h-3 w-3 align-[-0.125em] mr-1"
+                aria-hidden="true"
+              />
             )}
             My allocation
           </button>

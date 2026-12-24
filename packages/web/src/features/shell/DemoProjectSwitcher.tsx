@@ -82,6 +82,7 @@ export function DemoProjectSwitcher() {
         isAdmin === true && project.program_detail ? (
           <button
             type="button"
+            role="menuitem"
             onClick={() => void navigate(`/programs/${project.program_detail?.id ?? ''}`)}
             className="w-full px-3 py-2 text-left text-xs text-neutral-text-secondary
               hover:bg-neutral-surface-raised hover:text-neutral-text-primary

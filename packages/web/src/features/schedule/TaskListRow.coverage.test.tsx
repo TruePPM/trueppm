@@ -25,6 +25,9 @@ import type { Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { stubCoarsePointer, restoreCoarsePointer } from '@/test/coarsePointer';
 import { READ_ONLY_REFUSAL } from './trail/structuralActs';
+import { auditDialogsAfterEach, treegridHost } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mocks = vi.hoisted(() => ({
   toggleMutate: vi.fn(),
@@ -126,6 +129,7 @@ function renderRouted(ui: ReactElement) {
         </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
+    { container: treegridHost() },
   );
 }
 
@@ -812,6 +816,7 @@ function renderBuild(props: Parameters<typeof BuildHarness>[0] = {}) {
         </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
+    { container: treegridHost() },
   );
 }
 

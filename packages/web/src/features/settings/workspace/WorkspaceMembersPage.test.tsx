@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { WorkspaceMembersPage, buildMembersCsv } from './WorkspaceMembersPage';
 import type { WorkspaceMember } from '../hooks/useWorkspaceMembers';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Mock apiClient so we can control responses without a running server.
 const { getMock, patchMock, deleteMock, postMock } = vi.hoisted(() => ({

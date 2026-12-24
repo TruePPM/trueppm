@@ -3,6 +3,9 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { MoreMenu } from './ContextHeader2';
 import type { ContextTabsModel } from './contextTabs';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 /**
  * The More menu seats focus inside the menu on the SAME commit that opens it, so a key

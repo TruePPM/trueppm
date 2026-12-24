@@ -5,6 +5,9 @@ import { renderWithRouter, renderWithProvidersAndRouter } from '@/test/utils';
 import { ROLE_VIEWER, ROLE_MEMBER } from '@/lib/roles';
 import type { Task } from '@/types';
 import { CalendarView } from './CalendarView';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const calendarTasksMock = vi.hoisted(() => vi.fn());
 const roleMock = vi.hoisted(() => vi.fn());

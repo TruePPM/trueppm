@@ -4,6 +4,9 @@ import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ProjectArchivePage } from './ProjectArchivePage';
 import { setFeatureFlag } from '@/lib/featureFlags';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // Mutable mock state (reset in beforeEach). A single hoisted object lets each

@@ -5,6 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { MyWorkTaskRow } from './MyWorkTaskRow';
 import type { MyWorkTask } from '@/hooks/useMyWork';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Spy on the warm toast + stub the optimistic status mutation so the complete
 // flow is deterministic (no network): mutate() invokes its onSuccess synchronously.
@@ -249,7 +252,9 @@ describe('MyWorkTaskRow timer control (#1415)', () => {
     timerState.runningTaskId = 't1';
     wrap(<MyWorkTaskRow task={BASE} />);
     // No play control while running.
-    expect(screen.queryByRole('button', { name: 'Start timer on Build login' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Start timer on Build login' }),
+    ).not.toBeInTheDocument();
     const stop = screen.getByRole('button', { name: 'Stop timer on Build login and log time' });
     expect(stop).toBeInTheDocument();
     // 5046s → 1:24:06 inline elapsed.

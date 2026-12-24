@@ -11,6 +11,9 @@ import type {
   UtilizationResource,
   UtilizationResponse,
 } from './resourceUtils';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const MODE_STORAGE_KEY = 'trueppm.resources.viewMode';
 

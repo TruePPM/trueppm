@@ -36,6 +36,9 @@ import { renderWithRouter } from '@/test/utils';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import type { Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
+import { auditDialogsAfterEach, treegridHost } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mocks = vi.hoisted(() => ({
   updateMutate: vi.fn(),
@@ -96,17 +99,46 @@ type BuildModeApi = import('./buildMode').BuildModeApi;
 type FocusApi = import('./buildMode').UseScheduleFocusReturn;
 
 const widths: ColumnWidths['widths'] = {
-  wbs: 48, task: 220, links: 76, dur: 60, start: 80, finish: 80, progress: 50, owner: 72, totalFloat: 64, freeFloat: 64,
+  wbs: 48,
+  task: 220,
+  links: 76,
+  dur: 60,
+  start: 80,
+  finish: 80,
+  progress: 50,
+  owner: 72,
+  totalFloat: 64,
+  freeFloat: 64,
 };
 const visible: ColumnWidths['visible'] = {
-  wbs: true, task: true, links: true, dur: true, start: true, finish: true, progress: true, owner: true, totalFloat: true, freeFloat: true,
+  wbs: true,
+  task: true,
+  links: true,
+  dur: true,
+  start: true,
+  finish: true,
+  progress: true,
+  owner: true,
+  totalFloat: true,
+  freeFloat: true,
 };
 
 const base: Task = {
-  id: 't1', wbs: '1.2', name: 'Design Phase', start: '2026-10-05', finish: '2026-10-15',
-  duration: 10, progress: 50, parentId: 't0',
-  isCritical: false, isComplete: false, isSummary: false, isMilestone: false,
-  status: 'NOT_STARTED', assignees: [], notes: '',
+  id: 't1',
+  wbs: '1.2',
+  name: 'Design Phase',
+  start: '2026-10-05',
+  finish: '2026-10-15',
+  duration: 10,
+  progress: 50,
+  parentId: 't0',
+  isCritical: false,
+  isComplete: false,
+  isSummary: false,
+  isMilestone: false,
+  status: 'NOT_STARTED',
+  assignees: [],
+  notes: '',
 };
 
 const spies = {
@@ -200,6 +232,7 @@ function renderBuild(props: Omit<HarnessProps, 'focusRef'> = {}) {
         </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
+    { container: treegridHost() },
   );
   return { focus: () => focusRef.current as FocusApi };
 }
@@ -215,6 +248,7 @@ function renderPlain(ui: ReactElement) {
         </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
+    { container: treegridHost() },
   );
 }
 
@@ -415,7 +449,10 @@ describe('TaskListRow — schedule-error toast auto-clear', () => {
     const row = screen.getByRole('row');
     row.focus();
     fireEvent.keyDown(row, { key: ' ' });
-    const [, opts] = mocks.toggleMutate.mock.calls[0] as [unknown, { onError: (e: unknown) => void }];
+    const [, opts] = mocks.toggleMutate.mock.calls[0] as [
+      unknown,
+      { onError: (e: unknown) => void },
+    ];
 
     act(() => opts.onError(new Error('boom')));
     expect(useScheduleStore.getState().scheduleError).toBe('Failed to update task status.');
@@ -436,7 +473,10 @@ describe('TaskListRow — schedule-error toast auto-clear', () => {
     const row = screen.getByRole('row');
     row.focus();
     fireEvent.keyDown(row, { key: ' ' });
-    const [, opts] = mocks.toggleMutate.mock.calls[0] as [unknown, { onError: (e: unknown) => void }];
+    const [, opts] = mocks.toggleMutate.mock.calls[0] as [
+      unknown,
+      { onError: (e: unknown) => void },
+    ];
 
     act(() =>
       opts.onError({
@@ -531,7 +571,10 @@ describe('TaskListRow — planned badge copy', () => {
       />,
     );
     const badge = screen.getByTestId('planned-badge');
-    expect(badge).toHaveAttribute('title', '5 tasks planned for upcoming sprints — not committed dates');
+    expect(badge).toHaveAttribute(
+      'title',
+      '5 tasks planned for upcoming sprints — not committed dates',
+    );
     expect(badge).toHaveAccessibleName(
       '5 planned, targeted for Sprint 4, Sprint 5. Not committed dates. Activate to show in the Unscheduled tray.',
     );
@@ -615,12 +658,7 @@ describe('TaskListRow — Links cell flag', () => {
 describe('TaskListRow — Finish cell', () => {
   it('labels a task with no finish date "unscheduled" and renders an em dash', () => {
     renderPlain(
-      <TaskListRow
-        task={{ ...base, finish: '' }}
-        level={1}
-        widths={widths}
-        visible={visible}
-      />,
+      <TaskListRow task={{ ...base, finish: '' }} level={1} widths={widths} visible={visible} />,
     );
     const cell = screen.getByRole('gridcell', { name: 'unscheduled' });
     expect(cell).toHaveTextContent('—');
@@ -729,7 +767,10 @@ describe('TaskListRow — Progress cell traversal + error auto-clear (build mode
     const { input } = enterProgress();
     fireEvent.change(input, { target: { value: '80' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    const [, opts] = mocks.updateMutate.mock.calls[0] as [unknown, { onError: (e: unknown) => void }];
+    const [, opts] = mocks.updateMutate.mock.calls[0] as [
+      unknown,
+      { onError: (e: unknown) => void },
+    ];
 
     act(() => opts.onError({ response: { data: { code: 'progress_requires_anchor' } } }));
     expect(useScheduleStore.getState().scheduleError).toMatch(/Planned Start date/);
@@ -745,7 +786,10 @@ describe('TaskListRow — Progress cell traversal + error auto-clear (build mode
     const { input } = enterProgress();
     fireEvent.change(input, { target: { value: '80' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    const [, opts] = mocks.updateMutate.mock.calls[0] as [unknown, { onError: (e: unknown) => void }];
+    const [, opts] = mocks.updateMutate.mock.calls[0] as [
+      unknown,
+      { onError: (e: unknown) => void },
+    ];
 
     act(() =>
       opts.onError({
@@ -790,7 +834,9 @@ describe('TaskListRow — Name cell traversal (build mode)', () => {
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Des');
-    expect(await screen.findByRole('listbox', { name: 'Task name suggestions' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('listbox', { name: 'Task name suggestions' }),
+    ).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
 
@@ -902,7 +948,11 @@ describe('TaskListRow — build-mode commits with no project id', () => {
   function renderBuildNoProject(props: Omit<HarnessProps, 'focusRef'> = {}) {
     const focusRef: { current: FocusApi | null } = { current: null };
     // renderWithRouter mounts at "/", so useProjectId → undefined → projectId ''.
-    renderWithRouter(<Harness {...props} focusRef={focusRef} />);
+    renderWithRouter(
+      <div role="treegrid" aria-label="Tasks">
+        <Harness {...props} focusRef={focusRef} />
+      </div>,
+    );
     return { focus: () => focusRef.current as FocusApi };
   }
 

@@ -4,6 +4,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SprintOverflowMenu } from './SprintOverflowMenu';
 import { SprintHeader } from './SprintHeader';
 import { makeSprint } from './sprintTestFixtures';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const updateMutate = vi.fn();
 const updateSprint = { mutate: updateMutate, isPending: false, isError: false };
@@ -22,9 +25,7 @@ beforeEach(() => {
   updateSprint.isPending = false;
 });
 
-function renderMenu(
-  props: Partial<Parameters<typeof SprintOverflowMenu>[0]> = {},
-) {
+function renderMenu(props: Partial<Parameters<typeof SprintOverflowMenu>[0]> = {}) {
   return render(
     <SprintOverflowMenu
       sprint={makeSprint({ id: 'sp-9', name: 'Sprint 0', exclude_from_velocity: false })}

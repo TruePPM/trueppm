@@ -15,6 +15,9 @@ import {
 import { useSettingsSaveStore, DEFAULT_SECTION_KEY } from './hooks/useSettingsSaveStore';
 import { useSettingsSectionId } from './SettingsSectionContext';
 import { setFeatureFlag } from '@/lib/featureFlags';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // jsdom has no matchMedia, so the real useBreakpoint always reports 'lg'. Mock it
 // with a mutable tier so most tests exercise the desktop rail and the mobile

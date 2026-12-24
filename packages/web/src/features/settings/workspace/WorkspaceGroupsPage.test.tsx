@@ -4,6 +4,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { WorkspaceGroupsPage } from './WorkspaceGroupsPage';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Mock apiClient so we can control responses without a running server.
 const { getMock, postMock, patchMock, deleteMock } = vi.hoisted(() => ({

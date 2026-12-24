@@ -11,6 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { ResourceAllocationTimeline } from './ResourceAllocationTimeline';
 import type { AllocationResource, AllocationResponse, AllocationTask } from './resourceUtils';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // `todayISO()` reads the wall clock. Pin it through a partial module mock rather
 // than fake timers so the async popover assertions below keep a real event loop.
@@ -592,7 +595,9 @@ describe('ResourceAllocationTimeline — inline allocation edit', () => {
     fireEvent.click(screen.getByRole('button', { name: /Edit allocation for Sibling task/ }));
 
     const dialog = screen.getByRole('dialog', { name: 'Edit allocation for Sibling task' });
-    expect(within(dialog).getByText('Ada Lovelace · Apr 6, 2026 – Apr 10, 2026')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Ada Lovelace · Apr 6, 2026 – Apr 10, 2026'),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 

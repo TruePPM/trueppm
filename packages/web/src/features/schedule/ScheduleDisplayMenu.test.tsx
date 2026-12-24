@@ -3,6 +3,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ScheduleDisplayMenu, type DisplayMenuRow } from './ScheduleDisplayMenu';
 import { DEFAULT_DISPLAY_OPTIONS } from '@/hooks/useScheduleDisplayOptions';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 type MenuProps = ComponentProps<typeof ScheduleDisplayMenu>;
 
@@ -206,7 +209,9 @@ describe('ScheduleDisplayMenu (#1741)', () => {
       // the window behind it is drawn — so it lives beside the other paint
       // toggles, and turning it off is not a switch to some "sprint view".
       const chartGroup = screen.getByRole('group', { name: 'Chart' });
-      expect(within(chartGroup).getByRole('menuitemcheckbox', { name: 'Sprint windows' })).toBe(row);
+      expect(within(chartGroup).getByRole('menuitemcheckbox', { name: 'Sprint windows' })).toBe(
+        row,
+      );
 
       fireEvent.click(row);
       expect(chart.setSprintBandsVisible).toHaveBeenCalledWith(false);
@@ -521,7 +526,12 @@ describe('ScheduleDisplayMenu — section assembly edge cases', () => {
 
 describe('ScheduleDisplayMenu — Outline chrome section (#2959, #2955)', () => {
   const OUTLINE_OPTIONS = {
-    displayOptions: { ...DEFAULT_DISPLAY_OPTIONS, structureButtons: false, coach: true, comfortableRows: false },
+    displayOptions: {
+      ...DEFAULT_DISPLAY_OPTIONS,
+      structureButtons: false,
+      coach: true,
+      comfortableRows: false,
+    },
   };
 
   it('offers the structure-buttons toggle as a toolbar pin (#2955, moved in #3076)', () => {
@@ -577,7 +587,8 @@ describe('ScheduleDisplayMenu — Outline chrome section (#2959, #2955)', () => 
             locked: true,
           },
         ],
-        footer: '1 of 2 pinned controls fit at this width. Collapse the sidebar or unpin one to get the rest back.',
+        footer:
+          '1 of 2 pinned controls fit at this width. Collapse the sidebar or unpin one to get the rest back.',
       },
     });
     const menu = openMenu();
@@ -589,9 +600,7 @@ describe('ScheduleDisplayMenu — Outline chrome section (#2959, #2955)', () => 
     ).toBeInTheDocument();
     // A pin the ladder could not honour says so in words rather than being
     // silently dropped or allowed to clip the bar.
-    expect(
-      within(menu).getByText(/1 of 2 pinned controls fit at this width/),
-    ).toBeVisible();
+    expect(within(menu).getByText(/1 of 2 pinned controls fit at this width/)).toBeVisible();
     // Tier-A rows are shown, inert, and explained — a complete inventory, so
     // the user learns that zoom and the mode chip collapse rather than vanish.
     const locked = within(menu).getByRole('menuitemcheckbox', {
@@ -648,19 +657,28 @@ describe('ScheduleDisplayMenu — Outline chrome section (#2959, #2955)', () => 
 
   it('reflects the Comfortable rows on state', () => {
     setup({
-      displayOptions: { ...DEFAULT_DISPLAY_OPTIONS, structureButtons: false, coach: true, comfortableRows: true },
+      displayOptions: {
+        ...DEFAULT_DISPLAY_OPTIONS,
+        structureButtons: false,
+        coach: true,
+        comfortableRows: true,
+      },
       onToggleDisplayOption: vi.fn(),
     });
     const menu = openMenu();
-    expect(within(menu).getByRole('menuitemcheckbox', { name: 'Comfortable rows' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    expect(
+      within(menu).getByRole('menuitemcheckbox', { name: 'Comfortable rows' }),
+    ).toHaveAttribute('aria-checked', 'true');
   });
 
   it('reflects the on state', () => {
     setup({
-      displayOptions: { ...DEFAULT_DISPLAY_OPTIONS, structureButtons: true, coach: true, comfortableRows: false },
+      displayOptions: {
+        ...DEFAULT_DISPLAY_OPTIONS,
+        structureButtons: true,
+        coach: true,
+        comfortableRows: false,
+      },
       onToggleDisplayOption: vi.fn(),
       toolbarPins: {
         rows: [

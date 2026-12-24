@@ -29,6 +29,9 @@ import { useProjectId } from '@/hooks/useProjectId';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useProject } from '@/hooks/useProject';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 const mockUseProjectId = useProjectId as ReturnType<typeof vi.fn>;
 const mockUseRole = useCurrentUserRole as ReturnType<typeof vi.fn>;
 const mockUseCurrentUser = useCurrentUser as ReturnType<typeof vi.fn>;
@@ -63,8 +66,8 @@ describe('ViewsMenu (ADR-0139)', () => {
     // ADR-0942 §6: `overview` (labelled Dashboard) and `settings` are band members now
     // but are NOT hideable. Offering either a toggle would PATCH a key the server
     // answers with a 400 — the exact trap the authored vocabulary exists to close.
-    expect(within(menu).getByText('Dashboard')).toBeInTheDocument();
-    expect(within(menu).getByText('Settings')).toBeInTheDocument();
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Settings')).toBeInTheDocument();
     expect(
       within(menu).queryByRole('menuitemcheckbox', { name: /Dashboard/i }),
     ).not.toBeInTheDocument();
@@ -102,9 +105,9 @@ describe('ViewsMenu (ADR-0139)', () => {
     });
     renderWithRouter(<ViewsMenu />, { initialEntries: ['/projects/proj-1/board'] });
     open();
-    const menu = screen.getByRole('menu', { name: 'Customize views' });
-    expect(within(menu).getByText('Dashboard')).toBeInTheDocument();
-    expect(within(menu).queryByText('Settings')).not.toBeInTheDocument();
+    expect(screen.getByRole('menu', { name: 'Customize views' })).toBeInTheDocument();
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.queryByText('Settings')).not.toBeInTheDocument();
   });
 
   it('toggling a visible view PATCHes it into the hidden set', () => {

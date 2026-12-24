@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProjectSharingPage } from './ProjectSharingPage';
 import type { ShareLink } from '../hooks/useShareLinks';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();

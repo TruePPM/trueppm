@@ -4,6 +4,9 @@ import { renderWithProviders } from '@/test/utils';
 import { OverviewSection } from './OverviewSection';
 import type { Task } from '@/types';
 import { ROLE_VIEWER, ROLE_MEMBER, ROLE_ADMIN } from '@/lib/roles';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // Module mocks

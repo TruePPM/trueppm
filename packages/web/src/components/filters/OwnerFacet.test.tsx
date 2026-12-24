@@ -3,6 +3,9 @@ import type { ComponentProps } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { OwnerFacet } from './OwnerFacet';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const ROSTER = [
   { id: 'r1', name: 'A. Reyes' },
@@ -17,7 +20,13 @@ const COUNTS = { r1: 34, r2: 28, r3: 19, r4: 0, r5: 0 };
 function setup(overrides: Partial<ComponentProps<typeof OwnerFacet>> = {}) {
   const onChange = vi.fn();
   const view = render(
-    <OwnerFacet candidates={ROSTER} counts={COUNTS} selected={[]} onChange={onChange} {...overrides} />,
+    <OwnerFacet
+      candidates={ROSTER}
+      counts={COUNTS}
+      selected={[]}
+      onChange={onChange}
+      {...overrides}
+    />,
   );
   return { onChange, view };
 }
@@ -63,9 +72,7 @@ describe('OwnerFacet panel', () => {
   it('orders "on these rows" by count, most first', async () => {
     setup();
     await userEvent.click(screen.getByRole('button', { name: 'Owner: any' }));
-    const names = screen
-      .getAllByRole('menuitemcheckbox')
-      .map((el) => el.textContent ?? '');
+    const names = screen.getAllByRole('menuitemcheckbox').map((el) => el.textContent ?? '');
     expect(names[0]).toContain('A. Reyes');
     expect(names[1]).toContain('M. Osei');
     expect(names[2]).toContain('J. Park');

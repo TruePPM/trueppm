@@ -46,13 +46,13 @@ async function runAxe(context: Element): Promise<void> {
   }
 }
 
-const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
+const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 /** Bounds the cost on large files; each distinct DOM is only audited once. */
 const MAX_AUDITS_PER_FILE = 25;
 
 /**
  * Call once at the top level of a component test file (#2211): after every test
- * that ends with a dialog or popover open, run axe over `document.body`, so the
+ * that ends with a dialog, menu or popover open, run axe over `document.body`, so the
  * open, error, pending and confirm states the file already drives are all
  * audited. The file fails if no test ever left one open, so the layer cannot
  * pass without having looked at anything.
@@ -61,12 +61,17 @@ const MAX_AUDITS_PER_FILE = 25;
  */
 export function auditDialogsAfterEach(selector: string = DIALOG_SELECTOR): void {
   const seen = new Set<string>();
+  const skipped = new Set<string>();
 
   afterEach(async () => {
-    if (seen.size >= MAX_AUDITS_PER_FILE || !document.querySelector(selector)) return;
+    if (!document.querySelector(selector)) return;
     // `useId` values differ per render and would defeat the de-duplication.
     const snapshot = document.body.innerHTML.replace(/_r_\w+_|:r\w+:/g, '');
     if (seen.has(snapshot)) return;
+    if (seen.size >= MAX_AUDITS_PER_FILE) {
+      skipped.add(snapshot);
+      return;
+    }
     seen.add(snapshot);
     // axe waits on real timers; a test that faked them would hang here.
     vi.useRealTimers();
@@ -81,6 +86,13 @@ export function auditDialogsAfterEach(selector: string = DIALOG_SELECTOR): void 
   }, 30_000);
 
   afterAll(() => {
+    // Said out loud: a file over the cap is only partly audited.
+    if (skipped.size > 0) {
+      process.stderr.write(
+        `auditDialogsAfterEach: ${expect.getState().testPath ?? 'this file'} hit the cap of ` +
+          `${MAX_AUDITS_PER_FILE} audits; ${skipped.size} distinct DOMs were NOT audited\n`,
+      );
+    }
     // A `-t` run may legitimately select no test that opens anything.
     const worker = (globalThis as { __vitest_worker__?: { config?: { testNamePattern?: RegExp } } })
       .__vitest_worker__;
@@ -88,4 +100,15 @@ export function auditDialogsAfterEach(selector: string = DIALOG_SELECTOR): void 
       throw new Error(`auditDialogsAfterEach: no test left ${selector} open, nothing was audited`);
     }
   });
+}
+
+/**
+ * A render container for a lone task row (#2211): `render(<Row />, { container: treegridHost() })`.
+ * A `role="row"` outside a grid fails axe for a reason the product does not have.
+ */
+export function treegridHost(): HTMLElement {
+  const host = document.createElement('div');
+  host.setAttribute('role', 'treegrid');
+  host.setAttribute('aria-label', 'Tasks');
+  return document.body.appendChild(host);
 }
