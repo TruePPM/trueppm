@@ -28,6 +28,8 @@ export interface ProjectTemplate {
    * on somebody else's skeleton.
    */
   provenance: string;
+  /** The pool a source filter files this under; server-side, because `source_kind` cannot tell. */
+  origin?: 'trueppm' | 'workspace' | 'program';
   /** What this template carries — `structure`, `dependencies`, `durations`, … */
   carries: string[];
   /**
@@ -90,6 +92,8 @@ export interface TemplateCounts {
   gate_count: number;
   milestone_count: number;
   dependency_count: number;
+  /** Tasks with an optimistic / most likely / pessimistic range; at 0 a preview has no P80. */
+  three_point_count?: number;
   methodology: ProgramMethodology | null;
   carries: string[];
 }

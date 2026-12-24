@@ -19,6 +19,7 @@ without a broker.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -27,7 +28,7 @@ from django.utils import timezone
 from trueppm_api.apps.projects.wbs_paths import offset_wbs_path, root_ordinal_offset
 
 if TYPE_CHECKING:
-    from trueppm_api.apps.projects.models import Project, ProjectTemplate, Task
+    from trueppm_api.apps.projects.models import Dependency, Project, ProjectTemplate, Task
 
 #: Current structure-document version. Bumped when the shape changes
 #: incompatibly; ``materialize_structure`` refuses a version it does not know
@@ -48,6 +49,11 @@ CARRIES_DURATIONS = "durations"
 CARRIES_MILESTONES = "milestones"
 CARRIES_DELIVERY_MODES = "delivery_modes"
 CARRIES_SPRINT_LENGTH = "sprint_length"
+CARRIES_THREE_POINT = "three_point_estimates"
+
+#: A node carries all three of these or none: the engine samples a task only from a
+#: full optimistic / most likely / pessimistic range.
+THREE_POINT_FIELDS = ("optimistic_duration", "most_likely_duration", "pessimistic_duration")
 
 
 class TemplateStructureError(ValueError):
@@ -75,7 +81,13 @@ class MaterializeResult:
     warnings: list[str] = field(default_factory=list)
 
 
-def _task_node(task: Any) -> dict[str, Any]:
+def _three_point(source: Callable[[str], Any]) -> dict[str, int]:
+    """The full three-point range ``source`` reads, or nothing when any part is unset."""
+    values = {name: source(name) for name in THREE_POINT_FIELDS}
+    return {} if any(value is None for value in values.values()) else values
+
+
+def _task_node(task: Any, *, suggest_approve: bool = False) -> dict[str, Any]:
     """Serialize one task into its template node — shape only.
 
     Every field NOT copied here is a deliberate strip, and the reasons are
@@ -91,10 +103,16 @@ def _task_node(task: Any) -> dict[str, Any]:
     * comments, files, time entries — somebody else's conversation and evidence,
       re-attributed to work that has not happened.
 
-    ``duration`` IS carried: it is an estimate of effort, a property of the shape,
-    not of when the shape ran.
+    ``duration`` and the three-point range ARE carried: they are estimates of effort,
+    a property of the shape, not of when the shape ran. A range still waiting for
+    approval in the source project is left behind, because the source project's own
+    forecast does not use it either.
     """
+    from trueppm_api.apps.projects.models import EstimateStatus
+
+    withheld = suggest_approve and task.estimate_status != EstimateStatus.ACCEPTED
     return {
+        **({} if withheld else _three_point(lambda name: getattr(task, name))),
         "ref": str(task.id),
         "name": task.name,
         "wbs_path": str(task.wbs_path) if task.wbs_path else None,
@@ -122,7 +140,7 @@ def extract_structure(project: Project) -> dict[str, Any]:
     template that seeded them would seed a recurrence rule with no owner and no
     anchor date.
     """
-    from trueppm_api.apps.projects.models import Dependency, Task
+    from trueppm_api.apps.projects.models import Dependency, EstimationMode, Task
 
     tasks = list(
         Task.objects.filter(project=project, is_deleted=False, is_recurring=False).order_by(
@@ -161,6 +179,11 @@ def extract_structure(project: Project) -> dict[str, Any]:
     if any(t.delivery_mode for t in tasks):
         carries.append(CARRIES_DELIVERY_MODES)
 
+    suggest_approve = project.estimation_mode == EstimationMode.SUGGEST_APPROVE
+    nodes = [_task_node(t, suggest_approve=suggest_approve) for t in tasks]
+    if any(_has_three_point(node) for node in nodes):
+        carries.append(CARRIES_THREE_POINT)
+
     sprint_length = getattr(project, "sprint_length_days", None)
     if sprint_length:
         carries.append(CARRIES_SPRINT_LENGTH)
@@ -170,10 +193,15 @@ def extract_structure(project: Project) -> dict[str, Any]:
         "extracted_at": timezone.now().isoformat(),
         "methodology": project.methodology,
         "sprint_length_days": sprint_length,
-        "tasks": [_task_node(t) for t in tasks],
+        "tasks": nodes,
         "dependencies": edges,
         "carries": carries,
     }
+
+
+def _has_three_point(node: dict[str, Any]) -> bool:
+    """Does ``node`` carry a full optimistic / most likely / pessimistic range?"""
+    return bool(_three_point(node.get))
 
 
 def summarize_structure(structure: dict[str, Any]) -> dict[str, Any]:
@@ -191,7 +219,7 @@ def summarize_structure(structure: dict[str, Any]) -> dict[str, Any]:
     hold points a PMO is actually counting.
     """
     tasks = [t for t in structure.get("tasks", []) if isinstance(t, dict)]
-    parents = _parent_paths(tasks)
+    parents = parent_paths(tasks)
 
     return {
         "task_count": len(tasks),
@@ -199,6 +227,7 @@ def summarize_structure(structure: dict[str, Any]) -> dict[str, Any]:
         "gate_count": sum(1 for t in tasks if _is_gate(t)),
         "milestone_count": sum(1 for t in tasks if t.get("is_milestone")),
         "dependency_count": len(structure.get("dependencies") or []),
+        "three_point_count": sum(1 for t in tasks if _has_three_point(t)),
         "methodology": structure.get("methodology"),
         "carries": list(structure.get("carries") or []),
     }
@@ -211,7 +240,7 @@ OUTLINE_KIND_PHASE = "phase"
 OUTLINE_KIND_TASK = "task"
 
 
-def _parent_paths(tasks: list[dict[str, Any]]) -> set[str]:
+def parent_paths(tasks: list[dict[str, Any]]) -> set[str]:
     """Every WBS path that is a proper prefix of some node's path.
 
     A node whose own path is in this set has a structural descendant, which is
@@ -238,7 +267,16 @@ def _is_gate(node: dict[str, Any]) -> bool:
     return bool(node.get("is_milestone")) and node.get("governance_class") == "gated"
 
 
-def _wbs_sort_key(node: dict[str, Any]) -> tuple[int, tuple[tuple[int, int, str], ...]]:
+def node_kind(node: dict[str, Any], parents: set[str]) -> str:
+    """Which ``OUTLINE_KIND_*`` a node is, most specific first."""
+    if _is_gate(node):
+        return OUTLINE_KIND_GATE
+    if node.get("is_milestone"):
+        return OUTLINE_KIND_MILESTONE
+    return OUTLINE_KIND_PHASE if _is_phase(node, parents) else OUTLINE_KIND_TASK
+
+
+def wbs_sort_key(node: dict[str, Any]) -> tuple[int, tuple[tuple[int, int, str], ...]]:
     """WBS order with numeric labels compared as numbers, so ``1.10`` follows ``1.9``.
 
     The document is written in the source query's order, which is not a promise this
@@ -266,22 +304,14 @@ def outline_structure(structure: dict[str, Any]) -> list[dict[str, Any]]:
     call things", and the rest of the shape is already summarized by the counts.
     """
     tasks = [t for t in structure.get("tasks", []) if isinstance(t, dict) and t.get("name")]
-    parents = _parent_paths(tasks)
+    parents = parent_paths(tasks)
     outline: list[dict[str, Any]] = []
-    for node in sorted(tasks, key=_wbs_sort_key):
-        if _is_gate(node):
-            kind = OUTLINE_KIND_GATE
-        elif node.get("is_milestone"):
-            kind = OUTLINE_KIND_MILESTONE
-        elif _is_phase(node, parents):
-            kind = OUTLINE_KIND_PHASE
-        else:
-            kind = OUTLINE_KIND_TASK
+    for node in sorted(tasks, key=wbs_sort_key):
         path = str(node.get("wbs_path") or "")
         outline.append(
             {
                 "name": str(node["name"]),
-                "kind": kind,
+                "kind": node_kind(node, parents),
                 "depth": path.count(".") if path else 0,
             }
         )
@@ -376,6 +406,8 @@ def _validate_task_node_values(node: dict[str, Any]) -> None:
             f"from 0 to {MAX_TASK_DURATION_DAYS}."
         )
 
+    _validate_three_point(node, label, MAX_TASK_DURATION_DAYS)
+
     is_milestone_mode = (node.get("delivery_mode") or DeliveryMode.WATERFALL) == (
         DeliveryMode.MILESTONE
     )
@@ -385,6 +417,24 @@ def _validate_task_node_values(node: dict[str, Any]) -> None:
         )
     if is_milestone and duration:
         raise TemplateStructureError(f"{label} is a milestone and must have duration 0.")
+
+
+def _validate_three_point(node: dict[str, Any], label: str, max_days: int) -> None:
+    """Refuse a range the task table's own CHECK constraint, or the engine, would refuse.
+
+    All three values or none, whole days within the task limit, and in order. A partial
+    range is refused rather than dropped: the template would claim an estimate that the
+    forecast then ignores.
+    """
+    values = [node.get(name) for name in THREE_POINT_FIELDS]
+    if all(value is None for value in values):
+        return
+    days = [v for v in values if isinstance(v, int) and not isinstance(v, bool)]
+    if len(days) != len(values) or not 0 <= days[0] <= days[1] <= days[2] <= max_days:
+        raise TemplateStructureError(
+            f"{label} has an invalid three-point estimate; it needs optimistic, most "
+            f"likely and pessimistic durations, in that order, from 0 to {max_days} days."
+        )
 
 
 def _validate_dependency_edges(edges: Any, refs: set[str]) -> None:
@@ -470,6 +520,7 @@ def _build_template_task_row(
     *,
     project: Project,
     template: ProjectTemplate,
+    row_id: uuid.UUID,
     short_id: str,
     seeded_at: Any,
     wbs_offset: int = 0,
@@ -480,9 +531,10 @@ def _build_template_task_row(
     adopter's calendar via the CPM pass the caller enqueues afterwards. Writing the
     publisher's dates here is the defect ADR-0789 §1 exists to prevent.
     """
-    from trueppm_api.apps.projects.models import Task, TaskSource
+    from trueppm_api.apps.projects.models import EstimateStatus, Task, TaskSource
 
     row = Task(
+        id=row_id,
         project=project,
         name=str(node["name"])[:512],
         duration=int(node.get("duration") or 0),
@@ -498,6 +550,14 @@ def _build_template_task_row(
             setattr(row, attr, value)
     if node.get("is_subtask"):
         row.is_subtask = True
+    estimate = _three_point(node.get)
+    for attr, days in estimate.items():
+        setattr(row, attr, days)
+    if estimate:
+        # Accepted, as the seed importer writes them: applying a template takes Admin,
+        # a role that may approve estimates, so on a suggest-and-approve project the
+        # apply is the approval. Unset, the forecast would ignore the range.
+        row.estimate_status = EstimateStatus.ACCEPTED
     # Seed provenance (ADR-0786, #2730). edited_at is deliberately left null:
     # a machine wrote this row and nobody has touched it, which is exactly what
     # makes it eligible for the "Delete untouched rows (N)" sweep — and what
@@ -507,6 +567,93 @@ def _build_template_task_row(
     row.source_version = str(template.version)
     row.seeded_at = seeded_at
     return row
+
+
+@dataclass(frozen=True)
+class StructureRows:
+    """The unsaved rows one structure document turns into.
+
+    ``ref_to_task`` maps each document node to its row. ``dependencies`` leaves out the
+    links the CPM refuses; ``warnings`` has one sentence for each of those.
+    """
+
+    tasks: list[Task]
+    dependencies: list[Dependency]
+    ref_to_task: dict[str, Task]
+    warnings: list[str]
+
+
+def build_structure_rows(
+    structure: dict[str, Any],
+    *,
+    template: ProjectTemplate,
+    project: Project,
+    short_id_for: Callable[[int], str] = lambda _index: "",
+    row_id_for: Callable[[str], uuid.UUID] = lambda _ref: uuid.uuid4(),
+    seeded_at: Any = None,
+    wbs_offset: int = 0,
+) -> StructureRows:
+    """Turn a validated document into unsaved tasks and links, touching no database.
+
+    The one place a node becomes a task. :func:`materialize_structure` saves the result
+    and the stateless preview schedules it, so the two cannot disagree about a
+    duration, a link or which rows exist.
+    """
+    from trueppm_api.apps.projects.models import Dependency
+    from trueppm_api.apps.projects.summary_link_guard import (
+        skipped_link_warning,
+        split_summary_start_links,
+        summary_ids_from_paths,
+    )
+
+    ref_to_task: dict[str, Task] = {}
+    for i, node in enumerate(structure["tasks"]):
+        ref = str(node["ref"])
+        ref_to_task[ref] = _build_template_task_row(
+            node,
+            project=project,
+            template=template,
+            row_id=row_id_for(ref),
+            short_id=short_id_for(i),
+            seeded_at=seeded_at,
+            wbs_offset=wbs_offset,
+        )
+    rows = list(ref_to_task.values())
+
+    # Relabel the ref-space edges onto the rows just built. A missing endpoint is
+    # impossible here — validate_structure rejects a dangling edge — but the lookup
+    # is guarded anyway so a malformed row can never raise mid-batch and abort an
+    # otherwise good application.
+    edges = [
+        Dependency(
+            predecessor=ref_to_task[str(e["predecessor"])],
+            successor=ref_to_task[str(e["successor"])],
+            dep_type=e.get("dep_type") or "FS",
+            lag=int(e.get("lag") or 0),
+        )
+        for e in structure.get("dependencies") or []
+        if str(e.get("predecessor")) in ref_to_task and str(e.get("successor")) in ref_to_task
+    ]
+    # ADR-0370 (#4830): a template extracted from a project that already held an
+    # SS/SF link out of a summary — or a document edited in the JSONB column — would
+    # otherwise seed a plan the CPM refuses on every recalculation. Skip and report.
+    edges, skipped = split_summary_start_links(
+        edges, summary_ids_from_paths((row.pk, row.wbs_path) for row in rows)
+    )
+    by_id = {str(row.pk): row.name for row in rows}
+    return StructureRows(
+        tasks=rows,
+        dependencies=edges,
+        ref_to_task=ref_to_task,
+        warnings=[
+            skipped_link_warning(
+                by_id.get(str(dep.predecessor_id), "unknown task"),
+                by_id.get(str(dep.successor_id), "unknown task"),
+                str(dep.dep_type),
+            )
+            for dep in skipped
+        ],
+    )
 
 
 def materialize_structure(
@@ -540,11 +687,6 @@ def materialize_structure(
         bulk_create_tasks,
         draw_project_sequence,
     )
-    from trueppm_api.apps.projects.summary_link_guard import (
-        skipped_link_warning,
-        split_summary_start_links,
-        summary_ids_from_paths,
-    )
     from trueppm_api.apps.sync.sequence import allocate_for_projects
 
     structure = validate_structure(template.structure)
@@ -568,32 +710,30 @@ def materialize_structure(
     end_seq = draw_project_sequence(project.pk, "object_sequence", by=count)
     start_seq = end_seq - count + 1
 
-    seeded_at = timezone.now()
     # Second and later adoptions append past the rows already there rather than
     # writing onto their paths (#3061). Zero for an empty project, so a first
     # adoption keeps the document's paths verbatim.
     wbs_offset = root_ordinal_offset(
         project.pk, document_paths=[node.get("wbs_path") for node in nodes]
     )
-    ref_to_task: dict[str, Task] = {}
-    rows: list[Task] = []
-    for i, node in enumerate(nodes):
-        row = _build_template_task_row(
-            node,
-            project=project,
-            template=template,
-            short_id=f"{start_seq + i:06X}"[-8:],
-            seeded_at=seeded_at,
-            wbs_offset=wbs_offset,
-        )
-        rows.append(row)
-        ref_to_task[str(node["ref"])] = row
+    built = build_structure_rows(
+        structure,
+        template=template,
+        project=project,
+        short_id_for=lambda i: f"{start_seq + i:06X}"[-8:],
+        seeded_at=timezone.now(),
+        wbs_offset=wbs_offset,
+    )
+    rows, edges = built.tasks, built.dependencies
 
     # One cursor for the whole batch: the rows are created together and the delta
     # filter is `> since`, which ``coalesce_sync_seq``'s contract explicitly permits.
     seq = allocate_for_projects([str(project.pk)])
     for row in rows:
         row.sync_seq = seq
+    for edge in edges:
+        edge.server_version = 1
+        edge.sync_seq = seq
 
     # `bulk_create_tasks`, not `Task.objects.bulk_create`: a template's phase rows
     # have children the moment they land, and `bulk_create` never reaches the
@@ -602,37 +742,6 @@ def materialize_structure(
     # bundled starters this is a first-run path.
     bulk_create_tasks(rows, batch_size=500)
 
-    # Relabel the ref-space edges onto the rows just created. A missing endpoint is
-    # impossible here — validate_structure rejects a dangling edge — but the lookup
-    # is guarded anyway so a malformed row can never raise mid-batch and abort an
-    # otherwise good application.
-    edges = [
-        Dependency(
-            predecessor=ref_to_task[str(e["predecessor"])],
-            successor=ref_to_task[str(e["successor"])],
-            dep_type=e.get("dep_type") or "FS",
-            lag=int(e.get("lag") or 0),
-            server_version=1,
-            sync_seq=seq,
-        )
-        for e in structure.get("dependencies") or []
-        if str(e.get("predecessor")) in ref_to_task and str(e.get("successor")) in ref_to_task
-    ]
-    # ADR-0370 (#4830): a template extracted from a project that already held an
-    # SS/SF link out of a summary — or a document edited in the JSONB column — would
-    # otherwise seed a plan the CPM refuses on every recalculation. Skip and report.
-    edges, skipped = split_summary_start_links(
-        edges, summary_ids_from_paths((row.pk, row.wbs_path) for row in rows)
-    )
-    by_id = {str(row.pk): row.name for row in rows}
-    warnings = [
-        skipped_link_warning(
-            by_id.get(str(dep.predecessor_id), "unknown task"),
-            by_id.get(str(dep.successor_id), "unknown task"),
-            str(dep.dep_type),
-        )
-        for dep in skipped
-    ]
     if edges:
         Dependency.objects.bulk_create(edges, batch_size=500, ignore_conflicts=True)
 
@@ -640,5 +749,5 @@ def materialize_structure(
         task_ids=[row.id for row in rows],
         milestones_created=sum(1 for row in rows if row.is_milestone),
         dependencies_created=len(edges),
-        warnings=warnings,
+        warnings=built.warnings,
     )

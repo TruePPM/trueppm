@@ -77,6 +77,7 @@ from trueppm_api.apps.projects.status_update_views import (
     ProjectStatusUpdatePdfView,
 )
 from trueppm_api.apps.projects.structural_operation_views import StructuralOperationViewSet
+from trueppm_api.apps.projects.template_preview_views import ProjectTemplatePreviewView
 from trueppm_api.apps.projects.template_views import (
     ProjectTemplateViewSet,
     TemplateApplicationViewSet,
@@ -1171,6 +1172,12 @@ urlpatterns = [
         "programs/<program_pk>/label-tasks/",
         ProgramLabelTaskViewSet.as_view({"get": "list"}),
         name="program-label-tasks",
+    ),
+    # A plain view, not a viewset action: it opts out of the request transaction.
+    path(
+        "project-templates/<uuid:pk>/preview/",
+        ProjectTemplatePreviewView.as_view(),
+        name="project-template-preview",
     ),
     path(
         "programs/<program_pk>/label-catalog/",

@@ -2134,14 +2134,13 @@ def _run_schedule(
         EstimationMode,
         Project,
         Task,
-        TaskStatus,
-        TaskType,
     )
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
     from trueppm_api.apps.scheduling.services import (
         apply_summary_rollups,
         build_sched_graph,
         build_sched_tasks,
+        is_committed_row,
         resolve_cpm_status_date,
         retire_schedule_requests,
         rollup_phase_statuses_detailed,
@@ -2229,14 +2228,7 @@ def _run_schedule(
     # deleted rows into the network, so grooming the backlog could move the deterministic
     # critical path and the two engines could structurally disagree on the Overview page.
     # Filtered in Python so the prefetch cache from the queryset above is reused.
-    db_tasks = [
-        t
-        for t in db_project.tasks.all()
-        if not t.is_recurring
-        and t.type != TaskType.EPIC
-        and t.status != TaskStatus.BACKLOG
-        and not t.is_deleted
-    ]
+    db_tasks = [t for t in db_project.tasks.all() if is_committed_row(t)]
     if not db_tasks:
         logger.info("recalculate_schedule: project %s has no tasks, skipping", project_id)
         # ADR-1152: a project whose entire committed set was groomed away still holds

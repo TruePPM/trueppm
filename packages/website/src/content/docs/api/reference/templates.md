@@ -10,6 +10,7 @@ documentedFor: "0.5"
 |--------|------|-------------|
 | GET | `/api/v1/project-templates/` | Gallery (filters: `?program=`, `?source_project=`) |
 | GET | `/api/v1/project-templates/{id}/` | One template, plus `outline` — the row names it writes |
+| POST | `/api/v1/project-templates/{id}/preview/` | Schedule and forecast it without creating anything (ships in 0.5) |
 | POST | `/api/v1/project-templates/publish/` | Freeze a project's shape as a template |
 | POST | `/api/v1/project-templates/{id}/apply/` | Apply to a project — returns `202` |
 | GET | `/api/v1/template-applications/` | Adoption records (filter: `?project=`) |
@@ -123,6 +124,86 @@ returned.
 
 Apply is rate-limited on the shared `seed_import` throttle scope — the same bound
 the seed and spreadsheet import paths carry.
+
+### Preview a template's schedule
+
+:::note[Ships in 0.5]
+`POST /api/v1/project-templates/{id}/preview/`, the `origin` field, and
+`counts.three_point_count` ship in 0.5. So does carrying three-point estimates in a
+template; in the current release a template carries single durations only.
+
+The preview answers "when would this finish?" before a project exists. It takes a start
+date and, optionally, a calendar, and it writes nothing: no project, no tasks, no stored
+forecast.
+
+```json
+// POST /api/v1/project-templates/{id}/preview/
+{
+  "start": "2027-01-04",         // required
+  "calendar": "<uuid>"           // optional; null or absent inherits one
+}
+```
+
+```json
+// 200
+{
+  "template": "<uuid>",
+  "template_version": 1,
+  "start": "2027-01-04",
+  "status_date": "2026-12-24",
+  "calendar": {"id": "<uuid>", "name": "Site calendar", "source": "project"},
+  "cpm_finish": "2027-02-19",
+  "cpm_finish_at_day_start": false,
+  "p50": "2027-02-25", "p80": "2027-03-04", "p95": "2027-03-12",
+  "p50_at_day_start": false, "p80_at_day_start": false, "p95_at_day_start": false,
+  "delta_vs_cpm": {"p50": 6, "p80": 13, "p95": 21},
+  "n_simulations": 1000,
+  "forecast_diagnostic": {"deterministic": false, "reason": null, "…": "…"},
+  "tasks": [
+    {
+      "id": "<uuid>", "name": "Design", "kind": "task", "wbs_path": "1.1", "depth": 1,
+      "duration": 5,
+      "optimistic_duration": 4, "most_likely_duration": 6, "pessimistic_duration": 12,
+      "early_start": "2027-01-04", "early_finish": "2027-01-08",
+      "milestone_at_day_end": false, "total_float": 0, "is_critical": true
+    }
+  ],
+  "warnings": []
+}
+```
+
+- **The dates are the ones `apply` gives.** A project created the same day with this
+  start and calendar gets the same dates, float and critical path. Work is never
+  scheduled before today, so a start in the past gives later dates; `status_date` is the
+  day used.
+- **Percentiles can differ slightly after a real apply.** The same request returns the
+  same percentiles all day, but a real project draws its own random sample.
+- **`p50`, `p80` and `p95` are `null` when there is no range to forecast.**
+  `forecast_diagnostic.reason` says why, with the same codes a Monte Carlo run uses, such
+  as `no_estimates`. `cpm_finish` is still there.
+- **`calendar.source`** is `project` for the calendar you sent. Otherwise it names where
+  the calendar was inherited from: `program`, `workspace` or `system_default`.
+- **`tasks[].id`** is stable for the template's row. It is not the id of a task that
+  `apply` will create.
+
+Any signed-in user who can see the template can preview it. Errors:
+
+| Status | When |
+|--------|------|
+| `400` | `start` is missing or malformed, or `calendar` is unknown (keyed by field); the stored template is unusable (`template`); the schedule cannot be computed (`detail`); the template is over the server's task limit (`code: simulation_cap_exceeded`) |
+| `403` | `calendar` was sent while the workspace locks every project to its own calendar |
+| `404` | No such template, or you cannot see it |
+| `429` | Over the `template_preview` rate limit, 20 a minute by default |
+| `503` | The server is busy (`schedule_busy` or `simulation_busy`, with `Retry-After`), or the simulation ran out of time (`simulation_time_exceeded`) |
+
+A gallery row says where a template comes from in `origin`: `trueppm` (ships with the
+product), `workspace`, or `program`. `counts.three_point_count` is the number of tasks
+that carry an optimistic, most likely and pessimistic duration. At `0`, a preview has no
+P50 or P80.
+
+Publishing keeps a task's three-point estimate when all three values are set. In a
+project where estimates need approval, only approved ones are kept.
+:::
 
 ### Phase rollup locks
 

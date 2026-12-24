@@ -2073,6 +2073,12 @@ REST_FRAMEWORK = {
         # than the 10/min monte_carlo tier: a person clicking through the "why" of a
         # dozen values never trips it, a scripted loop is held to one pass a second.
         "cpm_on_read": env("TRUEPPM_THROTTLE_CPM_ON_READ_RATE", default=_STANDARD_RATE),
+        # Stateless template preview (ADR-1543), POST /project-templates/<pk>/preview/. One
+        # CPM pass plus one simulation on the request thread, over at most
+        # MAX_TEMPLATE_NODES rows. Its own bucket, so trying start dates in setup does not
+        # spend the forecast budget; looser than "monte_carlo" because a person moves the
+        # start date or calendar several times a minute while choosing.
+        "template_preview": env("TRUEPPM_THROTTLE_TEMPLATE_PREVIEW_RATE", default=_MODERATE_RATE),
         # On-read merged program CPM (#2839), GET /programs/<pk>/schedule/. Same tier
         # as cpm_on_read: a 5,000-task merged pass measured ~470 ms, MORE than the
         # derivation's single-project pass, so it must not be laxer. 60/min holds a
@@ -2921,6 +2927,16 @@ SPECTACULAR_SETTINGS = {
         "HealthEnum": "trueppm_api.apps.projects.models.Health.choices",
         "HealthBandEnum": "trueppm_api.apps.projects.views.HEALTH_BAND_CHOICES",
         "TemplateSourceEnum": "trueppm_api.apps.projects.models.TemplateSource",
+        # Two fields named `origin` and two named `kind`: pinned so the older component
+        # of each pair keeps its published name.
+        "OriginEnum": ["paste"],
+        "TemplateOriginEnum": "trueppm_api.apps.projects.template_views.TEMPLATE_ORIGIN_CHOICES",
+        "ProjectTemplateOutlineItemKindEnum": (
+            "trueppm_api.apps.projects.template_views.OUTLINE_KIND_CHOICES"
+        ),
+        "ProjectTemplatePreviewCalendarSourceEnum": (
+            "trueppm_api.apps.projects.template_preview_views.PREVIEW_CALENDAR_SOURCES"
+        ),
         # ADR-0116: Workspace.iteration_label_override_policy adds an
         # INHERIT/SUGGEST/ENFORCE choice set. Pin it so drf-spectacular does not
         # rename existing stable enums (the same schema-drift regression class as

@@ -383,6 +383,44 @@ The decision above stands; the implementation differs from the text in these pla
   leaving `/onboarding` on a non-pending state or a 403, so a stale cache cannot bounce the
   user back (a redirect loop with `/`).
 
+### Template preview endpoint (amendment, 2026-12-24)
+
+Section 6 names the preview; this records its contract.
+
+`POST /project-templates/{id}/preview/` takes `{start, calendar?}` and returns the CPM
+dates of every row, the project finish, and P50 / P80 / P95. It is a compute, not a job:
+synchronous, no outbox, no stored run, no broadcast.
+
+- **One row builder.** `build_structure_rows` turns a document into unsaved tasks and
+  links. Apply saves them; the preview schedules them through the converters and the
+  write-back mapping the recalculation uses. An unsaved `Project` carries the start and
+  the calendar, so calendar inheritance and the data date resolve as they would for the
+  real one. Dates, float and criticality are therefore equal, and a test holds them so.
+- **Percentiles agree up to sampling noise.** A run's seed covers its task ids, and a
+  real project's ids are new. The preview's ids are derived from the template and row, so
+  the same request repeats its answer. Making the two draws equal would mean reseeding
+  every existing project's forecast.
+- **No range, no percentile.** When every run would finish on one day, the percentiles
+  are null and `forecast_diagnostic.reason` carries the run endpoint's own code. The run
+  endpoint repeats the CPM finish as its P80 there; the preview leads with the P80, so
+  the same number would read as a confidence nobody computed.
+- **Who.** Anyone who can see the template. Applying takes Admin on the target project,
+  and any signed-in user may create a project and own it, so visibility is the gate.
+  Restricting project creation later must restrict this too.
+- **Bounds.** The CPM slot, then the simulation slot; the run count is the most the server
+  admits; 20 a minute per account. It stays in the request transaction, so a token's audit
+  row commits with it, at the price of a database connection held while it computes.
+- **Templates now carry three-point estimates.** Without them no template could ever
+  produce a P80. They are a property of the shape, as durations are (ADR-0789 section 1).
+  A range still waiting for approval in the source project is left behind, and applied
+  ranges arrive approved. The structure version stays 1: the keys are optional, and an
+  older document simply has none.
+- **`origin`** on the gallery row (`trueppm`, `workspace`, `program`) backs the picker's
+  source filter. `source_kind` cannot: a workspace admin may publish as `community`.
+
+The starters that ship with the product carry single durations, so on a fresh install the
+preview has CPM dates and a reason, not a P80, until they are given ranges.
+
 ### On Acceptance
 
 - [ ] `python3 scripts/adr-accepted-issue-sweep.py --adr 1543`, and record the count

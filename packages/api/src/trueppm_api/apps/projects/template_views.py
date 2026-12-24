@@ -87,6 +87,23 @@ from trueppm_api.core.openapi import (
 )
 from trueppm_api.core.request_body import object_body
 
+ORIGIN_TRUEPPM = "trueppm"
+ORIGIN_WORKSPACE = "workspace"
+ORIGIN_PROGRAM = "program"
+TEMPLATE_ORIGIN_CHOICES = [
+    (ORIGIN_TRUEPPM, "TruePPM"),
+    (ORIGIN_WORKSPACE, "Workspace"),
+    (ORIGIN_PROGRAM, "Program"),
+]
+
+#: Shared by the outline and the preview, so the two publish one schema component.
+OUTLINE_KIND_CHOICES = [
+    (OUTLINE_KIND_PHASE, "Phase"),
+    (OUTLINE_KIND_GATE, "Gate"),
+    (OUTLINE_KIND_MILESTONE, "Milestone"),
+    (OUTLINE_KIND_TASK, "Task"),
+]
+
 # Shared user-facing response details.
 _NO_SUCH_PROJECT_DETAIL = "No such project."
 
@@ -286,6 +303,25 @@ def _uuid_query_param(request: Request | None, name: str) -> uuid.UUID | None:
         raise ValidationError({name: "Must be an id (UUID)."}) from exc
 
 
+def visible_to(qs: QuerySet[ProjectTemplate], user: Any) -> QuerySet[ProjectTemplate]:
+    """Narrow ``qs`` to the published templates ``user`` may see, and so apply.
+
+    Workspace-wide templates, plus those of a program the user is a live member of; a
+    workspace admin sees every one. Shared by the gallery, ``apply`` and the preview, so
+    a template that is a 404 on one is a 404 on all of them. An unauthenticated or
+    unresolvable caller gets the workspace-wide pool only, the most restrictive branch.
+    """
+    qs = qs.filter(is_published=True)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return qs.filter(program__isnull=True)
+    if is_workspace_admin(user):
+        return qs
+    member_program_ids = (
+        ProgramMembership.live().filter(user=user, program__is_deleted=False).values("program_id")
+    )
+    return qs.filter(Q(program__isnull=True) | Q(program_id__in=member_program_ids))
+
+
 def _flag(value: Any) -> bool:
     """Read a permissive boolean off attacker-shaped ``request.data``.
 
@@ -308,6 +344,7 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
 
     task_count = serializers.SerializerMethodField()
     provenance = serializers.SerializerMethodField()
+    origin = serializers.SerializerMethodField()
     methodology = serializers.SerializerMethodField()
     counts = serializers.SerializerMethodField()
     usage_count = serializers.SerializerMethodField()
@@ -323,6 +360,7 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
             "description",
             "source_kind",
             "provenance",
+            "origin",
             "carries",
             "methodology",
             "task_count",
@@ -352,6 +390,7 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
             "id",
             "source_kind",
             "provenance",
+            "origin",
             "carries",
             "methodology",
             "task_count",
@@ -376,6 +415,12 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
                 "gate_count": serializers.IntegerField(),
                 "milestone_count": serializers.IntegerField(),
                 "dependency_count": serializers.IntegerField(),
+                "three_point_count": serializers.IntegerField(
+                    help_text=(
+                        "Tasks that carry an optimistic / most likely / pessimistic "
+                        "range. 0 means a forecast from this template has no P50 or P80."
+                    )
+                ),
                 "methodology": serializers.CharField(allow_null=True),
                 "carries": serializers.ListField(child=serializers.CharField()),
             },
@@ -463,6 +508,30 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
         methodology = structure.get("methodology")
         return methodology if methodology in Methodology.values else Methodology.HYBRID
 
+    @extend_schema_field(
+        serializers.ChoiceField(
+            choices=TEMPLATE_ORIGIN_CHOICES,
+            help_text=(
+                "Where the template comes from, for a source filter: `trueppm` ships with "
+                "the product, `program` is offered only inside one program, `workspace` "
+                "is every other one."
+            ),
+        )
+    )
+    def get_origin(self, obj: ProjectTemplate) -> str:
+        """Which pool a picker files this template under.
+
+        Not derivable from ``source_kind``: a workspace admin may publish a community
+        template too. A shipped starter was never extracted from a project, so it is the
+        one document without an ``extracted_at`` stamp.
+        """
+        if obj.program_id is not None:
+            return ORIGIN_PROGRAM
+        shipped = obj.source_kind == TemplateSource.COMMUNITY and not (obj.structure or {}).get(
+            "extracted_at"
+        )
+        return ORIGIN_TRUEPPM if shipped else ORIGIN_WORKSPACE
+
     def get_provenance(self, obj: ProjectTemplate) -> str:
         """The chip label — "Workspace" / "Community" / "Yours".
 
@@ -488,12 +557,7 @@ _OUTLINE_ITEMS = inline_serializer(
     fields={
         "name": serializers.CharField(help_text="The row name apply will write, verbatim."),
         "kind": serializers.ChoiceField(
-            choices=[
-                (OUTLINE_KIND_PHASE, "Phase"),
-                (OUTLINE_KIND_GATE, "Gate"),
-                (OUTLINE_KIND_MILESTONE, "Milestone"),
-                (OUTLINE_KIND_TASK, "Task"),
-            ],
+            choices=OUTLINE_KIND_CHOICES,
             help_text=(
                 "`phase` has structural children; `gate` is a gated milestone; "
                 "`milestone` is any other milestone; everything else is `task`."
@@ -689,9 +753,8 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         duplicates. It narrows the already-membership-scoped queryset; it cannot
         widen it back out to a program the caller does not belong to.
         """
-        qs = (
-            ProjectTemplate.objects.filter(is_published=True)
-            .select_related("owner", "published_by", "source_project")
+        qs: QuerySet[ProjectTemplate] = (
+            ProjectTemplate.objects.select_related("owner", "published_by", "source_project")
             # One aggregate rather than a per-row count in the serializer: the
             # gallery renders every template at once, so a SerializerMethodField
             # doing its own query is N+1 by construction (#2909).
@@ -730,19 +793,8 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         # calls `get_queryset()` with `self.request` unset, and `IsAuthenticated`
         # already refuses a real unauthenticated caller before this method runs — the
         # same guard `DependencyViewSet.get_queryset()` (projects/views.py) uses for
-        # the identical reason. An unauthenticated/unresolvable caller sees only the
-        # workspace-wide pool, the most restrictive branch, never every program's
-        # templates.
-        user = getattr(self.request, "user", None)
-        if user is None or not getattr(user, "is_authenticated", False):
-            qs = qs.filter(program__isnull=True)
-        elif not is_workspace_admin(user):
-            member_program_ids = (
-                ProgramMembership.live()
-                .filter(user=cast("Any", user), program__is_deleted=False)
-                .values("program_id")
-            )
-            qs = qs.filter(Q(program__isnull=True) | Q(program_id__in=member_program_ids))
+        # the identical reason.
+        qs = visible_to(qs, getattr(self.request, "user", None))
         program_id = _uuid_query_param(self.request, "program")
         if program_id:
             qs = qs.filter(Q(program_id=program_id) | Q(program__isnull=True))
@@ -920,6 +972,7 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
                         "gate_count": {"type": "integer"},
                         "milestone_count": {"type": "integer"},
                         "dependency_count": {"type": "integer"},
+                        "three_point_count": {"type": "integer"},
                         "methodology": {"type": "string", "nullable": True},
                         "carries": {"type": "array", "items": {"type": "string"}},
                         "name_taken": {"type": "boolean"},
@@ -936,6 +989,7 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
                         "gate_count",
                         "milestone_count",
                         "dependency_count",
+                        "three_point_count",
                         "name_taken",
                         "next_version",
                         "existing_template",
@@ -944,7 +998,7 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
                 description=(
                     "Dry run: what publishing this project would carry — "
                     "{task_count, phase_count, gate_count, milestone_count, "
-                    "dependency_count, methodology, carries, name_taken, "
+                    "dependency_count, three_point_count, methodology, carries, name_taken, "
                     "next_version, existing_template}. next_version is null when the "
                     "name is taken by a template the caller may not publish a new "
                     "version of; existing_template is null when the caller cannot see "

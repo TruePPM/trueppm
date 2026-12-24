@@ -27208,6 +27208,147 @@
                 "summary": "Apply project template"
             }
         },
+        "/api/v1/project-templates/{id}/preview/": {
+            "post": {
+                "operationId": "project_template_preview",
+                "description": "CPM dates for every row of the template and a P50 / P80 / P95 finish, for a start date and calendar. Creates nothing. The dates are the ones a project created today with this start and calendar gets from `apply`. Percentiles are repeatable for the same request on the same day; a real project draws its own random sample, so its percentiles can differ slightly.",
+                "summary": "Preview the schedule a template would give",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project template."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectTemplatePreviewRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectTemplatePreviewRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectTemplatePreviewRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectTemplatePreview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "`start` is missing or not a date, `calendar` is unknown, the template's stored document is unusable (`template`, as `apply` answers), the schedule runs past the representable dates or the engine refuses it (`detail`), or the template is over the server's Monte Carlo task cap (`code: simulation_cap_exceeded`, with `max_tasks`)."
+                    },
+                    "403": {
+                        "description": "A calendar was named while the workspace locks projects to its own. Creating a project with it would be refused too; omit `calendar`."
+                    },
+                    "404": {
+                        "description": "No such template, or the caller cannot see it."
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "No compute slot freed up. Body {code: schedule_busy | simulation_busy, detail}; retry after Retry-After. Or the simulation ran past the server's time budget: {code: simulation_time_exceeded, detail}, with no Retry-After."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/project-templates/publish/": {
             "post": {
                 "operationId": "v1_project_templates_publish_create",
@@ -27390,6 +27531,9 @@
                                         "dependency_count": {
                                             "type": "integer"
                                         },
+                                        "three_point_count": {
+                                            "type": "integer"
+                                        },
                                         "methodology": {
                                             "type": "string",
                                             "nullable": true
@@ -27419,6 +27563,7 @@
                                         "gate_count",
                                         "milestone_count",
                                         "dependency_count",
+                                        "three_point_count",
                                         "name_taken",
                                         "next_version",
                                         "existing_template"
@@ -27426,7 +27571,7 @@
                                 }
                             }
                         },
-                        "description": "Dry run: what publishing this project would carry — {task_count, phase_count, gate_count, milestone_count, dependency_count, methodology, carries, name_taken, next_version, existing_template}. next_version is null when the name is taken by a template the caller may not publish a new version of; existing_template is null when the caller cannot see it. Writes nothing."
+                        "description": "Dry run: what publishing this project would carry — {task_count, phase_count, gate_count, milestone_count, dependency_count, three_point_count, methodology, carries, name_taken, next_version, existing_template}. next_version is null when the name is taken by a template the caller may not publish a new version of; existing_template is null when the caller cannot see it. Writes nothing."
                     },
                     "403": {
                         "description": "Caller is not Admin+ on the project."
@@ -105228,6 +105373,15 @@
                         "description": "The chip label — \"Workspace\" / \"Community\" / \"Yours\".\n\n``source_kind`` is stored, so two readers agree on Workspace and Community.\n*Yours* is the one label additionally narrowed at read time, because it is\nthe only one that is genuinely relative to who is asking (ADR-0789 §2).",
                         "readOnly": true
                     },
+                    "origin": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TemplateOriginEnum"
+                            }
+                        ],
+                        "description": "Where the template comes from, for a source filter: `trueppm` ships with the product, `program` is offered only inside one program, `workspace` is every other one.\n\n* `trueppm` - TruePPM\n* `workspace` - Workspace\n* `program` - Program",
+                        "readOnly": true
+                    },
                     "carries": {
                         "readOnly": true
                     },
@@ -105310,6 +105464,7 @@
                     "is_superseded",
                     "methodology",
                     "name",
+                    "origin",
                     "provenance",
                     "published_at",
                     "published_by",
@@ -105354,6 +105509,10 @@
                     "dependency_count": {
                         "type": "integer"
                     },
+                    "three_point_count": {
+                        "type": "integer",
+                        "description": "Tasks that carry an optimistic / most likely / pessimistic range. 0 means a forecast from this template has no P50 or P80."
+                    },
                     "methodology": {
                         "type": "string",
                         "nullable": true
@@ -105372,7 +105531,8 @@
                     "methodology",
                     "milestone_count",
                     "phase_count",
-                    "task_count"
+                    "task_count",
+                    "three_point_count"
                 ]
             },
             "ProjectTemplateDetail": {
@@ -105403,6 +105563,15 @@
                     "provenance": {
                         "type": "string",
                         "description": "The chip label — \"Workspace\" / \"Community\" / \"Yours\".\n\n``source_kind`` is stored, so two readers agree on Workspace and Community.\n*Yours* is the one label additionally narrowed at read time, because it is\nthe only one that is genuinely relative to who is asking (ADR-0789 §2).",
+                        "readOnly": true
+                    },
+                    "origin": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TemplateOriginEnum"
+                            }
+                        ],
+                        "description": "Where the template comes from, for a source filter: `trueppm` ships with the product, `program` is offered only inside one program, `workspace` is every other one.\n\n* `trueppm` - TruePPM\n* `workspace` - Workspace\n* `program` - Program",
                         "readOnly": true
                     },
                     "carries": {
@@ -105494,6 +105663,7 @@
                     "is_superseded",
                     "methodology",
                     "name",
+                    "origin",
                     "outline",
                     "provenance",
                     "published_at",
@@ -105545,6 +105715,274 @@
                 "type": "string",
                 "description": "* `phase` - Phase\n* `gate` - Gate\n* `milestone` - Milestone\n* `task` - Task",
                 "x-trueppm-enum": "open"
+            },
+            "ProjectTemplatePreview": {
+                "type": "object",
+                "properties": {
+                    "template": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "template_version": {
+                        "type": "integer"
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The requested start, echoed."
+                    },
+                    "status_date": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The data date used: today on the workspace's clock."
+                    },
+                    "calendar": {
+                        "$ref": "#/components/schemas/ProjectTemplatePreviewCalendar"
+                    },
+                    "cpm_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null only for a template with nothing to schedule."
+                    },
+                    "cpm_finish_at_day_start": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "p50": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "p80": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null, like `p50` and `p95`, when the forecast has no range; `forecast_diagnostic.reason` then says why."
+                    },
+                    "p95": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "p50_at_day_start": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "p80_at_day_start": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "p95_at_day_start": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "delta_vs_cpm": {
+                        "$ref": "#/components/schemas/ProjectTemplatePreviewDelta"
+                    },
+                    "n_simulations": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Null when no task had a range to sample."
+                    },
+                    "forecast_diagnostic": {
+                        "$ref": "#/components/schemas/MonteCarloForecastDiagnostic"
+                    },
+                    "tasks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectTemplatePreviewTask"
+                        }
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Links the template carries that applying it would leave out."
+                    }
+                },
+                "required": [
+                    "calendar",
+                    "cpm_finish",
+                    "cpm_finish_at_day_start",
+                    "delta_vs_cpm",
+                    "forecast_diagnostic",
+                    "n_simulations",
+                    "p50",
+                    "p50_at_day_start",
+                    "p80",
+                    "p80_at_day_start",
+                    "p95",
+                    "p95_at_day_start",
+                    "start",
+                    "status_date",
+                    "tasks",
+                    "template",
+                    "template_version",
+                    "warnings"
+                ]
+            },
+            "ProjectTemplatePreviewCalendar": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "source": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectTemplatePreviewCalendarSourceEnum"
+                            }
+                        ],
+                        "description": "`project` is the calendar the request named; the others were inherited. `system_default` has no id: Monday to Friday, no holidays.\n\n* `project` - project\n* `program` - program\n* `workspace` - workspace\n* `system_default` - system_default"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "source"
+                ]
+            },
+            "ProjectTemplatePreviewCalendarSourceEnum": {
+                "enum": [
+                    "project",
+                    "program",
+                    "workspace",
+                    "system_default"
+                ],
+                "type": "string",
+                "description": "* `project` - project\n* `program` - program\n* `workspace` - workspace\n* `system_default` - system_default",
+                "x-trueppm-enum": "open"
+            },
+            "ProjectTemplatePreviewDelta": {
+                "type": "object",
+                "properties": {
+                    "p50": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The percentile minus `cpm_finish`. Signed calendar days, measured in working time (#4204): each finish is read with its edge of the day (the `*_at_day_start` readings), so a start-of-day milestone finish on a Monday equals the end of the Friday before it and diffs as 0 rather than 3. A reading persisted before #4204 is unknown: two equal days diff as 0, otherwise it is read as the end of its day."
+                    },
+                    "p80": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The percentile minus `cpm_finish`. Signed calendar days, measured in working time (#4204): each finish is read with its edge of the day (the `*_at_day_start` readings), so a start-of-day milestone finish on a Monday equals the end of the Friday before it and diffs as 0 rather than 3. A reading persisted before #4204 is unknown: two equal days diff as 0, otherwise it is read as the end of its day."
+                    },
+                    "p95": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The percentile minus `cpm_finish`. Signed calendar days, measured in working time (#4204): each finish is read with its edge of the day (the `*_at_day_start` readings), so a start-of-day milestone finish on a Monday equals the end of the Friday before it and diffs as 0 rather than 3. A reading persisted before #4204 is unknown: two equal days diff as 0, otherwise it is read as the end of its day."
+                    }
+                },
+                "required": [
+                    "p50",
+                    "p80",
+                    "p95"
+                ]
+            },
+            "ProjectTemplatePreviewRequest": {
+                "type": "object",
+                "description": "The two choices that decide a template's dates.",
+                "properties": {
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Project start date. Work is never scheduled before today, so a start in the past gives the dates a project created today would get; see `status_date`."
+                    },
+                    "calendar": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "Working calendar. Null or absent inherits one, as a new project does: the template's program's calendar, then the workspace's, then Monday to Friday."
+                    }
+                },
+                "required": [
+                    "start"
+                ]
+            },
+            "ProjectTemplatePreviewTask": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable per template row. Not a task id: applying creates new ones."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ProjectTemplateOutlineItemKindEnum"
+                    },
+                    "wbs_path": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "depth": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "duration": {
+                        "type": "integer",
+                        "description": "Working days."
+                    },
+                    "optimistic_duration": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "most_likely_duration": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "pessimistic_duration": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "early_start": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Null for an epic, which is not scheduled."
+                    },
+                    "early_finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "milestone_at_day_end": {
+                        "type": "boolean"
+                    },
+                    "total_float": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "is_critical": {
+                        "type": "boolean",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "depth",
+                    "duration",
+                    "early_finish",
+                    "early_start",
+                    "id",
+                    "is_critical",
+                    "kind",
+                    "milestone_at_day_end",
+                    "most_likely_duration",
+                    "name",
+                    "optimistic_duration",
+                    "pessimistic_duration",
+                    "total_float",
+                    "wbs_path"
+                ]
             },
             "ProjectTemplatePublishRequest": {
                 "type": "object",
@@ -122895,6 +123333,16 @@
                     "template_version",
                     "unchanged"
                 ]
+            },
+            "TemplateOriginEnum": {
+                "enum": [
+                    "trueppm",
+                    "workspace",
+                    "program"
+                ],
+                "type": "string",
+                "description": "* `trueppm` - TruePPM\n* `workspace` - Workspace\n* `program` - Program",
+                "x-trueppm-enum": "open"
             },
             "TemplateSourceEnum": {
                 "enum": [

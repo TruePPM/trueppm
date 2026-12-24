@@ -16,7 +16,7 @@ prose.
 |---|---|
 | Phase / task tree | Owners and assignees |
 | Dependencies, with lag and type | Planned, actual and baseline dates |
-| Durations | Percent complete and status |
+| Durations, with three-point estimates from 0.5 | Percent complete and status |
 | Milestones and gates | Comments, files, time entries |
 | Delivery modes (waterfall / scrum / kanban) | Baselines |
 | Sprint length | |
@@ -29,6 +29,14 @@ plan.
 
 Durations *are* carried, because a duration is an estimate of effort: a property of
 the shape, not of when the shape ran.
+
+:::note[Ships in 0.5]
+From 0.5 a template will also keep each task's three-point estimate (optimistic, most
+likely, pessimistic), so a project started from it can be forecast without re-entering
+them. All three values must be set. If the source project needs estimates approved, only
+approved ones are kept, and they arrive approved. In 0.4 only the single duration is
+carried.
+:::
 
 ## Structure over content
 

@@ -2480,3 +2480,70 @@ def test_a_second_apply_of_the_same_template_adopts_the_live_application(
         again = enqueue_template_apply(template, target_project, applied_by=owner)
     assert again.pk != first.pk
     assert TemplateApplication.objects.filter(template=template).count() == 2
+
+
+# ---------------------------------------------------------------------------
+# Three-point estimates travel with the shape
+# ---------------------------------------------------------------------------
+
+
+def _estimated(project: Project, name: str, **extra: Any) -> Task:
+    return Task.objects.create(
+        project=project,
+        name=name,
+        duration=5,
+        optimistic_duration=3,
+        most_likely_duration=5,
+        pessimistic_duration=12,
+        **extra,
+    )
+
+
+@pytest.mark.django_db
+def test_a_three_point_range_survives_publish_and_apply(
+    source_project: Project, target_project: Project
+) -> None:
+    """Accepted on arrival, so a suggest-and-approve project's forecast uses it."""
+    _estimated(source_project, "Ranged")
+    Task.objects.create(project=source_project, name="Partial", duration=4, optimistic_duration=2)
+    structure = extract_structure(source_project)
+    assert "three_point_estimates" in structure["carries"]
+
+    template = ProjectTemplate.objects.create(name="S", structure=structure)
+    materialize_structure(template, target_project)
+
+    ranged = Task.objects.get(project=target_project, name="Ranged")
+    assert (
+        ranged.optimistic_duration,
+        ranged.most_likely_duration,
+        ranged.pessimistic_duration,
+        ranged.estimate_status,
+    ) == (3, 5, 12, "accepted")
+    partial = Task.objects.get(project=target_project, name="Partial")
+    assert (partial.optimistic_duration, partial.estimate_status) == (None, None)
+
+
+@pytest.mark.django_db
+def test_a_range_still_waiting_for_approval_is_not_published(source_project: Project) -> None:
+    source_project.estimation_mode = "suggest_approve"
+    source_project.save()
+    _estimated(source_project, "Pending", estimate_status="pending")
+    _estimated(source_project, "Agreed", estimate_status="accepted")
+    structure = extract_structure(source_project)
+    assert {n["name"]: "optimistic_duration" in n for n in structure["tasks"]} == {
+        "Pending": False,
+        "Agreed": True,
+    }
+
+
+@pytest.mark.parametrize("values", [(3, 5, None), (5, 3, 9), (-1, 2, 3), (1, 2, "3"), (1, True, 3)])
+def test_validate_refuses_a_range_the_task_table_would_refuse(values: tuple[Any, ...]) -> None:
+    fields = dict(
+        zip(
+            ("optimistic_duration", "most_likely_duration", "pessimistic_duration"),
+            values,
+            strict=True,
+        )
+    )
+    with pytest.raises(TemplateStructureError, match="three-point"):
+        validate_structure(_one_task(**fields))

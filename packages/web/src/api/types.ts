@@ -28,6 +28,8 @@
 // that reaches an e2e spec is checked; an interface in this file is not. When
 // you edit one here, check it against docs/api/openapi.json by hand.
 
+import type { ForecastDiagnosticWire } from '@/lib/forecastFlatMessage';
+
 export type {};
 
 /**
@@ -1642,4 +1644,78 @@ export interface MyCommitmentRequests {
   requests: MyCommitmentRequest[];
   truncated: boolean;
   as_of: string;
+}
+
+/** `POST /project-templates/{id}/preview/` body. */
+export interface ProjectTemplatePreviewRequest {
+  /** ISO date. */
+  start: string;
+  /** Null or absent inherits a calendar, as a new project does. */
+  calendar?: string | null;
+}
+
+/** The calendar a preview was scheduled on, and which scope supplied it. */
+export interface ProjectTemplatePreviewCalendar {
+  id: string | null;
+  name: string | null;
+  source: 'project' | 'program' | 'workspace' | 'system_default';
+}
+
+/** One row applying the template would write, in WBS order. */
+export interface ProjectTemplatePreviewTask {
+  /** Stable per template row; not the id of a task `apply` creates. */
+  id: string;
+  name: string;
+  kind: 'phase' | 'gate' | 'milestone' | 'task';
+  wbs_path: string | null;
+  depth: number;
+  /** Working days. */
+  duration: number;
+  optimistic_duration: number | null;
+  most_likely_duration: number | null;
+  pessimistic_duration: number | null;
+  /** Null for an epic, which is written but never scheduled. */
+  early_start: string | null;
+  early_finish: string | null;
+  milestone_at_day_end: boolean;
+  total_float: number | null;
+  is_critical: boolean | null;
+}
+
+/** Calendar days each percentile falls after the CPM finish. */
+export interface ProjectTemplatePreviewDelta {
+  p50: number | null;
+  p80: number | null;
+  p95: number | null;
+}
+
+/**
+ * What applying a template would schedule, computed without creating anything.
+ *
+ * `p50`, `p80` and `p95` are null together when there is no range to forecast;
+ * `forecast_diagnostic.reason` then says why.
+ */
+export interface ProjectTemplatePreview {
+  template: string;
+  template_version: number;
+  start: string;
+  /** The data date used: work is never scheduled before it. */
+  status_date: string;
+  calendar: ProjectTemplatePreviewCalendar;
+  /** Null only for a template with nothing to schedule. */
+  cpm_finish: string | null;
+  cpm_finish_at_day_start: boolean | null;
+  p50: string | null;
+  p80: string | null;
+  p95: string | null;
+  p50_at_day_start: boolean | null;
+  p80_at_day_start: boolean | null;
+  p95_at_day_start: boolean | null;
+  delta_vs_cpm: ProjectTemplatePreviewDelta;
+  /** Null when no task had a range to sample. */
+  n_simulations: number | null;
+  forecast_diagnostic: ForecastDiagnosticWire;
+  tasks: ProjectTemplatePreviewTask[];
+  /** Links the template carries that applying it would leave out. */
+  warnings: string[];
 }

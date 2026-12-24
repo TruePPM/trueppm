@@ -69,7 +69,6 @@ NonProjectTimeEntryCreateCategoryEnum
 NullEnum
 OnFailureEnum
 OpEnum
-OriginEnum
 P80DeltaVsCommitmentReasonEnum
 PendingDispositionEnum
 PeopleLoadReasonEnum
@@ -87,7 +86,6 @@ ProjectBurnCombinedChartTypeEnum
 ProjectBurnSeriesChartTypeEnum
 ProjectResourceDeleteConflictCodeEnum
 ProjectSprintHealthSignalKeyEnum
-ProjectTemplateOutlineItemKindEnum
 ProjectViewsErrorCodeEnum
 ProjectViewsPatchKeyEnum
 PublicStatusUpdateShareRagEnum
