@@ -2,6 +2,7 @@
 
 Some task types name their runner only to an audience an owning app configures. That
 app sits above ``taskruns`` in the layering, so it registers its rule here.
+The registrant is the OSS ``scheduling`` app (ADR-0144).
 """
 
 from __future__ import annotations
