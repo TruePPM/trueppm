@@ -17,7 +17,8 @@
 #
 # #5509 adds two more: a tip that is an earlier version of a merged MR (rebased
 # before merge), and a never-pushed branch whose every patch is in main (bundled
-# into another MR). Each has surviving twins too.
+# into another MR). Each has surviving twins too, and so does every step on the way
+# to a removal that can fail: a failure must read as "keep", never as "clean".
 #
 # `glab` is stubbed: the sandbox has no GitLab. A real glab would fail every MR
 # lookup (so the squash case could never pass) and, through clear_lock, could
@@ -52,16 +53,16 @@ check() {
 
 # `glab api …` answers by URL: a versions URL prints $GLAB_STUB_VERSIONS and exits
 # $GLAB_STUB_VERSIONS_RC; anything else prints $GLAB_STUB_JSON (both default to
-# an empty list). The versions branch drains stdin, so a caller that forgets
+# an empty list). Every merge-request call drains stdin, so a caller that forgets
 # </dev/null loses its worktree list. Every other call — the issue label/note
 # writes clear_lock makes — succeeds and does nothing.
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/glab" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "api" ]]; then
+  case "${2:-}" in */merge_requests*) cat >/dev/null ;; esac
   case "${2:-}" in
     */versions*)
-      cat >/dev/null
       printf '%s\n' "${GLAB_STUB_VERSIONS:-[]}"
       exit "${GLAB_STUB_VERSIONS_RC:-0}" ;;
   esac
@@ -72,12 +73,18 @@ fi
 exit 0
 EOF
 chmod +x "$TMP/bin/glab"
-# Fails `git worktree remove` of exactly $STUB_FAIL_REMOVE; all else is real git.
+# Fails `git worktree remove` of exactly $STUB_FAIL_REMOVE, and any git call whose
+# arguments match the glob $STUB_FAIL_GIT (printing $STUB_FAIL_OUT first). All else
+# is real git.
 cat > "$TMP/bin/git" <<EOF
 #!/usr/bin/env bash
 if [[ -n "\${STUB_FAIL_REMOVE:-}" && " \$* " == *" worktree remove "* && "\${!#}" == "\$STUB_FAIL_REMOVE" ]]; then
   echo "fatal: stubbed remove failure" >&2
   exit 128
+fi
+if [[ -n "\${STUB_FAIL_GIT:-}" && " \$* " == \$STUB_FAIL_GIT ]]; then
+  printf '%s\n' "\${STUB_FAIL_OUT:-}"
+  exit 1
 fi
 exec "$(command -v git)" "\$@"
 EOF
@@ -441,12 +448,18 @@ check "a locked merged worktree is kept"   "$([[ -d "$P" ]]; echo $?)"
 check "…with exit status 0"                "$([[ "$RUN_RC" -eq 0 ]]; echo $?)"
 check "…and says so"                       "$(grep -q 'feat/28-locked: locked — skipped' <<<"$RUN_OUT"; echo $?)"
 
+# merged_pair <dir> <n> — two pushed-and-merged worktrees: P (visited first) and Q.
+merged_pair() {
+  local d="$1" n="$2"
+  mk_repo "$d"
+  P="$(add_wt "$d" "feat/$n-a" 1)"; Q="$(add_wt "$d" "feat/$n-b" 1)"
+  git -C "$d" merge -q --no-ff "feat/$n-a" -m "Merge feat/$n-a"
+  git -C "$d" merge -q --no-ff "feat/$n-b" -m "Merge feat/$n-b"
+  land "$d" "feat/$n-a"; land "$d" "feat/$n-b"
+}
+
 echo "Case 29: a remove that fails for another reason"
-D="$TMP/c29"; mk_unpushed "$D" feat/29-a 1
-Q="$D.wt.feat-29-b"
-git -C "$D" worktree add -q --no-track -b feat/29-b "$Q" main 2>/dev/null
-commit_in "$Q" feat-29-b-1
-bundle "$D" feat/29-a feat/29-b
+merged_pair "$TMP/c29" 29; D="$TMP/c29"
 LEDGER="$D/.git/trueppm-wt-reservations.tsv"
 printf 'adr\tadr\t9001\tfeat/29-a\n' > "$LEDGER"
 # The stub matches the path as git lists it (not through a symlinked TMPDIR).
@@ -489,9 +502,209 @@ mr_twin c31 "an MR into another branch" release/1 merged
 mr_twin c32 "an open MR"                main opened
 mr_twin c33 "an MR closed unmerged"     main closed
 
+echo "Case 36: a failed MR list call whose printed row is the local tip"
+D="$TMP/c36"; mk_repo "$D"
+P="$(add_wt "$D" feat/36-list-rc 2)"
+git -C "$D" merge -q --squash feat/36-list-rc >/dev/null && git -C "$D" commit -qm squashed
+land "$D" feat/36-list-rc
+GLAB_STUB_LIST_RC=124 prune_in "$D" "$(mr_row "$(git -C "$D" rev-parse feat/36-list-rc)")"
+check "a failed list call that printed the tip is kept"  "$([[ -d "$P" ]]; echo $?)"
+
+# --- Case 37: a new worktree on a reused, already-landed branch ref ---------
+# Prune keeps the ref and `wt new` reuses it, so a reopened issue starts on a tip
+# that already counts as landed. OLD dates the first round's commits before it.
+OLD='2020-01-01T00:00:00Z'
+reuse() { # reuse <dir> <branch> — replace P by a new worktree on the same ref
+  git -C "$1" worktree remove --force "$P"
+  git -C "$1" worktree add -q "$P" "$2" 2>/dev/null
+}
+# back <dir> <branch> — restore P if a broken prune removed it, so that one failure
+# does not end the suite.
+back() { [[ -d "$P" ]] || git -C "$1" worktree add -q "$P" "$2" 2>/dev/null; }
+kept_reused() { # kept_reused <desc>
+  check "$1 is kept"            "$([[ -d "$P" ]]; echo $?)"
+  check "$1: …and says so"      "$(grep -q ': no commit since this worktree was created — skipped' <<<"$RUN_OUT"; echo $?)"
+  check "$1: counted as kept"   "$(grep -q 'Pruned: 0\. .*Kept: 1\.' <<<"$RUN_OUT"; echo $?)"
+}
+reused_bundled() { # reused_bundled <dir> <branch>
+  GIT_COMMITTER_DATE="$OLD" mk_unpushed "$1" "$2" 1
+  bundle "$1" "$2"
+  reuse "$1" "$2"
+}
+
+echo "Case 37: reused ref, never pushed, landed"
+D="$TMP/c37"; reused_bundled "$D" feat/37-again
+prune_in "$D"
+kept_reused "a reused bundled branch"
+back "$D" feat/37-again
+prune_in "$D" '[]' --force
+kept_reused "a reused bundled branch, --force"
+# The twin: the same worktree once it has a commit of its own that landed too.
+back "$D" feat/37-again
+commit_in "$P" second-round
+git -C "$D" cherry-pick feat/37-again >/dev/null
+git -C "$D" push -q origin main 2>/dev/null
+prune_in "$D"
+check "…and removed once a commit made in it has landed" "$([[ ! -d "$P" ]]; echo $?)"
+
+echo "Case 38: reused ref, tip is an older MR version"
+D="$TMP/c38"; GIT_COMMITTER_DATE="$OLD" mk_rebased "$D" feat/38-again
+reuse "$D" feat/38-again
+GLAB_STUB_VERSIONS="$(versions "$TIP")" prune_in "$D" "$(mr_row "$HEAD2")"
+kept_reused "a reused older-version branch"
+back "$D" feat/38-again
+commit_in "$P" second-round
+TIP="$(git -C "$P" rev-parse HEAD)"
+GLAB_STUB_VERSIONS="$(versions "$TIP")" prune_in "$D" "$(mr_row "$HEAD2")"
+check "…and removed once a commit made in it is a version" "$([[ ! -d "$P" ]]; echo $?)"
+
+echo "Case 39: reused ref, tip is an ancestor of main"
+D="$TMP/c39"; mk_repo "$D"
+P="$(GIT_COMMITTER_DATE="$OLD" add_wt "$D" feat/39-again 1)"
+git -C "$D" merge -q --no-ff feat/39-again -m "Merge feat/39-again"
+land "$D" feat/39-again
+reuse "$D" feat/39-again
+prune_in "$D"
+kept_reused "a reused merged branch"
+
+echo "Case 40: a commit in the second the worktree was created"
+D="$TMP/c40"; mk_unpushed "$D" feat/40-same-second 0
+LOG="$(git -C "$P" rev-parse --path-format=absolute --git-path logs/HEAD)"
+BORN="$(sed -n '1s/^[^>]*> \([0-9]*\) .*/\1/p' "$LOG")"
+GIT_COMMITTER_DATE="@$BORN +0000" commit_in "$P" quick
+bundle "$D" feat/40-same-second
+check "precondition: same second" "$([[ "$(git -C "$P" log -1 --format=%ct)" == "$BORN" ]]; echo $?)"
+cp "$LOG" "$D.reflog"; : > "$LOG"
+prune_in "$D"
+kept_reused "a worktree with no readable creation time"
+back "$D" feat/40-same-second
+cp "$D.reflog" "$LOG"
+prune_in "$D"
+check "a landed commit made in the creation second counts" "$([[ ! -d "$P" ]]; echo $?)"
+
+# --- Case 41: a status that cannot be read is not a clean one ---------------
+corrupt_index() { printf junk > "$(git -C "$1" rev-parse --path-format=absolute --git-path index)"; }
+status_case() { # status_case <n> <desc> [prune flag]
+  merged_pair "$TMP/c$1" "$1"
+  corrupt_index "$P"; echo wip > "$P/wip.txt"
+  prune_in "$TMP/c$1" '[]' "${3:-}"
+  check "$2 is kept"                        "$([[ -f "$P/wip.txt" ]]; echo $?)"
+  check "$2: …and says so"                  "$(grep -q "feat/$1-a: could not read the worktree status — kept" <<<"$RUN_OUT"; echo $?)"
+  check "$2: …the next worktree is removed" "$([[ ! -d "$Q" ]]; echo $?)"
+  check "$2: …with exit status 0"           "$([[ "$RUN_RC" -eq 0 ]]; echo $?)"
+  check "$2: …counted as kept"              "$(grep -q 'Pruned: 1\. .*Kept: 1\.' <<<"$RUN_OUT"; echo $?)"
+}
+echo "Case 41: a corrupt index"
+status_case 41 "a merged worktree with a corrupt index"
+status_case 42 "a merged worktree with a corrupt index, --force" --force
+
+echo "Case 43: status.showUntrackedFiles=no"
+D="$TMP/c43"; mk_unpushed "$D" feat/43-hidden 1
+bundle "$D" feat/43-hidden
+git -C "$D" config status.showUntrackedFiles no
+echo wip > "$P/wip.txt"
+prune_in "$D"
+check "a worktree whose untracked file is hidden by config is kept" "$([[ -f "$P/wip.txt" ]]; echo $?)"
+check "…as local work"  "$(grep -q 'local work (tracked=0, untracked=1)' <<<"$RUN_OUT"; echo $?)"
+
+back "$D" feat/43-hidden
+echo wip > "$P/wip.txt"
+# `wt remove` reads the same status before the same `git worktree remove --force`.
+remove_in() { # remove_in <repo> <name>
+  set +e
+  RUN_OUT="$( cd "$1" && bash "$WT" remove "$2" 2>&1 )"
+  RUN_RC=$?
+  set -e
+}
+remove_in "$D" c43.wt.feat
+check "wt remove refuses a file hidden by config"  "$([[ -f "$P/wip.txt" && "$RUN_RC" -ne 0 ]]; echo $?)"
+check "…and says so"  "$(grep -q '1 untracked file(s)' <<<"$RUN_OUT"; echo $?)"
+back "$D" feat/43-hidden
+rm -f "$P/wip.txt"; corrupt_index "$P"
+remove_in "$D" c43.wt.feat
+check "wt remove refuses a corrupt index"          "$([[ -d "$P" && "$RUN_RC" -ne 0 ]]; echo $?)"
+check "…and says so"  "$(grep -q 'could not read the status of' <<<"$RUN_OUT"; echo $?)"
+
+echo "Case 44: a remove that deletes only part of the worktree"
+merged_pair "$TMP/c44" 44; D="$TMP/c44"
+echo 'ro/' >> "$D/.git/info/exclude"
+mkdir "$P/ro"; echo x > "$P/ro/f"; chmod 555 "$P/ro"
+if [[ -w "$P/ro" ]]; then
+  echo "  skipped: this user can write to a mode-555 directory"
+else
+  REAL_P="$(cd "$P" && pwd -P)"
+  LEDGER="$D/.git/trueppm-wt-reservations.tsv"
+  printf 'adr\tadr\t9001\tfeat/44-a\n' > "$LEDGER"
+  GLAB_STUB_LOG="$D.glab.log" prune_in "$D"
+  check "precondition: git no longer lists it"  "$(! grep -qF "$REAL_P" <<<"$(git -C "$D" worktree list)"; echo $?)"
+  check "a partly removed worktree is named"    "$(grep -qF "feat/44-a: only partly removed; git no longer tracks it — delete $REAL_P by hand" <<<"$RUN_OUT"; echo $?)"
+  check "…and not called kept"                  "$(! grep -q 'could not remove the worktree' <<<"$RUN_OUT"; echo $?)"
+  check "…the next worktree is removed"         "$([[ ! -d "$Q" ]]; echo $?)"
+  check "…with exit status 0"                   "$([[ "$RUN_RC" -eq 0 ]]; echo $?)"
+  check "…counted as kept, not pruned"          "$(grep -q 'Pruned: 1\. .*Kept: 1\.' <<<"$RUN_OUT"; echo $?)"
+  check "…its reservation is not released"      "$(grep -q 'feat/44-a' "$LEDGER"; echo $?)"
+  check "…its issue lock is not released"       "$(! grep -q 'feat/44-a' "$D.glab.log"; echo $?)"
+fi
+chmod 755 "$P/ro"
+
+# --- Case 45: what must not read as "landed" --------------------------------
+echo "Case 45: never pushed, one empty commit on each side"
+D="$TMP/c45"; mk_unpushed "$D" feat/45-empty 0
+git -C "$P" commit -q --allow-empty -m "start"
+commit_in "$D" sibling
+git -C "$D" commit -q --allow-empty -m "retrigger"
+git -C "$D" push -q origin main 2>/dev/null
+CHERRY="$(git -C "$D" cherry main feat/45-empty)"
+check "precondition: cherry reports the empty commit landed" "$([[ "$CHERRY" == "- "* ]]; echo $?)"
+prune_in "$D"
+kept_unpushed "a branch with only an empty commit"
+
+echo "Case 46: a failing git command is not an answer"
+D="$TMP/c46"; mk_unpushed "$D" feat/46-unpushed 1
+Q="$(add_wt "$D" feat/46-pushed 1)"
+git -C "$D" push -q origin --delete feat/46-pushed 2>/dev/null
+STUB_FAIL_GIT='* cherry *' STUB_FAIL_OUT='- x' prune_in "$D"
+kept_unpushed "never pushed, a cherry that printed '- x' and failed"
+check "pushed, a cherry that printed '- x' and failed: kept" "$([[ -d "$Q" ]]; echo $?)"
+back "$D" feat/46-unpushed
+bundle "$D" feat/46-unpushed
+STUB_FAIL_GIT='* rev-list origin/main..*' prune_in "$D"
+kept_unpushed "landed, but the commit list failed"
+back "$D" feat/46-unpushed
+STUB_FAIL_GIT='*[0-9a-f][0-9a-f]^{tree} ' prune_in "$D"
+kept_unpushed "landed, but a tree lookup failed"
+back "$D" feat/46-unpushed
+STUB_FAIL_GIT='*^1^{tree} ' prune_in "$D"
+kept_unpushed "landed, but a parent tree lookup failed"
+prune_in "$D"
+check "…and removed when they all answer"  "$([[ ! -d "$P" ]]; echo $?)"
+
+echo "Case 47: never pushed, landed, issue still open"
+D="$TMP/c47"; mk_unpushed "$D" feat/47-open 1
+bundle "$D" feat/47-open
+: > "$D.glab.log"
+GLAB_STUB_LOG="$D.glab.log" prune_in "$D"
+check "the worktree is removed"                  "$([[ ! -d "$P" ]]; echo $?)"
+check "…and its issue's check-out is untouched"  "$([[ ! -s "$D.glab.log" ]]; echo $?)"
+
+echo "Case 48: a worktree of unknown age is not old"
+D="$TMP/c48"; mk_unpushed "$D" feat/48-age 1
+bundle "$D" feat/48-age
+for created in garbage 99999999999; do
+  back "$D" feat/48-age
+  echo "created=$created" > "$P/.wt-owner"
+  TRUEPPM_WT_GRACE_MIN=30 prune_in "$D"
+  check "created=$created is kept"               "$([[ -d "$P" ]]; echo $?)"
+  check "created=$created: by the grace window"  "$(grep -q 'grace) — skipped' <<<"$RUN_OUT"; echo $?)"
+done
+back "$D" feat/48-age
+echo "created=1" > "$P/.wt-owner"
+TRUEPPM_WT_GRACE_MIN=30 prune_in "$D"
+check "an old landed worktree is removed"        "$([[ ! -d "$P" ]]; echo $?)"
+
 # --- Case 7: the new code stays bash-3.2 clean -----------------------------
 echo "Case 7: bash-3.2 constructs"
-body="$(awk '/^merged_mr_has_sha\(\) \{/,/^cmd_prune\(\) \{/' "$WT")"
+body="$(awk '/^count_local_work\(\) \{/,/^shared_venv_problems\(\) \{/' "$WT")"
 check "helpers were found (guards the static check below)" "$([[ -n "$body" ]]; echo $?)"
 check "no bash-4 constructs (mapfile, declare -A, \${x,,})" \
       "$(grep -Eq 'mapfile|readarray|declare -A|\$\{[a-z_]+,,\}' <<<"$body" && echo 1 || echo 0)"
