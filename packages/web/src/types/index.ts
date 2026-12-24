@@ -666,11 +666,11 @@ export interface TaskLink {
    * `externalLinks`, never in `links`, so `links` keeps meaning "links whose
    * predecessor is a loaded task".
    */
-  externalPredecessor?: ExternalPredecessor;
+  externalPredecessor?: ExternalLinkAnchor;
 }
 
 /** The stored dates of a predecessor in another project (see {@link TaskLink.externalPredecessor}). */
-export interface ExternalPredecessor {
+export interface ExternalLinkAnchor {
   /** The server's `early_start`: the start of the task's remaining work. */
   start: string;
   finish: string;
