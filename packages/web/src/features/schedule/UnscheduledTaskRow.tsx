@@ -204,15 +204,14 @@ export function UnscheduledTaskRow({
   const handleMenuKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       setMenuOpen(false);
+      buttonRef.current?.focus();
       return;
     }
-    // The container has always declared `role="menu"`; until #3064 it held only
-    // a form, so there was nothing for Arrow keys to move between and their
-    // absence cost nothing. Now that it has real menuitems, a menu that ignores
-    // Arrow keys is a role that lies about its own interaction model. Tab still
-    // works and still reaches the picker below — this adds movement, it does not
-    // trap it (APG: Escape closes, Tab leaves).
+    // Arrows move between the quick actions only from inside their `menu`. The
+    // popover also holds a date field, where ArrowUp/Down must keep changing the
+    // date. Tab is untouched.
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    if (!(e.target as Element).closest('[role="menu"]')) return;
     const items = Array.from(
       menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
     );

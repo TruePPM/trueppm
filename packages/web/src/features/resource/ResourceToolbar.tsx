@@ -104,7 +104,7 @@ export function ResourceToolbar({
       >
         {/* Segmented control: Timeline | Utilization */}
         <div
-          role="tablist"
+          role="group"
           aria-label="Resource view mode"
           className="flex border border-neutral-border rounded overflow-hidden flex-shrink-0"
         >
@@ -112,8 +112,7 @@ export function ResourceToolbar({
             <button
               key={mode}
               type="button"
-              role="tab"
-              aria-selected={viewMode === mode}
+              aria-pressed={viewMode === mode}
               onClick={() => onViewModeChange(mode)}
               className={[
                 'px-3 h-7 text-xs font-medium border-r border-neutral-border last:border-r-0',

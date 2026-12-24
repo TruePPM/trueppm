@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProjectMethodologyPage } from './ProjectMethodologyPage';
 import { useSettingsSaveStore } from '../hooks/useSettingsSaveStore';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 const useProjectId = vi.fn();
 const useProject = vi.fn();
@@ -290,6 +291,7 @@ describe('ProjectMethodologyPage', () => {
 
       const dialog = await screen.findByRole('alertdialog', { name: 'Switch to Waterfall?' });
       expect(within(dialog).getByText(/2 sprints already committed/)).toBeInTheDocument();
+      await expectNoAxeViolations();
       expect(mutateAsync).not.toHaveBeenCalled();
       expect(settled).toBe(false);
 

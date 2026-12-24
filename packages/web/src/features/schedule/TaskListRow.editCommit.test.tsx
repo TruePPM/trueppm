@@ -23,7 +23,7 @@
  */
 import type { DependencyDirection } from './deps/linkTypes';
 import { useMemo } from 'react';
-import { screen, render, fireEvent, act, cleanup } from '@testing-library/react';
+import { screen, render, fireEvent, act, cleanup, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -636,6 +636,42 @@ describe('TaskListRow — Progress cell auto-status confirm (#2639)', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
+  // The dialog is portaled but stays a React child of the row, so its events
+  // bubble to the row's handlers unless the row ignores them (#2211).
+  it.each([' ', 'Enter', 'Delete'])(
+    'a "%s" keypress on the dialog is not a row shortcut',
+    (key) => {
+      enterProgressCellAndType('100');
+      const notPrevented = fireEvent.keyDown(screen.getByRole('button', { name: /Cancel/i }), {
+        key,
+      });
+      // preventDefault here would swallow the button's own activation.
+      expect(notPrevented).toBe(true);
+      expect(mocks.toggleMutate).not.toHaveBeenCalled();
+      expect(spies.insertBelow).not.toHaveBeenCalled();
+      expect(spies.deleteTask).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a click or double-click inside the dialog does not reach the row', () => {
+    const { focus } = renderBuild();
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'progress');
+    });
+    const input = screen.getByLabelText('Progress: 50%. Press Enter to edit.');
+    fireEvent.change(input, { target: { value: '100' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    act(() => focus().focusRow('elsewhere'));
+
+    const dialog = screen.getByRole('alertdialog');
+    fireEvent.click(dialog);
+    fireEvent.doubleClick(dialog);
+
+    expect(focus().state.rowId).toBe('elsewhere');
+    expect(screen.queryByLabelText('Rename item Design Phase')).not.toBeInTheDocument();
+  });
+
   it('skips the confirmation entirely below 100% (existing behavior unchanged)', () => {
     enterProgressCellAndType('80');
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -878,5 +914,19 @@ describe('TaskListRow — untouched numeric cell leaves edit mode (#2760)', () =
 
     expect(focus().state.column).not.toBe(column);
     expect(mocks.updateMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('TaskListRow — milestone date popover events stay in the popover (#2211)', () => {
+  it('a keypress or click on a popover button does not re-toggle the Start cell', () => {
+    renderBuild({ task: { ...base, isMilestone: true, duration: 0, finish: base.start } });
+    fireEvent.click(screen.getByRole('gridcell', { name: /^Start/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Pick milestone date' });
+    const [button] = within(dialog).getAllByRole('button');
+
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    fireEvent.click(dialog);
+
+    expect(screen.getByRole('dialog', { name: 'Pick milestone date' })).toBeInTheDocument();
   });
 });

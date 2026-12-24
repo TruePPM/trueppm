@@ -66,40 +66,40 @@ describe('ResourceToolbar', () => {
   describe('view mode segmented control', () => {
     it('marks Timeline selected in timeline mode', () => {
       renderToolbar({ viewMode: 'timeline' });
-      expect(screen.getByRole('tab', { name: 'Timeline' })).toHaveAttribute(
-        'aria-selected',
+      expect(screen.getByRole('button', { name: 'Timeline' })).toHaveAttribute(
+        'aria-pressed',
         'true',
       );
-      expect(screen.getByRole('tab', { name: 'Utilization' })).toHaveAttribute(
-        'aria-selected',
+      expect(screen.getByRole('button', { name: 'Utilization' })).toHaveAttribute(
+        'aria-pressed',
         'false',
       );
     });
 
     it('marks Utilization selected in utilization mode', () => {
       renderToolbar({ viewMode: 'utilization' });
-      expect(screen.getByRole('tab', { name: 'Utilization' })).toHaveAttribute(
-        'aria-selected',
+      expect(screen.getByRole('button', { name: 'Utilization' })).toHaveAttribute(
+        'aria-pressed',
         'true',
       );
-      expect(screen.getByRole('tab', { name: 'Timeline' })).toHaveAttribute(
-        'aria-selected',
+      expect(screen.getByRole('button', { name: 'Timeline' })).toHaveAttribute(
+        'aria-pressed',
         'false',
       );
     });
 
     it('emits the clicked mode', async () => {
       const { onViewModeChange } = renderToolbar({ viewMode: 'timeline' });
-      await userEvent.click(screen.getByRole('tab', { name: 'Utilization' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Utilization' }));
       expect(onViewModeChange).toHaveBeenCalledWith('utilization');
-      await userEvent.click(screen.getByRole('tab', { name: 'Timeline' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Timeline' }));
       expect(onViewModeChange).toHaveBeenLastCalledWith('timeline');
     });
 
     it('exposes the toolbar and the mode group with accessible names', () => {
       renderToolbar();
       expect(screen.getByRole('toolbar', { name: 'Resource toolbar' })).toBeInTheDocument();
-      expect(screen.getByRole('tablist', { name: 'Resource view mode' })).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Resource view mode' })).toBeInTheDocument();
     });
   });
 

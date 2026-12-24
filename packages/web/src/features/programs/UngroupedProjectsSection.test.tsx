@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { UngroupedProject } from '@/hooks/useUngroupedProjects';
 import { UngroupedProjectsSection } from './UngroupedProjectsSection';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useUngroupedProjects = vi.fn();
 

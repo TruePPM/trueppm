@@ -798,6 +798,10 @@ function handleRowShortcuts(e: React.KeyboardEvent, ctx: RowKeyDownCtx): void {
  * verbatim from the previous inline handler (#2081).
  */
 function handleRowKeyDown(e: React.KeyboardEvent, ctx: RowKeyDownCtx): void {
+  // React bubbles events through portals, so a key pressed in a portaled dialog or
+  // menu this row renders arrives here too. It is not a row key: without this,
+  // Delete on the progress confirmation's Cancel button deletes the task.
+  if (!e.currentTarget.contains(e.target as Node)) return;
   const { sprintOutcome, buildMode, runBuildKeyDown, isEditing, anyCellInEdit, onFocusEdge } = ctx;
   // When the sprint-outcome panel is mounted (warn/block after SprintPrompt
   // committed), any key originating inside it — especially Space typed into
@@ -2307,6 +2311,8 @@ interface RowSurfaceCtx {
  * absent for them (rule 302 / #2961).
  */
 function handleRowClick(e: React.MouseEvent, ctx: RowSurfaceCtx): void {
+  // Portaled children are not the row (see handleRowKeyDown).
+  if (!e.currentTarget.contains(e.target as Node)) return;
   if (ctx.isEditing || ctx.anyCellInEdit) return;
   if (ctx.buildMode) {
     if (e.shiftKey && ctx.visibleTaskIds && ctx.buildMode.focus.state.rowId) {
@@ -2321,7 +2327,8 @@ function handleRowClick(e: React.MouseEvent, ctx: RowSurfaceCtx): void {
   }
 }
 
-function handleRowDoubleClick(ctx: RowSurfaceCtx): void {
+function handleRowDoubleClick(e: React.MouseEvent, ctx: RowSurfaceCtx): void {
+  if (!e.currentTarget.contains(e.target as Node)) return;
   // Silent, per web rule 302: without edit rights nothing on this row offers a
   // rename, so there is no gesture left to explain (#2961).
   if (!ctx.canEdit) return;
@@ -2335,6 +2342,7 @@ function handleRowDoubleClick(ctx: RowSurfaceCtx): void {
 }
 
 function handleRowContextMenu(e: React.MouseEvent, ctx: RowSurfaceCtx): void {
+  if (!e.currentTarget.contains(e.target as Node)) return;
   // The menu opens if EITHER band has something in it (#3142). It used to test
   // `authoring` alone, which is null for the whole Scheduler band — so the one
   // role that may author dependencies got the native browser menu instead of
@@ -2844,7 +2852,7 @@ function TaskListRowInner({
         isPhaseRow,
       })}
       onClick={(e) => handleRowClick(e, surface)}
-      onDoubleClick={() => handleRowDoubleClick(surface)}
+      onDoubleClick={(e) => handleRowDoubleClick(e, surface)}
       onContextMenu={(e) => handleRowContextMenu(e, surface)}
       onMouseEnter={() => onHoverChange?.(task.id)}
       onMouseLeave={() => onHoverChange?.(null)}
@@ -4401,6 +4409,8 @@ function TaskStartCell({
         isMilestoneEditable
           ? (e) => {
               e.stopPropagation();
+              // The portaled date popover bubbles here; only the cell toggles it.
+              if (!e.currentTarget.contains(e.target as Node)) return;
               toggleMilestonePicker();
             }
           : undefined
@@ -4408,6 +4418,7 @@ function TaskStartCell({
       onKeyDown={
         isMilestoneEditable
           ? (e) => {
+              if (!e.currentTarget.contains(e.target as Node)) return;
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 toggleMilestonePicker();

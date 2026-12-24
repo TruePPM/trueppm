@@ -6,6 +6,9 @@ import { ROLE_MEMBER, ROLE_VIEWER } from '@/lib/roles';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import type { RelationCard, Task, TaskRelation } from '@/types';
 import { RelatedLinksSection } from './RelatedLinksSection';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // The section owns no data of its own (ADR-0050) — every branch it renders is
 // driven by the relations query, the schedule cache, and the project detail, so
@@ -173,9 +176,7 @@ describe('RelatedLinksSection — row resolution', () => {
     relState.outgoing = [makeRel({ relationType: 'blocks' })];
     renderSection();
     expect(screen.getByRole('button', { name: 'Blocks, T-42, Foundation' })).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /0000002A/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /0000002A/ })).not.toBeInTheDocument();
   });
 
   it('falls back to the WBS code when the cached task has no short id', () => {
@@ -185,9 +186,7 @@ describe('RelatedLinksSection — row resolution', () => {
     ];
     relState.outgoing = [makeRel()];
     renderSection();
-    expect(
-      screen.getByRole('button', { name: 'Relates to, 2.1, Foundation' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Relates to, 2.1, Foundation' })).toBeInTheDocument();
   });
 
   it('shows "Unknown task" and an em dash when the counterpart is not in the cache', () => {
@@ -213,9 +212,7 @@ describe('RelatedLinksSection — row resolution', () => {
       makeRel({ id: 'r2', relationType: 'blocks', source: 't-blocker', target: 't-self' }),
     ];
     renderSection();
-    expect(
-      screen.getByRole('button', { name: 'Blocked by, T-1, Permits' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Blocked by, T-1, Permits' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Blocked by' })).toBeInTheDocument();
   });
 
@@ -235,7 +232,12 @@ describe('RelatedLinksSection — row resolution', () => {
         relationType: 'duplicates',
         source: 'x9',
         target: 't-self',
-        sourceCard: makeCard({ id: 'x9', title: 'Legal go-ahead', hexId: 'LEG001', projectName: 'Legal' }),
+        sourceCard: makeCard({
+          id: 'x9',
+          title: 'Legal go-ahead',
+          hexId: 'LEG001',
+          projectName: 'Legal',
+        }),
       }),
     ];
     renderSection();
@@ -273,10 +275,7 @@ describe('RelatedLinksSection — row resolution', () => {
       makeTask({ id: 'a', name: 'Alpha', shortId: 'A1' }),
       makeTask({ id: 'b', name: 'Bravo', shortId: 'B1' }),
     ];
-    relState.outgoing = [
-      makeRel({ id: 'r-1', target: 'a' }),
-      makeRel({ id: 'r-2', target: 'b' }),
-    ];
+    relState.outgoing = [makeRel({ id: 'r-1', target: 'a' }), makeRel({ id: 'r-2', target: 'b' })];
     renderSection();
     const section = screen.getByRole('region', { name: 'Relates to' });
     expect(within(section).getAllByRole('listitem')).toHaveLength(2);

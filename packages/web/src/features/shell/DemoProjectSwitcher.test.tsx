@@ -58,6 +58,14 @@ describe('DemoProjectSwitcher', () => {
     expect(navigate).toHaveBeenCalledWith('/programs/prog-9');
   });
 
+  it('reaches "Manage demo data" with the arrow keys', async () => {
+    state.isAdmin = true;
+    render(<DemoProjectSwitcher />);
+    const user = await openMenu();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('menuitem', { name: MANAGE })).toHaveFocus();
+  });
+
   it('hides the footer for a confirmed non-admin (the visitor)', async () => {
     state.isAdmin = false;
     render(<DemoProjectSwitcher />);
