@@ -399,6 +399,40 @@ def test_hidden_load_decides_the_answer_and_is_withheld(world: dict[str, Any]) -
     assert not any(word in response.content.decode() for word in ("Secret", "70.0", "130.0"))
 
 
+def test_editing_a_members_availability_changes_both_checks(world: dict[str, Any]) -> None:
+    """Through the API end to end: 60% on Home and 60% here is over, 60% and 40% is not
+    until the member's availability drops to 80%."""
+    book(world["home"], world["person"], 60)
+    admin = client_for(User.objects.create_superuser(username="root", password="x"))
+
+    def fits(pct: int) -> tuple[bool, bool]:
+        booking = world["client"].post(
+            "/api/v1/allocations/?dry_run=1",
+            {
+                "project": str(world["mine"].pk),
+                "resource": str(world["person"].pk),
+                "share_pct": pct,
+                "start": day(0),
+                "end": day(18),
+            },
+            format="json",
+        )
+        assignment = check(world, units=f"{pct / 100:.2f}")
+        return booking.json()["verdict"]["fits"], assignment.json()["verdict"]["fits"]
+
+    def set_availability(percent: int) -> None:
+        url = f"/api/v1/workspace/members/{world['person'].user_id}/"
+        response = admin.patch(url, {"availability_percent": percent}, format="json")
+        assert response.status_code == 200, response.content
+
+    assert fits(40) == (True, True)
+    set_availability(80)
+    assert fits(40) == (False, False)
+    assert fits(60) == (False, False)
+    set_availability(100)
+    assert fits(40) == (True, True)
+
+
 def test_the_availability_baseline_is_the_ceiling_of_an_assignment(world: dict[str, Any]) -> None:
     baseline(world, 80)
     book(world["home"], world["person"], 60)

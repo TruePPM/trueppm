@@ -76,11 +76,13 @@ interface SeedOptions {
   /** The caller's project role; Resource Manager unless a test says otherwise. */
   role?: number;
   roster?: typeof FIXTURE_ROSTER;
+  /** Null unless the test also visits workspace settings, which need an Admin (300). */
+  workspaceRole?: number | null;
 }
 
 async function seedAuthAndNavigate(
   page: import('@playwright/test').Page,
-  { role = 200, roster = FIXTURE_ROSTER }: SeedOptions = {},
+  { role = 200, roster = FIXTURE_ROSTER, workspaceRole = null }: SeedOptions = {},
 ) {
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -101,7 +103,7 @@ async function seedAuthAndNavigate(
   // session-expired modal pops mid-render, blanking the roster. Mock them so the
   // shell boots cleanly and no 401/session-expired can fire.
   await page.route('**/api/v1/auth/me/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'e2e-user', username: 'e2euser', display_name: 'E2E User', initials: 'EU', email: 'e2e@example.com', max_project_role: 200, workspace_role: null, can_access_admin_settings: true, default_landing: 'my_work', landing: { intent: 'my_work', path: '/me/work', resolved_by: 'preference' }, hidden_views: [], role_context: 'unified' }) }),
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'e2e-user', username: 'e2euser', display_name: 'E2E User', initials: 'EU', email: 'e2e@example.com', max_project_role: 200, workspace_role: workspaceRole, can_access_admin_settings: true, default_landing: 'my_work', landing: { intent: 'my_work', path: '/me/work', resolved_by: 'preference' }, hidden_views: [], role_context: 'unified' }) }),
   );
   await page.route('**/api/v1/edition/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community' }) }),
@@ -348,19 +350,19 @@ test('Filter input narrows the roster list', async ({ page }) => {
 
 const NO_WINDOW = { available: false, start: null, end: null, peak_pct: null, peak_reason: null };
 
-function verdictFor(share: number, start: string, end: string) {
+function verdictFor(share: number, start: string, end: string, ceiling = 80) {
   const load = share + 30;
-  const fits = share === 0 || load <= 80;
+  const fits = share === 0 || load <= ceiling;
   const week = {
     week_start: '2026-03-16',
     load_pct: load,
     current_load_pct: 70,
     reason: null,
-    ceiling_pct: 80,
+    ceiling_pct: ceiling,
   };
   return {
     fits,
-    ceiling_pct: 80,
+    ceiling_pct: ceiling,
     peak_pct: load,
     peak_reason: null,
     first_breaking_week: fits
@@ -399,7 +401,7 @@ interface AllocationBody {
  */
 async function mockAllocations(
   page: import('@playwright/test').Page,
-  { failSaves = false }: { failSaves?: boolean } = {},
+  { failSaves = false, ceiling = () => 80 }: { failSaves?: boolean; ceiling?: () => number } = {},
 ) {
   let alice: Person = ALICE_LOAD;
   const saves: AllocationBody[] = [];
@@ -413,7 +415,7 @@ async function mockAllocations(
   await page.route('**/api/v1/allocations/**', async (route) => {
     const body = route.request().postDataJSON() as AllocationBody;
     const dryRun = new URL(route.request().url()).searchParams.get('dry_run') === '1';
-    const verdict = verdictFor(body.share_pct, body.start, body.end);
+    const verdict = verdictFor(body.share_pct, body.start, body.end, ceiling());
     if (!dryRun) {
       saves.push(body);
       if (failSaves) {
@@ -550,12 +552,64 @@ test('below Resource Manager the roster is read-only and load reads as withheld'
   await expect(page.getByRole('button', { name: /share of this project/ })).toHaveCount(0);
 });
 
+test("editing a member's availability changes what the booking check warns about", async ({
+  page,
+}) => {
+  await seedAuthAndNavigate(page, { workspaceRole: 300 });
+  // One member row behind both screens: the settings page writes it, the check judges by it.
+  let member: Record<string, unknown> = {
+    id: 'u1', name: 'Alice Nguyen', initials: 'AN', color: '#3E8C6D', email: 'alice@example.com',
+    role: 'Member', role_value: 100, groups: [], project_count: 1, last_active: '2h ago',
+    status: 'active', sso: false, two_fa: false, availability_percent: 100,
+    availability_effective_from: null, availability_effective_to: null, availability_notes: '',
+  };
+  await mockAllocations(page, { ceiling: () => Number(member.availability_percent) });
+  const json = (body: unknown) => ({
+    status: 200, contentType: 'application/json', body: JSON.stringify(body),
+  });
+  await page.route('**/api/v1/workspace/members/', (route) =>
+    route.fulfill(json({ next: null, previous: null, results: [member] })),
+  );
+  await page.route('**/api/v1/workspace/members/u1/', async (route) => {
+    member = { ...member, ...(route.request().postDataJSON() as Record<string, unknown>) };
+    await route.fulfill(json(member));
+  });
+  await page.route('**/api/v1/workspace/invites/', (route) =>
+    route.fulfill(json({ next: null, previous: null, results: [] })),
+  );
+
+  await raiseAlice(page).click({ clickCount: 3 });
+  await expect(page.getByText('Fits. Peak 85% against a ceiling of 100%.')).toBeVisible();
+
+  await page.goto('/settings/members');
+  const members = page.locator('[data-settings-section="members"]');
+  await members.getByRole('button', { name: /Availability for Alice Nguyen: 100%/ }).click();
+  const form = members.getByRole('form', { name: 'Availability for Alice Nguyen' });
+  await form.getByLabel('Availability (%)').fill('80');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(
+    members.getByRole('button', { name: /Availability for Alice Nguyen: 80%/ }),
+  ).toBeVisible();
+
+  await page.goto(`/projects/${PROJECT_ID}/resources/roster`);
+  await raiseAlice(page).click({ clickCount: 3 });
+  await expect(
+    page.getByText('This booking takes Alice Nguyen to 85% against a ceiling of 80%.'),
+  ).toBeVisible();
+});
+
 test('on a phone the rows stack without scrolling sideways', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await seedAuthAndNavigate(page);
   await mockAllocations(page);
   await raiseAlice(page).click({ clickCount: 3 });
-  await expect(page.getByRole('button', { name: 'Save over the ceiling' })).toBeVisible();
+  const sheet = page.getByRole('dialog', { name: 'Over the ceiling: Alice Nguyen' });
+  await expect(sheet.getByRole('button', { name: 'Save over the ceiling' })).toBeVisible();
+  // Closing the sheet decides nothing: the change is still there to come back to.
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: 'Review' }).click();
+  await expect(sheet).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
