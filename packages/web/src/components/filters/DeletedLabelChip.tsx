@@ -1,6 +1,6 @@
 /**
  * Tombstone for a label a saved view still references but the project no longer
- * has (#2394, frame D2). The counterpart to {@link LabelChip}.
+ * has (#2394, frame D2).
  *
  * **Why it says "Deleted label" and not the label's name.** It cannot know the
  * name. The catalog endpoint filters `is_deleted=False`, so a deleted label is
