@@ -126,7 +126,7 @@ export function TemplateCardBody({
 }: TemplateCardFields) {
   return (
     <>
-      <span className="flex items-center gap-2">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-sm font-medium text-neutral-text-primary">{label}</span>
         {chip && (
           <span

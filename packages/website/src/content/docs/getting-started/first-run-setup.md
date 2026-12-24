@@ -33,10 +33,20 @@ app's front page.
 ## The setup rail
 
 Setup will fill the page. On a wide screen a dark rail on the left lists the
-three steps and marks the one you are on; on a narrow screen a progress bar
-takes its place. **Continue** moves on, **← Back** returns to an earlier step,
+three steps and marks the one you are on. **Continue** moves on, **← Back** returns to an earlier step,
 and the header has **Set up later** (see
 [Leaving and coming back](#leaving-and-coming-back)).
+
+### On a phone or a narrow window
+
+The rail will become a strip at the top with one bar per step and a **Step 2 of
+3** counter. The buttons will stay at the bottom of the screen while the step
+scrolls above them. Every step works the same way, including the template list
+and the schedule preview. While you set a start date, the finish date will show
+just above **Create project**, and the full schedule will be below the form.
+
+Setup needs a connection. If you go offline, it will say so, and what you typed
+will stay on the page while you keep it open.
 
 ## Step 1: your workspace
 
@@ -78,7 +88,9 @@ start date and calendar will stay on the page so you can try again.
 
 On a wide screen a **live preview** beside the form will show what you have typed
 over an empty board, then your project's real board once it exists. When you
-finish setup, TruePPM will open the project you made here.
+finish setup, TruePPM will open the project you made here. If you reload the page
+after making it, setup will end on the app's front page instead, and the project
+will be in your project list.
 
 ## Step 3: invite your team
 

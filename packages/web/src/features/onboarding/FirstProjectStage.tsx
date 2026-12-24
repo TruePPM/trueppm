@@ -22,8 +22,8 @@ import {
 import { LivePreviewPane } from './LivePreviewPane';
 import { ProjectBasicsForm } from './ProjectBasicsForm';
 import { SamplePicker, sampleScale } from './SamplePicker';
-import { SchedulePreview } from './SchedulePreview';
-import { STAGE_BUTTON, StageFrame } from './StageFrame';
+import { SchedulePreview, finishLine } from './SchedulePreview';
+import { STAGE_BUTTON, STAGE_PRIMARY, StageFrame } from './StageFrame';
 import { StartChooser } from './StartChooser';
 import { TemplatePicker } from './TemplatePicker';
 import { useCreateFromTemplate } from './useCreateFromTemplate';
@@ -231,7 +231,7 @@ export function FirstProjectStage({
           />
         }
         actions={
-          <Button className={STAGE_BUTTON} onClick={onNext} disabled={busy}>
+          <Button className={STAGE_PRIMARY} onClick={onNext} disabled={busy}>
             Continue
           </Button>
         }
@@ -267,7 +267,7 @@ export function FirstProjectStage({
                   Skip for now
                 </Button>
                 <Button
-                  className={STAGE_BUTTON}
+                  className={STAGE_PRIMARY}
                   disabled={busy}
                   onClick={() => {
                     const next = stepForWay(way);
@@ -317,7 +317,7 @@ export function FirstProjectStage({
           aside={pane()}
           actions={
             <Button
-              className={STAGE_BUTTON}
+              className={STAGE_PRIMARY}
               onClick={() => go('preview')}
               disabled={busy || template === null}
             >
@@ -339,6 +339,13 @@ export function FirstProjectStage({
           {...copy}
           onBack={onStepBack}
           asideRole="lead"
+          note={
+            preview.error
+              ? null
+              : preview.isPlaceholderData || asked !== settled
+                ? 'Updating the finish date…'
+                : finishLine(preview.data)
+          }
           aside={pane(
             <SchedulePreview
               preview={preview.data}
@@ -349,7 +356,7 @@ export function FirstProjectStage({
           )}
           actions={
             <Button
-              className={STAGE_BUTTON}
+              className={STAGE_PRIMARY}
               onClick={() => void onCreateFromTemplate()}
               disabled={busy || !basicsReady(draft)}
             >
@@ -397,7 +404,7 @@ export function FirstProjectStage({
           }
           actions={
             <Button
-              className={STAGE_BUTTON}
+              className={STAGE_PRIMARY}
               onClick={() => void onLoadSample()}
               disabled={busy || sampleKey === null}
             >
@@ -422,7 +429,7 @@ export function FirstProjectStage({
           aside={pane()}
           actions={
             <Button
-              className={STAGE_BUTTON}
+              className={STAGE_PRIMARY}
               onClick={() => void onCreateBlank()}
               disabled={busy || !basicsReady(draft)}
             >

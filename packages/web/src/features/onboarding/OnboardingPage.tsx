@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
@@ -21,7 +21,7 @@ import { useBulkInvite } from './useInviteTeam';
 import { useUpdateOnboarding, useWorkspaceOnboarding } from './useWorkspaceOnboarding';
 import { FirstProjectStage } from './FirstProjectStage';
 import { LivePreviewPane } from './LivePreviewPane';
-import { STAGE_BUTTON, StageFrame } from './StageFrame';
+import { STAGE_BUTTON, STAGE_PRIMARY, StageFrame } from './StageFrame';
 import { newFirstProjectDraft, type CreatedStart, type FirstProjectDraft } from './firstProject';
 import { ONBOARDING_STAGES, nextStage, previousStage, stageIndex } from './onboardingStages';
 
@@ -69,6 +69,8 @@ export function OnboardingPage() {
     [],
   );
   const [created, setCreated] = useState<CreatedStart | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const shownStage = onboarding.data?.stage;
 
   // Seed the draft ONCE from the saved values; a refetch must not clobber typing.
   useEffect(() => {
@@ -76,6 +78,12 @@ export function OnboardingPage() {
       setDraft({ name: settings.data.name, methodology: settings.data.methodology });
     }
   }, [draft, settings.data]);
+
+  // The button that led here is gone, so focus would fall to the page. The other two stages
+  // place it themselves: the name field, and the first-project heading.
+  useEffect(() => {
+    if (shownStage === 'invite') headingRef.current?.focus();
+  }, [shownStage]);
 
   if (onboarding.isError) {
     // 403 = not a workspace admin; the page is not theirs, so send them home.
@@ -182,7 +190,10 @@ export function OnboardingPage() {
   const nearCriticalDays = settings.data?.nearCriticalThresholdDays ?? null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-neutral-surface lg:flex-row">
+    // Below `lg` the page is one screen tall and its content scrolls between the progress strip
+    // and the footer. On a very short screen (landscape, high zoom) those two would leave no
+    // room to read, so there the whole page scrolls instead.
+    <div className="flex min-h-dvh flex-col bg-neutral-surface max-lg:[@media(min-height:30rem)]:h-dvh lg:flex-row">
       {/* AppShell mounts this for every other route; this page is outside it. */}
       <DisplayFormatSync />
       <CompactProgress stage={stage} />
@@ -207,6 +218,7 @@ export function OnboardingPage() {
         <StageFrame
           title={meta?.title ?? ''}
           sub={meta?.sub ?? ''}
+          headingRef={headingRef}
           index={index}
           busy={busy}
           error={failed}
@@ -234,7 +246,7 @@ export function OnboardingPage() {
                 </Button>
               )}
               <Button
-                className={STAGE_BUTTON}
+                className={STAGE_PRIMARY}
                 onClick={() => void onContinue()}
                 disabled={busy || !profileReady}
               >

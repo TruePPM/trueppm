@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_ROWS } from './GanttPreview';
-import { SchedulePreview } from './SchedulePreview';
+import { SchedulePreview, finishLine } from './SchedulePreview';
 import { previewTask, templatePreview } from './firstProjectFixtures';
 
 function httpError(status: number, data: unknown, headers: Record<string, string> = {}) {
@@ -134,5 +134,17 @@ describe('SchedulePreview', () => {
     show({ preview: undefined, error: httpError(403, { code: 'demo_read_only' }) });
     expect(screen.getByText('Not available in the read-only demo.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('finishLine', () => {
+  it('leads with the P80, falls back to the planned finish, and says nothing without either', () => {
+    const base = templatePreview();
+    expect(finishLine({ ...base, p80: '2027-02-12' })).toBe('P80 finish Feb 12, 2027');
+    expect(finishLine({ ...base, p80: null, cpm_finish: '2027-01-29' })).toBe(
+      'Planned finish Jan 29, 2027',
+    );
+    expect(finishLine({ ...base, p80: null, cpm_finish: null })).toBeNull();
+    expect(finishLine(undefined)).toBeNull();
   });
 });

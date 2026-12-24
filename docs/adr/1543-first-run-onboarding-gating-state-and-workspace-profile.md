@@ -434,6 +434,20 @@ preview has CPM dates and a reason, not a P80, until they are given ranges.
 - **Live preview.** Mini-board cards show the server's critical flag and float. There is no
   "on track" word, because the server gives no such verdict for one task.
 
+### The compact layout (as built, 2026-12-24)
+
+Section 7, for every width at which the rail is hidden (below `lg`).
+
+- **Strip.** One bar segment per stage, the stage's name and "Step N of 3". Sub-steps of
+  `first_project` do not move it, because the server does not hold them.
+- **Footer.** The content scrolls between the strip and the footer. A `sticky` footer would
+  cover the field a keyboard user has just reached (WCAG 2.4.11). Under 30rem of height,
+  the page scrolls as one instead.
+- **Preview step.** The preview stacks below the form, so its finish date is repeated above
+  the "Create project" button.
+- **Offline.** The page shows a line of its own rather than the shell's banner, whose
+  "edits sync when you reconnect" is about the outbox. No setup write enters the outbox.
+
 ### On Acceptance
 
 - [ ] `python3 scripts/adr-accepted-issue-sweep.py --adr 1543`, and record the count

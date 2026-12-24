@@ -159,6 +159,13 @@ function PreviewError({ error, onRetry }: { error: unknown; onRetry: () => void 
   );
 }
 
+/** The lead figure in one line, for the places that cannot show the whole preview. */
+export function finishLine(preview: ProjectTemplatePreview | undefined): string | null {
+  if (preview?.p80) return `P80 finish ${fmtUtcMedium(preview.p80)}`;
+  if (preview?.cpm_finish) return `Planned finish ${fmtUtcMedium(preview.cpm_finish)}`;
+  return null;
+}
+
 interface Props {
   preview: ProjectTemplatePreview | undefined;
   error: unknown;
@@ -170,13 +177,10 @@ interface Props {
 /** A template's schedule as the server computed it: finish, forecast, and the bars. */
 export function SchedulePreview({ preview, error, isStale, onRetry }: Props) {
   const [announced, setAnnounced] = useState('');
-  const finish = preview?.p80 ?? preview?.cpm_finish ?? null;
-  const isP80 = preview?.p80 !== null && preview?.p80 !== undefined;
+  const finish = finishLine(preview);
   useEffect(() => {
-    if (finish !== null && !isStale) {
-      setAnnounced(`${isP80 ? 'P80 finish' : 'Planned finish'} ${fmtUtcMedium(finish)}`);
-    }
-  }, [finish, isP80, isStale]);
+    if (finish !== null && !isStale) setAnnounced(finish);
+  }, [finish, isStale]);
 
   return (
     <div>
