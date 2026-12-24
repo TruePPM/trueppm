@@ -39,6 +39,7 @@ export function useExpenses(projectId: string) {
  */
 function refresh(queryClient: QueryClient, projectId: string) {
   void queryClient.invalidateQueries({ queryKey: ['project-cost', projectId] });
+  void queryClient.invalidateQueries({ queryKey: ['program-rollup'] });
   return queryClient.invalidateQueries({ queryKey: listKey(projectId) });
 }
 

@@ -266,6 +266,7 @@ export function useUpdateProject(projectId: string | null | undefined) {
         void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId] });
         // `budget` is an input to figures served by the cost endpoint, not this one.
         void queryClient.invalidateQueries({ queryKey: ['project-cost', projectId] });
+        void queryClient.invalidateQueries({ queryKey: ['program-rollup'] });
       }
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
     },

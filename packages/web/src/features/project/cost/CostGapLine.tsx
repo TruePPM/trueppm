@@ -3,6 +3,8 @@ import { NotComputable } from '@/components/page2/NotComputable';
 import { FOCUS_RING, HIT_44 } from '@/components/page2/classes';
 import { RATES_PATH } from '@/features/people/peoplePath';
 import { useRateAccess } from '@/features/people/rates/useRateAccess';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { useFeatureFlag } from '@/lib/featureFlags';
 import type { ProjectCost } from './useProjectCost';
 
 export type CostGapReason =
@@ -61,17 +63,23 @@ export function CostGapLine({
   cost: ProjectCost;
 }) {
   const canSetRates = useRateAccess().status === 'allowed';
+  const shellV2 = useFeatureFlag(SHELL_V2_FLAG);
   const base = `/projects/${projectId}`;
   let fix = null;
   if (reason === 'missing_rates') {
-    fix = canSetRates ? (
-      <Link className={LINK} to={RATES_PATH}>
-        Set rates in People
-      </Link>
-    ) : (
+    if (!canSetRates) {
       // Most project admins can't set a rate, and the link would lead them to a refusal.
-      <span>Ask a workspace admin to set them.</span>
-    );
+      fix = <span>Ask a workspace admin to set them.</span>;
+    } else if (shellV2) {
+      fix = (
+        <Link className={LINK} to={RATES_PATH}>
+          Set rates in People
+        </Link>
+      );
+    } else {
+      // Without the preview, /people redirects to the catalog, which has no rate editor.
+      fix = <span>Set them in People with the shell v2 preview on, or through the API.</span>;
+    }
   } else if (reason === 'rates_added_since' || reason === 'no_simulation') {
     fix = (
       <Link className={LINK} to={`${base}/schedule`}>

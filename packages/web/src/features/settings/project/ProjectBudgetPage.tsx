@@ -3,7 +3,9 @@ import { FieldHelp } from '@/components/FieldHelp';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { CostGapLine } from '@/features/project/cost/CostGapLine';
 import { useProjectCost } from '@/features/project/cost/useProjectCost';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
+import { useFeatureFlag } from '@/lib/featureFlags';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useUpdateProject } from '@/hooks/useProjectMutations';
 import { formatMoney } from '@/lib/formatMoney';
@@ -37,6 +39,8 @@ export function ProjectBudgetPage() {
   const cost = canEdit ? costQuery.data : undefined;
   const { mutateAsync } = useUpdateProject(projectId);
   const { refetch } = costQuery;
+  // Only the shell v2 Overview shows these figures.
+  const shellV2 = useFeatureFlag(SHELL_V2_FLAG);
 
   // null = untouched, so a budget someone else saves still shows up here.
   const [draft, setDraft] = useState<string | null>(null);
@@ -74,7 +78,11 @@ export function ProjectBudgetPage() {
     <div>
       <SettingsPageTitle
         title="Budget"
-        subtitle="One number for the whole project. The Overview compares it with actual cost and the P80 cost."
+        subtitle={
+          shellV2
+            ? 'One number for the whole project. The Overview compares it with actual cost and the P80 cost.'
+            : 'One number for the whole project. With the shell v2 preview on, the Overview compares it with actual cost and the P80 cost.'
+        }
       />
       <div className="px-6 pb-8 max-w-[720px]">
         {!canEdit && !roleLoading && (

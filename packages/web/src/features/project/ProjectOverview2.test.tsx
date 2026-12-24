@@ -2,7 +2,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setFeatureFlag } from '@/lib/featureFlags';
 import type { MonteCarloResult } from '@/types';
 import {
   ProjectOverview2,
@@ -604,7 +605,10 @@ describe('ProjectOverview2 — #5103 facts', () => {
 });
 
 describe('ProjectOverview2 cost variance and baseline drift', () => {
+  afterEach(() => localStorage.clear());
+
   beforeEach(() => {
+    setFeatureFlag('shell_v2', true);
     h.mc = { data: MC, isLoading: false, error: null };
     h.overview = OVERVIEW;
     h.cost = COST;
@@ -646,6 +650,15 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     renderPage();
     expect(await screen.findByTestId('not-computable')).toHaveTextContent(
       'Ask a workspace admin to set them.',
+    );
+    expect(screen.queryByRole('link', { name: 'Set rates in People' })).not.toBeInTheDocument();
+  });
+
+  it('names where rates are set, with no link, when the shell v2 preview is off', async () => {
+    setFeatureFlag('shell_v2', false);
+    renderPage();
+    expect(await screen.findByTestId('not-computable')).toHaveTextContent(
+      'Set them in People with the shell v2 preview on, or through the API.',
     );
     expect(screen.queryByRole('link', { name: 'Set rates in People' })).not.toBeInTheDocument();
   });

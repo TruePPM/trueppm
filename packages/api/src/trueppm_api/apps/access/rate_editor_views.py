@@ -5,8 +5,9 @@
 a signed-in session, may do either, and each change writes an ``AuditEvent``
 (``rate_editor_granted`` / ``rate_editor_revoked``).
 
-A grant lets its holder preview and save rates through ``POST /resources/{id}/rate/``
-and read ``cost_rate`` on the resource catalog. Nothing else: no budget, expense or
+A grant lets its holder preview and save rates through ``POST /resources/{id}/rate/``,
+read ``cost_rate`` on the resource catalog, and read the workspace-wide hours and counts
+of ``GET /resources/rate-coverage/``. Nothing else: no budget, expense or
 project-admin access, and nothing through an API or agent token.
 """
 

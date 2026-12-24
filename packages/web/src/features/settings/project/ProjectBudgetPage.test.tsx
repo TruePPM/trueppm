@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setFeatureFlag } from '@/lib/featureFlags';
 import { useSettingsSaveStore } from '../hooks/useSettingsSaveStore';
 import { ProjectBudgetPage } from './ProjectBudgetPage';
 
@@ -58,6 +59,7 @@ function renderPage() {
 const section = () => Object.values(useSettingsSaveStore.getState().sections)[0];
 
 beforeEach(() => {
+  localStorage.clear();
   h.role = 300;
   h.cost = COST;
   h.urls = [];
@@ -66,6 +68,15 @@ beforeEach(() => {
 });
 
 describe('ProjectBudgetPage', () => {
+  it('claims the Overview comparison only for the shell that draws it', async () => {
+    const { unmount } = renderPage();
+    expect(await screen.findByText(/With the shell v2 preview on, the Overview/)).toBeVisible();
+    unmount();
+    setFeatureFlag('shell_v2', true);
+    renderPage();
+    expect(await screen.findByText(/project\. The Overview compares it/)).toBeVisible();
+  });
+
   it('shows the budget, actual cost, currency and who sees cost', async () => {
     renderPage();
     expect(await screen.findByLabelText('Budget in EUR')).toHaveValue('250000');

@@ -186,7 +186,8 @@ COST_DEFINITIONS: dict[str, str] = {
     ),
     "p80_cost_vs_budget": (
         "p80_cost - budget. Positive means the P80 cost is past the budget. It has no value "
-        "when p80_cost has none or when no budget is set."
+        "when p80_cost has none or when no budget is set. When p80_cost.stale is true this "
+        "difference is out of date too: say so when quoting it."
     ),
     "by_role": (
         "Labor cost to date grouped by the job role on each person's resource: people, "

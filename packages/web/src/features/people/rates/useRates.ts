@@ -105,7 +105,7 @@ export function useSaveRate() {
     mutationFn: ({ id, costRate }: { id: string; costRate: string | null }) =>
       postRate(id, costRate, false),
     onSuccess: () => {
-      for (const key of [ROWS, COVERAGE, 'project-cost']) {
+      for (const key of [ROWS, COVERAGE, 'project-cost', 'program-rollup']) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
     },

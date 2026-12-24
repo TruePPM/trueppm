@@ -204,8 +204,9 @@ def request_is_workspace_owner(request: Request) -> bool:
 class IsWorkspaceAdminOrRateEditor(IsWorkspaceAdminStrict):
     """Workspace ADMIN+, or a holder of the Rate editor grant (ADR-1462 §5).
 
-    Used only on ``POST /resources/{id}/rate/``. The grant widens this one gate and
-    nothing else: a grantee gets no budget, expense or project-admin access.
+    Used on ``POST /resources/{id}/rate/`` and ``GET /resources/rate-coverage/``. The
+    grant opens those two and ``cost_rate`` on the resource catalog: a grantee gets no
+    budget, expense or project-admin access.
     """
 
     message = "You need workspace Admin access or the Rate editor grant to set rates."

@@ -1519,6 +1519,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         is true the actual cost has changed since that run: the figure is not adjusted
         (it can be below today's actual), so say it is out of date.
         ``p80_cost_vs_budget`` is P80 cost minus the budget; positive is past budget.
+        When ``p80_cost.stale`` is true it is out of date too, so say so.
         ``lines`` holds one row per person (job role, hours, rate, cost), and ``by_role``
         is the same labor cost grouped by job role.
 
