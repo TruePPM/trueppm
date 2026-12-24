@@ -50,7 +50,7 @@ function consequence(name: string, change: RateChange): string {
   sentences.push(
     left === 0
       ? 'Everyone in the catalog will have a rate.'
-      : `${left} in the catalog will still have no rate.`,
+      : `${left} in the catalog will ${rate === null ? '' : 'still '}have no rate.`,
   );
   return sentences.join(' ');
 }
