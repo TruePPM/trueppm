@@ -5,6 +5,7 @@ import { screen, fireEvent, act, within } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { ResourceAssignmentSection } from './ResourceAssignmentSection';
+import { ComposerDirtyProvider } from './ComposerDirtyContext';
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -46,13 +47,15 @@ vi.mock('@/hooks/useAssignmentMutations', () => ({
   useRemoveAssignment: () => removeMutationMock,
 }));
 
-// Every check fits at once here; what the check itself does has its own file.
+// Checks fit at once unless a test leaves one unanswered; what the check itself does has its own file.
+let checkPending = false;
 vi.mock('@/hooks/useAllocation', async (importOriginal) => {
   const { judgedAt } = await import('@/test/allocationFixtures');
   const state = { result: judgedAt(80), isChecking: false, error: null, retry: vi.fn() };
   return {
     ...(await importOriginal<object>()),
-    useAssignmentChecks: (proposals: unknown[]) => proposals.map(() => state),
+    useAssignmentChecks: (proposals: unknown[]) =>
+      proposals.map(() => (checkPending ? { ...state, result: undefined } : state)),
   };
 });
 
@@ -344,3 +347,46 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
   });
 });
 
+
+describe('ResourceAssignmentSection — a held change is unsaved work', () => {
+  beforeEach(() => {
+    mockAssignments = [];
+    mutateMock.mockClear();
+  });
+
+  it('is reported to the drawer until it is saved or canceled', () => {
+    checkPending = true;
+    const onDirtyChange = vi.fn();
+    renderWithProviders(
+      <ComposerDirtyProvider onDirtyChange={onDirtyChange}>
+        <ResourceAssignmentSection taskId="task-1" projectId="proj-1" />
+      </ComposerDirtyProvider>,
+    );
+    expect(onDirtyChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /add resource/i }));
+    fireEvent.click(screen.getByRole('button', { name: /select alice/i }));
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(mutateMock).not.toHaveBeenCalled();
+    checkPending = false;
+  });
+});
+
+describe('ResourceAssignmentSection — a typed allocation is unsaved work', () => {
+  it('is reported while typing, before the input blurs', () => {
+    updateMutationMock.mutate.mockClear();
+    mockAssignments = [
+      { id: 'a1', taskId: 'task-1', resourceId: 'r1', resourceName: 'Alice', units: 1 },
+    ];
+    const onDirtyChange = vi.fn();
+    renderWithProviders(
+      <ComposerDirtyProvider onDirtyChange={onDirtyChange}>
+        <ResourceAssignmentSection taskId="task-1" projectId="proj-1" />
+      </ComposerDirtyProvider>,
+    );
+    fireEvent.change(screen.getByRole('spinbutton', { name: /for Alice/ }), {
+      target: { value: '150' },
+    });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(updateMutationMock.mutate).not.toHaveBeenCalled();
+  });
+});

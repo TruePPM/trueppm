@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { TaskAssignment } from '@/types';
+import { useReportComposerDirty } from './ComposerDirtyContext';
 
 export interface AssignmentRowProps {
   assignment: TaskAssignment;
@@ -28,6 +29,11 @@ export function AssignmentRow({
 
   // Sync draft when the server value changes (e.g. after optimistic rollback)
   const serverPct = Math.round(assignment.units * 100);
+  // Unsaved from the first keystroke, not from blur: clicking the drawer's close button
+  // blurs and clicks in one gesture, and a report made on blur arrives after the click
+  // has already been handled. `edited` keeps a remote change to an untouched row clean.
+  const [edited, setEdited] = useState(false);
+  useReportComposerDirty(edited && draft !== String(serverPct));
 
   function commitDraft() {
     const parsed = Number.parseInt(draft, 10);
@@ -82,7 +88,10 @@ export function AssignmentRow({
             value={draft}
             disabled={isDisabled}
             aria-label={`Allocation percent for ${assignment.resourceName}`}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setEdited(true);
+            }}
             onBlur={commitDraft}
             onKeyDown={handleKeyDown}
             className="w-14 text-xs text-center border border-neutral-border rounded-control px-1.5 py-1

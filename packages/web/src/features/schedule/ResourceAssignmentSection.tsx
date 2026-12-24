@@ -17,6 +17,7 @@ import {
   type AssignmentCheckState,
 } from '@/hooks/useAllocation';
 import type { TaskAssignment } from '@/types';
+import { useReportComposerDirty } from './ComposerDirtyContext';
 import { AssignmentSkeleton } from './AssignmentSkeleton';
 import { AssignmentRow } from './AssignmentRow';
 import { ResourceSearchCombobox } from './ResourceSearchCombobox';
@@ -65,14 +66,10 @@ export function ResourceAssignmentSection({
   /** The held change already sent, so one clean check saves once. */
   const sentRef = useRef<HeldAssignment | null>(null);
 
-  // Reset search state and warnings when task changes
-  useEffect(() => {
-    setShowSearch(false);
-    setOverallocationWarning(null);
-    setSkillMismatchWarning(null);
-    setHeld(null);
-    setSavedNote('');
-  }, [taskId]);
+  // A held change exists only here until its check returns, so leaving the task has to
+  // ask first. Discarding drops it, even if the check would have allowed it: the person
+  // was told it is unsaved. The host keys this section by task, so none carries over.
+  useReportComposerDirty(held !== null);
 
   const { data: assignments, isLoading } = useTaskAssignments(taskId);
   const addAssignment = useAddAssignment(projectId);

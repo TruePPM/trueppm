@@ -647,6 +647,58 @@ test.describe('ResourceAssignmentSection — capacity check before the save', ()
     expect(saves[0]).toMatchObject({ accept_overage: true, reason: 'Launch week' });
   });
 
+  test('closing while the check is still running asks first, then saves what fits', async ({
+    page,
+  }) => {
+    await gotoSchedule(page);
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await mockAssignmentCheck(page, { loadFor: () => 90 });
+    // Registered last, so it runs first: hold every check until the test lets it go.
+    await page.route('**/api/v1/projects/*/assignment-check/**', async (route) => {
+      await answered;
+      await route.fallback();
+    });
+    const saves: Record<string, unknown>[] = [];
+    await page.route('**/api/v1/task-resources/**', async (route) => {
+      const units = saves.length > 0 ? '1.50' : '1.00';
+      const row = {
+        id: 'tr-1',
+        task: 't2',
+        resource: 'res-1',
+        resource_name: 'Alice Nguyen',
+        units,
+      };
+      if (route.request().method() === 'PATCH') {
+        saves.push(route.request().postDataJSON() as Record<string, unknown>);
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ...row, units: '1.50' }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: 1, next: null, previous: null, results: [row] }),
+      });
+    });
+    const drawer = await openDrawerWithResources(page, 'Discovery & Design');
+    const units = drawer.getByRole('spinbutton', { name: /for Alice Nguyen/ });
+    await units.fill('150');
+    // No Tab or Enter: the click itself must blur the input first and still find it held.
+    await drawer.getByRole('button', { name: /^Close .* detail$/ }).click();
+    const keep = page.getByRole('button', { name: 'Keep editing' });
+    await expect(keep).toBeVisible();
+    await keep.click();
+    await expect(units).toHaveValue('150');
+    expect(saves).toHaveLength(0);
+    answer();
+    await expect.poll(() => saves.length).toBe(1);
+    expect(saves[0]).toMatchObject({ units: 1.5, accept_overage: false });
+  });
+
   test('a check that fails holds the change', async ({ page }) => {
     await gotoSchedule(page);
     await page.route('**/api/v1/projects/*/assignment-check/**', (route) =>
