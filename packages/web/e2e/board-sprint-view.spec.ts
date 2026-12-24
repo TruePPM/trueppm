@@ -392,7 +392,7 @@ test.describe('Board sprint strip', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await setup(page);
     await page.goto(`${BASE_URL}/board?ff=shell_v2`);
-    await expect(page.getByText(/^To Do/).first()).toBeInViewport();
+    await expect(page.getByText(/^To Do/).first()).toBeInViewport({ ratio: 1 });
   });
 
   for (const [width, height, target] of [
@@ -410,7 +410,8 @@ test.describe('Board sprint strip', () => {
         target === 'card'
           ? page.getByText('In the sprint', { exact: true }).first()
           : page.getByText(/next up/i).first();
-      await expect(first).toBeInViewport();
+      // ratio 1: a bare toBeInViewport() passes on a one-pixel sliver.
+      await expect(first).toBeInViewport({ ratio: 1 });
       await strip.click();
       await expect(page.getByRole('button', { name: 'Hide sprint details' })).toBeVisible();
       await page.reload();

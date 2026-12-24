@@ -111,6 +111,7 @@ type MockTask = {
   wbs?: string;
   status?: string;
   shortId?: string;
+  qualifiedId?: string;
   sprintId?: string | null;
 };
 const scheduleTasks = vi.fn((pid?: string): { tasks: MockTask[] | undefined } => ({
@@ -255,6 +256,14 @@ describe('useCommandItems — tier assembly', () => {
     expect(items.get('jump:program:prog1')?.keywords).toBe('PLT');
     expect(items.get('jump:project:p1')?.label).toBe('Atlas');
     expect(items.get('jump:project:p2')?.label).toBe('Hoover Dam');
+  });
+
+  it('finds a task by its qualified id', () => {
+    scheduleTasks.mockImplementation(() => ({
+      tasks: [{ id: 't1', name: 'Wire OAuth', shortId: 'A1B2', qualifiedId: 'PLAT-T-10' }],
+    }));
+    const { result } = renderHook(() => useCommandItems(true));
+    expect(byId(result.current).get('task:t1')?.keywords).toContain('PLAT-T-10');
   });
 
   it('offers Personal settings to any role, and hides the admin-only Workspace jumps for non-admins (#2298, #2319)', () => {
