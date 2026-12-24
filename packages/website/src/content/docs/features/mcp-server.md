@@ -239,8 +239,8 @@ each list of task ids) do the same for the tasks they name.
 `why.top_driver`, and its `why` sentence names that driver by it. `get_sprint_commitment_status`
 carries `task_qualified_id` on each `at_risk` and `open_scope_changes` row.
 
-In 0.5 the same references will also cover `list_tasks`, `get_task` (including
-`blocking_task_detail`) and `list_my_work`; the next milestone in `get_project` and
+In 0.5 the same references will also cover `blocking_task_detail` in `list_tasks`
+and `get_task`; `list_my_work`; the next milestone in `get_project` and
 `get_program_health`; forecast milestones in `get_release_forecast`; `list_risks`
 (`task_qualified_ids`); the `via_summary` entries of `get_schedule_driving_chain`;
 assignment rows in `get_resource_allocation` and `get_resource_contention`, and the
