@@ -172,6 +172,12 @@ export interface Task {
   ownStatus?: string | null;
   ownEstimate?: number | null;
   /**
+   * True while `duration` is a server default nobody chose: a bulk create sent the
+   * row without one (#2760). Server-computed; false on a phase and a milestone.
+   * Undefined on an optimistic row the server has not answered for yet.
+   */
+  durationIsPlaceholder?: boolean;
+  /**
    * True when this row became a container by GAINING A CHILD rather than by
    * declaration (#2950). Drives the one-time conversion notice, and is why the
    * reverse is safe to automate — a declared phase is never silently reverted.

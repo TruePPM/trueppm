@@ -9,6 +9,7 @@
 outbox | dispatch_schedule_request | ScheduleRequest | drain_schedule_queue
 outbox | dispatch_webhooks | WebhookDelivery | drain_webhook_queue
 outbox | _dispatch_webhooks | WebhookDelivery | drain_webhook_queue
+outbox | announce_assignment | WebhookDelivery | drain_webhook_queue
 outbox | enqueue_import | ImportRequest | import drain
 outbox | enqueue_sprint_close | SprintCloseRequest | drain_sprint_close_requests
 outbox | notify_board_config_change | ConfigNoticeRequest | drain_config_notice_requests

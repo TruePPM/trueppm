@@ -870,6 +870,139 @@ def test_a_ratified_proposal_is_not_retroactively_flipped(project: Project, team
     assert _ceiling(project) == SignalAudience.PROGRAM_SHARED
 
 
+def _listed(user: Any, project: Project, proposal_id: Any) -> dict[str, Any]:
+    rows = _client(user).get(_proposals_url(project)).data
+    return next(row for row in rows if row["id"] == str(proposal_id))
+
+
+def _counts(row: dict[str, Any]) -> dict[str, int]:
+    keys = (
+        "approve_count",
+        "reject_count",
+        "eligible_count",
+        "threshold",
+        "disregarded_vote_count",
+    )
+    return {key: row[key] for key in keys}
+
+
+def test_a_ratified_tally_still_reconciles_after_the_team_shrinks(
+    project: Project, team: Team
+) -> None:
+    """Issue 3431: a resolved proposal serves the counts it was decided against."""
+    sm = _team_member(project, team, "sm", sm=True)
+    approver = _team_member(project, team, "dev2")
+    reader = _team_member(project, team, "dev3")
+
+    proposal_id = (
+        _client(sm)
+        .post(_raise_url(project), {"signal": "velocity", "ceiling": "team_sm"}, format="json")
+        .data["id"]
+    )
+    decided = _client(approver).post(
+        _vote_url(project, proposal_id), {"choice": "approve"}, format="json"
+    )
+    assert decided.data["status"] == CeilingRaiseStatus.RATIFIED
+
+    _offboard(project, sm)
+    _offboard(project, approver)
+
+    row = _listed(reader, project, proposal_id)
+    assert _counts(row) == {
+        "approve_count": 2,
+        "reject_count": 0,
+        "eligible_count": 3,
+        "threshold": 2,
+        "disregarded_vote_count": 0,
+    }
+    assert row["approve_count"] >= row["threshold"]
+
+
+@pytest.mark.parametrize(
+    ("path", "expected_status"),
+    [
+        ("reject_vote", CeilingRaiseStatus.REJECTED),
+        ("withdraw", CeilingRaiseStatus.REJECTED),
+        ("lower", CeilingRaiseStatus.SUPERSEDED),
+        ("expire", CeilingRaiseStatus.EXPIRED),
+    ],
+)
+def test_every_terminal_path_freezes_the_tally(
+    project: Project, team: Team, path: str, expected_status: str
+) -> None:
+    sm = _team_member(project, team, "sm", sm=True)
+    dev = _team_member(project, team, "dev2")
+    leaver = _team_member(project, team, "dev3")
+
+    # A raise above the current ceiling, so a later "lower" has something to lower from.
+    if path == "lower":
+        svc.raise_signal_ceiling(
+            svc.get_or_create_policy(project), "velocity", SignalAudience.TEAM_SM, actor=sm
+        )
+    proposal_id = (
+        _client(sm)
+        .post(
+            _raise_url(project), {"signal": "velocity", "ceiling": "program_shared"}, format="json"
+        )
+        .data["id"]
+    )
+    proposal = SignalCeilingRaiseProposal.objects.get(pk=proposal_id)
+    assert proposal.resolution_tally is None
+
+    if path == "reject_vote":
+        for voter in (dev, leaver):
+            _client(voter).post(
+                _vote_url(project, proposal_id), {"choice": "reject"}, format="json"
+            )
+    elif path == "withdraw":
+        _client(sm).post(_withdraw_url(project, proposal_id))
+    elif path == "lower":
+        _client(sm).post(
+            _raise_url(project), {"signal": "velocity", "ceiling": "team"}, format="json"
+        )
+    else:
+        SignalCeilingRaiseProposal.objects.filter(pk=proposal_id).update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        svc.expire_stale_proposals(project.pk)
+
+    before = _counts(_listed(sm, project, proposal_id))
+    proposal.refresh_from_db()
+    assert proposal.status == expected_status
+    assert proposal.resolution_tally == before
+    assert before["eligible_count"] == 3
+
+    _offboard(project, leaver)
+
+    assert _counts(_listed(sm, project, proposal_id)) == before
+
+
+def test_a_proposal_resolved_before_the_snapshot_is_still_tallied_live(
+    project: Project, team: Team
+) -> None:
+    """Rows resolved before the column existed have no snapshot, and none is invented."""
+    sm = _team_member(project, team, "sm", sm=True)
+    leaver = _team_member(project, team, "dev2")
+    _team_member(project, team, "dev3")
+    proposal_id = (
+        _client(sm)
+        .post(_raise_url(project), {"signal": "velocity", "ceiling": "team_sm"}, format="json")
+        .data["id"]
+    )
+    _client(leaver).post(_vote_url(project, proposal_id), {"choice": "approve"}, format="json")
+    SignalCeilingRaiseProposal.objects.filter(pk=proposal_id).update(resolution_tally=None)
+
+    _offboard(project, leaver)
+
+    assert _counts(_listed(sm, project, proposal_id)) == {
+        "approve_count": 1,
+        "reject_count": 0,
+        "eligible_count": 2,
+        "threshold": 2,
+        "disregarded_vote_count": 1,
+    }
+
+
 def test_re_seating_a_member_restores_their_vote(project: Project, team: Team) -> None:
     """C.3(4): disregarding is not deleting — the vote comes back with the member."""
     sm = _team_member(project, team, "sm", sm=True)

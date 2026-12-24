@@ -1050,6 +1050,20 @@ describe('TaskFormModal (issue #305)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('⌘+S submits the parent chosen last', async () => {
+    renderModal();
+    fireEvent.change(screen.getByLabelText('Task name *'), { target: { value: 'Child' } });
+    fireEvent.change(screen.getByLabelText(/Parent phase/), {
+      target: { value: 'parent-task-id' },
+    });
+    fireEvent.keyDown(document, { key: 's', metaKey: true });
+
+    await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+    expect(createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ parent_id: 'parent-task-id' }),
+    );
+  });
+
   it('isMilestone is ignored in edit mode (Duration stays visible)', () => {
     renderModal({ isMilestone: true, task: baseTask() });
     // Edit-mode milestones are handled by MetaRail, not this modal — so

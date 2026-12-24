@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import type { Task } from '@/types';
-import { findMissingDurationRow, pasteAttentionIds } from './pasteDurationNav';
+import { findRowByPredicate } from '../rowWalk';
+import { rowNeedsPasteAttention } from './pasteDurationNav';
 
-function task(id: string): Task {
+function task(id: string, durationIsPlaceholder?: boolean): Task {
   return {
     id,
     wbs: '1',
@@ -10,6 +11,7 @@ function task(id: string): Task {
     start: '2026-01-01',
     finish: '2026-01-05',
     duration: 4,
+    durationIsPlaceholder,
     progress: 0,
     parentId: null,
     isCritical: false,
@@ -22,68 +24,55 @@ function task(id: string): Task {
   };
 }
 
-const TASKS: Task[] = ['t1', 't2', 't3', 't4', 't5'].map(task);
-const NEEDS = new Set(['t2', 't4']);
+const NONE: ReadonlySet<string> = new Set();
 
-describe('findMissingDurationRow (#2724 — F8/Shift+F8 walk to rows needing a duration)', () => {
-  it('forward from no current row starts at the first row', () => {
-    expect(findMissingDurationRow(TASKS, NEEDS, null, 'forward')?.id).toBe('t2');
+describe('rowNeedsPasteAttention', () => {
+  it('reads the server flag with no receipt showing (#2760)', () => {
+    expect(rowNeedsPasteAttention(task('t1', true), NONE, NONE)).toBe(true);
+    expect(rowNeedsPasteAttention(task('t1', false), NONE, NONE)).toBe(false);
   });
 
-  it('backward from no current row starts at the last row', () => {
-    expect(findMissingDurationRow(TASKS, NEEDS, null, 'backward')?.id).toBe('t4');
+  it('lets the server overrule the receipt once a duration has been set', () => {
+    expect(rowNeedsPasteAttention(task('t1', false), new Set(['t1']), NONE)).toBe(false);
   });
 
-  it('forward wraps around past the end of the list', () => {
-    expect(findMissingDurationRow(TASKS, NEEDS, 't4', 'forward')?.id).toBe('t2');
+  it('falls back to the receipt for a row the server has not answered for', () => {
+    expect(rowNeedsPasteAttention(task('t1'), new Set(['t1']), NONE)).toBe(true);
+    expect(rowNeedsPasteAttention(task('t2'), new Set(['t1']), NONE)).toBe(false);
   });
 
-  it('backward wraps around past the start of the list', () => {
-    expect(findMissingDurationRow(TASKS, NEEDS, 't2', 'backward')?.id).toBe('t4');
-  });
-
-  it('returns null when the needs-duration set is empty', () => {
-    expect(findMissingDurationRow(TASKS, new Set(), null, 'forward')).toBeNull();
-  });
-
-  it('returns null for an empty task list', () => {
-    expect(findMissingDurationRow([], NEEDS, null, 'forward')).toBeNull();
+  it('stops on a dropped-owner row that has a duration (#3033)', () => {
+    expect(rowNeedsPasteAttention(task('t1', false), NONE, new Set(['t1']))).toBe(true);
   });
 });
 
-describe('pasteAttentionIds + findMissingDurationRow (#3033 — F8 walks the union)', () => {
+describe('F8 / Shift+F8 over the paste predicate', () => {
+  // t2 and t4 have no duration; t3 and t4 lost their owner.
+  const TASKS = [
+    task('t1', false),
+    task('t2', true),
+    task('t3', false),
+    task('t4', true),
+    task('t5', false),
+  ];
   const DROPPED = new Set(['t3', 't4']);
+  const walk = (from: string | null, direction: 'forward' | 'backward', tasks = TASKS) =>
+    findRowByPredicate(tasks, from, direction, (t) => rowNeedsPasteAttention(t, NONE, DROPPED))
+      ?.id ?? null;
 
-  it('unions the two sets, listing a row in both only once', () => {
-    expect([...pasteAttentionIds(NEEDS, DROPPED)].sort()).toEqual(['t2', 't3', 't4']);
+  it('forward visits duration rows and dropped-owner rows once each, then wraps', () => {
+    expect(walk(null, 'forward')).toBe('t2');
+    expect(walk('t2', 'forward')).toBe('t3');
+    expect(walk('t3', 'forward')).toBe('t4');
+    expect(walk('t4', 'forward')).toBe('t2');
   });
 
-  it('forward F8 over the union visits duration rows and dropped-owner rows alike', () => {
-    const union = pasteAttentionIds(NEEDS, DROPPED);
-    const seen: string[] = [];
-    let current: string | null = null;
-    for (let i = 0; i < 3; i++) {
-      current = findMissingDurationRow(TASKS, union, current, 'forward')?.id ?? null;
-      seen.push(current as string);
-    }
-    expect(seen).toEqual(['t2', 't3', 't4']);
+  it('backward starts at the last such row and wraps', () => {
+    expect(walk(null, 'backward')).toBe('t4');
+    expect(walk('t2', 'backward')).toBe('t4');
   });
 
-  it('Shift+F8 walks it backward and wraps', () => {
-    const union = pasteAttentionIds(NEEDS, DROPPED);
-    expect(findMissingDurationRow(TASKS, union, 't2', 'backward')?.id).toBe('t4');
-    expect(findMissingDurationRow(TASKS, union, 't3', 'backward')?.id).toBe('t2');
-  });
-
-  it('a dropped-owner row alone is walkable when no row lacks a duration', () => {
-    const union = pasteAttentionIds(new Set(), DROPPED);
-    expect(findMissingDurationRow(TASKS, union, null, 'forward')?.id).toBe('t3');
-  });
-
-  it('is empty when neither warning applies, so F8 falls back to unresolved @owner tokens', () => {
-    expect(pasteAttentionIds(new Set(), new Set()).size).toBe(0);
-    expect(
-      findMissingDurationRow(TASKS, pasteAttentionIds(new Set(), new Set()), null, 'forward'),
-    ).toBeNull();
+  it('finds nothing in an empty list', () => {
+    expect(walk(null, 'forward', [])).toBeNull();
   });
 });

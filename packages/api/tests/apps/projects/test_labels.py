@@ -792,3 +792,108 @@ class TestTaskLabelFilter:
         res = member_client.get(f"/api/v1/tasks/?labels={foreign_label.pk}")
         assert res.status_code == 200, res.data
         assert str(foreign_task.pk) not in self._ids(res)
+
+
+# ---------------------------------------------------------------------------
+# Copy labels from another project (#3802)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestLabelCopy:
+    @pytest.fixture
+    def source(self, calendar: Calendar, member_user: object) -> Project:
+        source = Project.objects.create(name="Beta", start_date=date(2026, 4, 1), calendar=calendar)
+        ProjectMembership.objects.create(project=source, user=member_user, role=Role.VIEWER)
+        Label.objects.create(project=source, name="Bug", color=LabelColor.TEAL, position=1)
+        Label.objects.create(project=source, name="Tech-Debt", color=LabelColor.GREEN, position=2)
+        Label.objects.create(project=source, name="ux", color=LabelColor.PURPLE, position=3)
+        return source
+
+    def _copy(self, client: APIClient, project: Project, source_id: object) -> object:
+        return client.post(
+            f"/api/v1/projects/{project.pk}/labels/copy/",
+            {"source_project_id": str(source_id)},
+            format="json",
+        )
+
+    def test_copies_skipping_existing_names_and_keeps_sync_fields(
+        self,
+        member_client: APIClient,
+        project: Project,
+        memberships: None,
+        label: Label,
+        source: Project,
+        django_capture_on_commit_callbacks: object,
+    ) -> None:
+        with _no_broadcast() as broadcast, django_capture_on_commit_callbacks(execute=True):
+            r = self._copy(member_client, project, source.pk)
+        assert r.status_code == 200, r.data
+        assert [c["name"] for c in r.data["created"]] == ["Bug", "ux"]
+        assert r.data["skipped_existing"] == ["Tech-Debt"]
+        assert r.data["skipped_over_limit"] == []
+        rows = list(Label.objects.filter(project=project, is_deleted=False).order_by("position"))
+        assert [(x.name, x.color) for x in rows[1:]] == [("Bug", "teal"), ("ux", "purple")]
+        assert all(x.server_version > 0 and x.sync_seq for x in rows[1:])
+        assert [c.args[:2] for c in broadcast.call_args_list] == [
+            (str(project.pk), "label_created")
+        ] * 2
+        # The source is untouched.
+        assert Label.objects.filter(project=source).count() == 3
+
+    def test_stops_at_soft_cap(
+        self,
+        member_client: APIClient,
+        project: Project,
+        memberships: None,
+        source: Project,
+        settings: object,
+    ) -> None:
+        settings.TRUEPPM_LABEL_SOFT_CAP = 2
+        with _no_broadcast():
+            r = self._copy(member_client, project, source.pk)
+        assert r.status_code == 200, r.data
+        assert [c["name"] for c in r.data["created"]] == ["Bug", "Tech-Debt"]
+        assert r.data["skipped_over_limit"] == ["ux"]
+        assert Label.objects.filter(project=project, is_deleted=False).count() == 2
+
+    def test_viewer_on_target_is_refused(
+        self,
+        viewer_client: APIClient,
+        viewer_user: object,
+        project: Project,
+        memberships: None,
+        source: Project,
+    ) -> None:
+        ProjectMembership.objects.create(project=source, user=viewer_user, role=Role.ADMIN)
+        assert self._copy(viewer_client, project, source.pk).status_code == 403
+        assert not Label.objects.filter(project=project).exists()
+
+    def test_non_member_source_is_indistinguishable_from_missing(
+        self,
+        admin_client: APIClient,
+        project: Project,
+        memberships: None,
+        source: Project,
+    ) -> None:
+        hidden = self._copy(admin_client, project, source.pk)
+        missing = self._copy(admin_client, project, "00000000-0000-0000-0000-000000000000")
+        assert hidden.status_code == missing.status_code == 404
+        assert hidden.data == missing.data
+        assert not Label.objects.filter(project=project).exists()
+
+    def test_revoked_source_membership_is_404(
+        self,
+        member_client: APIClient,
+        member_user: object,
+        project: Project,
+        memberships: None,
+        source: Project,
+    ) -> None:
+        ProjectMembership.objects.filter(project=source, user=member_user).update(is_deleted=True)
+        assert self._copy(member_client, project, source.pk).status_code == 404
+
+    def test_malformed_source_is_400(
+        self, member_client: APIClient, project: Project, memberships: None
+    ) -> None:
+        assert self._copy(member_client, project, "nope").status_code == 400

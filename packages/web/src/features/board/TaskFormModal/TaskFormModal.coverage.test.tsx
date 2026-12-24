@@ -982,3 +982,26 @@ it('delete confirm counts dependency edges where the task is the successor', () 
   const dialog = screen.getByRole('alertdialog');
   expect(within(dialog).getByText(/1 dependency link/)).toBeInTheDocument();
 });
+
+// #2760: the server clears the placeholder mark on any sent `duration`.
+it.each([
+  ['Task name *', 'Renamed'],
+  ['Status', 'IN_PROGRESS'],
+])('edit mode: changing only %s omits duration from the PATCH (#2760)', async (label, value) => {
+  renderModal({ task: baseTask({ duration: 1, durationIsPlaceholder: true }) });
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.keyDown(document, { key: 's', metaKey: true });
+  await Promise.resolve();
+  expect(updateMutate).toHaveBeenCalledTimes(1);
+  expect(updateMutate.mock.calls[0][0]).not.toHaveProperty('duration');
+});
+
+it.each(['1', '3'])('edit mode: typing %s in Duration sends it (#2760)', async (typed) => {
+  renderModal({ task: baseTask({ duration: 1, durationIsPlaceholder: true }) });
+  fireEvent.input(screen.getByLabelText(/Duration/), { target: { value: typed } });
+  fireEvent.keyDown(document, { key: 's', metaKey: true });
+  await Promise.resolve();
+  expect(updateMutate).toHaveBeenCalledWith(
+    expect.objectContaining({ duration: Number(typed) }),
+  );
+});

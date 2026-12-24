@@ -11,6 +11,7 @@ from rest_framework import serializers
 
 from trueppm_api.apps.webhooks.models import (
     PING_EVENT_TYPE,
+    PROGRAM_ONLY_EVENTS,
     Webhook,
     WebhookDelivery,
     WebhookEventType,
@@ -153,6 +154,17 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
             raise serializers.ValidationError(
                 f"Secret must be at least {MIN_WEBHOOK_SECRET_LENGTH} characters."
             )
+        return value
+
+    def validate_events(self, value: list[str]) -> list[str]:
+        """Refuse a program-only event on a project webhook, where it could never fire."""
+        view = self.context.get("view")
+        if view is not None and "project_pk" in view.kwargs:
+            unreachable = sorted(PROGRAM_ONLY_EVENTS.intersection(value))
+            if unreachable:
+                raise serializers.ValidationError(
+                    f"Only a program webhook can receive: {', '.join(unreachable)}."
+                )
         return value
 
     def create(self, validated_data: dict[str, Any]) -> Webhook:

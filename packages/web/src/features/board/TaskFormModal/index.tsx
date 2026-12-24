@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -415,7 +416,13 @@ function buildUpdatePayload(
   form: FormState,
   // `baseVersion` stays optional-shaped: a task with no `serverVersion` yet
   // omits the header and falls back to last-writer-wins, as it did inline.
-  ctx: SubmitContext & { id: string; projectId: string; baseVersion: number | undefined },
+  ctx: SubmitContext & {
+    id: string;
+    projectId: string;
+    baseVersion: number | undefined;
+    /** The user typed in the Duration field, even if back to the same value. */
+    durationTouched: boolean;
+  },
 ): UpdateTaskPayload {
   return {
     id: ctx.id,
@@ -424,7 +431,9 @@ function buildUpdatePayload(
     // #2036: render our own inline conflict banner instead of the toast.
     suppressConflictToast: true,
     name: form.name.trim(),
-    duration: ctx.committedDuration,
+    // The server reads any sent `duration` as a chosen estimate and clears the
+    // bulk-create placeholder mark (#2760), so an untouched field is omitted.
+    ...(ctx.durationTouched ? { duration: ctx.committedDuration } : {}),
     percent_complete: form.progress,
     planned_start: form.plannedStart || null,
     status: form.status,
@@ -543,6 +552,7 @@ export function TaskFormModal({
   // leading "1" (#1974). form.duration is the committed value; this is only
   // the in-flight display. Normalized back to a valid number on blur.
   const [durationText, setDurationText] = useState<string>(() => String(form.duration));
+  const [durationTouched, setDurationTouched] = useState(false);
   /**
    * Commit a parsed duration to the form. Hoisted out of the duration input's
    * `onChange`/`onBlur` so neither has to nest the `setForm` updater as a fifth
@@ -826,13 +836,21 @@ export function TaskFormModal({
     isPending,
   );
 
+  // The keydown listener below is not re-attached on every render, so it reaches
+  // the submit handler through a ref: ⌘+S must see the current parent, created
+  // id and conflict base version, none of which live in `form`.
+  const submitRef = useRef(handleSubmit);
+  useLayoutEffect(() => {
+    submitRef.current = handleSubmit;
+  });
+
   // ⌘+S submit + Esc dirty-check.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
         if (formIsValid && !isPending && !isReadOnly) {
-          void handleSubmit();
+          void submitRef.current();
         }
         return;
       }
@@ -849,7 +867,14 @@ export function TaskFormModal({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formIsValid, isPending, isDirty, isReadOnly, showDeleteConfirm, showDiscardConfirm]);
+  }, [
+    formIsValid,
+    isPending,
+    isDirty,
+    isReadOnly,
+    showDeleteConfirm,
+    showDiscardConfirm,
+  ]);
 
   // --- Save sequencer -----------------------------------------------------
   async function syncAssignments(taskId: string) {
@@ -983,6 +1008,7 @@ export function TaskFormModal({
         await updateTask.mutateAsync(
           buildUpdatePayload(form, {
             ...ctx,
+            durationTouched,
             id: task.id,
             projectId,
             // #2036: after the user chooses "Keep my edits & save" on the
@@ -1411,12 +1437,16 @@ export function TaskFormModal({
                       // value rather than snapping it back to 1 mid-keystroke —
                       // the sticky-leading-"1" bug (#1974).
                       const raw = e.target.value;
+                      setDurationTouched(true);
                       setDurationText(raw);
                       const n = Number(raw);
                       if (raw !== '' && Number.isFinite(n)) {
                         commitDuration(n);
                       }
                     }}
+                    // `onChange` is silent when the same value is retyped over a
+                    // selection; `input` still fires, and that counts (#2760).
+                    onInput={() => setDurationTouched(true)}
                     onBlur={() => {
                       // Normalize on blur: an empty or below-floor entry snaps
                       // back to the minimum working-day count (1) so the

@@ -51,6 +51,7 @@ from trueppm_api.apps.projects import amend
 from trueppm_api.apps.projects.backlog_services import (
     BacklogItemNotPullable,
     CrossProgramPullError,
+    announce_backlog_status,
     pull_batch_to_project_backlog,
     pull_to_project_backlog,
 )
@@ -238,6 +239,12 @@ class BacklogItemViewSet(
             created_by=self.request.user,
             status=BacklogItemStatus.PROPOSED,
         )
+
+    def perform_update(self, serializer: BaseSerializer[BacklogItem]) -> None:
+        """Save, then announce an archive or un-archive (ADR-1687)."""
+        assert serializer.instance is not None
+        previous = serializer.instance.status
+        announce_backlog_status(serializer.save(), previous)
 
     def perform_destroy(self, instance: BacklogItem) -> None:
         # Soft-delete so the sync protocol ships a tombstone rather than the row

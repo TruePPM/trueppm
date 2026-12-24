@@ -112,6 +112,8 @@ New model `ExternalWorkItem` (`apps/integrations/models.py`):
 
 Per-user connection config (which Jira site + filter): extend `IntegrationCredential` with `config = JSONField(default=dict)` holding `{"jql": "...", "project_keys": [...]}`. `base_url` already exists on the model. One row per `(user, provider)` is preserved.
 
+> **Amended (#1651, 0.5):** the row key is now `(user, kind, provider)`, where `kind` is `task_link` or `external_source`. Both registries can register the same key (Enterprise may add a `jira` task-link provider), and a shared row would let one overwrite the other's token. The credential store is still reused; there is no second table.
+
 ### 3. Credentials & RBAC
 
 - Reuse `IntegrationCredential` — Fernet `secret_ciphertext`, key from `settings.INTEGRATION_ENCRYPTION_KEY` (Helm-supplied K8s secret). Plaintext **never** serialized.

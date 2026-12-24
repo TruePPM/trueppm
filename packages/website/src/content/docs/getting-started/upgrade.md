@@ -555,6 +555,20 @@ web pod will still send dependency-slip and became-critical notices for that run
 
 ---
 
+### Connected-account credentials gain a kind (`integrations.0019`)
+
+0.5 will record whether each stored credential belongs to a task-link provider or
+to an external task source, so one provider key can hold one of each. The
+migration marks existing Jira connections as external-source rows and replaces
+the uniqueness rule. It locks `integrations_integrationcredential` (reads and
+writes) while it runs; the table has at most a few rows per user.
+
+**During a rolling update**, a Jira connection first made on a 0.4 pod after the
+migration ran shows as not connected on 0.5 pods. Connect it again once every pod
+runs 0.5.
+
+---
+
 ### Other 0.5 migrations that lock a table
 
 0.5 will also run the migrations below. Each one holds a lock while PostgreSQL

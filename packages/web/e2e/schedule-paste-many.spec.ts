@@ -274,13 +274,15 @@ test.describe('paste-many — spreadsheet rows into the outline (#2724)', () => 
 
     const receipt = page.getByTestId('paste-receipt-strip');
     await expect(receipt).toBeVisible();
-    await expect(receipt).toContainText('1 row had an incomplete or out-of-order three-point estimate');
+    await expect(receipt).toContainText(
+      '1 row had an incomplete or out-of-order three-point estimate',
+    );
     expect(batches.length).toBeGreaterThan(0);
     expect(JSON.stringify(batches)).not.toContain('optimistic_duration');
     await expect(page.getByRole('row').filter({ hasText: 'Design' })).toHaveCount(1);
   });
 
-  test('under PM_ONLY a Member\'s estimate columns are dropped, the rows land, and the receipt says why (#2918)', async ({
+  test("under PM_ONLY a Member's estimate columns are dropped, the rows land, and the receipt says why (#2918)", async ({
     page,
   }) => {
     await setup(page, ROSTER, true, { estimationMode: 'pm_only', selfRole: 100 });
@@ -322,6 +324,28 @@ test.describe('paste-many — spreadsheet rows into the outline (#2724)', () => 
       'data-mode',
       'RowFocused',
     );
+  });
+
+  test('F8 still finds the row with no duration after the receipt is gone and the page reloads (#2760)', async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.goto(SCHEDULE_URL);
+    await expect(page.getByText('Foundation')).toBeVisible();
+
+    // Flat, so both rows are visible after the reload without expanding a phase.
+    await pasteOntoRow(page, 'Foundation', 'Task\tDuration\nSurvey\t5\nDesign\t');
+    const receipt = page.getByTestId('paste-receipt-strip');
+    await expect(receipt).toContainText('1 row needs a duration');
+    await receipt.getByRole('button', { name: 'Keep' }).click();
+    await expect(receipt).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole('row').filter({ hasText: 'Design' })).toHaveCount(1);
+    // Focus a row so the build-mode chord has an owner, then walk.
+    await page.getByText('Foundation', { exact: true }).click();
+    await page.keyboard.press('F8');
+    await expect(page.locator('[data-row-id]:focus')).toContainText('Design');
   });
 
   test('F8 walks to a row whose pasted Owner was dropped, and the receipt links to the roster', async ({

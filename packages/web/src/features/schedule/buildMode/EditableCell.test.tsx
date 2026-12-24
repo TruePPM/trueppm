@@ -398,3 +398,76 @@ describe('EditableCell — cursor affordance', () => {
     expect(container.firstChild).toHaveClass('cursor-text');
   });
 });
+
+// #2760: a resent duration clears the server's placeholder mark.
+describe('EditableCell — numeric cell resend (#2760)', () => {
+  const renderDuration = (onCommit: () => void) => {
+    render(
+      <EditableCell
+        {...baseProps}
+        value="1"
+        inputType="duration"
+        isEditing={true}
+        onCommit={onCommit}
+      />,
+    );
+    return screen.getByLabelText('Task name');
+  };
+
+  it('Enter without typing does not commit', () => {
+    const onCommit = vi.fn();
+    fireEvent.keyDown(renderDuration(onCommit), { key: 'Enter' });
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('retyping the same value commits it', () => {
+    const onCommit = vi.fn();
+    const input = renderDuration(onCommit);
+    fireEvent.input(input, { target: { value: '1' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCommit).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('EditableCell — retype on blur (#2760)', () => {
+  const cell = (onCommit: () => void) =>
+    render(
+      <EditableCell
+        {...baseProps}
+        inputType="duration"
+        value="1"
+        isEditing={true}
+        onCommit={onCommit}
+      />,
+    );
+
+  it('commits the same value retyped, then blurred', () => {
+    const onCommit = vi.fn();
+    cell(onCommit);
+    const input = screen.getByRole('textbox');
+    fireEvent.input(input, { target: { value: '1' } });
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing on an untouched blur', () => {
+    const onCommit = vi.fn();
+    cell(onCommit);
+    fireEvent.blur(screen.getByRole('textbox'));
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Enter', 1],
+    ['Tab', 1],
+    ['Escape', 0],
+  ])('does not send again on the blur after %s', (key, sends) => {
+    const onCommit = vi.fn();
+    cell(onCommit);
+    const input = screen.getByRole('textbox');
+    fireEvent.input(input, { target: { value: '1' } });
+    fireEvent.keyDown(input, { key });
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledTimes(sends);
+  });
+});

@@ -5,6 +5,7 @@
  * - Catalog CRUD (create/update/delete) invalidates the catalog and, for
  *   update/delete, the board tasks cache so pills re-render with the new
  *   name/color or disappear.
+ * - {@link useCopyLabels} copies another project's catalog into this one (#3802).
  * - {@link useAttachLabel} / {@link useDetachLabel} write through the idempotent
  *   attach/detach endpoints and optimistically patch the `['tasks', projectId]`
  *   cache (already domain-shaped `Task[]`), rolling back on error and
@@ -110,6 +111,34 @@ export function useDeleteLabel(projectId: string | undefined) {
       void qc.invalidateQueries({ queryKey: labelsKey(projectId) });
       void qc.invalidateQueries({ queryKey: tasksKey(projectId) });
     },
+  });
+}
+
+export interface LabelCopyResult {
+  created: Label[];
+  /** Source names this catalog already had. */
+  skippedExisting: string[];
+  /** Source names left out because the catalog reached the soft cap. */
+  skippedOverLimit: string[];
+}
+
+/** Copy the label catalog of another project the caller belongs to (#3802). */
+export function useCopyLabels(projectId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (sourceProjectId: string): Promise<LabelCopyResult> => {
+      const res = await apiClient.post<{
+        created: ApiLabel[];
+        skipped_existing: string[];
+        skipped_over_limit: string[];
+      }>(`/projects/${projectId}/labels/copy/`, { source_project_id: sourceProjectId });
+      return {
+        created: res.data.created.map(mapLabel),
+        skippedExisting: res.data.skipped_existing,
+        skippedOverLimit: res.data.skipped_over_limit,
+      };
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: labelsKey(projectId) }),
   });
 }
 

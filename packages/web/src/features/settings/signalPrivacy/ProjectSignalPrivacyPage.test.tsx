@@ -86,6 +86,7 @@ function proposal(signal: SignalKey, over: Partial<CeilingProposal> = {}): Ceili
     reject_count: 0,
     eligible_count: 3,
     threshold: 2,
+    disregarded_vote_count: 0,
     your_vote: null,
     can_vote: true,
     votes: [],

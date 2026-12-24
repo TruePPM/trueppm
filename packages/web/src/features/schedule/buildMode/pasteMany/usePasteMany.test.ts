@@ -82,7 +82,6 @@ function paste(
   });
 }
 
-
 const REFUSAL_DETAIL = 'Deleting this task cannot be recalculated — the schedule would break.';
 function refusal(): AxiosError {
   return new AxiosError('Request failed', '400', undefined, undefined, {
@@ -279,7 +278,7 @@ describe('usePasteMany — dropped owners are walkable with F8 (#3033)', () => {
     return ops;
   }
 
-  it('puts the dropped-owner row in the walk set alongside the duration-less one', () => {
+  it('reports the dropped-owner row and the duration-less one separately', () => {
     const { result } = setup();
     const ops = pasteWithGhostOwner(result);
     expect(ops).toHaveLength(2);
@@ -287,14 +286,13 @@ describe('usePasteMany — dropped owners are walkable with F8 (#3033)', () => {
 
     expect([...result.current.droppedOwnerIds]).toEqual([survey.id]);
     expect([...result.current.needsDurationIds]).toEqual([design.id]);
-    expect(new Set(result.current.needsAttentionIds)).toEqual(new Set([survey.id, design.id]));
   });
 
-  it('leaves the walk set empty once the receipt is dismissed', () => {
+  it('empties both sets once the receipt is dismissed', () => {
     const { result } = setup();
     pasteWithGhostOwner(result);
     act(() => result.current.keep());
-    expect(result.current.needsAttentionIds.size).toBe(0);
+    expect(result.current.needsDurationIds.size).toBe(0);
     expect(result.current.droppedOwnerIds.size).toBe(0);
   });
 });

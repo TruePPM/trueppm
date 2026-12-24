@@ -230,6 +230,7 @@ import {
   hasUnresolvedOwnerToken,
   findRowByPredicate,
   usePasteMany,
+  rowNeedsPasteAttention,
   PasteReceiptStrip,
   PasteColumnMappingDialog,
   isMultiRowPaste,
@@ -4691,18 +4692,19 @@ export function ScheduleView() {
       };
       // F8 / Shift+F8 (#2727, ADR-0776 §3; extended by #2724): jump to the
       // next/previous visible row that needs attention — an unresolved
-      // @owner token, or (while a paste-many receipt is showing) a row that
-      // paste couldn't resolve a duration or an owner for (#3033). No-op when nothing matches.
-      // Non-destructive — this only moves focus.
+      // @owner token, a row nobody has given a duration (#2760), or (while a
+      // paste-many receipt is showing) a row whose pasted owner was dropped (#3033).
+      // No-op when nothing matches. Non-destructive — this only moves focus.
+      const needsAttention = (task: Task) =>
+        hasUnresolvedOwnerToken(task.name, resourcePool ?? []) ||
+        rowNeedsPasteAttention(task, pasteMany.needsDurationIds, pasteMany.droppedOwnerIds);
       out['f8'] = (e) => {
         e.preventDefault();
         const target = findRowByPredicate(
           visibleTasks,
           focus.state.rowId,
           'forward',
-          (task) =>
-            hasUnresolvedOwnerToken(task.name, resourcePool ?? []) ||
-            pasteMany.needsAttentionIds.has(task.id),
+          needsAttention,
         );
         if (!target) return;
         focus.focusRow(target.id);
@@ -4715,9 +4717,7 @@ export function ScheduleView() {
           visibleTasks,
           focus.state.rowId,
           'backward',
-          (task) =>
-            hasUnresolvedOwnerToken(task.name, resourcePool ?? []) ||
-            pasteMany.needsAttentionIds.has(task.id),
+          needsAttention,
         );
         if (!target) return;
         focus.focusRow(target.id);
@@ -6077,7 +6077,7 @@ function ScheduleOverlayLayer({
       <ScheduleActionToastRenderer />
 
       {/* Paste-many receipt (#2724) — stays up until Undo/Keep/remap, not on a
-          timer, since its needs-a-duration count stays F8-walkable while shown. */}
+          timer, since the rows it reports stay F8-walkable while shown. */}
       {pasteMany.receipt && (
         <div className="fixed bottom-[max(1rem,calc(var(--offline-banner-top,0px)+8px))] left-1/2 -translate-x-1/2 z-50 w-full max-w-xl px-4">
           <PasteReceiptStrip

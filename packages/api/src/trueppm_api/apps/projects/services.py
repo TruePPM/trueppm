@@ -4785,11 +4785,27 @@ def _record_decision_note(row: Any, author: Any, reason: str) -> None:
     if not (reason or "").strip():
         return
     what = "Commitment slip" if row.kind == ScopeChangeKind.SLIP else "Scope change"
-    TaskNote.objects.create(
+    note = TaskNote.objects.create(
         task_id=row.task_id,
         author=author,
         body=f"{what} {row.status} for {row.sprint.name}: {reason.strip()}",
         decision=True,
+    )
+    announce_decision(note.pk, row.sprint.project_id, row.task_id)
+
+
+def announce_decision(note_id: Any, project_id: Any, task_id: Any) -> None:
+    """``decision.recorded`` webhook: a note entered the Decisions log (ADR-1687).
+
+    Ids only, never the note body. Rows are written in the caller's transaction.
+    """
+    from trueppm_api.apps.projects.views import _dispatch_webhooks
+
+    _dispatch_webhooks(
+        str(project_id),
+        "decision.recorded",
+        {"id": str(note_id), "project": str(project_id), "task": str(task_id)},
+        enqueue_on_commit=True,
     )
 
 
@@ -8391,6 +8407,8 @@ def _spawn_occurrence(
         project=template.project,
         name=template.name,
         duration=template.duration,
+        # A copied default is still a default nobody chose (#2760).
+        duration_is_placeholder=template.duration_is_placeholder,
         is_milestone=template.is_milestone,
         # Copy delivery_mode too so a recurring milestone stays coupled (#1773) —
         # occurrences are non-WBS (never enter the rollup), but keep them honest.

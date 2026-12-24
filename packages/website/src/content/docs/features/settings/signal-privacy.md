@@ -88,6 +88,12 @@ The majority is measured against the team's **current** members — the people o
 
 If a member votes and then leaves the project, their vote stops counting at the same moment their seat does — so a raise is never ratified on the strength of someone who is no longer there. The vote itself is kept in the audit trail, and it comes back if they rejoin. A raise that has **already** been ratified stays ratified: a later departure does not undo a decision the team made while everyone was present. To take a signal back, lower the ceiling, which anyone with the Scrum Master facet or the Project Manager role or above can do immediately.
 
+:::note[Ships in 0.5]
+The frozen tally on a resolved proposal, and the note about votes that are not counted, ship in 0.5. In the current release a resolved proposal's counts are recalculated against today's team.
+:::
+
+While a proposal is open, the vote control will say when a cast vote is left out, for example "1 vote not counted: the voter is no longer on the team." Once a proposal is resolved (ratified, rejected, expired, withdrawn or superseded), its counts and threshold will be frozen as they stood at that moment, so the decision history keeps matching the outcome after the team changes. Proposals resolved before 0.5 have no stored tally and will still be counted against the current team.
+
 ## One-click ratchet
 
 The Scrum Master can pull **every** signal back to **Team only** in one action — the **"Make everything team-only"** button. It is the fast path for "we want to talk freely this retro" or "stop sharing now, sort it out later." Because lowering is always allowed, this needs no special authorization, and the team can re-open signals afterward up to their existing ceilings.

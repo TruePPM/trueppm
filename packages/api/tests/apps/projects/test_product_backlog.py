@@ -578,6 +578,7 @@ _SPLIT_DOES_NOT_CARRY = {
     "confidence": _RE_ESTIMATED,
     "duration": _RE_ESTIMATED,
     "duration_unit": _RE_ESTIMATED,
+    "duration_is_placeholder": _RE_ESTIMATED,
     "optimistic_duration": _RE_ESTIMATED,
     "most_likely_duration": _RE_ESTIMATED,
     "pessimistic_duration": _RE_ESTIMATED,

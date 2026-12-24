@@ -206,11 +206,12 @@ def _drop_program_webhooks_without_live_program_admin_owner(
 
 
 def dispatch_webhooks(
-    project_id: str,
+    project_id: str | None,
     event_type: str,
     payload: dict[str, Any],
     *,
     enqueue_on_commit: bool = False,
+    program_id: UUID | None = None,
 ) -> None:
     """Query matching active webhooks and enqueue a delivery task for each.
 
@@ -232,6 +233,10 @@ def dispatch_webhooks(
     further dropped if its registrant also lacks a live Admin+ membership on
     the program itself (#4330) — see
     ``_drop_program_webhooks_without_live_program_admin_owner``.
+
+    A program-level object (ADR-1687: backlog items) has no project. Pass
+    ``project_id=None`` with ``program_id``: only that program's webhooks match,
+    and only the program-role gate applies.
     """
     from django.db.models import Q
 
@@ -245,11 +250,16 @@ def dispatch_webhooks(
     # Resolve the project's program (if any) so program-scoped webhooks fire
     # for events on any of the program's projects. One extra SELECT for the
     # program FK; cached by Django's queryset evaluation.
-    program_id = Project.objects.filter(pk=project_id).values_list("program_id", flat=True).first()
-
-    scope_filter = Q(project_id=project_id)
-    if program_id is not None:
-        scope_filter |= Q(program_id=program_id)
+    if project_id is not None:
+        program_id = (
+            Project.objects.filter(pk=project_id).values_list("program_id", flat=True).first()
+        )
+        scope_filter = Q(project_id=project_id)
+        if program_id is not None:
+            scope_filter |= Q(program_id=program_id)
+    else:
+        assert program_id is not None, "dispatch_webhooks needs a project or a program"
+        scope_filter = Q(program_id=program_id)
 
     webhooks = list(
         Webhook.objects.filter(
@@ -258,7 +268,8 @@ def dispatch_webhooks(
             events__contains=[event_type],
         )
     )
-    webhooks = _drop_webhooks_without_live_member_owner(webhooks, project_id)
+    if project_id is not None:
+        webhooks = _drop_webhooks_without_live_member_owner(webhooks, project_id)
     webhooks = _drop_program_webhooks_without_live_program_admin_owner(webhooks, program_id)
 
     # Allocate in pk order: when this runs inside a caller's transaction the row
@@ -278,7 +289,9 @@ def dispatch_webhooks(
         # (ADR-0083 audit invariant: the stored row equals the wire body).
         try:
             sequence = _next_delivery_sequence(webhook.id)
-            body = build_delivery_body(webhook, event_type, payload, sequence, str(project_id))
+            body = build_delivery_body(
+                webhook, event_type, payload, sequence, project_id and str(project_id)
+            )
         except SoftTimeLimitExceeded:
             # dispatch_webhooks runs inside Celery tasks: the soft limit must stop
             # the whole dispatch, not be logged as one bad webhook and skipped.

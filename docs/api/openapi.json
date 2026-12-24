@@ -9313,7 +9313,7 @@
         "/api/v1/me/connections/{source}/": {
             "get": {
                 "operationId": "v1_me_connections_retrieve",
-                "description": "Manage the authenticated user's connection to one external task source.\n\nRoutes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):\n    GET    /api/v1/me/connections/{source}/   summary (exists / status / config)\n    PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)\n    PATCH  /api/v1/me/connections/{source}/   flip the background-poll opt-in\n    DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)\n\nAll actions require authentication and are self-scoped to ``request.user`` —\nthe ``(user, provider)`` filter is the single IDOR boundary, so another\nuser's connection is invisible by construction.",
+                "description": "Manage the authenticated user's connection to one external task source.\n\nRoutes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):\n    GET    /api/v1/me/connections/{source}/   summary (exists / status / config)\n    PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)\n    PATCH  /api/v1/me/connections/{source}/   flip the background-poll opt-in\n    DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)\n\nAll actions require authentication and are self-scoped to ``request.user`` —\nthe ``(user, kind, provider)`` filter is the single IDOR boundary, so another\nuser's connection is invisible by construction. ``kind`` keeps a task-link\ncredential of the same provider name out of this namespace.",
                 "parameters": [
                     {
                         "in": "path",
@@ -9566,7 +9566,7 @@
             },
             "patch": {
                 "operationId": "v1_me_connections_partial_update",
-                "description": "Turn the background poll on or off for this connection (ADR-0097 §4).\n\nThe only mutation on a *stored* connection that does not go through the\nconnect wizard, because it is the only one that needs no credential. The\nIDOR boundary is the same single ``(user, provider)`` filter every other\naction uses (``self._row``): a source another user connected simply does\nnot exist for this caller, so a 404 is a \"you have no such connection\",\nnever a leak that someone else does.\n\n``config`` is copied-then-reassigned rather than mutated in place — the\nJSONField's value is a live dict, and mutating it leaves Django unable to\ntell the field changed if anything later relies on the loaded state.",
+                "description": "Turn the background poll on or off for this connection (ADR-0097 §4).\n\nThe only mutation on a *stored* connection that does not go through the\nconnect wizard, because it is the only one that needs no credential. The\nIDOR boundary is the same single ``(user, kind, provider)`` filter every other\naction uses (``self._row``): a source another user connected simply does\nnot exist for this caller, so a 404 is a \"you have no such connection\",\nnever a leak that someone else does.\n\n``config`` is copied-then-reassigned rather than mutated in place — the\nJSONField's value is a live dict, and mutating it leaves Django unable to\ntell the field changed if anything later relies on the loaded state.",
                 "parameters": [
                     {
                         "in": "path",
@@ -42843,7 +42843,7 @@
         "/api/v1/projects/{project_pk}/labels/": {
             "get": {
                 "operationId": "v1_projects_labels_list",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "name": "ordering",
@@ -42952,7 +42952,7 @@
             },
             "post": {
                 "operationId": "v1_projects_labels_create",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43108,7 +43108,7 @@
         "/api/v1/projects/{project_pk}/labels/{id}/": {
             "get": {
                 "operationId": "v1_projects_labels_retrieve",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43200,7 +43200,7 @@
             },
             "put": {
                 "operationId": "v1_projects_labels_update",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43364,7 +43364,7 @@
             },
             "patch": {
                 "operationId": "v1_projects_labels_partial_update",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43527,7 +43527,7 @@
             },
             "delete": {
                 "operationId": "v1_projects_labels_destroy",
-                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
+                "description": "CRUD for the project-scoped label catalog (ADR-0400).\n\nPermission matrix (adoption-first with a curation floor):\n  list / retrieve                 — Viewer+ (IsProjectMember): everyone sees the vocabulary\n  create                          — Team Member+ (IsProjectMemberWrite): coin a label mid-retro\n  copy_from                       — same gate as create, plus membership on the source\n  update / partial_update         — Project Admin+ (IsProjectAdmin): renaming/recoloring a\n                                    shared label changes *everyone's* board\n  destroy                         — Project Admin+ (IsProjectAdmin): destructive across tasks\n\nReads are MCP-reachable (``mcp:read``) via the mixin; label *writes* stay\nhuman-only until the 0.6 agent write surface (ADR-0186).",
                 "parameters": [
                     {
                         "in": "path",
@@ -43631,6 +43631,162 @@
                     }
                 },
                 "summary": "Delete label"
+            }
+        },
+        "/api/v1/projects/{project_pk}/labels/copy/": {
+            "post": {
+                "operationId": "v1_projects_labels_copy_create",
+                "description": "Copy another project's label catalog into this one (#3802).\n\nThe caller needs the label-create role here and any live membership on the\nsource. A source they are not a member of answers the same 404 as one that\ndoes not exist, so the endpoint cannot be used to probe for project ids.\nNames already in this catalog are skipped (case-insensitively), and copying\nstops at the label soft cap; both are reported rather than refused.",
+                "summary": "Copy labels from another project",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "project_pk",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LabelCopyRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LabelCopyRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LabelCopyRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LabelCopyResult"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/projects/{project_pk}/members/": {
@@ -82395,7 +82551,7 @@
             },
             "CeilingProposal": {
                 "type": "object",
-                "description": "A ceiling-raise ratification proposal with its live tally (ADR-0104 Amendment A).",
+                "description": "A ceiling-raise ratification proposal with its tally (ADR-0104 Amendment A).\n\nThe tally is live while the proposal is open and frozen once it is resolved.",
                 "properties": {
                     "id": {
                         "type": "string"
@@ -84969,10 +85125,15 @@
                     "changeset.entry_added",
                     "changeset.entry_reasoned",
                     "baseline.kept",
+                    "time_entry.logged",
+                    "resource.assigned",
+                    "resource.unassigned",
+                    "decision.recorded",
+                    "backlog_item.status_changed",
                     "ping"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `ping` - Test Ping",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `ping` - Test Ping",
                 "x-trueppm-enum": "open"
             },
             "EventsEnum": {
@@ -85003,10 +85164,15 @@
                     "changeset.opened",
                     "changeset.entry_added",
                     "changeset.entry_reasoned",
-                    "baseline.kept"
+                    "baseline.kept",
+                    "time_entry.logged",
+                    "resource.assigned",
+                    "resource.unassigned",
+                    "decision.recorded",
+                    "backlog_item.status_changed"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed",
                 "x-trueppm-enum": "open"
             },
             "ExecutorKindEnum": {
@@ -87346,6 +87512,51 @@
                     "color",
                     "id",
                     "name"
+                ]
+            },
+            "LabelCopyRequest": {
+                "type": "object",
+                "description": "Body of ``POST /projects/{id}/labels/copy/`` (#3802).",
+                "properties": {
+                    "source_project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "source_project_id"
+                ]
+            },
+            "LabelCopyResult": {
+                "type": "object",
+                "description": "What a label copy did: rows created, and the names it left out and why.",
+                "properties": {
+                    "created": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Label"
+                        },
+                        "readOnly": true
+                    },
+                    "skipped_existing": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    },
+                    "skipped_over_limit": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created",
+                    "skipped_existing",
+                    "skipped_over_limit"
                 ]
             },
             "LabelEnum": {
@@ -115798,6 +116009,11 @@
                         ],
                         "description": "Unit this task's duration is entered and displayed in. Presentation only — `duration` is always working days.\n\n* `days` - Days\n* `hours` - Hours"
                     },
+                    "duration_is_placeholder": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True while `duration` is the default a bulk create stored because the row sent no duration. Cleared by the next write that sends `duration` or `planned_finish`, even with an unchanged value. False on a row with children and on a milestone, whose duration is not an estimate. False does not prove that a person chose the duration: rows created another way are never flagged."
+                    },
                     "structure_role": {
                         "allOf": [
                             {
@@ -116552,6 +116768,7 @@
                     "custom_fields",
                     "dates_locked_by_sprint",
                     "dor_blockers",
+                    "duration_is_placeholder",
                     "dwell_days",
                     "early_finish",
                     "early_start",
@@ -119694,6 +119911,11 @@
                         "readOnly": true,
                         "description": "Duration in working days"
                     },
+                    "duration_is_placeholder": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True while `duration` is the default a bulk create stored because the row sent no duration. Cleared by the next write that sends `duration` or `planned_finish`, even with an unchanged value. False on a row with children and on a milestone, whose duration is not an estimate. False does not prove that a person chose the duration: rows created another way are never flagged."
+                    },
                     "percent_complete": {
                         "type": "number",
                         "format": "double",
@@ -119917,6 +120139,7 @@
                     "deadline",
                     "delivery_mode",
                     "duration",
+                    "duration_is_placeholder",
                     "early_finish",
                     "early_start",
                     "estimate_status",
@@ -120358,6 +120581,11 @@
                             }
                         ],
                         "description": "Unit this task's duration is entered and displayed in. Presentation only — `duration` is always working days.\n\n* `days` - Days\n* `hours` - Hours"
+                    },
+                    "duration_is_placeholder": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True while `duration` is the default a bulk create stored because the row sent no duration. Cleared by the next write that sends `duration` or `planned_finish`, even with an unchanged value. False on a row with children and on a milestone, whose duration is not an estimate. False does not prove that a person chose the duration: rows created another way are never flagged."
                     },
                     "structure_role": {
                         "allOf": [
@@ -121120,6 +121348,7 @@
                     "custom_fields",
                     "dates_locked_by_sprint",
                     "dor_blockers",
+                    "duration_is_placeholder",
                     "dwell_days",
                     "early_finish",
                     "early_start",

@@ -55,6 +55,7 @@ from .external_sources import (
     ExternalWorkItemDTO,
 )
 from .models import (
+    CredentialKind,
     ExternalSyncRequest,
     ExternalSyncRequestReason,
     ExternalSyncRequestStatus,
@@ -162,7 +163,7 @@ def _do_sync(request_id: str) -> None:
             return
 
         cred = IntegrationCredential.objects.filter(
-            user_id=req.user_id, provider=req.source
+            user_id=req.user_id, kind=CredentialKind.EXTERNAL_SOURCE, provider=req.source
         ).first()
         source_cls = EXTERNAL_TASK_SOURCES.get(req.source)
         if cred is None or source_cls is None:
@@ -666,7 +667,11 @@ def _do_poll() -> None:
     # ``.iterator()` keeps memory flat if the opted-in set ever grows.
     blocked_statuses = (STATUS_AUTH_FAILED, STATUS_INVALID_FILTER)
     candidates = (
-        IntegrationCredential.objects.filter(provider__in=source_keys, config__poll_enabled=True)
+        IntegrationCredential.objects.filter(
+            kind=CredentialKind.EXTERNAL_SOURCE,
+            provider__in=source_keys,
+            config__poll_enabled=True,
+        )
         .exclude(config__status__in=blocked_statuses)
         .iterator()
     )

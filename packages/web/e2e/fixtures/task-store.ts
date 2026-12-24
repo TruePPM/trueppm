@@ -189,7 +189,11 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
   let lastPasteManyUndo: string[] | null = null;
   const applyPatch =
     opts.applyPatch ??
-    ((body: Record<string, unknown>, current: TaskRow) => ({ ...current, ...readFields(body) }));
+    ((body: Record<string, unknown>, current: TaskRow) => ({
+      ...current,
+      ...readFields(body),
+      ...('duration' in body ? { duration_is_placeholder: false } : {}),
+    }));
 
   const json = (body: unknown, status = 200) => ({
     status,
@@ -306,7 +310,10 @@ export async function setupTaskStore(page: Page, opts: TaskStoreOptions): Promis
     (body.operations ?? []).forEach((op, index) => {
       if (op.op === 'create') {
         const id = op.id ?? `bulk-${rows.length}-${index}`;
-        rows.push({ id, ...readFields(op.data ?? {}) });
+        // The server stores a 1-day default for a row that sent no duration, and says
+        // so (#2760).
+        const sent = readFields(op.data ?? {});
+        rows.push({ id, duration: 1, duration_is_placeholder: !('duration' in sent), ...sent });
         applied.push({ index, id, op: 'create', outcome: 'created' });
         createdIds.push(id);
         return;

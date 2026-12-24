@@ -832,3 +832,30 @@ describe('TaskScheduleStrip read-only hours at the project rate (#3062)', () => 
     expect(screen.getByText('12h')).toBeInTheDocument();
   });
 });
+
+describe('TaskScheduleStrip — retyped duration (#2760)', () => {
+  beforeEach(() => {
+    mutate.mockReset();
+  });
+
+  const open = async () => {
+    const user = userEvent.setup();
+    render(<TaskScheduleStrip task={makeTask({ duration: 1 })} projectId="p1" canEdit />);
+    await user.click(screen.getByRole('button', { name: /Duration, 1 day/ }));
+    return screen.getByRole('textbox', { name: /Duration in/ });
+  };
+
+  it('PATCHes the same value when it was typed again', async () => {
+    const input = await open();
+    fireEvent.input(input, { target: { value: '1' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate.mock.calls[0][0]).toEqual({ id: 't1', projectId: 'p1', duration: 1 });
+  });
+
+  it('sends nothing when the value was not touched', async () => {
+    const input = await open();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mutate).not.toHaveBeenCalled();
+  });
+});

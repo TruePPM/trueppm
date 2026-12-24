@@ -335,9 +335,26 @@ describe('WebhookEditorModal — event selection', () => {
       'changeset.entry_added',
       'changeset.entry_reasoned',
       'baseline.kept',
+      'time_entry.logged',
+      'resource.assigned',
+      'resource.unassigned',
+      'decision.recorded',
     ]) {
       expect(screen.getByText(id)).toBeInTheDocument();
     }
+    // SCOPE is a project: the program-level event could never fire there.
+    expect(screen.queryByText('backlog_item.status_changed')).not.toBeInTheDocument();
+  });
+
+  it('offers the program backlog event to a program webhook', () => {
+    render(
+      <WebhookEditorModal
+        scope={{ ...SCOPE, kind: 'program' }}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('backlog_item.status_changed')).toBeInTheDocument();
   });
 
   it('sends the rotated secret when one is typed while editing', () => {

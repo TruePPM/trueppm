@@ -332,7 +332,10 @@ export function WebhookEditorModal({ scope, webhook, onClose, onSaved }: Webhook
                       laptop. Nothing inside portals or opens an in-flow absolute
                       panel, so a nested scroller introduces no clipping (rule 253). */}
                     <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
-                      {WEBHOOK_EVENT_CATALOG.map((group) => (
+                      {WEBHOOK_EVENT_CATALOG.filter(
+                        (group) =>
+                          scope.kind === 'program' || group.events.some((e) => !e.programOnly),
+                      ).map((group) => (
                         <fieldset key={group.category}>
                           <legend className="text-[11px] uppercase tracking-wide font-semibold text-neutral-text-secondary mb-1">
                             {group.category}

@@ -94,7 +94,7 @@ def log_time(
     ``None`` only for non-project time; the serializer has already required a
     non-project ``category`` for it.
     """
-    return TimeEntry.objects.create(
+    entry = TimeEntry.objects.create(
         user=user,
         task=task,
         minutes=minutes,
@@ -102,6 +102,25 @@ def log_time(
         note=note,
         source=source,
         category=category,
+    )
+    if task is not None:
+        _announce_logged(entry, task.project_id)
+    return entry
+
+
+def _announce_logged(entry: TimeEntry, project_id: Any) -> None:
+    """``time_entry.logged`` webhook, rows written with the entry (ADR-1687).
+
+    Ids only: REST serves a time entry to its own author and nobody else
+    (ADR-0185), so the payload says neither who logged it nor how much.
+    """
+    from trueppm_api.apps.projects.views import _dispatch_webhooks
+
+    _dispatch_webhooks(
+        str(project_id),
+        "time_entry.logged",
+        {"id": str(entry.pk), "project": str(project_id), "task": str(entry.task_id)},
+        enqueue_on_commit=True,
     )
 
 
@@ -238,5 +257,6 @@ def _finalize(timer: ActiveTimer) -> TimeEntry:
         note=timer.note,
         source=TimeEntrySource.TIMER,
     )
+    _announce_logged(entry, timer.task.project_id)
     timer.delete()
     return entry

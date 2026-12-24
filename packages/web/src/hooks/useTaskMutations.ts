@@ -246,7 +246,10 @@ function optimisticCorePatch(vars: UpdateTaskPayload): Partial<Task> {
   if (vars.notes !== undefined) patch.notes = vars.notes;
   if (vars.percent_complete !== undefined) patch.progress = vars.percent_complete;
   if (vars.status !== undefined) patch.status = vars.status as Task['status'];
-  if (vars.duration !== undefined) patch.duration = vars.duration;
+  if (vars.duration !== undefined) {
+    patch.duration = vars.duration;
+    patch.durationIsPlaceholder = false;
+  }
   if (vars.deadline !== undefined) patch.deadline = vars.deadline;
   if (vars.planned_start !== undefined) {
     patch.plannedStart = vars.planned_start;

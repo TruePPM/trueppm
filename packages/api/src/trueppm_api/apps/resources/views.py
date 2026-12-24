@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from decimal import Decimal
 from typing import Any, cast
@@ -76,6 +77,7 @@ from trueppm_api.apps.resources.serializers import (
 )
 from trueppm_api.apps.resources.services import (
     ResourceLinkRefused,
+    announce_assignment,
     ensure_project_resource,
     record_assignment_event,
     resolve_task_assignee,
@@ -609,6 +611,19 @@ class ProjectResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[Project
                 resource_id=resource_id,
                 task__project_id=project_id,
             ).delete()
+            # The queryset delete bypasses perform_destroy, so announce each live
+            # row here (ADR-1687). Ids are captured before the rows are gone.
+            for row in live_assignments:
+                transaction.on_commit(
+                    functools.partial(
+                        announce_assignment,
+                        "resource.unassigned",
+                        assignment_id=str(row.pk),
+                        project_id=project_id,
+                        task_id=str(row.task_id),
+                        resource_id=str(resource_id),
+                    )
+                )
             instance.delete()
             for task_id in sorted(set(affected_task_ids)):
                 _sync_task_assignee(task_id, request, removed_user_id=unassigned_user_id)
@@ -1866,6 +1881,16 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             )
 
         transaction.on_commit(_on_commit)
+        resource_id = str(obj.resource_id)
+        transaction.on_commit(
+            lambda: announce_assignment(
+                "resource.assigned",
+                assignment_id=assignment_id,
+                project_id=project_id,
+                task_id=task_id,
+                resource_id=resource_id,
+            )
+        )
 
     def perform_update(self, serializer: BaseSerializer[TaskResource]) -> None:
         """Save the updated assignment and trigger CPM recalculation and broadcast."""
@@ -1901,6 +1926,22 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
                 actor=self.request.user,
                 units_to=obj.units,
             )
+            old_resource_id, new_resource_id = str(old_resource.pk), str(obj.resource_id)
+
+            def _announce_repoint() -> None:
+                for event_type, resource_id in (
+                    ("resource.unassigned", old_resource_id),
+                    ("resource.assigned", new_resource_id),
+                ):
+                    announce_assignment(
+                        event_type,
+                        assignment_id=assignment_id,
+                        project_id=project_id,
+                        task_id=task_id,
+                        resource_id=resource_id,
+                    )
+
+            transaction.on_commit(_announce_repoint)
             _sync_task_assignee(
                 obj.task_id,
                 self.request,
@@ -1947,7 +1988,17 @@ class TaskResourceViewSet(ProjectScopedViewSet, viewsets.ModelViewSet[TaskResour
             units_to=instance.units,
         )
         removed_user_id = instance.resource.user_id
+        resource_id = str(instance.resource_id)
         instance.delete()
+        transaction.on_commit(
+            lambda: announce_assignment(
+                "resource.unassigned",
+                assignment_id=assignment_id,
+                project_id=project_id,
+                task_id=task_id,
+                resource_id=resource_id,
+            )
+        )
         _sync_task_assignee(instance.task_id, self.request, removed_user_id=removed_user_id)
 
         _enqueue_recalculate(project_id)

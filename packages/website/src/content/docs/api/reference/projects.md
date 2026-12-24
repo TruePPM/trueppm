@@ -20,6 +20,8 @@ Calendar exceptions (`/api/v1/calendars/{calendar_pk}/exceptions/` and `.../exce
 
 Project labels (`/api/v1/projects/{project_pk}/labels/`), task label assignment (`/api/v1/projects/{project_pk}/tasks/{task_pk}/labels/`) and the program-wide catalog (`/api/v1/programs/{program_pk}/label-catalog/`, `.../label-tasks/`) are described in [Labels](/features/labels/#for-integrations-and-agents).
 
+In 0.5, `POST /api/v1/projects/{project_pk}/labels/copy/` with `{"source_project_id": "<uuid>"}` will copy another project's labels into this one (team member or above here, any role on the source). It returns `created`, `skipped_existing` and `skipped_over_limit`. A source you are not a member of answers 404, the same as one that does not exist.
+
 ## Projects
 
 | Method | Path | Description |

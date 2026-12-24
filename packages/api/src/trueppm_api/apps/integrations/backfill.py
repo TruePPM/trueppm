@@ -28,3 +28,15 @@ def frozen_backfill_sync_project(model: Any, task_model: Any, source: str) -> in
         sync_project_id=Subquery(owning_project)
     )
     return count
+
+
+def frozen_backfill_credential_kind(model: Any) -> int:
+    """Mark pre-existing external-source rows with their own ``kind`` (#1651).
+
+    ``jira`` is the only key ``EXTERNAL_TASK_SOURCES`` owned when the column was
+    added, and no OSS ``TASK_LINK_PROVIDERS`` entry used it, so every other row
+    is a task-link row and keeps the column default. The literals are frozen on
+    purpose (no live-registry import). Returns the number of rows moved.
+    """
+    count: int = model.objects.filter(provider="jira").update(kind="external_source")
+    return count

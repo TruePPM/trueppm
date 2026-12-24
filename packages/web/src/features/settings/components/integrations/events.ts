@@ -26,6 +26,8 @@ export interface WebhookEventDef {
   isNew?: boolean;
   /** Delivery condition shown under the checkbox, when subscribing alone is not enough. */
   hint?: string;
+  /** A program-level object: a project webhook can never receive it, so it is not offered. */
+  programOnly?: boolean;
 }
 
 export interface WebhookEventGroup {
@@ -109,6 +111,26 @@ export const WEBHOOK_EVENT_CATALOG: WebhookEventGroup[] = [
   {
     category: 'Comment',
     events: [{ id: 'comment.created', label: 'Comment added', isNew: true }],
+  },
+  {
+    category: 'Time, resources and decisions',
+    events: [
+      { id: 'time_entry.logged', label: 'Time logged', isNew: true },
+      { id: 'resource.assigned', label: 'Resource assigned to a task', isNew: true },
+      { id: 'resource.unassigned', label: 'Resource unassigned from a task', isNew: true },
+      { id: 'decision.recorded', label: 'Decision recorded', isNew: true },
+    ],
+  },
+  {
+    category: 'Program backlog',
+    events: [
+      {
+        id: 'backlog_item.status_changed',
+        label: 'Backlog item status changed',
+        isNew: true,
+        programOnly: true,
+      },
+    ],
   },
 ];
 

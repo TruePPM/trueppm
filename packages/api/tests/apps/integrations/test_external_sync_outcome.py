@@ -87,6 +87,7 @@ def _connect(user: AbstractBaseUser, **config: Any) -> IntegrationCredential:
     return IntegrationCredential.objects.create(
         user=user,
         provider="jira",
+        kind="external_source",
         secret_ciphertext=encrypt_secret("jira-token"),
         base_url=_JIRA_BASE,
         config=cfg,

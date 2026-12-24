@@ -57,7 +57,9 @@ on tasks.
   endpoint.
 - Provides per-provider **Connect**, **Rotate**, and **Revoke** actions. Connect
   and Rotate share the same upsert API — one row per `(user, provider)` pair,
-  never duplicated.
+  never duplicated. From 0.5, a task-link credential and an external task source
+  that use the same provider key will be stored separately, so connecting or
+  revoking one will leave the other in place.
 - **Connect and Rotate verify the token before storing it.** GitLab and GitHub
   credentials are checked against the provider's `/user` endpoint; a wrong,
   expired, wrong-scope, or wrong-host token (for example a github.com PAT pasted

@@ -235,6 +235,10 @@ omit one.
 `skipped` is a documented no-op, never a failure: a `create` whose id matches a
 deleted row, or a classification that crossed a milestone gate.
 
+A `create` without a `duration` is legal and stores 1 day. From 0.5, such a row will
+be marked with [`duration_is_placeholder`](/api/reference/tasks/) until a later write
+supplies a duration.
+
 **The schema publishes `code`, and the set is open.** It is emitted as the
 `TaskBulkRefusalCodeEnum` component, so a generated client types it as a union
 rather than as `string` and you can branch on it without reading our source. The

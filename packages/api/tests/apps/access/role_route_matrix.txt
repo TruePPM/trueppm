@@ -591,6 +591,7 @@
 -----++  POST api/v1/projects/<project_pk>/import/jira/::post
 -----++  POST api/v1/projects/<project_pk>/import/msproject/::post
 ---++++  POST api/v1/projects/<project_pk>/labels/::create
+---++++  POST api/v1/projects/<project_pk>/labels/copy/::copy_from
 -----++  POST api/v1/projects/<project_pk>/phases/::create
 ---++++  POST api/v1/projects/<project_pk>/risks/::create
 ---++++  POST api/v1/projects/<project_pk>/risks/<risk_pk>/comments/::create

@@ -59,7 +59,13 @@ from trueppm_api.core.openapi import (
 from . import git_webhook_auth, providers
 from .encryption import CredentialEncryptionError, decrypt_secret
 from .git_automation_services import apply_git_event_to_card
-from .models import TASK_LINK_MAX, BoardAutomation, IntegrationCredential, TaskLink
+from .models import (
+    TASK_LINK_MAX,
+    BoardAutomation,
+    CredentialKind,
+    IntegrationCredential,
+    TaskLink,
+)
 from .registry import LINK_STATUS_UNKNOWN, TASK_LINK_PROVIDERS
 from .serializers import (
     GIT_WEBHOOK_PAYLOAD_SCHEMA,
@@ -166,16 +172,17 @@ class IntegrationCredentialViewSet(
     throttle_scope = "credential_rotate"
 
     def get_queryset(self) -> QuerySet[IntegrationCredential]:
-        """Restrict to the authenticated user's rows only.
+        """Restrict to the authenticated user's task-link rows only.
 
-        The queryset is the single permission boundary — list, retrieve,
-        upsert, and delete all read through it, so cross-user access is
-        impossible by construction.
+        External-source rows share the table but are managed through
+        ``/me/connections/`` (#1651). The queryset is the single permission
+        boundary — list, retrieve, upsert, and delete all read through it, so
+        cross-user access is impossible by construction.
         """
         user = self.request.user
         if not user.is_authenticated:
             return IntegrationCredential.objects.none()
-        return IntegrationCredential.objects.filter(user=user)
+        return IntegrationCredential.objects.filter(user=user, kind=CredentialKind.TASK_LINK)
 
     @extend_schema(responses={200: CredentialSummarySerializer(many=True)})
     @suppress_list_pagination
@@ -538,7 +545,9 @@ class TaskLinkViewSet(
             return Response(TaskLinkSerializer(link).data)
 
         requires_credential = getattr(handler_cls, "requires_credential", True)
-        credential = IntegrationCredential.objects.filter(user=user, provider=link.provider).first()
+        credential = IntegrationCredential.objects.filter(
+            user=user, kind=CredentialKind.TASK_LINK, provider=link.provider
+        ).first()
         if requires_credential and credential is None:
             return Response(
                 {

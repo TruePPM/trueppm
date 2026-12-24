@@ -4956,6 +4956,20 @@ class LabelSerializer(serializers.ModelSerializer[Label]):
         return attrs
 
 
+class LabelCopySerializer(serializers.Serializer[Any]):
+    """Body of ``POST /projects/{id}/labels/copy/`` (#3802)."""
+
+    source_project_id = serializers.UUIDField()
+
+
+class LabelCopyResultSerializer(serializers.Serializer[Any]):
+    """What a label copy did: rows created, and the names it left out and why."""
+
+    created = LabelSerializer(many=True, read_only=True)
+    skipped_existing = serializers.ListField(child=serializers.CharField(), read_only=True)
+    skipped_over_limit = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+
 # Values of the task list's ``assignee_overalloc_state`` annotation
 # (``annotate_tasks_queryset``). One integer carries both serializer flags so the
 # per-row overallocation subqueries run once rather than once per flag.
@@ -5104,6 +5118,16 @@ CUSTOM_FIELD_VALUE_MAP_SCHEMA: dict[str, Any] = {
         ]
     },
 }
+
+
+#: Published on every task read model that carries the field, so the three schemas agree.
+DURATION_IS_PLACEHOLDER_HELP = (
+    "True while `duration` is the default a bulk create stored because the row sent no "
+    "duration. Cleared by the next write that sends `duration` or "
+    "`planned_finish`, even with an unchanged value. False on a row with children and on "
+    "a milestone, whose duration is not an estimate. False does not prove that a person "
+    "chose the duration: rows created another way are never flagged."
+)
 
 
 class TaskSerializer(serializers.ModelSerializer[Task]):
@@ -5504,6 +5528,11 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     # the single source of truth for milestone progress + variance.
     milestone_rollup = serializers.SerializerMethodField()
 
+    # Whether `duration` is a default nobody chose (#2760). Server-owned.
+    duration_is_placeholder = serializers.BooleanField(
+        source="has_placeholder_duration", read_only=True, help_text=DURATION_IS_PLACEHOLDER_HELP
+    )
+
     # ── Product-backlog / PO grooming (ADR-0105) ────────────────────────────────
     # Read-only nested acceptance criteria (write via the AcceptanceCriterion endpoints).
     acceptance_criteria = AcceptanceCriterionSerializer(many=True, read_only=True)
@@ -5590,6 +5619,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "board_lane",
             "duration",
             "duration_unit",
+            "duration_is_placeholder",
             "amend_reason",
             "slip_reason",
             "structure_role",
@@ -5963,6 +5993,9 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         either planned_start or a sprint assignment. ADMIN+ users are exempt
         so project managers can correct imported or manually-entered data.
         """
+        # Read before the helpers below, which put a `duration` of their own in `attrs`
+        # (a milestone's zero, an un-flagged milestone's default).
+        self._caller_sent_duration = "duration" in attrs or attrs.get("planned_finish") is not None
         self._reject_contradicted_structure_role(attrs)
         # Each guard is an independent read/mutation of ``attrs`` with no shared
         # local state, so this method decomposes into focused helpers that run in
@@ -6140,6 +6173,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
 
     #: The three PERT inputs ``EstimationMode`` governs. Kept beside the guard that
     #: reads it so the two cannot drift.
+    # Set by ``validate``; see ``_clear_placeholder_duration``.
+    _caller_sent_duration: bool = False
     _PERT_FIELDS = frozenset(
         {"optimistic_duration", "most_likely_duration", "pessimistic_duration"}
     )
@@ -8316,6 +8351,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         self._apply_status_transition_side_effects(instance, validated_data)
         self._stamp_blocked_by(instance, validated_data)
         self._apply_estimate_governance(instance, validated_data)
+        self._clear_placeholder_duration(instance, validated_data)
 
         # ADR-0151 (#414): apply the percent-complete policy when this edit changes
         # the task's duration, and record an audit event. Runs last so it sees the
@@ -8334,6 +8370,23 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 broadcast=self._owners_broadcast_enabled(),
             )
         return updated
+
+    def _clear_placeholder_duration(self, instance: Task, validated_data: dict[str, Any]) -> None:
+        """Drop the "nobody gave this a duration" mark once a caller gives one (#2760).
+
+        Re-sending the stored value counts: confirming that one day is right is the
+        answer the mark was asking for. Two writes do not count, because the value sent
+        does not become the author's estimate: one that leaves the row a milestone
+        (duration is pinned to zero) and one on a container (``duration`` is the rollup
+        and the estimate stays parked in ``own_estimate``).
+        """
+        if not instance.duration_is_placeholder or not self._caller_sent_duration:
+            return
+        if validated_data.get("is_milestone", instance.is_milestone):
+            return
+        if instance.own_estimate is not None:
+            return
+        validated_data["duration_is_placeholder"] = False
 
     def _guard_feed_eligibility_change(
         self, instance: Task, validated_data: dict[str, Any]
@@ -16719,6 +16772,7 @@ TASK_SCHEDULE_ROW_COLUMNS: tuple[str, ...] = (
     "milestone_at_day_end",
     "is_subtask",
     "duration",
+    "duration_is_placeholder",
     "percent_complete",
     "planned_start",
     "deadline",
@@ -16771,6 +16825,9 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
     is_summary = serializers.BooleanField(read_only=True, default=False)
     is_phase = serializers.BooleanField(read_only=True, default=False)
     parent_id = serializers.UUIDField(read_only=True, allow_null=True, default=None)
+    duration_is_placeholder = serializers.BooleanField(
+        source="has_placeholder_duration", read_only=True, help_text=DURATION_IS_PLACEHOLDER_HELP
+    )
     status_source = serializers.SerializerMethodField()
     remaining_duration = serializers.SerializerMethodField()
     short_id_display = serializers.SerializerMethodField()

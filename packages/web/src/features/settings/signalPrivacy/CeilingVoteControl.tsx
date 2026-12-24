@@ -20,6 +20,7 @@ interface CeilingVoteControlProps {
 
 export function CeilingVoteControl({ proposal, voting, onVote }: CeilingVoteControlProps) {
   const { approve_count, threshold, eligible_count, your_vote, can_vote } = proposal;
+  const notCounted = proposal.disregarded_vote_count;
   // Dots echo progress toward the threshold (the floor to clear), not the whole roster.
   const filled = Math.min(approve_count, threshold);
   const remainingToPass = Math.max(threshold - approve_count, 0);
@@ -39,6 +40,15 @@ export function CeilingVoteControl({ proposal, voting, onVote }: CeilingVoteCont
           approvals needed · {eligible_count} can vote
         </span>
       </div>
+
+      {/* Only when non-zero: it explains why a tally moved without anyone re-voting. */}
+      {notCounted > 0 && (
+        <p className="mt-1 text-[12px] text-neutral-text-secondary">
+          {notCounted === 1
+            ? '1 vote not counted: the voter is no longer on the team.'
+            : `${notCounted} votes not counted: the voters are no longer on the team.`}
+        </p>
+      )}
 
       {/* A team member who has approved but the floor isn't reached yet — the
           lone-proposer / small-team case where a raise can't ratify alone. */}

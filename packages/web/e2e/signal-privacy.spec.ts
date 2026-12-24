@@ -55,6 +55,7 @@ function proposal(over: Record<string, unknown> = {}) {
     reject_count: 0,
     eligible_count: 3,
     threshold: 2,
+    disregarded_vote_count: 0,
     your_vote: null,
     can_vote: true,
     votes: [],
@@ -187,6 +188,17 @@ test.describe('Signal privacy — golden path', () => {
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: /Approve/ }).click();
     await expect.poll(() => voteBody).toEqual({ choice: 'approve' });
+  });
+
+  test('a vote left out of the tally is explained', async ({ page }) => {
+    await setup(
+      page,
+      policy({ open_proposals: { velocity: proposal({ disregarded_vote_count: 1 }) } }),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/settings/signal-privacy`);
+    await expect(
+      page.getByText('1 vote not counted: the voter is no longer on the team.'),
+    ).toBeVisible();
   });
 
   test('lone proposer sees the needs-more-approvals hint', async ({ page }) => {

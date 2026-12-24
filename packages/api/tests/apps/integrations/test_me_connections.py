@@ -130,6 +130,22 @@ def test_connect_stores_encrypted_secret(client: APIClient, user: AbstractBaseUs
     assert row.config["deployment"] == "cloud"
 
 
+def test_connect_purges_a_row_an_old_pod_filed_as_task_link(
+    client: APIClient, user: AbstractBaseUser
+) -> None:
+    stray = IntegrationCredential.objects.create(
+        user=user,
+        provider="jira",
+        secret_ciphertext=b"x",
+        config={"jql": "", "account_email": "priya@acme.io"},
+    )
+
+    response = client.put("/api/v1/me/connections/jira/", _connect_body(), format="json")
+
+    assert response.status_code == 200
+    assert not IntegrationCredential.objects.filter(pk=stray.pk).exists()
+
+
 def test_connect_is_idempotent_upsert(client: APIClient, user: AbstractBaseUser) -> None:
     """Connecting twice rotates the one row, never appends (unique per user,provider)."""
     client.put("/api/v1/me/connections/jira/", _connect_body(), format="json")

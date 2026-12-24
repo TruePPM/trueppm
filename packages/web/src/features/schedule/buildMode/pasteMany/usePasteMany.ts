@@ -7,7 +7,6 @@ import { useBulkCreateTasks, useBulkDeleteTasks } from '@/hooks/useTaskMutations
 import { useWbsStore } from '@/stores/wbsStore';
 import { buildPasteOperations, type PasteSummary } from './buildPasteOperations';
 import { inferColumns, looksLikeHeaderRow, type PasteColumnMapping } from './inferColumns';
-import { pasteAttentionIds } from './pasteDurationNav';
 import { parsePastedText, type ParsedPasteRow } from './parsePastedText';
 
 export interface PasteReceiptState {
@@ -229,19 +228,11 @@ export function usePasteMany({
     [receipt, bulkDelete, commit],
   );
 
-  // The F8 walk set: duration-less rows ∪ dropped-owner rows (#3033).
-  const needsAttentionIds = useMemo(
-    () =>
-      receipt ? pasteAttentionIds(receipt.needsDurationIds, receipt.droppedOwnerIds) : EMPTY_ID_SET,
-    [receipt],
-  );
-
   return {
     handlePaste,
     receipt,
     needsDurationIds: receipt?.needsDurationIds ?? EMPTY_ID_SET,
     droppedOwnerIds: receipt?.droppedOwnerIds ?? EMPTY_ID_SET,
-    needsAttentionIds,
     isUndoing,
     isPasting: bulkCreate.isPending,
     undo,

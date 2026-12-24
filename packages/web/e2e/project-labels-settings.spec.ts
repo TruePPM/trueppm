@@ -197,4 +197,88 @@ test.describe('Project Settings → Labels (#1089)', () => {
 
     await expect(labels.getByTestId('label-row-label-ux')).toBeVisible();
   });
+
+  const OTHER_PROJECT = {
+    ...FIXTURE_PROJECT,
+    id: 'e2e-labels-00000000-0000-0000-0000-000000003802',
+    name: 'Vega',
+  };
+
+  // #3802. The list mock is stateful: the copy's refetch is what shows the row.
+  test('copies labels from another project and reports the result', async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/v1/projects/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: [FIXTURE_PROJECT, OTHER_PROJECT],
+          count: 2,
+          next: null,
+          previous: null,
+        }),
+      }),
+    );
+    const copied = {
+      id: 'label-ux',
+      name: 'ux',
+      color: 'blue',
+      position: 1,
+      server_version: 1,
+      task_count: 0,
+    };
+    let catalog = [FIXTURE_LABEL];
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/labels/`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: catalog,
+          count: catalog.length,
+          next: null,
+          previous: null,
+        }),
+      }),
+    );
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/labels/copy/`, async (r) => {
+      expect(r.request().postDataJSON()).toEqual({ source_project_id: OTHER_PROJECT.id });
+      catalog = [FIXTURE_LABEL, copied];
+      await r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          created: [copied],
+          skipped_existing: ['bug'],
+          skipped_over_limit: [],
+        }),
+      });
+    });
+
+    await page.goto(`/projects/${PROJECT_ID}/settings#labels`);
+    const labels = page.getByRole('region', { name: 'Labels', exact: true });
+    await labels
+      .getByRole('combobox', { name: 'Project to copy labels from' })
+      .selectOption(OTHER_PROJECT.id);
+    await labels.getByRole('button', { name: 'Copy labels' }).click();
+
+    await expect(labels.getByTestId('label-row-label-ux')).toBeVisible();
+    await expect(labels.getByRole('status')).toHaveText(
+      'Copied 1 label. Skipped 1 label already in this project.',
+    );
+  });
+
+  test('with no other project, the copy section says so', async ({ page }) => {
+    await setup(page);
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/labels/`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ results: [], count: 0, next: null, previous: null }),
+      }),
+    );
+
+    await page.goto(`/projects/${PROJECT_ID}/settings#labels`);
+    const labels = page.getByRole('region', { name: 'Labels', exact: true });
+    await expect(labels.getByText(/not a member of another project/)).toBeVisible();
+  });
 });

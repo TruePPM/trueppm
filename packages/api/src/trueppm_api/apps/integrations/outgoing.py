@@ -65,6 +65,11 @@ _SLACK_EVENT_META: dict[str, tuple[str, str]] = {
     "sprint.commitment_at_risk": ("Sprint commitment at risk", _SLACK_COLOR_CRITICAL),
     "schedule.finish_changed": ("Headline forecast changed", _SLACK_COLOR_NEUTRAL),
     "comment.created": ("New comment", _SLACK_COLOR_NEUTRAL),
+    "time_entry.logged": ("Time logged", _SLACK_COLOR_NEUTRAL),
+    "resource.assigned": ("Resource assigned", _SLACK_COLOR),
+    "resource.unassigned": ("Resource unassigned", _SLACK_COLOR_NEUTRAL),
+    "decision.recorded": ("Decision recorded", _SLACK_COLOR),
+    "backlog_item.status_changed": ("Backlog item status changed", _SLACK_COLOR_NEUTRAL),
     # Reserved, non-domain: the "Send test" ping now renders through this provider
     # like any other delivery (#2884), so it needs a title an admin recognizes in
     # the channel rather than a bare "ping".
@@ -106,6 +111,10 @@ _SLACK_FIELDS_BY_FAMILY: dict[str, tuple[tuple[str, str], ...]] = {
         ("Tasks captured", "task_count"),
         ("Has CPM dates", "has_cpm_dates"),
     ),
+    "time_entry": (("Task", "task"),),
+    "resource": (("Task", "task"), ("Resource", "resource")),
+    "decision": (("Task", "task"),),
+    "backlog_item": (("Status", "status"), ("Previous status", "previous_status")),
     "changeset": (
         ("Baseline version", "baseline_version"),
         ("Baseline", "baseline_id"),

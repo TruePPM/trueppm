@@ -65,6 +65,7 @@ def _jira_cred(
     return IntegrationCredential.objects.create(
         user=user,
         provider="jira",
+        kind="external_source",
         secret_ciphertext=b"x",
         base_url="https://acme.atlassian.net",
         config={"account_email": "priya@acme.io", "status": status},
