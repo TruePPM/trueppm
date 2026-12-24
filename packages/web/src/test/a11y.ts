@@ -1,3 +1,4 @@
+/* global process -- vitest drops console output from an afterAll hook, so write stderr. */
 import axe from 'axe-core';
 import { act } from '@testing-library/react';
 import { afterAll, afterEach, expect, vi } from 'vitest';
@@ -88,9 +89,9 @@ export function auditDialogsAfterEach(selector: string = DIALOG_SELECTOR): void 
   afterAll(() => {
     // Said out loud: a file over the cap is only partly audited.
     if (skipped.size > 0) {
-      console.warn(
+      process.stderr.write(
         `auditDialogsAfterEach: ${expect.getState().testPath ?? 'this file'} hit the cap of ` +
-          `${MAX_AUDITS_PER_FILE} audits; ${skipped.size} distinct DOMs were NOT audited`,
+          `${MAX_AUDITS_PER_FILE} audits; ${skipped.size} distinct DOMs were NOT audited\n`,
       );
     }
     // A `-t` run may legitimately select no test that opens anything.
