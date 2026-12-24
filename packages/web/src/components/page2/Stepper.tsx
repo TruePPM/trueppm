@@ -12,6 +12,11 @@ export interface StepperProps {
   /** Printed after the number. */
   unit?: string;
   disabled?: boolean;
+  /**
+   * Keep the label for assistive technology only. For a row whose column header
+   * already prints it, where a second copy would also break the row height.
+   */
+  hideLabel?: boolean;
 }
 
 const BUTTON = `inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-p1-hairline bg-p1-surface-1 text-lg text-p1-text-1 hover:bg-p1-surface-2 aria-disabled:cursor-default aria-disabled:text-p1-text-3 aria-disabled:hover:bg-p1-surface-1 ${FOCUS_RING}`;
@@ -31,6 +36,7 @@ export function Stepper({
   step = 5,
   unit = '%',
   disabled,
+  hideLabel,
 }: StepperProps) {
   const labelId = useId();
   const atMin = disabled || value <= min;
@@ -38,7 +44,7 @@ export function Stepper({
   const set = (next: number) => onChange(Math.min(max, Math.max(min, next)));
   return (
     <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1">
-      <span id={labelId} className="text-xs text-p1-text-2">
+      <span id={labelId} className={hideLabel ? 'sr-only' : 'text-xs text-p1-text-2'}>
         {label}
       </span>
       <div className="flex items-center gap-2">

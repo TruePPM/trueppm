@@ -35,4 +35,10 @@ describe('Stepper', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Increase Allocation' }));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('keeps the group named when the label is hidden', () => {
+    render(<Stepper label="Allocation" value={50} onChange={vi.fn()} hideLabel />);
+    expect(screen.getByRole('group', { name: 'Allocation' })).toBeInTheDocument();
+    expect(screen.getByText('Allocation')).toHaveClass('sr-only');
+  });
 });
