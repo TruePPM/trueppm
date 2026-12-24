@@ -202,8 +202,9 @@ class ProgramScheduleThrottle(UserRateThrottle):
     """Caps on-read program schedule computes per account (#2839).
 
     ``GET /programs/{id}/schedule/`` runs the deterministic CPM over every member
-    project's merged graph (up to ``MAX_PROGRAM_TASKS``) on each read, uncached, so
-    on the 1000/min account default a scripted loop is a compute amplifier.
+    project's merged graph (up to ``MAX_PROGRAM_TASKS``) on each read that finds a
+    change, so on the 1000/min account default a scripted loop against a program being
+    edited is a compute amplifier.
 
     Measured cost: a 5,000-task merged read (MAX_PROGRAM_TASKS, one or five member
     projects) takes ~460-480 ms end to end on a developer laptop against local
@@ -214,11 +215,15 @@ class ProgramScheduleThrottle(UserRateThrottle):
 
     That is below the live page's theoretical ceiling, on purpose. The page's
     member-project sockets share ONE 300 ms debounce, so an open tab sends at most
-    one refetch per window (200/min, whatever the member count). One edit fires
-    ``task_updated`` at once and, when the async CPM pass commits,
-    ``cpm_complete`` + ``task_dates_updated`` (sometimes ``task_run_completed``)
-    together, so about 2-3 refetches per edit: 60/min trips at roughly 20-30
-    schedule edits a minute across the whole program, per viewing account. The
+    one refetch per window (200/min, whatever the member count). A task edit
+    refetches when its async CPM pass ends: ``cpm_complete``, ``task_dates_updated``
+    and ``task_run_completed`` arrive together, so usually one refetch per edit, two
+    when they straddle a window. A program with an accepted cross-project link usually
+    costs two: the per-project run hands off to the program pass and reports
+    ``task_run_completed`` without waiting for it. 60/min trips at roughly 30-60 schedule
+    edits a minute across the whole program, per viewing account. Readers of an
+    unchanged program share one pass (``program_schedule_cache``), so this bounds an
+    account whose every read finds a change, not the usual cost. The
     bucket is per account, so several open tabs (or programs viewed at once) share
     it. When it trips, the page keeps rendering its last schedule with a "live
     updates paused" notice and refetches once after ``Retry-After`` (at most 60 s),
@@ -3725,47 +3730,59 @@ class ProgramViewSet(
         Loads every member project's tasks and every accepted cross-project edge
         into one engine graph and runs the deterministic CPM once (ADR-0120 D3
         read side; render-don't-derive per ADR-0115) — the source the #1118
-        program schedule view consumes. Computed on demand; nothing is persisted,
-        so it always reflects current project state.
+        program schedule view consumes. Computed on demand and shared between
+        readers while no input has changed (``program_schedule_cache``), so it
+        always reflects current project state.
 
         Permission: any program member (closed programs stay readable for
         forensics). Tasks in member projects the requester cannot read are
         redacted to the ADR-0120 D5 ExternalTaskCard shape — never their
         description, assignee, status, or points, only title and program-true
-        CPM dates. ``can_access_project`` is the per-project membership predicate;
-        injecting it keeps the schedule service request-agnostic.
+        CPM dates. The redaction is applied to every response, never cached.
         """
         from trueppm_api.apps.access.permissions import (
             _membership_role,
             role_can_subscribe_live,
         )
         from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
-        from trueppm_api.apps.projects.program_schedule import compute_program_schedule
-        from trueppm_api.apps.scheduling.cpm_admission import cpm_busy_response, cpm_slot
+        from trueppm_api.apps.projects.program_schedule import render_program_schedule
+        from trueppm_api.apps.projects.program_schedule_cache import (
+            ProgramScheduleBusy,
+            program_schedule_core,
+        )
+        from trueppm_api.apps.scheduling.cpm_admission import cpm_busy_response
 
         program = self.get_object()
-        # The merged CPM pass runs on this request thread (#4657).
-        with cpm_slot() as admitted:
-            if not admitted:
-                return cpm_busy_response()
-            payload = compute_program_schedule(
+
+        def can_access(project_id: Any) -> bool:
+            return _membership_role(request, project_id) is not None
+
+        try:
+            # On a miss the merged CPM pass runs on this request thread (#4657).
+            core = program_schedule_core(
                 program,
-                can_access_project=lambda project_id: (
-                    _membership_role(request, project_id) is not None
-                ),
+                can_access_project=can_access,
                 # ADR-0678 T1 (#2482): opted-out projects are DROPPED from the merged
                 # graph, not redacted — the ExternalTaskCard redaction still exposes
                 # task titles and program-true CPM dates, which is the wrong answer for
                 # a project that explicitly withheld consent.
                 exclude_project_ids=mcp_excluded_project_ids(request),
-                # #4375: the program page opens one socket per member project; this
-                # is the consumer's own floor, so it never dials one that refuses it.
-                # ``_membership_role`` caches per request, so this adds no queries
-                # beyond the ``can_access_project`` lookups above.
-                can_subscribe_live=lambda project_id: role_can_subscribe_live(
-                    _membership_role(request, project_id)
-                ),
             )
+        except ProgramScheduleBusy:
+            return cpm_busy_response()
+        # ``core`` may be shared with viewers whose access differs; this is where the
+        # caller's own access is applied, on every read.
+        payload = render_program_schedule(
+            core,
+            can_access_project=can_access,
+            # #4375: the program page opens one socket per member project; this
+            # is the consumer's own floor, so it never dials one that refuses it.
+            # ``_membership_role`` caches per request, so this adds no queries
+            # beyond the ``can_access_project`` lookups above.
+            can_subscribe_live=lambda project_id: role_can_subscribe_live(
+                _membership_role(request, project_id)
+            ),
+        )
         # Capability scope (#5118): the edge list is Dependencies data.
         apply_agent_strips(payload, request, self.agent_strips["schedule"])
         return Response(payload)

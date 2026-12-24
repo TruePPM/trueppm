@@ -543,6 +543,10 @@ _CHANNEL_HOST: dict[str, object] | str = (
     else f"{REDIS_URL}/1"
 )
 
+# The list-backed layer, not RedisPubSubChannelLayer: pub/sub loses whatever is
+# published while a process reconnects, and replay does not cover ``connection.evict``
+# or the program schedule page. A group message is stored once per API
+# process with a member, not once per socket.
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
@@ -582,6 +586,12 @@ TRUEPPM_WS_RATE_LIMIT_FRAMES: int = env.int("TRUEPPM_WS_RATE_LIMIT_FRAMES", defa
 TRUEPPM_WS_RATE_LIMIT_WINDOW_SECONDS: int = env.int(
     "TRUEPPM_WS_RATE_LIMIT_WINDOW_SECONDS", default=10
 )
+
+# Largest ``task_dates_updated`` delta sent through the channel layer (#4468). Above it
+# the clients re-fetch instead. The layer keeps one copy per API process with a socket
+# on the project, in the Valkey that is also the Celery broker. 256 KiB passes every
+# 500-row full delta (about 160 KB) and about 1,200 float-only rows beside it.
+TRUEPPM_WS_MAX_DELTA_BYTES: int = env.int("TRUEPPM_WS_MAX_DELTA_BYTES", default=256 * 1024)
 
 # Socket bounds for every Celery connection to Valkey: broker and result backend,
 # data node and Sentinel, in both topologies (#5253). Without them a connection

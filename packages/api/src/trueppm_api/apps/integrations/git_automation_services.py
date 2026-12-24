@@ -267,6 +267,8 @@ def _write_status(task: Task, target: str, event: str, actor: AbstractBaseUser |
     # Imported lazily — the projects serializer module is heavy and importing it
     # at module load would create an apps-not-ready risk during migrations.
     from trueppm_api.apps.projects.serializers import TaskSerializer
+    from trueppm_api.apps.scheduling.models import ScheduleRequestReason
+    from trueppm_api.apps.scheduling.services import enqueue_recalculate
     from trueppm_api.apps.sync.broadcast import broadcast_task_updated
 
     with transaction.atomic():
@@ -280,6 +282,9 @@ def _write_status(task: Task, target: str, event: str, actor: AbstractBaseUser |
         )
         serializer.is_valid(raise_exception=True)
         updated: Task = serializer.save()
+        # Status is a CPM input: completing stamps the actuals and percent, and leaving
+        # the backlog puts the task in the network. Every other status write requests this.
+        enqueue_recalculate(str(updated.project_id), reason=ScheduleRequestReason.TASK_CHANGE)
 
         project_id_str = str(updated.project_id)
         task_id_str = str(updated.pk)

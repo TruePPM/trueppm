@@ -7,6 +7,7 @@ including its best-effort failure handling.
 
 from __future__ import annotations
 
+import json
 import pathlib
 from datetime import date
 from typing import Any
@@ -1264,3 +1265,118 @@ def test_float_only_split_delta_replay_count_is_not_zero(replay_project: Any) ->
     assert rows[0].payload == {"truncated": True, "count": 3}
     # Task "a" appears in both arrays: distinct ids, not a sum.
     assert rows[1].payload == {"truncated": True, "count": 3}
+
+
+# --- Byte cap on the CPM delta (#4468) ----------------------------------------
+
+
+def _bar_rows(n: int) -> list[dict[str, Any]]:
+    """Rows of the exact shape ``_member_cpm_delta`` ships."""
+    return [
+        {
+            "id": f"{i:08d}-0000-4000-8000-000000000000",
+            "early_start": "2026-03-02",
+            "early_finish": "2026-03-06",
+            "late_start": "2026-03-02",
+            "late_finish": "2026-03-06",
+            "total_float": 0,
+            "free_float": 0,
+            "is_critical": False,
+            "planned_start": "2026-03-02",
+            "duration": 5,
+            "scheduled_start": "2026-03-02",
+            "milestone_at_day_end": False,
+        }
+        for i in range(n)
+    ]
+
+
+def _float_rows(n: int) -> list[list[Any]]:
+    return [
+        [f"{i:08d}-1111-4000-8000-000000000000", "2026-03-02", "2026-03-06", 12, 3]
+        for i in range(n)
+    ]
+
+
+def _sent_delta(project_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    layer = _FakeChannelLayer()
+    with patch(_GET_LAYER, return_value=layer):
+        broadcast_board_event(project_id, "task_dates_updated", payload)
+    sent: dict[str, Any] = layer.sent[0][1]["payload"]
+    return sent
+
+
+@pytest.mark.django_db
+def test_a_delta_over_the_byte_cap_goes_out_truncated(replay_project: Any, settings: Any) -> None:
+    settings.TRUEPPM_WS_MAX_DELTA_BYTES = 20_000
+    payload = {"count": 100, "tasks": _bar_rows(100)}
+    assert _sent_delta(str(replay_project.pk), payload) == {"count": 100, "truncated": True}
+    # The caller's dict is shared with the replay buffer and must not be edited.
+    assert len(payload["tasks"]) == 100  # type: ignore[arg-type]
+
+
+@pytest.mark.django_db
+def test_the_byte_cap_is_a_limit_not_a_row_count(replay_project: Any, settings: Any) -> None:
+    """Exactly at the cap ships whole; one byte under it does not."""
+    payload = {"count": 100, "tasks": _bar_rows(100)}
+    size = len(json.dumps(payload, separators=(",", ":")).encode())
+    settings.TRUEPPM_WS_MAX_DELTA_BYTES = size
+    assert _sent_delta(str(replay_project.pk), payload) == payload
+    settings.TRUEPPM_WS_MAX_DELTA_BYTES = size - 1
+    assert _sent_delta(str(replay_project.pk), payload)["truncated"] is True
+
+
+@pytest.mark.django_db
+def test_an_oversized_split_delta_keeps_its_bars_and_drops_float(replay_project: Any) -> None:
+    """At the shipped cap: the bars still splice, float comes from a re-fetch."""
+    payload = {"count": 4010, "tasks": _bar_rows(10), "float_tasks": _float_rows(4000)}
+    assert _sent_delta(str(replay_project.pk), payload) == {
+        "count": 4010,
+        "tasks": _bar_rows(10),
+        "float_truncated": True,
+    }
+
+
+@pytest.mark.django_db
+def test_an_oversized_float_only_delta_goes_out_truncated(replay_project: Any) -> None:
+    """With no bar to splice there is nothing to keep."""
+    payload = {"count": 4500, "tasks": [], "float_tasks": _float_rows(4500)}
+    assert _sent_delta(str(replay_project.pk), payload) == {"count": 4500, "truncated": True}
+
+
+@pytest.mark.django_db
+def test_every_full_row_delta_fits_the_shipped_cap(replay_project: Any) -> None:
+    """The cap must not undo ADR-0091's splice: 500 full rows is its largest whole delta."""
+    from trueppm_api.apps.scheduling.tasks import CPM_DELTA_BROADCAST_CAP
+
+    payload = {"count": CPM_DELTA_BROADCAST_CAP, "tasks": _bar_rows(CPM_DELTA_BROADCAST_CAP)}
+    assert _sent_delta(str(replay_project.pk), payload) == payload
+
+
+@pytest.mark.django_db
+def test_a_small_delta_is_never_serialized_to_be_measured(replay_project: Any) -> None:
+    with patch("trueppm_api.apps.sync.broadcast._delta_bytes") as measure:
+        _sent_delta(str(replay_project.pk), {"count": 5, "tasks": _bar_rows(5)})
+    measure.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_the_row_bound_used_to_skip_measuring_holds(replay_project: Any) -> None:
+    from trueppm_api.apps.sync.broadcast import _MAX_DELTA_ROW_BYTES
+
+    for row in (*_bar_rows(1), *_float_rows(1)):
+        assert len(json.dumps(row)) < _MAX_DELTA_ROW_BYTES
+
+
+@pytest.mark.asyncio
+async def test_the_async_helper_applies_the_same_cap(settings: Any) -> None:
+    settings.TRUEPPM_WS_MAX_DELTA_BYTES = 20_000
+    layer = _FakeChannelLayer()
+    with (
+        patch(_GET_LAYER, return_value=layer),
+        patch("trueppm_api.apps.sync.broadcast._persist_board_event", return_value=7),
+    ):
+        await abroadcast_board_event(
+            "p1", "task_dates_updated", {"count": 100, "tasks": _bar_rows(100)}
+        )
+    assert layer.sent[0][1]["payload"] == {"count": 100, "truncated": True}

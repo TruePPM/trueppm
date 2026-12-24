@@ -36,6 +36,7 @@ from trueppm_api.apps.projects.models import (
     Task,
     TaskStatus,
 )
+from trueppm_api.apps.scheduling.models import ScheduleRequest
 
 User = get_user_model()
 
@@ -153,6 +154,9 @@ def test_github_pr_merged_moves_to_complete(
     assert resp.json()["to"] == TaskStatus.COMPLETE
     task.refresh_from_db()
     assert task.status == TaskStatus.COMPLETE
+    # Completing a task moves dates, so it asks for a recalculation like any other
+    # status write. Live schedules refresh on that, not on the ``task_updated`` frame.
+    assert ScheduleRequest.objects.filter(project=project).exists()
 
 
 def test_github_closed_without_merge_is_noop(

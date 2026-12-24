@@ -17677,7 +17677,7 @@
         "/api/v1/programs/{id}/schedule/": {
             "get": {
                 "operationId": "v1_programs_schedule_retrieve",
-                "description": "Merged, program-true critical path across the program's projects.\n\nURL: ``GET /api/v1/programs/{pk}/schedule/``\n\nLoads every member project's tasks and every accepted cross-project edge\ninto one engine graph and runs the deterministic CPM once (ADR-0120 D3\nread side; render-don't-derive per ADR-0115) — the source the #1118\nprogram schedule view consumes. Computed on demand; nothing is persisted,\nso it always reflects current project state.\n\nPermission: any program member (closed programs stay readable for\nforensics). Tasks in member projects the requester cannot read are\nredacted to the ADR-0120 D5 ExternalTaskCard shape — never their\ndescription, assignee, status, or points, only title and program-true\nCPM dates. ``can_access_project`` is the per-project membership predicate;\ninjecting it keeps the schedule service request-agnostic.",
+                "description": "Merged, program-true critical path across the program's projects.\n\nURL: ``GET /api/v1/programs/{pk}/schedule/``\n\nLoads every member project's tasks and every accepted cross-project edge\ninto one engine graph and runs the deterministic CPM once (ADR-0120 D3\nread side; render-don't-derive per ADR-0115) — the source the #1118\nprogram schedule view consumes. Computed on demand and shared between\nreaders while no input has changed (``program_schedule_cache``), so it\nalways reflects current project state.\n\nPermission: any program member (closed programs stay readable for\nforensics). Tasks in member projects the requester cannot read are\nredacted to the ADR-0120 D5 ExternalTaskCard shape — never their\ndescription, assignee, status, or points, only title and program-true\nCPM dates. The redaction is applied to every response, never cached.",
                 "summary": "Compute the program-true cross-project schedule",
                 "parameters": [
                     {
@@ -99021,7 +99021,7 @@
             },
             "ProgramSchedule": {
                 "type": "object",
-                "description": "Response for ``GET /api/v1/programs/{id}/schedule/`` (ADR-0120 D3/D5, #3652).\n\nMatches :func:`trueppm_api.apps.projects.program_schedule.compute_program_schedule`\nexactly — see that function's docstring for the merge/redaction semantics.\n``start_date``/``finish_date`` and every task-level date are ``null`` on the\nempty-graph path (no member project has a computed schedule yet).",
+                "description": "Response for ``GET /api/v1/programs/{id}/schedule/`` (ADR-0120 D3/D5, #3652).\n\nMatches :func:`trueppm_api.apps.projects.program_schedule.render_program_schedule`\nexactly — see that function's docstring for the merge/redaction semantics.\n``start_date``/``finish_date`` and every task-level date are ``null`` on the\nempty-graph path (no member project has a computed schedule yet).",
                 "properties": {
                     "program_id": {
                         "type": "string",
@@ -99086,7 +99086,7 @@
             },
             "ProgramScheduleLane": {
                 "type": "object",
-                "description": "One project lane in :func:`compute_program_schedule`'s ``projects`` list (#3652).",
+                "description": "One project lane in :func:`render_program_schedule`'s ``projects`` list (#3652).",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -99122,7 +99122,7 @@
             },
             "ProgramScheduleLink": {
                 "type": "object",
-                "description": "One leaf-level dependency edge in :func:`compute_program_schedule`'s ``links`` list.",
+                "description": "One leaf-level dependency edge in :func:`render_program_schedule`'s ``links`` list.",
                 "properties": {
                     "predecessor_id": {
                         "type": "string",
@@ -99155,7 +99155,7 @@
             },
             "ProgramScheduleTask": {
                 "type": "object",
-                "description": "One task row in :func:`compute_program_schedule`'s ``tasks`` list (ADR-0120 D5, #3652).\n\nDiscriminated by ``is_external``. When ``False`` the requester can read the\nowning project and every field below is populated (mirrors the project\nschedule's own task row, plus ``is_external``). When ``True`` the task is\nredacted to the ExternalTaskCard shape (title + CPM dates only,\n``ExternalTaskCardSerializer``) and the full-only fields\n(``wbs_path``/``late_start``/``late_finish``/``total_float_days``/``duration``)\nare absent; ``project_name`` is present only on this branch. ``name``\n(full) and ``title`` (redacted) are mutually exclusive by construction —\nnever both populated on the same row.",
+                "description": "One task row in :func:`render_program_schedule`'s ``tasks`` list (ADR-0120 D5, #3652).\n\nDiscriminated by ``is_external``. When ``False`` the requester can read the\nowning project and every field below is populated (mirrors the project\nschedule's own task row, plus ``is_external``). When ``True`` the task is\nredacted to the ExternalTaskCard shape (title + CPM dates only,\n``ExternalTaskCardSerializer``) and the full-only fields\n(``wbs_path``/``late_start``/``late_finish``/``total_float_days``/``duration``)\nare absent; ``project_name`` is present only on this branch. ``name``\n(full) and ``title`` (redacted) are mutually exclusive by construction —\nnever both populated on the same row.",
                 "properties": {
                     "id": {
                         "type": "string",
