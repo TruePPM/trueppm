@@ -45,6 +45,11 @@ interface UseDragCpmOptions {
   engine: GanttEngine | null;
   tasks: Task[];
   links: TaskLink[];
+  /**
+   * Links into these tasks from another project of the program
+   * (`useScheduleTasks().externalLinks`, #5462): fixed anchors for the preview.
+   */
+  externalLinks?: TaskLink[];
   /** DOM ref to the aria-live region — written directly to avoid re-render storms (rule 30). */
   ariaLiveRef: RefObject<HTMLDivElement | null>;
   /**
@@ -128,6 +133,7 @@ export function useDragCpm({
   engine,
   tasks,
   links,
+  externalLinks,
   ariaLiveRef,
   keyboardModeRef,
   statusDate,
@@ -166,6 +172,10 @@ export function useDragCpm({
   useEffect(() => {
     linksRef.current = links;
   }, [links]);
+  const externalLinksRef = useRef(externalLinks);
+  useEffect(() => {
+    externalLinksRef.current = externalLinks;
+  }, [externalLinks]);
   // Same treatment: read inside the drag-start callback, and a status-date
   // change must not resubscribe the engine listeners mid-drag.
   const statusDateRef = useRef(statusDate ?? null);
@@ -232,6 +242,7 @@ export function useDragCpm({
               draggedStart: msg.draggedStart ?? null,
               draggedAtDayEnd: msg.draggedAtDayEnd ?? false,
               draggedStartFor: msg.forStartIso ?? null,
+              heldByOtherProject: msg.heldByOtherProject ?? false,
             },
       );
 
@@ -300,7 +311,12 @@ export function useDragCpm({
       const worker = workerRef.current;
       if (!worker) return;
 
-      const subgraph = buildSubgraph(ev.id, tasksRef.current, linksRef.current);
+      const subgraph = buildSubgraph(
+        ev.id,
+        tasksRef.current,
+        linksRef.current,
+        externalLinksRef.current,
+      );
       subgraphIdsRef.current = {
         taskId: ev.id,
         ids: new Set(subgraph.tasks.filter((t) => !t.fixedInput).map((t) => t.id)),
@@ -391,7 +407,12 @@ export function useDragCpm({
       const worker = workerRef.current;
       if (!worker) return;
 
-      const subgraph = buildSubgraph(ev.id, tasksRef.current, linksRef.current);
+      const subgraph = buildSubgraph(
+        ev.id,
+        tasksRef.current,
+        linksRef.current,
+        externalLinksRef.current,
+      );
       subgraphIdsRef.current = {
         taskId: ev.id,
         ids: new Set(subgraph.tasks.filter((t) => !t.fixedInput).map((t) => t.id)),

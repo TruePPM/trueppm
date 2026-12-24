@@ -1614,7 +1614,7 @@ def apply_carry_over(
         sprint_id=sprint.pk,
         status__in=_CARRY_OVER_INCOMPLETE_STATUSES,
         is_deleted=False,
-    )
+    ).select_related("project")
     if carry_over_to == "backlog":
         return _decommit_to_backlog(incomplete)
 
@@ -1682,6 +1682,7 @@ def _carry_warnings(
     task: Any, tripped: list[str], blocked: tuple[str, str] | None
 ) -> list[dict[str, Any]]:
     """The close response's warning rows for one task: its refusal, or its WARN rules."""
+    from trueppm_api.apps.projects.models import format_qualified_task_ref
     from trueppm_api.apps.projects.serializers import GUARDRAIL_WARNING_COPY
 
     if blocked is not None:
@@ -1691,6 +1692,7 @@ def _carry_warnings(
     return [
         {
             "task_id": str(task.pk),
+            "task_qualified_id": format_qualified_task_ref(task),
             "task_name": task.name,
             "rule": rule,
             "detail": detail,
@@ -5311,6 +5313,9 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
         .order_by("-added_at")
     )
 
+    from trueppm_api.apps.projects.models import format_qualified_ref, format_short_id_display
+
+    code = sprint.project.code
     events: list[dict[str, Any]] = []
     points_added = 0
     points_removed = 0
@@ -5347,6 +5352,14 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
             {
                 "id": str(r.pk),
                 "task_id": str(r.task_id),
+                "task_qualified_id": (
+                    format_qualified_ref(
+                        code if r.task.project_id == sprint.project_id else "",
+                        format_short_id_display(r.task.short_id, "T"),
+                    )
+                    if r.task_id is not None
+                    else None
+                ),
                 "item_name": r.item_name,
                 "story_points": (r.task.story_points if r.task_id is not None else None),
                 "added_by_name": r.added_by.get_full_name() if r.added_by else None,
@@ -7294,7 +7307,7 @@ def project_forecast(project_id: str | uuid.UUID) -> dict[str, Any]:
     )
     milestones: list[ForecastSnapshot] = list(
         ForecastSnapshot.objects.filter(milestone_id__in=bound_milestone_ids)
-        .select_related("milestone")
+        .select_related("milestone__project")
         .order_by("milestone_id", "-taken_at")
         .distinct("milestone_id")
     )

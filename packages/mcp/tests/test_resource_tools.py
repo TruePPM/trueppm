@@ -94,6 +94,7 @@ async def test_utilization_keeps_only_overallocated_days(settings: Settings) -> 
                         "hours": 6.4,
                         "capacity_hours": 4.0,
                         "tasks": ["t"],
+                        "task_qualified_ids": ["PLAT-T-10"],
                         "overallocated": True,
                     },
                     "2026-03-03": {"load_pct": 80.0, "tasks": ["t"], "overallocated": False},
@@ -113,7 +114,13 @@ async def test_utilization_keeps_only_overallocated_days(settings: Settings) -> 
         result = await _get_resource_utilization(client, ID)
 
     assert result["resources"][0]["overallocated_days"] == {
-        "2026-03-02": {"load_pct": 160.0, "hours": 6.4, "capacity_hours": 4.0, "tasks": ["t"]},
+        "2026-03-02": {
+            "load_pct": 160.0,
+            "hours": 6.4,
+            "capacity_hours": 4.0,
+            "tasks": ["t"],
+            "task_qualified_ids": ["PLAT-T-10"],
+        },
         "2026-03-04": {"load_pct": 0.0, "hours": 4.0, "capacity_hours": 0.0, "tasks": ["t"]},
     }
     # The verdict arrives with its denominator and where that came from (#3592).

@@ -50,7 +50,7 @@ export function LogTimeSection({ taskId, projectId }: DrawerSectionProps) {
           key={taskId}
           taskId={taskId}
           taskName={task.name}
-          taskShortId={task.shortId ?? ''}
+          taskShortId={task.qualifiedId ?? task.shortIdDisplay ?? ''}
           projectId={projectId}
           projectName={project?.name ?? ''}
           onLogged={collapse}

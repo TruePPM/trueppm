@@ -79,6 +79,8 @@ from trueppm_api.apps.projects.models import (
     RollupKpi,
     Task,
     TaskStatus,
+    format_qualified_ref,
+    format_short_id_display,
 )
 from trueppm_api.apps.scheduling.services import (
     ids_by_today,
@@ -1002,7 +1004,15 @@ def next_program_milestone(
     row = (
         Task.objects.filter(due, project_id__in=project_ids, is_deleted=False, is_milestone=True)
         .order_by("early_finish", "project__name", "name", "id")
-        .values("id", "name", "early_finish", "project_id", "project__name")
+        .values(
+            "id",
+            "name",
+            "short_id",
+            "early_finish",
+            "project_id",
+            "project__name",
+            "project__code",
+        )
         .first()
     )
     if row is None:
@@ -1012,6 +1022,9 @@ def next_program_milestone(
     assert finish is not None
     return {
         "id": str(row["id"]),
+        "qualified_id": format_qualified_ref(
+            row["project__code"], format_short_id_display(row["short_id"], "T")
+        ),
         "name": row["name"],
         "date": finish.isoformat(),
         "project_id": str(row["project_id"]),

@@ -45,6 +45,12 @@ export interface UseScheduleTasksOptions {
 export interface UseScheduleTasksResult {
   tasks: Task[] | undefined;
   links: TaskLink[] | undefined;
+  /**
+   * Accepted links INTO this project's tasks from another project of the program
+   * (ADR-0120). Kept apart from `links` because the predecessor is not a loaded
+   * task: only the drag preview reads them, as fixed anchors (#5462).
+   */
+  externalLinks?: TaskLink[];
   isLoading: boolean;
   error: Error | null;
   /**
@@ -74,6 +80,9 @@ export interface ApiTask {
    *  qualifier chip. Optional for the same reason as scheduled_start. */
   remaining_duration?: number | null;
   planned_start: string | null;
+  /** `planned_start`, else the sprint start (ADR-0168): the engine's start floor.
+   *  Optional: absent on payloads that predate the field. */
+  effective_start_floor?: string | null;
   duration: number;
   percent_complete: number;
   // Null for a task outside the committed set (ADR-1152): no CPM output exists for it.
@@ -169,7 +178,12 @@ export interface ApiTask {
   blocked_reason?: string;
   blocker_type?: string;
   blocking_task?: string | null;
-  blocking_task_detail?: { id: string; short_id: string; title: string } | null;
+  blocking_task_detail?: {
+    id: string;
+    short_id: string;
+    qualified_id?: string;
+    title: string;
+  } | null;
   blocked_since?: string | null;
   blocked_by?: { id: string; username: string } | null;
   blocked_age_seconds?: number | null;
@@ -322,6 +336,20 @@ export interface ApiDependency {
   // *cannot* be synthesized client-side — which of several predecessors pins the
   // successor is only known to the engine — so it is a genuine server field.
   is_driving?: boolean;
+  // True until the downstream team accepts a cross-project link; it constrains
+  // nothing until then (ADR-0120 D2).
+  pending_acceptance?: boolean;
+  // The ADR-0120 D5 card, present only on a cross-project link.
+  predecessor_card?: ApiExternalTaskCard | null;
+}
+
+/** The fields of `ExternalTaskCard` the drag preview reads. */
+interface ApiExternalTaskCard {
+  project_id: string;
+  is_milestone: boolean;
+  early_start: string | null;
+  early_finish: string | null;
+  milestone_at_day_end: boolean;
 }
 
 /**
@@ -533,7 +561,7 @@ export function mapTask(t: ApiTask): Task {
     blockingTaskDetail: t.blocking_task_detail
       ? {
           id: t.blocking_task_detail.id,
-          shortId: t.blocking_task_detail.short_id,
+          shortId: t.blocking_task_detail.qualified_id || t.blocking_task_detail.short_id,
           title: t.blocking_task_detail.title,
         }
       : null,
@@ -566,6 +594,7 @@ export function mapTask(t: ApiTask): Task {
     plannedStart: t.planned_start,
     notes: t.notes ?? '',
     isSubtask: t.is_subtask ?? false,
+    effectiveStartFloor: t.effective_start_floor ?? null,
     sprintScopeChanges: t.sprint_scope_changes?.map((s) => ({
       id: s.id,
       subtaskName: s.item_name,
@@ -757,6 +786,48 @@ function mapDependency(d: ApiDependency): TaskLink {
     // Server-authoritative (#2095) — carried straight through, not derived.
     isDriving: d.is_driving ?? false,
   };
+}
+
+/**
+ * Map the project's dependency rows, marking each link whose predecessor lives in
+ * another project with that task's stored dates.
+ *
+ * An incoming cross-project link still pending the downstream team's acceptance is
+ * dropped: it is outside the server's network (ADR-0120 D2), and accepting it
+ * refetches this list. A predecessor with no dates (it left the schedulable set,
+ * ADR-1152) has none to hold a successor at, so its link is kept with a null anchor.
+ */
+function mapProjectDependencies(deps: ApiDependency[], projectId: string): TaskLink[] {
+  const mapped: TaskLink[] = [];
+  for (const d of deps) {
+    const card = d.predecessor_card;
+    if (!card || card.project_id === projectId) {
+      mapped.push(mapDependency(d));
+      continue;
+    }
+    if (d.pending_acceptance) continue;
+    mapped.push({
+      ...mapDependency(d),
+      externalPredecessor:
+        card.early_start && card.early_finish
+          ? {
+              start: card.early_start,
+              finish: card.early_finish,
+              isMilestone: card.is_milestone,
+              milestoneAtDayEnd: card.milestone_at_day_end,
+            }
+          : null,
+    });
+  }
+  return mapped;
+}
+
+/**
+ * Whether the cached links carry dates of tasks in another project, which only a
+ * recalculation changes: no dependency event is sent when that project moves.
+ */
+export function holdsOtherProjectDates(links: readonly TaskLink[] | undefined): boolean {
+  return links?.some((l) => l.externalPredecessor !== undefined) ?? false;
 }
 
 /**
@@ -1075,13 +1146,15 @@ async function fetchAllPagesParallel<T>(
   path: string,
   projectId: string,
   signal?: AbortSignal,
+  /** The query param that scopes the list to the project. */
+  scopeParam: 'project' | 'involves_project' = 'project',
 ): Promise<T[]> {
   // TanStack cancels a superseded run by aborting `signal`; forwarding it aborts the
   // in-flight requests, and the pre-request check makes mapWithConcurrency stop
   // claiming pages (a throw there fails the queue) so a cancelled run cannot keep
   // issuing the rest of its pages beside the fresh one (#4655).
   const { data: firstPage } = await apiClient.get<PaginatedResponse<T>>(path, {
-    params: { project: projectId, page_size: SCHEDULE_PAGE_SIZE },
+    params: { [scopeParam]: projectId, page_size: SCHEDULE_PAGE_SIZE },
     signal,
   });
   const results: T[] = [...firstPage.results];
@@ -1094,7 +1167,7 @@ async function fetchAllPagesParallel<T>(
     signal?.throwIfAborted();
     return apiClient
       .get<PaginatedResponse<T>>(path, {
-        params: { project: projectId, page_size: SCHEDULE_PAGE_SIZE, page },
+        params: { [scopeParam]: projectId, page_size: SCHEDULE_PAGE_SIZE, page },
         signal,
       })
       .then((response) => response.data.results);
@@ -1191,10 +1264,17 @@ export function useScheduleTasks(
         '/dependencies/',
         resolvedId!,
         signal,
+        // Both directions: `project` matches the predecessor's project only, so a
+        // link from another project into this one was never returned (#5462).
+        'involves_project',
       );
-      return allDeps.map(mapDependency);
+      return mapProjectDependencies(allDeps, resolvedId!);
     },
     enabled,
+    // Another project's dates go stale with the tasks when the socket is not
+    // delivering, so they are polled with them. A list without any needs no poll.
+    refetchInterval: (query) =>
+      holdsOtherProjectDates(query.state.data) ? fallbackInterval : false,
   });
 
   // ADR-1197 D4 — the read-only demo's preview overlay. Laid over the query's data
@@ -1223,7 +1303,7 @@ export function useScheduleTasks(
   // task. Without this the Gantt rendered every critical-path arrow as
   // non-critical, since the old code read a field that never existed.)
   const links = useMemo(() => {
-    const rawLinks = linksQuery.data;
+    const rawLinks = linksQuery.data?.filter((l) => l.externalPredecessor === undefined);
     if (!rawLinks) return undefined;
     if (!tasks) return rawLinks;
     const criticalTaskIds = new Set(tasks.filter((t) => t.isCritical).map((t) => t.id));
@@ -1232,10 +1312,15 @@ export function useScheduleTasks(
       isCritical: criticalTaskIds.has(l.sourceId) && criticalTaskIds.has(l.targetId),
     }));
   }, [linksQuery.data, tasks]);
+  const externalLinks = useMemo(
+    () => linksQuery.data?.filter((l) => l.externalPredecessor),
+    [linksQuery.data],
+  );
 
   return {
     tasks,
     links,
+    externalLinks,
     // While hidden, a non-bootstrap caller reads "loading" — unless the hydration read
     // failed and is not being retried right now, when it reads the error instead.
     isLoading:

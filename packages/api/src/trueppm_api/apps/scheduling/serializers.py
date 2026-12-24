@@ -203,7 +203,8 @@ class MonteCarloSensitivitySerializer(serializers.Serializer[dict[str, Any]]):
         required=False,
         help_text=(
             "The task's citable reference (``PLAT-T-10``). Present on "
-            "``GET /projects/{pk}/monte-carlo/latest/``; empty for a task since deleted."
+            "``GET /projects/{pk}/monte-carlo/latest/``, on a task run's result and on "
+            "``?expand=distribution`` history rows; empty for a task that no longer exists."
         ),
     )
 
@@ -1050,6 +1051,9 @@ class DrivingChainViaSummarySerializer(serializers.Serializer[dict[str, Any]]):
     """A summary task a leaf edge was expanded from."""
 
     task_id = serializers.CharField()
+    qualified_id = serializers.CharField(
+        allow_null=True, help_text="The task's citable reference (``PLAT-T-10``)."
+    )
     name = serializers.CharField(allow_null=True)
 
 

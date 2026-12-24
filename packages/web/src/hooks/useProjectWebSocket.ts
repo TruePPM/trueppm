@@ -9,7 +9,8 @@
  *                       project so its persisted `schedule_failed_at` drives the stale banner (#4831)
  *   task_run_cancelled → taskRunStore.cancelRun()
  *   cpm_complete      → schedulerStore.setCpmComplete() + shellStats (compat broadcast; tasks cache owned by task_dates_updated,
- *                       except `dates_changed: true` on the data-date arming run, which invalidates tasks)
+ *                       except `dates_changed: true` on the data-date arming run, which invalidates tasks);
+ *                       invalidate dependencies when a cached link carries another project's dates
  *   task_dates_updated → splice per-task CPM date deltas (and a split delta's compact float_tasks) into the tasks cache; truncated payload → invalidate (ADR-0091)
  *                        and record the moved count for the reforecast panel (#3158)
  *   cpm_error         → schedulerStore.setCpmError(), setRecalculating(false), re-read the project (#4831)
@@ -111,6 +112,7 @@ import {
   applyTaskFloatDelta,
   parseTaskFloatDeltaRows,
   type TaskDatesDelta,
+  holdsOtherProjectDates,
 } from '@/hooks/useScheduleTasks';
 import { needsBaselineVarianceRefetch } from '@/lib/baselineFinishVariance';
 import { fetchWsTicket } from '@/api/wsTicket';
@@ -123,7 +125,7 @@ import {
 import { fullJitterDelay } from '@/lib/reconnectBackoff';
 import { SeqGate } from '@/hooks/wsSeqGate';
 import { toast } from '@/components/Toast/toast';
-import type { Task } from '@/types';
+import type { Task, TaskLink } from '@/types';
 import type { CpmError } from '@/stores/schedulerStore';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
 import { isSameUser } from '@/lib/userId';
@@ -553,6 +555,12 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // Gantt keeps the pre-correction dates and may commit a drag against them.
     // The flag names no task; the re-read goes through REST.
     if (payload.dates_changed === true) scheduleInvalidate('tasks');
+    // A link from another project carries that task's dates, which the drag preview
+    // holds its successor at. This is the only event that reaches this project when
+    // the other one moves: a program pass sends it to every member, and
+    // task_dates_updated only to a member with a moved row of its own.
+    const links = queryClient.getQueryData<TaskLink[]>(['dependencies', projectIdRef.current]);
+    if (holdsOtherProjectDates(links)) scheduleInvalidate('dependencies');
   });
 
   // --- Working-time calendar changed (#4170; the event is #2845's) ---

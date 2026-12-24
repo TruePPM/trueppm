@@ -48,6 +48,7 @@ const SLIM: TaskScheduleRow = {
   remaining_duration: 3,
   percent_complete: 0,
   planned_start: null,
+    effective_start_floor: null,
   deadline: null,
   early_start: '2026-01-05',
   early_finish: '2026-01-07',

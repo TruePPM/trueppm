@@ -32,6 +32,7 @@ from trueppm_api.apps.projects.models import (
     SprintTaskOutcome,
     Task,
     TaskStatus,
+    format_qualified_task_ref,
 )
 from trueppm_api.apps.projects.retro_services import pull_carryover_item_to_sprint
 from trueppm_api.apps.projects.services import apply_carry_over
@@ -175,7 +176,15 @@ def test_close_request_read_route_serializes_typed_warnings(
     assert resp.status_code == 200
     assert len(resp.data["carry_over_warnings"]) == 1
     warning = resp.data["carry_over_warnings"][0]
-    assert set(warning) == {"task_id", "task_name", "rule", "detail", "blocked"}
+    assert set(warning) == {
+        "task_id",
+        "task_qualified_id",
+        "task_name",
+        "rule",
+        "detail",
+        "blocked",
+    }
+    assert warning["task_qualified_id"] == format_qualified_task_ref(phase)
     assert str(warning["task_id"]) == str(phase.pk)
     assert warning["blocked"] is True
     assert warning["rule"] == "phase_in_sprint"

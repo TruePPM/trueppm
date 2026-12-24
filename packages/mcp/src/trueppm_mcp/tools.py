@@ -1046,7 +1046,14 @@ async def _get_resource_utilization(
         days = {
             day: {
                 k: v[k]
-                for k in ("load_pct", "hours", "capacity_hours", "tasks", "includes_estimate")
+                for k in (
+                    "load_pct",
+                    "hours",
+                    "capacity_hours",
+                    "tasks",
+                    "task_qualified_ids",
+                    "includes_estimate",
+                )
                 if k in v
             }
             for day, v in (row.get("days") or {}).items()
@@ -1346,6 +1353,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         If ``health_band_unavailable`` is present the band could not be read; do not
         infer one from ``health`` or ``schedule_health``.
 
+        Cite ``overview.next_milestone`` by its ``qualified_id`` (``PLAT-T-10``).
+
         Args:
             project_id: The project's UUID.
         """
@@ -1367,6 +1376,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         rest rather than reasoning over a partial set.
         ``duration_is_placeholder: true`` on a task means nobody gave it a duration and
         the 1-day value is a server default; do not present it as an estimate.
+
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``).
 
         Args:
             project_id: The project's UUID (required).
@@ -1398,6 +1409,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         arrives explained, not bare. For the binding predecessor and per-constraint
         contribution chain, call ``get_schedule_derivation``.
 
+        Cite the task by ``qualified_id`` (``PLAT-T-10``); ``blocking_task_detail``
+        carries one too.
+
         Args:
             task_id: The task's UUID.
         """
@@ -1428,6 +1442,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         choose one yourself. ``velocity_withheld`` means you are below the velocity
         audience and says nothing about whether a velocity forecast exists.
 
+        Cite a forecast milestone by ``milestone_qualified_id`` (``PLAT-T-10``).
+
         Args:
             project_id: The project's UUID.
         """
@@ -1440,6 +1456,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Returns an ``{items, total_count}`` envelope (``truncated: true`` when
         more rows exist than returned).
+
+        Cite linked tasks by ``task_qualified_ids`` (``PLAT-T-10``), in ``tasks`` order.
 
         Args:
             project_id: The project's UUID.
@@ -1632,6 +1650,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         by its ``task_id`` UUID.
 
         Read-only. Sprint-bound nodes name the sprint and its finish date only.
+
+        Cite nodes and ``via_summary`` entries by ``qualified_id`` (``PLAT-T-10``).
 
         Args:
             project_id: The project's UUID.
@@ -1826,6 +1846,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Resource Manager role or higher; ``HTTP 409`` means the schedule has no computed
         dates yet.
 
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``) on each assignment row.
+
         Args:
             project_id: The project's UUID.
             start: Window start, ``YYYY-MM-DD``. Defaults to the earliest task.
@@ -1853,6 +1875,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         the answer covers a capped set, and narrow with ``resource_ids`` or a shorter
         window. One program only; cross-program leveling is Enterprise. Needs the Resource
         Manager role or higher on the program.
+
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``) on each assignment row.
 
         Args:
             program_id: The program's UUID.
@@ -1884,6 +1908,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``overallocated`` flag still holds); narrow the window. Without ``start`` and
         ``end`` the server picks a window of up to 8 weeks either side of today, so
         report ``window`` with your answer. Needs the Resource Manager role or higher.
+
+        Cite tasks by ``task_qualified_ids`` (``PLAT-T-10``) on each over-allocated day.
 
         Args:
             project_id: The project's UUID.
@@ -1963,6 +1989,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``get_sprint_commitment_status`` for only the requests still awaiting a
         decision. Quote the rows as sent.
 
+        Cite tasks by ``task_qualified_id`` (``PLAT-T-10``) on each event.
+
         Args:
             sprint_id: The sprint's UUID.
         """
@@ -1977,6 +2005,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         (``unreasoned`` blocks taking a new baseline), its author, and the finish
         before and after. Finish figures carry ``_provenance``; read them and do not
         re-derive them. Read-only.
+
+        Cite tasks by ``task_qualified_ids`` (``PLAT-T-10``), in ``task_ids`` order.
 
         Args:
             project_id: The project's UUID.
@@ -2003,6 +2033,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Returns an ``{items, total_count}`` envelope (``truncated: true`` when
         more rows exist than returned). Read-only.
+
+        Cite a phase by ``qualified_id`` (``PLAT-T-10``).
 
         Args:
             project_id: The project's UUID.
@@ -2046,6 +2078,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Returns an ``{items, total_count}`` envelope (``truncated: true`` when
         more rows exist than returned).
 
+        Cite the target milestone and its predecessors by the ``qualified_id`` fields
+        on ``target_milestone_detail``.
+
         Args:
             project_id: The project's UUID.
         """
@@ -2055,6 +2090,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
     @tool()
     async def get_sprint(sprint_id: str) -> dict[str, Any]:
         """One sprint with its project's health band (aggregates only).
+
+        Cite the target milestone and its predecessors by the ``qualified_id`` fields
+        on ``target_milestone_detail``.
 
         Args:
             sprint_id: The sprint's UUID.
@@ -2096,6 +2134,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``projected_finish_date``. ``as_of`` is when the pace was computed. Read the
         verdict as given rather than re-deriving it from the series.
 
+        Cite the sprint's target milestone by ``sprint.target_milestone_detail.qualified_id``.
+
         Args:
             sprint_id: The sprint's UUID.
         """
@@ -2123,6 +2163,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         caller, but only once the close has actually failed — it is absent
         while a close is pending, in flight, or completed.
 
+        Cite carry-over warning tasks by ``task_qualified_id`` (``PLAT-T-10``).
+
         Args:
             sprint_id: The sprint's UUID.
         """
@@ -2135,6 +2177,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Returns an ``{items, total_count}`` envelope (``truncated: true`` when
         more rows exist than returned).
+
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``).
         """
         return await _list_my_work(client)
 
@@ -2161,6 +2205,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``projects_without_planned_duration``; quote that count with the total. It is
         unavailable with ``no_planned_duration`` only when every project is in that state.
 
+        Cite ``next_milestone`` by its ``qualified_id`` (``PLAT-T-10``).
+
         Args:
             program_id: The program's UUID.
         """
@@ -2178,6 +2224,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Returns an ``{items, total_count}`` envelope (``truncated: true`` when
         more items exist than returned).
+
+        Cite a pulled item's task by ``pulled_task_qualified_id`` (``PLAT-T-10``).
 
         Args:
             program_id: The program's UUID.

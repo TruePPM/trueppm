@@ -20,6 +20,7 @@ from trueppm_api.apps.projects.models import (
     SprintState,
     Task,
     TaskStatus,
+    format_qualified_task_ref,
     format_short_id_display,
 )
 from trueppm_api.apps.scheduling.serializers import ScheduleDrivingChainSerializer
@@ -277,7 +278,14 @@ class TestDrivingChain:
         assert after_node["early_start"] == "2026-03-09"
         edge = next(e for e in data["edges"] if e["successor_id"] == str(after.pk))
         assert edge["predecessor_id"] == str(leaf.pk)
-        assert edge["via_summary"] == [{"task_id": str(phase.pk), "name": "Phase"}]
+        phase.refresh_from_db()
+        assert edge["via_summary"] == [
+            {
+                "task_id": str(phase.pk),
+                "qualified_id": format_qualified_task_ref(phase),
+                "name": "Phase",
+            }
+        ]
         # Lag is calendar days; float is working days. The unit travels with the value.
         assert edge["lag"] == {"value": 1, "unit": "calendar_days"}
 
