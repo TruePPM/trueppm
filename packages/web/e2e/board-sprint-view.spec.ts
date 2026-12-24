@@ -115,8 +115,28 @@ const SPRINTS = [
   sprintFixture(DONE_SPRINT_ID, 'Atlas 3', 'COMPLETED'),
 ];
 
-async function setup(page: import('@playwright/test').Page) {
-  const tasks = [SUMMARY_TASK, IN_SPRINT, OUT_SPRINT, DONE_SPRINT_TASK, BACKLOG_IDEA];
+// The tallest chrome a phone meets: a sprint goal plus the scope-injection banner.
+const GOAL = 'Ship the offline sync path so field crews can log time without a signal';
+const INJECTED = {
+  ...IN_SPRINT,
+  sprint_scope_changes: [
+    {
+      id: 'sc-1',
+      item_name: 'In the sprint',
+      added_by_name: 'Priya',
+      added_at: '2026-06-03T00:00:00Z',
+      goal_impact: true,
+      status: 'pending',
+    },
+  ],
+};
+
+async function setup(page: import('@playwright/test').Page, { busy = false } = {}) {
+  const inSprint = busy ? INJECTED : IN_SPRINT;
+  const tasks = [SUMMARY_TASK, inSprint, OUT_SPRINT, DONE_SPRINT_TASK, BACKLOG_IDEA];
+  const sprints = busy
+    ? SPRINTS.map((s) => (s.id === SPRINT_ID ? { ...s, goal: GOAL, pending_count: 1 } : s))
+    : SPRINTS;
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
@@ -136,7 +156,7 @@ async function setup(page: import('@playwright/test').Page) {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ count: SPRINTS.length, next: null, previous: null, results: SPRINTS }),
+      body: JSON.stringify({ count: sprints.length, next: null, previous: null, results: sprints }),
     }),
   );
 }
@@ -401,8 +421,9 @@ test.describe('Board sprint strip', () => {
   ] as const) {
     test(`at ${width}x${height} the ${target} is on the first screen`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await setup(page);
+      await setup(page, { busy: true });
       await page.goto(`${BASE_URL}/board`);
+      await expect(page.getByText(/added to the active .* after it started/i)).toBeVisible();
       const strip = page.getByRole('button', { name: /Atlas 4.*(Day|Completed|Starts)/ });
       await expect(strip).toHaveAttribute('aria-expanded', 'false');
       // Desktop asserts a card; the phone list asserts its first column heading.
