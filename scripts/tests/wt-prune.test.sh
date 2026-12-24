@@ -15,6 +15,10 @@
 # reached main. Each positive case also asserts the ancestor test really fails
 # for it — otherwise it would pass on the unfixed script and prove nothing.
 #
+# #5509 adds two more: a tip that is an earlier version of a merged MR (rebased
+# before merge), and a never-pushed branch whose every patch is in main (bundled
+# into another MR). Each has surviving twins too.
+#
 # `glab` is stubbed: the sandbox has no GitLab. A real glab would fail every MR
 # lookup (so the squash case could never pass) and, through clear_lock, could
 # act on the real project's issues.
@@ -46,12 +50,23 @@ check() {
   fi
 }
 
-# `glab api …` prints $GLAB_STUB_JSON (default: no MRs). Every other call — the
-# issue label/note writes clear_lock makes — succeeds and does nothing.
+# `glab api …` answers by URL: a versions URL prints $GLAB_STUB_VERSIONS and exits
+# $GLAB_STUB_VERSIONS_RC; anything else prints $GLAB_STUB_JSON (both default to
+# an empty list). The versions branch drains stdin, so a caller that forgets
+# </dev/null loses its worktree list. Every other call — the issue label/note
+# writes clear_lock makes — succeeds and does nothing.
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/glab" <<'EOF'
 #!/usr/bin/env bash
-if [[ "${1:-}" == "api" ]]; then printf '%s\n' "${GLAB_STUB_JSON:-[]}"; fi
+if [[ "${1:-}" == "api" ]]; then
+  case "${2:-}" in
+    */versions*)
+      cat >/dev/null
+      printf '%s\n' "${GLAB_STUB_VERSIONS:-[]}"
+      exit "${GLAB_STUB_VERSIONS_RC:-0}" ;;
+  esac
+  printf '%s\n' "${GLAB_STUB_JSON:-[]}"
+fi
 exit 0
 EOF
 chmod +x "$TMP/bin/glab"
@@ -203,6 +218,158 @@ set -e
 check "a merged sibling is removed when prune inherits GIT_DIR"  "$([[ ! -d "$M" ]]; echo $?)"
 check "the pushing worktree is kept"                             "$([[ -d "$H" ]]; echo $?)"
 check "the pushing worktree's branch still resolves"             "$(git -C "$D" rev-parse -q --verify feat/8-pusher >/dev/null; echo $?)"
+
+# --- Case 9: MR rebased before merge, local tip is an older version (#5509) -
+# mk_rebased <dir> <branch> — push a branch, then squash-land a conflict-resolved
+# rebase of it, so no patch in main matches the local one. Sets P, TIP, HEAD2.
+mk_rebased() {
+  local d="$1" b="$2"
+  mk_repo "$d"
+  P="$(add_wt "$d" "$b" 0)"
+  echo mine > "$P/README.md"
+  git -C "$P" commit -qam mine
+  git -C "$P" push -q origin "$b" 2>/dev/null
+  echo theirs > "$d/README.md"
+  git -C "$d" commit -qam theirs
+  echo resolved > "$d/README.md"
+  git -C "$d" commit -qam "mine, rebased over a conflict"
+  HEAD2="$(git -C "$d" rev-parse HEAD)"
+  TIP="$(git -C "$d" rev-parse "$b")"
+  land "$d" "$b"
+}
+mr_row() { # mr_row <head sha> [target] [state]
+  printf '[{"iid": 7, "sha": "%s", "target_branch": "%s", "state": "%s"}]' \
+    "$1" "${2:-main}" "${3:-merged}"
+}
+versions() { # versions <older head sha>
+  printf '[{"head_commit_sha": "%s"}, {"head_commit_sha": "%s"}]' "$HEAD2" "$1"
+}
+OTHER=0000000000000000000000000000000000000000
+NOTE='local tip is an earlier version of the merged MR'
+
+echo "Case 9: local tip is an older MR version"
+mk_rebased "$TMP/c9" feat/9-rebased; D="$TMP/c9"
+check "precondition: not an ancestor"           "$(not_ancestor "$D" feat/9-rebased; echo $?)"
+CHERRY="$(git -C "$D" cherry main feat/9-rebased)"
+check "precondition: git cherry shows +"        "$([[ "$CHERRY" == *"+ "* ]]; echo $?)"
+check "precondition: MR head differs from tip"  "$([[ "$HEAD2" != "$TIP" ]]; echo $?)"
+GLAB_STUB_VERSIONS="$(versions "$TIP")" prune_in "$D" "$(mr_row "$HEAD2")"
+check "an older-version tip is removed"         "$([[ ! -d "$P" ]]; echo $?)"
+check "…with the note"                          "$(grep -q "removed (merged to main, remote gone; $NOTE)" <<<"$RUN_OUT"; echo $?)"
+check "…and the branch ref still resolves"      "$(git -C "$D" rev-parse -q --verify feat/9-rebased >/dev/null; echo $?)"
+
+# keep_twin <name> <desc> <mr json|same> <versions json|same> [versions rc]
+keep_twin() {
+  local d="$TMP/$1" mrs="$3" vers="$4"
+  mk_rebased "$d" "feat/$1"
+  [[ "$mrs" != same ]]  || mrs="$(mr_row "$HEAD2")"
+  [[ "$vers" != same ]] || vers="$(versions "$TIP")"
+  GLAB_STUB_VERSIONS="$vers" GLAB_STUB_VERSIONS_RC="${5:-0}" prune_in "$d" "$mrs"
+  check "$2 is kept"                  "$([[ -d "$P" ]]; echo $?)"
+  check "$2: not-in-main warning"     "$(grep -q 'NOT in origin/main' <<<"$RUN_OUT"; echo $?)"
+}
+keep_twin c10 "a tip matching no version"      same "[{\"head_commit_sha\": \"$OTHER\"}]"
+keep_twin c11 "an empty MR list"               "[]" same
+keep_twin c12 "an MR into another branch"      "$(mr_row "$OTHER" release/1)" same
+keep_twin c13 "an open MR"                     "$(mr_row "$OTHER" main opened)" same
+keep_twin c14 "an MR closed unmerged"          "$(mr_row "$OTHER" main closed)" same
+keep_twin c15 "a non-integer iid"              '[{"iid": "7", "target_branch": "main", "state": "merged"}]' same
+keep_twin c16 "a failed versions call that printed a match" same same 1
+keep_twin c17 "an unparseable versions reply"  same '<html>502</html>'
+
+echo "Case 18: the glab calls do not eat the worktree list"
+mk_rebased "$TMP/c18" feat/18-a; D="$TMP/c18"
+P1="$P"; T1="$TIP"
+Q1="$(add_wt "$D" feat/18-b 1)"; Q2="$(add_wt "$D" feat/18-c 1)"
+git -C "$D" merge -q --no-ff feat/18-b -m "Merge feat/18-b"
+git -C "$D" merge -q --no-ff feat/18-c -m "Merge feat/18-c"
+git -C "$D" push -q origin main 2>/dev/null
+git -C "$D" push -q origin --delete feat/18-b feat/18-c 2>/dev/null
+GLAB_STUB_VERSIONS="$(versions "$T1")" prune_in "$D" "$(mr_row "$HEAD2")"
+check "the rebased worktree is removed"         "$([[ ! -d "$P1" ]]; echo $?)"
+check "both worktrees after it are visited"     "$([[ ! -d "$Q1" && ! -d "$Q2" ]]; echo $?)"
+
+# --- Case 19: never pushed, every patch landed through another branch -------
+# mk_unpushed <dir> <branch> <commits> — like add_wt, but never pushed. Sets P.
+mk_unpushed() {
+  local d="$1" b="$2" n="$3" i
+  mk_repo "$d"
+  P="$d.wt.${b//\//-}"
+  git -C "$d" worktree add -q --no-track -b "$b" "$P" main 2>/dev/null
+  for (( i = 1; i <= n; i++ )); do commit_in "$P" "${b//\//-}-$i"; done
+}
+# bundle <dir> <commit...> — cherry-pick onto a main that has moved, and publish.
+bundle() {
+  local d="$1"; shift
+  commit_in "$d" sibling
+  git -C "$d" cherry-pick "$@" >/dev/null
+  git -C "$d" push -q origin main 2>/dev/null
+}
+kept_unpushed() { # kept_unpushed <desc>
+  check "$1 is kept"                     "$([[ -d "$P" ]]; echo $?)"
+  check "$1: reported as never pushed"   "$(grep -q 'never pushed — skipped' <<<"$RUN_OUT"; echo $?)"
+}
+
+echo "Case 19: bundled, never pushed"
+D="$TMP/c19"; mk_unpushed "$D" feat/19-bundled 2
+bundle "$D" feat/19-bundled~1 feat/19-bundled
+prune_in "$D"
+check "a never-pushed, fully landed worktree is removed" "$([[ ! -d "$P" ]]; echo $?)"
+check "…and says why"  "$(grep -q 'removed (merged to main, never pushed; every patch already in main)' <<<"$RUN_OUT"; echo $?)"
+check "…without the phrase mass_merge reads"             "$(! grep -q 'remote gone' <<<"$RUN_OUT"; echo $?)"
+check "…and the branch ref still resolves"               "$(git -C "$D" rev-parse -q --verify feat/19-bundled >/dev/null; echo $?)"
+
+echo "Case 20: never pushed, no commits of its own"
+D="$TMP/c20"; mk_unpushed "$D" feat/20-fresh 0
+commit_in "$D" sibling; git -C "$D" push -q origin main 2>/dev/null
+prune_in "$D"
+kept_unpushed "a fresh worktree"
+
+echo "Case 21: never pushed, one patch missing"
+D="$TMP/c21"; mk_unpushed "$D" feat/21-partial 2
+bundle "$D" feat/21-partial~1
+prune_in "$D"
+kept_unpushed "a partly landed worktree"
+
+echo "Case 22: never pushed, contains a merge commit"
+D="$TMP/c22"; mk_unpushed "$D" feat/22-merge 1
+# Merge main BEFORE the bundle lands, with a change that exists only in the merge
+# commit: cherry then shows no `+`, so only the merge guard can keep it.
+commit_in "$D" earlier
+git -C "$P" merge -q --no-ff --no-commit main >/dev/null
+echo only-in-the-merge > "$P/resolution.txt"
+git -C "$P" add resolution.txt
+git -C "$P" commit -qm "Merge main"
+bundle "$D" feat/22-merge~1
+CHERRY="$(git -C "$D" cherry main feat/22-merge)"
+check "precondition: cherry reports every patch landed" \
+      "$([[ -n "$CHERRY" && "$CHERRY" != *"+ "* ]]; echo $?)"
+prune_in "$D"
+kept_unpushed "a branch with a merge commit"
+
+echo "Case 23: never pushed, landed but dirty"
+D="$TMP/c23"; mk_unpushed "$D" feat/23-dirty 1
+bundle "$D" feat/23-dirty
+echo wip > "$P/wip.txt"
+prune_in "$D"
+check "a landed but dirty worktree is kept"  "$([[ -d "$P" ]]; echo $?)"
+check "…as local work"                       "$(grep -q 'merged but has local work' <<<"$RUN_OUT"; echo $?)"
+
+echo "Case 24: no upstream but still on origin"
+D="$TMP/c24"; mk_unpushed "$D" feat/24-on-origin 1
+git -C "$P" push -q origin feat/24-on-origin 2>/dev/null
+bundle "$D" feat/24-on-origin
+prune_in "$D"
+check "a branch still on origin is kept"     "$([[ -d "$P" ]]; echo $?)"
+check "…and says so"                         "$(grep -q 'still on origin — skipped' <<<"$RUN_OUT"; echo $?)"
+
+echo "Case 25: never pushed, landed, inside the grace window"
+D="$TMP/c25"; mk_unpushed "$D" feat/25-young 1
+bundle "$D" feat/25-young
+# The age comes from the .wt-owner marker or the directory mtime: both are new.
+TRUEPPM_WT_GRACE_MIN=30 prune_in "$D"
+check "a young landed worktree is kept"      "$([[ -d "$P" ]]; echo $?)"
+check "…by the grace window"                 "$(grep -q 'grace) — skipped' <<<"$RUN_OUT"; echo $?)"
 
 # --- Case 7: the new code stays bash-3.2 clean -----------------------------
 echo "Case 7: bash-3.2 constructs"

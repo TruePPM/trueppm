@@ -43,9 +43,18 @@
 #                                         is still open — e.g. removed without merging).
 #   scripts/wt prune                      Remove worktrees whose branches were merged
 #                                         to main and deleted on origin — including a
-#                                         tip rewritten after its last push, or a
-#                                         squash merge. Refuses to remove worktrees
-#                                         with uncommitted work. Releases each pruned
+#                                         tip rewritten after its last push, a
+#                                         squash merge, or an MR rebased before it
+#                                         merged (the local tip is an earlier version
+#                                         of it). Also removes a never-pushed branch
+#                                         whose every commit is already in main by
+#                                         patch (bundled into another MR). Kept, check
+#                                         with `git range-diff`: a branch rebased
+#                                         locally before its first push and changed by
+#                                         a conflict, and a bundled commit whose patch
+#                                         changed. Never deletes the local branch.
+#                                         Refuses to remove worktrees with
+#                                         uncommitted work. Releases each pruned
 #                                         worktree's check-out, then sweeps: removes
 #                                         status::wip from EVERY closed issue still
 #                                         carrying it (bare `claim`s, one branch that
@@ -1188,22 +1197,84 @@ cmd_remove() {
   fi
 }
 
-# True (0) if GitLab has a MERGED MR from branch $1 whose head SHA is exactly $2.
+# True (0) if GitLab has a MERGED MR from branch $1 into main whose head SHA is
+# exactly $2.
 # Every failure — glab offline, unauthenticated, unparseable output — is a 1, so
 # a lookup that cannot answer keeps the worktree rather than reaping it.
 merged_mr_has_sha() {
   local branch="$1" tip="$2" enc
   enc="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$branch" 2>/dev/null || true)"
   [[ -n "$enc" ]] || return 1
-  ( cd "$REPO_ROOT" && glab api "projects/:id/merge_requests?state=merged&source_branch=${enc}" 2>/dev/null ) \
-    | python3 -c '
+  local raw
+  # Exit code checked before parsing: partial output from a failed call is not a match.
+  raw="$(cd "$REPO_ROOT" && glab api "projects/:id/merge_requests?state=merged&source_branch=${enc}&target_branch=main" </dev/null 2>/dev/null)" || return 1
+  python3 -c '
 import json, sys
 try:
     mrs = json.load(sys.stdin)
+    ok = any(
+        isinstance(m, dict)
+        and m.get("sha") == sys.argv[1]
+        and m.get("state", "merged") == "merged"
+        and m.get("target_branch", "main") == "main"
+        for m in mrs
+    )
 except Exception:
     sys.exit(1)
-sys.exit(0 if any(isinstance(m, dict) and m.get("sha") == sys.argv[1] for m in mrs) else 1)
-' "$tip" 2>/dev/null
+sys.exit(0 if ok else 1)
+' "$tip" <<< "$raw" 2>/dev/null
+}
+
+# True (0) if exactly $2 was the head of ANY version of a merged MR from branch $1
+# into main. GitLab records a version per push, so a match proves this local tip
+# was in the MR before someone rebased and merged it. Every failure is a 1: keep
+# the worktree. glab reads </dev/null because cmd_prune calls this inside its
+# `while read` loop, where it would otherwise eat the worktree list.
+merged_mr_had_version_sha() {
+  local branch="$1" tip="$2" enc raw iids iid
+  enc="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$branch" 2>/dev/null || true)"
+  [[ -n "$enc" ]] || return 1
+  raw="$(cd "$REPO_ROOT" && glab api "projects/:id/merge_requests?state=merged&source_branch=${enc}&target_branch=main" </dev/null 2>/dev/null)" || return 1
+  iids="$(python3 -c '
+import json, sys
+try:
+    for m in json.load(sys.stdin):
+        if (isinstance(m, dict) and type(m.get("iid")) is int
+                and m.get("state", "merged") == "merged"
+                and m.get("target_branch", "main") == "main"):
+            print(m["iid"])
+except Exception:
+    sys.exit(1)
+' <<< "$raw" 2>/dev/null)" || return 1
+  for iid in $iids; do
+    raw="$(cd "$REPO_ROOT" && glab api "projects/:id/merge_requests/${iid}/versions?per_page=100" </dev/null 2>/dev/null)" || return 1
+    if python3 -c '
+import json, sys
+try:
+    ok = any(isinstance(v, dict) and v.get("head_commit_sha") == sys.argv[1]
+             for v in json.load(sys.stdin))
+except Exception:
+    sys.exit(1)
+sys.exit(0 if ok else 1)
+' "$tip" <<< "$raw" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# True (0) if never-pushed branch $1 has commits of its own and every one is
+# already in main by patch (cherry-picked into another MR). A branch with no
+# commits is a fresh `wt new`, not landed work, so ancestry is never accepted
+# here. `git cherry` omits merge commits, so one makes the answer unknown. A
+# failing git command is "not landed".
+unpushed_branch_landed() {
+  local branch="$1" cherry merges
+  cherry="$(git -C "$REPO_ROOT" cherry origin/main "$branch" 2>/dev/null)" || return 1
+  # Pattern match, not `| grep -q`: see branch_merged_how.
+  [[ -n "$cherry" && $'\n'"$cherry" != *$'\n+'* ]] || return 1
+  merges="$(git -C "$REPO_ROOT" rev-list --merges --count "origin/main..${branch}" 2>/dev/null)" || return 1
+  [[ "$merges" == "0" ]]
 }
 
 # How branch $1's work reached origin/main, or empty if that cannot be shown (#3747).
@@ -1215,6 +1286,12 @@ sys.exit(0 if any(isinstance(m, dict) and m.get("sha") == sys.argv[1] for m in m
 #              `git cherry` finds every one of the branch's patches already there.
 #   mr       — a GitLab MR from this branch merged with this exact head SHA. Covers
 #              a squash merge, whose one combined commit matches no single patch.
+#   version  — the tip was the head of an earlier version of a merged MR from this
+#              branch (#5509). Covers an MR rebased elsewhere before merging, where
+#              a conflict or shifted context changed a patch.
+#
+# A branch rebased locally before its first push and then changed by a conflict
+# matches none of these and is kept; compare it with `git range-diff`.
 #
 # The ancestor test alone kept every rewritten tip forever with a false "local
 # commits NOT in origin/main" — the reason merged worktrees piled up past the cap.
@@ -1234,6 +1311,8 @@ branch_merged_how() {
   tip="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "$branch" 2>/dev/null || true)"
   if [[ -n "$tip" ]] && merged_mr_has_sha "$branch" "$tip"; then
     printf 'mr'
+  elif [[ -n "$tip" ]] && merged_mr_had_version_sha "$branch" "$tip"; then
+    printf 'version'
   fi
   return 0
 }
@@ -1341,11 +1420,16 @@ cmd_prune() {
       continue
     fi
 
-    # Did this branch ever have an upstream? If not, it's local-only WIP.
+    # Did this branch ever have an upstream? If not, it's local-only WIP, unless
+    # every commit on it already reached main through another MR.
+    local never_pushed=""
     if ! git -C "$REPO_ROOT" config --get "branch.${branch}.remote" >/dev/null 2>&1; then
-      dim "  $branch: never pushed — skipped"
-      kept=$((kept + 1))
-      continue
+      if ! unpushed_branch_landed "$branch"; then
+        dim "  $branch: never pushed — skipped"
+        kept=$((kept + 1))
+        continue
+      fi
+      never_pushed=1
     fi
 
     # Does the remote branch still exist? (origin/<branch> resolvable.)
@@ -1355,11 +1439,11 @@ cmd_prune() {
       continue
     fi
 
-    # Remote gone. Did the branch's work reach origin/main? If that cannot be
+    # Not on origin. Did the branch's work reach origin/main? If that cannot be
     # shown, the branch may have been deleted without merging — refuse to drop
     # the work silently.
-    local merged_how merged_note=""
-    merged_how="$(branch_merged_how "$branch")"
+    local merged_how="unpushed" merged_note=""
+    [[ -n "$never_pushed" ]] || merged_how="$(branch_merged_how "$branch")"
     if [[ -z "$merged_how" ]]; then
       warn "  $branch: remote gone but local commits NOT in origin/main — skipped (inspect with 'git cherry origin/main $branch'; 'wt remove <issue> --force' if intentional)"
       kept=$((kept + 1))
@@ -1368,6 +1452,7 @@ cmd_prune() {
     case "$merged_how" in
       patch) merged_note="; local tip rewritten after push, every patch already in main" ;;
       mr)    merged_note="; merged MR head matches the local tip" ;;
+      version) merged_note="; local tip is an earlier version of the merged MR" ;;
     esac
 
     # Safe to consider for removal. Apply the same dirty-check as cmd_remove,
@@ -1395,7 +1480,12 @@ cmd_prune() {
     local prune_test_db
     prune_test_db="$(worktree_test_db "$path")"
     git -C "$REPO_ROOT" worktree remove --force "$path"
-    ok "  $branch: removed (merged to main, remote gone${merged_note})"
+    if [[ -n "$never_pushed" ]]; then
+      # No "remote gone" here: mass_merge reads it as "this branch's own MR merged".
+      ok "  $branch: removed (merged to main, never pushed; every patch already in main)"
+    else
+      ok "  $branch: removed (merged to main, remote gone${merged_note})"
+    fi
     drop_worktree_test_dbs "$prune_test_db"
     # Free any numbers this branch reserved (merged ADRs/migrations are now on disk;
     # unused reservations should not linger and block reuse).

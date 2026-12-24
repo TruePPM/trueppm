@@ -591,24 +591,42 @@ any ADR/migration numbers it reserved, and drops its Postgres test database (see
 
 **Bulk cleanup after merges:** `scripts/wt prune` (or `make wt-prune`)
 sweeps every worktree whose branch has been merged to `main` and deleted
-on `origin`. Detection works like this:
+on `origin`, plus never-pushed branches whose work already landed through
+another MR. Detection works like this:
 
 1. `git fetch --prune` drops local tracking refs for branches deleted upstream
 2. **Skip anything inside the freshness grace window** — a worktree younger than
    `TRUEPPM_WT_GRACE_MIN` minutes (default 30) is never reaped, so an agent
    mid-startup is safe (override with `--force`)
-3. For each remaining worktree, check that its branch (a) had an upstream, (b) no
-   longer has one on `origin`, and (c) has its work in `origin/main`. Any one of
-   these proves (c):
+3. For each remaining worktree whose branch had an upstream, check that it (a) no
+   longer has one on `origin` and (b) has its work in `origin/main`. Any one of
+   these proves (b):
    - the local tip is an ancestor of `origin/main` (a merge-commit merge)
    - the local tip was rewritten after its last push (an amend, a local rebase,
      a GitLab server-side rebase), but `git cherry` finds every one of the
      branch's patches already in `origin/main`
    - GitLab has a merged MR from the branch whose head SHA is exactly the local
      tip (a squash merge; needs `glab`)
+   - the local tip was the head of an earlier version of a merged MR from the
+     branch (the MR was rebased before it merged, and a commit's patch changed;
+     needs `glab`)
 
    If none holds, prune warns `local commits NOT in origin/main` and keeps the
-   worktree. That now means real unmerged work, so check it before forcing.
+   worktree, so check it before forcing.
+
+   A branch with no upstream (never pushed) is removed only when it has at least
+   one commit of its own, `git cherry` finds every one of them already in
+   `origin/main` (they were cherry-picked into another MR), it has no merge
+   commits, and no branch of that name is on `origin`. A fresh `wt new` with no
+   commits is always kept.
+
+   Two landed cases cannot be proven and are kept: a branch rebased locally
+   before its first push and then changed by a conflict, and a bundled commit
+   whose patch changed on the way in. Compare them with `git range-diff`.
+
+   Prune never deletes the local branch, so the commits of a removed worktree stay
+   recoverable. This matters if a commit was deliberately dropped from an MR
+   before it merged: a tip matching the older version is still removed.
 4. Apply the same safety guards as `wt remove` — refuse to drop worktrees
    with uncommitted local work (override with `--force` if you really mean it).
    A tracked `.envrc`, `.wt-owner`, or `.wt-reservation` does not count as work.
