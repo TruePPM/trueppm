@@ -1,0 +1,93 @@
+---
+title: Filtering tasks
+description: One task filter for the Grid, Board and Schedule that stays on when you switch views, with the same keys in the URL, the API and the MCP server.
+documentedFor: "0.5"
+---
+
+:::note[Ships in 0.5]
+The shared filter on this page will ship in 0.5. In 0.4 each view has its own filters,
+they do not follow you to another view, and the Schedule has no text, owner or status
+filter.
+:::
+
+The Grid, Board and Schedule will share one filter. You will set it once, and it will stay
+on as you move between the three views of a project.
+
+## What you can filter by
+
+| Filter | URL key | What it will match |
+|---|---|---|
+| Search | `q` | every word in the task name, or a task reference such as `T-10` or `PLAT-T-10` |
+| Owner | `owner` | tasks assigned to any of the people you pick; `me` is you |
+| Status | `status` | any of the statuses you pick |
+| Label | `label` | any of the labels you pick |
+| Overdue | `due=overdue` | finish date before today in the project calendar, and not done |
+| Sprint | `sprint` | one sprint, or no sprint |
+| Epic | `epic` | tasks under one epic |
+| Critical | `critical=1` | tasks on the critical path |
+| Blocked | `blocked=1` | tasks that are blocked or flagged as blocked |
+
+Several values in one filter will widen it: two owners show the work of either. Different
+filters narrow it: an owner and **Overdue** show that person's late work.
+
+A reference matches whole, so `T-1` will not find `T-10`.
+
+## Set and clear a filter
+
+- Select **Filter** to open the panel. **Mine**, **Overdue** and **Critical** are one-tap
+  presets.
+- Press `M` to show only your own work, and `F` to show or hide the chips.
+- Remove one filter with the **×** on its chip, or all of them with **Clear all**. An
+  **Undo** button will stay on screen for 10 seconds.
+- On a phone, **Filter** will open as a sheet.
+
+## What each view does with it
+
+- **Grid** and **Board** will hide the tasks that do not match.
+- **Schedule** will keep every row and dim the ones that do not match, because a hidden
+  task still drives the dates of the others. See
+  [Filter the Schedule](/features/schedule/#filter-the-schedule).
+
+Some settings belong to one view and will stay there: **Milestones only** and **Only
+matching rows** on the Schedule, and the lanes, priority, due-this-week and unassigned
+choices on the Board.
+
+When a view cannot apply a value, the chip will stay, drawn dashed with **⊘** and the
+reason. For example, a backlog task has no place on the Schedule, so **Status: Backlog**
+will do nothing there and apply again when you go back to the Grid.
+
+## Share a filtered view
+
+The filter is in the address bar, so you can copy the link. It will never show anyone more
+than their role already allows. A value the app cannot read will be ignored with a notice.
+An old link that uses `fl=` for labels will still work.
+
+Naming another person by their **user id** in `owner` (as opposed to picking them in the
+panel) will need the workspace **Admin** role. Everyone can use `owner=me` and the links
+the panel writes.
+
+## With the older layout
+
+These rules describe the new layout. If you still use the older one:
+
+- The **Grid** will use the shared filter.
+- The **Board** will keep its own [filter panel](/features/board/#filters), and the
+  **Schedule** its own toggles. Neither will apply the shared filter.
+- The shared keys will stay in the address bar, so they apply again on a view that
+  understands them.
+
+## Offline or when the server cannot answer
+
+The server decides which tasks match, so a new filter needs a connection.
+
+- If you change a filter while offline or after a failed request, the view will keep the
+  last result and say **Showing the last result**.
+- If there is no earlier result, every task will show, with **Filter not applied, showing
+  all**.
+- **Retry** will ask again.
+
+## API and MCP
+
+`GET /api/v1/tasks/` and the MCP `list_tasks` tool accept the same keys with the same
+meaning from 0.5. A malformed value will be refused with a `400` that names the parameter.
+See the [tasks API reference](/api/reference/tasks/).

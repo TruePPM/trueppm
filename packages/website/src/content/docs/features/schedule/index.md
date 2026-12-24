@@ -136,7 +136,7 @@ than reads on every row, so it is the right thing to spend first.
 
 ### Filter the Schedule
 
-**Filter** will open the same panel as the Grid and the Board, with the same fields: search, owner, status, label, overdue, sprint, epic, critical and blocked. A filter set on one of those views will still be on when you switch to the Schedule. Search finds a task by the words in its name or by its reference, such as `T-10` or `PLAT-T-10`. Press `F` to show or hide the chips and `M` to show only your own work.
+**Filter** will open the same panel as the Grid and the Board, with the same fields: search, owner, status, label, overdue, sprint, epic, critical and blocked. A filter set on one of those views will still be on when you switch to the Schedule. Search finds a task by the words in its name or by its reference, such as `T-10` or `PLAT-T-10`. Press `F` to show or hide the chips and `M` to show only your own work. See [Filtering tasks](/features/filtering/).
 
 The Schedule will dim what does not match instead of hiding it, because a hidden predecessor would leave a date with no explanation:
 
