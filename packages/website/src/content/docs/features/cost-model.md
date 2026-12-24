@@ -140,7 +140,18 @@ A cost figure that is missing an input says which input is missing instead of sh
 | **N projects have no budget** | A project, or one of the program's projects, has no budget, or a budget of 0 | A Project Manager sets it in [Project settings › Budget](#set-a-budget), or with `PATCH /api/v1/projects/{id}/` (`budget`) |
 | **N people have no rate** | Someone who logged time on the project, or who is assigned to one of its tasks, has no rate. Their hours cannot be priced | A workspace admin or a [Rate editor](#rate-editors) sets each person's rate in [People › Rates](#people--rates), or with `POST /api/v1/resources/{id}/rate/`. A workspace admin can rate a deactivated resource too. If the person has **no resource at all** (their entry in the breakdown has no `resource_id`), first create one with their email address (`POST /api/v1/resources/`), then rate it. TruePPM matches a resource with no linked account to the person by email |
 | **No task durations** (`no_planned_duration`) | The project has no leaf tasks, or only milestones and other zero-duration tasks, so earned value has nothing to weight by. Cost variance and the forecasts are unavailable; budget utilization still computes. In the program rollup, cost variance leaves the project out of its total and counts it as not yet scheduled | Add the project's tasks with their durations |
-| **Restricted to managers of every project** | You are not Program Manager or above on the program, or not Project Manager or above on every project in it | Nothing; cost is restricted |
+| **Restricted to managers of every project** | You are not Program Manager or above on the program, or not Project Manager or above on every project in it | See [Who sees program cost](#who-sees-program-cost) |
+
+## Who sees program cost
+
+The program rollup shows cost only to someone who is **Program Manager** or **Program Admin** on the program **and** **Project Manager** or **Project Admin** on every project in it. This is deliberate: a budget-weighted total reveals how the project budgets compare, so there is no separate role that sees program totals without project access.
+
+When cost is restricted, the program overview says why and how to get access:
+
+- Ask the **Project Admin** of each project in the program to make you a **Project Manager** on it.
+- If you are not yet a Program Manager, ask a **Program Admin** for that role.
+
+A Project Manager on a project also sees that project's rates per person in its cost breakdown, so the grant is more than the totals. The restricted message never names which project is missing and shows no amount.
 
 Actual cost is still shown while rates are missing, but it covers only the priced hours. The cost breakdown lists the unpriced hours and names the people who have no rate.
 

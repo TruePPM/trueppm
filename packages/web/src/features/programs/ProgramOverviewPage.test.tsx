@@ -252,6 +252,16 @@ describe('ProgramOverviewPage (#713)', () => {
     renderPage();
     expect(await screen.findByText('1 project has no budget')).toBeInTheDocument();
     expect(screen.getByText('Restricted to managers of every project')).toBeInTheDocument();
+    expect(screen.getByTestId('program-cost-access')).toHaveTextContent(
+      'ask the Project Admin of each project to make you a Project Manager on it',
+    );
+  });
+
+  it('shows no access note when cost is merely uncomputable', async () => {
+    mockApi(rollup({ kpis: { budget_utilization: { available: false, reason: 'no_budget' } } }));
+    renderPage();
+    expect(await screen.findByText('Budget utilization')).toBeInTheDocument();
+    expect(screen.queryByTestId('program-cost-access')).not.toBeInTheDocument();
   });
 
   it('renders computed cost KPIs as money and a percentage', async () => {
@@ -447,6 +457,8 @@ describe('ProgramOverviewPage (#713)', () => {
     ).toBeInTheDocument();
     // Must not say whether any project has a budget.
     expect(screen.queryByText(/needs a budget on every project/i)).not.toBeInTheDocument();
+    // Weighting alone being restricted still says how to get access.
+    expect(screen.getByTestId('program-cost-access')).toBeInTheDocument();
   });
 
   it('renders the shared retryable error state when the rollup request fails (#2176)', async () => {

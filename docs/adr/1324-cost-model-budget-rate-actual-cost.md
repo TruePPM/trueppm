@@ -444,3 +444,14 @@ Undefined denominators return no value with a reason (`no_actual_cost`, `no_earn
 **Performance.** Per listed-candidate program, `program_cost_health` adds nothing when cost is not configured or the recipient is below program Admin. Otherwise it adds two queries plus `project_cost_facts`' fixed six. The per-user cap of 25 programs (ADR-0663) bounds the total.
 
 **AI parity.** The band is not a new server field. It is a pure function of the two rollup cost KPIs, which `get_program_health` already returns to an entitled caller, and its rule is stated here and on the cost model docs page.
+
+### Addendum: the program cost gate is deliberate (#4851, 2026-12-24)
+
+**Question.** A PMO director or sponsor rarely holds project Admin on every project, so the rollup cost KPIs are the figures they are least likely to see. Should a program-scoped cost-viewer grant see totals without per-person lines or rates? The finding came from a simulated persona panel, not from a user report.
+
+**Decision: no. Keep §4 unchanged** (program Admin+ and project Admin+ on every contributing project). No new role, grant or permission. A rollup total over budgets the reader cannot see still reveals their ratios (§3), and a totals-only grant would be a second path to cost data that every leak path in §7 would have to honor.
+
+**Consequence.** Some program sponsors will see cost as restricted. The program overview (both shells) and the rollup settings preview therefore say why and who can grant access: the Project Admin of each project (only that role changes a project's members) and, for the program role, a Program Admin. The text is identical for every restricted caller, names no project and carries no amount. The weekly digest line is unchanged (closed vocabulary, above).
+
+**Revisit** if real users report that the people who need program cost cannot reasonably be made Project Manager on each project.
+
