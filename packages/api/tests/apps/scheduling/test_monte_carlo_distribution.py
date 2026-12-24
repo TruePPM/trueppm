@@ -208,3 +208,74 @@ class TestSizeGuardDownSamples:
         }
         out = _distribution_for_persist(small)
         assert out["histogram_buckets"] == small["histogram_buckets"]
+
+
+class TestHistogramAndCurveAreCountedShares:
+    """Every curve point is the counted share of runs finished on or before its date."""
+
+    @staticmethod
+    def _dist(offsets: list[int]) -> list[date]:
+        base = date(2026, 1, 5).toordinal()
+        return sorted(date.fromordinal(base + o) for o in offsets)
+
+    def test_short_spread_has_one_bucket_per_day_and_exact_first_points(self) -> None:
+        from trueppm_api.apps.scheduling.views import _confidence_curve, _mc_histogram
+
+        # 1/2/3-day runs: 5 finish day 0, 3 day 1, 2 day 2.
+        dist = self._dist([0] * 5 + [1] * 3 + [2] * 2)
+        hist = _mc_histogram(dist)
+        assert hist == [
+            {"date": "2026-01-05", "count": 5},
+            {"date": "2026-01-06", "count": 3},
+            {"date": "2026-01-07", "count": 2},
+        ]
+        curve = _confidence_curve(hist, len(dist))
+        assert curve == [
+            {"date": "2026-01-05", "pct": 50.0},
+            {"date": "2026-01-06", "pct": 80.0},
+            {"date": "2026-01-07", "pct": 100.0},
+        ]
+
+    def test_empty_days_inside_the_spread_keep_their_own_bucket(self) -> None:
+        from trueppm_api.apps.scheduling.views import _mc_histogram
+
+        hist = _mc_histogram(self._dist([0, 4]))
+        assert [b["date"] for b in hist] == [f"2026-01-{d:02d}" for d in range(5, 10)]
+        assert [b["count"] for b in hist] == [1, 0, 0, 0, 1]
+
+    def test_wide_spread_curve_matches_counted_share_and_ends_on_last_finish(self) -> None:
+        from trueppm_api.apps.scheduling.views import _confidence_curve, _mc_histogram
+
+        dist = self._dist([(i * 7) % 83 for i in range(400)])
+        hist = _mc_histogram(dist)
+        assert len(hist) <= 30
+        assert len({b["date"] for b in hist}) == len(hist)
+        curve = _confidence_curve(hist, len(dist))
+        for pt in curve:
+            day = date.fromisoformat(str(pt["date"]))
+            share = sum(d <= day for d in dist) / len(dist) * 100
+            assert pt["pct"] == round(share, 1)
+        assert curve[-1] == {"date": dist[-1].isoformat(), "pct": 100.0}
+
+    def test_thinned_curve_still_ends_at_100_on_the_last_finish(self, settings: object) -> None:
+        from trueppm_api.apps.scheduling.views import (
+            _confidence_curve,
+            _distribution_for_persist,
+            _mc_histogram,
+        )
+
+        dist = self._dist([(i * 7) % 83 for i in range(400)])
+        hist = _mc_histogram(dist)
+        payload = {
+            "histogram_buckets": hist,
+            "confidence_curve": _confidence_curve(hist, len(dist)),
+            "sensitivity": [],
+        }
+        settings.MC_DISTRIBUTION_MAX_BYTES = 600
+        out = _distribution_for_persist(payload)
+        assert len(out["histogram_buckets"]) < len(hist)
+        assert out["confidence_curve"][-1] == {"date": dist[-1].isoformat(), "pct": 100.0}
+        assert sum(b["count"] for b in out["histogram_buckets"]) == len(dist)
+        for pt in out["confidence_curve"]:
+            day = date.fromisoformat(str(pt["date"]))
+            assert pt["pct"] == round(sum(d <= day for d in dist) / len(dist) * 100, 1)

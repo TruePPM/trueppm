@@ -1245,6 +1245,33 @@ export interface DrivingChainEdge {
   via_summary: DrivingChainViaSummary[] | null
 }
 
+/** The task at the other end of an accepted cross-project link (ADR-0120 D5 card). */
+export interface ExternalTaskCard {
+  id: string
+  title: string
+  hex_id: string
+  project_id: string
+  project_name: string
+  is_milestone: boolean
+  // Deliberately the remaining-work window (ADR-0752), not the task span.
+  early_start: string | null
+  early_finish: string | null
+  is_critical: boolean | null
+  /** #4079: the milestone sits at the END of its early_start day. */
+  milestone_at_day_end?: boolean
+}
+
+/** An accepted dependency from another project that holds a task on the chain (#5432). */
+export interface ExternalPredecessor {
+  task_id: string
+  /** Null only for an agent token, when that project is closed to agent reads. */
+  predecessor: ExternalTaskCard | null
+  predecessor_qualified_id: string | null
+  dep_type: 'FS' | 'SS' | 'FF' | 'SF'
+  lag: Duration<'calendar_days'>
+  is_driving: boolean
+}
+
 /** One task in a dependency loop the schedule-feasibility check found (#5106). */
 export interface ScheduleFeasibilityTask {
   id: string
@@ -1285,6 +1312,8 @@ export interface ScheduleDrivingChain {
   calendar_id: string | null
   nodes: DrivingChainNode[]
   edges: DrivingChainEdge[]
+  /** Links from other projects into the tasks in `nodes`; the chain stops at them. */
+  external_predecessors?: ExternalPredecessor[]
   _provenance: AnswerProvenance
 }
 

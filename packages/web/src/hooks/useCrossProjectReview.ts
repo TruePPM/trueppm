@@ -1,3 +1,4 @@
+import type { ExternalTaskCard } from '@/api/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { LinkType } from '@/types';
@@ -10,20 +11,7 @@ import type { PaginatedResponse } from '@/api/types';
  * counterpart task without leaking team-private data from a project they may
  * not be able to open.
  */
-export interface ExternalTaskCard {
-  id: string;
-  title: string;
-  hex_id: string;
-  project_id: string;
-  project_name: string;
-  is_milestone: boolean;
-  // Deliberately the remaining-work window (ADR-0752), not the task span.
-  early_start: string | null;
-  early_finish: string | null;
-  is_critical: boolean | null;
-  /** #4079: the milestone sits at the END of its early_start day. */
-  milestone_at_day_end?: boolean;
-}
+export type { ExternalTaskCard };
 
 interface ApiPendingDependency {
   id: string;

@@ -9,6 +9,7 @@ a date or a duration: every value in the sentence is read off the derivation.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import date
 from typing import Any
 
@@ -22,7 +23,7 @@ def _day(value: date | None) -> str:
     return value.isoformat() if value else "an unrecorded date"
 
 
-def _constraint_sentence(contribution: Any, task: Any) -> str:
+def _constraint_sentence(contribution: Any, task: Any, external: Collection[str] = ()) -> str:
     """One sentence for the constraint that bound a date of ``task``.
 
     ``task`` is the scheduled engine task the contribution belongs to. It decides two
@@ -30,11 +31,17 @@ def _constraint_sentence(contribution: Any, task: Any) -> str:
     release before the #5443 fix cites one for a date it computed), and whether a
     data-date bound is the start of remaining work or the cap on finished work.
 
+    A source in ``external`` is a task in another project. The sentence says so without
+    naming it: it is written with no request to check, and one reader may be an agent
+    token that other project has closed itself to. The derivation names it.
+
     A kind this module does not know still gets a true sentence: the engine's
     vocabulary is open, and a later release may add to it.
     """
     kind = str(contribution.kind)
     when = _day(contribution.imposed_date)
+    if external and contribution.source_task_id in external:
+        return f"Held by an accepted dependency from another project: {when}."
     computed = f"Worked out from its duration: {when}."
     if kind in ("actual_start", "actual_finish") and (
         getattr(task, kind, None) != contribution.imposed_date
@@ -80,7 +87,7 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
     up, never produced by a pass). A task outside the scheduled network, or a
     graph the engine refuses, yields ``None`` for both.
     """
-    from trueppm_scheduler.derive import UnknownTaskError, derive_value
+    from trueppm_scheduler.derive import UnknownTaskError
     from trueppm_scheduler.engine import SchedulerError, schedule
 
     from .views import _build_cpm_sched_inputs
@@ -91,9 +98,9 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
     if not expected:
         return out
     try:
-        sched_project, graph, _, _ = _build_cpm_sched_inputs(project, str(project.pk))
+        sched_project, network = _build_cpm_sched_inputs(project, str(project.pk))
         for task_id in expected:
-            if task_id in graph.children_map:
+            if task_id in network.graph.children_map:
                 out[task_id]["cause"] = SUMMARY_CAUSE
         if not sched_project.tasks:
             return out
@@ -108,7 +115,7 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
             continue
         out[task_id]["derivation_ref"] = {"task_id": task_id, "quantity": DERIVATION_QUANTITY}
         try:
-            derivation = derive_value(sched_project, task_id, DERIVATION_QUANTITY, result=result)
+            derivation = network.derive(sched_project, task_id, DERIVATION_QUANTITY, result)
             if shown is None or derivation.value != shown.isoformat():
                 continue
             binding = derivation.binding
@@ -116,12 +123,16 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
                 continue
             if binding.kind == "duration_from_early_start":
                 # The finish is its own work; what holds the *start* is the cause.
-                start = derive_value(sched_project, task_id, "early_start", result=result)
-                held = _constraint_sentence(start.binding, task) if start.binding else None
+                start = network.derive(sched_project, task_id, "early_start", result)
+                held = (
+                    _constraint_sentence(start.binding, task, network.external_tasks)
+                    if start.binding
+                    else None
+                )
                 work = f"{binding.slack_days} working day(s) of work from its start."
                 out[task_id]["cause"] = f"{held} Then {work}" if held else work.capitalize()
             else:
-                out[task_id]["cause"] = _constraint_sentence(binding, task)
+                out[task_id]["cause"] = _constraint_sentence(binding, task, network.external_tasks)
         except (UnknownTaskError, SchedulerError, ValueError, OverflowError):
             continue
     return out

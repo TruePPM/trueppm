@@ -42,6 +42,7 @@ from trueppm_mcp.tools import (
     _get_schedule_derivation,
     _get_schedule_driving_chain,
     _get_schedule_summary,
+    _get_schedule_whatif,
     _get_sprint,
     _get_sprint_burndown,
     _get_sprint_close_request,
@@ -842,6 +843,50 @@ async def test_whatif_passes_through_delta_and_critical_path_change(settings: Se
     assert result["critical_path_changed"] is False
     assert result["delta_vs_current"] == {"p50": 7, "p80": 7, "p95": 7, "cpm_finish": 7}
     assert result["whatif"]["p50"] == "2026-09-08"
+
+
+@pytest.mark.parametrize(
+    ("external", "said", "unsaid"),
+    [
+        (
+            {"links": 1, "links_without_dates": 0, "uncertainty_modeled": False},
+            "their uncertainty is not in this figure",
+            "too early",
+        ),
+        (
+            {"links": 3, "links_without_dates": 2, "uncertainty_modeled": False},
+            "2 such link(s) had no date to apply",
+            None,
+        ),
+        # A token without the dependencies area gets the caveat and no counts.
+        ({"uncertainty_modeled": False}, "their uncertainty is not in this figure", "link(s)"),
+        (None, "P80", "other projects"),
+    ],
+)
+async def test_forecast_and_whatif_say_other_projects_are_held_fixed(
+    settings: Settings, external: dict[str, Any] | None, said: str, unsaid: str | None
+) -> None:
+    routes: Routes = {
+        "projects/p-1/monte-carlo/whatif/": _json(
+            {"delta_vs_current": {"p80": 7}, "external_inputs": external}
+        ),
+        "projects/p-1/monte-carlo/latest/": _json(
+            {
+                "p80": "2026-09-15",
+                "cpm_finish": "2026-09-01",
+                "forecast_diagnostic": {"code": None, "external_inputs": external},
+            }
+        ),
+    }
+    async with _client(settings, routes) as client:
+        results = [
+            await _whatif(client, "p-1", "t-9", duration_delta=5),
+            await _get_monte_carlo_forecast(client, "p-1"),
+        ]
+    for result in results:
+        explanation = result["why"]["explanation"]
+        assert said in explanation
+        assert unsaid is None or unsaid not in explanation
 
 
 async def test_whatif_forwards_new_duration_and_n_simulations(settings: Settings) -> None:
@@ -2043,3 +2088,86 @@ async def test_get_sprint_scope_changes_returns_removals_as_sent(settings: Setti
     # Recorded and reverted removals both survive: the pending-only read drops them.
     assert [c["status"] for c in result["events"]] == ["recorded", "reverted"]
     assert result == body
+
+
+async def test_schedule_whatif_400_reaches_the_caller_with_the_server_reason(
+    settings: Settings,
+) -> None:
+    """A refused move is an ApiError carrying the 400 and the server's reason."""
+    reason = "A completed task's dates are fixed by what actually happened."
+    routes: Routes = {
+        "projects/p-1/schedule/whatif/": httpx.Response(400, json={"detail": reason}),
+    }
+    async with _client(settings, routes) as client:
+        with pytest.raises(ApiError) as excinfo:
+            await _get_schedule_whatif(client, "p-1", [], "recompute")
+    assert excinfo.value.status_code == 400
+    assert reason in str(excinfo.value)
+
+
+async def _whatif_error(settings: Settings, response: httpx.Response) -> str:
+    routes: Routes = {"projects/p-1/schedule/whatif/": response}
+    async with _client(settings, routes) as client:
+        with pytest.raises(ApiError) as excinfo:
+            await _get_schedule_whatif(client, "p-1", [], "recompute")
+    assert excinfo.value.status_code == response.status_code
+    return str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ({"mode": ["Not a valid choice."]}, "mode: Not a valid choice"),
+        (
+            {"moves": {"0": {"finish": ["Must be between 1970-01-01 and 2100-12-31."]}}},
+            "moves.0.finish: Must be between 1970-01-01 and 2100-12-31",
+        ),
+        ({"moves": [{}, {"start": ["Required."]}]}, "moves.1.start: Required"),
+        # Only the first message: one is enough to act on.
+        ({"start": ["First.", "Second."], "finish": ["Third."]}, "start: First"),
+        ({"finish": ["Later."], "detail": "The sentence for the caller."}, "The sentence for"),
+        ({"non_field_errors": ["Pick one of the two."]}, ": Pick one of the two"),
+        ({"detail": "Two\n  lines\tand a tab."}, "Two lines and a tab"),
+    ],
+)
+async def test_a_400_names_the_first_message_in_its_body(
+    settings: Settings, body: dict[str, Any], reason: str
+) -> None:
+    message = await _whatif_error(settings, httpx.Response(400, json=body))
+    assert reason in message
+    assert "\n" not in message
+    assert "Second" not in message and "Third" not in message
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(400, json={}),
+        httpx.Response(400, json={"detail": 7}),
+        httpx.Response(400, json={"detail": None}),
+        httpx.Response(400, json={"detail": "  \n "}),
+        httpx.Response(400, json=["", []]),
+        httpx.Response(400, json=3),
+        httpx.Response(400, text="<html>Bad Request</html>"),
+        # Deeper than any serializer nests: given up on, not walked.
+        httpx.Response(400, json={"a": {"b": {"c": {"d": {"e": {"f": {"g": "deep"}}}}}}}),
+    ],
+)
+async def test_a_400_with_no_message_reports_the_status_alone(
+    settings: Settings, response: httpx.Response
+) -> None:
+    message = await _whatif_error(settings, response)
+    assert message == "Unexpected response from projects/p-1/schedule/whatif/: HTTP 400."
+
+
+async def test_a_400_reason_is_capped(settings: Settings) -> None:
+    body = {"moves": {"0": {"finish": ["x" * 5000]}}}
+    message = await _whatif_error(settings, httpx.Response(400, json=body))
+    reason = message.split("HTTP 400: ", 1)[1].removesuffix(".")
+    assert len(reason) == 300 and reason.startswith("moves.0.finish: xxx")
+
+
+async def test_a_server_error_body_is_not_passed_on(settings: Settings) -> None:
+    body = {"detail": "secret", "finish": ["secret"]}
+    message = await _whatif_error(settings, httpx.Response(500, json=body))
+    assert message.endswith("HTTP 500.") and "secret" not in message

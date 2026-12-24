@@ -65,8 +65,10 @@ occupies a web worker for the duration of the simulation. Once 0.5 ships, only t
 this way.
 
 - **Impact:** a slow simulation can crowd out other requests on a small deployment.
-- **Workaround:** lower the run count; the P50/P80/P95 converge well before the
-  default 1 000 runs on most networks.
+- **Workaround:** lower the run count; the P50 and P80 dates settle well before the
+  default 1 000 runs on most networks, but the P95 is still noisy at 1,000 runs (about twice
+  the day-to-day movement of the P50 on the engine's own measurement; see
+  [Statistical precision](/features/monte-carlo/#statistical-precision-at-low-run-counts)).
 - **Partly fixed in 0.5** — [#2273](https://gitlab.com/trueppm/trueppm/-/issues/2273) <!-- known-issues-ack:closed -->
   moves the forecast run (`POST /projects/{id}/monte-carlo/`) onto a Celery worker: the
   endpoint will answer `202` with a task-run id for the client to poll, and the web app
@@ -103,6 +105,25 @@ What remains after that is the API surface, which is why this entry is separate.
 - **Workaround:** run Monte Carlo per member project and reason about the
   combination manually — this understates joint risk and is not a substitute.
 - **Stretch goal for 0.6, not committed** — [#2467](https://gitlab.com/trueppm/trueppm/-/issues/2467). It lands only if there is time.
+
+### A project's forecast takes other projects' dates as certain
+
+In 0.4, everything computed for one project alone ignores its accepted dependencies on other
+projects: the Monte Carlo forecast, its what-if and the date derivation. A task that waits on another project is treated as if it could start at once, so a P80 can be
+earlier than the project's own CPM finish, and the program P80 built on it can be too early
+as well.
+
+From 0.5, each of them, and the new schedule what-if and driving chain, will hold such a
+task at the start or the finish the other project's scheduled dates allow. The derivation and the driving
+chain will name the task it waits on. The
+other project's own uncertainty will still not be simulated, and the response will say so.
+See [Work that waits on another project](/features/monte-carlo/#work-that-waits-on-another-project).
+
+- **Impact:** in 0.4, do not quote the forecast of a project that depends on another one.
+  From 0.5, read it as "if the other project finishes on its scheduled date".
+- **Workaround:** the [program schedule](/features/program-schedule/) computes the finish
+  with every accepted link in place. After upgrading, rerun the forecasts of projects that
+  depend on others; the program P80 will name the ones that still need it.
 
 ### The risk register does not affect the forecast — planned for 0.6
 
@@ -493,8 +514,11 @@ The file does include your calendars' non-working date ranges, real schedule dat
 estimates. Open the file and check it before you attach it.
 
 A single-project export does not include cross-project dependencies, so a date that a
-program-wide schedule computed from another project may not reproduce from the file.
-Say so in the issue if the task depends on work in another project.
+program-wide schedule computed from another project may not reproduce from the file. From
+0.5, the date an accepted dependency imposes will be in the file, as a start constraint on
+the task or as a one-day task linked to it, without the other project's name. If such a dependency
+cannot be scheduled, the file will leave them all out and set `external_links_omitted` to `true`. Say so in the issue if the task depends on
+work in another project.
 
 The file also has a `verdict`: the result of the
 [scheduler self-check](/administration/observability/#scheduler-self-check) on this

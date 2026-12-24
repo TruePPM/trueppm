@@ -321,6 +321,60 @@ def _rate_limit_message(path: str, retry_after: float | None) -> str:
     )
 
 
+#: Longest reason passed on, and how deep a field-keyed body is read for one.
+_REASON_MAX_CHARS = 300
+_REASON_MAX_DEPTH = 6
+
+
+def _first_message(value: Any, path: tuple[str, ...] = ()) -> str:
+    """The first message in a DRF error body, prefixed with the field it is about.
+
+    A body is ``{"detail": "..."}`` or keyed by field, where a value is a list of
+    messages or, for a nested serializer, another keyed object:
+    ``{"moves": {"0": {"finish": ["Must be ..."]}}}`` reads
+    ``moves.0.finish: Must be ...``. Empty when the body holds no message.
+    """
+
+    if isinstance(value, str):
+        text = " ".join(value.split())
+        field = ".".join(p for p in path if p not in ("detail", "non_field_errors"))
+        return f"{field}: {text}" if field and text else text
+    if len(path) >= _REASON_MAX_DEPTH:
+        return ""
+    children: list[tuple[tuple[str, ...], Any]] = []
+    if isinstance(value, dict):
+        # ``detail`` first: it is the sentence written for the caller.
+        keys = sorted(value, key=lambda k: k != "detail")
+        children = [((*path, str(k)), value[k]) for k in keys]
+    elif isinstance(value, list):
+        # Messages, or one entry per row; only a row is worth its index.
+        children = [
+            ((*path, str(n)) if isinstance(v, (dict, list)) else path, v)
+            for n, v in enumerate(value)
+        ]
+    return next((m for p, v in children if (m := _first_message(v, p))), "")
+
+
+def _bad_request_reason(response: httpx.Response) -> str:
+    """`": <reason>"` for a 400 whose body names one, else empty.
+
+    A 400 is the API telling the caller what to change (a completed task in a
+    recompute move, a date out of range), so the model needs the sentence, not just
+    the status. The first message is enough to act on, whether the body has a
+    ``detail`` or is keyed by field. Other statuses stay bare: a 5xx body is not
+    written for the caller.
+    """
+
+    if response.status_code != httpx.codes.BAD_REQUEST:
+        return ""
+    try:
+        body = response.json()
+    except (ValueError, RecursionError):
+        return ""
+    reason = _first_message(body)[:_REASON_MAX_CHARS].rstrip(". ")
+    return f": {reason}" if reason else ""
+
+
 def _refusal_suffix(refusal: Refusal | None) -> str:
     """`" — policy refusal (capability_scope)"`, or empty when nothing was sent."""
 
@@ -548,7 +602,8 @@ class TruePPMClient:
             refusal = parse_refusal(response)
             raise ApiError(
                 f"Unexpected response from {path}: "
-                f"HTTP {response.status_code}{_refusal_suffix(refusal)}.",
+                f"HTTP {response.status_code}{_refusal_suffix(refusal)}"
+                f"{_bad_request_reason(response)}.",
                 refusal,
                 response.status_code,
             )

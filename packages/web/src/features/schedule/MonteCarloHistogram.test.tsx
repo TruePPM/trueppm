@@ -67,6 +67,33 @@ describe('MonteCarloHistogram', () => {
     expect(dottedLine).toHaveAttribute('aria-label', expect.stringContaining('P95'));
   });
 
+  it('puts each percentile rule on the bar that holds its date (multi-day buckets)', () => {
+    // Three-day buckets labeled with their last day. P50 falls before the first label,
+    // P80 on a label and P95 inside the last bucket.
+    const { container } = renderWithProviders(
+      <MonteCarloHistogram
+        result={{
+          ...FIXTURE_MC_RESULT,
+          p50: '2026-06-01',
+          p80: '2026-06-06',
+          p95: '2026-06-10',
+          buckets: [
+            { weekStart: '2026-06-03', count: 5 },
+            { weekStart: '2026-06-06', count: 3 },
+            { weekStart: '2026-06-09', count: 1 },
+            { weekStart: '2026-06-12', count: 1 },
+          ],
+        }}
+      />,
+    );
+    const bars = [...container.querySelectorAll('rect')].map(
+      (r) => Number(r.getAttribute('x')) + Number(r.getAttribute('width')) / 2,
+    );
+    const ruleX = (name: string) =>
+      Number(container.querySelector(`line[aria-label^="${name}"]`)?.getAttribute('x1'));
+    expect(['P50', 'P80', 'P95'].map((n) => bars.indexOf(ruleX(n)))).toEqual([0, 1, 3]);
+  });
+
   it('renders a <title> element for screen readers', () => {
     const { container } = renderWithProviders(
       <MonteCarloHistogram result={FIXTURE_MC_RESULT} />,

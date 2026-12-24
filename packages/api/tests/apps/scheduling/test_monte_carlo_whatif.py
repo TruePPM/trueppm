@@ -8,6 +8,7 @@ whether the critical path changed, and the signed deltas — persisting nothing.
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -785,3 +786,75 @@ class TestWhatIfHoldsNoConnection:
         assert observed == [(False, True), (False, True)]
         # Still a pure read: nothing was persisted.
         assert not MonteCarloRun.objects.filter(project=project).exists()
+
+
+@pytest.mark.django_db
+class TestSizePrecheck:
+    """An over-cap project is refused from two COUNTs, before rows load or CPM runs (#5450)."""
+
+    def test_over_cap_project_is_refused_without_scheduling(
+        self,
+        member_client: APIClient,
+        project: Project,
+        long_task: Task,
+        short_task: Task,
+        settings: object,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        import trueppm_scheduler
+        import trueppm_scheduler.engine
+
+        settings.MC_TASK_CAP = 1  # type: ignore[attr-defined]
+        calls: list[object] = []
+
+        def spy(*args: object, **kwargs: object) -> object:
+            calls.append(args)
+            raise AssertionError("schedule() must not run for an over-cap project")
+
+        monkeypatch.setattr(trueppm_scheduler, "schedule", spy)
+        monkeypatch.setattr(trueppm_scheduler.engine, "schedule", spy)
+
+        resp = member_client.get(_url(project), {"task_id": str(long_task.pk), "duration_delta": 1})
+
+        assert resp.status_code == 400
+        assert "more than 1 committed tasks" in str(resp.json())
+        assert calls == []
+
+
+@pytest.mark.django_db
+class TestOneBudget:
+    """The CPM passes spend the same time budget as the simulations (#5450)."""
+
+    def test_the_deadline_is_set_before_either_cpm_pass(
+        self,
+        member_client: APIClient,
+        project: Project,
+        long_task: Task,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Set after them, two slow passes would run unbounded and leave a full budget."""
+        import trueppm_scheduler
+        import trueppm_scheduler.engine
+
+        from trueppm_api.apps.scheduling import views
+
+        order: list[str] = []
+
+        def spied(name: str, real: Any) -> Any:
+            def call(*args: Any, **kwargs: Any) -> Any:
+                order.append(name)
+                return real(*args, **kwargs)
+
+            return call
+
+        monkeypatch.setattr(
+            views, "mc_deadline_kwargs", spied("deadline", views.mc_deadline_kwargs)
+        )
+        for module in (trueppm_scheduler, trueppm_scheduler.engine):
+            monkeypatch.setattr(module, "schedule", spied("schedule", module.schedule))
+            monkeypatch.setattr(module, "monte_carlo", spied("monte_carlo", module.monte_carlo))
+
+        resp = member_client.get(_url(project), {"task_id": str(long_task.pk), "duration_delta": 1})
+
+        assert resp.status_code == 200, resp.content
+        assert order == ["deadline", "schedule", "schedule", "monte_carlo", "monte_carlo"]

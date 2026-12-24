@@ -34279,7 +34279,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid body: more than 500 moves, a duplicate task, finish before start, a task that is not a committed task of this project, or (recompute) a summary task or a cyclic network."
+                        "description": "Invalid body: more than 500 moves, a duplicate task, finish before start, a date outside 1970-2100, a task that is not a committed task of this project, or (recompute) a completed or summary task, a cyclic network, or a schedule the engine refuses or cannot represent."
                     },
                     "404": {
                         "description": "Unknown project."
@@ -85273,6 +85273,75 @@
                     "secret"
                 ]
             },
+            "ExternalInputs": {
+                "type": "object",
+                "description": "How accepted links from other projects entered this project's network.\n\nNull on the parent when no other project holds this one. The predecessors' dates\nare read from the schedule and held fixed, so the answer is conditional on them.",
+                "properties": {
+                    "links": {
+                        "type": "integer",
+                        "description": "Accepted dependencies from another project in the program into this one."
+                    },
+                    "links_without_dates": {
+                        "type": "integer",
+                        "description": "How many of those were not applied, because the predecessor has no computed dates yet. Above zero, the answer can be too early."
+                    },
+                    "uncertainty_modeled": {
+                        "type": "boolean",
+                        "description": "Always false: the other project's dates are held at the ones its schedule stored, and its own uncertainty is not simulated. A forecast is therefore conditional on those dates."
+                    }
+                },
+                "required": [
+                    "links",
+                    "links_without_dates",
+                    "uncertainty_modeled"
+                ]
+            },
+            "ExternalPredecessor": {
+                "type": "object",
+                "description": "An accepted dependency from a task in another project of the same program.",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "description": "The task in this project that waits."
+                    },
+                    "predecessor": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalTaskCard"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "The linked task in the other project, as the cross-project card a dependency row carries. Null for an agent token when that project is closed to agent reads."
+                    },
+                    "predecessor_qualified_id": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "dep_type": {
+                        "$ref": "#/components/schemas/DepTypeEnum"
+                    },
+                    "lag": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Duration"
+                            }
+                        ],
+                        "description": "Link lag. Always in calendar days."
+                    },
+                    "is_driving": {
+                        "type": "boolean",
+                        "description": "Whether this link is what sets the waiting task's early start."
+                    }
+                },
+                "required": [
+                    "dep_type",
+                    "is_driving",
+                    "lag",
+                    "predecessor",
+                    "predecessor_qualified_id",
+                    "task_id"
+                ]
+            },
             "ExternalStakeholder": {
                 "type": "object",
                 "description": "CRUD serializer for a program's external stakeholder registry (#1658, ADR-0264).\n\n``created_by`` is the adder's integer user PK (the wire meaning it has on every\nother schema) and ``created_by_name`` their display name, never the raw user row;\n``program`` comes from the URL and is never accepted from the body (IDOR-safe —\nthe viewset scopes and stamps it). Case-insensitive per-program email uniqueness\nis validated here so the client gets a friendly field error instead of the DB\nconstraint's 500 on the race loser.",
@@ -88902,11 +88971,13 @@
                 "properties": {
                     "date": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "The last day of the histogram bucket it closes."
                     },
                     "pct": {
                         "type": "number",
-                        "format": "double"
+                        "format": "double",
+                        "description": "Percentage of simulated runs that finished on or before `date`."
                     }
                 },
                 "required": [
@@ -89277,6 +89348,15 @@
                     "tasks_estimates_below_plan": {
                         "type": "integer",
                         "description": "Tasks whose whole three-point range sits at or below their planned duration, which the engine floors every sample at (#3765) — so the range samples to a constant. Absent on a run persisted before #3765 and replayed from history; clients read an absent value as 0, the same way they already treat an absent `diagnostic` as 'no reason known'."
+                    },
+                    "external_inputs": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalInputs"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Whether other projects' dates were held fixed in this run. Null when no accepted dependency from another project reaches this one; absent on a run recorded before the forecast applied such dependencies."
                     }
                 },
                 "required": [
@@ -89308,10 +89388,12 @@
                 "properties": {
                     "date": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "The last day the bucket covers. A bucket is one day wide when the spread is 30 days or less, and a few days wide otherwise. The bucket holding a finish date is the first one dated on or after it."
                     },
                     "count": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "Simulated runs that finished in the bucket."
                     }
                 },
                 "required": [
@@ -89694,6 +89776,14 @@
                     "mc_status_date": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "external_inputs": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalInputs"
+                            }
+                        ],
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -89702,6 +89792,7 @@
                     "critical_path_changed",
                     "current",
                     "delta_vs_current",
+                    "external_inputs",
                     "mc_status_date",
                     "n_simulations",
                     "qualified_id",
@@ -97724,17 +97815,17 @@
                     "p80_completion": {
                         "type": "string",
                         "readOnly": true,
-                        "description": "The latest P80 finish among the contributing projects' own Monte Carlo forecasts. Not a joint simulation of the program, whose P80 would be this date or later."
+                        "description": "The latest P80 finish among the contributing projects' own Monte Carlo forecasts. Not a joint simulation of the program, whose P80 would be this date or later, unless projects_ignoring_external_links is above zero."
                     },
                     "p50_completion": {
                         "type": "string",
                         "readOnly": true,
-                        "description": "The latest P50 finish among the contributing projects' own Monte Carlo forecasts, read from the same runs as the program P80. Each project's P50 is its own; the latest of them is not a joint probability, so the program's P50 would be this date or later."
+                        "description": "The latest P50 finish among the contributing projects' own Monte Carlo forecasts, read from the same runs as the program P80. Each project's P50 is its own; the latest of them is not a joint probability, so the program's P50 would be this date or later, unless projects_ignoring_external_links is above zero."
                     },
                     "p95_completion": {
                         "type": "string",
                         "readOnly": true,
-                        "description": "The latest P95 finish among the contributing projects' own Monte Carlo forecasts, read from the same runs as the program P80. Each project's P95 is its own; the latest of them is not a joint probability, so the program's P95 would be this date or later."
+                        "description": "The latest P95 finish among the contributing projects' own Monte Carlo forecasts, read from the same runs as the program P80. Each project's P95 is its own; the latest of them is not a joint probability, so the program's P95 would be this date or later, unless projects_ignoring_external_links is above zero."
                     },
                     "projects": {
                         "type": "string",
@@ -97856,6 +97947,20 @@
                         },
                         "readOnly": true,
                         "description": "p80_completion only: which projects projects_with_stale_forecast counts, so a client can name the forecasts to rerun."
+                    },
+                    "projects_ignoring_external_links": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "p80_completion only: contributing forecasts computed before a forecast waited for accepted dependencies from other projects, on a project that has one. They can be too early, so above zero the value is not a lower bound for the program. Rerunning them clears it."
+                    },
+                    "projects_ignoring_external_links_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "readOnly": true,
+                        "description": "p80_completion only: which projects projects_ignoring_external_links counts."
                     },
                     "percentiles": {
                         "allOf": [
@@ -107234,6 +107339,10 @@
                         "additionalProperties": true,
                         "description": "trueppm_scheduler.Project JSON reduced to an allow-list of schedule inputs: names replaced, team velocity inputs and story points nulled."
                     },
+                    "external_links_omitted": {
+                        "type": "boolean",
+                        "description": "True when an accepted dependency from another project could not be scheduled, so engine_input holds no task at such a dependency's date."
+                    },
                     "verdict": {
                         "allOf": [
                             {
@@ -107246,6 +107355,7 @@
                 "required": [
                     "engine_input",
                     "engine_version",
+                    "external_links_omitted",
                     "format_version",
                     "verdict"
                 ]
@@ -107338,6 +107448,13 @@
                             "$ref": "#/components/schemas/ScheduleDerivationContribution"
                         }
                     },
+                    "external_predecessors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExternalPredecessor"
+                        },
+                        "description": "Accepted dependencies from other projects into this task, driving ones first. Early dates hold them; late dates and float are measured against this project's own finish."
+                    },
                     "pass": {
                         "$ref": "#/components/schemas/ScheduleCpmDerivationPassEnum"
                     }
@@ -107345,6 +107462,7 @@
                 "required": [
                     "binding",
                     "contributions",
+                    "external_predecessors",
                     "is_critical",
                     "pass",
                     "qualified_id",
@@ -107596,6 +107714,13 @@
                             "$ref": "#/components/schemas/DrivingChainEdge"
                         }
                     },
+                    "external_predecessors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExternalPredecessor"
+                        },
+                        "description": "Accepted dependencies from other projects into the tasks in nodes, driving ones first. The chain itself stops at this project's edge."
+                    },
                     "_provenance": {
                         "allOf": [
                             {
@@ -107611,6 +107736,7 @@
                     "computable",
                     "depth",
                     "edges",
+                    "external_predecessors",
                     "near_critical_threshold",
                     "node_cap",
                     "nodes",
@@ -107772,6 +107898,14 @@
                             "$ref": "#/components/schemas/ScheduleDerivationDriver"
                         }
                     },
+                    "external_inputs": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalInputs"
+                            }
+                        ],
+                        "nullable": true
+                    },
                     "n_simulations": {
                         "type": "integer",
                         "description": "Number of Monte Carlo simulations the result was computed from."
@@ -107794,6 +107928,7 @@
                     "cpm_finish_at_day_start",
                     "delta_vs_cpm_days",
                     "drivers",
+                    "external_inputs",
                     "forecast_staleness",
                     "last_run_at",
                     "n_simulations",
@@ -123189,10 +123324,19 @@
                     },
                     "critical_path": {
                         "$ref": "#/components/schemas/WhatIfCriticalPath"
+                    },
+                    "external_inputs": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalInputs"
+                            }
+                        ],
+                        "nullable": true
                     }
                 },
                 "required": [
                     "critical_path",
+                    "external_inputs",
                     "finish",
                     "moved_task_ids",
                     "moved_task_qualified_ids",

@@ -28,7 +28,7 @@ from trueppm_api.apps.scheduling.headline_forecast import (
     HeadlineForecastKind,
     HeadlineForecastReason,
 )
-from trueppm_api.apps.scheduling.serializers import AnswerProvenanceSerializer
+from trueppm_api.apps.scheduling.provenance_serializers import AnswerProvenanceSerializer
 
 if TYPE_CHECKING:
     from rest_framework.views import APIView
@@ -3995,6 +3995,22 @@ class ProgramRollupKpiEntrySerializer(serializers.Serializer[dict[str, Any]]):
             "p80_completion only: which projects projects_with_stale_forecast counts, so a "
             "client can name the forecasts to rerun."
         ),
+    )
+    projects_ignoring_external_links = serializers.IntegerField(
+        read_only=True,
+        required=False,
+        help_text=(
+            "p80_completion only: contributing forecasts computed before a forecast waited "
+            "for accepted dependencies from other projects, on a project that has one. "
+            "They can be too early, so above zero the value is not a lower bound for the "
+            "program. Rerunning them clears it."
+        ),
+    )
+    projects_ignoring_external_links_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        read_only=True,
+        required=False,
+        help_text="p80_completion only: which projects projects_ignoring_external_links counts.",
     )
     percentiles = ProgramRollupPercentilesSerializer(
         read_only=True,

@@ -1209,7 +1209,6 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "LabelViewSet.retrieve": "one label row",
     "MeSearchView": "task/project name search hits",
     "MeWorkView": "the caller's own task rows without baseline or assignment fields",
-    "MonteCarloWhatIfView": "percentiles, deltas and critical-path flag; no commitment field",
     "PhaseViewSet.list": "phase rows",
     "PhaseViewSet.retrieve": "one phase row",
     "ProjectCustomFieldViewSet.list": "custom field definitions",
@@ -1882,6 +1881,22 @@ def rich_world(world: dict[str, Any]) -> dict[str, Any]:
             "schedule_health",
         ],
     )
+    # An accepted link from another project, so the forecast and both what-ifs carry
+    # `external_inputs` counts to serve and withhold.
+    project.refresh_from_db()
+    upstream = Project.objects.create(
+        name="Upstream", start_date=project.start_date, program=project.program
+    )
+    Dependency.objects.create(
+        predecessor=Task.objects.create(
+            project=upstream,
+            name="Upstream work",
+            duration=2,
+            early_start=project.start_date,
+            early_finish=project.start_date,
+        ),
+        successor=a,
+    )
     # A recorded forecast, so `/monte-carlo/latest/` has a result to serve and withhold.
     recorded = _as(world["principal"]).post(
         f"/api/v1/projects/{project.id}/monte-carlo/", {}, format="json"
@@ -1917,7 +1932,20 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
         ),
         "ProjectStatusUpdateListCreateView": f"/api/v1/projects/{pid}/status-updates/",
         "ProjectStatusUpdateDetailView": w["status_detail"],
+        "MonteCarloWhatIfView": (
+            f"/api/v1/projects/{pid}/monte-carlo/whatif/?task_id={w['task'].id}&duration_delta=1"
+        ),
+        "ScheduleWhatIfView": f"/api/v1/projects/{pid}/schedule/whatif/",
     }
+
+
+def _read_declared(client: APIClient, key: str, w: dict[str, Any]) -> Any:
+    """Read a declared view: a GET, or the what-if's read-only POST (its move list)."""
+    url = _declared_urls(w)[key]
+    if key != "ScheduleWhatIfView":
+        return client.get(url)
+    move = {"task_id": str(w["task"].id), "start": "2026-04-06", "finish": "2026-04-07"}
+    return client.post(url, {"mode": "recompute", "moves": [move]}, format="json")
 
 
 def _rows(data: Any) -> list[Any]:
@@ -1951,11 +1979,11 @@ def test_every_declared_strip_is_present_for_a_person_and_absent_for_an_agent(
     person = _as(rich_world["principal"])
     checked = 0
     for key, strips in sorted(declared.items()):
-        seen = person.get(urls[key])
+        seen = _read_declared(person, key, rich_world)
         assert seen.status_code == 200, (key, seen.data)
         for area, paths in strips.items():
             _set_scope(rich_world, **{area: "none"})
-            agent = _bearer(rich_world["raw"]).get(urls[key])
+            agent = _read_declared(_bearer(rich_world["raw"]), key, rich_world)
             assert agent.status_code == 200, (key, area, agent.data)
             for path in paths:
                 assert any(agent_scope.find_paths(r, path) for r in _rows(seen.data)), (
@@ -2026,7 +2054,8 @@ _BODY_SCAN_SKIPPED_REASONS: dict[str, str] = {
     "MonteCarloWhatIfView": (
         "not scanned (needs a task_id and a perturbation); field review: the unperturbed and "
         "perturbed percentiles, their deltas, the CPM finish and a critical-path-changed flag; "
-        "it never calls forecast_commitment_facts, so no commitment, edge, cost or baseline fields"
+        "it never calls forecast_commitment_facts, so no commitment, cost or baseline fields; the "
+        "external_inputs link counts are declared in agent_strips"
     ),
     "RiskViewSet.export_csv": "CSV file response, no key-bearing body",
 }

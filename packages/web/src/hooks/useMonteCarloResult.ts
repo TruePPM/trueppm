@@ -149,8 +149,8 @@ function pickRiskPremium(api: MonteCarloLatestResponse): AddedTimeFacts | undefi
 // arrays and fall through to the prompt.
 function mapResponse(api: MonteCarloLatestResponse): MonteCarloResult {
   // Dedupe and sort histogram buckets by date. The API occasionally returns
-  // multiple bucket entries for the same week (e.g. when the simulator emits
-  // partial buckets that the aggregator was meant to merge), and the order is
+  // multiple bucket entries for the same date (a run stored before 0.5, whose short
+  // spreads shared labels), and the order is
   // not guaranteed to be ascending. Without this normalization the
   // MonteCarloDetailPanel "Confidence by date" rows show repeated dates and
   // out-of-sequence rows, and React warns about duplicate child keys.

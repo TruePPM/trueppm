@@ -1,9 +1,10 @@
 import { BoxSwatch, ChartFrame } from './ChartFrame';
 import { p1 } from './tokens';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
+import { bucketHolding } from '@/lib/histogramBuckets';
 
 export interface HistogramBucket {
-  /** ISO date of the Monday that starts the week. */
+  /** ISO date of the LAST day the bucket covers (see `McBucket`). */
   weekStart: string;
   count: number;
 }
@@ -11,7 +12,7 @@ export interface HistogramBucket {
 export interface HistogramMarker {
   key: string;
   label: string;
-  /** ISO date; the bar whose week contains it is marked. */
+  /** ISO date; the bar whose days include it is marked. */
   date: string;
 }
 
@@ -28,8 +29,8 @@ const H = 150;
 const PAD_B = 22;
 
 /**
- * Weekly-bucket histogram of a finish-date distribution, drawn from the server's
- * buckets as given. A bar holding a percentile marker is filled in the risk tone AND
+ * Histogram of a finish-date distribution, drawn from the server's buckets as given:
+ * each covers a day or more and is labeled with its last day. A bar holding a percentile marker is filled in the risk tone AND
  * outlined, and the legend and hidden table name which marker it holds, so meaning
  * never rides on color alone.
  */
@@ -37,16 +38,12 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
   const max = Math.max(1, ...buckets.map((b) => b.count));
   const slot = buckets.length > 0 ? W / buckets.length : W;
   const barW = Math.max(1, slot - 2);
-  // ISO dates compare as strings, so "which week holds this date" needs no date math.
-  const holding = (i: number): HistogramMarker[] => {
-    const start = buckets[i].weekStart;
-    const next = buckets[i + 1]?.weekStart;
-    return markers.filter((m) => m.date >= start && (next === undefined || m.date < next));
-  };
+  const holding = (i: number): HistogramMarker[] =>
+    markers.filter((m) => bucketHolding(buckets, m.date) === i);
   const summary =
     buckets.length === 0
       ? 'No finish-date distribution.'
-      : `Finish dates by week, from ${fmtUtcShort(buckets[0].weekStart)} to ${fmtUtcShort(buckets[buckets.length - 1].weekStart)}.`;
+      : `Simulated finish dates, in groups ending ${fmtUtcShort(buckets[0].weekStart)} to ${fmtUtcShort(buckets[buckets.length - 1].weekStart)}.`;
 
   return (
     <ChartFrame
@@ -54,9 +51,9 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
       definition={definition}
       summary={summary}
       legend={[
-        { label: 'Weekly runs', swatch: <BoxSwatch fill={p1('text-3', 0.45)} /> },
+        { label: 'Runs', swatch: <BoxSwatch fill={p1('text-3', 0.45)} /> },
         {
-          label: 'Week holding a percentile',
+          label: 'Bar holding a percentile',
           swatch: <BoxSwatch fill={p1('risk')} stroke={p1('text-1')} />,
         },
       ]}
@@ -65,7 +62,7 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
           <caption>{title}</caption>
           <thead>
             <tr>
-              <th scope="col">Week of</th>
+              <th scope="col">Through</th>
               <th scope="col">Runs</th>
               <th scope="col">Holds</th>
             </tr>

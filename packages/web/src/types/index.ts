@@ -984,9 +984,13 @@ export interface ApiSprint {
   updated_at: string;
 }
 
-/** One weekly bucket in a Monte Carlo distribution histogram */
+/** One bucket in a Monte Carlo distribution histogram: a day, or a few on a wide spread */
 export interface McBucket {
-  /** ISO date string for the Monday that starts this week */
+  /**
+   * ISO date of the LAST day the bucket covers. The name is historical: the server has
+   * never aligned buckets to weeks, and before 0.5 it sent a day inside the bucket.
+   * Find the bucket for a date with `bucketHolding`.
+   */
   weekStart: string;
   count: number;
 }
@@ -1011,7 +1015,7 @@ export interface McDeltaVsCpm {
  * instead of re-accumulating it from the histogram buckets.
  */
 export interface McConfidencePoint {
-  /** ISO date string for the bucket */
+  /** ISO date of the bucket's last day, so `pct` is the exact share finished by it */
   date: string;
   /** Cumulative percent of runs finishing on or before this date (0–100) */
   pct: number;

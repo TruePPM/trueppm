@@ -232,19 +232,21 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "rollup.p80_completion": (
         "The latest P80 finish among the contributing projects' own Monte Carlo "
         "forecasts. Not a joint simulation of the program, whose P80 would be this "
-        "date or later."
+        "date or later, unless projects_ignoring_external_links is above zero."
     ),
     "rollup.p50_completion": (
         "The latest P50 finish among the contributing projects' own Monte Carlo "
         "forecasts, read from the same runs as the program P80. Each project's P50 is "
         "its own; the latest of them is not a joint probability, so the program's P50 "
-        "would be this date or later."
+        "would be this date or later, unless projects_ignoring_external_links is above "
+        "zero."
     ),
     "rollup.p95_completion": (
         "The latest P95 finish among the contributing projects' own Monte Carlo "
         "forecasts, read from the same runs as the program P80. Each project's P95 is "
         "its own; the latest of them is not a joint probability, so the program's P95 "
-        "would be this date or later."
+        "would be this date or later, unless projects_ignoring_external_links is above "
+        "zero."
     ),
     # ── me/people-load (#4777): a person's load across projects ─────────
     "people_load.load_pct": (

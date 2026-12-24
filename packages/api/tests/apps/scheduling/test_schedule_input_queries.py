@@ -14,8 +14,8 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Dependency, Project, Task
+from trueppm_api.apps.scheduling.project_network import build_sched_deps as _build_sched_deps
 from trueppm_api.apps.scheduling.tasks import _run_schedule
-from trueppm_api.apps.scheduling.views import _build_sched_deps
 
 User = get_user_model()
 

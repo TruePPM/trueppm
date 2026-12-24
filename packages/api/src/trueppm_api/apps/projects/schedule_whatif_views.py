@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import date
+from typing import Any, ClassVar
 
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404
@@ -22,21 +23,37 @@ from trueppm_api.apps.access.permissions import (
     McpScope,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
-from trueppm_api.apps.scheduling.serializers import AnswerProvenanceSerializer
+from trueppm_api.apps.scheduling.provenance_serializers import AnswerProvenanceSerializer
+from trueppm_api.apps.scheduling.serializers import ExternalInputsSerializer
 
 from . import schedule_whatif as whatif
+from .agent_scope import apply_agent_strips
 from .baseline_variance_views import EXPERIMENTAL_EXTENSIONS
 from .models import Project
 
+DATE_RANGE_EXCEEDED_DETAIL = "Project schedule exceeds the representable date range."
+
 MODES = whatif.MODES
+
+# A schedule date outside this window is never a real plan, and a date near year 9999
+# overflows the engine's week and span arithmetic into a 500 (#5446).
+MOVE_MIN_DATE = date(1970, 1, 1)
+MOVE_MAX_DATE = date(2100, 12, 31)
+
+
+def _in_move_window(value: date) -> None:
+    if not MOVE_MIN_DATE <= value <= MOVE_MAX_DATE:
+        raise serializers.ValidationError(
+            f"Must be between {MOVE_MIN_DATE.isoformat()} and {MOVE_MAX_DATE.isoformat()}."
+        )
 
 
 class WhatIfMoveSerializer(serializers.Serializer[dict[str, Any]]):
     """One task's proposed span from the client's local preview."""
 
     task_id = serializers.UUIDField()
-    start = serializers.DateField()
-    finish = serializers.DateField()
+    start = serializers.DateField(validators=[_in_move_window])
+    finish = serializers.DateField(validators=[_in_move_window])
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs["finish"] < attrs["start"]:
@@ -142,6 +159,7 @@ class WhatIfRecomputeSerializer(serializers.Serializer[dict[str, Any]]):
     )
     finish = WhatIfFinishSerializer()
     critical_path = WhatIfCriticalPathSerializer()
+    external_inputs = ExternalInputsSerializer(allow_null=True)
 
 
 class WhatIfVerdictSerializer(serializers.Serializer[dict[str, Any]]):
@@ -199,6 +217,14 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
     permission_classes = [IsAuthenticated, IsProjectMember, IsProjectNotArchived]  # noqa: RUF012
     throttle_classes = [ScopedRateThrottle]  # noqa: RUF012
     throttle_scope = "schedule_whatif_evaluate"
+    agent_strips: ClassVar[dict[str | None, dict[str, tuple[str, ...]]]] = {
+        None: {
+            "dependencies": (
+                "verdict.recompute.external_inputs.links",
+                "verdict.recompute.external_inputs.links_without_dates",
+            )
+        }
+    }
 
     def get_throttles(self) -> list[BaseThrottle]:
         """Bill the mode the body asks for: recompute runs CPM, evaluate does not."""
@@ -218,8 +244,9 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
             400: OpenApiResponse(
                 description=(
                     "Invalid body: more than 500 moves, a duplicate task, finish before "
-                    "start, a task that is not a committed task of this project, or (recompute) "
-                    "a summary task or a cyclic network."
+                    "start, a date outside 1970-2100, a task that is not a committed task of "
+                    "this project, or (recompute) a completed or summary task, a cyclic network, "
+                    "or a schedule the engine refuses or cannot represent."
                 )
             ),
             404: OpenApiResponse(description="Unknown project."),
@@ -241,16 +268,21 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
         key = whatif.cache_key(request, project, mode, moves, access)
         cached = cache.get(key)
         if cached is not None:
-            return Response(cached, status=status.HTTP_200_OK)
+            return Response(apply_agent_strips(cached, request, self.agent_strips[None]))
         from trueppm_scheduler.engine import CyclicDependencyError
 
         from trueppm_api.apps.scheduling.answer_stamp import stamp_answer
 
         try:
             verdict, engine_inputs = whatif.compute_verdict(project, mode, moves, access)
-        except (whatif.WhatIfInputError, CyclicDependencyError) as exc:
+        except (CyclicDependencyError, ValueError) as exc:
+            # WhatIfInputError and the engine's InvalidScheduleInput are both ValueErrors.
             # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except OverflowError:
+            return Response(
+                {"detail": DATE_RANGE_EXCEEDED_DETAIL}, status=status.HTTP_400_BAD_REQUEST
+            )
         payload = {
             "mode": mode,
             "verdict": verdict,
@@ -261,4 +293,5 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
             stamp_answer(payload, engine_inputs=engine_inputs)
         ).data
         cache.set(key, data, whatif.CACHE_TTL_SECONDS)
-        return Response(data, status=status.HTTP_200_OK)
+        # After the cache write, so the stored answer stays whole for every caller.
+        return Response(apply_agent_strips(data, request, self.agent_strips[None]))

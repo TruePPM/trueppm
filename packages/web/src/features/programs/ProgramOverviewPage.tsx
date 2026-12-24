@@ -4,6 +4,7 @@ import { apiClient } from '@/api/client';
 import { useProgram } from '@/hooks/useProgram';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { PinToggle } from '@/components/PinToggle';
+import { outOfDateForecastIds } from './outOfDateForecasts';
 import { ProgramIdentitySquare } from './ProgramIdentitySquare';
 import { SampleDataBanner } from './SampleDataBanner';
 import { useProgramMembers } from './hooks/useProgramMembers';
@@ -55,6 +56,9 @@ interface AvailableKpi {
   projects_with_stale_forecast?: number;
   /** Which projects `projects_with_stale_forecast` counts (#2408). */
   projects_with_stale_forecast_ids?: string[];
+  /** Forecasts run before a forecast waited for other projects; they can be too early (#5432). */
+  projects_ignoring_external_links?: number;
+  projects_ignoring_external_links_ids?: string[];
   /** The program P50 / P80 / P95, each the latest of that percentile (#2408). */
   percentiles?: ProgramForecastPercentiles;
 }
@@ -496,7 +500,10 @@ export function renderKpi(key: string, entry: RollupKpiEntry): RenderedKpi {
     // latest project P80, which is not a joint program forecast.
     const date = typeof entry.value === 'string' ? fmtUtcLong(entry.value) : null;
     const skipped = entry.projects_without_forecast ?? 0;
-    const stale = entry.projects_with_stale_forecast ?? 0;
+    const stale = Math.max(
+      entry.projects_with_stale_forecast ?? 0,
+      outOfDateForecastIds(entry).length,
+    );
     // The P50 · P95 range by the same rule (#2408); a server without it falls back
     // to the P80-only wording.
     const range = percentileRange(entry.percentiles);
@@ -709,7 +716,9 @@ function ComputedFacts({ rollup }: { rollup: ProgramRollup }) {
                 </span>
               </>
             ) : (
-              <span className="text-neutral-text-secondary">No health band yet on your projects</span>
+              <span className="text-neutral-text-secondary">
+                No health band yet on your projects
+              </span>
             )}
           </dd>
         </>

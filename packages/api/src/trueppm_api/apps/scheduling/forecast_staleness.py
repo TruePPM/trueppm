@@ -116,7 +116,14 @@ from .risk_premium import STALE_AFTER_DAYS, run_age_days
 #: bump it leaves superseded runs reading as they did before — the pre-#5064 behavior,
 #: not a new false-fresh path. Bumping ``views.MC_LATEST_CACHE_VERSION`` is a separate
 #: decision: that one only invalidates the 24-hour cache entry's *shape*.
-MC_ENGINE_EPOCH = 1
+#:
+#: Epoch 2: a run holds the tasks that wait on another project at the dates the
+#: program pass stored. Before it, an accepted cross-project link was dropped and the
+#: forecast could finish before the project's own CPM finish.
+MC_ENGINE_EPOCH = 2
+
+#: The first epoch whose runs hold accepted cross-project predecessors.
+EXTERNAL_LINKS_EPOCH = 2
 
 #: The forecast-vs-plan discriminant. Never ``None`` on the wire — a client renders from
 #: this value alone and must never have to decide what an absent key means.

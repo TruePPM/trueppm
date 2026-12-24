@@ -11,8 +11,9 @@ issue, and it is downloadable by every Scheduler+ member. It must therefore carr
 what reproduces the CPM pass, and nothing a project reader would be refused elsewhere.
 That still includes real schedule dates (sprint start dates among them, folded into
 ``planned_start``), calendar non-working date ranges, progress and three-point
-estimates. Only this project's network is exported: cross-project dependencies are not,
-so a date set by a program-merged pass may not reproduce from the file.
+estimates. Only this project's network is exported, with the dates that accepted
+dependencies on other projects impose: a start as a start constraint on the task, a finish
+or a milestone's day as an unnamed one-day task linked to it.
 :func:`redact_engine_input` works from an allow-list: every key that
 ``Project/Task/Dependency/Calendar/DateRange.to_dict()`` emits is classified in the
 ``*_FIELDS`` tables below as kept, replaced (a human label) or nulled, and a key the
@@ -234,6 +235,13 @@ class ScheduleBugReportExportView(APIView):
                             "story points nulled."
                         )
                     ),
+                    "external_links_omitted": serializers.BooleanField(
+                        help_text=(
+                            "True when an accepted dependency from another project could not "
+                            "be scheduled, so engine_input holds no task at such a "
+                            "dependency's date."
+                        )
+                    ),
                     "verdict": inline_serializer(
                         name="ScheduleBugReportVerdict",
                         fields={
@@ -286,7 +294,15 @@ class ScheduleBugReportExportView(APIView):
         self.check_object_permissions(request, project)
 
         try:
-            sched_project = _build_cpm_sched_inputs(project, pk)[0]
+            external_links_omitted = False
+            try:
+                sched_project = _build_cpm_sched_inputs(project, pk)[0]
+            except (SchedulerError, ValueError):
+                # A link from another project that cannot be scheduled is when a reporter
+                # needs this file, so export the rest and say so. If the project's own
+                # network is the fault, this raises again.
+                sched_project = _build_cpm_sched_inputs(project, pk, external_links=False)[0]
+                external_links_omitted = True
             document = sched_project.to_dict()
             with cpm_slot() as admitted:
                 if not admitted:
@@ -302,6 +318,7 @@ class ScheduleBugReportExportView(APIView):
                 "format_version": EXPORT_FORMAT_VERSION,
                 "engine_version": engine_version(),
                 "engine_input": redact_engine_input(document),
+                "external_links_omitted": external_links_omitted,
                 "verdict": verdict,
             },
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},

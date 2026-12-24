@@ -42,7 +42,7 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.scheduling.answer_stamp import stamp_answer
-from trueppm_api.apps.scheduling.serializers import AnswerProvenanceSerializer
+from trueppm_api.apps.scheduling.provenance_serializers import AnswerProvenanceSerializer
 
 from . import amend, baselines
 from .models import (

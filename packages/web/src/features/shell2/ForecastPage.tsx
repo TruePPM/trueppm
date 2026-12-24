@@ -116,7 +116,7 @@ function ForecastBody() {
           <SCurveChart {...forecastToSCurveProps(state.result)} />
           {state.result.buckets && state.result.buckets.length > 0 && (
             <HistogramChart
-              title="Finish by week"
+              title="Finish dates"
               buckets={state.result.buckets}
               markers={(['p50', 'p80', 'p95'] as const).map((k) => ({
                 key: k,
