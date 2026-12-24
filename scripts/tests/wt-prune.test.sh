@@ -582,6 +582,114 @@ cp "$D.reflog" "$LOG"
 prune_in "$D"
 check "a landed commit made in the creation second counts" "$([[ ! -d "$P" ]]; echo $?)"
 
+# --- Case 51: which reflog messages count as a commit made here -------------
+# entry <time> <message> [old sha digit]: one reflog line; the new sha is always 1.
+entry() { printf '%040d %040d t <t@example.com> %s +0000\t%s\n' "${3:-0}" 1 "$1" "$2"; }
+echo "Case 51: reflog messages"
+D="$TMP/c51"; mk_unpushed "$D" feat/51-reflog 1
+bundle "$D" feat/51-reflog
+T="$(git -C "$P" log -1 --format=%ct)"
+LOG="$(git -C "$P" rev-parse --path-format=absolute --git-path logs/HEAD)"
+# log_case <removed|kept> <desc> <entry message...>: the log is the creation entry
+# followed by one entry per message.
+log_case() {
+  local want="$1" desc="$2" msg; shift 2
+  back "$D" feat/51-reflog
+  LOG="$(git -C "$P" rev-parse --path-format=absolute --git-path logs/HEAD)"
+  { entry "$T" ""; for msg in "$@"; do entry "$T" "$msg"; done; } > "$LOG"
+  prune_in "$D"
+  if [[ "$want" == removed ]]; then
+    check "$desc: removed" "$([[ ! -d "$P" ]]; echo $?)"
+  else
+    kept_reused "$desc"
+  fi
+}
+for msg in "commit: x" "commit (initial): x" "commit (amend): x" "cherry-pick: x" "revert: Revert \"x\"" "am: x"; do
+  log_case removed "'$msg' is a commit made here" "$msg"
+done
+for msg in "" "rebase (pick): x" "rebase (finish): returning to refs/heads/x" "commit (merge): x" \
+  "merge x: Fast-forward" "reset: moving to x" "checkout: moving from x to y" "pull: Fast-forward" \
+  "pull --rebase (pick): x" "cherry-pick: fast-forward"; do
+  log_case kept "'$msg' is not a commit made here" "$msg"
+done
+# After a commit made here, these moves still carry it.
+for msg in "merge x: Fast-forward" "rebase (start): checkout x" "pull --rebase (pick): x" \
+  "commit (merge): x" "checkout: moving from x to x"; do
+  log_case removed "a commit made here, then '$msg'" "commit: mine" "$msg"
+done
+back "$D" feat/51-reflog
+LOG="$(git -C "$P" rev-parse --path-format=absolute --git-path logs/HEAD)"
+{ entry "$T" ""; entry "$T" "commit: mine"; entry "$T" "reset: moving to HEAD" 1; } > "$LOG"
+prune_in "$D"
+check "a commit made here, then a reset that moves nothing: removed" "$([[ ! -d "$P" ]]; echo $?)"
+
+# --- Case 52: a worktree holding only commits made elsewhere ----------------
+# Its dates are new, so only the reflog tells them from its own. `reset --keep`
+# stands for `reset --hard` here: same reflog entry on a clean tree.
+# moved <dir> <branch> — P, a new worktree with no commit, then a sibling branch
+# `sib` with two commits made after it.
+moved() {
+  mk_unpushed "$1" "$2" 0
+  git -C "$1" checkout -q -b sib; commit_in "$1" s1; commit_in "$1" s2; git -C "$1" checkout -q main
+}
+echo "Case 52: moved onto a sibling, no commit made here"
+n=0
+for how in "merge --ff-only" "reset --keep" "rebase" "cherry-pick --ff main.."; do
+  n=$((n + 1)); D="$TMP/c52-$n"; moved "$D" feat/52-moved
+  if [[ "$how" == cherry-pick* ]]; then
+    git -C "$P" cherry-pick --ff sib~1 sib >/dev/null
+  else
+    # shellcheck disable=SC2086  # $how is a command and its option
+    git -C "$P" $how sib >/dev/null 2>&1
+  fi
+  bundle "$D" sib~1 sib
+  how="${how% main..}"
+  check "$how: precondition — on the sibling's tip, every patch landed" \
+        "$([[ "$(git -C "$P" rev-parse HEAD)" == "$(git -C "$D" rev-parse sib)" && "$(git -C "$D" cherry main feat/52-moved)" != *"+ "* ]]; echo $?)"
+  prune_in "$D"
+  kept_reused "$how onto a sibling that landed"
+done
+
+D="$TMP/c52p"; moved "$D" feat/52-picks
+git -C "$P" reset -q --keep sib; commit_in "$D" newer; git -C "$P" rebase -q main 2>/dev/null
+bundle "$D" feat/52-picks~1 feat/52-picks
+check "rebased sibling commits: precondition — real picks" \
+      "$(grep -q 'rebase (pick): s2' "$(git -C "$P" rev-parse --path-format=absolute --git-path logs/HEAD)"; echo $?)"
+prune_in "$D"
+kept_reused "a sibling's commits rebased onto a newer main"
+
+D="$TMP/c52o"; mk_repo "$D"; P="$(add_wt "$D" feat/52-pushed 0)"
+commit_in "$D" newer; git -C "$P" merge -q --ff-only main; land "$D" feat/52-pushed
+prune_in "$D"
+kept_reused "a once-pushed branch moved onto a newer main"
+
+# Own commits left behind: the branch again holds only the sibling's.
+n=0
+for how in "reset -q --keep sib" "checkout -q -B feat/52-next sib" "update-ref HEAD sib"; do
+  n=$((n + 1)); D="$TMP/c52l-$n"; moved "$D" feat/52-left; commit_in "$P" mine
+  # shellcheck disable=SC2086  # $how is a command and its options
+  git -C "$P" $how
+  # update-ref leaves the index and files behind; make the tree clean again.
+  git -C "$P" read-tree --reset -u HEAD
+  bundle "$D" sib~1 sib
+  prune_in "$D"
+  kept_reused "own commit, then '$how'"
+done
+
+# Twins: the session made a commit of its own, and all of it landed.
+D="$TMP/c52t"; moved "$D" feat/52-own
+git -C "$P" merge -q --ff-only sib; commit_in "$P" mine
+bundle "$D" sib~1 sib feat/52-own
+prune_in "$D"
+check "moved onto a sibling, then a commit made here, all landed: removed" "$([[ ! -d "$P" ]]; echo $?)"
+
+D="$TMP/c52a"; mk_unpushed "$D" feat/52-amended 1
+echo more >> "$P/feat-52-amended-1.txt"; git -C "$P" commit -qam amended --amend
+commit_in "$D" newer; git -C "$P" rebase -q main 2>/dev/null
+bundle "$D" feat/52-amended
+prune_in "$D"
+check "committed, amended and rebased here, landed: removed" "$([[ ! -d "$P" ]]; echo $?)"
+
 # --- Case 41: a status that cannot be read is not a clean one ---------------
 corrupt_index() { printf junk > "$(git -C "$1" rev-parse --path-format=absolute --git-path index)"; }
 status_case() { # status_case <n> <desc> [prune flag]

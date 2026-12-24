@@ -56,10 +56,12 @@
 #                                         Refuses to remove worktrees with
 #                                         uncommitted work. A locked worktree (`git
 #                                         worktree lock`) is always kept, also with
-#                                         --force. So is one with no commit made since
-#                                         it was created (`wt new` on a branch that had
-#                                         already landed) and one whose `git status`
-#                                         fails. If git cannot remove a worktree, prune
+#                                         --force. So is one whose `git status` fails,
+#                                         and one with no commit made in it since it
+#                                         was created (a reused branch, or one only
+#                                         moved onto commits made elsewhere);
+#                                         `wt remove` still removes the last.
+#                                         If git cannot remove a worktree, prune
 #                                         reports it and goes on: it is kept, or, when
 #                                         git deleted part of it and no longer tracks
 #                                         it, named for you to delete by hand. Releases
@@ -1315,19 +1317,36 @@ unpushed_branch_landed() {
   done
 }
 
-# True (0) if no commit was made in the worktree at $1 since it was created: HEAD's
-# committer date is OLDER than the first entry of the worktree's own HEAD reflog.
-# Prune keeps the branch ref and `wt new` reuses it, so a reopened issue starts on a
-# tip that already counts as landed; that worktree is new, not finished. Equal is not
-# older: a commit can follow the creation within the same second. A value that
-# cannot be read is a 0: keep the worktree.
+# True (0) if worktree $1 holds no commit made in it since it was created: prune must keep it,
+# because its session may not have committed yet. Two checks on the worktree's own HEAD reflog,
+# and either one keeps it:
+#   - HEAD's commit is older than the first entry, the worktree's creation. A reopened issue
+#     starts so: prune keeps the branch ref, `wt new` reuses it, and its tip already landed.
+#     An equal time is not older.
+#   - no entry made a commit here that the branch still carries. A session that moved a new
+#     worktree onto a sibling's newer commits (merge --ff-only, reset, rebase) has none. A rebase
+#     entry does not count: it replays a sibling's commits too. A move that does not build on the
+#     old HEAD (reset, switching branch, update-ref) leaves earlier commits behind, so the count
+#     starts again; any message not known to build on it is treated as such a move.
+# If anything cannot be read the answer is true: a false keep only wastes disk.
 worktree_has_no_new_commit() {
-  local path="$1" committed log created
-  committed="$(git -C "$path" log -1 --format=%ct 2>/dev/null)" || return 0
+  local path="$1" log head_time created made
+  head_time="$(git -C "$path" log -1 --format=%ct 2>/dev/null)" || return 0
   log="$(git -C "$path" rev-parse --path-format=absolute --git-path logs/HEAD 2>/dev/null)" || return 0
-  created="$(sed -n '1s/^[^>]*> \([0-9][0-9]*\) .*/\1/p' "$log" 2>/dev/null)" || return 0
-  [[ "$committed" =~ ^[0-9]+$ && "$created" =~ ^[0-9]+$ ]] || return 0
-  (( committed < created ))
+  created="$(LC_ALL=C sed -n '1s/^[^>]*> \([0-9][0-9]*\) .*/\1/p' "$log" 2>/dev/null)" || return 0
+  [[ "$head_time" =~ ^[0-9]+$ && "$created" =~ ^[0-9]+$ ]] || return 0
+  (( head_time >= created )) || return 0
+  # An entry is "<old sha> <new sha> <ident> <time> <zone><TAB><message>".
+  made="$(LC_ALL=C awk '
+    { tab = index($0, "\t"); msg = tab ? substr($0, tab + 1) : "" }
+    msg ~ /^checkout: / { split(msg, w, " "); if (w[4] != w[6]) made = 0; next }
+    $1 != $2 && msg !~ /^(commit|cherry-pick|revert|am|merge|pull|rebase)[: ]/ { made = 0 }
+    msg == "cherry-pick: fast-forward" { next }
+    msg ~ /^(commit|commit [(]initial[)]|commit [(]amend[)]|cherry-pick|revert|am): / { made = 1 }
+    END { print made + 0 }
+  ' "$log" 2>/dev/null)" || return 0
+  [[ "$made" == "1" ]] || return 0
+  return 1
 }
 
 # How branch $1's work reached origin/main, or empty if that cannot be shown (#3747).
@@ -1525,8 +1544,9 @@ cmd_prune() {
       version) merged_note="; local tip is an earlier version of the merged MR" ;;
     esac
 
-    # Landed, but was the work done HERE? Applies to every removal path and also
-    # under --force: a new worktree on a reused branch is someone's, not a leftover.
+    # Also under --force. The work landed, but maybe none of it was made here: a reused
+    # branch starts on a landed tip, a new one can be moved onto a sibling's commits, and
+    # its session may not have committed yet.
     if worktree_has_no_new_commit "$path"; then
       dim "  $branch: no commit since this worktree was created — skipped"
       kept=$((kept + 1))

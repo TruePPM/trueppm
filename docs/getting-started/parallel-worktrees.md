@@ -23,7 +23,9 @@ discipline — stop one session from stomping another's worktree:
    `TRUEPPM_WT_GRACE_MIN` minutes (default **30**) unless you pass `--force`, so
    an agent mid-startup is protected even before it commits anything. A worktree
    whose age cannot be read counts as fresh. After the window, a worktree with no
-   commit made since it was created is still kept, also with `--force`.
+   commit made in it since it was created is still kept, also with `--force`: a
+   reused branch starts on a tip that already landed, and a new one may only have
+   been moved onto another branch's commits.
 3. **Per-worktree test database.** `.envrc` exports a unique
    `TRUEPPM_TEST_DB=test_trueppm_wt_<slug>`, so N worktrees each get their **own**
    Postgres test DB. Parallel `pytest` runs no longer collide on a shared
@@ -629,14 +631,18 @@ another MR. Detection works like this:
    commits and no commit without changes, and no branch of that name is on
    `origin`. A fresh `wt new` with no commits is always kept.
 
-   Whichever way the work landed, a worktree with no commit made since it was
-   created is kept, also with `--force`, and reported as `no commit since this
-   worktree was created`. Prune keeps the branch and `wt new` reuses it, so a
-   reopened issue starts on a tip that already landed. To drop such a worktree,
-   use `scripts/wt remove <issue>`. Prune compares the date of the last commit with
-   the time the worktree was created. If you move a reused branch that was pushed
-   before onto a `main` with a newer commit, that commit counts: only the grace
-   window protects such a worktree until you commit or push.
+   Whichever way the work landed, a worktree with no commit made in it since it
+   was created is kept, also with `--force`, and reported as `no commit since this
+   worktree was created`. This protects a session that has not committed yet. On a
+   reopened issue, `wt new` reuses the branch that prune kept, and its tip already
+   counts as landed. A new worktree moved onto another branch's commits
+   (`merge --ff-only`, `reset --hard`, `rebase`) counts as landed once those
+   commits do. Prune reads this from the worktree's own `HEAD` reflog, so it also
+   keeps a finished worktree whose commits were all made elsewhere, or where a
+   `git reset` to another commit or a branch switch came after the last commit.
+   To drop one of these, use `scripts/wt remove <issue>`. One case is not
+   protected: if you drop all of your own commits in an interactive rebase and keep
+   only another branch's, lock the worktree until you commit again.
 
    Two landed cases cannot be proven and are kept: a branch rebased locally
    before its first push and then changed by a conflict, and a bundled commit
