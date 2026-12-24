@@ -169,9 +169,11 @@ class ContributionKind(enum.StrEnum):
     #: A successor's start-to-finish link bounds the late start.
     SUCCESSOR_SF = "successor_sf"
     #: The task's own ``early_start``, listed as a reference or as the start of the
-    #: slack span in a float derivation.
+    #: slack span in a float derivation. A completed task's late start cites this
+    #: kind too, with the task's own ``late_start``.
     EARLY_START = "early_start"
-    #: The task's own ``early_finish``, listed as a non-binding reference.
+    #: The task's own ``early_finish``, listed as a reference. A completed task's
+    #: late finish cites this kind too, with the task's own ``late_finish``.
     EARLY_FINISH = "early_finish"
     #: The task's own ``late_start``, the far end of the slack span in a float
     #: derivation (never the binding term).
@@ -181,7 +183,8 @@ class ContributionKind(enum.StrEnum):
     SUCCESSOR_FREE_SLACK = "successor_free_slack"
     #: Free float falls back to total float when no live successor bounds the slip.
     TOTAL_FLOAT = "total_float"
-    #: The finish is the start plus the task's remaining duration on its calendar.
+    #: The finish is laid forward from the start on the task's calendar: by the
+    #: remaining duration, or by the full duration for a completed task.
     DURATION_FROM_EARLY_START = "duration_from_early_start"
     #: An FF or SF finish constraint pulled the start back below every start
     #: constraint (the engine's early-finish pullback branch).

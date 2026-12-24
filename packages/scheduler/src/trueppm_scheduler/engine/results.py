@@ -419,10 +419,10 @@ class MonteCarloResult:
     deterministic :func:`schedule` finish by the expected slip (and equals it when
     every task takes exactly its ``duration``). On a network of
     FS/SS links the CPM finish is the earliest any run can finish, so its own
-    probability is low, not even. When all
-    three are equal every run finished on the same date, which is not necessarily
-    the CPM finish: estimates of 12/12/12 against a ``duration`` of 10 all land
-    later than it.
+    probability is low, not even. When every
+    run finishes on the same date all three are equal, and that date is not
+    necessarily the CPM finish: estimates of 12/12/12 against a ``duration`` of 10
+    all land later than it.
 
     Each percentile is an order statistic over the runs' **working-time** finish
     positions (#4204), shown on a day the way :attr:`ScheduleResult.project_finish`

@@ -28,8 +28,10 @@ It's pure Python with just `numpy` underneath — no Django, no web server, no G
 > trueppm-scheduler`) already contain everything marked "From 0.5" except
 > what no tag has yet: the `[Unreleased]` entries of
 > [`CHANGELOG.md`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md)
-> (`Project.children_map`, keyword-only construction of every dataclass, and FF/SF
-> links between tasks on different calendars, which changes some computed dates).
+> (among them `Project.children_map`, `Task.summary_at_day_end`, keyword-only
+> construction of every dataclass, and fixes to FF/SF links between tasks on
+> different calendars, to completed work and to multi-calendar `monte_carlo()`
+> percentiles, which change some computed dates).
 
 ## Features
 

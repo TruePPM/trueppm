@@ -16,19 +16,6 @@ change between releases. Pin an exact version (e.g.
 
 ## [Unreleased]
 
-### Fixed
-
-- **The CLI's Monte Carlo summary no longer states what is false
-  ([#5488](https://gitlab.com/trueppm/trueppm/-/issues/5488)).** "No task carries a
-  three-point estimate" prints only when nothing is sampled. A collapsed result
-  with sampled work (three-point or velocity) says that work does not move the
-  finish only when the date is the CPM finish, and otherwise states both dates. The P50 caption
-  says "later than the CPM finish" only when it is later. `schedule` prints the
-  critical path as a list (`[A, B]`), since it is not one chain. The whole-days
-  refusal now says a JSON duration or lag is a number of seconds, every
-  `project.schema.json` property carries a description with its unit, and `--help`
-  (also on `schedule` and `monte-carlo`) shows a sample project file.
-
 ### Changed
 
 - **Breaking: every exported dataclass is now constructed by keyword only**
@@ -101,6 +88,16 @@ change between releases. Pin an exact version (e.g.
   `project` object `schedule()` returned `result` for, and rebuilt when a task or link
   is added or removed or a list is replaced
   ([#5457](https://gitlab.com/trueppm/trueppm/-/issues/5457)).
+- **The CLI's Monte Carlo summary no longer states what is false
+  ([#5488](https://gitlab.com/trueppm/trueppm/-/issues/5488)).** "No task carries a
+  three-point estimate" prints only when nothing is sampled. A collapsed result
+  with sampled work (three-point or velocity) says that work does not move the
+  finish only when the date is the CPM finish, and otherwise states both dates. The P50 caption
+  says "later than the CPM finish" only when it is later. `schedule` prints the
+  critical path as a list (`[A, B]`), since it is not one chain. The whole-days
+  refusal now says a JSON duration or lag is a number of seconds, every
+  `project.schema.json` property carries a description with its unit, and `--help`
+  (also on `schedule` and `monte-carlo`) shows a sample project file.
 
 ## [0.5.0a2] - 2026-12-15
 
