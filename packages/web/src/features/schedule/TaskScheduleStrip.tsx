@@ -187,6 +187,8 @@ function DurationCell({
   const focusButtonRef = useRef(false);
   // Set on Enter/Esc so the unmount-triggered blur doesn't re-run the commit.
   const skipNextBlurRef = useRef(false);
+  // Whether the user typed during this edit, even back to the same value.
+  const touchedRef = useRef(false);
 
   // Reseed the draft when the committed value changes from outside (WS/CPM).
   useEffect(() => {
@@ -214,11 +216,19 @@ function DurationCell({
 
   const startEdit = () => {
     onClearError();
+    touchedRef.current = false;
     setDraft(String(days));
     setEditing(true);
   };
 
   const commit = (raw: string, viaBlur: boolean) => {
+    // Untouched: send nothing. The server reads a resent duration as a chosen
+    // estimate (#2760). This also keeps the seeded day count from being re-read
+    // as hours.
+    if (!touchedRef.current) {
+      setEditing(false);
+      return;
+    }
     // An explicit `d` or `w` suffix always wins over the picker — a power user
     // who types "2w" means two weeks whichever unit the cell is showing. A bare
     // number is read in the cell's own unit (#2975).
@@ -247,10 +257,8 @@ function DurationCell({
     } else {
       setRoundingNote(null);
     }
-    if (parsed !== days) {
-      onCommit(parsed);
-      setFlash('commit');
-    }
+    onCommit(parsed);
+    setFlash('commit');
     setEditing(false);
   };
 
@@ -306,6 +314,11 @@ function DurationCell({
               px-1 rounded-sm outline-none border border-brand-primary
               focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
               focus-visible:ring-offset-neutral-surface"
+              // onInput, not onChange: React drops onChange when the same
+              // value is typed back over the selection.
+              onInput={() => {
+                touchedRef.current = true;
+              }}
               onChange={(e) => setDraft(e.target.value)}
               onBlur={() => {
                 if (skipNextBlurRef.current) {

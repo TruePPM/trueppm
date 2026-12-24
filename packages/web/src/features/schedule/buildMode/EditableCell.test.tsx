@@ -428,3 +428,46 @@ describe('EditableCell — numeric cell resend (#2760)', () => {
     expect(onCommit).toHaveBeenCalledWith(1);
   });
 });
+
+describe('EditableCell — retype on blur (#2760)', () => {
+  const cell = (onCommit: () => void) =>
+    render(
+      <EditableCell
+        {...baseProps}
+        inputType="duration"
+        value="1"
+        isEditing={true}
+        onCommit={onCommit}
+      />,
+    );
+
+  it('commits the same value retyped, then blurred', () => {
+    const onCommit = vi.fn();
+    cell(onCommit);
+    const input = screen.getByRole('textbox');
+    fireEvent.input(input, { target: { value: '1' } });
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing on an untouched blur', () => {
+    const onCommit = vi.fn();
+    cell(onCommit);
+    fireEvent.blur(screen.getByRole('textbox'));
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Enter', 1],
+    ['Tab', 1],
+    ['Escape', 0],
+  ])('does not send again on the blur after %s', (key, sends) => {
+    const onCommit = vi.fn();
+    cell(onCommit);
+    const input = screen.getByRole('textbox');
+    fireEvent.input(input, { target: { value: '1' } });
+    fireEvent.keyDown(input, { key });
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledTimes(sends);
+  });
+});

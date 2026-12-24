@@ -765,3 +765,36 @@ describe('TaskListRow — reorder handle guards', () => {
     expect(mocks.reorderMutate).not.toHaveBeenCalled();
   });
 });
+
+describe('TaskListRow — untouched numeric cell leaves edit mode (#2760)', () => {
+  const cells = [
+    ['duration', 'Duration: 10 days. Press Enter to edit.'],
+    ['progress', 'Progress: 50%. Press Enter to edit.'],
+  ] as const;
+
+  it.each(cells)('Enter ends %s edit mode without a PATCH', async (column, label) => {
+    const user = userEvent.setup();
+    const { focus } = renderBuild();
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', column);
+    });
+    await user.type(screen.getByLabelText(label), '{Enter}', { skipClick: true });
+
+    expect(focus().state.mode).not.toBe('CellEdit');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(mocks.updateMutate).not.toHaveBeenCalled();
+  });
+
+  it.each(cells)('Tab leaves the %s cell without a PATCH', (column, label) => {
+    const { focus } = renderBuild();
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', column);
+    });
+    fireEvent.keyDown(screen.getByLabelText(label), { key: 'Tab' });
+
+    expect(focus().state.column).not.toBe(column);
+    expect(mocks.updateMutate).not.toHaveBeenCalled();
+  });
+});

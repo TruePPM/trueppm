@@ -1250,6 +1250,12 @@ def test_batch_pull_creates_one_backlog_task_per_item_in_request_order(
     assert events.count("task_created") == 2
     assert events.count("label_created") == 1
     assert [c.args[1] for c in webhooks.call_args_list].count("task.created") == 2
+    status_changed = [
+        c.args[2]["id"]
+        for c in webhooks.call_args_list
+        if c.args[1] == "backlog_item.status_changed"
+    ]
+    assert sorted(status_changed) == sorted([str(first.pk), str(second.pk)])
 
 
 @pytest.mark.django_db

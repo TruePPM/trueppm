@@ -4288,6 +4288,8 @@ function TaskDurationCell({
         }
         buildMode.focus.commitToRow();
       }}
+      // Enter on an untouched value skips onCommit, so leave edit mode here (#2760).
+      onEnterCommit={() => buildMode.focus.commitToRow()}
       onRollback={() => buildMode.focus.rollbackToRow()}
       onTabForward={() => buildMode.focus.tabForward()}
       onTabBackward={() => buildMode.focus.tabBackward()}
@@ -4642,6 +4644,8 @@ function TaskProgressCell({
         }
         buildMode.focus.commitToRow();
       }}
+      // Enter on an untouched value skips onCommit, so leave edit mode here (#2760).
+      onEnterCommit={() => buildMode.focus.commitToRow()}
       onRollback={() => buildMode.focus.rollbackToRow()}
       onTabForward={() => buildMode.focus.tabForward()}
       onTabBackward={() => buildMode.focus.tabBackward()}

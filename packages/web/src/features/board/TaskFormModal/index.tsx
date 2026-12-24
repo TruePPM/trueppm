@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -835,13 +836,21 @@ export function TaskFormModal({
     isPending,
   );
 
+  // The keydown listener below is not re-attached on every render, so it reaches
+  // the submit handler through a ref: ⌘+S must see the current parent, created
+  // id and conflict base version, none of which live in `form`.
+  const submitRef = useRef(handleSubmit);
+  useLayoutEffect(() => {
+    submitRef.current = handleSubmit;
+  });
+
   // ⌘+S submit + Esc dirty-check.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault();
         if (formIsValid && !isPending && !isReadOnly) {
-          void handleSubmit();
+          void submitRef.current();
         }
         return;
       }
@@ -857,11 +866,8 @@ export function TaskFormModal({
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-    // `form` and `durationTouched` keep ⌘+S from submitting a stale closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    form,
-    durationTouched,
     formIsValid,
     isPending,
     isDirty,

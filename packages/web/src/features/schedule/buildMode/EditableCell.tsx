@@ -155,10 +155,16 @@ export function EditableCell({
   const prevEditingRef = useRef(false);
   // Whether the user typed during this edit, even back to the same value.
   const touchedRef = useRef(false);
+  // Set once a key already settled this edit, so the blur fired as the input
+  // unmounts cannot send it a second time.
+  const settledRef = useRef(false);
 
   // Reset draft when the committed value changes from the outside (e.g. WS broadcast).
   useEffect(() => {
-    if (!isEditing) touchedRef.current = false;
+    if (!isEditing) {
+      touchedRef.current = false;
+      settledRef.current = false;
+    }
     if (!isEditing) setDraft(value);
   }, [value, isEditing]);
 
@@ -286,16 +292,20 @@ export function EditableCell({
         ref={inputRef}
         value={draft}
         onInput={() => {
+          settledRef.current = false;
           touchedRef.current = true;
         }}
         onChange={(e) => {
+          settledRef.current = false;
           touchedRef.current = true;
           setDraft(e.target.value);
           onQueryChange?.(e.target.value);
         }}
         onBlur={() => {
-          // Blur outside Enter/Tab/Esc paths — commit silently if value changed.
-          if (draft !== value) tryCommit(draft);
+          // Blur outside Enter/Tab/Esc paths — commit silently if the value
+          // changed, or a numeric cell was retyped to the same value (#2760).
+          if (settledRef.current) return;
+          if (draft !== value || (touchedRef.current && inputType !== 'text')) tryCommit(draft);
         }}
         onKeyDown={(e) => {
           // Caller-supplied bindings get first refusal; a handler that calls
@@ -305,6 +315,7 @@ export function EditableCell({
           if (e.key === 'Enter') {
             e.preventDefault();
             if (tryCommit(draft)) {
+              settledRef.current = true;
               // Commit succeeded (onCommit already ran + caller transitioned to
               // RowFocused). Commit-and-continue: insert a new row and move into
               // its Name cell — sibling below by default, above/child per
@@ -314,12 +325,14 @@ export function EditableCell({
             }
           } else if (e.key === 'Escape') {
             e.preventDefault();
+            settledRef.current = true;
             handleRollback();
           } else if (e.key === 'Tab') {
             e.preventDefault();
             // Commit before advancing — even if invalid, the caller still wants
             // to move focus; we discard the bad draft and keep the prior value.
             tryCommit(draft);
+            settledRef.current = true;
             if (e.shiftKey) onTabBackward();
             else onTabForward();
           } else if (
