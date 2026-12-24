@@ -340,6 +340,7 @@ These rules are enforced at review time. Violations block merge.
 478. **A `fixed` bottom-anchored overlay offsets by `env(safe-area-inset-bottom)` so it clears the iOS home indicator in the installed app, and mounts as an overlay, never as a new row in the shell chrome.** → [rule](../../docs/design/invariants/478-a-fixed-bottom-overlay-clears-the-ios-home-indicator.md)
 483. **A week that is Returned or Not submitted is a neutral outline, never red, and a day total over 10h carries the ◆ check flag plus an outline: glyph and word, never color alone.** → [rule](../../docs/design/invariants/483-returned-and-unsubmitted-are-neutral-and-the-10h-check-flag-is-glyph-and-word.md)
 493. **Grid, Board and Schedule filter through the one `FilterBar` + `useViewFilters`: `sharedFilters.ts` alone reads and writes the URL keys, rows show by the server's `ids`, and a value the view cannot apply is a dashed chip from the capability table.** → [rule](../../docs/design/invariants/493-one-shared-filter-bar-and-the-server-decides-what-matches.md)
+494. **A view shows one hint row, and everyday PM tasks stay inside their flow budgets; `e2e/flow-walk.spec.ts` holds the numbers.** → [rule](../../docs/design/invariants/494-one-hint-row-per-view-and-flow-budgets.md)
 
 ---
 
