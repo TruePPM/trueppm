@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SetURLSearchParams } from 'react-router';
 import { FilterCheck } from '@/components/filters/shared/FilterPanel';
+import { parseSharedFilters, withSharedFilters } from '@/components/filters/shared/sharedFilters';
+import { noticeDroppedFilters } from '@/components/filters/shared/useViewFilters';
 import type { Task } from '@/types';
 import {
   ALL_PRIORITY_BANDS,
@@ -33,11 +35,49 @@ function localPart(facets: FacetFilters): FacetFilters {
   };
 }
 
+/**
+ * The Board ANDs the server's matches with its own filters, so "owner + Unassigned only"
+ * and "Overdue + Due this week" could never show a card. Each pair is mutually exclusive.
+ */
+function sharedSide(params: URLSearchParams): { owner: string; overdue: boolean } {
+  const { filters, ownerNames } = parseSharedFilters(params);
+  return { owner: [...filters.owner, ...ownerNames].join(','), overdue: filters.overdue };
+}
+
+/** `facets` without the values the link's shared keys exclude. Same object when none. */
+function compatible(facets: FacetFilters, params: URLSearchParams): FacetFilters {
+  const { owner, overdue } = sharedSide(params);
+  const dropUnassigned = owner !== '' && facets.assignees.includes(UNASSIGNED);
+  const dropThisWeek = overdue && facets.due.includes('this_week');
+  if (!dropUnassigned && !dropThisWeek) return facets;
+  return {
+    ...facets,
+    assignees: dropUnassigned ? facets.assignees.filter((v) => v !== UNASSIGNED) : facets.assignees,
+    due: dropThisWeek ? facets.due.filter((v) => v !== 'this_week') : facets.due,
+  };
+}
+
+/** Take the excluded Board-local values out of the query string, keeping the shared half. */
+function stripExcluded(params: URLSearchParams): URLSearchParams {
+  const { owner, overdue } = sharedSide(params);
+  const next = new URLSearchParams(params);
+  const strip = (key: string, excluded: string) => {
+    const kept = (next.get(key) ?? '').split(',').filter((v) => v && v.trim() !== excluded);
+    if (kept.length > 0) next.set(key, kept.join(','));
+    else next.delete(key);
+  };
+  if (owner !== '') strip('fa', UNASSIGNED);
+  if (overdue) strip('fd', 'this_week');
+  return next;
+}
+
 function initialFacets(projectId: string | null, params: URLSearchParams): FacetFilters {
   const fromUrl = localPart(parseFacetsFromParams(params));
-  if (paramsHaveFacets(params) || !projectId) return fromUrl;
+  if (paramsHaveFacets(params) || !projectId) return compatible(fromUrl, params);
   try {
-    return localPart(deserializeFacets(localStorage.getItem(facetsStorageKey(projectId))));
+    const stored = localPart(deserializeFacets(localStorage.getItem(facetsStorageKey(projectId))));
+    // A stored preference the link excludes is ignored, not reported and not erased.
+    return compatible(stored, params);
   } catch {
     return EMPTY_FACETS;
   }
@@ -52,8 +92,11 @@ export interface BoardLocalFilters {
   facets: FacetFilters;
   count: number;
   toggle: <K extends keyof FacetFilters>(group: K, value: FacetFilters[K][number]) => void;
-  /** Clears the state; the caller drops the URL keys with {@link dropLocalKeys}. */
-  reset: () => void;
+  /**
+   * Clears the state and returns how to put it back, storage included. The caller drops
+   * the URL keys with {@link dropLocalKeys}.
+   */
+  reset: () => () => void;
   matches: (task: Task, now: Date) => boolean;
   /** Phrases for the PDF footer. */
   summary: string[];
@@ -70,13 +113,22 @@ export function useBoardLocalFilters(
   const [facets, setFacets] = useState(() => initialFacets(projectId, searchParams));
   // Undo puts an earlier query string back; follow it.
   const inUrl = serializeFacets(localPart(parseFacetsFromParams(searchParams)));
-  const lastInUrl = useRef(inUrl);
+  // Null until the opening link has been looked at.
+  const lastInUrl = useRef<string | null>(null);
   useEffect(() => {
-    if (lastInUrl.current === inUrl) return;
+    const fromLink = lastInUrl.current !== inUrl;
+    const opening = lastInUrl.current === null;
     lastInUrl.current = inUrl;
-    const next = deserializeFacets(inUrl);
-    if (activeFacetCount(next) > 0) setFacets(next);
-  }, [inUrl]);
+    const inLink = deserializeFacets(inUrl);
+    const usable = compatible(inLink, searchParams);
+    if (fromLink && !opening && activeFacetCount(usable) > 0) setFacets(usable);
+    if (usable === inLink) return;
+    // Both halves of a pair arrived together: a link, so say what was dropped. When only
+    // the shared half changed, the person picked it here and nothing needs saying.
+    if (fromLink) noticeDroppedFilters(activeFacetCount(inLink) - activeFacetCount(usable));
+    // May lose to the shared filter's own rewrite; this runs again on the next URL.
+    setSearchParams(stripExcluded, { replace: true });
+  }, [inUrl, searchParams, setSearchParams]);
 
   const store = useCallback(
     (next: FacetFilters) => {
@@ -90,12 +142,36 @@ export function useBoardLocalFilters(
     },
     [projectId],
   );
+  // A shared owner or Overdue picked after mount clears its Board-local opposite. Keyed on
+  // the shared side alone, so a Board toggle whose URL write is still pending is left be.
+  const shared = sharedSide(searchParams);
+  const sharedSig = `${shared.owner}|${String(shared.overdue)}`;
+  const lastSharedSig = useRef(sharedSig);
+  useEffect(() => {
+    if (lastSharedSig.current === sharedSig) return;
+    lastSharedSig.current = sharedSig;
+    const next = compatible(facets, searchParams);
+    if (next !== facets) store(next);
+  }, [sharedSig, facets, searchParams, store]);
+
   const write = useCallback(
     (next: FacetFilters) => {
       store(next);
       setSearchParams(
         (prev) => {
-          const params = new URLSearchParams(prev);
+          let params = new URLSearchParams(prev);
+          // Picking Unassigned or Due this week clears its shared opposite.
+          const dropOwner = next.assignees.includes(UNASSIGNED);
+          const dropOverdue = next.due.includes('this_week');
+          const picked = sharedSide(params);
+          if ((dropOwner && picked.owner !== '') || (dropOverdue && picked.overdue)) {
+            const { filters } = parseSharedFilters(params);
+            params = withSharedFilters(params, {
+              ...filters,
+              owner: dropOwner ? [] : filters.owner,
+              overdue: dropOverdue ? false : filters.overdue,
+            });
+          }
           // Labels are a shared key now; only the local groups are written here.
           const label = params.get('fl');
           writeFacetsToParams(params, next);
@@ -120,7 +196,10 @@ export function useBoardLocalFilters(
     facets,
     count: activeFacetCount(facets),
     toggle,
-    reset: () => store(EMPTY_FACETS),
+    reset: () => {
+      store(EMPTY_FACETS);
+      return () => store(facets);
+    },
     matches,
     summary: [
       ...(facets.assignees.length > 0 ? ['Unassigned'] : []),

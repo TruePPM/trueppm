@@ -62,6 +62,15 @@ The filter is in the address bar, so you can copy the link. It will never show a
 than their role already allows. A value the app cannot read will be ignored with a notice.
 An old link that uses `fl=` for labels will still work.
 
+The Board's **priority**, **Due this week** and **Unassigned only** choices are remembered in
+each reader's browser, so a link with only shared filters will still apply the reader's own.
+A remembered choice the link rules out (**Unassigned only** beside an owner, **Due this
+week** beside **Overdue**) will be ignored.
+
+On the Board, an owner can no longer be combined with **Unassigned only**, nor **Overdue**
+with **Due this week**. An older link that combines them will keep the owner or **Overdue**
+and drop the other with a notice.
+
 Naming another person by their **user id** in `owner` (as opposed to picking them in the
 panel) will need the workspace **Admin** role. Everyone can use `owner=me` and the links
 the panel writes.

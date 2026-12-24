@@ -318,19 +318,7 @@ export function Board2Page() {
   const { ids: matchIds, setPanelOpen } = view;
   const activeFilters = view.entries.length + local.count;
   const clearFilters = () => {
-    local.reset();
-    if (view.entries.length > 0) view.clearAll(dropLocalKeys);
-    else {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          dropLocalKeys(next);
-          return next;
-        },
-        { replace: true },
-      );
-      view.filterButtonRef.current?.focus();
-    }
+    view.clearAll({ count: local.count, clearParams: dropLocalKeys, restore: local.reset() });
   };
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -627,11 +615,7 @@ export function Board2Page() {
         </button>
       </Popover>
       {canCompose && (
-        <Button
-          size="sm"
-          className={PAGE_BUTTON}
-          onClick={() => setAdding('NOT_STARTED')}
-        >
+        <Button size="sm" className={PAGE_BUTTON} onClick={() => setAdding('NOT_STARTED')}>
           Add card
         </Button>
       )}

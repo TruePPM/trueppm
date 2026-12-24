@@ -43,6 +43,15 @@ export interface FilterOption {
   color?: string;
 }
 
+/** A view's own filters, cleared and undone together with the shared ones. */
+export interface OwnFilters {
+  /** How many are on, added to the toast's count. */
+  count: number;
+  clearParams: (params: URLSearchParams) => void;
+  /** Puts back what the URL does not hold. */
+  restore: () => void;
+}
+
 export interface ViewFilters {
   capability: FilterViewCapability;
   filters: SharedFilters;
@@ -53,10 +62,10 @@ export interface ViewFilters {
   toggleMine: () => void;
   /**
    * Clears the shared keys, offers Undo, and returns focus to the Filter button. A view that
-   * clears its own keys in the same act passes `alsoClear`: two separate URL writes in one
+   * clears its own keys in the same act passes `own`: two separate URL writes in one
    * tick would overwrite each other.
    */
-  clearAll: (alsoClear?: (params: URLSearchParams) => void) => void;
+  clearAll: (own?: OwnFilters) => void;
   status: TaskMatchStatus;
   /** Matching task ids; null means show every row. Hide or dim by this and nothing else. */
   ids: ReadonlySet<string> | null;
@@ -92,6 +101,12 @@ export interface UseViewFiltersOptions {
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Says that part of a link could not be applied. */
+export function noticeDroppedFilters(count: number): void {
+  const verb = count === 1 ? "wasn't" : "weren't";
+  toast.info(`${plural(count, 'filter')} in the link ${verb} understood`);
+}
 
 function countBy<K>(rows: readonly Task[], keysOf: (t: Task) => K[]): Map<K, number> {
   const counts = new Map<K, number>();
@@ -173,11 +188,7 @@ export function useViewFilters({
       ...ownerNames.filter((name) => !byName.has(name)).map((name) => `owner:${name}`),
     ].filter((token) => !noticed.current.has(token));
     dropped.forEach((token) => noticed.current.add(token));
-    if (dropped.length > 0) {
-      toast.info(
-        `${plural(dropped.length, 'filter')} in the link ${dropped.length === 1 ? "wasn't" : "weren't"} understood`,
-      );
-    }
+    if (dropped.length > 0) noticeDroppedFilters(dropped.length);
     setSearchParams(
       (prev) =>
         withSharedFilters(prev, {
@@ -323,8 +334,9 @@ export function useViewFilters({
   );
 
   const clearAll = useCallback(
-    (alsoClear?: (params: URLSearchParams) => void) => {
-      if (entries.length === 0) return;
+    (own?: OwnFilters) => {
+      const cleared = entries.length + (own?.count ?? 0);
+      if (cleared === 0) return;
       const before = { pathname: location.pathname, search: location.search, hash: location.hash };
       setSearchParams(
         (prev) => {
@@ -332,15 +344,21 @@ export function useViewFilters({
             prev,
             clearedFilters(parseSharedFilters(prev).filters, capability),
           );
-          alsoClear?.(next);
+          own?.clearParams(next);
           return next;
         },
         { replace: true },
       );
       setAnnouncement(`Filters cleared. ${plural(total, 'task')}.`);
       toast.action(
-        `${plural(entries.length, 'filter')} cleared.`,
-        { label: 'Undo', onClick: () => void navigate(before, { replace: true }) },
+        `${plural(cleared, 'filter')} cleared.`,
+        {
+          label: 'Undo',
+          onClick: () => {
+            own?.restore();
+            void navigate(before, { replace: true });
+          },
+        },
         { durationMs: UNDO_MS },
       );
       filterButtonRef.current?.focus();

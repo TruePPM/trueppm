@@ -25,6 +25,8 @@ const h = vi.hoisted(() => ({
   role: 3 as number | null,
   desktop: true,
   toastSuccess: vi.fn(),
+  toastInfo: vi.fn(),
+  toastAction: vi.fn(),
   exportPdf: vi.fn((_node?: unknown, _opts?: { destination?: string }) => Promise.resolve()),
   offline: vi.fn(),
   sprintId: null as string | null,
@@ -113,7 +115,7 @@ vi.mock('@/components/filters/shared/useTaskMatch', async () => {
 });
 // The print path confirms with a toast; mock it so its store update stays out of act().
 vi.mock('@/components/Toast/toast', () => ({
-  toast: { success: h.toastSuccess, error: vi.fn(), info: vi.fn(), action: vi.fn() },
+  toast: { success: h.toastSuccess, error: vi.fn(), info: h.toastInfo, action: h.toastAction },
 }));
 vi.mock('../export/exportBoardPdf', () => ({
   exportBoardPdf: h.exportPdf,
@@ -460,7 +462,11 @@ describe('Board2Page', () => {
 
     it('filters the backlog pane too', () => {
       seed([
-        t({ id: 'Mine', status: 'BACKLOG', assignees: [{ resourceId: KAY, name: 'Kay', units: 1 }] }),
+        t({
+          id: 'Mine',
+          status: 'BACKLOG',
+          assignees: [{ resourceId: KAY, name: 'Kay', units: 1 }],
+        }),
         t({ id: 'Nobody', status: 'BACKLOG' }),
       ]);
       renderWithRouter(<Board2Page />, { initialEntries: ['/?owner=me'] });
@@ -520,6 +526,77 @@ describe('Board2Page', () => {
       toggle('Critical only');
       expect(screen.getByText('In B')).toBeTruthy();
       expect(lane.value).toBe('all');
+    });
+
+    const checked = (name: string | RegExp) =>
+      within(screen.getByRole('dialog')).getByRole<HTMLInputElement>('checkbox', { name }).checked;
+
+    it.each([
+      [`fa=__unassigned__,${ANA}`, 'Unassigned only', /^Ana Ruiz/, ['Anas']],
+      [`owner=${ANA}&fa=__unassigned__`, 'Unassigned only', /^Ana Ruiz/, ['Anas']],
+      ['fd=overdue,this_week', 'Due this week', 'Overdue only', ['Nobody']],
+    ])('keeps the shared half of the link ?%s and says so', (query, local, shared, expected) => {
+      h.toastInfo.mockClear();
+      renderWithRouter(<Board2Page />, { initialEntries: [`/?${query}`] });
+      expect(shown()).toEqual(expected);
+      expect(h.toastInfo).toHaveBeenCalledTimes(1);
+      expect(h.toastInfo).toHaveBeenCalledWith("1 filter in the link wasn't understood");
+      openPanel();
+      expect(checked(local)).toBe(false);
+      expect(checked(shared)).toBe(true);
+    });
+
+    it.each([
+      ['Unassigned only', /^Ana Ruiz/],
+      ['Due this week', 'Overdue only'],
+    ])('choosing %s or its shared opposite clears the other', async (local, shared) => {
+      h.toastInfo.mockClear();
+      renderWithRouter(<Board2Page />);
+      openPanel();
+      toggle(local);
+      toggle(shared);
+      await waitFor(() => expect(checked(local)).toBe(false));
+      expect(checked(shared)).toBe(true);
+      toggle(local);
+      await waitFor(() => expect(checked(shared)).toBe(false));
+      expect(checked(local)).toBe(true);
+      expect(h.toastInfo).not.toHaveBeenCalled();
+    });
+
+    it('ignores a stored value the link excludes, without a notice or erasing it', () => {
+      h.toastInfo.mockClear();
+      const stored = JSON.stringify({
+        assignees: ['__unassigned__'],
+        priority: [],
+        due: [],
+        labels: [],
+      });
+      localStorage.setItem('trueppm.board.p1.facets', stored);
+      renderWithRouter(<Board2Page />, { initialEntries: [`/?owner=${ANA}`] });
+      expect(shown()).toEqual(['Anas']);
+      expect(h.toastInfo).not.toHaveBeenCalled();
+      expect(localStorage.getItem('trueppm.board.p1.facets')).toBe(stored);
+    });
+
+    it.each([
+      ['with a shared filter', `/?owner=${ANA}`, '2 filters cleared.'],
+      ['on its own', '/', '1 filter cleared.'],
+    ])('Undo brings back a restored Board filter %s', (_, entry, message) => {
+      h.toastAction.mockClear();
+      const key = 'trueppm.board.p1.facets';
+      // No card is medium priority, so the board offers Clear filters.
+      localStorage.setItem(
+        key,
+        JSON.stringify({ assignees: [], priority: ['medium'], due: [], labels: [] }),
+      );
+      renderWithRouter(<Board2Page />, { initialEntries: [entry] });
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(shown()).toEqual(['Mine', 'Anas', 'Nobody']);
+      expect(h.toastAction.mock.calls[0]?.[0]).toBe(message);
+      const undo = h.toastAction.mock.calls[0]?.[1] as { onClick: () => void };
+      act(() => undo.onClick());
+      expect(shown()).toEqual([]);
+      expect(localStorage.getItem(key)).toContain('medium');
     });
 
     it('says nothing matches, and Clear filters drops shared and Board-only filters', () => {

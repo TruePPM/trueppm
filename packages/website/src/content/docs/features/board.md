@@ -276,8 +276,13 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
 - **Priority**, **Due this week** and **Unassigned** are the board's own filters, listed under
   **This view only**. They are remembered per project in this browser and don't follow you to
   the Grid. They don't narrow the Backlog pane.
+- **Two pairs can't be combined.** Choosing people in **Owner** clears **Unassigned only**,
+  and **Overdue** clears **Due this week**, and the other way round. The older board could
+  show both of a pair together; this one can't.
 - **Older filtered links keep working.** `?fa=`, `?fl=` and `?fd=overdue` are read and
   rewritten to the new names; anything in a link that can't be read is dropped with a notice.
+  A link that combines a pair above keeps the owner or **Overdue** half and drops the other,
+  with the same notice.
 - **Four equal columns** that fit at 1440 and 1024 pixels wide with no sideways
   scroll. The column header stays in view and shows the name, the card count and
   the WIP limit; hover or focus **WIP** for its definition. A column over its limit
