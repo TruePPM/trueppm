@@ -117066,6 +117066,13 @@
                         "description": "Whether a write that dates this task would be refused (sprint sovereignty).\n\n``True`` when the task has no ``planned_start``, is BACKLOG status, and belongs\nto a PLANNED or ACTIVE sprint: its timing comes from the sprint, so setting\n``planned_start`` or ``planned_finish`` is refused with\n``sprint_committed_dates_locked`` for every role. Committed (non-BACKLOG)\nsprint tasks and tasks that already have a date are not affected.",
                         "readOnly": true
                     },
+                    "effective_start_floor": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "The date the scheduler will not start this task before, or null when nothing holds it: the task's own `planned_start`, else the start date of the sprint it is in. A milestone takes no sprint floor, and neither does a task in a canceled or deleted sprint. Read-only, derived from `planned_start` and the sprint.",
+                        "readOnly": true
+                    },
                     "custom_fields": {
                         "type": "object",
                         "description": "Per-task custom-field values keyed by field id. Value type follows the field's field_type (string/number/bool/ISO-date/option-key/array/{id,name,initials} person). Unset fields are omitted.",
@@ -117202,6 +117209,7 @@
                     "early_finish",
                     "early_start",
                     "edited_at",
+                    "effective_start_floor",
                     "estimate_authority",
                     "estimate_status",
                     "external_link_summary",
@@ -120512,6 +120520,13 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "effective_start_floor": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "The date the scheduler will not start this task before, or null when nothing holds it: the task's own `planned_start`, else the start date of the sprint it is in. A milestone takes no sprint floor, and neither does a task in a canceled or deleted sprint. Read-only, derived from `planned_start` and the sprint.",
+                        "readOnly": true
+                    },
                     "is_summary": {
                         "type": "boolean",
                         "readOnly": true,
@@ -120571,6 +120586,7 @@
                     "duration_is_placeholder",
                     "early_finish",
                     "early_start",
+                    "effective_start_floor",
                     "estimate_status",
                     "executor_kind",
                     "free_float",
@@ -121661,6 +121677,13 @@
                         "description": "Whether a write that dates this task would be refused (sprint sovereignty).\n\n``True`` when the task has no ``planned_start``, is BACKLOG status, and belongs\nto a PLANNED or ACTIVE sprint: its timing comes from the sprint, so setting\n``planned_start`` or ``planned_finish`` is refused with\n``sprint_committed_dates_locked`` for every role. Committed (non-BACKLOG)\nsprint tasks and tasks that already have a date are not affected.",
                         "readOnly": true
                     },
+                    "effective_start_floor": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "The date the scheduler will not start this task before, or null when nothing holds it: the task's own `planned_start`, else the start date of the sprint it is in. A milestone takes no sprint floor, and neither does a task in a canceled or deleted sprint. Read-only, derived from `planned_start` and the sprint.",
+                        "readOnly": true
+                    },
                     "custom_fields": {
                         "type": "object",
                         "description": "Per-task custom-field values keyed by field id. Value type follows the field's field_type (string/number/bool/ISO-date/option-key/array/{id,name,initials} person). Unset fields are omitted.",
@@ -121804,6 +121827,7 @@
                     "early_finish",
                     "early_start",
                     "edited_at",
+                    "effective_start_floor",
                     "estimate_authority",
                     "estimate_status",
                     "external_link_summary",

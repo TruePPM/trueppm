@@ -147,6 +147,11 @@ export interface Task {
    * stays null until a PM (or a drag-to-promote gesture) sets a date.
    * The Unscheduled gutter filter (#317) uses this. */
   plannedStart?: string | null;
+  /** ISO date string — the start-no-earlier-than date the server schedules this
+   * task with (wire `effective_start_floor`): `plannedStart`, else the start of
+   * the sprint it is in (ADR-0168). The drag preview floors a task it pulls
+   * earlier at this. Never drawn: a sprint floor is not a committed date. */
+  effectiveStartFloor?: string | null;
   duration: number;
   /**
    * Unit this task's duration is entered and displayed in (#2975).
@@ -654,6 +659,25 @@ export interface TaskLink {
    * within-project edge. `undefined`/`false` in single-project views.
    */
   crossProject?: boolean;
+  /**
+   * Set only on a link whose predecessor is in ANOTHER project of the program: the
+   * stored dates the API discloses for it (the ADR-0120 D5 card), which is all this
+   * client holds about that task. `useScheduleTasks` returns such links as
+   * `externalLinks`, never in `links`, so `links` keeps meaning "links whose
+   * predecessor is a loaded task". Null when that task has no dates today: the link
+   * holds nothing and neither list returns it, but the cache keeps it so that a
+   * recalculation which dates the task is known to matter here.
+   */
+  externalPredecessor?: ExternalLinkAnchor | null;
+}
+
+/** The stored dates of a predecessor in another project (see {@link TaskLink.externalPredecessor}). */
+export interface ExternalLinkAnchor {
+  /** The server's `early_start`: the start of the task's remaining work. */
+  start: string;
+  finish: string;
+  isMilestone: boolean;
+  milestoneAtDayEnd: boolean;
 }
 
 /**
@@ -1361,6 +1385,13 @@ export interface DragCascadeSummary {
    * `draggedStart` only when this equals the drop being committed (#5194).
    */
   draggedStartFor?: string | null;
+  /**
+   * True when a task in another project is what holds `draggedStart`: without that
+   * link the preview would place the task earlier. The client cannot tell whether
+   * the server applies the link (it leaves out a project still in draft), so a drop
+   * held this way is never refused in the browser.
+   */
+  heldByOtherProject?: boolean;
 }
 
 /** Drag state machine phases */

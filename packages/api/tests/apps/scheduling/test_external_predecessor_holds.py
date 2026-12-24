@@ -468,6 +468,28 @@ def test_what_the_program_pass_leaves_out_holds_nothing(held: World, change: str
     assert task.planned_start is None
 
 
+@pytest.mark.parametrize("draft", [False, True])
+def test_an_early_drop_is_saved_and_only_an_active_project_holds_it(
+    held: World, draft: bool
+) -> None:
+    """The browser cannot see that a project is a draft, so it sends the drop either way."""
+    if draft:
+        Project.objects.filter(pk=held.a.pk).update(lifecycle=ProjectLifecycle.DRAFT)
+    ProjectMembership.objects.filter(project=held.b, user=held.user).update(role=Role.ADMIN)
+    drop = date(2026, 3, 16)
+    response = held.client.patch(
+        f"/api/v1/tasks/{held.b1.pk}/", {"planned_start": drop.isoformat()}, format="json"
+    )
+    assert response.status_code == 200, response.data
+    if draft:
+        _run_schedule(str(held.b.pk))
+    else:
+        _run_program_schedule(str(held.program.pk))
+    held.b1.refresh_from_db()
+    assert held.b1.planned_start == drop
+    assert held.b1.early_start == (drop if draft else B1_START)
+
+
 def test_a_summary_link_holds_the_leaves_and_cites_the_linked_task() -> None:
     world = World()
     # A1 becomes a phase over one leaf, B1 a phase over two.

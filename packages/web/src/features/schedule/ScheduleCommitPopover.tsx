@@ -25,6 +25,13 @@ export type CommitAction =
       kind: 'reschedule';
       oldStartIso: string;
       newStartIso: string;
+      /**
+       * The start-no-earlier-than date Confirm saves, set only when a task in another
+       * project holds the preview later than the drop. The bar then shows the held
+       * date, so the popover also names the date being saved and who holds the task.
+       * When the dates do not change on screen, the saved date replaces the move line.
+       */
+      heldSaveIso?: string;
       /** The preview worker's cascade summary — downstream count and finish shift (#4314). */
       cascade?: DragCascadeSummary | null;
     }
@@ -233,6 +240,29 @@ export function ScheduleCommitPopover({
       : 'Resize task?';
   const verb = action.kind === 'reschedule' ? 'Reschedule' : 'Resize';
 
+  const heldSaveIso = action.kind === 'reschedule' ? action.heldSaveIso : undefined;
+  // Only the dates are monospaced; the sentences around them are prose.
+  const date = (iso: string) => <span className="tppm-mono">{formatShortDate(iso)}</span>;
+  const savesLine = heldSaveIso ? (
+    <>
+      {demoRefusal ? 'Start' : 'Saves: start'} no earlier than {date(heldSaveIso)}
+    </>
+  ) : null;
+  const staysPut =
+    action.kind === 'reschedule' &&
+    Boolean(heldSaveIso) &&
+    action.oldStartIso === action.newStartIso;
+  const heldNote =
+    action.kind === 'reschedule' && heldSaveIso && !demoRefusal ? (
+      <>
+        {!staysPut && <div>{savesLine}</div>}
+        <div>
+          A task in another project holds this one at {date(action.newStartIso)}. After you save,
+          the schedule is recalculated and may keep it there.
+        </div>
+      </>
+    ) : null;
+
   const changeText =
     action.kind === 'reschedule'
       ? `${formatShortDate(action.oldStartIso)} → ${formatShortDate(action.newStartIso)}`
@@ -263,9 +293,13 @@ export function ScheduleCommitPopover({
       aria-describedby={
         demoRefusal
           ? 'schedule-commit-demo-notice'
-          : cascadeText
-            ? 'schedule-commit-change schedule-commit-cascade'
-            : 'schedule-commit-change'
+          : [
+              'schedule-commit-change',
+              heldNote && 'schedule-commit-held',
+              cascadeText && 'schedule-commit-cascade',
+            ]
+              .filter(Boolean)
+              .join(' ')
       }
       // ADR-0064 — Schedule canvas overlays are desktop-only.
       className="fixed z-[70] hidden lg:block bg-neutral-surface border border-neutral-border rounded-card p-3"
@@ -277,10 +311,20 @@ export function ScheduleCommitPopover({
 
       <div
         id="schedule-commit-change"
-        className="mt-1 text-xs text-neutral-text-secondary tppm-mono"
+        className={`mt-1 text-xs text-neutral-text-secondary${staysPut ? '' : ' tppm-mono'}`}
       >
-        {changeText}
+        {staysPut ? savesLine : changeText}
       </div>
+
+      {heldNote && (
+        <div
+          id="schedule-commit-held"
+          data-testid="commit-popover-held"
+          className="mt-0.5 text-xs text-neutral-text-secondary"
+        >
+          {heldNote}
+        </div>
+      )}
 
       {cascadeText && (
         <div

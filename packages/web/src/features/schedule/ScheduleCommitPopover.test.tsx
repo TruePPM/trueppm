@@ -102,6 +102,37 @@ describe('ScheduleCommitPopover', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
+  it('names the date being saved and the hold when another project keeps the task in place', () => {
+    renderPopover({
+      action: makeRescheduleAction({
+        oldStartIso: '2026-06-05',
+        newStartIso: '2026-06-05',
+        heldSaveIso: '2026-05-20',
+      }),
+    });
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      /^Saves: start no earlier than May 20 A task in another project holds this one at Jun 5 ?\. After you save, the schedule is recalculated and may keep it there\.$/,
+    );
+    expect(screen.queryByText(/→/)).toBeNull();
+    // Only the dates are monospaced, not the sentences around them.
+    expect(screen.getByText('May 20')).toHaveClass('tppm-mono');
+    expect(screen.getByText('May 20').parentElement).not.toHaveClass('tppm-mono');
+  });
+
+  it('keeps the move line and names the saved date when another project holds part of the move', () => {
+    renderPopover({
+      action: makeRescheduleAction({
+        oldStartIso: '2026-05-17',
+        newStartIso: '2026-06-05',
+        heldSaveIso: '2026-05-20',
+      }),
+    });
+    expect(screen.getByText('May 17 → Jun 5')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      /May 17 → Jun 5 Saves: start no earlier than May 20 A task in another project holds this one at Jun 5 ?\./,
+    );
+  });
+
   it('renders the Resize title and duration range for resize actions', () => {
     renderPopover({ action: makeResizeAction() });
     expect(screen.getByText('Resize task?')).toBeInTheDocument();

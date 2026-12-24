@@ -12,11 +12,15 @@
  *    not its finish, so the popover and the live region announce no downstream
  *    move.
  *
+ *  - #5460: a sprint task with no date of its own stops at its sprint start.
+ *  - #5462: a predecessor in another project of the program holds its successor.
+ *
  * Monday-to-Friday calendar; 2027-03-01 is a Monday.
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setupTaskStore } from './fixtures/task-store';
 
 const PROJECT_ID = 'e2e-prevfloor-0000-0000-0000-000000005458';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -207,5 +211,123 @@ test.describe('Schedule preview follows the server floors (#5458, #5459)', () =>
       /^No downstream tasks move; finish unchanged/,
     );
     await expect(live).not.toHaveText(/slips/);
+  });
+});
+
+test.describe('Schedule preview holds a task at its sprint and at other projects (#5460, #5462)', () => {
+  /** An accepted link from a task in another project, with the card the API sends. */
+  function incomingLink(successor: string) {
+    const card = (id: string, title: string, projectId: string, start: string, finish: string) => ({
+      id,
+      title,
+      hex_id: 'T-1',
+      project_id: projectId,
+      project_name: projectId === PROJECT_ID ? 'Preview Floors Project' : 'Site Works',
+      is_milestone: false,
+      early_start: start,
+      early_finish: finish,
+      is_critical: false,
+      milestone_at_day_end: false,
+    });
+    return {
+      id: 'dep-ext',
+      predecessor: 'ext1',
+      successor,
+      dep_type: 'FS',
+      lag: 0,
+      pending_acceptance: false,
+      predecessor_card: card('ext1', 'Permit', 'other-project', '2027-03-01', '2027-03-12'),
+      successor_card: card(successor, 'Pour slab', PROJECT_ID, '2027-03-15', '2027-03-17'),
+    };
+  }
+  const local = { id: 'dep1', predecessor: 'pf1', successor: 'pf2', dep_type: 'FS', lag: 0 };
+  // A (10d, 03-01 .. 03-12) -FS-> B (3d, 03-15 .. 03-17).
+  const excavate = task('pf1', 'Excavate', '2027-03-01', '2027-03-12', 10);
+  const pour = (extra: Record<string, unknown> = {}) =>
+    task('pf2', 'Pour slab', '2027-03-15', '2027-03-17', 3, { predecessor_count: 1, ...extra });
+
+  /** Shorten "Excavate" by `days` calendar days and return the popover's cascade line. */
+  async function shorten(page: Page, days: number) {
+    const a = await barRect(page, 'Excavate');
+    await pointerGesture(page, a.x + a.width - 4, a.y + a.height / 2, (-days * a.width) / 12);
+    await expect(page.getByRole('dialog', { name: /Resize task/ })).toBeVisible({ timeout: 5_000 });
+    return page.getByTestId('commit-popover-cascade');
+  }
+
+  test('a sprint task is pulled in only as far as its sprint start', async ({ page }) => {
+    await open(page, null, [excavate, pour({ effective_start_floor: '2027-03-08' })], [local]);
+    // 10d -> 3d. The server puts B at 03-08 .. 03-10, a week earlier, not at 03-04.
+    await expect(await shorten(page, 9)).toHaveText(/^1 downstream task moves; finish 7d earlier/);
+  });
+
+  test('a task also waiting on another project does not move', async ({ page }) => {
+    await open(page, null, [excavate, pour()], [local, incomingLink('pf2')]);
+    // 10d -> 2d. The server holds B behind Permit.
+    await expect(await shorten(page, 10)).toHaveText(/^No downstream tasks move; finish unchanged/);
+  });
+
+  /** Drop "Pour slab" a week early, on Mon 03-08. */
+  async function dropPourEarly(page: Page) {
+    const scale = await barRect(page, 'Excavate');
+    const bar = await barRect(page, 'Pour slab');
+    await pointerGesture(
+      page,
+      bar.x + bar.width / 2,
+      bar.y + bar.height / 2,
+      (-7 * scale.width) / 12,
+    );
+    return bar;
+  }
+
+  for (const draft of [false, true]) {
+    test(`a drop only another project holds is saved, and the server ${draft ? 'moves' : 'holds'} the task`, async ({
+      page,
+    }) => {
+      // Excavate is there to set the scale; only Permit holds the dropped task.
+      const tasks = [excavate, pour()];
+      await open(page, null, tasks, [incomingLink('pf2')]);
+      const store = await setupTaskStore(page, {
+        tasks,
+        // The recalculation: a draft project's task holds nothing on the server.
+        applyPatch: (body, row) => ({
+          ...row,
+          ...body,
+          ...(draft ? { early_start: '2027-03-08', early_finish: '2027-03-10' } : {}),
+        }),
+      });
+      const before = await dropPourEarly(page);
+
+      const dialog = page.getByRole('dialog', { name: /Reschedule task/ });
+      await expect(dialog.locator('#schedule-commit-change')).toHaveText(
+        'Saves: start no earlier than Mar 8',
+      );
+      await expect(page.getByTestId('commit-popover-held')).toContainText(
+        'A task in another project holds this one at Mar 15.',
+      );
+      const reread = page.waitForResponse(
+        (r) => r.request().method() === 'GET' && /\/api\/v1\/tasks\/\?/.test(r.url()),
+      );
+      await dialog.getByRole('button', { name: 'Reschedule' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByText('Saved: start no earlier than Mar 8.')).toBeVisible();
+      expect(store.patches).toEqual([{ planned_start: '2027-03-08' }]);
+      // The bar ends at the dates the server returned.
+      await reread;
+      const shift = async () => Math.round((await barRect(page, 'Pour slab')).x - before.x);
+      if (draft) await expect.poll(shift).toBeLessThan(-10);
+      else expect(await shift()).toBe(0);
+    });
+  }
+
+  test('a drop a task in this project also holds is refused, and nothing is saved', async ({
+    page,
+  }) => {
+    const tasks = [excavate, pour()];
+    await open(page, null, tasks, [local, incomingLink('pf2')]);
+    const store = await setupTaskStore(page, { tasks });
+    await dropPourEarly(page);
+    expect(store.patches).toEqual([]);
+    await expect(page.getByText(/can't start before .*15/)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByRole('dialog', { name: /Reschedule task/ })).toHaveCount(0);
   });
 });
