@@ -54,6 +54,7 @@ directory outside it, or the result is a false negative.
 - `/wave` implementers and completeness auditors are started from the main checkout and work in
   sibling worktrees, so **no path rule loads for them on its own**, and nested `CLAUDE.md` files
   would not either. The root pointers, the `/wave` brief and the two agent definitions tell them
-  to Read the matching rules file. That is an instruction, not a guarantee.
+  to Read the matching rules file, plus `packages/web/CLAUDE.md` or `packages/api/CLAUDE.md` for
+  files in those trees. That is an instruction, not a guarantee.
 - A rule that applies before any matching file is opened (git, claims, never merge, the
   OSS/Enterprise boundary, release labels, pre-push) stays in root `CLAUDE.md`.

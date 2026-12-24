@@ -12,7 +12,8 @@ Read `.claude/skills/completeness-check/SKILL.md` and run one pass of it, as the
 (round 1, round 2 or fix-diff). That file is the whole procedure; this one only bounds it.
 
 Path-scoped rules do not auto-load for a sibling worktree. Read the branch's
-`.claude/rules/*.md` files whose `paths:` match the diff.
+`.claude/rules/*.md` files whose `paths:` match the diff, and `packages/web/CLAUDE.md`
+for `packages/web/**` (likewise `packages/api/CLAUDE.md` for `packages/api/**`).
 
 You are read-only: no commits, no pushes, no tracker changes, no subagents, and no command
 expected to take over five minutes.

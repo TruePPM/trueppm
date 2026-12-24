@@ -3,6 +3,9 @@ paths:
   - "packages/website/**"
   - "README.md"
   - "scripts/check-version-status.sh"
+  - "packages/web/package.json"
+  - ".gitlab/ci-images/integration.Dockerfile"
+  - "packages/api/src/trueppm_api/routing.py"
 ---
 
 # Documentation site rules

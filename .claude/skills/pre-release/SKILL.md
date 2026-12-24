@@ -332,7 +332,7 @@ Run all agents above in 3 parallel waves **with gate checks between waves**. A g
 2. If any 🔴 findings exist:
    - Present them to the user in the consolidated report format (summary + blocking section only).
    - Ask: "Wave 1 found N blocking issue(s) against $WORKING_RELEASE. Fix these first, or continue the audit? (fix first / continue)"
-   - If "fix first" → stop here. Run Step 3 (GitLab issue check) for the Wave 1 findings only, then run Step 4 gate check. Do not launch Wave 2.
+   - If "fix first" → stop here. Run Step 3 (GitLab issue check) for the Wave 1 findings only, then Step 3.5 (record yield for the agents launched), then run Step 4 gate check. Do not launch Wave 2.
    - If "continue" → proceed to Wave 2.
 3. If no 🔴 findings → proceed to Wave 2 immediately (no prompt needed).
 
@@ -344,7 +344,7 @@ Run all agents above in 3 parallel waves **with gate checks between waves**. A g
 2. If any 🔴 findings exist:
    - Present them (along with any Wave 1 blockers) in the consolidated format.
    - Ask: "Wave 2 found N additional blocking issue(s) against $WORKING_RELEASE. Fix these first, or continue the audit? (fix first / continue)"
-   - If "fix first" → stop here. Run Step 3 for all findings so far, then Step 4. Do not launch Wave 3.
+   - If "fix first" → stop here. Run Step 3 for all findings so far, then Step 3.5, then Step 4. Do not launch Wave 3.
    - If "continue" → proceed to Wave 3.
 3. If no 🔴 findings → proceed to Wave 3 immediately.
 
@@ -539,7 +539,7 @@ cost, and that judgment is the maintainer's. With fewer than four complete runs 
 If the audit type was `full`:
 
 - If any 🔴 blocking findings remain unresolved against $WORKING_RELEASE → **do not proceed to `/release`**. Tell the user: "Pre-release audit found N blocking issue(s) against $WORKING_RELEASE. Resolve these before running `/release`."
-- If only 🟡 findings remain → advise the user to triage them, then they may proceed to `/release`
+- If only 🟡 findings remain and nothing is INCOMPLETE → advise the user to triage them, then they may proceed to `/release`
 - If any agent is **INCOMPLETE** → the audit has not passed for that area. Re-run that agent, or have the user accept the gap by name, and record the acceptance in the report.
 - If all findings are 🟢 and nothing is Incomplete → "Pre-release audit passed. You may proceed to `/release` for $WORKING_RELEASE."
 - **Blind spot: this audit says nothing about tag-only jobs** (`*:publish*`, `release:create`, `release:github` (unproven until the first real tag, #5371), `tag:wait-for-main`, `scheduler:release`, `mcp:release`, `pages`, Helm OCI chart resolution, PyPI project binding). They run only from the tag commit's CI file, so no audit of the tree can exercise them, and a clean report here is not evidence about them. Say so when reporting a pass, and point the user at the `/release` Step 1 checklist items on tag-only jobs (the inventory, `ci:*-probe`/smoke runs, the chart resolution check, and the re-cut warning).

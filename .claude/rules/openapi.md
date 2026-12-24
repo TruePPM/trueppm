@@ -1,8 +1,8 @@
 ---
 paths:
   - "docs/api/**"
-  - "packages/api/**/serializers*.py"
-  - "packages/api/**/views*.py"
+  - "packages/api/**/*serializers*.py"
+  - "packages/api/**/*views*.py"
   - "packages/api/**/urls.py"
   - "scripts/export-openapi.sh"
 ---

@@ -19,7 +19,9 @@ the brief's fast-path gates inline (`/wave` Step 4) and do not re-delegate: spaw
 when the brief names a gate batch for you to spawn, and nothing else.
 
 Path-scoped rules do not auto-load in your worktree. Before touching a file, Read each
-`<worktree>/.claude/rules/*.md` whose `paths:` frontmatter matches it.
+`<worktree>/.claude/rules/*.md` whose `paths:` frontmatter matches it, and
+`<worktree>/packages/web/CLAUDE.md` for `packages/web/**` (likewise
+`<worktree>/packages/api/CLAUDE.md` for `packages/api/**`).
 
 ## The turn ceiling
 

@@ -12,7 +12,7 @@ Self-hosted open-core Project, Program, and Portfolio Management (P3M) platform.
 
 ## Path-scoped rules (`.claude/rules/`)
 
-Rules that apply to one tree live in `.claude/rules/*.md` and are loaded by Claude Code only when a matching file is read, written or edited **under the directory the session started in**. A session or subagent started in the main checkout and working in a sibling worktree (`../trueppm-wt/...`, every `/wave` implementer) gets **none** of them automatically, and nor does `grep` or `sed -i` on a matching file. So each pointer below is an instruction: **Read the named file from your own worktree before you touch that tree.** Evidence: `docs/harness/claude-rules-loading.md`.
+Rules that apply to one tree live in `.claude/rules/*.md` and are loaded by Claude Code only when a matching file is read, written or edited **under the directory the session started in**. A session or subagent started in the main checkout and working in a sibling worktree (`../trueppm-wt/...`, every `/wave` implementer) gets **none** of them automatically, and nor does `grep` or `sed -i` on a matching file. So each pointer below is an instruction: **Read the named file from your own worktree before you touch that tree.** Nested `CLAUDE.md` files do not load there either: also Read `packages/web/CLAUDE.md` for `packages/web/**`, and `packages/api/CLAUDE.md` for `packages/api/**`. Evidence: `docs/harness/claude-rules-loading.md`.
 
 ## Architecture
 
@@ -282,7 +282,7 @@ Read [`.claude/rules/openapi.md`](.claude/rules/openapi.md) before regenerating 
 
 ### Version-status tense
 
-Read [`.claude/rules/docs.md`](.claude/rules/docs.md) before editing `packages/website/` or `README.md`. Behavior not in the latest tag is written in future tense and declares `documentedFor: "0.X"` with a `Ships in 0.X` callout; never promote a version to `## Shipped` on an alpha.
+Read [`.claude/rules/docs.md`](.claude/rules/docs.md) before editing `packages/website/` or `README.md`, or before changing `routing.py` or the WebSocket event taxonomy (never advertise an event no client can reach). Behavior not in the latest tag is written in future tense and declares `documentedFor: "0.X"` with a `Ships in 0.X` callout; never promote a version to `## Shipped` on an alpha.
 
 ### Mandatory skills for docs work
 - **`docs-writer`** for any change touching `packages/website/src/content/docs/features/`, `packages/website/src/content/docs/getting-started/`, `packages/website/src/content/docs/architecture/`, or `packages/website/src/content/docs/administration/` — the **published, gated** tree. `docs/` holds ADRs, specs and design records; it is not a second copy of the product docs, and `docs:tree-split` fails if it becomes one (#2928)
