@@ -10,6 +10,7 @@ from dataclasses import (
     dataclass,
     replace,
 )
+from datetime import timedelta
 from typing import (
     Any,
 )
@@ -219,6 +220,13 @@ def collect_leaves(
             reachable from ``task_id``, or the subtree fans out to more than
             ``MAX_EXPANDED_EDGES`` root-to-leaf paths.
     """
+    if not isinstance(task_id, str):
+        raise InvalidScheduleInput(f"task_id must be a string, got {_short_repr(task_id)}.")
+    if not isinstance(children_map, dict):
+        raise InvalidScheduleInput(
+            f"children_map must be a dict of summary id -> child ids "
+            f"(got {type(children_map).__name__})."
+        )
     leaves: list[str] = []
     # Number of root-to-leaf paths below each fully expanded node.
     path_count: dict[str, int] = {}
@@ -246,6 +254,13 @@ def collect_leaves(
             path_count[node] = total
             continue
         children = children_map.get(node)
+        # Checked where it is read, so the cost follows the subtree walked rather than
+        # the whole map. A string would otherwise iterate as child ids (#5470).
+        if children is not None and not isinstance(children, list | tuple):
+            raise InvalidScheduleInput(
+                f"children_map[{_short_repr(node)}] must be a list of child ids (got "
+                f"{_short_repr(children)})."
+            )
         if not children:
             if node not in path_count:
                 path_count[node] = 1
@@ -261,6 +276,11 @@ def collect_leaves(
         stack.append((node, True))
         # Push children in reverse so they pop in declared order (stable output).
         for child_id in reversed(children):
+            if not isinstance(child_id, str):
+                raise InvalidScheduleInput(
+                    f"children_map[{_short_repr(node)}] contains a non-string child id "
+                    f"(got {type(child_id).__name__}: {_short_repr(child_id)})."
+                )
             stack.append((child_id, False))
     return leaves
 
@@ -354,6 +374,36 @@ def _expansion_exceeds_bound(
     return False
 
 
+def _check_expand_inputs(tasks: object, deps: object) -> None:
+    """Refuse a ``tasks`` / ``deps`` argument of the wrong shape (#5470).
+
+    ``find_cycle`` already guards its own entry point; this is the same guard for the
+    two sequences this function reads, so a wrong type is an ``InvalidScheduleInput``
+    and not the bare ``TypeError`` / ``AttributeError`` the first attribute access raised.
+    """
+    for name, seq, kind in (("tasks", tasks, Task), ("deps", deps, Dependency)):
+        if not isinstance(seq, list | tuple):
+            raise InvalidScheduleInput(f"{name} must be a list, got {type(seq).__name__}.")
+        for item in seq:
+            if not isinstance(item, kind):
+                raise InvalidScheduleInput(
+                    f"{name} must hold only {kind.__name__} objects, got {_short_repr(item)}."
+                )
+    for task in tasks:  # type: ignore[attr-defined]
+        if not isinstance(task.id, str):
+            raise InvalidScheduleInput(f"task id must be a string, got {_short_repr(task.id)}.")
+    for dep in deps:  # type: ignore[attr-defined]
+        if not isinstance(dep.predecessor_id, str) or not isinstance(dep.successor_id, str):
+            raise InvalidScheduleInput(
+                "dependency ids must be strings, got "
+                f"{_short_repr(dep.predecessor_id)} -> {_short_repr(dep.successor_id)}."
+            )
+        if not isinstance(dep.lag, timedelta):
+            raise InvalidScheduleInput(
+                f"dependency lag must be a timedelta, got {_short_repr(dep.lag)}."
+            )
+
+
 def expand_summary_dependencies(
     tasks: list[Task],
     deps: list[Dependency],
@@ -424,6 +474,7 @@ def expand_summary_dependencies(
             ``[pred, succ, pred]``, or ``[pred, pred]`` when both endpoints are
             the same id.
     """
+    _check_expand_inputs(tasks, deps)
     summary_ids = set(children_map) if isinstance(children_map, dict) else set()
     # Leaf-to-leaf duplicates are a user error whether or not the WBS has a summary
     # (#5019): schedule() refuses them, so the verdict must not hinge on children_map.

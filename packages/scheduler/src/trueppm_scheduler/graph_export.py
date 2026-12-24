@@ -30,7 +30,6 @@ serializes to the same bytes.
 from __future__ import annotations
 
 import json
-import math
 from collections import Counter
 from dataclasses import (
     dataclass,
@@ -53,6 +52,7 @@ from trueppm_scheduler.engine.graph import (
 )
 from trueppm_scheduler.engine.limits import (
     MAX_DEPENDENCIES,
+    MAX_PROJECT_SPAN_DAYS,
 )
 from trueppm_scheduler.engine.results import (
     ScheduleResult,
@@ -63,9 +63,11 @@ from trueppm_scheduler.engine.summary import (
 from trueppm_scheduler.models import (
     DependencyType,
     Project,
+    _error_text,
     _parse_date,
     _reject_duplicate_keys,
     _reject_nonfinite,
+    _short_list,
     _short_repr,
 )
 
@@ -302,7 +304,9 @@ class GraphExport:
                 object_pairs_hook=_reject_duplicate_keys,
             )
         except (ValueError, TypeError) as err:
-            raise InvalidScheduleInput(f"Graph export is not valid JSON: {err}") from err
+            raise InvalidScheduleInput(
+                f"Graph export is not valid JSON: {_error_text(err)}"
+            ) from err
         except RecursionError as err:
             # Deep nesting overflows the parser's C recursion limit and RecursionError
             # is neither ValueError nor TypeError; mirror Project.from_json (#1207).
@@ -335,9 +339,7 @@ def _require_keys(d: dict[str, Any], allowed: frozenset[str], what: str) -> None
     """Refuse a key the format does not define, so a typo or a newer document is loud."""
     extra = sorted(k for k in d if k not in allowed)
     if extra:
-        raise InvalidScheduleInput(
-            f"Unknown key(s) in {what}: " + ", ".join(_short_repr(k) for k in extra)
-        )
+        raise InvalidScheduleInput(f"Unknown key(s) in {what}: " + _short_list(extra))
 
 
 def _req_str(value: Any, name: str) -> str:
@@ -353,8 +355,18 @@ def _req_bool(value: Any, name: str) -> bool:
 
 
 def _req_days(value: Any, name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
-        raise InvalidScheduleInput(f"{name} must be a finite number, got {_short_repr(value)}.")
+    # Range-checked by comparison, never converted first: ``math.isfinite`` and ``float``
+    # both raise OverflowError on a 400-digit JSON integer (#5469). A NaN fails the
+    # comparison, so it is refused with the infinities.
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int | float)
+        or not -MAX_PROJECT_SPAN_DAYS <= value <= MAX_PROJECT_SPAN_DAYS
+    ):
+        raise InvalidScheduleInput(
+            f"{name} must be a finite number within ±{MAX_PROJECT_SPAN_DAYS} days, "
+            f"got {_short_repr(value)}."
+        )
     return float(value)
 
 
@@ -401,14 +413,11 @@ def _check_graph(node_ids: list[str], edges: list[tuple[str, str]]) -> None:
         else []
     )
     if dupes:
-        raise InvalidScheduleInput(
-            "Duplicate task id(s) in graph: " + ", ".join(_short_repr(i) for i in dupes)
-        )
+        raise InvalidScheduleInput("Duplicate task id(s) in graph: " + _short_list(dupes))
     unknown = sorted({i for edge in edges for i in edge if i not in seen})
     if unknown:
         raise InvalidScheduleInput(
-            "Dependency references unknown task id(s): "
-            + ", ".join(_short_repr(i) for i in unknown)
+            "Dependency references unknown task id(s): " + _short_list(unknown)
         )
     check = find_cycle(edges)
     if check.cycle is not None:
@@ -477,13 +486,11 @@ def to_graph(result: ScheduleResult, project: Project) -> GraphExport:
         parts = []
         if project_ids - result_ids:
             parts.append(
-                "in project but not result: "
-                + ", ".join(_short_repr(i) for i in sorted(project_ids - result_ids))
+                "in project but not result: " + _short_list(sorted(project_ids - result_ids))
             )
         if result_ids - project_ids:
             parts.append(
-                "in result but not project: "
-                + ", ".join(_short_repr(i) for i in sorted(result_ids - project_ids))
+                "in result but not project: " + _short_list(sorted(result_ids - project_ids))
             )
         raise InvalidScheduleInput(
             "Result was not computed from this project; task ids differ (" + "; ".join(parts) + ")."
@@ -500,7 +507,7 @@ def to_graph(result: ScheduleResult, project: Project) -> GraphExport:
         raise InvalidScheduleInput(
             "Result was not computed from this project; driving edge(s) not in its "
             "dependencies: "
-            + ", ".join(f"{_short_repr(p)}->{_short_repr(s)} ({t})" for p, s, t in stale)
+            + _short_list(stale, lambda e: f"{_short_repr(e[0])}->{_short_repr(e[1])} ({e[2]})")
             + "."
         )
     nodes: list[GraphNode] = []

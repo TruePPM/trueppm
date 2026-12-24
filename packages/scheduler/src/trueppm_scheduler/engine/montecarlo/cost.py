@@ -27,8 +27,8 @@ rate change re-prices the remaining work and, in ``actual_to_date``, past work t
 
 from __future__ import annotations
 
-import math
-from collections.abc import Collection, Mapping, Sequence
+import sys
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
@@ -36,13 +36,22 @@ import numpy as np
 
 from trueppm_scheduler.engine.calendar_math import _is_complete
 from trueppm_scheduler.engine.errors import InvalidScheduleInput
-from trueppm_scheduler.models import Project, Task
+from trueppm_scheduler.models import Project, Task, _short_repr
 
 if TYPE_CHECKING:
     from trueppm_scheduler.engine.montecarlo.capacity import _VelocityCapacity
 
 #: The confidence levels a :class:`CostForecast` computes, matching the dates.
 COST_LEVELS = (50, 80, 95)
+
+#: Largest ``rate``, ``units`` or ``hours_per_day`` accepted. Each is
+#: finite on its own, but the collector multiplies three of them and sums the runs, so an
+#: unbounded finite value (``1e308``) overflows to infinity and the percentiles go NaN
+#: with ``computable=True`` (#5467). 1e12 is far above any real currency amount while a
+#: product of three of them times the largest span stays well inside float64.
+#: ``actual_to_date`` is only added, never multiplied, and is a whole project's spend in
+#: a currency such as IDR or VND, so it is bounded by finiteness alone.
+_COST_OPERAND_MAX = 1e12
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -89,7 +98,16 @@ class CostModel:
     hours_per_day: float = 8.0
 
     def __post_init__(self) -> None:
-        """Normalize ``assignments`` to a tuple so the model cannot change later."""
+        """Normalize ``assignments`` to a tuple so the model cannot change later.
+
+        Raises:
+            InvalidScheduleInput: ``assignments`` is not an iterable of assignments.
+        """
+        if isinstance(self.assignments, (str, bytes)) or not isinstance(self.assignments, Iterable):
+            raise InvalidScheduleInput(
+                f"cost.assignments must be an iterable of CostAssignment, got "
+                f"{type(self.assignments).__name__}"
+            )
         object.__setattr__(self, "assignments", tuple(self.assignments))
 
     def validate(self, project: Project) -> None:
@@ -99,13 +117,17 @@ class CostModel:
         simulates, so it can drop the cost and still run the dates once.
 
         Raises:
-            InvalidScheduleInput: An assignment names a task not in ``project``, or
-                an amount, rate or units value is not a finite number ``>= 0``.
+            InvalidScheduleInput: ``project`` is not a :class:`~trueppm_scheduler.Project`,
+                an assignment names a task not in ``project``, a rate, units or
+                ``hours_per_day`` value is not a number in ``[0, 1e12]``, or
+                ``actual_to_date`` is not a finite number of at least 0.
         """
+        if not isinstance(project, Project):
+            raise InvalidScheduleInput(f"validate() needs a Project, got {type(project).__name__}")
         # Local import: ``engine.summary`` imports from the montecarlo package.
         from trueppm_scheduler.engine.summary import _leaf_project
 
-        _finite_non_negative(self.actual_to_date, "cost.actual_to_date")
+        _finite_non_negative(self.actual_to_date, "cost.actual_to_date", sys.float_info.max)
         _finite_non_negative(self.hours_per_day, "cost.hours_per_day")
         # A summary id is a task of the un-expanded project, so name it as one before
         # the expansion drops it from the leaf network (#4171).
@@ -115,12 +137,23 @@ class CostModel:
         ids = {t.id for t in project.tasks}
         for a in self.assignments:
             if not isinstance(a, CostAssignment):
-                raise InvalidScheduleInput(f"cost.assignments holds a non-CostAssignment: {a!r}")
+                raise InvalidScheduleInput(
+                    f"cost.assignments holds a non-CostAssignment: {_short_repr(a)}"
+                )
+            for what, ident in (("task_id", a.task_id), ("resource_id", a.resource_id)):
+                if not isinstance(ident, str):
+                    raise InvalidScheduleInput(
+                        f"cost assignment {what} must be a string, got {_short_repr(ident)}"
+                    )
             if a.task_id not in ids:
-                raise InvalidScheduleInput(f"cost assignment names an unknown task {a.task_id!r}")
-            _finite_non_negative(a.units, f"units of {a.resource_id!r} on {a.task_id!r}")
+                raise InvalidScheduleInput(
+                    f"cost assignment names an unknown task {_short_repr(a.task_id)}"
+                )
+            _finite_non_negative(
+                a.units, f"units of {_short_repr(a.resource_id)} on {_short_repr(a.task_id)}"
+            )
             if a.rate is not None:
-                _finite_non_negative(a.rate, f"rate of {a.resource_id!r}")
+                _finite_non_negative(a.rate, f"rate of {_short_repr(a.resource_id)}")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -175,11 +208,15 @@ class CostForecast:
         }
 
 
-def _finite_non_negative(value: object, what: str) -> float:
+def _finite_non_negative(value: object, what: str, upper: float = _COST_OPERAND_MAX) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise InvalidScheduleInput(f"{what} must be a number, got {value!r}")
-    if not math.isfinite(value) or value < 0:
-        raise InvalidScheduleInput(f"{what} must be finite and >= 0, got {value!r}")
+        raise InvalidScheduleInput(f"{what} must be a number, got {_short_repr(value)}")
+    # Compared, never converted: ``math.isfinite(10**400)`` raises OverflowError, and a NaN
+    # fails ``0 <= value`` so it is refused with the infinities.
+    if not 0 <= value <= upper:
+        raise InvalidScheduleInput(
+            f"{what} must be a number between 0 and {upper:g}, got {_short_repr(value)}"
+        )
     return float(value)
 
 
@@ -195,7 +232,7 @@ def refuse_summary_costs(cost: CostModel, summary_ids: Collection[str] | None) -
     for a in cost.assignments:
         if isinstance(a, CostAssignment) and a.task_id in summary_ids:
             raise InvalidScheduleInput(
-                f"cost assignment names {a.task_id!r}, a summary in children_map; "
+                f"cost assignment names {_short_repr(a.task_id)}, a summary in children_map; "
                 "assign cost to its leaf tasks."
             )
 
@@ -276,6 +313,10 @@ class _CostCollector:
         self.costs[lo : lo + len(block)] = self.actual + remaining @ self.day_rate
 
     def result(self, missing: int) -> CostForecast:
+        # The operand bound makes this unreachable for any input the validator admits;
+        # it stays as the backstop so a non-finite total is never reported as computable.
+        if not np.isfinite(self.costs).all():
+            raise InvalidScheduleInput("cost overflowed: reduce the rates, units or hours_per_day")
         values = np.percentile(self.costs, list(COST_LEVELS)).tolist()
         return CostForecast(
             computable=True,

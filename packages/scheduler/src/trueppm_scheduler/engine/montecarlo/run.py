@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import functools
-import math
 import time
 from collections.abc import (
     Callable,
@@ -120,6 +119,7 @@ from trueppm_scheduler.models import (
     Calendar,
     DateRange,
     Project,
+    _count,
     _short_repr,
 )
 
@@ -207,7 +207,7 @@ def _check_return_samples(return_samples: object, runs: int, n_tasks: int) -> No
     if return_samples and runs * n_tasks > _MC_MAX_RETURNED_SAMPLE_CELLS:
         raise SimulationCapExceeded(
             f"return_samples=True would exceed {_MC_MAX_RETURNED_SAMPLE_CELLS:,} cells: "
-            f"{runs:,} runs x {n_tasks:,} tasks. Reduce runs or drop return_samples."
+            f"{_count(runs)} runs x {n_tasks:,} tasks. Reduce runs or drop return_samples."
         )
 
 
@@ -402,6 +402,9 @@ def _mc_distribution(
     return out
 
 
+_MAX_DEADLINE = 1e300
+
+
 def _validate_deadline(deadline: object) -> float | None:
     """``deadline`` is ``None`` or a finite :func:`time.monotonic` timestamp (#4496)."""
     if deadline is None:
@@ -409,10 +412,13 @@ def _validate_deadline(deadline: object) -> float | None:
     if (
         isinstance(deadline, bool)
         or not isinstance(deadline, (int, float))
-        or not math.isfinite(deadline)
+        # Bounded by comparison: ``math.isfinite(10**400)`` raises OverflowError, and so
+        # does ``float(10**400)``. A monotonic clock reading is nowhere near 1e300.
+        or not -_MAX_DEADLINE <= deadline <= _MAX_DEADLINE
     ):
         raise InvalidScheduleInput(
-            f"deadline must be a finite time.monotonic() timestamp or None (got {deadline!r:.40})."
+            "deadline must be a finite time.monotonic() timestamp or None "
+            f"(got {_short_repr(deadline, 40)})."
         )
     return float(deadline)
 
@@ -882,7 +888,7 @@ def monte_carlo(
     if runs * n_tasks > _MAX_SAMPLE_CELLS:
         raise SimulationCapExceeded(
             f"Monte Carlo sampled durations would exceed {_MAX_SAMPLE_CELLS:,} cells: "
-            f"{runs:,} runs x {n_tasks:,} tasks. Reduce runs."
+            f"{_count(runs)} runs x {n_tasks:,} tasks. Reduce runs."
         )
 
     _check_return_samples(return_samples, runs, n_tasks)

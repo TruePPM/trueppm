@@ -10,11 +10,13 @@ engine that produced the leaf values rather than in each embedder.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import timedelta
 
 from trueppm_scheduler.engine.calendar_math import _is_complete
-from trueppm_scheduler.models import Task
+from trueppm_scheduler.engine.errors import InvalidScheduleInput
+from trueppm_scheduler.engine.validate import _is_finite_number, _require_plain_date
+from trueppm_scheduler.models import Task, _short_repr
 
 __all__ = ["roll_up_summary"]
 
@@ -31,6 +33,46 @@ def _finishes_at_day_start(row: Task) -> bool:
         return not row.summary_at_day_end
     instant = row.duration == timedelta(0) or (row.zero_remaining and not _is_complete(row))
     return instant and not row.milestone_at_day_end
+
+
+def _check_leaf(leaf: object) -> None:
+    """Refuse a leaf that is not a Task with comparable dates and floats (#5470).
+
+    The rule takes ``min`` / ``max`` over these fields, so a ``datetime`` beside a
+    ``date`` (or a float beside a ``timedelta``) would raise a bare ``TypeError``.
+    """
+    if not isinstance(leaf, Task):
+        raise InvalidScheduleInput(f"leaves must hold only Task rows, got {_short_repr(leaf)}.")
+    for label in ("early_start", "early_finish", "late_start", "late_finish", "scheduled_start"):
+        _require_plain_date(getattr(leaf, label), f"leaf {_short_repr(leaf.id)} {label}")
+    if leaf.total_float is not None and not isinstance(leaf.total_float, timedelta):
+        raise InvalidScheduleInput(
+            f"leaf {_short_repr(leaf.id)} total_float must be a timedelta, "
+            f"got {_short_repr(leaf.total_float)}."
+        )
+    # The finish edge and completeness are read from these; a truthy "false" or an int
+    # zero duration would pick the wrong edge without raising.
+    if not isinstance(leaf.duration, timedelta):
+        raise InvalidScheduleInput(
+            f"leaf {_short_repr(leaf.id)} duration must be a timedelta, "
+            f"got {_short_repr(leaf.duration)}."
+        )
+    for label in ("is_critical", "milestone_at_day_end", "zero_remaining"):
+        if not isinstance(getattr(leaf, label), bool):
+            raise InvalidScheduleInput(
+                f"leaf {_short_repr(leaf.id)} {label} must be a bool, "
+                f"got {_short_repr(getattr(leaf, label))}."
+            )
+    if leaf.summary_at_day_end is not None and not isinstance(leaf.summary_at_day_end, bool):
+        raise InvalidScheduleInput(
+            f"leaf {_short_repr(leaf.id)} summary_at_day_end must be a bool or None, "
+            f"got {_short_repr(leaf.summary_at_day_end)}."
+        )
+    if leaf.percent_complete is not None and not _is_finite_number(leaf.percent_complete):
+        raise InvalidScheduleInput(
+            f"leaf {_short_repr(leaf.id)} percent_complete must be a finite number, "
+            f"got {_short_repr(leaf.percent_complete)}."
+        )
 
 
 def roll_up_summary(
@@ -82,12 +124,22 @@ def roll_up_summary(
         half-populated row would describe a bar with no span.
 
     Raises:
-        TypeError: ``leaves`` is not iterable.
-        AttributeError: ``leaves`` holds something that is not a
-            :class:`~trueppm_scheduler.Task`. The function validates nothing
-            itself; these are what Python raises for it.
+        InvalidScheduleInput: ``task_id`` or ``name`` is not a string, ``leaves`` is not an
+            iterable of :class:`~trueppm_scheduler.Task`, or a leaf carries a date that
+            is not a plain ``date``, a ``duration`` or ``total_float`` that is not a
+            ``timedelta``, a non-bool flag, or a ``percent_complete`` that is not a number.
     """
+    if not isinstance(task_id, str):
+        raise InvalidScheduleInput(f"task_id must be a string, got {_short_repr(task_id)}.")
+    if name is not None and not isinstance(name, str):
+        raise InvalidScheduleInput(f"name must be a string or None, got {_short_repr(name)}.")
+    if isinstance(leaves, str | bytes | Mapping) or not isinstance(leaves, Iterable):
+        raise InvalidScheduleInput(
+            f"leaves must be an iterable of Task, got {_short_repr(leaves)}."
+        )
     leaf_rows = list(leaves)
+    for leaf in leaf_rows:
+        _check_leaf(leaf)
     es_dates = [t.early_start for t in leaf_rows if t.early_start is not None]
     ef_dates = [t.early_finish for t in leaf_rows if t.early_finish is not None]
     if not es_dates or not ef_dates:

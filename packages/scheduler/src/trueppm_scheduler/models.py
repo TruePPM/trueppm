@@ -8,7 +8,7 @@ import json
 import math
 import re
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from datetime import date, datetime, timedelta
 from typing import Any, NoReturn, Self, get_args, get_type_hints
@@ -27,10 +27,67 @@ def _short_repr(value: object, limit: int = _REPR_LIMIT) -> str:
     keeps the message diagnosable for a short value and bounded for a hostile one;
     a truncated repr ends in an ellipsis so the cut is visible.
     """
-    text = repr(value)
+    # ``repr`` is itself an attack surface: a 100,000-deep list raises RecursionError, a
+    # 5,000-digit int raises ValueError (the 4,300-digit conversion limit), and a
+    # caller-defined ``__repr__`` can raise anything. A message formatter must never be
+    # the thing that fails, so each falls back to a type-only description (#5469).
+    if isinstance(value, str) and len(value) > limit:
+        value = value[:limit]  # repr cost is then bounded by ``limit``, not the input size
+    try:
+        text = repr(value)
+    except Exception:
+        if isinstance(value, int) and not isinstance(value, bool):
+            text = f"<int of {value.bit_length()} bits>"
+        else:
+            text = f"<{type(value).__name__}>"
     if len(text) > limit:
         return text[: max(0, limit - 1)] + "…"
     return text
+
+
+def _count(n: int) -> str:
+    """``n`` with thousands separators; a huge int falls back to a bounded repr.
+
+    ``f"{n:,}"`` raises ValueError past 4,300 digits, which a ``max_runs`` raised that
+    far would reach from a cap-exceeded message (#5469).
+    """
+    return f"{n:,}" if n.bit_length() <= 64 else _short_repr(n)
+
+
+def _error_text(err: BaseException) -> str:
+    """A caught exception's text, control characters escaped and capped at 200 characters.
+
+    Forwarding ``str(err)`` verbatim re-opens what :func:`_short_repr` closes: the
+    ``TypeError`` of ``cls(**d)`` echoes an unknown key raw, so a 5 MB key (or one
+    carrying ESC and a newline) reached the caller's 400 body unbounded (#5468).
+    """
+    text = str(err)
+    cut = len(text) > _REPR_LIMIT
+    escaped = "".join(
+        c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+        for c in text[:_REPR_LIMIT]
+    )
+    return escaped + "…" if cut else escaped
+
+
+_LIST_ID_LIMIT = 10
+
+
+def _short_list(items: Iterable[object], render: Callable[[Any], str] = _short_repr) -> str:
+    """Comma-joined reprs of at most ten items, then ``… (+M more)``.
+
+    Each item is capped by :func:`_short_repr`; this caps the list itself, which the
+    per-item cap alone leaves proportional to the input (100,000 offending ids made a
+    20 MB message, #5468).
+    """
+    shown: list[str] = []
+    extra = 0
+    for item in items:
+        if len(shown) < _LIST_ID_LIMIT:
+            shown.append(render(item))
+        else:
+            extra += 1
+    return ", ".join(shown) + (f", … (+{extra} more)" if extra else "")
 
 
 _REPR_SAMPLE = 3
@@ -183,7 +240,7 @@ class DateRange:
                 end=_parse_date(data["end"], "end"),
             )
         except (KeyError, ValueError, TypeError) as err:
-            raise InvalidScheduleInput(f"Invalid date range: {err}") from err
+            raise InvalidScheduleInput(f"Invalid date range: {_error_text(err)}") from err
 
 
 @pickle_as_field_dict
@@ -556,7 +613,7 @@ class Task:
         except InvalidScheduleInput:
             raise
         except (KeyError, ValueError, TypeError, AttributeError) as err:
-            raise InvalidScheduleInput(f"Invalid task document: {err}") from err
+            raise InvalidScheduleInput(f"Invalid task document: {_error_text(err)}") from err
 
 
 def _require_str(d: dict[str, Any], field_name: str, owner: str) -> None:
@@ -694,7 +751,8 @@ def _check_sprint_length(sprint_length_days: Any) -> None:
         # A zero or negative sprint has no working days to deliver points in; it used
         # to disable velocity forecasting silently (#5013), like an absent value.
         raise ValueError(
-            f"sprint_length_days must be a positive integer (got {sprint_length_days})."
+            "sprint_length_days must be a positive integer (got "
+            f"{_short_repr(sprint_length_days)})."
         )
 
 
@@ -722,13 +780,17 @@ def _coerce_delivery_mode(d: dict[str, Any]) -> None:
 
     if d.get("delivery_mode") is None:
         return
+    # Type-checked before the lookup: the enum's own ValueError reprs the value, which
+    # raises RecursionError for a deeply nested one (#5469).
+    raw = d["delivery_mode"]
+    allowed = ", ".join(m.value for m in DeliveryMode)
+    message = f"Invalid delivery_mode {_short_repr(raw)}; must be one of: {allowed}."
+    if not isinstance(raw, (str, DeliveryMode)):
+        raise InvalidScheduleInput(message)
     try:
-        d["delivery_mode"] = DeliveryMode(d["delivery_mode"])
+        d["delivery_mode"] = DeliveryMode(raw)
     except ValueError as err:
-        allowed = ", ".join(m.value for m in DeliveryMode)
-        raise InvalidScheduleInput(
-            f"Invalid delivery_mode {_short_repr(d['delivery_mode'])}; must be one of: {allowed}."
-        ) from err
+        raise InvalidScheduleInput(message) from err
 
 
 @pickle_as_field_dict
@@ -813,17 +875,19 @@ class Dependency:
             _require_str(d, "predecessor_id", "dependency")
             _require_str(d, "successor_id", "dependency")
             raw_type = d.get("dep_type", "FS")
+            allowed = ", ".join(t.value for t in DependencyType)
+            message = f"Invalid dependency type {_short_repr(raw_type)}; must be one of: {allowed}."
+            # Type-checked first: the enum's ValueError reprs the value (#5469).
+            if not isinstance(raw_type, str):
+                raise InvalidScheduleInput(message)
             try:
                 dep_type = DependencyType(raw_type)
             except ValueError as err:
-                allowed = ", ".join(t.value for t in DependencyType)
-                raise InvalidScheduleInput(
-                    f"Invalid dependency type {_short_repr(raw_type)}; must be one of: {allowed}."
-                ) from err
+                raise InvalidScheduleInput(message) from err
             try:
                 lag = _parse_timedelta(d.get("lag", 0))
             except ValueError as err:
-                raise InvalidScheduleInput(f"Invalid dependency lag: {err}") from err
+                raise InvalidScheduleInput(f"Invalid dependency lag: {_error_text(err)}") from err
             return cls(
                 predecessor_id=d["predecessor_id"],
                 successor_id=d["successor_id"],
@@ -833,7 +897,7 @@ class Dependency:
         except InvalidScheduleInput:
             raise
         except (KeyError, ValueError, TypeError, AttributeError) as err:
-            raise InvalidScheduleInput(f"Invalid dependency document: {err}") from err
+            raise InvalidScheduleInput(f"Invalid dependency document: {_error_text(err)}") from err
 
 
 def _mask_days_between(lo: int, hi: int, mask: int) -> int:
@@ -949,6 +1013,15 @@ class Calendar:
         field(default=None, init=False, repr=False, compare=False)
     )
 
+    # The field objects the public calendar walks last validated (#5470). The API
+    # calls those walks once per day, and ``_validate_calendar_fields`` is O(E), so
+    # it runs once per field set rather than once per call. Compared by identity and
+    # held by strong reference, like the index cache above: reassigning any of the
+    # four fields re-validates.
+    _checked: tuple[int, float, str, Sequence[DateRange]] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
     def __setattr__(self, name: str, value: Any) -> None:
         """Set an attribute, normalizing ``exceptions`` to an immutable tuple."""
         # Normalize any accepted iterable to the immutable tuple the cache relies on.
@@ -958,10 +1031,42 @@ class Calendar:
         # would leave a reassigned plain list in place, and in-place mutation of
         # that list would be silently stale all over again (#2462).
         if name == "exceptions" and not isinstance(value, tuple):
-            value = tuple(value)
+            try:
+                value = tuple(value)
+            except TypeError as err:
+                from trueppm_scheduler.engine.errors import InvalidScheduleInput
+
+                raise InvalidScheduleInput(
+                    f"Calendar exceptions must be a list (got {_short_repr(value)})."
+                ) from err
         # object.__setattr__, not zero-arg super(): slots=True rebuilds the class, which
         # leaves super()'s __class__ cell pointing at the discarded original.
         object.__setattr__(self, name, value)
+
+    def _ensure_valid(self) -> None:
+        """:func:`_validate_calendar_fields`, skipped while the fields are unchanged.
+
+        Only a success is remembered, so a malformed calendar is refused on every call.
+        """
+        checked = self._checked
+        if (
+            checked is not None
+            and checked[0] is self.working_days
+            and checked[1] is self.hours_per_day
+            and checked[2] is self.timezone
+            and checked[3] is self.exceptions
+        ):
+            return
+        _validate_calendar_fields(self, "Calendar")
+        # A non-tuple can only arrive by bypassing __setattr__, and could then be
+        # mutated in place without changing identity, so it is never remembered.
+        if type(self.exceptions) is tuple:
+            self._checked = (
+                self.working_days,
+                self.hours_per_day,
+                self.timezone,
+                self.exceptions,
+            )
 
     def is_working_day(self, d: date) -> bool:
         """Return whether ``d`` is a working day under this calendar.
@@ -1481,7 +1586,7 @@ class Project:
             # ``42``) reaching ``data.get`` / ``data[...]`` — without it the
             # untrusted-input ``from_json`` path leaked a bare AttributeError past
             # the documented exception contract (#1207).
-            raise InvalidScheduleInput(f"Invalid project document: {err}") from err
+            raise InvalidScheduleInput(f"Invalid project document: {_error_text(err)}") from err
 
     def to_json(self, **kwargs: Any) -> str:
         """Serialize the project to a JSON string.
@@ -1529,7 +1634,7 @@ class Project:
                 object_pairs_hook=_reject_duplicate_keys,
             )
         except (ValueError, TypeError) as err:  # JSONDecodeError is a ValueError
-            raise InvalidScheduleInput(f"Invalid project JSON: {err}") from err
+            raise InvalidScheduleInput(f"Invalid project JSON: {_error_text(err)}") from err
         except RecursionError as err:
             # Deeply nested JSON (e.g. ``"[" * 20000``) overflows the parser's C
             # recursion limit; RecursionError is neither ValueError nor TypeError,
@@ -1943,7 +2048,7 @@ def _validate_project_scalar_fields(p: Project) -> None:
     if sld is not None and (isinstance(sld, bool) or not isinstance(sld, int)):
         _invalid(f"sprint_length_days must be an integer (got {_short_repr(sld)}).")
     if isinstance(sld, int) and not isinstance(sld, bool) and sld <= 0:
-        _invalid(f"sprint_length_days must be a positive integer (got {sld}).")
+        _invalid(f"sprint_length_days must be a positive integer (got {_short_repr(sld)}).")
     shape_error = _children_map_shape_error(p.children_map)
     if shape_error is not None:
         _invalid(shape_error)

@@ -192,7 +192,8 @@ class CycleCheck:
             itself is falsy in the acyclic case (``__bool__``), so
             ``if find_cycle(...)`` reads correctly without inspecting this dict.
         """
-        return {"cycle": self.cycle}
+        # A copy: the dict is the caller's to edit, the result object is not (#5470).
+        return {"cycle": None if self.cycle is None else list(self.cycle)}
 
 
 def find_cycle(
