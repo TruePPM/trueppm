@@ -2073,7 +2073,7 @@ REST_FRAMEWORK = {
         # than the 10/min monte_carlo tier: a person clicking through the "why" of a
         # dozen values never trips it, a scripted loop is held to one pass a second.
         "cpm_on_read": env("TRUEPPM_THROTTLE_CPM_ON_READ_RATE", default=_STANDARD_RATE),
-        # Stateless template preview (ADR-1543), POST /project-templates/<pk>/preview/. One
+        # Stateless template preview, POST /project-templates/<pk>/preview/. One
         # CPM pass plus one simulation on the request thread, over at most
         # MAX_TEMPLATE_NODES rows. Its own bucket, so trying start dates in setup does not
         # spend the forecast budget; looser than "monte_carlo" because a person moves the

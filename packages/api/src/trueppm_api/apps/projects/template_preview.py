@@ -1,4 +1,4 @@
-"""What applying a template would schedule, computed without writing anything (ADR-1543).
+"""What applying a template would schedule, computed without writing anything.
 
 The preview answers "when would this finish?" before a project exists. It is only worth
 showing if a real apply gives the same dates, so nothing here is a second version of a
