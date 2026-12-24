@@ -675,8 +675,10 @@ class TestInputHashLeavesVelocityOut:
 
 
 @pytest.mark.parametrize("wrap", [lambda doc: doc, lambda doc: {"mode": "x", "project": doc}])
-def test_no_caller_can_put_velocity_under_the_hash(wrap: Callable[[object], dict]) -> None:
-    """Held in the hash itself, so it covers every ``stamp_answer`` call."""
+def test_the_hash_leaves_velocity_out_of_every_document_shape(
+    wrap: Callable[[object], dict],
+) -> None:
+    """The rule lives in the hash itself, so every ``stamp_answer`` call gets it."""
 
     def doc(samples: list[float] | None, points: int | None, days: int = 2) -> dict:
         return SchedProject(

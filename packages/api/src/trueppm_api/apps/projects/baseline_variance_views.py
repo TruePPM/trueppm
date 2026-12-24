@@ -22,7 +22,7 @@ from trueppm_api.apps.access.permissions import (
     McpReadableViewMixin,
     McpScope,
 )
-from trueppm_api.apps.projects.agent_scope import apply_agent_strips
+from trueppm_api.apps.projects.agent_scope import agent_lacks_read, apply_agent_strips
 from trueppm_api.apps.scheduling.calendars import project_sched_calendars
 from trueppm_api.apps.scheduling.derivation_summary import finish_causes
 
@@ -225,7 +225,9 @@ class BaselineVarianceView(McpReadableViewMixin, APIView):
             # The top slip is usually on page 1 already; on any other page it joins
             # the same single CPM pass rather than costing a second one.
             expected.setdefault(top["task_id"], top["current_finish"])
-        found = finish_causes(project, expected)
+        # An agent that is not served causes (``agent_strips``) costs no pass for them.
+        with_causes = not agent_lacks_read(request, "dependencies")
+        found = finish_causes(project, expected) if with_causes else None
         causes = found or {t: {"cause": None, "derivation_ref": None} for t in expected}
         results = [{**row, **causes[row["task_id"]]} for row in page]
         summary = {
@@ -243,7 +245,7 @@ class BaselineVarianceView(McpReadableViewMixin, APIView):
             "removed": variance.removed,
             "summary": summary,
             "as_of": timezone.now(),
-            "causes_unavailable": found is None,
+            "causes_unavailable": with_causes and found is None,
         }
         data = BaselineVarianceSerializer(body).data
         apply_agent_strips(data, request, self.agent_strips[None])

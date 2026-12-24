@@ -1695,6 +1695,33 @@ def test_baseline_variance_causes_follow_the_dependencies_area(rich_world: dict[
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("view_key", ["BaselineVarianceView", "SprintViewSet.commitment_status"])
+def test_causes_are_not_computed_for_an_agent_that_cannot_read_dependencies(
+    rich_world: dict[str, Any], monkeypatch: pytest.MonkeyPatch, view_key: str
+) -> None:
+    from trueppm_api.apps.projects import baseline_variance_views
+    from trueppm_api.apps.scheduling import derivation_summary
+
+    calls: list[object] = []
+
+    def busy(*args: object) -> None:
+        calls.append(args)
+
+    # The variance view binds the name at import; commitment status looks it up per call.
+    monkeypatch.setattr(baseline_variance_views, "finish_causes", busy)
+    monkeypatch.setattr(derivation_summary, "finish_causes", busy)
+    path = _declared_urls(rich_world)[view_key]
+    assert _as(rich_world["principal"]).get(path).data["causes_unavailable"] is True
+    assert len(calls) == 1
+
+    _set_scope(rich_world, dependencies="none")
+    agent = _bearer(rich_world["raw"]).get(path)
+    assert agent.status_code == 200, agent.data
+    assert agent.data["causes_unavailable"] is False
+    assert len(calls) == 1
+
+
+@pytest.mark.django_db
 def test_overview_baseline_fields_follow_the_baselines_area(world: dict[str, Any]) -> None:
     from trueppm_api.apps.projects.models import Task
 

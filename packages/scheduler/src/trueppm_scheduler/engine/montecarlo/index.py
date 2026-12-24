@@ -513,7 +513,7 @@ def _build_lag_delta_table(
     k_arange = np.arange(index_size, dtype=np.float64)
 
     delta_by_key: dict[tuple[DependencyType, timedelta, int, int], np.ndarray | None] = {}
-    # A running total: recounting the arrays per new key is quadratic in the keys.
+    # A running total keeps the cell check constant-time for each new array.
     arrays = 0
 
     def ensure(dep_type: DependencyType, lag: timedelta, pred_key: int, succ_key: int) -> None:
