@@ -1,6 +1,11 @@
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { PaginatedResponse, ProgramMethodology } from '@/api/types';
+import type {
+  PaginatedResponse,
+  ProgramMethodology,
+  ProjectTemplatePreview,
+  ProjectTemplatePreviewRequest,
+} from '@/api/types';
 
 /**
  * A template as the gallery sees it (ADR-0789, #2729).
@@ -178,6 +183,44 @@ export function useProjectTemplateOutline(
     queryFn: async () => {
       const res = await apiClient.get<ProjectTemplateDetail>(`/project-templates/${templateId}/`);
       return res.data.outline ?? [];
+    },
+  });
+}
+
+/**
+ * POST /api/v1/project-templates/{id}/preview/ — the schedule a template would give,
+ * without creating anything.
+ *
+ * A query although it is a POST: it writes nothing, so it is cacheable and safe to
+ * cancel. It is a server-side CPM and Monte Carlo run behind a per-account throttle,
+ * so it never retries or refetches by itself, and callers debounce what they pass.
+ * While a new start or calendar is computing, the previous answer for the SAME
+ * template stays as placeholder data; another template's dates never do.
+ */
+export function useTemplatePreview(
+  templateId: string | null,
+  request: ProjectTemplatePreviewRequest | null,
+): UseQueryResult<ProjectTemplatePreview> {
+  const start = request?.start ?? null;
+  const calendar = request?.calendar ?? null;
+  return useQuery<ProjectTemplatePreview>({
+    queryKey: ['project-template-preview', templateId, start, calendar],
+    enabled: templateId !== null && start !== null,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    staleTime: 5 * 60 * 1000,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === templateId ? previous : undefined,
+    queryFn: async ({ signal }) => {
+      const res = await apiClient.post<ProjectTemplatePreview>(
+        `/project-templates/${templateId}/preview/`,
+        // Omitted, not null, when inheriting: a workspace that locks calendars refuses
+        // a request that names one.
+        calendar ? { start, calendar } : { start },
+        { signal },
+      );
+      return res.data;
     },
   });
 }

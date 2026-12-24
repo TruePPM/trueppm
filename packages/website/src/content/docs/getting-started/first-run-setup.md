@@ -51,10 +51,34 @@ on the step with an error and can try again.
 
 ## Step 2: your first project
 
-**Start your first project** will be a placeholder in 0.5: the step will say it
-is coming soon, and **Continue** will move on to step 3. Create projects from
-the app once setup is done, or load a
-[sample project](/getting-started/sample-projects/) to explore first.
+**Start your first project** will offer four ways to begin. **Skip for now** will
+move on without any of them.
+
+- **Start from a template** (recommended). Pick a template, then set a name, a
+  start date and a working calendar. You will see the schedule before anything
+  is created: the planned finish, the critical path and each task's dates. The
+  dates come from the server and follow your start date and calendar.
+- **Explore with sample data.** Load one of the
+  [sample projects](/getting-started/sample-projects/). This adds demo people to
+  your workspace.
+- **Import a file.** Bring in an MS Project XML file or a TruePPM export.
+- **Start blank.** Name a project and add tasks yourself.
+
+The template list can be filtered by where a template comes from: TruePPM, your
+workspace, or a program.
+
+**Why there may be no P80.** A P80 is a finish date with a range behind it, so it
+needs best, likely and worst-case durations. The templates that come with TruePPM
+have one duration per task, so their preview will show a planned finish and say
+why there is no P80. A template published from a project with three-point
+estimates will show a P80 first, with the P50 and the planned finish beside it.
+
+If a template can't be applied, the empty project will be removed and your name,
+start date and calendar will stay on the page so you can try again.
+
+On a wide screen a **live preview** beside the form will show what you have typed
+over an empty board, then your project's real board once it exists. When you
+finish setup, TruePPM will open the project you made here.
 
 ## Step 3: invite your team
 

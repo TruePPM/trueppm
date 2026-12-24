@@ -421,6 +421,19 @@ synchronous, no outbox, no stored run, no broadcast.
 The starters that ship with the product carry single durations, so on a fresh install the
 preview has CPM dates and a reason, not a P80, until they are given ranges.
 
+### The `first_project` stage (as built, 2026-12-24)
+
+- **Failed template apply.** Creating the project and applying the template are two
+  requests. If the apply is refused or fails, the web deletes the empty project it just
+  made (a soft delete) and keeps the typed answers. If that delete fails too, the message
+  names the project and the next attempt removes it. An apply that has not reported after
+  60 seconds is treated as still running: the project stays and setup moves on.
+- **Skip for now.** The stage can be skipped, like the invite stage, and nothing records it.
+- **Hand-off.** The project to open at the end lives in the page. After a reload on the
+  invite stage it is gone, and finishing goes to `/`.
+- **Live preview.** Mini-board cards show the server's critical flag and float. There is no
+  "on track" word, because the server gives no such verdict for one task.
+
 ### On Acceptance
 
 - [ ] `python3 scripts/adr-accepted-issue-sweep.py --adr 1543`, and record the count
