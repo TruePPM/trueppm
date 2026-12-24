@@ -9,6 +9,7 @@ served because a pass was skipped.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import patch
@@ -21,6 +22,7 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects import program_schedule, program_schedule_cache
+from trueppm_api.apps.projects.mcp_settings import mcp_opted_out_project_ids
 from trueppm_api.apps.projects.models import (
     Calendar,
     CalendarException,
@@ -257,6 +259,58 @@ def test_a_withheld_project_never_reaches_the_reader_it_is_withheld_from(world: 
     assert str(world.b1.pk) not in {t["id"] for t in cut["tasks"]}
     assert cut["links"] == []
     assert program_schedule_cache.program_schedule_core(world.program, **allow) == full
+
+
+@contextmanager
+def _between_key_and_pass(action: Callable[[], Any]) -> Iterator[None]:
+    """Run ``action`` once, after the key is built and before the pass reads anything."""
+    real_state = program_schedule_cache.program_schedule_state
+
+    def state_then_act(*args: Any, **kwargs: Any) -> tuple[str, str]:
+        state = real_state(*args, **kwargs)
+        action()
+        return state
+
+    with patch.object(program_schedule_cache, "program_schedule_state", state_then_act):
+        yield
+
+
+def _agent_core(w: World) -> dict[str, Any]:
+    """What an agent token's read computes: the opt-out queryset, passed lazy as the view does."""
+    return program_schedule_cache.program_schedule_core(
+        w.program,
+        can_access_project=lambda _pid: True,
+        exclude_project_ids=mcp_opted_out_project_ids(),
+    )
+
+
+def test_an_opt_out_toggled_mid_read_never_stores_a_withheld_project(world: World) -> None:
+    """The key and the pass must withhold the same projects."""
+    marketing = Project.objects.filter(pk=world.b.pk)
+    marketing.update(mcp_enabled=False)
+    with _between_key_and_pass(lambda: marketing.update(mcp_enabled=True)):
+        during = _agent_core(world)
+    assert {p["id"] for p in during["projects"]} == {str(world.a.pk)}
+
+    marketing.update(mcp_enabled=False)
+    after = _agent_core(world)
+    assert {p["id"] for p in after["projects"]} == {str(world.a.pk)}
+    assert str(world.b1.pk) not in {t["id"] for t in after["tasks"]}
+
+
+def test_a_pass_over_other_members_than_its_key_names_is_not_stored(
+    world: World, passes: Any
+) -> None:
+    """A project that joins between the key and the pass is served, not stored."""
+    third = Project.objects.create(name="Third", start_date=START, status_date=START)
+    in_program = Project.objects.filter(pk=third.pk)
+    with _between_key_and_pass(lambda: in_program.update(program=world.program)):
+        assert str(third.pk) in {p["id"] for p in world.get()["projects"]}
+
+    # Back to the member set, and so the key and fingerprint, of the first read.
+    in_program.update(program=None)
+    assert {p["id"] for p in world.get()["projects"]} == {str(world.a.pk), str(world.b.pk)}
+    assert passes.call_count == 2
 
 
 def test_a_refusal_is_not_cached(world: World, passes: Any) -> None:

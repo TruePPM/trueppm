@@ -104,11 +104,15 @@ def program_schedule_state(
                 _calendar_token(compose_project_calendar(project, skip_malformed=True)),
             )
         )
-    member_set = _digest(sorted(m[0] for m in members))
     return (
-        f"program-schedule:v{_FORMAT}:{program.pk}:{member_set}",
+        _entry_key(program, [m[0] for m in members]),
         _digest([_FORMAT, engine_version, api_version, members]),
     )
+
+
+def _entry_key(program: Program, member_ids: list[str]) -> str:
+    """Where the entry for ``program`` over exactly ``member_ids`` lives."""
+    return f"program-schedule:v{_FORMAT}:{program.pk}:{_digest(sorted(member_ids))}"
 
 
 def _digest(value: Any) -> str:
@@ -154,6 +158,11 @@ def program_schedule_core(
     and slot, so a change costs at most ``CPM_ON_READ_MAX_CONCURRENT`` passes in each
     API process, however many viewers there are.
 
+    A pass is stored only when it covered the member set its key names. The key and the
+    pass each read the members, so a project that joins, leaves or changes its agent
+    opt-out in between would otherwise leave its rows under a key that says it is
+    absent, to be served to the readers it is withheld from.
+
     Raises:
         ProgramScheduleBusy: no CPM slot freed up in time.
         ProgramScheduleTooLarge, ProgramScheduleInvalidInput: from the pass; neither is
@@ -162,7 +171,10 @@ def program_schedule_core(
     from trueppm_api.apps.projects.program_schedule import compute_program_schedule_core
     from trueppm_api.apps.scheduling.cpm_admission import cpm_slot
 
-    key, fingerprint = program_schedule_state(program, exclude_project_ids)
+    # The view passes a lazy queryset. Read it once: evaluated again inside the pass, it
+    # could withhold a different set of projects than the key was built from.
+    exclude = None if exclude_project_ids is None else list(exclude_project_ids)
+    key, fingerprint = program_schedule_state(program, exclude)
     core = _read(key, fingerprint)
     if core is not None:
         return core
@@ -174,7 +186,8 @@ def program_schedule_core(
             core = compute_program_schedule_core(
                 program,
                 can_access_project=can_access_project,
-                exclude_project_ids=exclude_project_ids,
+                exclude_project_ids=exclude,
             )
-            _write(key, fingerprint, core)
+            if _entry_key(program, [lane["id"] for lane in core["projects"]]) == key:
+                _write(key, fingerprint, core)
     return core
