@@ -1018,9 +1018,15 @@ class TestLoadHealthVocabulary:
         import json
         from pathlib import Path
 
-        schema = json.loads(
-            (Path(__file__).resolve().parents[5] / "docs" / "api" / "openapi.json").read_text()
+        # Searched upward, not counted from __file__: api:mutation runs this file from a
+        # copy under packages/api/mutants/, and its stats pass measures nothing on any
+        # failure here.
+        path = next(
+            candidate
+            for parent in Path(__file__).resolve().parents
+            if (candidate := parent / "docs" / "api" / "openapi.json").is_file()
         )
+        schema = json.loads(path.read_text())
         day = schema["components"]["schemas"]["ProjectUtilizationDay"]["properties"]
         assert day["load_health"]["allOf"] == [{"$ref": "#/components/schemas/HealthBandEnum"}]
         assert day["load_band"]["deprecated"] is True
