@@ -134,16 +134,17 @@
  *
  * A predecessor in ANOTHER project of a linked program (ADR-0120 D3) is a fixed
  * anchor at its stored dates (`CpmTask.external`, #5462), because the client is
- * sent only its two early dates. Three limits follow:
+ * sent only its two early dates. Three limits can only overstate the hold:
  *  - a path that leaves this project and comes back is not followed, so a task
  *    behind one stays where that anchor's stored dates hold it;
  *  - an SS or SF link out of started work measures from its remaining-work start,
  *    not the recorded start the server uses, which the API does not disclose;
  *  - the anchor still holds when its project is a draft, which the server leaves
  *    out of the program pass.
- * Each can only overstate the hold, so an external bound is capped at the dates
- * the server stored for the successor: it can keep a task where it is, never push
- * it later.
+ * So an external bound is capped at the dates the server stored for the successor:
+ * it can keep a task where it is, never push it later. A fourth can understate it
+ * by the length of a break: a date recorded on a day off is read as it is, because
+ * the other project's calendar, which says that it was one, is not sent.
  */
 
 import type { CpmEdge, CpmTask, PreviewMilestone, PreviewTaskResult } from './cpmWorker.types';
@@ -204,6 +205,8 @@ interface TaskState {
   isPinned: boolean;
   /** Recorded `actual_start` in ms, or null — the in-progress ES floor. */
   actualStartMs: number | null;
+  /** Recorded `actual_finish` in ms, or null. Read only by a resize of done work. */
+  actualFinishMs: number | null;
   /**
    * The start-no-earlier-than floor in ms, already snapped to a working day, or
    * null: `planned_start`, else the sprint start the server floors a sprint task
@@ -629,6 +632,9 @@ interface TargetNetwork {
   movedFloorMs: number | null;
   /** See {@link PreparedForwardPass.startBaseMs}. */
   startBaseMs: number;
+  /** The data date and project start as sent, for {@link completedNoActualsCap}. */
+  statusDate: string | null;
+  projectStart: string | null;
 }
 
 type Override = (target: TaskState | undefined, net: TargetNetwork) => void;
@@ -650,6 +656,8 @@ export interface PreparedForwardPass {
    * every start the pass moves (#5463), and the one a milestone's link reads.
    */
   dataFloorMs: number | null;
+  /** The project start as sent, or null. */
+  projectStart: string | null;
 }
 
 /**
@@ -706,6 +714,7 @@ function buildPrepared(
     template,
     startBaseMs,
     dataFloorMs,
+    projectStart: projectStart ?? null,
   };
   settleHeldLinks(prepared);
   return prepared;
@@ -827,6 +836,8 @@ function runPrepared(
     dataDateMs,
     movedFloorMs: prepared.dataFloorMs,
     startBaseMs: prepared.startBaseMs,
+    statusDate: statusDate ?? null,
+    projectStart: prepared.projectStart,
   });
 
   // --- Forward pass ---
@@ -991,9 +1002,12 @@ function toTaskState(t: CpmTask): TaskState {
     isComplete || t.remainingDuration == null ? t.durationDays : t.remainingDuration;
   const startFloor = t.startFloor ?? t.plannedStart;
   const external = t.external ?? false;
-  const earlyStartMs = external
-    ? spanStartMs
-    : startFromFinish(earlyFinishMs, effectiveDurationDays);
+  let earlyStartMs = startFromFinish(earlyFinishMs, effectiveDurationDays);
+  // Two starts are known rather than derived: another project's (#5462), and the
+  // recorded one of completed work, whose span need not match its duration, so an
+  // SS or SF link out of it measures from that day (`_pinned_placement`, #5465).
+  if (external) earlyStartMs = spanStartMs;
+  else if (isComplete && actualStartMs !== null && t.durationDays > 0) earlyStartMs = actualStartMs;
 
   return {
     id: t.id,
@@ -1011,6 +1025,7 @@ function toTaskState(t: CpmTask): TaskState {
     // its `planned_start` still places it, so a drag can move it.
     isPinned: isComplete && (actualStartMs !== null || t.actualFinish != null),
     actualStartMs,
+    actualFinishMs: t.actualFinish ? toMs(t.actualFinish) : null,
     // Snapped on the way in, mirroring the server's
     // `_next_working_day(task.planned_start, cal)` — a SNET pinned to a Sunday
     // constrains the following Monday, not the Sunday.
@@ -1040,9 +1055,10 @@ function toTaskState(t: CpmTask): TaskState {
  * Place the drag target at the user's drop date, subject to the floors the
  * server will apply to the same value on commit (it lands as `planned_start`).
  *
- * A pinned task is left alone: the server's forward pass returns its actuals
- * before `planned_start` is ever consulted, so the honest preview of dragging
- * a completed bar is that nothing moves.
+ * A pinned task keeps its early window: the server's forward pass returns its
+ * actuals before `planned_start` is ever consulted, so nothing downstream moves.
+ * Only its bar's left edge does, because the bar paints from the later of
+ * `planned_start` and the recorded start (#5465).
  */
 function applyDrag(
   dragged: TaskState | undefined,
@@ -1051,7 +1067,16 @@ function applyDrag(
   net: TargetNetwork,
   projectStart?: string | null,
 ): void {
-  if (!dragged || dragged.isPinned) return;
+  if (!dragged) return;
+  if (dragged.isPinned) {
+    // The drop is still stored as `planned_start`, which the bar paints from
+    // (#5458). Past the finish that bar would be inverted (TODO(#5500)), so it
+    // stays on the recorded dates, as a milestone, which has no span, always does.
+    const recordedMs = dragged.instantMs !== null ? dragged.earlyFinishMs : dragged.earlyStartMs;
+    const spanMs = Math.max(nextWorkingDay(toMs(newStartIso)), recordedMs);
+    dragged.spanStartMs = spanMs <= dragged.earlyFinishMs ? spanMs : recordedMs;
+    return;
+  }
   // An end-of-day milestone "dropped" on its own day has not moved: the drag
   // reading (`dragDropStartIso`) reports an in-place release as `start`, and
   // re-placing it at the start of that day would preview a jump the commit
@@ -1144,6 +1169,20 @@ function applyDrag(
 }
 
 /**
+ * The data date when it caps completed work, or null: the server's
+ * `_data_date_floor` arms it only after the project start, compared as calendar
+ * dates (#4635, #5184).
+ */
+function armedDataDate(
+  statusDate: string | null | undefined,
+  projectStart: string | null | undefined,
+): number | null {
+  if (!statusDate || !projectStart) return null;
+  const statusMs = toMs(statusDate);
+  return statusMs > toMs(projectStart) ? statusMs : null;
+}
+
+/**
  * The data-date cap on a completed task with no recorded actuals (#4539),
  * mirrored from `_pinned_placement` in `trueppm_scheduler/engine/forward.py`
  * (#5045): when its full-duration span laid out from `startMs` would finish after
@@ -1168,11 +1207,9 @@ function completedNoActualsCap(
   projectStart: string | null | undefined,
 ): number | null {
   if (!task.isComplete || task.isPinned || task.instantMs !== null) return null;
-  if (!statusDate || !projectStart) return null;
-  const statusMs = toMs(statusDate);
-  const projectStartMs = toMs(projectStart);
-  if (statusMs <= projectStartMs) return null;
-  const startBaseMs = nextWorkingDay(projectStartMs);
+  const statusMs = armedDataDate(statusDate, projectStart);
+  if (statusMs === null) return null;
+  const startBaseMs = nextWorkingDay(toMs(projectStart as string));
   // The server lays the span out from max(project start, SNET) before capping it.
   const laidOutMs = Math.max(startMs, startBaseMs);
   if (finishFromStart(laidOutMs, task.durationDays) <= statusMs) return null;
@@ -1194,9 +1231,9 @@ function completedNoActualsCap(
  * same amount the handle moved. This mirrors the fact that resizing extends
  * or shortens the task's remaining work, not its history.
  *
- * A pinned task (completed + actuals) is left alone, same as `applyDrag`:
- * the server's forward pass returns its actuals before any resize is ever
- * considered. A milestone has no duration to resize and the UI exposes no
+ * Completed work is laid out by its own rule ({@link layOutCompleted}): recorded
+ * actuals are never renegotiated, but an end that was not recorded is derived from
+ * the duration. A milestone has no duration to resize and the UI exposes no
  * resize handle for one; guarded here anyway so a stray RESIZE_* message can
  * never silently reshape one.
  */
@@ -1205,13 +1242,16 @@ function applyResize(
   newDurationDays: number,
   net: TargetNetwork,
 ): void {
-  if (!resized || resized.isPinned || resized.isMilestone) return;
-  // Only a link that bounds the FINISH makes the start depend on the duration.
-  // Completed work is out of the network (ADR-0136): no link re-solves it.
-  const finishPreds = resized.isComplete
-    ? []
-    : net.preds.filter((e) => e.type === 'FF' || e.type === 'SF');
+  if (!resized || resized.isMilestone) return;
   const storedStartMs = resized.earlyStartMs;
+  if (resized.isComplete) {
+    resized.durationDays = newDurationDays;
+    resized.effectiveDurationDays = newDurationDays;
+    layOutCompleted(resized, storedStartMs, net);
+    return;
+  }
+  // Only a link that bounds the FINISH makes the start depend on the duration.
+  const finishPreds = net.preds.filter((e) => e.type === 'FF' || e.type === 'SF');
   const oldFinishDrivenMs = latestConstraint(finishPreds, net.stateMap, resized);
   const deltaDays = newDurationDays - resized.durationDays;
   resized.durationDays = newDurationDays;
@@ -1248,6 +1288,47 @@ function applyResize(
   // The resized task's own `planned_start` never changes — unlike a drag,
   // which replaces it with the drop date — so the span floor is the stored one.
   setEarlyWindow(resized, earlyStartMs, resized.plannedStartRawMs ?? -Infinity);
+}
+
+/**
+ * Place a completed task at its new duration, as the server's `_pinned_placement`
+ * does: out of the network (ADR-0136), with recorded actuals fixed and a missing
+ * end derived from the full duration (#5465).
+ *  - Both ends recorded: nothing moves.
+ *  - Only the finish: laid back from it.
+ *  - Only the start: laid forward from it, the finish capped at the data date.
+ *  - Neither: laid out from the later of the project start and its own floor, then
+ *    capped at the data date (#4539), so a capped task grows backwards from there
+ *    rather than forwards from its stored start. The stored start stands in when no
+ *    project start is sent.
+ */
+function layOutCompleted(task: TaskState, storedStartMs: number, net: TargetNetwork): void {
+  const spanFloorMs = task.plannedStartRawMs ?? -Infinity;
+  if (task.actualStartMs !== null || task.actualFinishMs !== null) {
+    let startMs = task.actualStartMs;
+    let finishMs = task.actualFinishMs;
+    startMs ??= startFromFinish(finishMs as number, task.durationDays);
+    if (finishMs === null) {
+      finishMs = finishFromStart(startMs, task.durationDays);
+      const statusMs = armedDataDate(net.statusDate, net.projectStart);
+      if (statusMs !== null && finishMs > statusMs && startMs <= statusMs) {
+        finishMs = Math.max(prevWorkingDay(statusMs), startMs);
+      }
+    }
+    task.earlyStartMs = startMs;
+    task.earlyFinishMs = finishMs;
+    task.spanStartMs = Math.max(spanFloorMs, startMs);
+    if (task.spanStartMs > finishMs) task.spanStartMs = startMs;
+    return;
+  }
+  const laidOutMs = Number.isFinite(net.startBaseMs)
+    ? Math.max(net.startBaseMs, task.plannedStartMs ?? -Infinity)
+    : storedStartMs;
+  const startMs =
+    completedNoActualsCap(task, laidOutMs, net.statusDate, net.projectStart) ?? laidOutMs;
+  setEarlyWindow(task, startMs, spanFloorMs);
+  // As in `applyDrag`: never paint a bar that ends before it begins (TODO(#5500)).
+  if (task.spanStartMs > task.earlyFinishMs) task.spanStartMs = startMs;
 }
 
 /**
@@ -1384,11 +1465,14 @@ function relaxForward(
 
     if (task.instantMs !== null) {
       const before = task.instantMs;
+      const readAtStart = task.startDisplay;
       placeMilestone(task, preds, stateMap, null, startBaseMs);
       // A milestone the pass moves is floored at the data date too (#5463). One that
-      // lands exactly on it is placed again as well: on a tie the floor wins, which
-      // shows the milestone at the start of the data date (#5465).
-      if (dataDateMs !== null && task.instantMs !== before && task.instantMs <= dataDateMs) {
+      // lands exactly on it, or stays there but would now read as the end of the day
+      // before, is placed again as well: on a tie the floor wins, which shows the
+      // milestone at the start of the data date (#5465).
+      const moved = task.instantMs !== before || task.startDisplay !== readAtStart;
+      if (dataDateMs !== null && moved && task.instantMs <= dataDateMs) {
         placeMilestone(task, preds, stateMap, dataDateMs, startBaseMs);
       }
       continue;
