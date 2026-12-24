@@ -48,18 +48,28 @@ export const MAX_EXPANDED_EDGES = 250_000;
  * BFS from `startTaskId` following link edges in the forward direction
  * (sourceId → targetId). Returns the downstream cone plus its out-of-cone
  * predecessors as fixed inputs, as CPM worker types.
+ *
+ * `externalLinks` are links from a task in another project of the program into one
+ * of `tasks` (`useScheduleTasks().externalLinks`, #5462). The server schedules a
+ * linked program as one network (ADR-0120 D3), so such a predecessor holds its
+ * successor too. It rides along as a fixed input at its stored dates.
  */
 export function buildSubgraph(
   startTaskId: string,
   tasks: Task[],
   links: TaskLink[],
+  externalLinks: readonly TaskLink[] = [],
 ): { tasks: CpmTask[]; edges: CpmEdge[] } {
   // Index tasks by id for fast lookup
   const taskIndex = new Map<string, Task>();
   for (const t of tasks) taskIndex.set(t.id, t);
 
   const childrenByParent = buildChildrenMap(tasks);
-  const effectiveLinks = expandSummaryLinks(links, childrenByParent, startTaskId);
+  const effectiveLinks = expandSummaryLinks(
+    [...links, ...externalLinks],
+    childrenByParent,
+    startTaskId,
+  );
 
   // Build adjacency list: sourceId → outgoing links
   const outgoing = new Map<string, TaskLink[]>();
@@ -70,11 +80,13 @@ export function buildSubgraph(
 
   const visited = reachableFrom(startTaskId, outgoing);
   const anchors = externalPredecessors(effectiveLinks, visited, taskIndex);
-  const inputs = new Set([...visited, ...anchors]);
+  const external = otherProjectPredecessors(effectiveLinks, visited, taskIndex);
+  const inputs = new Set([...visited, ...anchors, ...external.keys()]);
   return {
     tasks: [
       ...toCpmTasks(visited, taskIndex),
       ...toCpmTasks(anchors, taskIndex).map((t) => ({ ...t, fixedInput: true })),
+      ...external.values(),
     ],
     edges: internalEdges(effectiveLinks, inputs, anchors),
   };
@@ -105,6 +117,38 @@ function externalPredecessors(
     }
   }
   return anchors;
+}
+
+/**
+ * Predecessors of cone members that live in another project (#5462), as fixed
+ * inputs built from the dates the link carries. A task reached by several links is
+ * sent once. The title is not carried: nothing in the preview names an anchor.
+ */
+function otherProjectPredecessors(
+  links: TaskLink[],
+  cone: Set<string>,
+  taskIndex: Map<string, Task>,
+): Map<string, CpmTask> {
+  const external = new Map<string, CpmTask>();
+  for (const link of links) {
+    const pred = link.externalPredecessor;
+    if (!pred || !cone.has(link.targetId) || taskIndex.has(link.sourceId)) continue;
+    external.set(link.sourceId, {
+      id: link.sourceId,
+      earlyStart: pred.start,
+      earlyFinish: pred.finish,
+      lateFinish: pred.finish,
+      // Never laid out: an external input is read from its two dates, so this only
+      // tells work from a milestone.
+      durationDays: pred.isMilestone ? 0 : 1,
+      isMilestone: pred.isMilestone,
+      milestoneAtDayEnd: pred.milestoneAtDayEnd,
+      name: '',
+      fixedInput: true,
+      external: true,
+    });
+  }
+  return external;
 }
 
 /**
@@ -396,6 +440,9 @@ function toCpmTasks(visited: Set<string>, taskIndex: Map<string, Task>): CpmTask
       // successors earlier, which is precisely the move that would otherwise
       // slide a task through a date its PM pinned.
       plannedStart: t.plannedStart ?? null,
+      // The server's own floor (#5460). `plannedStart` first: an optimistic or
+      // spliced `planned_start` is newer than the floor the last read carried.
+      startFloor: t.plannedStart ?? t.effectiveStartFloor ?? null,
     });
   }
   return cpmTasks;

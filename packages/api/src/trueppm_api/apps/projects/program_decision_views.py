@@ -56,6 +56,7 @@ from trueppm_api.apps.projects.models import (
     ProgramDecisionStatus,
     Risk,
     Task,
+    format_qualified_ref,
     format_risk_short_id_display,
     format_short_id_display,
 )
@@ -101,6 +102,10 @@ class ProgramDecisionLinkSerializer(serializers.Serializer[Any]):
     id = serializers.UUIDField()
     kind = serializers.ChoiceField(choices=["task", "risk"])
     short_id = serializers.CharField(allow_null=True, help_text="Display form, e.g. T-10 or R-003.")
+    qualified_id = serializers.CharField(
+        allow_null=True,
+        help_text="Citable reference, e.g. PLAT-T-10; the bare form when the project has no key.",
+    )
     title = serializers.CharField(allow_null=True)
     project_id = serializers.UUIDField()
 
@@ -198,11 +203,16 @@ class ProgramDecisionSerializer(serializers.ModelSerializer[ProgramDecision]):
             return None
         readable = target.project_id in self._readable_project_ids()
         kind = "task" if obj.linked_task_id else "risk"
+        short_id = _display_short_id(target) if readable else None
         title = (target.name if isinstance(target, Task) else target.title) if readable else None
         return {
             "id": target.pk,
             "kind": kind,
-            "short_id": _display_short_id(target) if readable else None,
+            "short_id": short_id,
+            # The key is only read for a readable target: it names the project.
+            "qualified_id": (
+                format_qualified_ref(target.project.code, short_id) if short_id else None
+            ),
             "title": title,
             "project_id": target.project_id,
         }
@@ -336,7 +346,7 @@ class ProgramDecisionViewSet(
     def get_queryset(self) -> QuerySet[ProgramDecision]:
         qs = ProgramDecision.objects.filter(
             program_id=self.kwargs["program_pk"], is_deleted=False
-        ).select_related("owner", "linked_task", "linked_risk")
+        ).select_related("owner", "linked_task__project", "linked_risk__project")
         if self.action != "list":
             return qs
         status = (self.request.query_params.get("status") or "").strip()

@@ -227,31 +227,12 @@ def can_read_signal_for_projects(
     re-derived. Keyed by ``str(project_id)``; a project with no live membership is
     ``False``.
     """
-    from trueppm_api.apps.access.models import ProjectMembership
-    from trueppm_api.apps.access.permissions import RBAC_ROLE_CACHE_ATTR, _cache_host
+    from trueppm_api.apps.access.permissions import effective_project_roles
 
     ids = [str(pid) for pid in project_ids]
     if not ids or not request.user or not request.user.is_authenticated:
         return dict.fromkeys(ids, False)
-
-    host = _cache_host(request)
-    cache: dict[str, int | None] | None = getattr(host, RBAC_ROLE_CACHE_ATTR, None)
-    if cache is None:
-        cache = {}
-        setattr(host, RBAC_ROLE_CACHE_ATTR, cache)
-    missing = [pid for pid in ids if pid not in cache]
-    if missing:
-        found = {
-            str(project_id): role
-            for project_id, role in ProjectMembership.objects.filter(
-                project_id__in=missing,
-                user=request.user,
-                is_deleted=False,
-                project__is_deleted=False,
-            ).values_list("project_id", "role")
-        }
-        for pid in missing:
-            cache[pid] = found.get(pid)
+    effective_project_roles(request, ids)  # primes the cache requester_signal_tier reads
 
     policies = {
         str(policy.project_id): policy
@@ -357,8 +338,11 @@ def suppress_capacity_summary(summary: dict[str, Any]) -> dict[str, Any]:
 def capacity_summary_for(request: Request, sprint: Any) -> dict[str, Any]:
     """Capacity summary for a response, with the ADR-0104 ``capacity`` gate applied."""
     from trueppm_api.apps.projects.services import capacity_summary
+    from trueppm_api.apps.resources.capacity import baseline_access
 
-    summary = capacity_summary(sprint)
+    # Two gates, for two facts: the signal decides who reads per-person load, and
+    # ``baseline_access`` whose availability may have shaped it (the totals included).
+    summary = capacity_summary(sprint, baseline_access(request, [sprint.project_id]))
     if not can_read_signal(request, sprint.project_id, "capacity"):
         return suppress_capacity_summary(summary)
     return {**summary, "capacity_suppressed": False}

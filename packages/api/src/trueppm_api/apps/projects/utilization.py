@@ -51,10 +51,19 @@ import datetime
 from collections import defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from decimal import Decimal
-from typing import Any, cast
+from functools import partial
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from django.db.models import DateField, Exists, OuterRef, Prefetch, Q
 from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+if TYPE_CHECKING:
+    from trueppm_api.apps.resources.capacity import (
+        BaselineAccess,
+        CapacityProfile,
+        EffectiveCapacity,
+    )
 
 # weekday() returns 0=Mon, 1=Tue, …, 6=Sun.
 
@@ -78,6 +87,15 @@ def _load_band(load_pct: float) -> str:
     if load_pct >= 85:
         return "at_risk"
     return "on_track"
+
+
+def _booked_without_capacity(booked: float, capacity: float) -> bool:
+    """Work booked where the person has none to give: over capacity with no percentage.
+
+    The ratio is undefined and reads 0 in the fields that cannot be null, so every
+    verdict asks this too rather than reading that 0 as idle.
+    """
+    return booked > 0 and capacity <= 0
 
 
 #: The 0.4 hyphenated spelling of each band, still sent as the deprecated
@@ -333,6 +351,57 @@ def peak_concurrent_units(
     return peak, peak_day
 
 
+class CapacityBreach(NamedTuple):
+    """The day a set of allocations exceeds a person's capacity by the most."""
+
+    peak: Decimal
+    day: datetime.date | None  # None: undated work alone is over.
+    capacity: EffectiveCapacity
+
+
+def worst_capacity_breach(
+    allocations: Sequence[Allocation],
+    working_days_mask: int,
+    exception_ranges: list[tuple[datetime.date, datetime.date]],
+    capacity: CapacityProfile,
+) -> CapacityBreach | None:
+    """The worst over-capacity day, or ``None`` when every day fits.
+
+    :func:`peak_concurrent_units` answers "what is the busiest day", which is the same
+    question only while capacity is one number. With a dated availability baseline
+    (#5113) a quieter day inside the baseline can be over while the busiest day outside
+    it is not, so each period of constant capacity is judged on its own part of every
+    span. The day returned has the largest excess, the earliest on a tie.
+
+    Undated work counts on every day, as it does there. In a period that has already
+    ended it is not a breach by itself, because work nobody has scheduled cannot land in
+    the past. It still counts beside dated work that falls inside that period.
+    """
+    periods = capacity.periods()
+    today = timezone.localdate()
+    worst: CapacityBreach | None = None
+    for period in periods:
+        judged = list(allocations)
+        if len(periods) > 1:
+            judged = []
+            for alloc in allocations:
+                if alloc.start is None or alloc.end is None or alloc.end < alloc.start:
+                    judged.append(alloc)
+                    continue
+                part = period.clip(alloc.start, alloc.end)
+                # A part with no working day must not reach the peak: its degenerate-
+                # calendar fallback would then judge the weekend a period starts on.
+                if part and _first_working_day_in(working_days_mask, exception_ranges, *part):
+                    judged.append(dataclasses.replace(alloc, start=part[0], end=part[1]))
+        peak, day = peak_concurrent_units(judged, working_days_mask, exception_ranges)
+        if day is None and period.end is not None and period.end < today:
+            continue
+        excess = peak - period.capacity.units
+        if excess > 0 and (worst is None or excess > worst.peak - worst.capacity.units):
+            worst = CapacityBreach(peak, day, period.capacity)
+    return worst
+
+
 def compute_utilization(
     project: Any,  # trueppm_api.apps.projects.models.Project
     window_start: datetime.date,
@@ -349,9 +418,11 @@ def compute_utilization(
         {
           "resource_id": str,
           "resource_name": str,
-          # Capacity ON THIS PROJECT: the roster's units_override when one is set,
-          # else Resource.max_units. Decimal as string for stable serialization.
+          # Lowest capacity ON THIS PROJECT on any day of the window: the roster's
+          # units_override when one is set, else Resource.max_units, capped by the
+          # member's availability baseline. Decimal as string for stable serialization.
           "max_units": str,
+          "max_units_source": str,   # which stored fact it is (CapacitySource)
           "calendar_id": str | null,
           "calendar_differs_from_project": bool,
           "overallocated": bool,     # true if any day exceeds 100% load
@@ -359,8 +430,9 @@ def compute_utilization(
           "days": {
             "2026-03-03": {
               "hours": 6.4,
+              "capacity_hours": 8.0,       # hours_per_day × that day's capacity
               "tasks": ["uuid", ...],
-              "load_pct": 80.0,            # hours / (hours_per_day × max_units) × 100
+              "load_pct": 80.0,            # hours / capacity_hours × 100
               "load_health": "on_track",   # on_track | at_risk | critical (web rule 91)
               "load_band": "on-track",     # deprecated 0.4 spelling of load_health (#4478)
               "overallocated": false,      # load_pct > 100
@@ -384,10 +456,13 @@ def compute_utilization(
     """
     # Imported here rather than at module scope: resources.models imports Task
     # from this app, so a top-level import would close the cycle.
+    from trueppm_api.apps.resources.capacity import EVERY_BASELINE
     from trueppm_api.apps.resources.models import TaskResource
 
     # Delegate to the internal engine, then count unassigned tasks separately.
-    rows, estimate_counts = _engine_rows_and_counts(project, window_start, window_end)
+    rows, estimate_counts = _engine_rows_and_counts(
+        project, window_start, window_end, EVERY_BASELINE
+    )
 
     # Count tasks in window that have no assignments (unassigned_task_count).
     #
@@ -409,28 +484,38 @@ def compute_utilization(
     )
 
     # Build the public response — strip internal _mask/_exc_ranges/_days fields.
-    # Per-day capacity = hours_per_day × max_units (web rule 92), where max_units is
-    # already the project-effective figure the engine resolved (#3574). The server now
+    # Per-day capacity = hours_per_day × the units in effect that day (web rule 92),
+    # from the project-effective profile the engine resolved (#3574, #5113). The server now
     # emits load_pct / load_health / overallocated per day so the client renders the
     # verdict rather than re-deriving it from raw hours (#989) — and a resource-
     # level ``overallocated`` flag (any day over 100%) for the overallocation
     # drawer, so it needn't re-scan every day client-side.
     resources_out = []
+    from trueppm_api.apps.projects.models import qualified_task_refs
+
+    # One query for every task any day names (#5383).
+    refs = qualified_task_refs(
+        project, {t for row in rows for day in row["_days"].values() for t in day["tasks"]}
+    )
     for row in rows:
-        max_units_f = float(row["max_units"])
-        capacity = row["hours_per_day"] * max_units_f
+        periods = row["_capacity"].periods()
         days_out: dict[str, Any] = {}
         resource_overallocated = False
         resource_estimated = False
         for key, day in row["_days"].items():
+            date = datetime.date.fromisoformat(key)
+            units = next(p.capacity.units for p in periods if p.clip(date, date))
+            capacity = row["hours_per_day"] * float(units)
             load_pct = round(100.0 * day["hours"] / capacity, 1) if capacity > 0 else 0.0
-            day_over = load_pct > 100
-            band = _load_band(load_pct)
+            day_over = load_pct > 100 or _booked_without_capacity(day["hours"], capacity)
+            band = "critical" if day_over else _load_band(load_pct)
             resource_overallocated = resource_overallocated or day_over
             resource_estimated = resource_estimated or day["estimated"]
             days_out[key] = {
                 "hours": day["hours"],
+                "capacity_hours": round(capacity, 4),
                 "tasks": day["tasks"],
+                "task_qualified_ids": [refs.get(t, "") for t in day["tasks"]],
                 "load_pct": load_pct,
                 "load_health": band,
                 "load_band": _LEGACY_LOAD_BAND[band],
@@ -442,11 +527,11 @@ def compute_utilization(
                 "resource_id": row["resource_id"],
                 "resource_name": row["resource_name"],
                 "max_units": row["max_units"],
+                "max_units_source": row["max_units_source"],
                 # hours_per_day is the effective working hours for this resource
-                # after calendar resolution. The frontend divides actual load hours
-                # by (hours_per_day × max_units) to compute the % bar fill — and
-                # max_units is override-resolved, so that bar and the server's own
-                # load_pct cannot disagree (#3574).
+                # after calendar resolution. Divide a day's hours by its own
+                # capacity_hours, not by hours_per_day × max_units: the latter is the
+                # window's lowest day and overstates the others (#5113).
                 "hours_per_day": row["hours_per_day"],
                 "calendar_id": row["calendar_id"],
                 "calendar_differs_from_project": row["calendar_differs_from_project"],
@@ -533,7 +618,12 @@ def aggregate_utilization_weekly(
           "job_role": str,
           "color": str,
           "calendar_differs_from_project": bool,
+          "max_units": str,         # lowest capacity on this project in the window
+          "max_units_source": str,  # which stored fact it is (CapacitySource)
           "util": [80, 90, 100, 110, 120, ...],  # integer percent per week
+          "util_hours": [32.0, ...],             # booked hours, the numerator
+          "util_capacity_hours": [40.0, ...],    # capacity hours, the denominator
+          "util_overallocated": [false, ...],    # over 100, or booked with no capacity
           # per week, whether a bare-assignee estimate is part of that percent
           "util_includes_estimate": [false, true, ...]
         }
@@ -541,9 +631,10 @@ def aggregate_utilization_weekly(
     }
 
     Util percent = (weekly_hours / weekly_capacity) × 100, where weekly_capacity
-    is hours_per_day × max_units × working_days_in_that_week (calendar-aware), and
-    ``max_units`` is the project-effective capacity — the roster's
-    ``units_override`` when one is set, else ``Resource.max_units`` (#3574).
+    is hours_per_day × the units in effect, summed over that week's working days
+    (calendar-aware). The units are the project-effective capacity — the roster's
+    ``units_override`` when one is set, else ``Resource.max_units`` (#3574) — capped by
+    the member's availability baseline on the days it covers (#5113).
     """
     # Build ISO-week boundaries and labels
     week_dates: list[tuple[datetime.date, datetime.date]] = []
@@ -558,7 +649,9 @@ def aggregate_utilization_weekly(
     window_end = week_dates[-1][1]
 
     # Reuse the daily engine — it handles calendar logic and prefetch contracts.
-    daily = _compute_utilization_internal(project, weeks_start, window_end)
+    from trueppm_api.apps.resources.capacity import EVERY_BASELINE
+
+    daily = _compute_utilization_internal(project, weeks_start, window_end, EVERY_BASELINE)
 
     resources_out = [
         {
@@ -568,7 +661,9 @@ def aggregate_utilization_weekly(
             "job_role": row["job_role"],
             "color": _resource_color(row["resource_id"]),
             "calendar_differs_from_project": row["calendar_differs_from_project"],
-            "util": _weekly_util_for_resource(row, week_dates),
+            "max_units": row["max_units"],
+            "max_units_source": row["max_units_source"],
+            **_weekly_util_for_resource(row, week_dates),
             "util_includes_estimate": _weekly_estimate_flags(row["_days"], week_dates),
         }
         for row in daily
@@ -624,26 +719,41 @@ def _weekly_estimate_flags(
 
 def _weekly_util_for_resource(
     row: dict[str, Any], week_dates: list[tuple[datetime.date, datetime.date]]
-) -> list[int]:
-    """Integer percent utilization per ISO week for one daily-engine resource row.
+) -> dict[str, list[Any]]:
+    """Utilization per ISO week for one daily-engine resource row, with its arithmetic.
+
+    Returns four lists, one entry per week: ``util`` (integer percent),
+    ``util_hours`` (booked), ``util_capacity_hours`` (what it is divided by) and
+    ``util_overallocated`` (the verdict). A week with no capacity reads 0 percent; its 0.0
+    capacity tells it from idle, and it is over-allocated if anything is booked in it.
 
     Util percent = (weekly_hours / weekly_capacity) × 100, where weekly_capacity is
-    hours_per_day × max_units × working_days_in_that_week (calendar-aware).
-    ``row["max_units"]`` is the project-effective capacity resolved by the engine.
+    hours_per_day × the units in effect on each working day of the week, from the
+    project-effective ``row["_capacity"]`` the engine resolved.
     """
     hrs = row["hours_per_day"]
-    max_units = float(row["max_units"])
-    mask = row["_mask"]
-    exc_ranges = row["_exc_ranges"]
+    working_days = partial(_count_working_days_in_range, row["_mask"], row["_exc_ranges"])
 
     util_by_week: list[int] = []
+    hours_by_week: list[float] = []
+    capacity_by_week: list[float] = []
+    over_by_week: list[bool] = []
     for wstart, wend in week_dates:
         weekly_hours = _sum_week_hours(row["_days"], wstart, wend)
-        working_days = _count_working_days_in_range(mask, exc_ranges, wstart, wend)
-        weekly_capacity = hrs * max_units * working_days
+        weekly_capacity = hrs * row["_capacity"].unit_days(wstart, wend, working_days)
         util_pct = round(100 * weekly_hours / weekly_capacity) if weekly_capacity > 0 else 0
         util_by_week.append(util_pct)
-    return util_by_week
+        over_by_week.append(
+            util_pct > 100 or _booked_without_capacity(weekly_hours, weekly_capacity)
+        )
+        hours_by_week.append(round(weekly_hours, 4))
+        capacity_by_week.append(round(weekly_capacity, 4))
+    return {
+        "util": util_by_week,
+        "util_hours": hours_by_week,
+        "util_capacity_hours": capacity_by_week,
+        "util_overallocated": over_by_week,
+    }
 
 
 @dataclasses.dataclass(frozen=True)
@@ -742,15 +852,17 @@ def _compute_utilization_internal(
     project: Any,
     window_start: datetime.date,
     window_end: datetime.date,
+    access: BaselineAccess,
 ) -> list[dict[str, Any]]:
     """Resource rows of the daily engine; see :func:`_engine_rows_and_counts`."""
-    return _engine_rows_and_counts(project, window_start, window_end)[0]
+    return _engine_rows_and_counts(project, window_start, window_end, access)[0]
 
 
 def _engine_rows_and_counts(
     project: Any,
     window_start: datetime.date,
     window_end: datetime.date,
+    access: BaselineAccess,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Internal variant of compute_utilization that returns raw resource rows.
 
@@ -767,20 +879,24 @@ def _engine_rows_and_counts(
     :func:`aggregate_utilization_weekly` (weekly buckets, and through it
     ``resources/summary``), :func:`compute_team_utilization` (Overview KPI numerator),
     and the over-allocation digest.
+
+    ``access`` says whose availability baselines may cap a row. The heat map reads and
+    the digest pass ``EVERY_BASELINE`` because only Scheduler and above receive them; the
+    Overview is open to every role and passes its reader's own.
     """
-    from trueppm_api.apps.resources.capacity import project_effective_units
+    from trueppm_api.apps.resources.capacity import CapacityLookup, capacity_fields
     from trueppm_api.apps.resources.models import TaskResource
 
     project_cal = project.calendar
     proj_mask, proj_exceptions, proj_cal_id = _resolve_project_calendar(project_cal)
 
-    # One query for the whole roster. ``ProjectResource.units_override`` is a
+    # Two queries for the whole project. ``ProjectResource.units_override`` is a
     # PER-PROJECT capacity statement, and this engine is the choke point every
     # per-project capacity read funnels through — the daily load bands, the weekly
     # heat map, ``resources/summary``, the Overview KPI and the weekly digest all
     # read the rows it returns. Resolving the override anywhere else would let two
     # adjacent surfaces report different numbers for the same person (#3574).
-    roster_units = project_effective_units(project.pk)
+    capacities = CapacityLookup([project.pk], access)
 
     # Window by the task's SPAN (scheduled_start..early_finish), not its
     # remaining-work window (early_start..early_finish) — see the module
@@ -830,7 +946,6 @@ def _engine_rows_and_counts(
                 proj_mask,
                 proj_exceptions,
                 proj_cal_id,
-                roster_units,
             )
 
     from trueppm_api.apps.resources.capacity import DEFAULT_MAX_UNITS
@@ -853,8 +968,14 @@ def _engine_rows_and_counts(
             proj_mask,
             proj_exceptions,
             proj_cal_id,
-            roster_units,
         )
+
+    for row in resource_rows.values():
+        # The row's single capacity figure, already resolved. Every consumer (load_pct,
+        # load_health, overallocated, the weekly heat map, the Overview KPI) divides by
+        # this one profile, which is what keeps them from disagreeing (#3574).
+        row["_capacity"] = capacities.of(project.pk, row["_resource"])
+        row.update(capacity_fields(row["_capacity"].lowest(window_start, window_end)))
 
     rows = sorted(resource_rows.values(), key=lambda r: r["resource_name"])
     return rows, {"estimated_task_count": estimated, "unlinked_assignee_task_count": unlinked}
@@ -921,27 +1042,20 @@ def _init_resource_row(
     cal_differs: bool,
     mask: int,
     exc_ranges: list[tuple[datetime.date, datetime.date]],
-    effective_units: Decimal | None = None,
 ) -> dict[str, Any]:
     """Build a fresh accumulator row for a resource (including internal `_` fields).
 
-    ``effective_units`` is the resource's capacity **on this project** — the roster's
-    ``units_override`` when one is set, else ``Resource.max_units``. It is ``None``
-    for a resource carrying assignments without a roster row, whose capacity is the
-    resource default by definition.
+    It carries load only. Capacity depends on whether the read is about one project or
+    the whole person, so the caller resolves it.
     """
     return {
         "resource_id": rid,
         "resource_name": resource.name,
         "job_role": resource.job_role or "",
-        # The row's single capacity figure, already override-resolved. Every
-        # consumer (load_pct, load_health, overallocated, the weekly heat map, the
-        # Overview KPI, the client's % bar) divides by this one value, which is what
-        # keeps them from disagreeing (#3574).
-        "max_units": str(effective_units if effective_units is not None else resource.max_units),
         "hours_per_day": hrs,
         "calendar_id": str(resource.calendar_id) if resource.calendar_id else None,
         "calendar_differs_from_project": cal_differs,
+        "_resource": resource,
         # Internal fields used by aggregate_utilization_weekly
         "_mask": mask,
         "_exc_ranges": exc_ranges,
@@ -982,7 +1096,6 @@ def _accumulate_assignment(
     proj_mask: int,
     proj_exceptions: list[tuple[datetime.date, datetime.date]],
     proj_cal_id: Any,
-    roster_units: dict[str, Decimal] | None = None,
 ) -> None:
     """Fold one TaskResource assignment (or an :class:`_Estimate`) into ``resource_rows``."""
     resource = assignment.resource
@@ -998,7 +1111,6 @@ def _accumulate_assignment(
             cal_differs,
             mask,
             exc_ranges,
-            (roster_units or {}).get(rid),
         )
 
     daily_hours = hrs * float(assignment.units)
@@ -1038,6 +1150,7 @@ def compute_team_utilization(
     project: Any,  # trueppm_api.apps.projects.models.Project
     window_start: datetime.date,
     window_end: datetime.date,
+    access: BaselineAccess,
 ) -> dict[str, Any]:
     """Collapse the per-resource daily engine into one project-level utilization percent.
 
@@ -1060,13 +1173,15 @@ def compute_team_utilization(
 
     Per-project ``units_override`` wins over ``Resource.max_units`` for anyone on
     the roster — that override exists precisely to say "this person is only half
-    on this project", and ignoring it would understate their utilization. Since
+    on this project", and ignoring it would understate their utilization. An
+    availability baseline caps either on the days it covers (#5113), where ``access``
+    lets the reader see it: on a small team the percent gives one person's cap away. Since
     #3574 that resolution happens once, inside the daily engine, so this card and
     every other per-project capacity read share one answer.
     """
     rows_by_id = {
         row["resource_id"]: row
-        for row in _compute_utilization_internal(project, window_start, window_end)
+        for row in _compute_utilization_internal(project, window_start, window_end, access)
     }
 
     project_cal = project.calendar
@@ -1085,6 +1200,9 @@ def compute_team_utilization(
     if not measured:
         return {"pct": None, "reason": TEAM_UTILIZATION_NO_ROSTER}
 
+    from trueppm_api.apps.resources.capacity import CapacityLookup
+
+    capacities = CapacityLookup([project.pk], access)
     load_total = 0.0
     capacity_total = 0.0
     for rid in measured:
@@ -1097,7 +1215,7 @@ def compute_team_utilization(
             # them, so numerator and denominator cannot drift and this card cannot
             # disagree with the heat map it links to (#3574).
             mask, hrs, exc_ranges = row["_mask"], row["hours_per_day"], row["_exc_ranges"]
-            units = float(row["max_units"])
+            profile = row["_capacity"]
             load_total += _window_load_hours(row)
         else:
             # On the roster but carrying no assignments in the window — pure idle
@@ -1107,10 +1225,11 @@ def compute_team_utilization(
             mask, hrs, exc_ranges, _ = _resolve_resource_calendar(
                 resource, project_cal, proj_mask, proj_exceptions, proj_cal_id
             )
-            units = float(roster_entry.effective_max_units)  # type: ignore[union-attr]
+            profile = capacities.of(project.pk, resource)
 
-        working_days = _count_working_days_in_range(mask, exc_ranges, window_start, window_end)
-        capacity_total += hrs * units * working_days
+        capacity_total += hrs * profile.unit_days(
+            window_start, window_end, partial(_count_working_days_in_range, mask, exc_ranges)
+        )
 
     # No working capacity in the window at all (every calendar closed, or every
     # roster member at 0 units). The ratio is undefined rather than zero, so this
@@ -1251,10 +1370,16 @@ def compute_people_load(
     weeks_start: datetime.date,
     num_weeks: int,
     *,
+    access: BaselineAccess,
     span_overrides: Mapping[str, tuple[datetime.date, datetime.date]] | None = None,
     resource_ids: Collection[str] | None = None,
 ) -> dict[str, Any]:
     """One person's weekly load summed across *project_ids* (#4777).
+
+    ``access`` is whose availability baselines may cap a figure for this reader
+    (ADR-1686). It has no default: the what-if verdict goes to readers of every role, so
+    each caller has to say. A person's total spans every project in the scope, so their
+    baseline applies only where the reader may see it on all of them.
 
     ``span_overrides`` and ``resource_ids`` serve the schedule what-if (ADR-1485
     D2): the first applies proposed task spans (see :func:`_project_engine_rows`),
@@ -1269,7 +1394,7 @@ def compute_people_load(
 
     Per person and ISO week (``weeks_start`` must be a Monday)::
 
-        load_pct = round(100 × booked unit-days ÷ (Resource.max_units × working days))
+        load_pct = round(100 × booked unit-days ÷ Σ capacity over the working days)
 
     - **Booked unit-days** come from the daily engine: each project's day hours
       divided by that row's hours per day, so a 10-hour project calendar and an
@@ -1279,17 +1404,20 @@ def compute_people_load(
       they reach carries ``includes_estimate: true``.
     - **Capacity** is the person's default units (``Resource.max_units``) on each
       working day of their own calendar, Monday to Friday when they have none.
-      Calendar exceptions (time off) remove those days. A per-project
+      Calendar exceptions (time off) remove those days. The member's availability
+      baseline caps it on the days the baseline covers (#5113), where ``access``
+      lets the reader see it. A per-project
       ``units_override`` is a statement about one project, so it does not shrink
       a total across projects.
     - A week with no capacity (all of it time off, or zero units) has
       ``load_pct: null`` and ``reason: "no_capacity"`` rather than a 0% that would
-      read as idle.
+      read as idle. It is over-allocated if anything is booked in it.
 
     For one project, a person with their own calendar and no override reads the
     same weekly figure here as ``aggregate_utilization_weekly`` gives for that
     project; a test pins the agreement.
     """
+    from trueppm_api.apps.resources.capacity import member_baselines, own_capacity
     from trueppm_api.apps.resources.models import ProjectResource, Resource
 
     week_dates = [
@@ -1344,6 +1472,7 @@ def compute_people_load(
         .prefetch_related("calendar__exceptions")
     )
 
+    baselines = member_baselines()
     people: list[dict[str, Any]] = []
     for res in resources:
         rid = str(res.pk)
@@ -1351,21 +1480,23 @@ def compute_people_load(
             mask, exc_ranges = res.calendar.working_days, _exception_ranges(res.calendar.exceptions)
         else:
             mask, exc_ranges = _DEFAULT_WORKING_DAYS, []
-        units = float(res.max_units)
+        may_cap = all(access.allows(pid, res.user_id) for pid in ids)
+        profile = own_capacity(res, baselines if may_cap else {})
+        working_days = partial(_count_working_days_in_range, mask, exc_ranges)
         days = unit_days.get(rid, {})
         estimated_weeks = _weekly_estimate_flags(days, week_dates)
         cells: list[dict[str, Any]] = []
         peak = -1
         for (wstart, wend), estimated in zip(week_dates, estimated_weeks, strict=True):
             booked = _sum_week_hours(days, wstart, wend)
-            capacity = units * _count_working_days_in_range(mask, exc_ranges, wstart, wend)
+            capacity = profile.unit_days(wstart, wend, working_days)
             if capacity <= 0:
                 cells.append(
                     {
                         "week_start": wstart.isoformat(),
                         "load_pct": None,
-                        "overallocated": False,
-                        "includes_estimate": False,
+                        "overallocated": _booked_without_capacity(booked, capacity),
+                        "includes_estimate": estimated,
                         "reason": PEOPLE_LOAD_NO_CAPACITY,
                     }
                 )
@@ -1387,7 +1518,7 @@ def compute_people_load(
                 "name": res.name,
                 "initials": _initials(res.name),
                 "job_role": res.job_role or "",
-                "overallocated": peak > 100,
+                "overallocated": any(c["overallocated"] for c in cells),
                 "includes_estimate": any(c["includes_estimate"] for c in cells),
                 "peak_load_pct": peak if peak >= 0 else None,
                 "project_count": len(booking_projects.get(rid, ())),
@@ -1396,7 +1527,9 @@ def compute_people_load(
         )
 
     # Most loaded first: the question this view answers is "who is over".
-    people.sort(key=lambda p: (-(p["peak_load_pct"] or 0), p["name"].lower()))
+    people.sort(
+        key=lambda p: (not p["overallocated"], -(p["peak_load_pct"] or 0), p["name"].lower())
+    )
     return {
         **base,
         "people": people,

@@ -88,6 +88,12 @@ describe('linkLabel', () => {
   it('is null with no link', () => {
     expect(linkLabel(decision())).toBeNull();
   });
+  it('cites the qualified id when the server sends one', () => {
+    const row = { ...link, kind: 'task' as const, short_id: 'T-12', title: 'Cutover' };
+    expect(linkLabel(decision({ link: { ...row, qualified_id: 'PLAT-T-12' } }))).toBe(
+      'Task PLAT-T-12 · Cutover',
+    );
+  });
   it('names a readable task or risk', () => {
     expect(
       linkLabel(decision({ link: { ...link, kind: 'task', short_id: 'T-12', title: 'Cutover' } })),

@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (2026-11-25), #4806
+Accepted (2026-11-25), #4806. Amended 2026-12-21 (#5146): decision 9 gives agent tokens a
+read.
 
 ## Context
 
@@ -39,8 +40,7 @@ The Pass 3 design checks an allocation before it is saved and assumes
    the project, who need not see the projects the figure was built from.
 5. A save locks the `Resource` row and recomputes under the lock.
 6. Both dry run and save need Scheduler or above on the target project. Accepting
-   needs no higher role. Agent (read-only MCP) tokens are refused; agent access is
-   a follow-up (#5146).
+   needs no higher role. Agent (read-only MCP) tokens are refused on this route.
 7. Visibility mirrors `/me/people-load/` (ADR-1314) and the ADR-0104 `capacity`
    signal. The person must be on the live roster of a live, non-draft project where
    the caller is Scheduler or above; otherwise the request gets the same `400` as
@@ -58,6 +58,17 @@ The Pass 3 design checks an allocation before it is saved and assumes
 8. Bookings count only in this check. People load, utilization and capacity read
    `TaskResource.units` and are unchanged, so a booking with no task behind it
    does not appear there. The `allocation.load_pct` definition says so.
+9. An agent reads the verdict at `GET /api/v1/projects/{id}/allocation-check/` (#5146).
+   It is a separate route, not a dry-run-only allowance on the POST: the POST saves
+   unless a query parameter says otherwise, so an allowance there would make one
+   parsed flag the boundary between a read scope and a write. The GET has no code
+   that writes a booking and takes no `accept_overage`. Both routes authorize and
+   judge through one function, so their verdicts cannot differ. An agent also needs
+   the Resources area, and a project closed to agents (ADR-0678) is neither
+   schedulable nor readable for it. Load on such a project is counted and withheld
+   (decision 7) rather than dropped: dropping it would tell an agent a booking fits
+   when a person is told it does not. The per-token compute rate limit applies, which
+   slows inference by repeated checks and does not prevent it.
 
 ## Consequences
 

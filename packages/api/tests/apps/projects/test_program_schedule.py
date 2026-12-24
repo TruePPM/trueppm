@@ -216,7 +216,7 @@ def test_redacted_milestone_carries_its_day_edge(calendar: Calendar) -> None:
     gate = tasks[str(b1.pk)]
     assert gate["is_external"] is True
     # A1 runs Mon 03-02..Fri 03-06; the gate is shown Friday, at its END.
-    assert gate["early_start"] == date(2026, 3, 6)
+    assert gate["early_start"] == "2026-03-06"
     assert gate["milestone_at_day_end"] is True
     assert tasks[str(b2.pk)]["milestone_at_day_end"] is False
 
@@ -238,7 +238,7 @@ def test_schedule_excludes_pending_cross_edge(calendar: Calendar) -> None:
     assert resp.data["links"] == []
     # B starts at its own project origin — unconstrained by the inert edge.
     b = _by_id(resp.data)[str(b1.pk)]
-    assert b["early_start"] == START
+    assert b["early_start"] == START.isoformat()
 
 
 @pytest.mark.django_db
@@ -479,9 +479,9 @@ def test_schedule_task_duration_is_working_days_not_calendar_span(calendar: Cale
     assert resp.status_code == 200, resp.data
 
     row = _by_id(resp.data)[str(task.pk)]
-    assert row["early_start"] == thursday
+    assert row["early_start"] == thursday.isoformat()
     # Thu, Fri, Mon, Tue, Wed — 5 working days, skipping the weekend.
-    assert row["early_finish"] == date(2026, 3, 11)
+    assert row["early_finish"] == "2026-03-11"
     assert row["duration"] == 5
 
 
@@ -524,8 +524,8 @@ def test_schedule_lane_duration_is_working_days_across_its_span(calendar: Calend
     assert resp.status_code == 200, resp.data
 
     tasks = _by_id(resp.data)
-    assert tasks[str(t1.pk)]["early_start"] == thursday
-    assert tasks[str(t2.pk)]["early_finish"] == date(2026, 3, 11)
+    assert tasks[str(t1.pk)]["early_start"] == thursday.isoformat()
+    assert tasks[str(t2.pk)]["early_finish"] == "2026-03-11"
 
     lanes = {lane["id"]: lane for lane in resp.data["projects"]}
     assert lanes[str(proj.pk)]["duration"] == 5

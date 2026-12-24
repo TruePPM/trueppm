@@ -30,6 +30,7 @@ from rest_framework.views import APIView
 
 from trueppm_api.apps.projects.commitment_risk import _requester_name
 from trueppm_api.apps.projects.commitment_status_serializers import OpenScopeChangeSerializer
+from trueppm_api.apps.projects.models import format_qualified_task_ref
 
 #: The list is bounded; the counts are not. ``truncated`` says when rows were left out.
 #: It is a preview to decide from, not a paginated list, so it is named ``requests``
@@ -171,6 +172,7 @@ class MyCommitmentRequestsView(APIView):
                     "kind": r.kind,
                     "batch_id": r.batch_id,
                     "task_id": r.task_id,
+                    "task_qualified_id": format_qualified_task_ref(r.task),
                     "task_name": r.item_name,
                     "requested_by": r.added_by_id,
                     "requested_by_name": _requester_name(r.added_by),

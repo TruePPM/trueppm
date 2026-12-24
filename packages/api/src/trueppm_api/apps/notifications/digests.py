@@ -9,7 +9,7 @@ Three rules shape this module:
 1. **No new math.** Program health comes from :func:`compute_program_rollup` and
    the contributing project from :func:`top_contributing_project` (both ADR-0088);
    overallocation comes from :func:`compute_utilization`'s ``overallocated`` flag,
-   which is ``load_pct > 100`` — the same verdict the heat map colors red. A digest
+   the same verdict the heat map colors red. A digest
    must never state a number the user cannot find on the screen it links to.
 2. **No new pipeline.** Content is handed to :func:`create_event_notifications`,
    so DND, quiet hours, the per-(event, channel) matrix, the durable inbox row, and
@@ -330,7 +330,7 @@ def build_resource_overallocation_digest(
     Manager seat) — a contributor has no lever over allocation, so mailing them a
     heat-map summary would be noise. Overallocation is
     :func:`compute_utilization`'s own ``overallocated`` flag over the coming week,
-    i.e. the same ``load_pct > 100`` threshold the heat map colors red.
+    i.e. the verdict the heat map colors red: over 100%, or booked with no capacity.
     """
     window_start = local_now.date()
     # engine-boundary-ok: calendar bookkeeping, not schedule math
@@ -387,7 +387,7 @@ def build_resource_overallocation_digest(
         )
         lines.append(
             _line(
-                f"{project.name}: {count} {noun} over 100% — {names}{estimate}",
+                f"{project.name}: {count} {noun} over capacity — {names}{estimate}",
                 _resources_url(project.id),
             )
         )
@@ -396,7 +396,7 @@ def build_resource_overallocation_digest(
     if not lines:
         subject = f"Resource load: nobody over capacity (week of {week_of})"
         body = (
-            "No resource on the projects you manage exceeds 100% capacity in the "
+            "No resource on the projects you manage is over capacity in the "
             "week ahead.\n\n"
             "This is a complete report, not a suppressed one — you are seeing it "
             "because the check ran and found nothing.\n"
@@ -407,7 +407,7 @@ def build_resource_overallocation_digest(
     noun = "project" if count == 1 else "projects"
     subject = f"Resource load: overallocation on {count} {noun} (week of {week_of})"
     body = (
-        f"Resources over 100% capacity in the week ahead, across {count} {noun}:\n\n"
+        f"Resources over capacity in the week ahead, across {count} {noun}:\n\n"
         + "\n".join(lines)
         + "\n"
     )

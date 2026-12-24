@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 
@@ -1368,6 +1368,38 @@ def effective_project_role(request: Request, project_id: Any) -> int | None:
     ordinals (``>= Role.SCHEDULER`` for schedule authority).
     """
     return _membership_role(request, project_id)
+
+
+def effective_project_roles(request: Request, project_ids: Iterable[Any]) -> dict[str, int | None]:
+    """:func:`effective_project_role` for several projects, in at most one query.
+
+    Same floors and same per-request cache, so a later single lookup of any of these
+    projects is free, and a project already looked up is not read again. Keyed by
+    ``str(project_id)``.
+    """
+    ids = [str(pid) for pid in project_ids]
+    if not ids or not request.user or not request.user.is_authenticated:
+        return dict.fromkeys(ids)
+
+    host = _cache_host(request)
+    cache: dict[str, int | None] | None = getattr(host, RBAC_ROLE_CACHE_ATTR, None)
+    if cache is None:
+        cache = {}
+        setattr(host, RBAC_ROLE_CACHE_ATTR, cache)
+    missing = [pid for pid in ids if pid not in cache]
+    if missing:
+        found = {
+            str(project_id): role
+            for project_id, role in ProjectMembership.objects.filter(
+                project_id__in=missing,
+                user=request.user,
+                is_deleted=False,
+                project__is_deleted=False,
+            ).values_list("project_id", "role")
+        }
+        for pid in missing:
+            cache[pid] = found.get(pid)
+    return {pid: cache[pid] for pid in ids}
 
 
 def live_member_project_ids(

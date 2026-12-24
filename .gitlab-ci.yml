@@ -283,6 +283,10 @@ workflow:
         # `web:test` at all, and the red lands on main instead — on whoever
         # pushes next, in a job they have no reason to read (#3963).
         - packages/wasm-scheduler/fixtures/**/*
+        # The engine's half of the preview edit differential (#5465):
+        # `cpmEngine.editDifferential.test.ts` replays it, so an engine change that
+        # regenerates it must run `web:test`.
+        - packages/scheduler/tests/fixtures/preview_edits/**/*
         # Only the docs pages `connectorManifest.test.ts` (the roadmap) and
         # `mcpExamplePrompts.test.ts` (the MCP page) read. Other reads from
         # outside the package are not listed here (#5493).

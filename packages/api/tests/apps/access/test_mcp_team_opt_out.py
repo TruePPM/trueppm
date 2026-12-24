@@ -414,6 +414,7 @@ _PATH_ROUTES = [
     "schedule/derivation/",
     "schedule/driving-chain/",
     "schedule/feasibility/",
+    "allocation-check/",
 ]
 
 

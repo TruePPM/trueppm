@@ -1,6 +1,7 @@
 // Hand-authored domain types not covered by the OpenAPI-generated output.
 // Update when API schema changes, then verify against generated src/api/types.ts.
 
+import type { CapacitySource } from '@/features/resource/resourceUtils';
 import type { ExternalLinkStatus } from '@/lib/linkStatus';
 import type { HealthBand } from '@/lib/healthBand';
 
@@ -146,6 +147,11 @@ export interface Task {
    * stays null until a PM (or a drag-to-promote gesture) sets a date.
    * The Unscheduled gutter filter (#317) uses this. */
   plannedStart?: string | null;
+  /** ISO date string — the start-no-earlier-than date the server schedules this
+   * task with (wire `effective_start_floor`): `plannedStart`, else the start of
+   * the sprint it is in (ADR-0168). The drag preview floors a task it pulls
+   * earlier at this. Never drawn: a sprint floor is not a committed date. */
+  effectiveStartFloor?: string | null;
   duration: number;
   /**
    * Unit this task's duration is entered and displayed in (#2975).
@@ -463,7 +469,8 @@ export interface Task {
    * True when the owner's units on any one day across active tasks for this project
    * exceed their capacity on this project — the roster's `units_override` when one is
    * set, else the resource's `max_units`, else 1.0 when nothing links the owner to a
-   * resource. The owner is the person linked to `assignees[0]` (the server orders
+   * resource, capped on each day it covers by the owner's workspace availability
+   * baseline. The owner is the person linked to `assignees[0]` (the server orders
    * assignments so its first row is this one); only a task with no assignment falls
    * back to the `Task.assignee` FK. Server-owned; never re-derive it client-side.
    */
@@ -652,6 +659,25 @@ export interface TaskLink {
    * within-project edge. `undefined`/`false` in single-project views.
    */
   crossProject?: boolean;
+  /**
+   * Set only on a link whose predecessor is in ANOTHER project of the program: the
+   * stored dates the API discloses for it (the ADR-0120 D5 card), which is all this
+   * client holds about that task. `useScheduleTasks` returns such links as
+   * `externalLinks`, never in `links`, so `links` keeps meaning "links whose
+   * predecessor is a loaded task". Null when that task has no dates today: the link
+   * holds nothing and neither list returns it, but the cache keeps it so that a
+   * recalculation which dates the task is known to matter here.
+   */
+  externalPredecessor?: ExternalLinkAnchor | null;
+}
+
+/** The stored dates of a predecessor in another project (see {@link TaskLink.externalPredecessor}). */
+export interface ExternalLinkAnchor {
+  /** The server's `early_start`: the start of the task's remaining work. */
+  start: string;
+  finish: string;
+  isMilestone: boolean;
+  milestoneAtDayEnd: boolean;
 }
 
 /**
@@ -1269,7 +1295,10 @@ export interface ProjectResource {
   resource: ResourceDetail;
   roleTitle: string;
   unitsOverride: number | null;
+  /** Capacity here as of today: override or `maxUnits`, capped by member availability. */
   effectiveMaxUnits: number;
+  /** Which stored fact `effectiveMaxUnits` came from. Older servers omit it. */
+  effectiveMaxUnitsSource?: CapacitySource;
   notes: string;
 }
 
@@ -1356,6 +1385,13 @@ export interface DragCascadeSummary {
    * `draggedStart` only when this equals the drop being committed (#5194).
    */
   draggedStartFor?: string | null;
+  /**
+   * True when a task in another project is what holds `draggedStart`: without that
+   * link the preview would place the task earlier. The client cannot tell whether
+   * the server applies the link (it leaves out a project still in draft), so a drop
+   * held this way is never refused in the browser.
+   */
+  heldByOtherProject?: boolean;
 }
 
 /** Drag state machine phases */

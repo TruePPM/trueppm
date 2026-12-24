@@ -124,7 +124,7 @@ function countOverallocatedResources(
 ): number {
   if (viewMode !== 'timeline' || !allocationData) return 0;
   return allocationData.resources.filter((r) => {
-    const over = detectOverallocatedAssignments(r.tasks, Number.parseFloat(r.max_units));
+    const over = detectOverallocatedAssignments(r.tasks, r);
     return over.size > 0;
   }).length;
 }

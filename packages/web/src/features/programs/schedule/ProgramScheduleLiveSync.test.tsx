@@ -87,7 +87,7 @@ describe('ProgramScheduleLiveSync — per-project close codes (#4375)', () => {
     const qc = new QueryClient();
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     mount(['proj-a', 'proj-b', 'proj-c'], qc);
-    const frame = { data: JSON.stringify({ event_type: 'task_updated' }) };
+    const frame = { data: JSON.stringify({ event_type: 'cpm_complete' }) };
     act(() => {
       for (const id of ['proj-a', 'proj-b', 'proj-c']) socketsFor(id)[0].dispatch('message', frame);
     });
@@ -104,6 +104,78 @@ describe('ProgramScheduleLiveSync — per-project close codes (#4375)', () => {
       vi.advanceTimersByTime(300);
     });
     expect(invalidateSpy).toHaveBeenCalledTimes(2);
+  });
+
+  function refetchesAfter(frames: Array<{ event_type: string; payload?: unknown }>): number {
+    const qc = new QueryClient();
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const view = mount(['proj-a'], qc);
+    const socket = socketsFor('proj-a').at(-1);
+    act(() => {
+      for (const frame of frames) socket?.dispatch('message', { data: JSON.stringify(frame) });
+      vi.advanceTimersByTime(1_000);
+    });
+    view.unmount();
+    return invalidateSpy.mock.calls.length;
+  }
+
+  it('waits for the recalculation instead of refetching on the write that caused it (#4094)', () => {
+    const edit = (changed_fields: string[]) => ({
+      event_type: 'task_updated',
+      payload: { id: 't1', changed_fields },
+    });
+    // Fields the server recalculates for, and fields the page does not show.
+    for (const fields of [['duration'], ['percent_complete', 'status'], ['notes'], ['labels']]) {
+      expect(refetchesAfter([edit(fields)])).toBe(0);
+    }
+    expect(refetchesAfter([{ event_type: 'task_created', payload: { id: 't1' } }])).toBe(0);
+    // One edit, one refetch: the write's own frame adds none.
+    expect(
+      refetchesAfter([
+        edit(['duration']),
+        { event_type: 'task_dates_updated', payload: { count: 1, tasks: [] } },
+        { event_type: 'cpm_complete', payload: {} },
+      ]),
+    ).toBe(1);
+  });
+
+  it('refetches when the recalculation is refused, times out or is canceled (#4094)', () => {
+    const edit = {
+      event_type: 'task_updated',
+      payload: { id: 't1', changed_fields: ['duration'] },
+    };
+    const ended = (event_type: string, task_name?: string) => ({
+      event_type,
+      payload: { task_run_id: 'r1', task_name },
+    });
+    const timeout = { event_type: 'cpm_error', payload: { error: 'timeout' } };
+    // The edit is saved but no cpm_complete will follow, so the failure is its only signal.
+    expect(refetchesAfter([edit, ended('task_run_failed', 'scheduling.recalculate')])).toBe(1);
+    expect(refetchesAfter([edit, ended('task_run_cancelled', 'scheduling.recalculate')])).toBe(1);
+    expect(refetchesAfter([edit, timeout])).toBe(1);
+    // A timeout sends both frames; the shared debounce makes them one refetch.
+    expect(
+      refetchesAfter([edit, ended('task_run_failed', 'scheduling.recalculate'), timeout]),
+    ).toBe(1);
+    // A forecast run that fails moved nothing; a run that names no task might have.
+    for (const event of ['task_run_failed', 'task_run_cancelled']) {
+      expect(refetchesAfter([ended(event, 'scheduling.monte_carlo')])).toBe(0);
+      expect(refetchesAfter([ended(event)])).toBe(1);
+    }
+  });
+
+  it('refetches on a rename, which no recalculation reports (#4094)', () => {
+    expect(
+      refetchesAfter([
+        { event_type: 'task_updated', payload: { id: 't1', changed_fields: ['name', 'notes'] } },
+      ]),
+    ).toBe(1);
+  });
+
+  it('refetches on a task_updated that does not say what changed (#4094)', () => {
+    for (const payload of [undefined, null, { id: 't1' }, { id: 't1', changed_fields: [] }]) {
+      expect(refetchesAfter([{ event_type: 'task_updated', payload }])).toBe(1);
+    }
   });
 
   it('ignores events that cannot move the schedule', () => {

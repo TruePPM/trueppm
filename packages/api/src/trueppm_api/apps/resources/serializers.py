@@ -13,6 +13,12 @@ from rest_framework import serializers
 
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import _membership_role
+from trueppm_api.apps.resources.capacity import (
+    BaselineAccess,
+    EffectiveCapacity,
+    baseline_access,
+    max_units_source_field,
+)
 from trueppm_api.apps.resources.models import (
     ProjectResource,
     Resource,
@@ -404,12 +410,17 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
     """Read/write serializer for project roster membership.
 
     resource_detail is read-only expanded; writes use the resource UUID FK.
-    effective_max_units is computed: units_override if set, else resource.max_units.
+    effective_max_units is computed as of today: units_override if set, else
+    resource.max_units, capped by the member's workspace availability baseline for a
+    reader who may see it (Scheduler and above, and the person themselves).
     """
 
     resource = _active_resource_field()
     resource_detail = ResourceSerializer(source="resource", read_only=True)
     effective_max_units = serializers.SerializerMethodField()
+    effective_max_units_source = serializers.SerializerMethodField(
+        help_text=max_units_source_field().help_text
+    )
 
     class Meta:
         model = ProjectResource
@@ -422,6 +433,7 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
             "role_title",
             "units_override",
             "effective_max_units",
+            "effective_max_units_source",
             "notes",
             "engaged_from",
             "engaged_to",
@@ -442,6 +454,7 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
             "server_version",
             "resource_detail",
             "effective_max_units",
+            "effective_max_units_source",
             "share_pct",
             "share_start",
             "share_end",
@@ -502,21 +515,40 @@ class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
         {
             **DECIMAL_STRING_SCHEMA,
             "description": (
-                "This resource's capacity on this project: the roster's units_override "
-                "when one is set (0 means rostered here with no capacity here), otherwise "
-                "the resource's catalog-wide max_units. Rendered to two decimal places."
+                "This resource's capacity on this project as of today: the roster's "
+                "units_override when one is set (0 means rostered here with no capacity "
+                "here), otherwise the resource's catalog-wide max_units, capped by the "
+                "member's workspace availability baseline while that is in effect. "
+                "Rendered to two decimal places."
             ),
         }
     )
     def get_effective_max_units(self, obj: ProjectResource) -> str:
-        """This resource's capacity on this project.
+        """This resource's capacity on this project as of today.
 
         The roster's ``units_override`` when one is set — including ``0``, which
         means rostered here and holding no capacity here — otherwise the resource's
-        catalog-wide ``max_units``. Rendered to two decimal places. This is the
-        figure every per-project capacity read measures against (#3574).
+        catalog-wide ``max_units``, capped by the member's availability baseline
+        while it is in effect (#5113) for a reader who is Scheduler or above on the
+        project, or who is that person. Rendered to two decimal places. Every
+        per-project capacity read applies the same rule (#3574), each to its own dates.
         """
-        return f"{obj.effective_max_units:.2f}"
+        return f"{self._capacity(obj).units:.2f}"
+
+    @extend_schema_field(max_units_source_field())
+    def get_effective_max_units_source(self, obj: ProjectResource) -> str:
+        return self._capacity(obj).source.value
+
+    def _capacity(self, obj: ProjectResource) -> EffectiveCapacity:
+        """Today's capacity as this reader may see it; uncapped when there is no request.
+
+        The role is cached on the request, so a page of rows costs one lookup per project.
+        """
+        request = self.context.get("request")
+        access = (
+            baseline_access(request, [obj.project_id]) if request is not None else BaselineAccess()
+        )
+        return obj.capacity_today(with_baseline=access.allows(obj.project_id, obj.resource.user_id))
 
 
 class TaskSkillRequirementSerializer(serializers.ModelSerializer[TaskSkillRequirement]):
@@ -588,7 +620,10 @@ class TaskResourceCreateResponseSerializer(TaskResourceSerializer):
             "Soft alerts about the assignment that was saved anyway (ADR-0028, ADR-0033), "
             "never blocks. Empty when there are none. Each entry carries a `code` or "
             "`type` naming the kind (`overallocation`, `skill_mismatch`) and a `detail` "
-            "sentence, plus kind-specific keys."
+            "sentence, plus kind-specific keys. `resource_overallocated` carries its "
+            "arithmetic: `peak_units` (the highest single-day load) on `peak_date` (null "
+            "when only undated tasks load the resource), against `max_units` from "
+            "`max_units_source`."
         ),
     )
 

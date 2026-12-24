@@ -271,6 +271,7 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
   useScheduleTasks: () => ({
     tasks: mockTasks,
     links: mockLinks,
+    externalLinks: mockExternalLinks,
     isLoading: mockIsLoading,
     error: mockError,
     isSlim: mockIsSlim,
@@ -292,6 +293,7 @@ vi.mock('@/hooks/useProject', () => ({
       program: null,
       start_date: '2026-10-01',
       start_floor: '2026-10-01',
+      lifecycle: mockLifecycle,
       is_sample: false,
       recalculated_at: '2026-10-01T00:00:00Z',
       effective_methodology: mockEffectiveMethodology,
@@ -351,8 +353,18 @@ vi.mock('@/hooks/useMsProjectImportExport', () => ({
 vi.mock('@/hooks/useGlobalShortcut', () => ({
   claimHelpShortcut: () => vi.fn(),
 }));
-vi.mock('@/hooks/useDragCpm', () => ({ useDragCpm: () => undefined }));
-vi.mock('@/hooks/useKeyboardReschedule', () => ({ useKeyboardReschedule: () => undefined }));
+// Read by the useProject / useScheduleTasks mocks above; only the preview specs set them.
+let mockLifecycle: 'draft' | undefined;
+const mockExternalLinks: TaskLink[] = [];
+const useDragCpmMock = vi.fn<(options: { externalLinks?: TaskLink[] }) => void>();
+const useKeyboardRescheduleMock = vi.fn<(options: { externalLinks?: TaskLink[] }) => void>();
+vi.mock('@/hooks/useDragCpm', () => ({
+  useDragCpm: (options: { externalLinks?: TaskLink[] }) => useDragCpmMock(options),
+}));
+vi.mock('@/hooks/useKeyboardReschedule', () => ({
+  useKeyboardReschedule: (options: { externalLinks?: TaskLink[] }) =>
+    useKeyboardRescheduleMock(options),
+}));
 vi.mock('@/hooks/useTaskMutations', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/useTaskMutations')>();
   return {
@@ -3610,5 +3622,21 @@ describe('ScheduleView — the seeding effects (#3312)', () => {
     mockTasks = [];
     renderSchedule(['/']);
     expect(screen.getByTestId('mobile-schedule')).toHaveAttribute('data-seeding', 'false');
+  });
+});
+
+describe('cross-project anchors in the drag preview', () => {
+  afterEach(() => {
+    mockLifecycle = undefined;
+  });
+
+  it.each([
+    ['gives both preview paths the anchors', undefined, mockExternalLinks],
+    ['gives neither an anchor in a draft project', 'draft' as const, undefined],
+  ])('%s', (_name, lifecycle, expected) => {
+    mockLifecycle = lifecycle;
+    renderSchedule();
+    expect(useDragCpmMock.mock.lastCall?.[0].externalLinks).toBe(expected);
+    expect(useKeyboardRescheduleMock.mock.lastCall?.[0].externalLinks).toBe(expected);
   });
 });

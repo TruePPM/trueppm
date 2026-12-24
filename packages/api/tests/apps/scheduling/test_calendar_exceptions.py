@@ -182,7 +182,7 @@ def test_program_schedule_skips_calendar_exception_date_range(calendar: Calendar
     resp = c.get(f"/api/v1/programs/{program.pk}/schedule/")
     assert resp.status_code == 200
     row = next(t for t in resp.data["tasks"] if t["id"] == str(task.pk))
-    assert row["early_finish"] == date(2026, 3, 6)
+    assert row["early_finish"] == "2026-03-06"
 
     CalendarException.objects.create(
         calendar=calendar,
@@ -194,7 +194,7 @@ def test_program_schedule_skips_calendar_exception_date_range(calendar: Calendar
     resp = c.get(f"/api/v1/programs/{program.pk}/schedule/")
     assert resp.status_code == 200
     row = next(t for t in resp.data["tasks"] if t["id"] == str(task.pk))
-    assert row["early_finish"] == date(2026, 3, 9), (
+    assert row["early_finish"] == "2026-03-09", (
         "the merged program-scoped CPM read must also honor a member project's "
         "CalendarException ranges"
     )

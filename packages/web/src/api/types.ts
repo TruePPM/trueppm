@@ -90,6 +90,8 @@ export interface TaskScheduleRow {
   remaining_duration: number;
   percent_complete: number;
   planned_start: string | null;
+  /** `planned_start`, else the sprint start (ADR-0168): the engine's start floor. */
+  effective_start_floor: string | null;
   deadline: string | null;
   early_start: string | null;
   early_finish: string | null;

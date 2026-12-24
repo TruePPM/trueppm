@@ -120,7 +120,7 @@ function buildTaskItems(
       group: inActiveSprint ? 'sprintTask' : 'task',
       tag: 'Task',
       detail,
-      keywords: `${task.shortId ?? ''} ${task.wbs ?? ''} ${task.status ?? ''}`,
+      keywords: `${task.qualifiedId ?? task.shortIdDisplay ?? ''} ${task.shortId ?? ''} ${task.wbs ?? ''} ${task.status ?? ''}`,
       run: act(() => openTask(task, tier2Id)),
     });
   }

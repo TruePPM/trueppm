@@ -271,6 +271,18 @@ describe('utilizationCard (#1912)', () => {
     expect(card).toMatchObject({ value: '150%', delta: 'over capacity', variant: 'critical' });
   });
 
+  it('says "No capacity" rather than 0% when hours are booked against none (#5113)', () => {
+    const card = utilizationCard(
+      util({ available_hours: 0, ratio: 0, is_over: true, label: 'over_capacity' }),
+    );
+    expect(card).toMatchObject({
+      value: 'No capacity',
+      delta: 'over capacity',
+      variant: 'critical',
+      detail: { text: '32h committed · Sprint 9' },
+    });
+  });
+
   it('maps the at-risk band to the amber at-risk tone with its own delta text', () => {
     const card = utilizationCard(util({ ratio: 0.95, label: 'at_risk' }));
     expect(card?.variant).toBe('at-risk');

@@ -7,7 +7,7 @@ documentedFor: "0.5"
 :::note[Ships in 0.5]
 The per-route [request body ceilings](#request-body-ceilings) ship in 0.5. In 0.4
 every endpoint parses a JSON body of up to 100 MB (`DATA_UPLOAD_MAX_MEMORY_SIZE`)
-and the reference nginx configs allow 110M on every route. The five `TRUEPPM_WS_*` WebSocket Origin, frame-size and frame-rate settings
+and the reference nginx configs allow 110M on every route. The six `TRUEPPM_WS_*` WebSocket Origin, frame-size, frame-rate and message-size settings
 `IMPORT_MAX_RESOURCES_CREATED`, `TRUEPPM_IMPORT_MAX_SKILLS_CREATED`, `MC_WALL_CLOCK_BUDGET_SECONDS`, `TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS` and the two `TRUEPPM_THROTTLE_SCHEDULE_WHATIF_*_RATE` throttles also ship in 0.5. The `TRUEPPM_` prefix on the MS Project, MPXJ, Jira, CSV/Excel, seed-import and bulk-batch limits also ships in 0.5; on 0.4 they are read under the bare names (`MSPROJECT_MAX_ROWS`, `CSV_IMPORT_MAX_ROWS`, `MPXJ_MAX_OUTPUT_MB`, `MPXJ_MAX_HEAP_MB`, `JIRA_IMPORT_MAX_UPLOAD_MB`, `JIRA_IMPORT_MAX_ROWS`, `SEED_IMPORT_MAX_CONCURRENT_JOBS`, `IMPORT_BULK_BATCH_SIZE`, and so on), which 0.5 keeps as deprecated fallbacks. `MSPROJECT_MAX_UPLOAD_MB`, `SEED_MAX_UPLOAD_MB` and `IMPORT_MAX_RESOURCES_CREATED` keep their bare names for now; see [naming and precedence](/administration/configuration/#environment-variable-naming-and-precedence). Every other limit on this page is in 0.4.
 :::
 
@@ -20,6 +20,7 @@ and the reference nginx configs allow 110M on every route. The five `TRUEPPM_WS_
 | `TRUEPPM_PASSWORD_RESET_TIMEOUT` | `1800` | Seconds a password-reset link stays valid (30 minutes). Django's own default is 3 days; this is deliberately much shorter, since the link is a bearer credential sitting in a mailbox. Raise it only if your users routinely hit expiry. |
 | `TRUEPPM_RATE_LIMIT_DISABLE_ACK` | _(empty)_ | Acknowledgment sentinel required **in addition to** `TRUEPPM_RATE_LIMIT_ENABLED=false` to actually turn throttling off. Without both, limits stay on and the attempt is logged at CRITICAL — a stray env var cannot silently open a DoS path. See [disabling rate limiting entirely](#disabling-rate-limiting-entirely). |
 | `TRUEPPM_WS_ALLOWED_ORIGINS` | _(empty)_ | Comma-separated extra `Origin` values the WebSocket handshake accepts, on top of every host in `ALLOWED_HOSTS`. Use `https://app.example.com` (scheme and port must match) or a bare `.example.com` for a domain and its subdomains. Only needed when the web app is served from a different host than the API. A browser handshake from any other origin is refused. A bare `*` in `ALLOWED_HOSTS` (production with `TRUEPPM_ALLOW_WILDCARD_HOSTS`) disables the Origin check, and `.example.com` admits every subdomain, including any that serve user content. |
+| `TRUEPPM_WS_MAX_DELTA_BYTES` | `262144` | Ships in 0.5. Largest schedule-change message (`task_dates_updated`) the server will put on the channel layer. A larger one will be sent without its float-only rows, or as `truncated`, and open pages will re-fetch the tasks instead. Lower it if Valkey is short of memory; see [Real-time messages and Valkey memory](/administration/sizing/#real-time-messages-and-valkey-memory). |
 | `TRUEPPM_WS_REQUIRE_ORIGIN` | `false` | A handshake with no `Origin` header comes from a non-browser client (script, integration), so it is allowed by default. Set `true` to refuse those too. |
 | `TRUEPPM_WS_MAX_FRAME_BYTES` | `8192` | Largest frame a client may send on a project socket. The server defines no client-to-server message, so a larger frame closes the socket with code 1009. |
 | `TRUEPPM_WS_RATE_LIMIT_FRAMES` | `30` | Frames one user may send per window across all of their sockets on one project. Going over closes it with code 4029. |
@@ -63,7 +64,8 @@ A few behaviors are worth knowing:
 - **Reads that run the scheduling engine have their own, lower limits.** The
   schedule derivation (`TRUEPPM_THROTTLE_CPM_ON_READ_RATE`, 60/min) and the merged
   program schedule (`TRUEPPM_THROTTLE_PROGRAM_SCHEDULE_RATE`, 60/min) recompute the
-  critical path on every call. A program schedule read at the 5,000-task program
+  critical path on every call. From 0.5, program schedule reads will share one run
+  until something in the program changes. A program schedule read at the 5,000-task program
   limit took about 470 ms in testing, so one account at 60/min keeps about half a
   CPU core busy at most. At the general 1000/min limit it would be nearly eight
   cores. Lower these rates further on small API workers. See
@@ -157,6 +159,9 @@ verdict (both modes; ships in 0.5), latest Monte Carlo, forecast,
 sprint-forecast, the schedule derivation (the "why" behind a computed date), and
 the merged program schedule — each run a CPM or Monte Carlo pass per call, so
 they stack the tighter `mcp_read_compute` bucket **on top of** the baseline `mcp_read` one.
+The allocation check an agent reads (`GET /api/v1/projects/{id}/allocation-check/`, ships
+in 0.5) will use the same bucket: it runs no engine pass, but it judges up to 27 candidate
+windows per call.
 A token calling one of them is bounded by whichever limit it hits first.
 
 A few behaviors are worth knowing:

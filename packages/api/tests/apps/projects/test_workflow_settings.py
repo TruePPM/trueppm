@@ -26,6 +26,7 @@ from trueppm_api.apps.projects.models import (
     ProjectCustomField,
     Task,
 )
+from trueppm_api.apps.scheduling.models import ScheduleRequest
 
 User = get_user_model()
 
@@ -178,6 +179,8 @@ def test_create_phase_appends_at_end(admin_client, project):
     assert resp.data["wbs_path"] == "2"
     assert resp.data["priority_rank"] == 20
     assert resp.data["color"] == "#7C3AED"
+    # A phase with no children is a task to the engine, so it needs dates.
+    assert ScheduleRequest.objects.filter(project=project).exists()
 
 
 @pytest.mark.django_db

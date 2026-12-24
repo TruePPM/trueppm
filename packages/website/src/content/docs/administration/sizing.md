@@ -248,6 +248,32 @@ Items 1 and 2 are measured; items 3, 4 and 5 are reasoned from the deployment sh
 4. **Postgres connection ceiling.** `ATOMIC_REQUESTS=true` means every request runs inside a transaction and holds a connection, and production keeps connections open for reuse (`CONN_MAX_AGE=600`). With many API and Celery workers, you approach PostgreSQL's default `max_connections=100` at the 200-user tier — add **PgBouncer** or raise `max_connections`. See [Database connections](#database-connections). With four workers, eight concurrent users kept 11 PostgreSQL cores busy, so give the database cores to match the API tier you scale to.
 5. **Per-project write serialization.** The first synced write in a request allocates the project's sync sequence number with an `UPDATE` on the project row, and that row lock is held until the request commits. Writes to one project therefore run one at a time, so per-project write throughput is capped at roughly one over the request latency. A long operation against a single project (an MS Project import, a template apply, a bulk paste) holds up every other edit to that project until it finishes, and interactive saves queued behind it can hit proxy timeouts. Writes to different projects do not contend. Schedule large imports outside working hours, and keep proxy timeouts above your longest import. The lock is what keeps the offline sync cursor from skipping rows, so it is not a setting you can turn off. Shrinking the lock window is tracked in [#4469](https://gitlab.com/trueppm/trueppm/-/issues/4469).
 
+## Real-time messages and Valkey memory
+
+One Valkey carries the Celery broker, the cache, and the channel layer that delivers live updates. With `noeviction`, a full Valkey refuses writes from all three, so a burst of live updates can stop schedule recalculations from being queued. Leave room for it in `maxmemory`.
+
+The channel layer stores **one copy of a message per API process that has a browser connected to the project**, not one per browser. Ten or two hundred people on the same project cost the same when one process serves them. An API process normally reads its copy within milliseconds. A copy nobody reads, because the process is stalled or was killed, is dropped after 10 seconds.
+
+To estimate the peak, multiply:
+
+- the largest message: up to 256 KiB for a schedule change from 0.5. In 0.4 it is about 160 KB, because a change to more than 500 tasks is sent as a short "re-fetch" signal;
+- API processes (replicas × `processes.api.workers`);
+- schedule changes in 10 seconds, across all projects, if every process has stalled.
+
+| API processes | Changes in 10 seconds | Peak at 256 KiB each |
+|---|---|---|
+| 2 | 10 | 5 MB |
+| 8 | 10 | 20 MB |
+| 8 | 100 | 200 MB |
+
+The first two rows fit easily in the bundled Valkey's 768 MB. If you expect the last one, raise `valkey.maxmemory` and the container's memory limit together ([values reference](/administration/helm-values/)), or lower the message limit.
+
+:::note[Ships in 0.5]
+The byte limit, `TRUEPPM_WS_MAX_DELTA_BYTES` (default 262144), ships in 0.5. Above it, open pages re-fetch the tasks instead of receiving them, which moves the load from Valkey to the API and database. See [Limits](/administration/configuration/limits/).
+:::
+
+These figures come from the message size and how the channel layer stores it, measured on one laptop with up to 200 connections. They are not a load test of a running deployment. The channel layer cannot be pointed at a second Valkey; [ADR-1692](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1692-keep-the-list-backed-channel-layer.md) gives the reasons.
+
 ## Worker topology and queue-depth autoscaling
 
 :::note[Ships in 0.5]
@@ -584,7 +610,7 @@ These are **untested**, not unbounded. Do not read silence as a guarantee.
 |---|---|
 | **Concurrent authenticated users, beyond one scenario** | **Measured once:** up to eight users opening one 8,000-task Schedule ([above](#many-users-many-projects-and-programs)). Not measured: mixed read/write traffic, more than eight users, or a multi-node deployment. With many API workers, database connections become the next constraint — [#2275](https://gitlab.com/trueppm/trueppm/-/issues/2275) (`ATOMIC_REQUESTS` with no connection pooler) |
 | **Concurrent visitors on the public share-link demo** (`try.trueppm.com`, unauthenticated read-only board/schedule projections) | **Not measured.** This is a different, much lighter workload than the row above — a small fixed projection rather than an 8,000-task Schedule — so the number above does not transfer. [#4226](https://gitlab.com/trueppm/trueppm/-/issues/4226) added Valkey caching of the built projection (short TTL) and raised the demo overlay to 3 API/worker replicas, but did not add a load test for the share endpoint itself; treat this row as still open |
-| **Concurrent WebSocket connections per project** | **Not measured.** See [#2339](https://gitlab.com/trueppm/trueppm/-/issues/2339) — reconnect-storm scaling is a known open question |
+| **Concurrent WebSocket connections per project** | **Not measured** against a running deployment. The cost of sending one message to up to 200 connections is ([above](#real-time-messages-and-valkey-memory)). See [#2339](https://gitlab.com/trueppm/trueppm/-/issues/2339) — reconnect-storm scaling is a known open question |
 | **Monte Carlo iterations at the task ceiling** | **Not measured**, but **capped**: `MC_TASK_CAP` (default `5000`) bounds the tasks a simulation will accept, alongside `MC_SIMULATION_CAP`. Within that cap it is untested. In 0.4 Monte Carlo runs on the request thread, so your gateway timeout binds before the cap does; from 0.5 the forecast run will execute on a Celery worker ([#2273](https://gitlab.com/trueppm/trueppm/-/issues/2273)), so the worker task's 300-second soft limit binds instead, and only the what-if will still run in the request |
 | **Import size (rows)** | **Not measured here.** CSV/Excel import shipped in 0.4 ([#743](https://gitlab.com/trueppm/trueppm/-/issues/743)); its 10 MB / 5,000-row limit is enforced at the parser, not derived from this run. Note that importing to the row limit puts a project well past the whole-project Schedule ceiling above — the import preview warns when this would happen (see below), but does not block it |
 | **Board rendering at scale** | **Not measured as a latency figure.** From 0.5 the board draws at most 50 cards per cell or phone column ([#1538](https://gitlab.com/trueppm/trueppm/-/issues/1538) / [#2340](https://gitlab.com/trueppm/trueppm/-/issues/2340)), so the number of cards in the DOM no longer grows with project size on the board (the Queue and Backlog lists are not windowed yet, [#5002](https://gitlab.com/trueppm/trueppm/-/issues/5002)); in 0.4 it renders every card |

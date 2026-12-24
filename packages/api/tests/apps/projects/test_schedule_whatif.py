@@ -532,6 +532,26 @@ class TestCachePerCaller:
 
         assert len({version, capacity, calendar, rostered, removed}) == 5
 
+    def test_an_availability_baseline_edit_is_in_the_version(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership
+
+        project = _project(cal, viewer)
+        user = User.objects.create_user(username="part_time", password="pw")
+        row = WorkspaceMembership.objects.create(workspace=Workspace.load(), user=user)
+        member = WorkspaceMembership.objects.filter(pk=row.pk)
+        versions = [whatif_cache_version(project)]
+        for change in (
+            {"availability_percent": 80},
+            {"availability_effective_from": date(2026, 7, 1)},
+            {"availability_effective_to": date(2026, 9, 30)},
+            {"is_deleted": True},
+        ):
+            member.update(**change)
+            versions.append(whatif_cache_version(project))
+        assert len(set(versions)) == 5
+
     def test_a_lost_product_owner_facet_is_seen_inside_the_cache_lifetime(
         self, viewer: Any, cal: Calendar
     ) -> None:

@@ -573,6 +573,8 @@ test.describe('Compact burn chart - clean console (#3620)', () => {
     });
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/board`);
+    // The chart mounts only once the sprint header strip is expanded.
+    await page.getByRole('button', { expanded: false, name: /Iteration 9 · / }).click();
     const compact = page.getByLabel('Sprint burndown', { exact: true });
     // Gate on the drawn SVG, so the assertion cannot pass before the chart mounts.
     await expect(compact.locator('svg.recharts-surface')).toBeVisible({ timeout: 10_000 });

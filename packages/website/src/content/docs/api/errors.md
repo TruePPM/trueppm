@@ -817,7 +817,7 @@ treat them as failures:
 
 | Code | Appears on | Meaning |
 |------|-----------|---------|
-| `resource_overallocated` | assignment writes | The resource's load on at least one working day now exceeds their capacity. The `detail` names that day |
+| `resource_overallocated` | assignment writes | The resource's load on at least one working day now exceeds their capacity. The `detail` names that day. From 0.5 the warning will also carry `peak_units`, `peak_date`, `max_units` and `max_units_source` |
 | `skill_mismatch` | assignment writes | The resource lacks a skill the task requires |
 | `assignment_not_unit_tracked` | assignment writes | The resource is folded into the overallocation peak via a bare `Task.assignee` link (no `TaskResource.units` row), assumed full-time for its span — the peak above includes an estimate, not a tracked figure |
 | `has_assignments` | task restructure | A task became a summary task while still carrying assignments. Not to be confused with the `roster_has_assignments` `409` refusal above — that is a failed roster removal, not an advisory on a successful write |

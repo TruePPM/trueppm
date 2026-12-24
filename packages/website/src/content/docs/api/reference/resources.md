@@ -210,7 +210,9 @@ See ADR-0774.
 
 A roster entry carries `units_override`, a per-project capacity override, and the
 read-only `effective_max_units` it resolves to (`units_override` when set — `0`
-included — else the resource's catalog-wide `max_units`).
+included — else the resource's catalog-wide `max_units`). From 0.5 that figure will
+also be capped, as of today, by the workspace member's availability baseline, for a caller
+who may see it (Scheduler or above on the project, or that member).
 
 From 0.5 a roster entry will also carry an **engagement window and availability profile**
 (ADR-0190, phase 1), all writable by Resource Manager and above:
@@ -233,6 +235,58 @@ Since 0.4 `effective_max_units` is the denominator behind
 `resource_overallocated` warning on `POST /task-resources/`, and
 `GET /sprints/{id}/capacity/`. Cross-project reads keep `Resource.max_units` — see
 the note under **Programs** above.
+
+From 0.5 every read that returns a capacity will also say where it came from, in a field
+named after the capacity: `max_units_source` beside `max_units`,
+`effective_max_units_source` on a roster entry, and `assignee_max_units_source` on a task.
+
+| Value | Meaning |
+|---|---|
+| `project_override` | The roster's `units_override` on this project, `0` included. The person may have time elsewhere. |
+| `resource_default` | The resource's own `max_units`. A `0.50` here is someone who works half-time. |
+| `assumed_full_time` | No resource or no stored capacity, so `1.0` is assumed. |
+| `member_availability` | The person's workspace availability baseline (`availability_percent`), because it is lower than the value above. |
+
+The capacity is the smaller of the first applicable value (`units_override`, else
+`max_units`, else `1.0`) and the baseline, on the days the baseline covers. A baseline of
+100 is the default and is ignored. A resource with no linked user has no baseline.
+
+The baseline will apply only for a caller who holds **Scheduler or above** on the project, or
+who is the person. For anyone else every figure, flag and source is computed without it, and
+nothing in the response says so. This covers `/project-resources/`, tasks,
+`/projects/{id}/attention/`, `/projects/{id}/overview/`, `/sprints/{id}/capacity/`, the
+warnings on sprint activation, `/me/active-sprints/` and the
+[schedule what-if](/api/reference/tasks/#schedule-what-if), whose over-allocation count,
+`review_reasons` and `commit_mode` follow the same rule; two callers can therefore get
+different verdicts about one person. The other capacity reads require Scheduler.
+
+It is an [open enum](/api/stability/#open-and-exhaustive-enums): accept a value you do not
+recognize. `resource-contention` spans several projects, so it never says
+`project_override`.
+
+A baseline can start or end inside the window you ask for. `max_units` is then the lowest
+capacity on any day of it, and `effective_max_units` on the roster is today's.
+`resource-allocation` and `resource-contention` leave the over-allocation check to the
+client, so each resource there will also carry `capacity_periods`: a list of `start`,
+`end` (inclusive, `null` when open), `max_units` and `max_units_source`, in order and
+covering every date. Compare each day's load with the period that contains it.
+
+A verdict about one person will also carry the figures it was computed from:
+
+| Read | Verdict | Computed from |
+|---|---|---|
+| `GET /projects/{id}/utilization/` | `days[].load_pct` | `days[].hours` ÷ `days[].capacity_hours` × 100. `capacity_hours` is `hours_per_day` × the capacity in effect that day. |
+| `GET /projects/{id}/resources/heatmap/` | `util[]` | `util_hours[]` ÷ `util_capacity_hours[]` × 100, one entry per week. `util_overallocated[]` is the verdict. |
+| `GET /projects/{id}/attention/`, `overallocation` items | the item | `peak_units` on `peak_date`, over `max_units`. All four keys are `null` on other item types. |
+| `POST /task-resources/`, `resource_overallocated` warning | the warning | `peak_units` on `peak_date`, over `max_units` |
+| `GET /sprints/{id}/capacity/` | `members[].is_over` | `committed_hours` over `available_hours`, which is `hours_per_day` × the capacity in effect on each working day, summed |
+| Task `assignee_is_overallocated` | the flag | Over `assignee_max_units`, which is `null` when the flag is `false` |
+
+`peak_date` is `null` when the load comes only from tasks with no schedule dates. A day or
+week with a capacity of `0` still reads 0 percent, because there is nothing to divide by.
+With any hours booked it will be over-allocated all the same: read `overallocated` or
+`util_overallocated` for the verdict, not the percentage. Totals over several people (`/resources/summary/`, the Overview's
+`team_utilization_pct`) carry no source, because the people in them can differ.
 
 From 0.5 the over-allocation reads that key on a person will measure the load of the
 resources linked to that person through `Resource.user`, and will count an open task whose
@@ -285,13 +339,15 @@ succeeded on an archived project.
 ## Allocation check
 
 :::note[Ships in 0.5]
-`POST /api/v1/allocations/` and the roster entry's booking fields ship in 0.5.
+`POST /api/v1/allocations/`, `GET /api/v1/projects/{id}/allocation-check/` and the roster
+entry's booking fields ship in 0.5.
 :::
 
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/v1/allocations/?dry_run=1` | Verdict on a proposed booking; writes nothing |
 | POST | `/api/v1/allocations/` | Check and save the booking |
+| GET | `/api/v1/projects/{id}/allocation-check/` | The same verdict, read-only; open to agent tokens |
 
 Body: `project`, `resource`, `share_pct` (0 to 400; `0` removes the booking),
 `start`, `end` (inclusive, at most 104 weeks, years 2000 to 2200), and optionally
@@ -299,8 +355,8 @@ Body: `project`, `resource`, `share_pct` (0 to 400; `0` removes the booking),
 reason is a `400`. A booking replaces the project's previous one for that person.
 
 A `200` returns `dry_run`, `saved`, `allocation_id` (the roster entry, or `null`)
-and `verdict`: `fits`, `ceiling_pct`, `peak_pct`, `weeks[]` (each with
-`load_pct`, `over` and `breaks`), `first_breaking_week` (with
+and `verdict`: `fits`, `ceiling_pct` (the lowest of the window), `peak_pct`, `weeks[]`
+(each with its own `ceiling_pct`, `load_pct`, `over` and `breaks`), `first_breaking_week` (with
 `contributions[]` of kind `this_change`, `other_project`, `other_work` or
 `time_off`), `resolutions` (`shorten`, `move`, `accept`; `null` when it fits),
 `as_of` and `definitions`. Only the days of each week inside the window are
@@ -330,11 +386,29 @@ way as a dry run, so on unchanged data the two verdicts differ only in `as_of`.
 Saves for one person are serialized, so two concurrent bookings cannot jointly
 pass the ceiling. The request honors the `Idempotency-Key` header, so a retried
 save is replayed and does not notify the person twice. A full-scope personal access token acts as its owner; a
-read-only agent token is refused, including for a dry run (agent access is
-tracked in #5146). `share_pct`,
+read-only agent token is refused, including for a dry run, and uses the read below.
+`share_pct`,
 `share_start`, `share_end` and the `overage_*` fields are read-only on
 `/api/v1/project-resources/`. The `overage_*` values are returned only to the
 Resource Manager role or above and to the booked person; others read them empty.
+
+### Read-only check
+
+`GET /api/v1/projects/{id}/allocation-check/` takes `resource`, `share_pct`, `start` and
+`end` as query parameters, all required, with the limits above. A `200` is the `verdict`
+object itself, equal to the one the dry run returns to the same person. The route saves
+nothing and takes no `accept_overage`. It answers `400`, `403` and `503` for the same
+reasons as the dry run.
+
+An `mcp:read` token may call it and is judged on its owner's role and signals. Three more
+rules apply to an agent token only:
+
+- It needs read on the **Resources** capability area, or the request is a `403`.
+- If the project in the path is closed to agents, the request is a `403`. Load on any
+  other project closed to agents counts toward the verdict and is `withheld`, and a person
+  who is only on the rosters of such projects gets the unknown-`resource` `400`.
+- Calls count against the compute-heavy per-token rate limit
+  ([limits](/administration/configuration/limits/)).
 
 ## Load across your projects
 
@@ -350,9 +424,11 @@ The response carries `as_of`, `window`, `weeks` (the Mondays), `scope`
 (`project_count`, `withheld_project_count` for projects dropped by either gate, `capacity_withheld_project_count` for those dropped only because the team has not shared its capacity signal, `program_id`), `people` (most loaded
 first; each with `cells[]` of `week_start`, `load_pct`, `overallocated` and
 `reason`), `over_allocated_count`, a payload `reason` (`no_projects`,
-`no_people` or `all_withheld` when `people` is empty) and `definitions`. A week with no working time
-has `load_pct: null` and `reason: "no_capacity"`. Capacity is the person's
-catalog-wide `max_units`, not a roster override.
+`no_people` or `all_withheld` when `people` is empty) and `definitions`. A week with no capacity
+(all of it time off, or 0% availability) has `load_pct: null` and `reason: "no_capacity"`, and is `overallocated` when anything is
+booked in it. Capacity is the person's
+catalog-wide `max_units`, or their availability baseline on the days it is lower, not a
+roster override.
 
 ## Teams
 

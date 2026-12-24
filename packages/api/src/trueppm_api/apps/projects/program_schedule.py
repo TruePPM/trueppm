@@ -12,8 +12,9 @@ It deliberately does **not** persist. There is no write-back to per-project
 tasks, no ``schedule_lock:program:{id}``, and no outbox coalescing — those belong
 to the deferred D3 *dispatch* pass (ADR-0120). Until that lands, per-project
 surfaces keep their per-project CPM and this endpoint is the only program-true
-view. Computing on read avoids the lock/coalesce/fan-out machinery entirely at
-the cost of one CPM per request, which the ``MAX_PROGRAM_TASKS`` guard bounds.
+view. Computing on read avoids the lock/coalesce/fan-out machinery entirely; the
+``MAX_PROGRAM_TASKS`` guard bounds one CPM pass, and :mod:`.program_schedule_cache`
+shares that pass between the viewers of an unchanged program.
 
 Visibility (ADR-0120 D5): a requester gated in by ``IsProgramMember`` sees full
 schedule rows for member projects they belong to and the redacted
@@ -27,14 +28,17 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, NoReturn
+from uuid import UUID
 
 from rest_framework.exceptions import APIException
 
 if TYPE_CHECKING:
-    from trueppm_api.apps.projects.models import Program
+    from django.db.models import QuerySet
+
+    from trueppm_api.apps.projects.models import Program, Project
 
 # Engine ``SchedulerError`` messages embed the offending task as ``Task '<uuid>'``
 # (e.g. the #1069 three-point-ordering check). Extract the id to attribute the
@@ -122,7 +126,7 @@ class ProgramScheduleGraph:
     """The merged program graph plus its program-true CPM result (ADR-0120 D3).
 
     The single output of :func:`gather_program_schedule`, shared by the on-read
-    endpoint (:func:`compute_program_schedule`) and the persisted dispatch pass
+    endpoint (:func:`compute_program_schedule_core`) and the persisted dispatch pass
     (``scheduling.tasks.recalculate_program_schedule``) so the gather + merged CPM
     runs through one code path and the two surfaces can never drift (the #1185
     failure class). ``result``/``result_map`` are ``None``/empty when the program
@@ -303,6 +307,55 @@ def _raise_invalid_input(
     ) from exc
 
 
+def member_projects_queryset(
+    program: Program, exclude_project_ids: Collection[Any] | None = None
+) -> QuerySet[Project]:
+    """The projects a merged pass covers, in lane order, with their calendars loaded.
+
+    Shared by the pass and by its cache key, so the two can never disagree on which
+    projects a computed schedule is about.
+    """
+    from trueppm_api.apps.projects.lifecycle import visible_projects
+    from trueppm_api.apps.projects.models import Project
+
+    # Drafts are excluded (#2962/#3128), and this one is not obvious enough to
+    # leave implicit. It is tempting to argue a draft is harmless here because CPM
+    # on disjoint components is independent, so a draft with no accepted
+    # cross-project edge cannot reach a committed project. That argument is WRONG.
+    # `engine.schedule()` anchors the backward pass on a single
+    # `project_finish = max(t.early_finish for t in tasks)` across the WHOLE merged
+    # set, and `start_date` on `min(p.start_date ...)` above. So a draft that
+    # simply runs later than everything else raises `project_finish`, which
+    # inflates `total_float` for every committed task in the program and can flip
+    # `is_critical` off across the board — with no dependency between them at all.
+    # This is the rollup case in its sharpest form: a plan nobody agreed to
+    # silently rewriting the critical path a PM is managing to.
+    member_qs = visible_projects(Project.objects.filter(program=program, is_deleted=False))
+    if exclude_project_ids is not None:
+        # ADR-0678 (#2482): a project that opted out of agent reads is DROPPED from
+        # the merged graph, not redacted. The ExternalTaskCard redaction that
+        # ``can_access_project`` drives still leaks task titles and program-true CPM
+        # dates — acceptable for a project the caller merely lacks membership on,
+        # and NOT acceptable for one that explicitly withheld consent.
+        member_qs = member_qs.exclude(pk__in=exclude_project_ids)
+    return (
+        member_qs.select_related("calendar", "program__calendar")
+        # calendar__exceptions + calendar_layers__calendar__exceptions:
+        # compose_project_calendar reads each member project's base calendar
+        # exceptions (#1491) AND its applied overlays (#906); prefetch both to
+        # avoid an N+1 across the whole program (the callers iterate every member).
+        # program__calendar__exceptions: a member project that sets no calendar of
+        # its own inherits the program calendar (ADR-0441), whose exceptions the
+        # resolver reads — prefetch to keep the whole-program pass N+1-free.
+        .prefetch_related(
+            "calendar__exceptions",
+            "calendar_layers__calendar__exceptions",
+            "program__calendar__exceptions",
+        )
+        .order_by("start_date", "name")
+    )
+
+
 def gather_program_schedule(
     program: Program,
     *,
@@ -349,48 +402,14 @@ def gather_program_schedule(
     from trueppm_scheduler.models import DependencyType
     from trueppm_scheduler.models import Project as SchedProject
 
-    from trueppm_api.apps.projects.lifecycle import visible_projects
-    from trueppm_api.apps.projects.models import Dependency, EstimationMode, Project
+    from trueppm_api.apps.projects.models import Dependency, EstimationMode
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
     from trueppm_api.apps.scheduling.services import build_children_map
 
-    # Drafts are excluded (#2962/#3128), and this one is not obvious enough to
-    # leave implicit. It is tempting to argue a draft is harmless here because CPM
-    # on disjoint components is independent, so a draft with no accepted
-    # cross-project edge cannot reach a committed project. That argument is WRONG.
-    # `engine.schedule()` anchors the backward pass on a single
-    # `project_finish = max(t.early_finish for t in tasks)` across the WHOLE merged
-    # set, and `start_date` on `min(p.start_date ...)` above. So a draft that
-    # simply runs later than everything else raises `project_finish`, which
-    # inflates `total_float` for every committed task in the program and can flip
-    # `is_critical` off across the board — with no dependency between them at all.
-    # This is the rollup case in its sharpest form: a plan nobody agreed to
-    # silently rewriting the critical path a PM is managing to.
-    member_qs = visible_projects(Project.objects.filter(program=program, is_deleted=False))
-    if exclude_project_ids is not None:
-        # ADR-0678 (#2482): a project that opted out of agent reads is DROPPED from
-        # the merged graph, not redacted. The ExternalTaskCard redaction that
-        # ``can_access_project`` drives still leaks task titles and program-true CPM
-        # dates — acceptable for a project the caller merely lacks membership on,
-        # and NOT acceptable for one that explicitly withheld consent.
-        member_qs = member_qs.exclude(pk__in=exclude_project_ids)
     member_projects = list(
-        member_qs.select_related("calendar", "program__calendar")
-        # calendar__exceptions + calendar_layers__calendar__exceptions:
-        # compose_project_calendar reads each member project's base calendar
-        # exceptions (#1491) AND its applied overlays (#906); prefetch both to
-        # avoid an N+1 across the whole program (this loop iterates every member).
-        # program__calendar__exceptions: a member project that sets no calendar of
-        # its own inherits the program calendar (ADR-0441), whose exceptions the
-        # resolver reads — prefetch to keep the whole-program pass N+1-free.
-        .prefetch_related(
-            "tasks",
-            "tasks__sprint",
-            "calendar__exceptions",
-            "calendar_layers__calendar__exceptions",
-            "program__calendar__exceptions",
+        member_projects_queryset(program, exclude_project_ids).prefetch_related(
+            "tasks", "tasks__sprint"
         )
-        .order_by("start_date", "name")
     )
     project_by_id = {p.id: p for p in member_projects}
 
@@ -935,36 +954,29 @@ def enqueue_after_cross_edge_change(
     enqueue_merged_set_recompute({str(pid): was_accepted for pid in program_ids}, queued=queued)
 
 
-def compute_program_schedule(
+def compute_program_schedule_core(
     program: Program,
     *,
-    can_access_project: Callable[[Any], bool],
+    can_access_project: Callable[[Any], bool] | None = None,
     exclude_project_ids: Collection[Any] | None = None,
-    can_subscribe_live: Callable[[Any], bool] | None = None,
 ) -> dict[str, Any]:
-    """Compute the merged, program-true schedule for ``program`` on read.
+    """Run the merged CPM and build the schedule *before* any per-viewer rule.
+
+    The result holds every member project's rows in full, so it must never reach a
+    response as is: :func:`render_program_schedule` applies the viewer's access
+    (ADR-0120 D5 redaction, the lane flags) and is the only reader. Keeping the two
+    apart is what lets one compute be cached and shared by viewers whose access
+    differs (:mod:`.program_schedule_cache`).
+
+    Dates are ISO strings, so a payload read back from the cache is identical to a
+    freshly computed one.
 
     Args:
         program: The program whose member projects are merged into one CPM graph.
-        can_access_project: Predicate ``project_id -> bool`` deciding whether the
-            requester may read a member project's tasks in full. Tasks of projects
-            for which this returns ``False`` are redacted to the ExternalTaskCard
-            shape. Injected by the view so this service stays request-agnostic.
-        can_subscribe_live: Optional predicate ``project_id -> bool`` — whether the
-            requester's role on a member project clears the project WebSocket's
-            floor (``role_can_subscribe_live``). Emitted per lane so the program
-            page never dials a member project's socket that would refuse it with
-            4003 (#4375). ``None`` reports ``False`` for every lane (fails closed;
-            the client then simply does not subscribe).
-
-    Returns:
-        A JSON-serializable dict: ``program_id``, ``start_date``, ``finish_date``,
-        ``projects`` (lane metadata with per-project ``accessible`` and the lane's
-        rolled-up ``duration`` in working days, #3597), ``tasks`` (full — including
-        each task's own working-day ``duration`` — or redacted, discriminated by
-        ``is_external``), ``links`` (leaf-level edges with ``is_cross_project``),
-        ``critical_path`` (program-true task-id order), and
-        ``cross_project_edge_count``.
+        can_access_project: Used only to attribute a refusal
+            (:class:`ProgramScheduleInvalidInput`); it never changes the returned
+            value.
+        exclude_project_ids: Projects dropped from the merged graph (ADR-0678).
 
     Raises:
         ProgramScheduleTooLarge: When the merged leaf-task count exceeds the guard.
@@ -982,15 +994,13 @@ def compute_program_schedule(
     # Lane metadata is independent of whether the program has any schedulable
     # work, so build it from the member set and return it even on the empty path.
     # Project has no accent color (only Program/Task do), so lane colors are
-    # assigned client-side by the #1118 Gantt; the lane metadata carries identity,
-    # the per-project access flag, and the lane's own rolled-up duration.
+    # assigned client-side by the #1118 Gantt; the lane metadata carries identity
+    # and the lane's own rolled-up duration.
     lane_durations = _lane_working_day_durations(graph)
     lanes = [
         {
             "id": str(p.id),
             "name": p.name,
-            "accessible": bool(can_access_project(p.id)),
-            "can_subscribe_live": bool(can_subscribe_live and can_subscribe_live(p.id)),
             # Working days across the lane's own rolled-up span (#3597) — 0 for a
             # project with no scheduled task, matching the pre-fix client fallback.
             "duration": lane_durations.get(str(p.id), 0),
@@ -1011,15 +1021,12 @@ def compute_program_schedule(
         }
 
     result = graph.result
-    result_by_id = graph.result_map
     leaf_ids = graph.leaf_ids
-    db_task_by_id = graph.db_task_by_id
-    project_by_id = graph.project_by_id
 
-    tasks_payload = [
-        _task_payload(tid, st, db_task_by_id[tid], project_by_id, can_access_project)
-        for tid, st in result_by_id.items()
-        if tid in db_task_by_id
+    tasks_core = [
+        _task_core(tid, st, graph.db_task_by_id[tid])
+        for tid, st in graph.result_map.items()
+        if tid in graph.db_task_by_id
     ]
 
     links_payload = []
@@ -1046,85 +1053,143 @@ def compute_program_schedule(
 
     return {
         "program_id": str(program.pk),
-        "start_date": result.project_start,
-        "finish_date": result.project_finish,
+        "start_date": _iso(result.project_start),
+        "finish_date": _iso(result.project_finish),
         "projects": lanes,
-        "tasks": tasks_payload,
+        "tasks": tasks_core,
         "links": links_payload,
         "critical_path": list(result.critical_path),
         "cross_project_edge_count": cross_count,
     }
 
 
-def _task_payload(
-    tid: str,
-    sched_task: Any,
-    db_task: Any,
-    project_by_id: dict[Any, Any],
+def render_program_schedule(
+    core: Mapping[str, Any],
+    *,
     can_access_project: Callable[[Any], bool],
+    can_subscribe_live: Callable[[Any], bool] | None = None,
 ) -> dict[str, Any]:
-    """Build one task row — full when the requester can read the project, else the
-    ADR-0120 D5 ExternalTaskCard shape (title + CPM dates only). The CPM values
-    come from the *merged* result, so a redacted card still shows program-true
-    early dates and criticality, never the stale per-project numbers.
+    """Project a computed schedule onto what one viewer may see.
 
-    ``duration`` (full branch only, #3597) is read straight off the ``Task`` row,
-    not derived from the merged dates: a leaf task's ``duration`` is its own
-    working-day estimate, an *input* to CPM rather than an output of it, so it is
-    identical whether the row was last scheduled by its own project's
-    single-project pass or by this merged one — reading it here is the same value
-    the project schedule shows for "the same task" (the #3597 acceptance bar),
-    with nothing to recompute. Summary/WBS-parent tasks never reach this
-    function — ``gather_program_schedule`` excludes them from the merged leaf set
-    (docstring on ``ProgramScheduleGraph.result_map``) — so there is no working-day
-    rollup to do here the way ``_apply_cpm_results`` does for a summary row.
+    Runs on every read, cached or not, so a role change takes effect on the next
+    request rather than after a cache lifetime.
+
+    Args:
+        core: The value :func:`compute_program_schedule_core` returned.
+        can_access_project: Predicate ``project_id -> bool`` deciding whether the
+            requester may read a member project's tasks in full. Tasks of projects
+            for which this returns ``False`` are redacted to the ExternalTaskCard
+            shape. Injected by the view so this service stays request-agnostic.
+        can_subscribe_live: Optional predicate ``project_id -> bool`` — whether the
+            requester's role on a member project clears the project WebSocket's
+            floor (``role_can_subscribe_live``). Emitted per lane so the program
+            page never dials a member project's socket that would refuse it with
+            4003 (#4375). ``None`` reports ``False`` for every lane (fails closed;
+            the client then simply does not subscribe).
+
+    Returns:
+        A JSON-serializable dict: ``program_id``, ``start_date``, ``finish_date``,
+        ``projects`` (lane metadata with per-project ``accessible`` and the lane's
+        rolled-up ``duration`` in working days, #3597), ``tasks`` (full — including
+        each task's own working-day ``duration`` — or redacted, discriminated by
+        ``is_external``), ``links`` (leaf-level edges with ``is_cross_project``),
+        ``critical_path`` (program-true task-id order), and
+        ``cross_project_edge_count``.
     """
-    project = project_by_id.get(db_task.project_id)
-    if can_access_project(db_task.project_id):
-        return {
-            "id": tid,
-            "name": db_task.name,
-            "hex_id": db_task.short_id,
-            "project_id": str(db_task.project_id),
-            "is_milestone": db_task.is_milestone,
-            "is_external": False,
-            "wbs_path": str(db_task.wbs_path) if db_task.wbs_path else None,
-            "early_start": sched_task.early_start,
-            "early_finish": sched_task.early_finish,
-            "late_start": sched_task.late_start,
-            "late_finish": sched_task.late_finish,
-            "total_float_days": sched_task.total_float.days,
-            "is_critical": sched_task.is_critical,
-            "duration": db_task.duration,
-            # #4079: which edge of its shown day a milestone sits on, from the
-            # same merged pass as the dates above.
-            "milestone_at_day_end": bool(getattr(sched_task, "milestone_at_day_end", False)),
-        }
-    # Redacted — mirrors ExternalTaskCardSerializer's field set exactly so the two
-    # cross-project read surfaces stay in lockstep. The text key here is ``title``
-    # (NOT ``name`` as in the full branch above) deliberately: that is the
-    # ExternalTaskCard contract D5 already ships. Do not "align" the two branches
-    # to a single key — the client discriminates the redacted shape by it, and the
-    # divergence is the contract, not an oversight. ``duration`` is deliberately
-    # NOT added here: ExternalTaskCardSerializer has no such field, and D5's own
-    # withholding list is scoped to non-schedule facts (description, assignee,
-    # status, points) — widening it is a redaction-policy decision this fix does
-    # not make. The redacted card keeps its pre-#3597 client-derived approximation.
-    # ``milestone_at_day_end`` IS on the card (#4079): it is a schedule fact about
-    # a date the card already discloses, not one of D5's withheld facts.
+    accessible: dict[str, bool] = {}
+    names: dict[str, str] = {}
+    lanes = []
+    for lane in core["projects"]:
+        project_id = UUID(lane["id"])
+        accessible[lane["id"]] = bool(can_access_project(project_id))
+        names[lane["id"]] = lane["name"]
+        lanes.append(
+            {
+                "id": lane["id"],
+                "name": lane["name"],
+                "accessible": accessible[lane["id"]],
+                "can_subscribe_live": bool(can_subscribe_live and can_subscribe_live(project_id)),
+                "duration": lane["duration"],
+            }
+        )
+    return {
+        **core,
+        "projects": lanes,
+        "tasks": [
+            # ``get(..., False)``: a row whose project is not a lane stays redacted.
+            {**row, "is_external": False}
+            if accessible.get(row["project_id"], False)
+            else _redacted_row(row, names.get(row["project_id"], ""))
+            for row in core["tasks"]
+        ],
+    }
+
+
+def _iso(value: date | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _task_core(tid: str, sched_task: Any, db_task: Any) -> dict[str, Any]:
+    """Build one full task row from the *merged* CPM result.
+
+    ``duration`` (#3597) is read straight off the ``Task`` row, not derived from the
+    merged dates: a leaf task's ``duration`` is its own working-day estimate, an
+    *input* to CPM rather than an output of it, so it is identical whether the row
+    was last scheduled by its own project's single-project pass or by this merged
+    one — reading it here is the same value the project schedule shows for "the same
+    task" (the #3597 acceptance bar), with nothing to recompute. Summary/WBS-parent
+    tasks never reach this function — ``gather_program_schedule`` excludes them from
+    the merged leaf set (docstring on ``ProgramScheduleGraph.result_map``) — so there
+    is no working-day rollup to do here the way ``_apply_cpm_results`` does for a
+    summary row.
+    """
     return {
         "id": tid,
-        "title": db_task.name,
+        "name": db_task.name,
         "hex_id": db_task.short_id,
         "project_id": str(db_task.project_id),
-        "project_name": project.name if project else "",
         "is_milestone": db_task.is_milestone,
-        "is_external": True,
-        "early_start": sched_task.early_start,
-        "early_finish": sched_task.early_finish,
+        "wbs_path": str(db_task.wbs_path) if db_task.wbs_path else None,
+        "early_start": _iso(sched_task.early_start),
+        "early_finish": _iso(sched_task.early_finish),
+        "late_start": _iso(sched_task.late_start),
+        "late_finish": _iso(sched_task.late_finish),
+        "total_float_days": sched_task.total_float.days,
         "is_critical": sched_task.is_critical,
-        # #4079: which edge of the already-disclosed early_start day a milestone
-        # sits on. It reveals nothing the dates do not — only where on that day
-        # to draw the diamond — so the card carries it like the dates themselves.
+        "duration": db_task.duration,
+        # #4079: which edge of its shown day a milestone sits on, from the
+        # same merged pass as the dates above.
         "milestone_at_day_end": bool(getattr(sched_task, "milestone_at_day_end", False)),
+    }
+
+
+def _redacted_row(row: Mapping[str, Any], project_name: str) -> dict[str, Any]:
+    """The ADR-0120 D5 ExternalTaskCard shape for a project the viewer cannot read.
+
+    An allowlist, so a field added to :func:`_task_core` is withheld until someone
+    adds it here. The CPM values come from the merged result, so a redacted card
+    still shows program-true early dates and criticality.
+
+    Mirrors ExternalTaskCardSerializer's field set exactly so the two cross-project
+    read surfaces stay in lockstep. The text key here is ``title`` (NOT ``name`` as
+    in the full row) deliberately: that is the ExternalTaskCard contract D5 already
+    ships. Do not "align" the two shapes to a single key — the client discriminates
+    the redacted shape by it. ``duration`` is deliberately NOT here:
+    ExternalTaskCardSerializer has no such field, and widening D5's disclosure is a
+    redaction-policy decision; the redacted card keeps its client-derived
+    approximation. ``milestone_at_day_end`` IS on the card (#4079): it says only
+    which edge of the already-disclosed ``early_start`` day the diamond sits on.
+    """
+    return {
+        "id": row["id"],
+        "title": row["name"],
+        "hex_id": row["hex_id"],
+        "project_id": row["project_id"],
+        "project_name": project_name,
+        "is_milestone": row["is_milestone"],
+        "is_external": True,
+        "early_start": row["early_start"],
+        "early_finish": row["early_finish"],
+        "is_critical": row["is_critical"],
+        "milestone_at_day_end": row["milestone_at_day_end"],
     }

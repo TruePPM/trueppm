@@ -26,6 +26,13 @@ Step 3 ([Capacity preflight](/the-story/#3-capacity-preflight--the-resource-mana
   committed-vs-available hours; anyone over-allocated gets a red-tinted avatar so
   they stand out in the list
 
+:::note[Ships in 0.5]
+When hours are committed but nobody on them has any capacity in the sprint, for example
+because everyone is at 0% availability, the panel will say *"No capacity, 24 h committed"*
+with the over-capacity label instead of a percentage. My Work will say **No capacity** for
+your own sprint load in the same case.
+:::
+
 ![The Sprints page for Sprint 5: sprint goal, burndown chart, capacity preflight per person, and velocity](../../../assets/screenshots/sprints.webp)
 
 ## Who sees the per-person list

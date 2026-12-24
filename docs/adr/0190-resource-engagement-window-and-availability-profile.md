@@ -102,6 +102,8 @@ Two Voice-of-Customer panels were run:
    `effective_pct = min(WorkspaceMembership.availability_percent, ProjectResource.availability_percent) × effective_max_units`,
    treated as **0 outside `[engaged_from, engaged_to]`**. This wires the long-dormant
    `WorkspaceMembership.availability_percent` into the utilization overlay for the first time.
+   *Superseded in part (2026-12-21, #5113, ADR-1686 decision 8):* the workspace baseline
+   shipped as a cap, `min(base, availability_percent)`, not as a multiplier.
 
 5. **OSS/Enterprise seam.** The engagement *window* is OSS. The deferred *rate/cost/vendor*
    layer attaches at existing Enterprise extension slots (ADR-0034 `resources_page.create_form_extension`

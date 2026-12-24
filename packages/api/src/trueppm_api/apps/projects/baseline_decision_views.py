@@ -52,6 +52,7 @@ from .models import (
     ChangesetEntry,
     Project,
     RebaselineReasonCode,
+    qualified_task_refs,
 )
 
 
@@ -65,6 +66,9 @@ class ChangesetEntrySerializer(serializers.ModelSerializer[ChangesetEntry]):
     )
     author_name = serializers.SerializerMethodField()
     reason_by_name = serializers.SerializerMethodField()
+    task_qualified_ids = serializers.SerializerMethodField(
+        help_text="Citable references (``PLAT-T-10``), in ``task_ids`` order; empty when unknown."
+    )
 
     class Meta:
         model = ChangesetEntry
@@ -76,6 +80,7 @@ class ChangesetEntrySerializer(serializers.ModelSerializer[ChangesetEntry]):
             "author_name",
             "agent_actor_id",
             "task_ids",
+            "task_qualified_ids",
             "task_names",
             "reason",
             "reason_state",
@@ -93,6 +98,13 @@ class ChangesetEntrySerializer(serializers.ModelSerializer[ChangesetEntry]):
 
     def get_author_name(self, obj: ChangesetEntry) -> str | None:
         return obj.author.username if obj.author is not None else None
+
+    def get_task_qualified_ids(self, obj: ChangesetEntry) -> list[str]:
+        # A list view passes one map for every entry; a single-entry response does not.
+        refs = self.context.get("task_refs")
+        if refs is None:
+            refs = qualified_task_refs(obj.project, obj.task_ids)
+        return [refs.get(str(task_id), "") for task_id in obj.task_ids]
 
     def get_reason_by_name(self, obj: ChangesetEntry) -> str | None:
         return obj.reason_by.username if obj.reason_by is not None else None
@@ -260,7 +272,15 @@ class ChangesetView(APIView):
             ),
             "last_kept_at": last_kept.isoformat() if last_kept else None,
             "entries_since_kept": since_kept,
-            "entries": ChangesetEntrySerializer(entries, many=True).data,
+            "entries": ChangesetEntrySerializer(
+                entries,
+                many=True,
+                context={
+                    "task_refs": qualified_task_refs(
+                        project, {task_id for e in entries for task_id in e.task_ids}
+                    )
+                },
+            ).data,
         }
         inputs = {
             "baseline": payload["active_baseline"],

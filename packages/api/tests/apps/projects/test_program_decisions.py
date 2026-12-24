@@ -436,6 +436,7 @@ def test_task_link_short_id_is_the_display_form(
     link = _client(users["member"]).get(_url(program, decision.id)).json()["link"]
     assert link["short_id"] == f"T-{int(tenth.short_id, 16)}"
     assert link["short_id"] != tenth.short_id
+    assert link["qualified_id"] == f"ARES-{link['short_id']}"
 
 
 @pytest.mark.django_db
@@ -462,6 +463,8 @@ def test_link_name_is_withheld_from_non_project_member(
     assert hidden["id"] == str(task.id)
     assert hidden["title"] is None
     assert hidden["short_id"] is None
+    # The key names the project, so it is withheld with the rest.
+    assert hidden["qualified_id"] is None
 
     shown = _client(users["member"]).get(_url(program, decision.id)).json()["link"]
     assert shown["title"] == "Hidden name"

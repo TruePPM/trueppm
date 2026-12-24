@@ -53,6 +53,33 @@ function payload(over: Partial<PeopleLoadResponse> = {}): PeopleLoadResponse {
 
 const props = { isLoading: false, isError: false, onRetry: vi.fn(), label: 'Load grid' };
 
+describe('LoadHeatMap — booked in a week with no capacity (#5113)', () => {
+  it('marks the cell over-allocated though it has no percent', () => {
+    const data = payload();
+    data.people[1].cells[0] = { ...data.people[1].cells[0], overallocated: true };
+    render(<LoadHeatMap {...props} data={data} />);
+    const cell = screen.getByRole('gridcell', {
+      name: /^Bo Park, week of .*: no capacity, over-allocated$/,
+    });
+    expect(cell).toHaveTextContent('▲');
+    expect(cell).not.toHaveTextContent('≈');
+  });
+
+  it('keeps the estimate marker when that booking is an estimate', () => {
+    const data = payload();
+    data.people[1].cells[0] = {
+      ...data.people[1].cells[0],
+      overallocated: true,
+      includes_estimate: true,
+    };
+    render(<LoadHeatMap {...props} data={data} />);
+    const cell = screen.getByRole('gridcell', {
+      name: /^Bo Park, .*: no capacity, over-allocated, includes a full-time estimate$/,
+    });
+    expect(cell).toHaveTextContent('≈–');
+  });
+});
+
 describe('LoadHeatMap estimate disclosure (#3882)', () => {
   it('marks an estimated week with ≈ and says what the grid estimates and leaves out', () => {
     const data = payload();
@@ -83,8 +110,8 @@ describe('LoadHeatMap', () => {
     expect(over).toHaveAttribute('data-band', 'gt115');
     const ok = within(grid).getByRole('gridcell', { name: /Alice Lee, .*: 45% load$/ });
     expect(ok).not.toHaveTextContent('▲');
-    // A week with no working time is a dash, not 0%.
-    const off = within(grid).getByRole('gridcell', { name: /Bo Park, .*: no working time/ });
+    // A week with no capacity is a dash, not 0%.
+    const off = within(grid).getByRole('gridcell', { name: /Bo Park, .*: no capacity/ });
     expect(off).toHaveTextContent('–');
     expect(screen.getByText(DEF, { exact: false })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Load legend' })).toHaveTextContent(

@@ -50,7 +50,7 @@ describe('ResourceCell — overallocated + onOpenDrawer', () => {
   it('renders an accessible button', () => {
     render(<ResourceCell {...defaultProps} entry={baseEntry} onOpenDrawer={vi.fn()} />);
     expect(
-      screen.getByRole('button', { name: /113% load on Jul 6, 2026 — overallocated/i })
+      screen.getByRole('button', { name: /113% load on Jul 6, 2026 — overallocated/i }),
     ).toBeInTheDocument();
   });
 
@@ -91,9 +91,14 @@ describe('ResourceCell — non-overallocated', () => {
   // is whether the DOM node is a native <button> wired to onOpenDrawer, not
   // whether an accessibility role is present. Assert on tagName, not role.
   it('renders a div, not a native button, even with onOpenDrawer wired', () => {
-    const entry: UtilizationDayEntry = { ...baseEntry, load_pct: 60, load_health: 'on_track', overallocated: false };
+    const entry: UtilizationDayEntry = {
+      ...baseEntry,
+      load_pct: 60,
+      load_health: 'on_track',
+      overallocated: false,
+    };
     const { container } = render(
-      <ResourceCell {...defaultProps} entry={entry} onOpenDrawer={vi.fn()} />
+      <ResourceCell {...defaultProps} entry={entry} onOpenDrawer={vi.fn()} />,
     );
     expect(container.querySelector('button')).not.toBeInTheDocument();
     expect(screen.getByRole('button').tagName).toBe('DIV');
@@ -101,7 +106,12 @@ describe('ResourceCell — non-overallocated', () => {
 
   it('does not call onOpenDrawer when clicked', async () => {
     const onOpenDrawer = vi.fn();
-    const entry: UtilizationDayEntry = { ...baseEntry, load_pct: 60, load_health: 'on_track', overallocated: false };
+    const entry: UtilizationDayEntry = {
+      ...baseEntry,
+      load_pct: 60,
+      load_health: 'on_track',
+      overallocated: false,
+    };
     render(<ResourceCell {...defaultProps} entry={entry} onOpenDrawer={onOpenDrawer} />);
     await userEvent.click(screen.getByRole('button'));
     expect(onOpenDrawer).not.toHaveBeenCalled();
@@ -321,5 +331,22 @@ describe('ResourceCell — over-allocation mark (#1235)', () => {
   ])('server verdict %s draws %i glyph(s)', (overallocated, count) => {
     render(<ResourceCell {...defaultProps} entry={{ ...baseEntry, overallocated }} />);
     expect(screen.queryAllByTestId('overalloc-glyph')).toHaveLength(count);
+  });
+});
+
+describe('ResourceCell — booked on a day with no capacity (#5113)', () => {
+  it('names the missing capacity instead of 0% load', () => {
+    render(
+      <ResourceCell
+        {...defaultProps}
+        entry={{ ...baseEntry, load_pct: 0, capacity_hours: 0 }}
+        onOpenDrawer={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole('button', {
+        name: /^No capacity, 9\.0h booked on Jul 6, 2026 — overallocated/,
+      }),
+    ).toBeInTheDocument();
   });
 });

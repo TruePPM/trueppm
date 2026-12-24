@@ -144,6 +144,7 @@ from trueppm_api.apps.projects.models import (
     TaskRelation,
     TaskSource,
     TaskStatus,
+    format_qualified_ref,
     format_qualified_task_ref,
     format_risk_short_id_display,
     format_short_id_display,
@@ -176,6 +177,15 @@ from trueppm_api.apps.projects.task_bulk import (
     TASK_BULK_MAX_OPERATIONS,
     TASK_BULK_MAX_OWNERS,
 )
+from trueppm_api.apps.resources.capacity import (
+    CapacityProfile,
+    CapacitySource,
+    EffectiveCapacity,
+    capacity_periods_field,
+    max_units_source_field,
+    project_user_capacities,
+    resolve_capacity,
+)
 from trueppm_api.apps.resources.models import TASK_ASSIGNMENT_ORDER, Resource, TaskResource
 from trueppm_api.apps.resources.services import (
     MAX_ASSIGNMENT_UNITS,
@@ -185,7 +195,11 @@ from trueppm_api.apps.resources.services import (
     task_is_summary,
 )
 from trueppm_api.apps.scheduling.services import project_today, project_todays, workspace_clock
-from trueppm_api.core.schema_fields import ArbitraryValueMapField, DecimalStringField
+from trueppm_api.core.schema_fields import (
+    DECIMAL_STRING_SCHEMA,
+    ArbitraryValueMapField,
+    DecimalStringField,
+)
 
 User = get_user_model()
 
@@ -4211,6 +4225,9 @@ class ProgramRollupNextMilestoneSerializer(serializers.Serializer[dict[str, Any]
     """The rollup's ``next_milestone`` (#4855): the soonest milestone due today or later."""
 
     id = serializers.UUIDField(read_only=True)
+    qualified_id = serializers.CharField(
+        read_only=True, help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
     name = serializers.CharField(read_only=True)
     date = serializers.DateField(
         read_only=True, help_text="The milestone's forecast finish (early_finish)."
@@ -4307,7 +4324,7 @@ class ProgramRollupSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class ProgramScheduleLaneSerializer(serializers.Serializer[dict[str, Any]]):
-    """One project lane in :func:`compute_program_schedule`'s ``projects`` list (#3652)."""
+    """One project lane in :func:`render_program_schedule`'s ``projects`` list (#3652)."""
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
@@ -4326,7 +4343,7 @@ class ProgramScheduleLaneSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class ProgramScheduleTaskSerializer(serializers.Serializer[dict[str, Any]]):
-    """One task row in :func:`compute_program_schedule`'s ``tasks`` list (ADR-0120 D5, #3652).
+    """One task row in :func:`render_program_schedule`'s ``tasks`` list (ADR-0120 D5, #3652).
 
     Discriminated by ``is_external``. When ``False`` the requester can read the
     owning project and every field below is populated (mirrors the project
@@ -4367,7 +4384,7 @@ class ProgramScheduleTaskSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class ProgramScheduleLinkSerializer(serializers.Serializer[dict[str, Any]]):
-    """One leaf-level dependency edge in :func:`compute_program_schedule`'s ``links`` list."""
+    """One leaf-level dependency edge in :func:`render_program_schedule`'s ``links`` list."""
 
     predecessor_id = serializers.CharField(read_only=True)
     successor_id = serializers.CharField(read_only=True)
@@ -4379,7 +4396,7 @@ class ProgramScheduleLinkSerializer(serializers.Serializer[dict[str, Any]]):
 class ProgramScheduleSerializer(serializers.Serializer[dict[str, Any]]):
     """Response for ``GET /api/v1/programs/{id}/schedule/`` (ADR-0120 D3/D5, #3652).
 
-    Matches :func:`trueppm_api.apps.projects.program_schedule.compute_program_schedule`
+    Matches :func:`trueppm_api.apps.projects.program_schedule.render_program_schedule`
     exactly — see that function's docstring for the merge/redaction semantics.
     ``start_date``/``finish_date`` and every task-level date are ``null`` on the
     empty-graph path (no member project has a computed schedule yet).
@@ -4418,13 +4435,18 @@ class ProgramResourceContentionResourceSerializer(serializers.Serializer[dict[st
     """One resource row in :meth:`ProgramViewSet.resource_contention`'s ``resources`` list (#3652).
 
     ``email`` is deliberately absent (#3599) — see the view for why echoing it
-    here would reopen the #891 harvest control. ``max_units`` is the resource's
-    own default, never a per-project override (#3574; see the view docstring).
+    here would reopen the #891 harvest control. ``max_units`` is the
+    person's own capacity, never a per-project override (#3574; see the view docstring).
     """
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
     max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field(
+        "Never `project_override` here: this read spans several projects, so no single "
+        "project's override applies."
+    )
+    capacity_periods = capacity_periods_field()
     tasks = ProgramResourceContentionTaskSerializer(many=True, read_only=True)
 
 
@@ -4640,6 +4662,26 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
     pulled_task_project_name = serializers.CharField(
         source="pulled_task.project.name", read_only=True, allow_null=True
     )
+    pulled_task_qualified_id = serializers.SerializerMethodField(
+        help_text=(
+            "The pulled task's citable reference (``PLAT-T-10``); null before a pull, "
+            "or when you cannot read the project it landed in."
+        )
+    )
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_pulled_task_qualified_id(self, obj: BacklogItem) -> str | None:
+        task = obj.pulled_task
+        if task is None:
+            return None
+        landed = {
+            row.pulled_task.project_id
+            for row in _page_rows(self, obj)
+            if row.pulled_task is not None
+        }
+        if task.project_id not in _page_readable_project_ids(self, landed):
+            return None
+        return format_qualified_task_ref(task)
 
     class Meta:
         model = BacklogItem
@@ -4657,6 +4699,7 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
             "pulled_task",
             "pulled_task_project_id",
             "pulled_task_project_name",
+            "pulled_task_qualified_id",
             "pulled_at",
             "pulled_by",
             "created_by",
@@ -4749,6 +4792,27 @@ class _OwnerFirstAssignmentList(serializers.ListSerializer[Any]):
         if assignee_id is not None:
             rows = sorted(rows, key=lambda row: row.resource.user_id != assignee_id)
         return super().to_representation(rows)
+
+
+def _owner_user_id(task: Task) -> Any:
+    """The user the task's over-allocation flag describes (#5354, #5366).
+
+    The same person ``annotate_tasks_queryset``'s ``_overalloc_subject`` picks: the
+    assignee when they hold an assignment or nobody does, else the person linked to
+    the first assignment. Reads the ``ordered_assignments_prefetch()`` rows, so it
+    costs a list read no query.
+    """
+    if "assignments" in getattr(task, "_prefetched_objects_cache", {}):
+        rows = list(task.assignments.all())
+    else:
+        rows = list(task.assignments.select_related("resource").order_by(*TASK_ASSIGNMENT_ORDER))
+    assignee_id = task.assignee_id
+    # An unassigned task must not match a resource linked to nobody (NULL never equals
+    # NULL in the annotation either).
+    holds_one = assignee_id is not None and any(r.resource.user_id == assignee_id for r in rows)
+    if not rows or holds_one:
+        return assignee_id
+    return rows[0].resource.user_id
 
 
 class TaskAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
@@ -4976,6 +5040,11 @@ class LabelCopyResultSerializer(serializers.Serializer[Any]):
 OVERALLOC_NONE = 0
 OVERALLOC_TRACKED = 1
 OVERALLOC_WITH_ESTIMATE = 2
+# The annotation packs two of those verdicts: ``own + RADIX * capped``. ``own`` measures
+# the owner's load against their undated capacity, ``capped`` against their availability
+# baseline on the days it covers (#5113). Either one flags the row; which one did decides
+# the capacity published beside the flag.
+OVERALLOC_BASELINE_RADIX = 3
 
 
 class _OverallocStateField(serializers.BooleanField):
@@ -4992,7 +5061,7 @@ class _OverallocStateField(serializers.BooleanField):
     def to_representation(self, value: Any) -> bool:
         if isinstance(value, bool):
             return value
-        return int(value) >= self.threshold
+        return max(divmod(int(value), OVERALLOC_BASELINE_RADIX)) >= self.threshold
 
 
 class PendingCommitmentSlipSerializer(serializers.Serializer[dict[str, Any]]):
@@ -5050,6 +5119,9 @@ class BlockingTaskDetailSerializer(serializers.Serializer[dict[str, Any]]):
 
     id = serializers.UUIDField(read_only=True)
     short_id = serializers.CharField(read_only=True, help_text="``T-<n>``, or empty.")
+    qualified_id = serializers.CharField(
+        read_only=True, help_text="The task's citable reference (``PLAT-T-10``)."
+    )
     title = serializers.CharField(read_only=True)
 
 
@@ -5127,6 +5199,15 @@ DURATION_IS_PLACEHOLDER_HELP = (
     "`planned_finish`, even with an unchanged value. False on a row with children and on "
     "a milestone, whose duration is not an estimate. False does not prove that a person "
     "chose the duration: rows created another way are never flagged."
+)
+
+
+#: Shared by the full task row and the Schedule bootstrap row, which serve one value.
+EFFECTIVE_START_FLOOR_HELP = (
+    "The date the scheduler will not start this task before, or null when nothing holds it: "
+    "the task's own `planned_start`, else the start date of the sprint it is in. A milestone "
+    "takes no sprint floor, and neither does a task in a canceled or deleted sprint. "
+    "Read-only, derived from `planned_start` and the sprint."
 )
 
 
@@ -5505,7 +5586,10 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "assignee_load_includes_estimate. Capacity is resolved in "
             "three steps: the roster units_override for the Resource that "
             "Resource.user links to the owner (0 included), else that Resource's "
-            "max_units, else 1.0 for an owner with no Resource row at all."
+            "max_units, else 1.0 for an owner with no Resource row at all. The "
+            "owner's workspace availability baseline caps it on the days it covers, "
+            "for a reader who is Scheduler or above on the project or is that owner; "
+            "other readers get the flag without that cap."
         ),
     )
     assignee_load_includes_estimate = _OverallocStateField(
@@ -5520,6 +5604,19 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "over-capacity day. An estimated task on some other date does not set it. "
             "Always false for a row that is not overallocated (#3059)."
         ),
+    )
+
+    assignee_max_units = serializers.SerializerMethodField(
+        help_text=(
+            "The capacity assignee_is_overallocated measured the owner against, as a "
+            "fraction of full time on this project. Null when that flag is false."
+        )
+    )
+    assignee_max_units_source = serializers.SerializerMethodField(
+        help_text=(
+            "Which stored fact assignee_max_units came from. Null when "
+            "assignee_is_overallocated is false."
+        )
     )
 
     # Sprint → milestone rollup payload (ADR-0074). Populated only on milestone
@@ -5595,6 +5692,10 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     # than re-deriving the rule from sprint state, so presentation and enforcement
     # call one predicate (ADR-0133's "one rule; it is called twice").
     dates_locked_by_sprint = serializers.SerializerMethodField()
+    # The start-no-earlier-than date the engine schedules this task with: its own
+    # ``planned_start``, else its sprint's start (ADR-0168). Served so a client that
+    # previews a move uses the server's floor instead of re-deriving it from the sprint.
+    effective_start_floor = serializers.SerializerMethodField()
     # The queryset is the membership rule (see the field class); who may change it to whom
     # is role-gated in _validate_on_behalf_of_change.
     on_behalf_of = _TaskOnBehalfOfField(
@@ -5695,6 +5796,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "priority_rank",
             "assignee_is_overallocated",
             "assignee_load_includes_estimate",
+            "assignee_max_units",
+            "assignee_max_units_source",
             "sprint",
             "sprint_pending",
             "story_points",
@@ -5738,6 +5841,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "can_log_time",
             # Server-derived sprint-sovereignty date lock (#2984)
             "dates_locked_by_sprint",
+            # Engine start floor: planned_start, else the sprint start (ADR-0168)
+            "effective_start_floor",
             # Per-task custom-field values (#2143) — flat {field_id: value} map.
             "custom_fields",
             # Seed provenance (ADR-0786, #2730). All read-only and server-owned.
@@ -5836,6 +5941,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "status_changed_at",
             "assignee_is_overallocated",
             "assignee_load_includes_estimate",
+            "assignee_max_units",
+            "assignee_max_units_source",
             # Seed provenance (ADR-0786 §5) — server-owned, and read-only for a
             # sharper reason than "the server writes it". A client that could set
             # ``edited_at`` could make a row it never touched survive B4's sweep;
@@ -5875,6 +5982,36 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "dor_blockers",
             "custom_fields",
         ]
+
+    def _owner_capacity(self, task: Task) -> EffectiveCapacity | None:
+        """The denominator behind a true ``assignee_is_overallocated``, else ``None``.
+
+        Only a flagged row resolves one. The task list is the hottest read there is,
+        and a second per-row capacity subquery would be paid by every row to explain
+        the few that are over; instead the first flagged row of a project loads that
+        project's people once, cached in the serializer context for the whole page.
+        """
+        state = getattr(task, "assignee_overalloc_state", None) or OVERALLOC_NONE
+        if state == OVERALLOC_NONE:
+            return None
+        # ``context`` is typed as a read-only Mapping; DRF hands every child the root's dict.
+        cache = cast("dict[str, Any]", self.context).setdefault("_owner_capacities", {})
+        if task.project_id not in cache:
+            cache[task.project_id] = project_user_capacities(task.project_id)
+        profile: CapacityProfile | None = cache[task.project_id].get(_owner_user_id(task))
+        if profile is None:
+            return resolve_capacity(None, None)
+        return profile.capped if state >= OVERALLOC_BASELINE_RADIX else profile.base
+
+    @extend_schema_field({**DECIMAL_STRING_SCHEMA, "nullable": True})
+    def get_assignee_max_units(self, obj: Task) -> str | None:
+        capacity = self._owner_capacity(obj)
+        return None if capacity is None else f"{capacity.units:.2f}"
+
+    @extend_schema_field(serializers.ChoiceField(choices=CapacitySource.choices, allow_null=True))
+    def get_assignee_max_units_source(self, obj: Task) -> str | None:
+        capacity = self._owner_capacity(obj)
+        return None if capacity is None else capacity.source.value
 
     def _get_caller_role(self, project: Project | None) -> int | None:
         """Resolve the caller's project role, checking context before hitting the DB.
@@ -7646,6 +7783,16 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         sprint = obj.sprint
         return sprint is not None and sprint.state in _SPRINT_STATES_LOCKING_DATES
 
+    @extend_schema_field(
+        serializers.DateField(allow_null=True, help_text=EFFECTIVE_START_FLOOR_HELP)
+    )
+    def get_effective_start_floor(self, obj: Task) -> str | None:
+        """The engine's start floor (ADR-0168), from the function the engine input uses."""
+        from trueppm_api.apps.scheduling.services import effective_start_floor
+
+        floor = effective_start_floor(obj)
+        return floor.isoformat() if floor is not None else None
+
     def get_can_delete(self, obj: Task) -> bool:
         """Authoritative per-task delete verdict (ADR-0133).
 
@@ -7693,7 +7840,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     def get_blocking_task_detail(self, obj: Task) -> dict[str, Any] | None:
         """Lightweight read of the soft ``blocking_task`` link (ADR-0124, #1135).
 
-        Returns ``{id, short_id, title}`` for the task this one is waiting on, or
+        Returns ``{id, short_id, qualified_id, title}`` for the task this one is waiting on, or
         ``None`` when no soft link is set. Reads the ``select_related`` relation so
         a list response adds no per-row query. This is a *soft* link — it never
         feeds CPM (distinct from a ``Dependency`` edge).
@@ -7704,6 +7851,12 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         return {
             "id": str(bt.pk),
             "short_id": f"T-{bt.short_id}" if bt.short_id else "",
+            # The link is validated to stay in-project, so ``obj.project`` (already
+            # loaded) keys it without loading ``bt.project`` per row.
+            "qualified_id": format_qualified_ref(
+                obj.project.code if bt.project_id == obj.project_id else "",
+                format_short_id_display(bt.short_id, "T"),
+            ),
             "title": bt.name,
         }
 
@@ -9613,6 +9766,32 @@ def _cycle_readable_project_ids(request: Any, project_ids: set[Any]) -> set[Any]
     if visible is not None and member_of:
         member_of &= set(visible.filter(pk__in=member_of))
     return member_of
+
+
+def _page_readable_project_ids(
+    serializer: serializers.BaseSerializer[Any], project_ids: set[Any]
+) -> set[Any]:
+    """:func:`_cycle_readable_project_ids` with a per-serializer cache (#5383).
+
+    A project key is part of a qualified id, so one is only printed for a project
+    the caller can read. Callers pass every id the page will ask about, so a list
+    costs one membership query rather than one per row.
+    """
+    # Held on the root so every row of a list shares it.
+    cache: dict[Any, bool] = serializer.root.__dict__.setdefault("_readable_project_cache", {})
+    missing = {pid for pid in project_ids if pid not in cache}
+    if missing:
+        found = _cycle_readable_project_ids(serializer.context.get("request"), missing)
+        cache.update({pid: pid in found for pid in missing})
+    return {pid for pid in project_ids if cache[pid]}
+
+
+def _page_rows(serializer: serializers.BaseSerializer[Any], obj: Any) -> Any:
+    """Every row of the list being serialized, or just ``obj`` on a detail read."""
+    parent = serializer.parent
+    if isinstance(parent, serializers.ListSerializer) and parent.instance is not None:
+        return parent.instance
+    return [obj]
 
 
 #: REST body text for :class:`MilestoneRollupLockedError`. The bulk endpoint words
@@ -11738,6 +11917,20 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
         queryset=Task.objects.filter(is_deleted=False),
         required=False,
     )
+    task_qualified_ids = serializers.SerializerMethodField(
+        help_text="The linked tasks' citable references (``PLAT-T-10``), in ``tasks`` order."
+    )
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_task_qualified_ids(self, obj: Risk) -> list[str]:
+        """Reads the prefetched ``tasks``; a risk's tasks are in its own project."""
+        return [
+            format_qualified_ref(
+                obj.project.code if t.project_id == obj.project_id else "",
+                format_short_id_display(t.short_id, "T"),
+            )
+            for t in obj.tasks.all()
+        ]
 
     def get_severity(self, obj: Risk) -> int:
         return obj.probability * obj.impact
@@ -11868,6 +12061,7 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
             "created_at",
             "updated_at",
             "tasks",
+            "task_qualified_ids",
         ]
         read_only_fields = [
             "id",
@@ -12105,10 +12299,18 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             name="SprintTargetMilestoneDetail",
             fields={
                 "id": serializers.UUIDField(),
+                "qualified_id": serializers.CharField(),
                 "name": serializers.CharField(),
                 "wbs_path": serializers.CharField(allow_null=True),
                 "finish": serializers.DateField(allow_null=True),
                 "predecessor_ids": serializers.ListField(child=serializers.UUIDField()),
+                "predecessor_qualified_ids": serializers.ListField(
+                    child=serializers.CharField(allow_null=True),
+                    help_text=(
+                        "In `predecessor_ids` order; null for a predecessor in a project "
+                        "you cannot read."
+                    ),
+                ),
                 "rollup": MilestoneRollupPayloadSerializer(allow_null=True),
                 "targeting_sprint_count": serializers.IntegerField(
                     help_text=(
@@ -12159,20 +12361,44 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
         # bypass the annotated queryset.
         prefetched_deps = getattr(milestone, "_prefetched_predecessor_deps", None)
         if prefetched_deps is not None:
-            predecessor_ids = [str(d.predecessor_id) for d in prefetched_deps]
-        else:
-            predecessor_ids = [
-                str(pid)
-                for pid in Dependency.live.filter(
-                    successor_id=milestone.pk, predecessor__is_deleted=False
-                ).values_list("predecessor_id", flat=True)
+            predecessors = [
+                (d.predecessor_id, d.predecessor.short_id, d.predecessor.project)
+                for d in prefetched_deps
             ]
+        else:
+            predecessors = [
+                (d.predecessor_id, d.predecessor.short_id, d.predecessor.project)
+                for d in Dependency.live.filter(
+                    successor_id=milestone.pk, predecessor__is_deleted=False
+                ).select_related("predecessor__project")
+            ]
+        predecessor_ids = [str(pid) for pid, _, _ in predecessors]
+        # A predecessor may sit in another project of the program (ADR-0120), whose
+        # key this caller may not be allowed to see.
+        foreign = {
+            d.predecessor.project_id
+            for row in _page_rows(self, obj)
+            if row.target_milestone_id is not None
+            for d in getattr(row.target_milestone, "_prefetched_predecessor_deps", [])
+            if d.predecessor.project_id != row.project_id
+        } | {p.pk for _, _, p in predecessors if p.pk != obj.project_id}
+        readable = _page_readable_project_ids(self, foreign)
         return {
             "id": str(milestone.pk),
+            "qualified_id": format_qualified_ref(
+                obj.project.code if milestone.project_id == obj.project_id else "",
+                format_short_id_display(milestone.short_id, "T"),
+            ),
             "name": milestone.name,
             "wbs_path": str(wbs) if wbs else None,
             "finish": milestone.early_finish.isoformat() if milestone.early_finish else None,
             "predecessor_ids": predecessor_ids,
+            "predecessor_qualified_ids": [
+                format_qualified_ref(p.code, format_short_id_display(short_id, "T"))
+                if p.pk == obj.project_id or p.pk in readable
+                else None
+                for _, short_id, p in predecessors
+            ],
             "rollup": feed.rollup,
             "targeting_sprint_count": len(feed.sprints),
             "targeting_sprints": feed.sprints,
@@ -12399,7 +12625,8 @@ class SprintActivateResponseSerializer(SprintSerializer):
         help_text=(
             "Over-capacity warnings at activation, one per over-allocated member "
             "(`type: over_capacity`, `member_id`, `member_name`, `committed_hours`, "
-            "`available_hours`, `suggested_commitment_points`). A caller outside the "
+            "`available_hours`, `max_units`, `max_units_source`, "
+            "`suggested_commitment_points`). A caller outside the "
             "capacity signal's audience gets one identity-free "
             "`{type: over_capacity, detail_suppressed: true}` entry each instead. "
             "Activation succeeds regardless; empty when nothing is over capacity."
@@ -12717,8 +12944,17 @@ class SprintCapacityMemberSerializer(serializers.Serializer[dict[str, Any]]):
     member_id = serializers.UUIDField(read_only=True)
     member_name = serializers.CharField(read_only=True)
     initials = serializers.CharField(read_only=True)
+    max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field()
     committed_hours = serializers.FloatField(read_only=True)
-    available_hours = serializers.FloatField(read_only=True)
+    available_hours = serializers.FloatField(
+        read_only=True,
+        help_text=(
+            "`max_units` x the sprint's `working_days` x `hours_per_day`. When a dated "
+            "availability baseline starts or ends inside the sprint, `max_units` is the "
+            "lowest day's and these hours are summed day by day."
+        ),
+    )
     ratio = serializers.FloatField(read_only=True)
     is_over = serializers.BooleanField(read_only=True)
 
@@ -12877,6 +13113,11 @@ class SprintScopeChangeEventSerializer(serializers.Serializer[dict[str, Any]]):
         help_text="The task's story points when the row was written; display only.",
     )
     task_id = serializers.UUIDField(read_only=True)
+    task_qualified_id = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text="The task's citable reference (``PLAT-T-10``); null with no task.",
+    )
     proposed_start = serializers.DateField(read_only=True, allow_null=True)
     proposed_finish = serializers.DateField(read_only=True, allow_null=True)
     sprint_finish_date = serializers.DateField(
@@ -13293,6 +13534,11 @@ class CarryOverWarningSerializer(serializers.Serializer[Any]):
     """
 
     task_id = serializers.UUIDField(read_only=True)
+    task_qualified_id = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text="The task's citable reference (``PLAT-T-10``); null on older close requests.",
+    )
     task_name = serializers.CharField(read_only=True)
     rule = serializers.CharField(read_only=True)
     detail = serializers.CharField(read_only=True)
@@ -13782,6 +14028,13 @@ class ForecastSnapshotSerializer(serializers.ModelSerializer[ForecastSnapshot]):
         )
     )
 
+    milestone_qualified_id = serializers.SerializerMethodField(
+        help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
+
+    def get_milestone_qualified_id(self, obj: ForecastSnapshot) -> str:
+        return format_qualified_task_ref(obj.milestone) if obj.milestone else ""
+
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_cpm_finish_shift_days(self, obj: ForecastSnapshot) -> int | None:
         return cast("int | None", getattr(obj, "cpm_finish_shift_days", None))
@@ -13805,6 +14058,7 @@ class ForecastSnapshotSerializer(serializers.ModelSerializer[ForecastSnapshot]):
         fields = [
             "id",
             "milestone_id",
+            "milestone_qualified_id",
             "milestone_name",
             "basis",
             "cpm_finish",
@@ -15945,11 +16199,15 @@ class PhaseSerializer(serializers.ModelSerializer[Task]):
     """
 
     task_count = serializers.SerializerMethodField()
+    qualified_id = serializers.SerializerMethodField(
+        help_text="The task's citable reference (``PLAT-T-10``)."
+    )
 
     class Meta:
         model = Task
         fields = [
             "id",
+            "qualified_id",
             "name",
             "color",
             "priority_rank",
@@ -15958,6 +16216,9 @@ class PhaseSerializer(serializers.ModelSerializer[Task]):
             "server_version",
         ]
         read_only_fields = ["id", "priority_rank", "wbs_path", "task_count", "server_version"]
+
+    def get_qualified_id(self, obj: Task) -> str:
+        return format_qualified_task_ref(obj)
 
     def get_task_count(self, obj: Task) -> int:
         """Number of non-deleted tasks in this phase, including the phase itself."""
@@ -16166,6 +16427,9 @@ class ProjectOverviewNextMilestoneSerializer(serializers.Serializer[dict[str, An
     """The ``next_milestone`` block of ``GET /projects/{id}/overview/`` (#3679)."""
 
     id = serializers.CharField(read_only=True)
+    qualified_id = serializers.CharField(
+        read_only=True, help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
     name = serializers.CharField(read_only=True)
     date = serializers.DateField(read_only=True, allow_null=True)
     percent_complete = serializers.IntegerField(read_only=True, allow_null=True)
@@ -16318,6 +16582,31 @@ class ProjectAttentionItemSerializer(serializers.Serializer[dict[str, Any]]):
     date = serializers.CharField(read_only=True, allow_null=True)
     detail = serializers.CharField(read_only=True, allow_null=True)
     link_target = serializers.CharField(read_only=True, allow_null=True)
+    peak_units = DecimalStringField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "On an `overallocation` item, the resource's highest single-day load as a "
+            "fraction of full time. Null on every other type."
+        ),
+    )
+    peak_date = serializers.DateField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "The day `peak_units` falls on. Null on every other type, and when the load "
+            "comes only from tasks with no schedule dates."
+        ),
+    )
+    max_units = DecimalStringField(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "On an `overallocation` item, the capacity on this project that `peak_units` "
+            "exceeds. Null on every other type."
+        ),
+    )
+    max_units_source = max_units_source_field("Null on every other type.", allow_null=True)
 
 
 class ProjectAttentionSerializer(serializers.Serializer[dict[str, Any]]):
@@ -16475,14 +16764,35 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
     """
 
     hours = serializers.FloatField(read_only=True)
+    capacity_hours = serializers.FloatField(
+        read_only=True,
+        help_text=(
+            "The denominator of `load_pct`: the row's `hours_per_day` x the capacity in "
+            "effect that day. That capacity is the row's `max_units` except on a day "
+            "outside a dated availability baseline, where it is higher. "
+            "0 means no capacity on this project; `load_pct` then reads 0 because the "
+            "ratio is undefined, not because the person is idle."
+        ),
+    )
     tasks = serializers.ListField(child=serializers.CharField(), read_only=True)
-    load_pct = serializers.FloatField(read_only=True)
+    task_qualified_ids = serializers.ListField(
+        child=serializers.CharField(),
+        read_only=True,
+        help_text="The tasks' citable references (``PLAT-T-10``), in ``tasks`` order.",
+    )
+    load_pct = serializers.FloatField(
+        read_only=True,
+        help_text=(
+            "`hours` / `capacity_hours` x 100, to one decimal place. 0 when "
+            "`capacity_hours` is 0; read `overallocated` for the verdict."
+        ),
+    )
     load_health = serializers.ChoiceField(
         choices=["on_track", "at_risk", "critical"],
         read_only=True,
         help_text=(
-            "The day's load verdict: `critical` above 100% load, `at_risk` from 85% to "
-            "100%, `on_track` below 85%."
+            "The day's load verdict: `critical` when `overallocated`, `at_risk` from 85% to "
+            "100% load, `on_track` below 85%."
         ),
     )
     load_band = serializers.ChoiceField(
@@ -16493,7 +16803,10 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
             "Removed no earlier than 0.6."
         ),
     )
-    overallocated = serializers.BooleanField(read_only=True)
+    overallocated = serializers.BooleanField(
+        read_only=True,
+        help_text="Over 100% load, or any hours booked on a day with no capacity.",
+    )
     includes_estimate = serializers.BooleanField(
         read_only=True,
         help_text=(
@@ -16509,6 +16822,7 @@ class ProjectUtilizationResourceSerializer(serializers.Serializer[dict[str, Any]
     resource_id = serializers.CharField(read_only=True)
     resource_name = serializers.CharField(read_only=True)
     max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field()
     hours_per_day = serializers.FloatField(read_only=True)
     calendar_id = serializers.CharField(read_only=True, allow_null=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)
@@ -16581,6 +16895,8 @@ class ProjectResourceAllocationResourceSerializer(serializers.Serializer[dict[st
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field()
+    capacity_periods = capacity_periods_field()
     tasks = ProjectResourceAllocationTaskSerializer(many=True, read_only=True)
 
 
@@ -16604,7 +16920,34 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
     job_role = serializers.CharField(read_only=True, allow_null=True)
     color = serializers.CharField(read_only=True)
     calendar_differs_from_project = serializers.BooleanField(read_only=True)
-    util = serializers.ListField(child=serializers.IntegerField(), read_only=True)
+    max_units = DecimalStringField(read_only=True)
+    max_units_source = max_units_source_field()
+    util = serializers.ListField(
+        child=serializers.IntegerField(),
+        read_only=True,
+        help_text="Whole percent per week: `util_hours` / `util_capacity_hours` x 100.",
+    )
+    util_hours = serializers.ListField(
+        child=serializers.FloatField(), read_only=True, help_text="Booked hours, per week."
+    )
+    util_capacity_hours = serializers.ListField(
+        child=serializers.FloatField(),
+        read_only=True,
+        help_text=(
+            "Capacity hours per week: hours per day x the capacity in effect, summed over "
+            "the week's working days. That capacity is `max_units` except in a week outside "
+            "a dated availability baseline, where it is higher. A week at 0 has no capacity, "
+            "and its `util` reads 0 for that reason."
+        ),
+    )
+    util_overallocated = serializers.ListField(
+        child=serializers.BooleanField(),
+        read_only=True,
+        help_text=(
+            "One per entry of `util`: over 100%, or any hours booked in a week with no "
+            "capacity, whose `util` reads 0."
+        ),
+    )
     util_includes_estimate = serializers.ListField(
         child=serializers.BooleanField(),
         read_only=True,
@@ -16645,7 +16988,9 @@ class ProjectResourcesSummarySerializer(serializers.Serializer[dict[str, Any]]):
             "8 weeks from this Monday, as the resource heat map computes it: booked "
             "hours divided by hours per day times the project roster's units override "
             "(default units when none) times the working days of the person's calendar "
-            "(the project calendar when they have none). A task with only an assignee "
+            "(the project calendar when they have none). A lower workspace availability "
+            "baseline replaces those units on the days it covers, and a week with hours "
+            "booked and no capacity counts as over. A task with only an assignee "
             "counts as a full-time estimate. It can differ from the project Overview's "
             "over_allocated_count, which divides by default units on each person's own "
             "calendar (Monday to Friday when none) and reads 0 rather than 409 when no "
@@ -16830,6 +17175,7 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
     )
     status_source = serializers.SerializerMethodField()
     remaining_duration = serializers.SerializerMethodField()
+    effective_start_floor = serializers.SerializerMethodField()
     short_id_display = serializers.SerializerMethodField()
     assignments = TaskAssignmentSerializer(many=True, read_only=True)
     labels = TaskLabelChipSerializer(many=True, read_only=True)
@@ -16838,6 +17184,7 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
         model = Task
         fields = [
             *TASK_SCHEDULE_ROW_COLUMNS,
+            "effective_start_floor",
             "is_summary",
             "is_phase",
             "parent_id",
@@ -16874,6 +17221,13 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
     def get_remaining_duration(self, obj: Task) -> int:
         """Working days of remaining work (ADR-0752 §2), via the full serializer."""
         return self._full().get_remaining_duration(obj)
+
+    @extend_schema_field(
+        serializers.DateField(allow_null=True, help_text=EFFECTIVE_START_FLOOR_HELP)
+    )
+    def get_effective_start_floor(self, obj: Task) -> str | None:
+        """The engine's start floor, via the full serializer (ADR-0168)."""
+        return self._full().get_effective_start_floor(obj)
 
     def get_short_id_display(self, obj: Task) -> str:
         """Compact in-project reference, e.g. ``T-8`` (#2430), via the full serializer."""

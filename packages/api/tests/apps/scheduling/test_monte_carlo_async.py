@@ -20,7 +20,14 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.services import create_program
-from trueppm_api.apps.projects.models import Calendar, Methodology, Project, RollupKpi, Task
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Methodology,
+    Project,
+    RollupKpi,
+    Task,
+    format_qualified_task_ref,
+)
 from trueppm_api.apps.scheduling.models import MonteCarloRun
 from trueppm_api.apps.scheduling.tasks import execute_monte_carlo_task_run
 from trueppm_api.apps.scheduling.views import (
@@ -72,6 +79,24 @@ def _run_queued(run: TaskRun, project: Project, **overrides: Any) -> Any:
     }
     kwargs.update(overrides)
     return execute_monte_carlo_task_run(_CELERY_TASK, str(run.pk), str(project.pk), **kwargs)
+
+
+@pytest.mark.django_db
+def test_task_run_result_sensitivity_carries_qualified_ids(project: Project) -> None:
+    Project.objects.filter(pk=project.pk).update(code="MCA")
+    task = Task.objects.get(project=project)
+    _, user = _client(project, "mc_qualified", Role.MEMBER)
+    run = TaskRun.objects.create(project=project, initiated_by=user, task_name=MC_TASK_NAME)
+
+    _run_queued(run, project, user_id=user.pk)
+
+    run.refresh_from_db()
+    rows = run.result_summary["result"]["sensitivity"]
+    assert rows
+    task.refresh_from_db()
+    project.refresh_from_db()
+    assert rows[0]["qualified_id"] == format_qualified_task_ref(task)
+    assert rows[0]["qualified_id"].startswith("MCA-T-")
 
 
 @pytest.mark.django_db

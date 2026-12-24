@@ -23,6 +23,8 @@ documentedFor: "0.5"
 
 CPM fields (`early_start`, `early_finish`, `late_start`, `late_finish`, `total_float`, `is_critical`) are read-only — set by the auto-scheduler. `early_start`/`early_finish` name the **remaining-work window** for an in-progress task, not its span — a 4-day task at 83% carries a one-day `early_start`..`early_finish` (ADR-0132). `scheduled_start` (paired with `early_finish` as `scheduled_finish` for symmetry — not a separate stored field, always identical to `early_finish`) and `remaining_duration` (also read-only) instead name the task's **span** and the working days of work left on it, so a consumer never has to branch on task state to know which quantity a date field means (ADR-0752). Any client that assumes `finish − start ≈ duration` should read `scheduled_start`/`scheduled_finish`, not `early_start`/`early_finish`.
 
+`effective_start_floor` (read-only, ships in 0.5) will be the date the scheduler does not start the task before: the task's own `planned_start`, else the start of the sprint it is in, else null. A milestone takes no sprint floor, and neither does a task in a canceled or deleted sprint. A client that previews a move will read this field instead of deriving the floor from the sprint.
+
 Those eight fields (the six above plus `free_float` and `scheduled_start`) are **null if and only if the task is outside the schedulable set** — `status=BACKLOG`, `type=EPIC`, a recurring template or occurrence, or soft-deleted — or has never been scheduled (ADR-1152). The scheduler clears them when a task leaves that set, so a value in any of them means the engine computed it *for that task*, and a null means "not in the plan" rather than "not calculated yet". Do not treat a missing date on a backlog card as a scheduling gap to fill; treat `is_critical: null` as "no answer", distinct from `false` ("computed, and not on the critical path"). `duration` is **not** one of these fields — it is a user-owned estimate and is never cleared.
 
 Assigning a **phase** (a task that rolls up one or more real child tasks) to a sprint is rejected unconditionally with `400` and a standard field error on `sprint` carrying the stable code `phase_in_sprint_forbidden`. This is a hard invariant — it is *not* affected by the project's guardrail policy and cannot be escalated or relaxed by an Owner (assigning a phase to a sprint double-counts velocity). Assign the child tasks inside the phase instead. Other sprint-composition guardrails (`summary_in_sprint`, `task_outside_sprint_window`, `recurring_in_sprint`) remain Warn-by-default and are configurable via the guardrail policy. From 0.5 they will also be evaluated when a task is **created** with a `sprint` (over `POST /tasks/` or a sync-upload create), not only when an existing task is assigned to one, so an Owner-escalated block cannot be skipped by creating the task straight into the sprint. A new task has no children and no computed finish yet, so on create only `recurring_in_sprint` and the part of `task_outside_sprint_window` that `planned_start` decides (a start after the sprint's finish) can trip. A task status of `ON_HOLD` is a legacy value; from 0.5 a write that sets it will be refused with `400` and code `legacy_status`.
@@ -62,7 +64,7 @@ declares each one, so a generated client gets typed members rather than an opaqu
 | Field | Shape |
 |---|---|
 | `blocked_by` | `{id, username}` of the person who flagged the task blocked, or `null` |
-| `blocking_task_detail` | `{id, short_id, title}` of the task this one is waiting on (a soft link, never a dependency edge), or `null` |
+| `blocking_task_detail` | `{id, short_id, qualified_id, title}` of the task this one is waiting on (a soft link, never a dependency edge), or `null`. `qualified_id` (such as `PLAT-T-10`) will arrive in 0.5 |
 | `milestone_rollup` | `{percent_complete, rollup_basis (points/tasks/none), variance_days, sprint_scope_changed, scope_change_sprint_id, binding_drifted, sprint_count}` on a milestone with targeting sprints, else `null` |
 | `custom_fields` | A map keyed by custom-field id. The keys are data, so it is declared as an object whose values are a string, number, boolean, list of option keys, or a `{id, name, initials}` person; unset fields are omitted |
 
@@ -324,6 +326,10 @@ People load is read over at most 26 weeks, starting at the Monday of the earlies
 date the moves touch. A move that reaches past that horizon is checked only in part,
 so the verdict lists `people_load_unchecked` among its `review_reasons` and asks for
 review rather than applying on release.
+
+A colleague's [availability baseline](/api/reference/resources/) will count toward the
+verdict only for a caller who holds Scheduler or above on the project, so a Member and a
+Scheduler can get a different `over_allocated_count` for the same moves.
 :::
 
 ## Task relations

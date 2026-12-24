@@ -72,7 +72,7 @@ function renderPopover(task: Task, override: Partial<Parameters<typeof BoardCard
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { ...result, props };
+  return { ...result, props, qc };
 }
 
 describe('BoardCardPopover (issue #304)', () => {
@@ -412,6 +412,20 @@ describe('BoardCardPopover — Log time (#609)', () => {
         { variant: 'success' },
       ),
     );
+  });
+
+  it('logs under the qualified id, never the raw short id', () => {
+    postMock.mockReturnValue(new Promise(() => {}));
+    const { qc } = renderPopover(
+      baseTask({ canLogTime: true, shortId: '00A1', qualifiedId: 'PLAT-T-10' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1' } });
+    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
+    // The short id rides the optimistic timesheet row, not the request body.
+    expect(qc.getMutationCache().getAll()[0]?.state.variables).toMatchObject({
+      taskShortId: 'PLAT-T-10',
+    });
   });
 
   it('words an offline-queued entry as queued, not logged', async () => {

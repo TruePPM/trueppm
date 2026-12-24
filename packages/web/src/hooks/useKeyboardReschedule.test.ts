@@ -518,6 +518,27 @@ describe('useKeyboardReschedule', () => {
       expect(refs.ariaAssertiveRef.current?.textContent).toBe('1 working day later');
     });
 
+    it('adds the other-project hold to the nudge announcement', () => {
+      const engine = new ControllableEngine();
+      const refs = renderReschedule(engine);
+      enterMode(engine);
+      press('ArrowRight');
+      act(() => {
+        workerMock.simulateResult({
+          type: 'RESULT',
+          seq: 1,
+          draggedTaskId: 't1',
+          results: [],
+          worstMilestone: null,
+          overflowCount: 0,
+          heldByOtherProject: true,
+        });
+      });
+      expect(refs.ariaAssertiveRef.current?.textContent).toBe(
+        '1 working day later, held by a task in another project',
+      );
+    });
+
     it('ships the composed calendar with every RECALC (#4170)', () => {
       const calendar = {
         working_days: 0b0111111,
@@ -735,6 +756,26 @@ describe('useKeyboardReschedule', () => {
       press('Escape');
       expect(refs.keyboardModeRef.current).toBe(false);
       expect(useDragStore.getState().phase).toBe('idle');
+      expect(refs.ariaAssertiveRef.current?.textContent).toBe('Reschedule cancelled.');
+    });
+
+    it('keeps the cancel announcement when a held reply lands after Escape', () => {
+      const engine = new ControllableEngine();
+      const refs = renderReschedule(engine);
+      enterMode(engine);
+      press('ArrowRight');
+      press('Escape');
+      act(() => {
+        workerMock.simulateResult({
+          type: 'RESULT',
+          seq: 1,
+          draggedTaskId: 't1',
+          results: [],
+          worstMilestone: null,
+          overflowCount: 0,
+          heldByOtherProject: true,
+        });
+      });
       expect(refs.ariaAssertiveRef.current?.textContent).toBe('Reschedule cancelled.');
     });
 

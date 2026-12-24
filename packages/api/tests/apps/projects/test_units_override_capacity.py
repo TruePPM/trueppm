@@ -33,6 +33,7 @@ from rest_framework.test import APIClient
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, Program, Project, Sprint, Task, TaskStatus
 from trueppm_api.apps.projects.services import capacity_summaries_for_sprints, capacity_summary
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
 User = get_user_model()
@@ -393,7 +394,7 @@ class TestSprintCapacityUsesEffectiveCapacity:
         task.save(update_fields=["sprint"])
         TaskResource.objects.create(task=task, resource=resource, units=Decimal("0.5"))
 
-        member = self._member(capacity_summary(sprint))
+        member = self._member(capacity_summary(sprint, EVERY_BASELINE))
         # 0.5 FTE x 5 working days x 8 h = 20 h, not the 40 h a 1.0 default gives.
         assert member["available_hours"] == 20.0
         assert member["committed_hours"] == 20.0
@@ -408,7 +409,7 @@ class TestSprintCapacityUsesEffectiveCapacity:
         task.save(update_fields=["sprint"])
         TaskResource.objects.create(task=task, resource=resource, units=Decimal("0.5"))
 
-        member = self._member(capacity_summary(sprint))
+        member = self._member(capacity_summary(sprint, EVERY_BASELINE))
         assert member["available_hours"] == 40.0
         assert member["ratio"] == 0.5
 
@@ -423,8 +424,10 @@ class TestSprintCapacityUsesEffectiveCapacity:
         task.save(update_fields=["sprint"])
         TaskResource.objects.create(task=task, resource=resource, units=Decimal("0.5"))
 
-        batched = capacity_summaries_for_sprints(Sprint.objects.filter(pk=sprint.pk))
-        assert batched[sprint.pk] == capacity_summary(sprint)
+        batched = capacity_summaries_for_sprints(
+            Sprint.objects.filter(pk=sprint.pk), EVERY_BASELINE
+        )
+        assert batched[sprint.pk] == capacity_summary(sprint, EVERY_BASELINE)
         assert batched[sprint.pk]["members"][0]["available_hours"] == 20.0
 
 
@@ -470,7 +473,7 @@ class TestCapacityReadsTheComposedCalendar:
         # The shutdown pushed the finish out past the plain two-week window.
         assert sprint.finish_date > date(2026, 3, 13)
 
-        summary = capacity_summary(sprint)
+        summary = capacity_summary(sprint, EVERY_BASELINE)
         assert generated_days == 10
         assert summary["working_days"] == generated_days
 
@@ -478,7 +481,9 @@ class TestCapacityReadsTheComposedCalendar:
         self._overlay(project)
         sprint, generated_days = self._generated_sprint(project)
 
-        batched = capacity_summaries_for_sprints(Sprint.objects.filter(pk=sprint.pk))
+        batched = capacity_summaries_for_sprints(
+            Sprint.objects.filter(pk=sprint.pk), EVERY_BASELINE
+        )
         assert batched[sprint.pk]["working_days"] == generated_days
 
     def test_committed_overlap_skips_the_holiday(self, project: Project) -> None:
@@ -496,7 +501,7 @@ class TestCapacityReadsTheComposedCalendar:
             early_start=date(2026, 3, 2), early_finish=date(2026, 3, 6)
         )
 
-        member = capacity_summary(sprint)["members"][0]
+        member = capacity_summary(sprint, EVERY_BASELINE)["members"][0]
         # Mon 2 - Fri 6 March holds only Mon + Tue as working days (Wed-Fri shut down).
         assert member["committed_hours"] == 16.0
 
@@ -513,7 +518,7 @@ class TestCapacityReadsTheComposedCalendar:
             finish_date=date(2026, 3, 8),
         )
 
-        summary = capacity_summary(sprint)
+        summary = capacity_summary(sprint, EVERY_BASELINE)
         assert summary["working_days"] == 6  # Mon-Sat, not the raw (absent) calendar's 5
         assert summary["hours_per_day"] == 6.0
 
@@ -534,7 +539,7 @@ class TestCapacityReadsTheComposedCalendar:
             finish_date=date(2026, 3, 8),
         )
 
-        summary = capacity_summary(sprint)
+        summary = capacity_summary(sprint, EVERY_BASELINE)
         assert summary["working_days"] == 6
         assert summary["hours_per_day"] == 6.0
 
@@ -636,16 +641,20 @@ class TestCapacityResolutionIsNotPerRow:
         # first read in a fresh test DB INSERTs that row (#3004). Warm it so the
         # baseline measures steady state, not the one-off create.
         capacity_summaries_for_sprints(
-            Sprint.objects.select_related("project__calendar").filter(pk=first.pk)
+            Sprint.objects.select_related("project__calendar").filter(pk=first.pk),
+            EVERY_BASELINE,
         )
         with CaptureQueriesContext(connection) as captured:
             capacity_summaries_for_sprints(
-                Sprint.objects.select_related("project__calendar").filter(pk=first.pk)
+                Sprint.objects.select_related("project__calendar").filter(pk=first.pk),
+                EVERY_BASELINE,
             )
         baseline = len(captured)
 
         for n in range(2, 6):
             _sprint(n)
         with CaptureQueriesContext(connection) as grown:
-            capacity_summaries_for_sprints(Sprint.objects.select_related("project__calendar"))
+            capacity_summaries_for_sprints(
+                Sprint.objects.select_related("project__calendar"), EVERY_BASELINE
+            )
         assert len(grown) == baseline

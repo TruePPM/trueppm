@@ -111,8 +111,8 @@ function ContentionList({
     return resources
       .map((r) => {
         const max = Number(r.max_units);
-        const overSet = detectOverallocatedAssignments(r.tasks, max);
-        const weekRange = detectOverallocationWeekRange(r.tasks, max);
+        const overSet = detectOverallocatedAssignments(r.tasks, r);
+        const weekRange = detectOverallocationWeekRange(r.tasks, r);
         return { resource: r, max, overSet, weekRange };
       })
       .sort((a, b) => Number(b.weekRange !== null) - Number(a.weekRange !== null));
