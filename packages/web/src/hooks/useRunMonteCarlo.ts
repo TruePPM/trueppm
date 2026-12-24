@@ -101,6 +101,9 @@ export function useRunMonteCarlo(projectId: string | undefined) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['monte-carlo-latest', projectId] });
       void qc.invalidateQueries({ queryKey: ['monte-carlo-history', projectId] });
+      // The same run prices the P50 and P80 cost, which the Overview shows beside the P80
+      // date. Refreshing only the date would pair it with the previous run's cost.
+      void qc.invalidateQueries({ queryKey: ['project-cost', projectId] });
     },
   });
 }
