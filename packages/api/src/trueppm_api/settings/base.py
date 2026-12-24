@@ -545,7 +545,7 @@ _CHANNEL_HOST: dict[str, object] | str = (
 
 # The list-backed layer, not RedisPubSubChannelLayer: pub/sub loses whatever is
 # published while a process reconnects, and replay does not cover ``connection.evict``
-# or the program schedule page (ADR-1692). A group message is stored once per API
+# or the program schedule page. A group message is stored once per API
 # process with a member, not once per socket.
 CHANNEL_LAYERS = {
     "default": {
