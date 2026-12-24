@@ -18,6 +18,9 @@ A `cd` does not reliably persist, so start each Bash call with `cd <worktree> &&
 the brief's fast-path gates inline (`/wave` Step 4) and do not re-delegate: spawn an agent only
 when the brief names a gate batch for you to spawn, and nothing else.
 
+Path-scoped rules do not auto-load in your worktree. Before touching a file, Read each
+`<worktree>/.claude/rules/*.md` whose `paths:` frontmatter matches it.
+
 ## The turn ceiling
 
 `maxTurns` limits each run to one turn past the expanded budget; a resume restarts that count.

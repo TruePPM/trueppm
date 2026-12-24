@@ -395,7 +395,7 @@ node-version-check: ## Fail fast with an actionable message when node is older t
 	@bash scripts/check-node-version.sh
 
 e2e-drift-check: ## Warn when strings removed from packages/web/src still appear in packages/web/e2e/ (#1450)
-	@# Static half of the CLAUDE.md e2e-grep recipe; warning-only, diff-scoped, ~0.1s.
+	@# Static half of the .claude/rules/e2e.md e2e-grep recipe; warning-only, diff-scoped, ~0.1s.
 	@bash scripts/check-e2e-drift.sh --self-test >/dev/null
 	@bash scripts/check-e2e-drift.sh
 

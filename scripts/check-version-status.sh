@@ -17,7 +17,7 @@
 # Scope is the docs tree plus the repo-root files named in EXTRA_SCAN_DEFAULT
 # below — today that is README.md alone (#3996).
 #
-# Exemptions (per the CLAUDE.md "Version-status tense" rule):
+# Exemptions (per the .claude/rules/docs.md "Version-status tense" rule):
 #   - overview/roadmap.md itself — it is the source and legitimately describes
 #     Underway / Planned versions.
 #   - docs/adr/** — ADRs are design-decision artifacts; forward-tense

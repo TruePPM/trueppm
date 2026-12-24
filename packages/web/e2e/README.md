@@ -80,7 +80,7 @@ with its tracking issue rather than a deleted slot.
 1. Add fixture data (or reuse the existing `TASKS` / `RISKS` / etc.).
 2. Mock any endpoint the target view reads with its **real** response shape — a
    data-driven page that hits an unmocked object endpoint falls through the
-   catch-all and renders the error boundary (see the root `CLAUDE.md` note on the
+   catch-all and renders the error boundary (see the `.claude/rules/e2e.md` note on the
    `**/api/v1/**` catch-all).
 3. Gate the screenshot on a "page rendered" signal (a heading/region/group that
    only appears after the reads resolve), then `page.screenshot(...)`.

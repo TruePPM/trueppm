@@ -2,7 +2,7 @@
 # scripts/remove-ships-in-callouts.sh — release-time removal of stale
 # "Ships in 0.X" / "Coming in 0.X" docs callouts (#2694).
 #
-# CLAUDE.md's "Version-status tense" rule states the other half of the
+# .claude/rules/docs.md's "Version-status tense" rule states the other half of the
 # version-tense discipline that scripts/check-version-status.sh enforces:
 # once a version ships, a "Ships in 0.X" callout left on the page is the same
 # misinformation reversed — "'Ships in 0.4' banner on a page whose
@@ -12,7 +12,7 @@
 # and "Coming in 0.X" forms described in that section. Doing that by hand
 # during a release cut is exactly how it gets skipped — hence a script.
 #
-# Scope (deliberately narrow — see CLAUDE.md "Version-status tense"):
+# Scope (deliberately narrow — see .claude/rules/docs.md "Version-status tense"):
 #   REMOVED (mechanical, unambiguous):
 #     A fenced Starlight aside block whose OPENING line is
 #       :::note[Ships in 0.X ...]     or   :::caution[Ships in 0.X ...]
