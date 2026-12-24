@@ -153,9 +153,12 @@ export function EditableCell({
   const [flash, setFlash] = useState<FlashKind>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const prevEditingRef = useRef(false);
+  // Whether the user typed during this edit, even back to the same value.
+  const touchedRef = useRef(false);
 
   // Reset draft when the committed value changes from the outside (e.g. WS broadcast).
   useEffect(() => {
+    if (!isEditing) touchedRef.current = false;
     if (!isEditing) setDraft(value);
   }, [value, isEditing]);
 
@@ -209,7 +212,10 @@ export function EditableCell({
       setFlash('error');
       return false;
     }
-    if (parsed === value) {
+    // A numeric cell parses to a number, so compare its string form too. Entering
+    // and leaving without typing must not PATCH: the server reads a resent
+    // duration as a chosen estimate (#2760). Retyping the same value does.
+    if (parsed === value || (!touchedRef.current && String(parsed) === value)) {
       // No-op edit — silent return (no flash).
       return true;
     }
@@ -279,7 +285,11 @@ export function EditableCell({
       <input
         ref={inputRef}
         value={draft}
+        onInput={() => {
+          touchedRef.current = true;
+        }}
         onChange={(e) => {
+          touchedRef.current = true;
           setDraft(e.target.value);
           onQueryChange?.(e.target.value);
         }}
