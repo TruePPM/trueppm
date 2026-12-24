@@ -138,6 +138,12 @@ export async function expectNoA11yViolationsBothThemes(
   await expectNoA11yViolations(page, testInfo, options);
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await expect(page.locator('html')).toHaveClass(/dark/);
+  // The flip fades every element with a color transition. A scan taken mid-fade measures a
+  // blend of the two themes that no reader ever sees, and fails at random on contrast.
+  await page.evaluate(async () => {
+    const fades = document.getAnimations().filter((a) => a instanceof CSSTransition);
+    await Promise.allSettled(fades.map((a) => a.finished));
+  });
   await expectNoA11yViolations(page, testInfo, options);
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
 }

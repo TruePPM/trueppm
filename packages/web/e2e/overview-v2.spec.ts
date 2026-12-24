@@ -276,6 +276,9 @@ async function open(
     r.fulfill(json([{ id: 'self', role }])),
   );
   await page.route(`**/api/v1/projects/${PID}/overview/`, (r) => r.fulfill(json(OVERVIEW)));
+  await page.route(`**/api/v1/projects/${PID}/expenses/`, (r) =>
+    r.fulfill(json({ count: 0, next: null, previous: null, results: [] })),
+  );
   await page.route(`**/api/v1/projects/${PID}/cost/`, (r) => r.fulfill(json(cost)));
   await page.route(`**/api/v1/projects/${PID}/baselines/`, (r) =>
     r.fulfill(

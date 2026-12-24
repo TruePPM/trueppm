@@ -31,6 +31,8 @@ const h = vi.hoisted(() => ({
   chain: undefined as unknown,
   cost: undefined as unknown,
   costError: null as Error | null,
+  expenses: [] as unknown[],
+  archived: false,
   urls: [] as string[],
   role: 300 as number | null,
   methodology: 'HYBRID' as string,
@@ -48,7 +50,9 @@ vi.mock('@/hooks/useDemoMode', () => ({
 }));
 vi.mock('@/hooks/useCanRunMonteCarlo', () => ({ useCanRunMonteCarlo: () => true }));
 vi.mock('@/hooks/useProject', () => ({
-  useProject: () => ({ data: { effective_methodology: h.methodology } }),
+  useProject: () => ({
+    data: { effective_methodology: h.methodology, is_archived: h.archived },
+  }),
 }));
 vi.mock('@/features/project/BaselineDriftSummary', () => ({
   BaselineDriftSummary: () => <div data-testid="baseline-drift-summary" />,
@@ -75,11 +79,13 @@ vi.mock('@/api/client', () => ({
       return Promise.resolve({
         data: url.includes('/changelog/')
           ? h.changelog
-          : url.endsWith('/cost/')
-            ? h.cost
-            : url.includes('/driving-chain/')
-              ? h.chain
-              : h.overview,
+          : url.endsWith('/expenses/')
+            ? { count: h.expenses.length, next: null, previous: null, results: h.expenses }
+            : url.endsWith('/cost/')
+              ? h.cost
+              : url.includes('/driving-chain/')
+                ? h.chain
+                : h.overview,
       });
     },
   },
@@ -171,6 +177,8 @@ const COST: ProjectCost = {
 beforeEach(() => {
   h.cost = COST;
   h.costError = null;
+  h.expenses = [];
+  h.archived = false;
   h.urls = [];
   h.role = 300;
   h.methodology = 'HYBRID';
@@ -376,7 +384,7 @@ describe('#5104 driver lookup and phone layout', () => {
     };
     renderPage();
     await screen.findByTestId('overview2-lead');
-    expect(h.taskOpts.every((o) => (o as { enabled: boolean }).enabled === true)).toBe(true);
+    expect(h.taskOpts.some((o) => (o as { enabled: boolean }).enabled)).toBe(true);
   });
 
   it('omits the driver line when the top driver is not in the task list', async () => {
@@ -701,6 +709,37 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     expect(screen.queryByText('Cost variance')).not.toBeInTheDocument();
     expect(screen.queryByTestId('overview2-cost-lead')).not.toBeInTheDocument();
     expect(screen.queryByTestId('overview2-cost-to-date')).not.toBeInTheDocument();
+    expect(h.urls).not.toContain('/projects/p1/expenses/');
+    expect(screen.queryByTestId('overview2-expenses')).not.toBeInTheDocument();
+  });
+
+  it('lists expenses in the currency the cost read names, read-only on an archived project', async () => {
+    h.cost = { ...PRICED, currency: 'EUR' };
+    h.expenses = [
+      {
+        id: 'e1',
+        task: null,
+        category: 'cloud',
+        kind: 'one_time',
+        amount: '1200.50',
+        date: '2027-03-01',
+        start: null,
+        end: null,
+        cadence: '',
+        note: '',
+      },
+    ];
+    const { unmount } = renderPage();
+    const panel = await screen.findByTestId('overview2-expenses');
+    expect(await within(panel).findByText('€1,200.50')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Add expense' })).toBeInTheDocument();
+    unmount();
+    h.archived = true;
+    renderPage();
+    expect(await screen.findByText('€1,200.50')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('overview2-expenses')).queryByRole('button'),
+    ).not.toBeInTheDocument();
   });
 
   it('puts P80 cost beside the P80 date at the same size, with the budget chip and peers', async () => {

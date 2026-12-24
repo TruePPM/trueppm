@@ -247,7 +247,19 @@ Each date an expense is spent is computed when cost is read and never stored, so
 - `expenses_to_date`: everything spent on or before today. This is part of actual cost.
 - `expenses_at_completion`: everything, including future dates.
 
-Project Managers and Owners manage expenses at `/api/v1/projects/{id}/expenses/` (`GET`, `POST`) and `/api/v1/projects/{id}/expenses/{expense_id}/` (`GET`, `PATCH`, `DELETE`). Deleting an expense stops it counting; it is not shown again. Writing an expense needs a signed-in session: an API or agent token cannot. Members and Viewers can list expenses but get no `amount` or `note`.
+### Recording an expense
+
+Project Managers and Owners record expenses on the [project Overview](/features/project-overview/), under **Expenses**, with the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on.
+
+1. Press **Add expense**.
+2. Pick a category, and whether it is spent **One time** or is **Recurring**.
+3. Type the amount without commas. For a recurring expense this is the amount each time.
+4. Pick the date, or for a recurring expense how often it repeats and its first and last dates.
+5. Optionally link a task and add a note, then press **Save expense**.
+
+Each row has **Edit** and **Delete**. Deleting asks first, because the expense stops counting for past dates too and there is no undo. Closing the form with changes in it also asks first. On an archived project the list is read-only.
+
+Through the API, Project Managers and Owners manage expenses at `/api/v1/projects/{id}/expenses/` (`GET`, `POST`) and `/api/v1/projects/{id}/expenses/{expense_id}/` (`GET`, `PATCH`, `DELETE`). Deleting an expense stops it counting; it is not shown again. Writing an expense needs a signed-in session: an API or agent token cannot. Members and Viewers can list expenses but get no `amount` or `note`.
 
 ## Reading cost from an MCP client
 

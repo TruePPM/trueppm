@@ -25,6 +25,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { CostGapLine, leadCostGap, type CostGapReason } from '@/features/project/cost/CostGapLine';
 import { CostLead } from '@/features/project/cost/CostLead';
 import { CostToDate } from '@/features/project/cost/CostToDate';
+import { ExpensesPanel } from '@/features/project/cost/ExpensesPanel';
 import { useProjectCost, type ProjectCost } from '@/features/project/cost/useProjectCost';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
@@ -772,7 +773,12 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
           )
         )}
 
-        {cost && <CostToDate cost={cost} />}
+        {cost && (
+          <>
+            <CostToDate cost={cost} />
+            <ExpensesPanel projectId={projectId} currency={cost.currency} readOnly={archived} />
+          </>
+        )}
 
         {showBaselineDrift && <BaselineDriftSummary projectId={projectId} shellV2 />}
 

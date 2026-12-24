@@ -122,6 +122,9 @@ async function open(page: Page, opts: { initial: unknown[]; postStatus?: number 
   await page.route(`**/api/v1/projects/${PID}/monte-carlo/latest/`, (r) =>
     r.fulfill(json({ detail: 'No simulation result available.' }, 404)),
   );
+  await page.route(`**/api/v1/projects/${PID}/expenses/`, (r) =>
+    r.fulfill(json({ count: 0, next: null, previous: null, results: [] })),
+  );
   await page.route(`**/api/v1/projects/${PID}/cost/`, (r) =>
     r.fulfill(
       json({

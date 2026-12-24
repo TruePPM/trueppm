@@ -21,13 +21,15 @@ Accepted (2026-12-03)
 >   (ADR-1461) do not exist yet, so every grant is `scope_all`; the `pools` M2M lands
 >   with ADR-1461.
 > - Not yet built: `expense.*` and grant webhook events, refused-token `AgentAction`
->   rows beyond the existing `IsNotTokenAuthenticated` refusal marker, and the web UI
->   for expenses.
+>   rows beyond the existing `IsNotTokenAuthenticated` refusal marker.
 > - 2026-12-24: the grant's web UI is People › Grants (desktop only) and People › Rates.
 >   `/auth/me/` carries the caller's own grant as `rate_editor_grant`, null for a token,
 >   because a holder cannot read the admin-only grant list. A holder also reads
 >   `GET /resources/rate-coverage/`: workspace-wide hours and counts, with no project,
 >   person or amount (ADR-1324, Rates screen addendum).
+> - 2026-12-24: the web UI for expenses is a list on the shell v2 project Overview, under
+>   the labor cost it is added to, for project Admin and above. Below that the Overview
+>   asks for no expenses, although the endpoint would answer with the amounts left out.
 
 ## Context
 
