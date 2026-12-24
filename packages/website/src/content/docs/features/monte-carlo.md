@@ -218,7 +218,9 @@ other member (Viewer and up) sees the drift values without the run-author
 name. A workspace, program, or project can widen this to Schedulers and above, or
 hide the name from everyone, with its **Run attribution visible to** setting. The
 default is deliberate: forecast drift is a planning signal about the *project*,
-not a performance signal about a *person*.
+not a performance signal about a *person*. From 0.5 the project's
+[task-runs list](/api/reference/scheduling/) will follow the same setting for Monte Carlo runs;
+whoever started a run will still see their own name there.
 :::
 
 Forecast history is **Community (OSS)** edition and single-project scope. Rolling

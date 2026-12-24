@@ -48,6 +48,15 @@ class SchedulingConfig(AppConfig):
         """
         from celery.signals import task_failure, task_postrun, task_prerun, task_retry
 
+        from trueppm_api.apps.taskruns.attribution import register_initiator_rule
+
+        def _mc_runner_visible(request: Any, project: Any) -> bool:
+            from .views import _mc_attribution_visible
+
+            return _mc_attribution_visible(request, project, str(project.pk))
+
+        register_initiator_rule("scheduling.monte_carlo", _mc_runner_visible)
+
         # Register the OSS dead-letter alerting receiver (ADR-0084) and the
         # start/success/retry structured-log receivers (#1917). Side-effect
         # import: the @receiver decorators in receivers.py connect on load.

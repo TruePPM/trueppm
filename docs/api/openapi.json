@@ -120251,7 +120251,7 @@
             },
             "TaskRun": {
                 "type": "object",
-                "description": "Read-only serializer for TaskRun progress records.\n\nExposes all fields needed to drive a progress indicator: status,\nprogress_pct, progress_msg, and timing fields for duration display.\nAll fields are read-only — TaskRun records are created and updated\nby the Celery worker, never directly via the API.\n\n``initiated_by`` is exposed as a username string, not the raw auth.User\ninteger PK, so a Viewer-tier member cannot harvest user ids. ``error_detail``\nis blank for callers below the Admin role.",
+                "description": "Read-only serializer for TaskRun progress records.\n\nExposes all fields needed to drive a progress indicator: status,\nprogress_pct, progress_msg, and timing fields for duration display.\nAll fields are read-only — TaskRun records are created and updated\nby the Celery worker, never directly via the API.\n\n``initiated_by`` is exposed as a username string, not the raw auth.User\ninteger PK, so a Viewer-tier member cannot harvest user ids. ``error_detail``\nis blank for callers below the Admin role. On a Monte Carlo run the username\nfollows the project's run-attribution audience (ADR-0144); the person who\nstarted the run always sees it.",
                 "properties": {
                     "id": {
                         "type": "string",

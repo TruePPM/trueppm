@@ -7,6 +7,7 @@ from typing import Any
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
+from trueppm_api.apps.taskruns.attribution import initiator_visible
 from trueppm_api.apps.taskruns.models import TaskRun
 
 
@@ -53,7 +54,9 @@ class TaskRunSerializer(_ErrorDetailAdminOnlyMixin, serializers.ModelSerializer[
 
     ``initiated_by`` is exposed as a username string, not the raw auth.User
     integer PK, so a Viewer-tier member cannot harvest user ids. ``error_detail``
-    is blank for callers below the Admin role.
+    is blank for callers below the Admin role. On a Monte Carlo run the username
+    follows the project's run-attribution audience (ADR-0144); the person who
+    started the run always sees it.
     """
 
     initiated_by_username = serializers.SerializerMethodField()
@@ -79,9 +82,20 @@ class TaskRunSerializer(_ErrorDetailAdminOnlyMixin, serializers.ModelSerializer[
 
     def get_initiated_by_username(self, obj: TaskRun) -> str | None:
         user = obj.initiated_by
-        if user is None:
+        if user is None or not self._may_name_initiator(obj):
             return None
         return getattr(user, "username", None) or getattr(user, "email", None)
+
+    def _may_name_initiator(self, obj: TaskRun) -> bool:
+        request = self.context.get("request")
+        if request is not None and obj.initiated_by_id == request.user.pk:
+            return True
+        # One decision per task type and project: a page repeats both many times.
+        seen: dict[tuple[str, Any], bool] = self.context.setdefault("_initiator_visible", {})
+        key = (obj.task_name, obj.project_id)
+        if key not in seen:
+            seen[key] = initiator_visible(obj.task_name, request, obj.project)
+        return seen[key]
 
 
 # critical_path is deprecated, not removed, here: runs recorded before 0.5 still
