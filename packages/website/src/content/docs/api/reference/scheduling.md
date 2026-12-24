@@ -124,7 +124,7 @@ Errors: `400` for more than 500 moves, a duplicate task, a finish before its sta
 | `verdict` | `object \| null` | The verdict below. `null` when `reason` says why there is none |
 | `reason` | `string \| null` | `project_above_live_preview_ceiling` when `mode` is `recompute` and the project is above the task ceiling. The set is open |
 | `as_of` | `datetime` | When the server answered |
-| `_provenance` | `object` | `{schema_version, engine_version, api_version, input_hash, computed_at}`; the same inputs give the same `input_hash` |
+| `_provenance` | `object` | `{schema_version, engine_version, api_version, input_hash, computed_at}`; the same inputs give the same `input_hash`. From 0.5 it will not cover velocity inputs or story points |
 
 | `verdict` field | Type | Meaning |
 |---|---|---|

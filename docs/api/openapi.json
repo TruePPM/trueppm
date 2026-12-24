@@ -80482,7 +80482,7 @@
             },
             "AnswerProvenance": {
                 "type": "object",
-                "description": "The ``_provenance`` answer stamp (ADR-0112 §2.1, ADR-1381).\n\n``(engine_version, input_hash)`` identifies the exact engine and inputs that\nproduced the answer, so it can be reproduced by re-running that scheduler version.",
+                "description": "The ``_provenance`` answer stamp (ADR-0112 §2.1, ADR-1381).\n\n``(engine_version, input_hash)`` identifies the exact engine and inputs that\nproduced the answer, so it can be reproduced by re-running that scheduler version.\nThe hash does not cover the team's velocity inputs, which no critical-path\nquantity is computed from.",
                 "properties": {
                     "schema_version": {
                         "type": "integer"
