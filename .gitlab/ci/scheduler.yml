@@ -22,6 +22,9 @@
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes: &scheduler-main-paths
         - packages/scheduler/**/*
+        # The corpus the oracle and project-schema tests read, so a fixtures-only
+        # change runs them (snapshot-regression runs only the conformance half).
+        - packages/wasm-scheduler/fixtures/**/*
         - .gitlab-ci.yml
         - .gitlab/ci/scheduler.yml
         - .gitlab/ci-images/scheduler.Dockerfile
@@ -30,6 +33,7 @@
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: &scheduler-mr-paths
         - packages/scheduler/**/*
+        - packages/wasm-scheduler/fixtures/**/*
         - .gitlab/ci/scheduler.yml
         - .gitlab/ci-images/scheduler.Dockerfile
         - scripts/ci/step.sh
@@ -319,6 +323,9 @@ scheduler:post-test:
   <<: *rules-scheduler
   script:
     - cd packages/scheduler
+    # The two benchmarks at MAX_DEPENDENCIES (about 50s together) run on scheduled
+    # pipelines only. This job has no coverage tracing, which would stretch them.
+    - if [ "$CI_PIPELINE_SOURCE" = "schedule" ]; then export TRUEPPM_SLOW_BENCH=1; fi
     - sh ../../scripts/ci/step.sh scheduler:bench bash -o pipefail -c 'pytest tests/test_bench.py -v -rP --tb=short -o junit_family=xunit1 --junitxml=bench-junit.xml 2>&1 | tee bench-output.txt'
     - sh ../../scripts/ci/step.sh scheduler:benchmarks pytest tests/benchmarks/bench_engine.py --benchmark-only --benchmark-json=benchmark.json
     - sh ../../scripts/ci/step.sh scheduler:notebooks sh -c 'python -m venv --system-site-packages "$HOME/nbenv" && "$HOME/nbenv/bin/pip" install --quiet jupyter nbconvert && "$HOME/nbenv/bin/jupyter" nbconvert --to notebook --execute --inplace notebooks/*.ipynb'
@@ -390,8 +397,8 @@ scheduler:snapshot-regression:
   stage: test
   needs:
     # scheduler:lint is optional: this job fires on scheduler OR
-    # wasm-scheduler changes, but scheduler:lint only fires on scheduler changes.
-    # A wasm-scheduler-only MR schedules conformance but not scheduler:lint.
+    # wasm-scheduler changes, but scheduler:lint only fires on scheduler and
+    # fixture changes. A Rust-only MR schedules conformance but not scheduler:lint.
     # Without optional, GitLab fails the whole pipeline with "needs job does
     # not exist" the moment the job is scheduled without it. There is no need on
     # wasm:check: it was an ordering hint only, and it made this Python half

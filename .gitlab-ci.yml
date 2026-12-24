@@ -3586,6 +3586,11 @@ scheduler:fuzz-deep:
   # run-for-run Monte Carlo reference: its own shard from the start rather than a
   # new property silently landing in `other`. Its corpus starts cold too.
   #
+  # `expansion` holds test_duration_expansion_arithmetic.py (#5473): its properties
+  # pinned their own counts, so `other` had never deepened them. Through
+  # `examples()` they now run 25x the gate counts, about 20 min (~30 on the slower
+  # runner), most of it the arithmetic-versus-walk property. Its corpus starts cold.
+  #
   # A timeout now REPORTS (#5258). pytest runs under `timeout --signal=INT`,
   # 5 minutes inside the job's 50m limit: SIGINT makes pytest stop, print its
   # failure summary and write the Hypothesis database, where the job-level kill
@@ -3594,7 +3599,7 @@ scheduler:fuzz-deep:
   # budget is unchanged. When it fires, split the shard again.
   parallel:
     matrix:
-      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, other]
+      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
   timeout: 50m
   # Persist Hypothesis's example database across scheduled runs so the search
   # accumulates a shrinking corpus of interesting inputs rather than starting
@@ -3639,7 +3644,8 @@ scheduler:fuzz-deep:
         monte-carlo)       set -- tests/test_monte_carlo_chunking.py tests/test_monte_carlo_finish_reading.py ;;
         monte-carlo-oracle) set -- tests/test_monte_carlo_reference_oracle.py ;;
         floor-float)       set -- tests/test_sub_start_floor.py tests/test_total_float_shown_span.py ;;
-        other)             set -- --ignore=tests/test_contract_fuzz.py --ignore=tests/test_milestone_instant.py --ignore=tests/test_cpm_oracle.py --ignore=tests/test_cpm_invariants.py --ignore=tests/test_derive_oracle.py --ignore=tests/test_milestone_end_of_day_cap.py --ignore=tests/test_monte_carlo_chunking.py --ignore=tests/test_monte_carlo_finish_reading.py --ignore=tests/test_monte_carlo_reference_oracle.py --ignore=tests/test_sub_start_floor.py --ignore=tests/test_total_float_shown_span.py ;;
+        expansion)         set -- tests/test_duration_expansion_arithmetic.py ;;
+        other)             set -- --ignore=tests/test_duration_expansion_arithmetic.py --ignore=tests/test_contract_fuzz.py --ignore=tests/test_milestone_instant.py --ignore=tests/test_cpm_oracle.py --ignore=tests/test_cpm_invariants.py --ignore=tests/test_derive_oracle.py --ignore=tests/test_milestone_end_of_day_cap.py --ignore=tests/test_monte_carlo_chunking.py --ignore=tests/test_monte_carlo_finish_reading.py --ignore=tests/test_monte_carlo_reference_oracle.py --ignore=tests/test_sub_start_floor.py --ignore=tests/test_total_float_shown_span.py ;;
         *)                 echo "unknown FUZZ_SHARD '$FUZZ_SHARD'"; exit 1 ;;
       esac
       # Runs pytest under the 45m budget and maps a timeout to a failure and

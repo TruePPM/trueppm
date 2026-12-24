@@ -16,6 +16,7 @@ from itertools import pairwise
 import pytest
 from hypothesis import given, settings
 
+from tests.hypothesis_budget import examples
 from tests.test_cpm_oracle import progress_projects, to_engine_project
 from trueppm_scheduler import (
     Calendar,
@@ -43,7 +44,7 @@ _networks = progress_projects(no_remaining=True)
 
 @pytest.mark.fuzz
 @given(ref=_networks)
-@settings(max_examples=150)
+@settings(max_examples=examples(150))
 def test_the_derivation_explains_a_task_with_no_remaining_work(ref: object) -> None:
     """Every derived value is the schedule's, with exactly one binding term."""
     project = to_engine_project(ref)  # type: ignore[arg-type]
@@ -63,7 +64,7 @@ def test_the_derivation_explains_a_task_with_no_remaining_work(ref: object) -> N
 
 @pytest.mark.fuzz
 @given(ref=_networks)
-@settings(max_examples=100)
+@settings(max_examples=examples(100))
 def test_monte_carlo_matches_schedule_with_no_remaining_work(ref: object) -> None:
     """With no estimate anywhere every run is the deterministic pass, so every
     percentile is ``schedule()``'s finish: Monte Carlo reads the same link starts."""
