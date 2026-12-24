@@ -134,10 +134,14 @@ def commitment_status_payload(sprint: Any) -> dict[str, Any]:
 
     now = timezone.now()
     at_risk: list[dict[str, Any]] = []
+    causes_unavailable = False
     if sprint.state == SprintState.ACTIVE:
         tasks = list(_at_risk_queryset(sprint))
         late = _working_days_late(sprint, tasks)
-        causes = finish_causes(sprint.project, {str(t.pk): t.early_finish for t in tasks})
+        expected = {str(t.pk): t.early_finish for t in tasks}
+        found = finish_causes(sprint.project, expected)
+        causes_unavailable = found is None
+        causes = found or {t: {"cause": None, "derivation_ref": None} for t in expected}
         at_risk = [
             {
                 "task_id": t.pk,
@@ -182,6 +186,7 @@ def commitment_status_payload(sprint: Any) -> dict[str, Any]:
         "oldest_open_age_seconds": open_changes[0]["age_seconds"] if open_changes else None,
         "open_scope_changes": open_changes,
         "as_of": now,
+        "causes_unavailable": causes_unavailable,
     }
 
 

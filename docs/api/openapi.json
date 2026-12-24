@@ -34584,6 +34584,9 @@
                     "429": {
                         "description": "Throttled; see Retry-After."
                     },
+                    "503": {
+                        "description": "`schedule_busy`: recompute only; every CPM slot is in use. See Retry-After."
+                    },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
                         "content": {
@@ -81684,6 +81687,10 @@
                     "as_of": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "causes_unavailable": {
+                        "type": "boolean",
+                        "description": "True when the server was too busy to work out causes for this response. Each ``cause`` and ``derivation_ref`` is then null; retry to get them."
                     }
                 },
                 "required": [
@@ -81691,6 +81698,7 @@
                     "as_of",
                     "baseline_id",
                     "baseline_name",
+                    "causes_unavailable",
                     "count",
                     "has_cpm_dates",
                     "min_days",
@@ -113207,12 +113215,17 @@
                     "as_of": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "causes_unavailable": {
+                        "type": "boolean",
+                        "description": "True when the server was too busy to work out causes for this response. Each ``cause`` and ``derivation_ref`` is then null; retry to get them."
                     }
                 },
                 "required": [
                     "as_of",
                     "at_risk",
                     "at_risk_count",
+                    "causes_unavailable",
                     "oldest_open_age_seconds",
                     "open_scope_change_count",
                     "open_scope_changes",

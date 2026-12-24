@@ -127,6 +127,12 @@ class BaselineVarianceSerializer(serializers.Serializer[dict[str, Any]]):
     removed = serializers.IntegerField()
     summary = BaselineVarianceSummarySerializer()
     as_of = serializers.DateTimeField()
+    causes_unavailable = serializers.BooleanField(
+        help_text=(
+            "True when the server was too busy to work out causes for this response. "
+            "Each ``cause`` and ``derivation_ref`` is then null; retry to get them."
+        ),
+    )
 
 
 def _min_days(raw: str | None) -> int:
@@ -219,7 +225,8 @@ class BaselineVarianceView(McpReadableViewMixin, APIView):
             # The top slip is usually on page 1 already; on any other page it joins
             # the same single CPM pass rather than costing a second one.
             expected.setdefault(top["task_id"], top["current_finish"])
-        causes = finish_causes(project, expected)
+        found = finish_causes(project, expected)
+        causes = found or {t: {"cause": None, "derivation_ref": None} for t in expected}
         results = [{**row, **causes[row["task_id"]]} for row in page]
         summary = {
             **variance.summary,
@@ -236,6 +243,7 @@ class BaselineVarianceView(McpReadableViewMixin, APIView):
             "removed": variance.removed,
             "summary": summary,
             "as_of": timezone.now(),
+            "causes_unavailable": found is None,
         }
         data = BaselineVarianceSerializer(body).data
         apply_agent_strips(data, request, self.agent_strips[None])

@@ -228,7 +228,7 @@ each API process bounds how many it computes at once.
 
 | Code | Status | Meaning | Extra keys |
 |------|--------|---------|-----------|
-| `schedule_busy` | 503 | Every CPM slot in the API process is taken (`CPM_ON_READ_MAX_CONCURRENT`). Retry after the `Retry-After` header. The commit endpoint will also answer it from 0.5 | — |
+| `schedule_busy` | 503 | Every CPM slot in the API process is taken (`CPM_ON_READ_MAX_CONCURRENT`). Retry after the `Retry-After` header. From 0.5 the commit endpoint and the recompute schedule what-if will also answer it | — |
 
 ### Monte Carlo refusals
 

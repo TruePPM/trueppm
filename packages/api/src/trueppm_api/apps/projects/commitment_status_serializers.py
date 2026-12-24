@@ -58,3 +58,9 @@ class SprintCommitmentStatusSerializer(serializers.Serializer[dict[str, Any]]):
     oldest_open_age_seconds = serializers.IntegerField(allow_null=True)
     open_scope_changes = OpenScopeChangeSerializer(many=True)
     as_of = serializers.DateTimeField()
+    causes_unavailable = serializers.BooleanField(
+        help_text=(
+            "True when the server was too busy to work out causes for this response. "
+            "Each ``cause`` and ``derivation_ref`` is then null; retry to get them."
+        ),
+    )

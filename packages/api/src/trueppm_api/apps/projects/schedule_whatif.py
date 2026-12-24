@@ -373,6 +373,27 @@ def recompute(
     set, so a subgraph pass could not say which tasks join or leave it. The ceiling
     (``WHATIF_RECOMPUTE_MAX_TASKS``) bounds the cost instead. Returns ``None`` above it.
     """
+    from trueppm_api.apps.scheduling.cpm_admission import CpmBusy, cpm_slot
+
+    from .models import Task
+
+    db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
+    if len(db_tasks) > settings.WHATIF_RECOMPUTE_MAX_TASKS:
+        return None
+    with cpm_slot() as admitted:
+        if not admitted:
+            raise CpmBusy
+        return _compare_passes(project, tasks, moves, durations, db_tasks)
+
+
+def _compare_passes(
+    project: Any,
+    tasks: dict[str, Any],
+    moves: Sequence[Move],
+    durations: dict[str, int | None],
+    db_tasks: list[Any],
+) -> dict[str, Any]:
+    """The two passes of :func:`recompute`, run while it holds a CPM slot."""
     from trueppm_scheduler.engine import perturb_task_duration, schedule
     from trueppm_scheduler.models import Project as SchedProject
 
@@ -382,15 +403,8 @@ def recompute(
     from trueppm_api.apps.scheduling.services import resolve_cpm_status_date
 
     from .baseline_variance import _finish_delta, _memoized_count
-    from .models import (
-        Task,
-        format_qualified_ref,
-        format_short_id_display,
-    )
+    from .models import format_qualified_ref, format_short_id_display
 
-    db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
-    if len(db_tasks) > settings.WHATIF_RECOMPUTE_MAX_TASKS:
-        return None
     sched_calendar = compose_project_calendar(project)
     network = build_project_network(project, db_tasks, sched_calendar)
     graph = network.graph
