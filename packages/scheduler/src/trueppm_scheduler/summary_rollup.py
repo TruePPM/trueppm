@@ -80,6 +80,12 @@ def roll_up_summary(
         A zero-duration :class:`Task` carrying the rolled-up values, or ``None``
         when no leaf has both an ``early_start`` and an ``early_finish`` — a
         half-populated row would describe a bar with no span.
+
+    Raises:
+        TypeError: ``leaves`` is not iterable.
+        AttributeError: ``leaves`` holds something that is not a
+            :class:`~trueppm_scheduler.Task`. The function validates nothing
+            itself; these are what Python raises for it.
     """
     leaf_rows = list(leaves)
     es_dates = [t.early_start for t in leaf_rows if t.early_start is not None]

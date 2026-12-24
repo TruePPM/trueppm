@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from trueppm_scheduler import Calendar, Dependency, Project, Task
+from trueppm_scheduler import Calendar, DeliveryMode, Dependency, Project, Task
 from trueppm_scheduler.cli import main
 
 # Exact human-output fragments (see cli._cmd_schedule / _cmd_monte_carlo).
@@ -249,13 +249,14 @@ def test_schedule_human_rows_mark_critical_and_show_float(
     assert "Beta" in beta
 
 
-def test_schedule_human_critical_path_arrow_join(
+def test_schedule_human_critical_path_is_a_list(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
 ) -> None:
     _run(["schedule", _parallel_file(tmp_path)], monkeypatch)
     out = capsys.readouterr().out
-    assert "Critical path: A → C" in out
-    assert "Critical path: A → B" not in out  # B is not on the path
+    assert "Critical path: [A, C]" in out
+    assert "→" not in out.split("Critical path:")[1]
+    assert "B" not in out.split("Critical path:")[1]  # B is not on the path
 
 
 def test_schedule_json_is_pretty_printed(
@@ -424,10 +425,59 @@ def test_monte_carlo_collapsed_explanation_is_exact(
     _run(["monte-carlo", "--runs", "500", "--seed", "7", _parallel_file(tmp_path)], monkeypatch)
     out = capsys.readouterr().out
     assert out.endswith(
-        "\n\n  Every run finished on the same date: no task carries a three-point\n"
-        "  estimate, so the simulation has no uncertainty to model and collapsed\n"
-        "  onto the deterministic CPM finish.\n"
+        "\n\n  Every run finished on the same date: no task carries a three-point estimate,\n"
+        "  so the simulation has no uncertainty to model and collapsed onto the\n"
+        "  deterministic CPM finish.\n"
     )
+
+
+def _estimated_task_with_float_file(tmp_path: Path) -> str:
+    """Task B carries a three-point estimate but has float, so it never moves the finish."""
+    project = Project(
+        id="p5",
+        name="Float",
+        start_date=date(2026, 1, 5),
+        tasks=[
+            Task(id="a", name="A", duration=timedelta(days=20)),
+            Task(
+                id="b",
+                name="B",
+                duration=timedelta(days=2),
+                optimistic_duration=timedelta(days=1),
+                most_likely_duration=timedelta(days=2),
+                pessimistic_duration=timedelta(days=5),
+            ),
+        ],
+    )
+    path = tmp_path / "float.json"
+    path.write_text(project.to_json())
+    return str(path)
+
+
+def test_monte_carlo_collapse_with_an_estimate_does_not_say_there_is_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    _run(
+        ["monte-carlo", "--runs", "500", "--seed", "1", _estimated_task_with_float_file(tmp_path)],
+        monkeypatch,
+    )
+    out = capsys.readouterr().out
+    assert "no task carries a three-point" not in out
+    flat = " ".join(out.split())  # the note is wrapped
+    assert "even though 1 task carries a three-point" in flat
+    assert "work moves the finish (for example it has float" in flat
+
+
+def test_monte_carlo_p50_caption_does_not_say_later_when_equal_to_cpm(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    _run(
+        ["monte-carlo", "--runs", "500", "--seed", "1", _estimated_task_with_float_file(tmp_path)],
+        monkeypatch,
+    )
+    out = capsys.readouterr().out
+    assert "P50 (median):  2026-01-30   midpoint, not a commitment\n" in out
+    assert "later than the CPM finish" not in out
 
 
 def test_schedule_earliest_feasible_line_sits_directly_above_the_header(
@@ -714,3 +764,97 @@ def test_load_project_error_lines_are_exact(
     with pytest.raises((KeyError, ValueError)) as inner:
         Project.from_json("[]")
     assert captured.err == f"error: invalid project file: {inner.value}\n"
+
+
+def test_help_shows_a_sample_project_file_and_the_seconds_unit(
+    capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    with pytest.raises(SystemExit):
+        _run(["--help"], monkeypatch)
+    out = capsys.readouterr().out
+    assert '"start_date": "2026-01-05"' in out
+    assert "SECONDS, not days" in out
+    assert "432000" in out
+
+
+@pytest.mark.parametrize("command", ["schedule", "monte-carlo"])
+def test_subcommand_help_gives_the_seconds_unit_and_the_sample_file(
+    command: str, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    with pytest.raises(SystemExit):
+        _run([command, "--help"], monkeypatch)
+    out = capsys.readouterr().out
+    assert "durations in seconds" in " ".join(out.split())
+    assert '"start_date": "2026-01-05"' in out
+    assert "SECONDS, not days" in out
+
+
+def test_a_duration_given_in_days_is_refused_and_the_message_says_seconds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    path = tmp_path / "days.json"
+    path.write_text(
+        '{"id": "p", "name": "p", "start_date": "2026-01-05", '
+        '"tasks": [{"id": "a", "name": "a", "duration": 20}]}'
+    )
+    with pytest.raises(SystemExit):
+        _run(["schedule", str(path)], monkeypatch)
+    err = capsys.readouterr().err
+    assert "whole number of days" in err
+    assert "is a number of seconds" in err and "1728000" in err
+
+
+@pytest.mark.parametrize("estimate", [(12, 12, 12), (10, 10, 11)])
+def test_monte_carlo_collapse_later_than_cpm_does_not_claim_the_cpm_finish(
+    estimate: tuple[int, int, int],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch,
+) -> None:
+    opt, ml, pess = (timedelta(days=d) for d in estimate)
+    task = Task(
+        id="a",
+        name="A",
+        duration=timedelta(days=10),
+        optimistic_duration=opt,
+        most_likely_duration=ml,
+        pessimistic_duration=pess,
+    )
+    path = tmp_path / "late.json"
+    path.write_text(
+        Project(id="p6", name="Late", start_date=date(2026, 1, 5), tasks=[task]).to_json()
+    )
+    _run(["monte-carlo", "--runs", "500", "--seed", "1", str(path)], monkeypatch)
+    out = capsys.readouterr().out
+    flat = " ".join(out.split())  # the note is wrapped
+    assert "That is not the deterministic CPM finish (2026-01-16)" in flat
+    assert "collapsed" not in flat
+    assert "moves the finish" not in flat
+
+
+def test_monte_carlo_collapse_counts_velocity_sampled_tasks_as_uncertain(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    project = Project(
+        id="p7",
+        name="Velocity",
+        start_date=date(2026, 1, 5),
+        velocity_samples=[10.0, 20.0, 30.0],
+        sprint_length_days=10,
+        tasks=[
+            Task(id="a", name="A", duration=timedelta(days=60)),
+            Task(
+                id="s",
+                name="S",
+                duration=timedelta(days=1),
+                delivery_mode=DeliveryMode.SCRUM,
+                story_points=20,
+            ),
+        ],
+    )
+    path = tmp_path / "velocity.json"
+    path.write_text(project.to_json())
+    _run(["monte-carlo", "--runs", "500", "--seed", "1", str(path)], monkeypatch)
+    out = capsys.readouterr().out
+    assert "even though 1 task is sampled from velocity history" in " ".join(out.split())
+    assert "no uncertainty" not in out

@@ -291,7 +291,7 @@ behavior is calendar-day lag, as described above.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `early_start` | `date` | Start of the task's **remaining** work. For an in-progress task this is the data date (`status_date`), not the day work began |
+| `early_start` | `date` | Start of the task's **remaining** work. For an in-progress task this is the data date (`status_date`), or a later `planned_start` or predecessor constraint, not the day work began |
 | `scheduled_start` | `date` | Start of the task's **whole span**: `actual_start` when recorded; for in-progress work with no `actual_start`, the full duration backed off from `early_finish`; otherwise (not started or complete) `early_start`. Draw bars from this |
 | `early_finish` | `date` | Finish of both the remaining work and the whole span |
 | `late_start` | `date` | Latest start without delaying the project |
@@ -426,7 +426,7 @@ except CyclicDependencyError as e:
     print("Cycle:", e.cycle)
 
 print(f"Finish: {result.project_finish}")
-print(f"Critical path: {' → '.join(result.critical_path)}")
+print(f"Critical path: {result.critical_path}")
 
 for t in result.tasks:
     print(t.name, t.early_finish, "float:", t.total_float.days, "critical:", t.is_critical)
@@ -681,10 +681,11 @@ a non-string task id is covered by the explicit examples in
 property-tests the round trip, so a future field addition that reopens a gap fails
 a test rather than becoming a silent leak.
 
-Because the engine walks the working calendar one day at a time, it validates
-input up front rather than spinning on a degenerate project (a calendar with no
-working day, or a century-long duration, would otherwise drive the day-by-day
-walk to the `date` ceiling and raise an opaque `OverflowError`):
+From 0.5 the CPM passes lay a duration out arithmetically (0.4 walked the
+calendar one day at a time), and the engine still validates input up front rather
+than failing late on a degenerate project (a calendar with no working day has
+nowhere to place a task, and an absurd duration or lag can run past the `date`
+ceiling and raise an opaque `OverflowError`):
 
 :::note[Ships in 0.5]
 The current release (0.4) refuses a project whose task durations and lags **sum** past 366,000 days, as if every task ran in series: about 73,000 tasks at a 5-day average, measured refusing at 64,000 ([#3830](https://gitlab.com/trueppm/trueppm/-/issues/3830)). From 0.5 the engine bounds the **longest dependency chain** instead, so parallel work no longer counts against the span; the sum keeps a separate, CPU-based ceiling of 3,660,000 days.

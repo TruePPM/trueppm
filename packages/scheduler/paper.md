@@ -79,8 +79,9 @@ Carlo engine for studying delivery risk.
   waterfall work to be forecast in one schedule.
 - **Fails loud on bad input.** Cycle detection names the offending task IDs, and
   durations, lag, and overall project span are validated up front against
-  explicit bounds, so the engine never silently returns a wrong answer or spins
-  on a degenerate graph.
+  explicit bounds, so malformed input is refused rather than scheduled and the engine never
+  spins on a degenerate graph. Open correctness limits for valid input are listed
+  in the package README.
 - **Serialization and tooling.** Plans round-trip losslessly to and from JSON,
   Monte Carlo runs are reproducible for a fixed seed on the same numpy and
   `trueppm-scheduler` versions (supporting reproducible reports and regression

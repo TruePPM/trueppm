@@ -74,7 +74,9 @@ def _check_whole_days(td: timedelta, label: str) -> None:
     if td.seconds or td.microseconds:
         raise InvalidScheduleInput(
             f"{label} must be a whole number of days (got {td}); sub-day durations and "
-            "lags are not supported and would schedule differently across engines."
+            "lags are not supported and would schedule differently across engines. "
+            "In a JSON document a duration or lag is a number of seconds, so 20 days "
+            "is 1728000, not 20."
         )
 
 
@@ -1077,11 +1079,11 @@ def _reject_children_map(project: Project) -> None:
 
 
 def _validate_project(project: Project) -> None:
-    """Reject degenerate input before any calendar walk runs.
+    """Reject degenerate input before any calendar math runs.
 
-    A pure-Python CPM pass walks the calendar one day at a time, so an empty
-    working-day mask or a century-long duration/lag turns into a multi-million-
-    iteration spin. Validating here keeps a single hostile or fat-fingered
+    An empty working-day mask has nowhere to place a task, and an absurd
+    duration or lag costs calendar scans and sampling time or runs past the
+    ``date`` ceiling. Validating here keeps a single hostile or fat-fingered
     project from tying up the caller (notably the synchronous Monte Carlo
     request path in the TruePPM API).
     """

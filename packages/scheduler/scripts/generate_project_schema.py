@@ -15,6 +15,7 @@ The output lives inside the package (``src/trueppm_scheduler/project.schema.json
 so it ships in the wheel and the sdist.
 """
 
+# ruff: noqa: E501  (the description table below is prose, one entry per property)
 from __future__ import annotations
 
 import argparse
@@ -54,6 +55,167 @@ _OVERRIDES: dict[tuple[str, str], dict[str, Any]] = {
     ("Task", "percent_complete"): {"minimum": 0, "maximum": 100},
     ("Calendar", "working_days"): {"minimum": 0, "maximum": 127},
     ("Project", "sprint_length_days"): {"minimum": 1},
+}
+
+# Per-property descriptions, keyed by (class name, field name). Every property must
+# have one (tests/test_project_schema.py), and a duration, lag or float names its unit:
+# JSON carries a timedelta as a number of SECONDS, so 20 days is 1728000, not 20.
+_DESCRIPTIONS: dict[tuple[str, str], str] = {
+    ("DateRange", "start"): "First day of the range, inclusive (YYYY-MM-DD).",
+    (
+        "DateRange",
+        "end",
+    ): "Last day of the range, inclusive (YYYY-MM-DD); the same as start for one day.",
+    ("Task", "id"): "Task identifier, a string unique within the project.",
+    ("Task", "name"): "Display name.",
+    ("Task", "duration"): (
+        "Work estimate in SECONDS, and a whole number of days: 20 days is 1728000 "
+        "(20 x 86400), and 20 is 20 seconds, which the engine refuses. Counted in "
+        "working days of the task's calendar. 0 makes the task a milestone."
+    ),
+    ("Task", "planned_start"): "Start-no-earlier-than date; null means unconstrained.",
+    (
+        "Task",
+        "planned_finish",
+    ): "Reserved: accepted and round-tripped, but the engine does not use it.",
+    (
+        "Task",
+        "early_start",
+    ): "Computed by schedule(); an input value is ignored and overwritten. Start of the remaining work.",
+    (
+        "Task",
+        "early_finish",
+    ): "Computed by schedule(); an input value is ignored and overwritten. Earliest finish.",
+    (
+        "Task",
+        "late_start",
+    ): "Computed by schedule(); an input value is ignored and overwritten. Latest start that does not delay the project finish.",
+    (
+        "Task",
+        "late_finish",
+    ): "Computed by schedule(); an input value is ignored and overwritten. Latest finish that does not delay the project finish.",
+    (
+        "Task",
+        "total_float",
+    ): "Computed by schedule(), in SECONDS (a whole number of days times 86400). How long the task can slip without delaying the project finish.",
+    (
+        "Task",
+        "free_float",
+    ): "Computed by schedule(), in SECONDS (a whole number of days times 86400). How long the task can slip without delaying any successor.",
+    (
+        "Task",
+        "is_critical",
+    ): "Computed by schedule(): true when the task has no total float and is not complete. An input value is overwritten.",
+    (
+        "Task",
+        "percent_complete",
+    ): "Progress from 0 to 100; only the remaining share of the duration is scheduled, forward from the project status_date.",
+    ("Task", "actual_start"): "Recorded start date, or null if work has not begun.",
+    (
+        "Task",
+        "actual_finish",
+    ): "Recorded finish date. When set the task is complete and pinned to its recorded dates.",
+    (
+        "Task",
+        "optimistic_duration",
+    ): "Three-point (PERT) optimistic estimate for Monte Carlo, in SECONDS (a whole number of days times 86400); null if not estimated. Set all three estimates or none.",
+    (
+        "Task",
+        "most_likely_duration",
+    ): "Three-point (PERT) most-likely estimate for Monte Carlo, in SECONDS (a whole number of days times 86400); null if not estimated.",
+    (
+        "Task",
+        "pessimistic_duration",
+    ): "Three-point (PERT) pessimistic estimate for Monte Carlo, in SECONDS (a whole number of days times 86400); null if not estimated.",
+    (
+        "Task",
+        "delivery_mode",
+    ): "scrum samples the task from the project's velocity history using story_points in Monte Carlo; null or waterfall uses the three-point estimate or the fixed duration.",
+    ("Task", "story_points"): "Story points for a SCRUM task, or null.",
+    (
+        "Task",
+        "calendar_id",
+    ): "Key into the project's calendars registry for this task's own working week; null uses the project calendar.",
+    (
+        "Task",
+        "scheduled_start",
+    ): "Computed by schedule(); an input value is overwritten. Start of the task's whole span, including work already done.",
+    (
+        "Task",
+        "milestone_at_day_end",
+    ): "Computed by schedule(): for a zero-duration milestone, true when it sits at the end of the day it is shown on. An input value is overwritten.",
+    (
+        "Task",
+        "live_day_end_on",
+    ): "Input for a completed milestone: the day the previous run showed it on with milestone_at_day_end true, or null.",
+    (
+        "Task",
+        "zero_remaining",
+    ): "Input: true says an open task has no remaining work although duration and percent_complete describe work done.",
+    (
+        "Task",
+        "live_link_on",
+    ): "Input for a completed milestone: the milestone_link_on the previous run returned, or null.",
+    (
+        "Task",
+        "milestone_link_on",
+    ): "Computed by schedule(): the date a milestone's successors' links measure from. An input value is overwritten.",
+    (
+        "Task",
+        "summary_at_day_end",
+    ): "Computed by roll_up_summary() on the summary row it returns: true when early_finish is the end of that day, false when it is the start of it; null on every other row. schedule() overwrites an input value with null.",
+    ("Dependency", "predecessor_id"): "Id of the task that constrains the successor.",
+    ("Dependency", "successor_id"): "Id of the task being constrained.",
+    ("Dependency", "dep_type"): "Link type FS (finish-to-start, the default), SS, FF or SF.",
+    ("Dependency", "lag"): (
+        "Offset in SECONDS, and a whole number of days: 2 days is 172800. Negative is a "
+        "lead. Counted in CALENDAR days, then snapped forward to the successor's next working day."
+    ),
+    (
+        "Calendar",
+        "working_days",
+    ): "Bitmask of working weekdays: bit 0 Monday through bit 6 Sunday; 31 (0b0011111) is Monday to Friday, 127 every day.",
+    (
+        "Calendar",
+        "exceptions",
+    ): "Non-working date ranges (holidays, shutdowns), inclusive on both ends.",
+    (
+        "Calendar",
+        "hours_per_day",
+    ): "Reserved: round-trips but changes no date; the engine schedules in whole days.",
+    ("Calendar", "timezone"): "Reserved: round-trips but changes no date.",
+    ("Project", "id"): "Project identifier.",
+    ("Project", "name"): "Display name.",
+    (
+        "Project",
+        "start_date",
+    ): "Date the schedule is anchored to when there is no status_date (YYYY-MM-DD).",
+    ("Project", "tasks"): "The tasks to schedule. Each duration is in SECONDS: 20 days is 1728000.",
+    ("Project", "dependencies"): "Precedence links between tasks. Each lag is in SECONDS.",
+    (
+        "Project",
+        "calendar",
+    ): "The project-wide working calendar; the default is Monday to Friday with no holidays.",
+    (
+        "Project",
+        "velocity_samples",
+    ): "The team's completed story points for each closed sprint, sampled by SCRUM tasks in Monte Carlo; null for none.",
+    (
+        "Project",
+        "sprint_length_days",
+    ): "Sprint length in WORKING days of the project calendar (10 is two weeks on Monday to Friday). Required for velocity forecasting.",
+    (
+        "Project",
+        "status_date",
+    ): "Data date: the as-of date for progress. Remaining work is scheduled no earlier than this; null schedules from start_date.",
+    (
+        "Project",
+        "calendars",
+    ): "Registry of calendar id to calendar that tasks opt into through calendar_id.",
+    (
+        "Project",
+        "children_map",
+    ): "Optional WBS: summary task id to the ids of its direct children. Summary rows stay in tasks; the engine schedules the leaves.",
 }
 
 # Classes whose unknown keys the engine refuses (Task.from_dict passes the mapping to
@@ -110,6 +272,7 @@ def _class_schema(cls: type) -> dict[str, Any]:
             continue
         prop = _type_schema(hints[f.name])
         prop.update(_OVERRIDES.get((cls.__name__, f.name), {}))
+        prop["description"] = _DESCRIPTIONS[(cls.__name__, f.name)]
         properties[f.name] = prop
         if f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING:
             required.append(f.name)

@@ -158,3 +158,24 @@ def test_rejected_fixture_is_classified(
 def test_semantic_only_entries_exist() -> None:
     for sub, names in _SEMANTIC_ONLY.items():
         assert names <= {p.stem for p in _fixtures(sub)}, f"stale _SEMANTIC_ONLY entry in {sub}"
+
+
+def _every_property() -> list[tuple[str, str, dict]]:
+    schema = json.loads(_SCHEMA.read_text())
+    out = []
+    for owner, node in [("Project", schema), *schema["$defs"].items()]:
+        out.extend((owner, name, prop) for name, prop in node["properties"].items())
+    return out
+
+
+@pytest.mark.parametrize(("owner", "name", "prop"), _every_property())
+def test_every_schema_property_has_a_description(owner: str, name: str, prop: dict) -> None:
+    assert prop.get("description", "").strip(), f"{owner}.{name} has no description"
+
+
+@pytest.mark.parametrize(("owner", "name", "prop"), _every_property())
+def test_a_duration_like_property_names_its_unit(owner: str, name: str, prop: dict) -> None:
+    # A timedelta is a number of SECONDS in JSON (20 days is 1728000); a bare "20"
+    # loads as 20 seconds and is then refused, so the unit must be stated beside it.
+    if name in {"duration", "total_float", "free_float", "lag"} or name.endswith("_duration"):
+        assert "SECONDS" in prop["description"], f"{owner}.{name} must say its unit is seconds"

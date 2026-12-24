@@ -58,7 +58,14 @@ class CyclicDependencyError(SchedulerError):
 
 
 class SimulationCapExceeded(SchedulerError):
-    """Raised when n_simulations or task count exceeds the configured cap.
+    """Raised when a Monte Carlo call exceeds a size cap.
+
+    The causes: ``runs`` over ``max_runs``; more tasks than ``max_tasks``;
+    ``return_samples=True`` with more than 50,000,000 ``runs x tasks`` cells; a
+    ``runs x tasks`` product over the hard ceiling on sampled durations; a velocity
+    team capacity that runs past the representable date range; the working-day
+    indices over ``max_index_cells``; and, through the subclass
+    :class:`SimulationTimeExceeded`, a passed ``deadline``.
 
     The message is user-facing and suitable for inclusion in an API response
     body without further processing.
@@ -78,11 +85,11 @@ class SimulationTimeExceeded(SimulationCapExceeded):
 class InvalidScheduleInput(SchedulerError):
     """Raised when a project's input is structurally valid but out of range.
 
-    Covers the degenerate inputs that would otherwise drive the day-by-day
-    calendar walk into a multi-million-iteration spin and an uncaught
-    ``OverflowError`` (a calendar with no working day, an absurd duration or
-    lag), plus malformed ``children_map`` cycles. Subclasses :class:`SchedulerError`
-    (and thus :class:`ValueError`) so existing ``except ValueError`` callers keep
-    working; raised eagerly at the public entry points so a single hostile project
-    can never tie up a worker. The message is user-facing.
+    Covers the degenerate inputs that would otherwise fail late, with a long
+    calendar scan or an uncaught ``OverflowError`` (a calendar with no working
+    day, an absurd duration or lag), plus malformed ``children_map`` cycles.
+    Subclasses :class:`SchedulerError` (and thus :class:`ValueError`) so existing
+    ``except ValueError`` callers keep working; raised eagerly at the public entry
+    points so a single hostile project can never tie up a worker. The message is
+    user-facing.
     """

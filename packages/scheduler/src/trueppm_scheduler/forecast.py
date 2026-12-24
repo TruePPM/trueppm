@@ -172,7 +172,12 @@ def forecast_velocity_delivery(
         remaining_points: Story points still to deliver.
         velocity_samples: Completed points of each eligible closed sprint. Zero is an
             observation; exclude ineligible sprints before calling.
-        sprint_length_days: Calendar days a sprint spans.
+        sprint_length_days: Length of a sprint in days of the **seven-day** week this
+            function schedules on, so calendar days. ``Project.sprint_length_days``
+            counts *working* days of the project's own calendar: a two-week sprint is
+            ``14`` here and ``10`` there on a Monday-to-Friday calendar. The two give
+            the same dates only for a project on a seven-day calendar, where ``14``
+            means the same in both.
         today: Anchor date the projection counts forward from.
         runs: Number of Monte Carlo runs.
         seed: RNG seed; a fixed seed reproduces the same forecast.
@@ -266,6 +271,13 @@ def forecast_throughput_delivery(
     Returns:
         A :class:`DeliveryForecast` whose periods are weeks, or ``None`` when there is
         no usable throughput signal.
+
+    Raises:
+        TypeError: ``weekly_throughput`` or ``remaining_count`` is not numeric. The
+            function validates nothing itself; this is what Python or numpy raises
+            for it. A ``runs`` below 1 is not checked either and fails inside numpy
+            (``forecast_velocity_delivery`` refuses it with
+            :class:`~trueppm_scheduler.InvalidScheduleInput`).
     """
     sampled = sample_throughput_period_counts(
         weekly_throughput, remaining_count, runs, np.random.default_rng(seed)
@@ -292,6 +304,11 @@ def duration_percentiles(values: list[float]) -> dict[str, int | None]:
 
     Returns:
         ``{"p50": ..., "p80": ..., "p95": ...}`` with each value rounded to an int.
+
+    Raises:
+        ValueError: ``values`` holds something that is not a finite number (a
+            string, ``nan`` or ``inf``). The function validates nothing itself;
+            this is what numpy raises for it.
     """
     if not values:
         return {"p50": None, "p80": None, "p95": None}
@@ -317,11 +334,29 @@ def velocity_band_dates(
     team's average to its slow-tail velocity:
     ``penalty = remaining * (sprint_days/velocity_low - sprint_days/avg)``. P80 takes
     0.6 of it, P95 the whole tail. Below the two-closed-sprint floor (no band) or with
-    no remaining work the spread collapses to ``cpm_finish``.
+    no remaining work the spread collapses to ``cpm_finish``. The penalty is added to
+    ``cpm_finish`` as calendar days, and P50 is always ``cpm_finish``.
+
+    Args:
+        cpm_finish: The deterministic finish the band is laid around, or ``None``
+            when there is none (every returned date is then ``None``).
+        remaining: Story points still to deliver.
+        sprint_days: Days a sprint spans, in the same calendar days the penalty is
+            added in.
+        velocity_low: The slow-tail velocity, in points per sprint (about one
+            standard deviation below the mean). ``None`` or ``0`` means there is no
+            band: fewer than two closed sprints, so the spread collapses.
+        avg: The team's average velocity in points per sprint, or ``None`` when
+            unknown (no band).
 
     Returns:
         ``(p50, p80, p95, usable)`` where ``usable`` is True only when a real band was
         applied. Monotonic by construction: ``p50 <= p80 <= p95``.
+
+    Raises:
+        OverflowError: ``remaining`` is so large that the penalty exceeds what a
+            ``timedelta`` or ``date`` can hold. The function validates nothing
+            itself; this is what Python raises for it.
     """
     p50 = p80 = p95 = cpm_finish
     if velocity_low and avg and cpm_finish is not None and remaining > 0:

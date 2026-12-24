@@ -578,8 +578,9 @@ def monte_carlo(
 
     Where :func:`schedule` answers "when can this finish?" with one deterministic
     date, this answers "how confident are we in that date?" with a distribution.
-    The percentiles are read as: **P50** — half the runs finished by here, close to
-    the CPM finish, a midpoint and never a commitment; **P80** — the conventional
+    The percentiles are read as: **P50** — half the runs finished by here, a midpoint
+    and never a commitment (later than the CPM finish by the expected slip, and equal
+    to it when every task takes exactly its ``duration``); **P80** — the conventional
     commitment date for internal and stakeholder plans; **P95** — for contractual
     or externally-visible deadlines. A P80 later than the CPM finish is not a
     disagreement between the two passes: it is the risk premium the deterministic

@@ -19,8 +19,19 @@ It's pure Python with just `numpy` underneath — no Django, no web server, no G
 - **Real scheduling semantics, not a toy.** All four dependency types (finish-to-start, start-to-start, finish-to-finish, start-to-finish) with lead/lag on every link — most lightweight schedulers only do finish-to-start, which cannot express an overlap or a wait without faking it with a dummy task.
 - **Working-time aware.** A built-in working-day calendar skips weekends and honors holiday exceptions, so durations resolve to real delivery dates.
 - **Risk forecasting built in.** PERT-Beta Monte Carlo (a Beta moment-fitted to the classic PERT mean and σ = (P − O)/6 — see [Conventions](#conventions)), numpy-vectorized (10,000 runs on a 200-task project take roughly 60–100 ms on a current laptop CPU) — the difference between "due March 3" and "70% likely by March 3, 95% by March 14."
-- **Fails loud on bad input.** Cycle detection that names the offending task IDs, plus up-front validation of durations, lag, and project span — no silent wrong answers, no spinning on a degenerate graph.
-- **Embeds anywhere.** Two dependencies, no framework. Serialize a plan to JSON, schedule it, and read back structured results.
+- **Fails loud on bad input.** Cycle detection that names the offending task IDs, plus up-front validation of durations, lag, and project span — malformed input is refused rather than scheduled, and nothing spins on a degenerate graph. A schedule that is wrong for *valid* input is possible: the open correctness limits are listed under [Status and roadmap](#status-and-roadmap).
+- **Embeds anywhere.** One dependency (`numpy`), no framework. Serialize a plan to JSON, schedule it, and read back structured results.
+
+> **Which version this page describes.** This is the copy on `main`. It states what
+> the latest stable release, 0.4.0, does in the present tense; anything newer is
+> marked "From 0.5". The 0.5.0a1 and 0.5.0a2 pre-releases (`pip install --pre
+> trueppm-scheduler`) already contain everything marked "From 0.5" except
+> what no tag has yet: the `[Unreleased]` entries of
+> [`CHANGELOG.md`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md)
+> (among them `Project.children_map`, `Task.summary_at_day_end`, keyword-only
+> construction of every dataclass, and fixes to FF/SF links between tasks on
+> different calendars, to completed work and to multi-calendar `monte_carlo()`
+> percentiles, which change some computed dates).
 
 ## Features
 
@@ -70,6 +81,52 @@ print(build.early_finish)  # 2026-01-23 (15 working days from 2026-01-05, across
 > serialization for API parity but are **not** consumed by the CPM or Monte Carlo
 > passes — they do not change any computed date. Sub-day scheduling is a future
 > change.
+
+A **milestone** is a task whose `duration` is `timedelta(0)`: it has no work, so it
+sits at a date rather than spanning one.
+
+### Forecasting a date: Monte Carlo
+
+The CPM finish assumes every task takes exactly its `duration`. To ask how likely a
+date is, give the tasks that carry risk a three-point estimate (`optimistic_duration`,
+`most_likely_duration`, `pessimistic_duration`; set all three) and run `monte_carlo()`.
+A task with none of them uses its fixed `duration` on every run, unless it is
+[velocity-forecast](#mixing-agile-and-waterfall-in-one-schedule).
+
+```python
+from trueppm_scheduler import monte_carlo
+
+estimated = Project(
+    id="p-1",
+    name="My Project",
+    start_date=date(2026, 1, 5),
+    tasks=[
+        Task(
+            id="t-1", name="Design", duration=timedelta(days=5),
+            optimistic_duration=timedelta(days=4),
+            most_likely_duration=timedelta(days=5),
+            pessimistic_duration=timedelta(days=10),
+        ),
+        Task(
+            id="t-2", name="Build", duration=timedelta(days=10),
+            optimistic_duration=timedelta(days=8),
+            most_likely_duration=timedelta(days=10),
+            pessimistic_duration=timedelta(days=20),
+        ),
+    ],
+    dependencies=[dep],
+    calendar=calendar,
+)
+
+forecast = monte_carlo(estimated, runs=2_000, seed=42)
+print(schedule(estimated).project_finish)  # 2026-01-23: the CPM finish, the optimistic date
+print(forecast.p50, forecast.p80, forecast.p95)  # 2026-01-27 2026-01-29 2026-02-03
+```
+
+P80 is the date to commit to; see [Interpreting the output](#interpreting-the-output).
+Executable versions of these examples are in the
+[notebooks](https://gitlab.com/trueppm/trueppm/-/tree/main/packages/scheduler/notebooks)
+(`01-cpm-quickstart`, `02-monte-carlo`, `03-calendar-aware`).
 
 ### Duration and lag are counted in different units
 
@@ -129,14 +186,14 @@ calendar = Calendar(
         DateRange(start=date(2026, 1, 9), end=date(2026, 1, 9)),  # one day: Fri
     ]
 )
-project = Project(
+holiday_project = Project(
     id="p-2",
     name="With holidays",
     start_date=date(2026, 1, 5),  # Monday
     tasks=[Task(id="t-1", name="Build", duration=timedelta(days=3))],
     calendar=calendar,
 )
-build = schedule(project).tasks[0]
+build = schedule(holiday_project).tasks[0]
 print(build.early_finish)  # 2026-01-12 (Mon, Thu, then Mon: Jan 6-7 and 9 are skipped)
 ```
 
@@ -154,7 +211,7 @@ projects that keep different calendars:
 seven_day = Calendar(working_days=0b111_1111)  # every day is a working day
 support = Task(id="t-3", name="Hotfix", duration=timedelta(days=3), calendar_id="ops")
 
-project = Project(
+ops_project = Project(
     id="p-1",
     name="My Project",
     start_date=date(2026, 1, 5),
@@ -269,7 +326,7 @@ from trueppm_scheduler import CostAssignment, CostModel
 
 model = CostModel(
     actual_to_date=1_200.0,
-    assignments=[CostAssignment(task_id="build", resource_id="ana", rate=90.0)],
+    assignments=[CostAssignment(task_id="t-2", resource_id="ana", rate=90.0)],
 )
 result = monte_carlo(project, runs=5_000, seed=42, cost=model)
 result.cost.p80          # 80% of simulated schedules cost at or below this
@@ -292,8 +349,8 @@ draws nothing from the random stream, so seeded P50/P80/P95 and the tornado
 ranking do not move when you turn it on.
 
 ```python
-result = monte_carlo(project, runs=10_000, seed=42, targets=["design-complete"])
-design = result.targets["design-complete"]  # a TargetForecast
+result = monte_carlo(project, runs=10_000, seed=42, targets=["t-1"])
+design = result.targets["t-1"]               # a TargetForecast
 design.p80                                   # the P80 on that one milestone
 design.percentiles[95].date                  # the same mapping, by level
 ```
@@ -327,7 +384,8 @@ math, no graph library, and the same schedule always serializes to the same JSON
 ```python
 from trueppm_scheduler import GraphExport, to_graph
 
-graph = to_graph(result, project)          # result = schedule(project)
+result = schedule(project)
+graph = to_graph(result, project)
 for n in graph.nodes:
     print(n.id, n.early_start, n.total_float_days, n.is_critical)
 for e in graph.edges:
@@ -345,8 +403,9 @@ graph is never returned.
 
 A result "matches" when its project id and its task ids equal the project's and
 every driving edge in it is still a dependency of the project. The result keeps no
-copy of the dependency list, so a changed lag, or a non-driving link added,
-removed or retyped after scheduling, is not detected: re-run `schedule()` after
+copy of the rest of the project, so a changed lag, duration, calendar, start date,
+data date or progress, or a non-driving link added,
+removed or retyped after scheduling, is not detected, and the export then shows the old run's dates: re-run `schedule()` after
 editing a project. Loading is bounded too: `from_dict` and `from_json` refuse more
 than `MAX_DEPENDENCIES` nodes or edges, deeply nested or duplicate-key JSON, a
 `format_version` that is not the integer `1`, and keys the format does not define.
@@ -370,9 +429,12 @@ sprint_work = Task(
     story_points=21,
 )
 
-project = Project(
-    ...,
+agile_project = Project(
+    id="p-1",
+    name="My Project",
+    start_date=date(2026, 1, 5),
     tasks=[task_a, task_b, sprint_work],
+    dependencies=[dep],
     velocity_samples=[18, 22, 15, 24, 19],  # the team's last five sprints
     sprint_length_days=10,                   # required for velocity forecasting
 )
@@ -446,6 +508,41 @@ out as 20 Mon/Wed/Fri days. The sprint span is measured from the data date
 there rather than at each run's start
 ([#4529](https://gitlab.com/trueppm/trueppm/-/issues/4529)).
 
+**The unit differs between the two forecasters.** `Project.sprint_length_days` is
+*working* days of the project calendar, so a two-week sprint is `10` on a
+Monday-to-Friday calendar. From 0.5,
+`forecast_velocity_delivery(sprint_length_days=...)` will schedule on a seven-day
+week, so there it will be *calendar* days and a two-week sprint `14`. The two return the same dates only on a project whose own calendar is a
+seven-day week, where `14` means the same in both:
+
+```python
+from trueppm_scheduler import forecast_velocity_delivery
+
+today = date(2026, 1, 5)
+history = [18.0, 22.0, 20.0]
+backlog = Task(id="s", name="backlog", duration=timedelta(days=1),
+               delivery_mode=DeliveryMode.SCRUM, story_points=100)
+
+def two_week_project(calendar, sprint_length_days):
+    return Project(id="b", name="b", start_date=today, status_date=today, tasks=[backlog],
+                   calendar=calendar, velocity_samples=history,
+                   sprint_length_days=sprint_length_days)
+
+seven_day_week = Calendar(working_days=0b111_1111)
+same = monte_carlo(two_week_project(seven_day_week, 14), runs=1_000, seed=1)
+velocity = forecast_velocity_delivery(100, history, sprint_length_days=14,
+                                      today=today, runs=1_000, seed=1)
+print(same.p50, velocity.p50_date)      # 2026-03-15 2026-03-15: both count 14 days
+
+weekdays = monte_carlo(two_week_project(Calendar(), 10), runs=1_000, seed=1)
+print(weekdays.p50)  # 2026-03-13: 10 working days on Monday to Friday, not the same dates
+```
+
+The parameter name is the same in both signatures and is not renamed in 0.5: a
+rename breaks a published signature, and the units are now stated in both
+docstrings. Whether to give one of them a distinct name is an API decision for the
+1.0 freeze ([#5501](https://gitlab.com/trueppm/trueppm/-/work_items/5501)).
+
 ## Interpreting the output
 
 The two entry points answer different questions, and their outputs are not the
@@ -465,7 +562,7 @@ range of finishes the plan can actually deliver:
 
 | Percentile | Reading | Use it for |
 |------------|---------|------------|
-| `p50` | Half the simulated runs finished on or before this date. It sits later than the CPM finish by the expected slip. | A midpoint, never a commitment |
+| `p50` | Half the simulated runs finished on or before this date. It sits later than the CPM finish by the expected slip, and equals it when every task takes exactly its `duration`. | A midpoint, never a commitment |
 | `p80` | 4 in 5 runs finished by this date. | **The commitment date** — internal and stakeholder plans |
 | `p95` | 19 in 20 runs finished by this date. | Contractual deadlines, launch dates, regulatory submissions |
 
@@ -479,8 +576,9 @@ long shot. FF and SF links are the exception: they can pull a finish earlier tha
 
 Two consequences worth internalizing:
 
-- **A task with no three-point estimate contributes no uncertainty.** It uses
-  its fixed `duration` on every run, so a project where nothing is estimated
+- **A task with no three-point estimate and no velocity forecast contributes no
+  uncertainty.** It uses
+  its fixed `duration` on every run, so a project where nothing is sampled
   simulates to precisely the CPM finish — `p50 == p80 == p95`. That is a correct
   result, not a broken one: you asked what varies, and the answer was nothing.
   Add optimistic/most-likely/pessimistic values to the tasks that drive the date
@@ -512,7 +610,8 @@ makes a half-done task look like it has barely begun.
 
 | Field | Meaning |
 |-------|---------|
-| `early_start` | Start of the **remaining** work. For an in-progress task this is the data date (`status_date`), not the day work began. |
+| `early_start` | Start of the **remaining** work. For an in-progress task this is the data date (`status_date`), or a later `planned_start` or predecessor constraint, not the day work began. |
+| `late_finish` | The latest finish that does not delay the project finish. `late_start` is the matching start; `total_float` is the gap between early and late. |
 | `scheduled_start` | Start of the task's **whole span**: `actual_start` when recorded; for in-progress work with no `actual_start`, the full duration backed off from `early_finish`; otherwise (not started or complete) `early_start`. Draw bars from this. |
 | `early_finish` | Finish of both the remaining work and the whole span. Remaining work ends when the task ends. |
 | `milestone_at_day_end` | For a zero-duration milestone, whether `early_finish` is the end of that day (`True`) or the start of it (`False`). Never diff two shown days as a slip; see the `ScheduleResult` docstring. |
@@ -622,7 +721,7 @@ Smaller exported names that the sections above do not cover:
 - From 0.5, a run's drawn team capacity will be long enough for the remaining backlog to burn down in all but about one run in a million: the larger of `ceil(remaining backlog / mean) * 4 + 10` sprints and a bound sized from the velocity history's spread (Bernstein's inequality), plus the sprints before the last story can start, capped at `MAX_VELOCITY_SPRINTS` and the project span (ADR-1412). A lumpy history's slow runs are therefore sampled rather than clamped, so a velocity-driven P80/P95 is an estimate, not a lower bound. `MonteCarloResult.velocity_saturated_runs` will count the runs that a hard cap still cut off before an open scrum task burned down; when it is non-zero (`velocity_tail_truncated` is `True`) read P80/P95 as lower bounds. It will be `0` for a project with no velocity path. ([#2469](https://gitlab.com/trueppm/trueppm/-/issues/2469))
 - From 0.5, `trueppm_scheduler.calendar` will expose the engine's own working-day walks, so an embedder counts and steps days with the rule `schedule()` uses instead of a hand-rolled `date + timedelta` loop ([#5009](https://gitlab.com/trueppm/trueppm/-/issues/5009)). All four are also importable from `trueppm_scheduler`. `working_day_count(start, finish, calendar)` counts the working days in `[start, finish]`, both ends inclusive (`0` when `finish < start`). `next_working_day(day, calendar)` and `previous_working_day(day, calendar)` return the nearest working day strictly after or before `day`; pass `inclusive=True` to get `day` itself when it is a working day. `nth_working_day(start, n, calendar)` is the "add working days" helper: the `n`-th working day of a span whose day one is the first working day on or after `start`, the same rule that lays a task's duration onto its calendar (`n <= 0` returns `start`). Each walk is bounded by `MAX_CALENDAR_SCAN_DAYS` and raises `InvalidScheduleInput` on a calendar with no working day in that window.
 - From 0.5, `roll_up_summary(task_id, leaves, *, name=None)` will derive a summary task's row from its scheduled leaves, since `schedule()` returns leaves only ([#5010](https://gitlab.com/trueppm/trueppm/-/issues/5010)). Starts (`early_start`, `scheduled_start`, `late_start`) take the earliest leaf value and finishes the latest; `total_float` is the tightest float among the incomplete leaves (a group is only as flexible as its least flexible remaining work; a finished leaf's zero float is left out, [#5183](https://gitlab.com/trueppm/trueppm/-/issues/5183)), the row is critical when any incomplete leaf is, and `free_float` is zero. **To read a summary row's finish, use `summary_at_day_end`, not `milestone_at_day_end`** ([#5442](https://gitlab.com/trueppm/trueppm/-/issues/5442)): `False` means the start of the `early_finish` day, which is the end of the working day before it, and it is `False` only when every leaf finishing on that day is a start-of-day milestone. The row's zero duration does not make it a milestone, and its `milestone_at_day_end` is always `False`. Do not count the finish day in the summary's working-day length when `summary_at_day_end` is `False`. A summary whose leaves are all complete reads like a completed task: zero float, not critical. It returns `None` when no leaf has both an early start and an early finish.
-- From 0.5, `forecast_velocity_delivery(remaining_points, velocity_samples, *, sprint_length_days, today, runs=1000, seed=...)` and `forecast_throughput_delivery(weekly_throughput, remaining_count, *, today, runs=1000, seed=...)` will forecast from a team's pace history (points per sprint, items per week) and return a `DeliveryForecast`: `p50_periods` / `p80_periods` (sprints, or weeks for throughput) and `p50_date` / `p80_date` / `p95_date` projected from `today`, plus `horizon_saturated` (the upper percentiles are lower bounds when true; when a backlog is so large the engine refuses it, every percentile, P50 included, is the horizon cap, not an estimate). The velocity forecast runs `monte_carlo()` on a one-story SCRUM project (one-day duration floor, seven-day week, `today` as the data date), so its dates are the ones `monte_carlo()` returns for the same backlog, history, sprint length and seed, fractional sprints included ([#5185](https://gitlab.com/trueppm/trueppm/-/issues/5185)); its `p50_periods` / `p80_periods` are the sprint that date falls in. The throughput forecast bootstraps weeks-to-completion. Both return `None` when there is no usable pace signal. A fixed `seed` reproduces the forecast on the same numpy and scheduler versions. `duration_percentiles(values)` returns whole-unit `p50`/`p80`/`p95` of a sample (all `None` when empty), and `velocity_band_dates(cpm_finish=..., remaining=..., sprint_days=..., velocity_low=..., avg=...)` returns the coarse velocity-band `(p50, p80, p95, usable)` finish dates.
+- From 0.5, `forecast_velocity_delivery(remaining_points, velocity_samples, *, sprint_length_days, today, runs=1000, seed=...)` and `forecast_throughput_delivery(weekly_throughput, remaining_count, *, today, runs=1000, seed=...)` will forecast from a team's pace history (points per sprint, items per week) and return a `DeliveryForecast`: `p50_periods` / `p80_periods` (sprints, or weeks for throughput) and `p50_date` / `p80_date` / `p95_date` projected from `today`, plus `horizon_saturated` (the upper percentiles are lower bounds when true; when a backlog is so large the engine refuses it, every percentile, P50 included, is the horizon cap, not an estimate). The velocity forecast runs `monte_carlo()` on a one-story SCRUM project (one-day duration floor, seven-day week, `today` as the data date), so its dates are the ones `monte_carlo()` returns for that project with the same backlog, history, sprint length and seed, fractional sprints included. Its `sprint_length_days` is therefore in *calendar* days, while `Project.sprint_length_days` is in working days of the project calendar: the dates match a project's own `monte_carlo()` only when that project's calendar is also a seven-day week (see the example under [Mixing agile and waterfall](#mixing-agile-and-waterfall-in-one-schedule)) ([#5185](https://gitlab.com/trueppm/trueppm/-/issues/5185)); its `p50_periods` / `p80_periods` are the sprint that date falls in. The throughput forecast bootstraps weeks-to-completion. Both return `None` when there is no usable pace signal. A fixed `seed` reproduces the forecast on the same numpy and scheduler versions. `duration_percentiles(values)` returns whole-unit `p50`/`p80`/`p95` of a sample (all `None` when empty), and `velocity_band_dates(cpm_finish=..., remaining=..., sprint_days=..., velocity_low=..., avg=...)` returns the coarse velocity-band `(p50, p80, p95, usable)` finish dates.
 - `perturb_task_duration(project, task_id, delta_days)` returns a copy of the project with one task's duration shifted, for what-if runs. It moves the fixed duration, the three-point estimate and the story points together, so the CPM finish and the Monte Carlo bands stay consistent. A pull-in that uses up a velocity-sampled task's story points also clears its three-point estimate: with no sprint work left the task is forecast at its remaining duration, never from the estimate, so the pull-in cannot move a band later. The input project is not mutated.
 
 ## Conventions
@@ -644,7 +743,7 @@ which are deliberate limitations is on the
 > #4698, #4703, #4704). On 0.4.0, read the `[0.4.0]` section of
 > [`CHANGELOG.md`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md)
 > and the README at the `scheduler-v0.4.0` tag; the 0.5 changes are the
-> `[Unreleased]` entries there.
+> `[0.5.0a1]` and `[Unreleased]` entries there (`[0.5.0a2]` carries no library change).
 
 **Units and calendars**
 
@@ -702,7 +801,7 @@ each is individually catchable:
 | Exception | Raised when |
 |-----------|-------------|
 | `CyclicDependencyError` | The dependency graph contains a cycle. `.cycle` lists the task IDs forming it. From 0.5, it will be the full canonical path (deterministic, starts at its smallest ID, repeats it at the end), and the message will `repr()`-escape IDs and truncate after 10 with `… (+M more)`. |
-| `SimulationCapExceeded` | `monte_carlo(runs=…)` exceeds `max_runs`, or the project has more tasks than `max_tasks`. |
+| `SimulationCapExceeded` | A Monte Carlo size cap: `runs` over `max_runs`; more tasks than `max_tasks`; `return_samples=True` over 50,000,000 `runs x tasks` cells; a `runs x tasks` product over the hard ceiling on sampled durations; a velocity team capacity running past the representable date range; the working-day indices over `max_index_cells`; and, as the subclass `SimulationTimeExceeded`, a passed `deadline`. |
 | `SimulationTimeExceeded` | From 0.5: `monte_carlo(deadline=…)` passed its `time.monotonic()` deadline before the run finished. A subclass of `SimulationCapExceeded`, so a handler for the size caps catches it too. The deadline is checked at phase boundaries (sampling, each forward-pass chunk, the distribution build, the sensitivity tornado), so a run can overshoot it by up to one phase. |
 | `InvalidScheduleInput` | The input is structurally valid but out of range, or the wrong type (see below), including `monte_carlo`'s own `sensitivity_cap`, `max_runs`, `max_tasks`, `max_lag_delta_cells` and (from 0.5) `max_index_cells`. From 0.5, messages that echo a value will cap it at 200 characters. |
 | `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project. From 0.5, it is also raised when (with a supplied `result`) a dependency of that task names a task the `result` lacks. |
@@ -745,7 +844,7 @@ a non-string task id is covered by the explicit examples in
 property-tests the round trip, so a future field addition that reopens a gap fails
 a test rather than becoming a silent leak.
 
-The engine walks the working calendar one day at a time, so it also validates
+The CPM passes lay a duration out arithmetically from 0.5 (0.4 walked the calendar one day at a time), and the engine still validates
 input up front rather than spinning on a degenerate project:
 
 - **Calendar** — `working_days` must be an integer bitmask in `[0, 127]` that sets
@@ -879,10 +978,35 @@ reference that calendar.
 
 The shape of the document `Project.from_json` accepts and `Project.to_json` emits is
 published as a JSON Schema (draft 2020-12), so a client in any language can validate a
-plan before submitting it.
+plan before submitting it. From 0.5: the file is not in 0.4.0.
+
+**A minimal project file, and the unit trap.** A duration, lag or float in JSON is a
+number of **seconds**, not days: a 20-day task is `1728000` (20 x 86400). `"duration": 20`
+loads, and is then refused by `schedule()` as 20 seconds, which is not a whole number of
+days. Dates are `YYYY-MM-DD` strings. `id`, `name` and `start_date` are required on the
+project, and `id`, `name` and `duration` on each task.
+
+```json
+{
+  "id": "p-1",
+  "name": "Demo",
+  "start_date": "2026-01-05",
+  "tasks": [
+    {"id": "design", "name": "Design", "duration": 432000},
+    {"id": "build", "name": "Build", "duration": 864000}
+  ],
+  "dependencies": [
+    {"predecessor_id": "design", "successor_id": "build", "dep_type": "FS", "lag": 0}
+  ]
+}
+```
+
+Here `432000` is 5 days and `864000` is 10. Save it as `plan.json`, then run
+`trueppm-scheduler schedule plan.json` or `trueppm-scheduler monte-carlo plan.json`.
+Every property of the schema carries a description that names its unit.
 
 - **Where it lives:** `src/trueppm_scheduler/project.schema.json` in the repository,
-  and `trueppm_scheduler/project.schema.json` inside the wheel. Read it with
+  and `trueppm_scheduler/project.schema.json` inside the wheel (from 0.5). Read it with
   `importlib.resources.files("trueppm_scheduler") / "project.schema.json"`.
 - **How it is made:** generated from `trueppm_scheduler.models` by
   `scripts/generate_project_schema.py`; never edit it by hand. CI fails when a model
@@ -932,7 +1056,9 @@ and any such change is listed in the changelog. Neither changes a computed value
 a ceiling only decides which inputs are refused.
 
 This package is **`Development Status :: 4 - Beta`** as of 0.4.0b1: the public
-API may still change before 1.0. **Pin an exact version** rather than a range:
+API may still change before 1.0. **Pin an exact version** rather than a range. This copy of the page is for
+the line `main` is on, so its pin is the latest pre-release, which carries everything marked
+"From 0.5" except the `[Unreleased]` changelog entries; the latest stable release is 0.4.0 (`==0.4.0`):
 
 ```
 trueppm-scheduler==0.5.0a2
@@ -1036,8 +1162,7 @@ hard circuit breaker.
 - **Host:** Apple M5 Pro (`arm64`), macOS, one process, nothing else deliberately running.
 - **Software:** CPython 3.12.6, numpy 2.5.5, pytest-benchmark 5.3.1. The CI image runs Python 3.11, so
   CI-runner numbers will differ from these.
-- **Engine version:** the numbers measure the engine at commit `cc5c7ceb2` (this branch's
-  base on `origin/main`), which already includes the fixes for #1531 (arithmetic duration
+- **Engine version:** the numbers measure the engine at commit `cc5c7ceb2` on `main`, which already includes the fixes for #1531 (arithmetic duration
   layout instead of a day-by-day walk) and #2838 (per-task-calendar float computed
   arithmetically via the exception-mask span count). The suite doubles as before/after
   evidence for both: run it against an earlier commit to see the difference.
@@ -1116,22 +1241,24 @@ What the test suites check, and what they do not, is laid out in the
 [scheduler conformance and verification](https://docs.trueppm.com/architecture/scheduler-conformance/)
 page — the oracle coverage matrix, the shapes the reference refuses, and the fuzzing budgets.
 
-**0.4 — the current release.** The CPM pass (all four dependency types,
+**0.4 — the latest stable release.** The CPM pass (all four dependency types,
 calendar-day lag snapped to working days, cycle detection) and Monte Carlo simulation (PERT-Beta,
 velocity sampling, `derive_value()` explainability) are stable and exercised
 by the fuzz, mutation, and MS-Project-parity suites described in
 [CONTRIBUTING.md](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CONTRIBUTING.md).
 
-**Known limitations open against 0.4**, grouped by area — every item below is
-an open issue; nothing in this list is fixed yet, regardless of which future
-release it is scheduled for:
+**Known limitations open against 0.4 and `main`**, grouped by area — every item below is
+an open issue. Nothing in this list is fixed on `main` yet, except where a bullet
+says a 0.5 change bounds it (the Scale bullet); a fix scheduled for a later release
+is still open:
 
-- **CPM correctness** — without the `live_link_on` hand-back, a calendar-day
+- **CPM correctness** — without the `live_link_on` hand-back (from 0.5; neither it nor
+  `milestone_link_on` exists in 0.4.0), a calendar-day
   lag out of a milestone closed at the start of its day, or an SF link out of it
   even with no lag, can count from an
   earlier equivalent midnight read from its completed predecessors, so a change
   to completed work can move those successors, in the same direction as
-  the change (a later finish or a longer lag never moves them earlier); pass the
+  the change (a later finish or a longer lag never moves them earlier); from 0.5, pass the
   previous run's `milestone_link_on` back as `live_link_on` and it cannot (the
   same hand-back keeps the live link of a milestone closed ahead of an open
   predecessor, which without it links from the start of its recorded day);

@@ -5,11 +5,30 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import textwrap
+from datetime import date
 from pathlib import Path
 
 from trueppm_scheduler.engine import monte_carlo, schedule
 from trueppm_scheduler.engine.montecarlo.run import DEFAULT_RUNS
-from trueppm_scheduler.models import Project
+from trueppm_scheduler.engine.montecarlo.sampling import _velocity_points
+from trueppm_scheduler.models import Project, Task
+
+_PROJECT_FILE_HELP = """\
+project file (JSON), minimal example:
+
+  {"id": "p", "name": "Demo", "start_date": "2026-01-05",
+   "tasks": [{"id": "a", "name": "Design", "duration": 432000},
+             {"id": "b", "name": "Build", "duration": 864000}],
+   "dependencies": [{"predecessor_id": "a", "successor_id": "b"}]}
+
+Durations, lags and floats are SECONDS, not days: 5 days is 432000 (5 x 86400).
+"duration": 5 is five seconds and is refused. Dates are YYYY-MM-DD. The full schema
+is project.schema.json in the installed package; see also the README's
+"The project document JSON Schema" section.
+"""
+
+_PROJECT_ARG_HELP = "Path to project JSON file (durations in seconds; example below)"
 
 
 def _needs_escape(cp: int) -> bool:
@@ -83,6 +102,15 @@ def _load_project(path: str) -> Project:
         sys.exit(1)
 
 
+def _has_three_point_estimate(task: Task) -> bool:
+    """Whether the task carries a complete optimistic/most-likely/pessimistic triple."""
+    return (
+        task.optimistic_duration is not None
+        and task.most_likely_duration is not None
+        and task.pessimistic_duration is not None
+    )
+
+
 def _cmd_schedule(args: argparse.Namespace) -> None:
     project = _load_project(args.project)
     try:
@@ -113,7 +141,10 @@ def _cmd_schedule(args: argparse.Namespace) -> None:
             f"{task.late_start!s:<12} {task.late_finish!s:<12} "
             f"{tf:>4}{cp}"
         )
-    print(f"\nCritical path: {' → '.join(_display(t) for t in result.critical_path)}")
+    # A list, not an arrow chain: ``critical_path`` holds every critical task id in
+    # lexicographic-topological order, and parallel critical branches are not one
+    # sequence of hand-offs.
+    print(f"\nCritical path: [{', '.join(_display(t) for t in result.critical_path)}]")
 
 
 def _cmd_monte_carlo(args: argparse.Namespace) -> None:
@@ -122,6 +153,10 @@ def _cmd_monte_carlo(args: argparse.Namespace) -> None:
         # The library no longer caps runs/tasks by default; a local CLI run wants
         # no cap, so we leave max_runs/max_tasks at their default of None.
         result = monte_carlo(project, runs=args.runs, seed=args.seed)
+        # The deterministic finish the P50 line is compared with. monte_carlo()
+        # does not return it, and the P50 caption must not claim a relation the
+        # dates beside it contradict.
+        cpm_finish = schedule(project).project_finish
     except Exception as e:
         print(f"error: {_display(e)}", file=sys.stderr)
         sys.exit(1)
@@ -133,19 +168,69 @@ def _cmd_monte_carlo(args: argparse.Namespace) -> None:
         print(json.dumps(out, indent=2))
         return
 
+    # "Later" is only true when it is: P50 equals the CPM finish when every task
+    # takes exactly its duration, and an FF or SF link can even pull a run ahead.
+    p50_note = "midpoint — later than the CPM finish, not a commitment"
+    if result.p50 <= cpm_finish:
+        p50_note = "midpoint, not a commitment"
     print(f"\nMonte Carlo — {result.runs:,} runs  ({_display(project.name)})\n")
-    print(f"  P50 (median):  {result.p50}   midpoint — later than the CPM finish, not a commitment")
+    print(f"  P50 (median):  {result.p50}   {p50_note}")
     print(f"  P80:           {result.p80}   ← commit to this date")
     print(f"  P95:           {result.p95}   external or contractual deadlines")
-    # A collapsed distribution is a correct result (nothing in the plan varies),
-    # but reads as a broken simulation unless it says so — the same reason the
-    # web forecast bar carries a diagnostic for this case.
+    # A collapsed distribution can be a correct result, but reads as a broken
+    # simulation unless it says so — the same reason the web forecast bar carries a
+    # diagnostic for this case. The cause matters: a plan that carries three-point
+    # estimates can still collapse, and telling its author to add estimates they
+    # already wrote sends them looking in the wrong place.
     if result.p50 == result.p80 == result.p95:
-        print(
-            "\n  Every run finished on the same date: no task carries a "
-            "three-point\n  estimate, so the simulation has no uncertainty to "
-            "model and collapsed\n  onto the deterministic CPM finish."
+        _explain_collapse(project, result.p50, cpm_finish)
+
+
+def _explain_collapse(project: Project, finish: date, cpm_finish: date) -> None:
+    """Say why every Monte Carlo run finished on the same date.
+
+    "Collapsed onto the CPM finish" is only said when the dates agree: estimates
+    that all exceed a task's duration (12/12/12 against 10) collapse later than it.
+    """
+    if finish != cpm_finish:
+        _print_note(
+            f"Every run finished on the same date, {finish}. That is not the "
+            f"deterministic CPM finish ({cpm_finish}), which takes each task at its "
+            "planned duration."
         )
+        return
+    estimated = {t.id for t in project.tasks if _has_three_point_estimate(t)}
+    # A velocity-sampled story is uncertain without carrying any three-point estimate.
+    velocity = set(_velocity_points(project))
+    uncertain = len(estimated | velocity)
+    if uncertain == 0:
+        _print_note(
+            "Every run finished on the same date: no task carries a three-point "
+            "estimate, so the simulation has no uncertainty to model and collapsed "
+            "onto the deterministic CPM finish."
+        )
+        return
+    if velocity:
+        subject = "task is" if uncertain == 1 else "tasks are"
+        cause = f"{subject} sampled from velocity history or a three-point estimate"
+    else:
+        subject = "task carries" if uncertain == 1 else "tasks carry"
+        cause = f"{subject} a three-point estimate"
+    _print_note(
+        f"Every run finished on the same date even though {uncertain} {cause}: "
+        "none of that work moves the finish (for example it has float, its samples "
+        "do not exceed its duration, or it is complete), so the simulation collapsed "
+        "onto the deterministic CPM finish."
+    )
+
+
+def _print_note(text: str) -> None:
+    """Print a paragraph under the summary, indented and wrapped to 80 columns."""
+    # break_on_hyphens=False keeps ISO dates and "three-point" on one line.
+    body = textwrap.fill(
+        text, width=78, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False
+    )
+    print(f"\n{body}")
 
 
 def _make_stdout_safe() -> None:
@@ -167,18 +252,30 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         prog="trueppm-scheduler",
         description="TruePPM scheduling engine — CPM and Monte Carlo",
+        epilog=_PROJECT_FILE_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     # schedule subcommand
-    p_sched = sub.add_parser("schedule", help="Run CPM on a project JSON file")
-    p_sched.add_argument("project", help="Path to project JSON file")
+    p_sched = sub.add_parser(
+        "schedule",
+        help="Run CPM on a project JSON file",
+        epilog=_PROJECT_FILE_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p_sched.add_argument("project", help=_PROJECT_ARG_HELP)
     p_sched.add_argument("--json", action="store_true", help="Output as JSON")
     p_sched.set_defaults(func=_cmd_schedule)
 
     # monte-carlo subcommand
-    p_mc = sub.add_parser("monte-carlo", help="Run Monte Carlo simulation")
-    p_mc.add_argument("project", help="Path to project JSON file")
+    p_mc = sub.add_parser(
+        "monte-carlo",
+        help="Run Monte Carlo simulation",
+        epilog=_PROJECT_FILE_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p_mc.add_argument("project", help=_PROJECT_ARG_HELP)
     p_mc.add_argument(
         "--runs",
         type=int,

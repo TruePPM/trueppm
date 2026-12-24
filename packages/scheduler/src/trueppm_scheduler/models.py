@@ -249,8 +249,9 @@ class Task:
         planned_finish: Reserved: accepted and round-tripped through
             ``to_dict`` / ``from_dict`` but not consumed by the engine (see the
             note above).
-        early_start: Computed. Earliest start of the *remaining* work (the data
-            date for an in-progress task, ADR-0132). An input value is ignored
+        early_start: Computed. Earliest start of the *remaining* work (for an
+            in-progress task the data date, or a later ``planned_start`` or
+            predecessor constraint, ADR-0132). An input value is ignored
             and overwritten by ``schedule()``.
         early_finish: Computed. Earliest finish; also the finish of a milestone's
             shown day. An input value is overwritten.
@@ -263,7 +264,7 @@ class Task:
         free_float: Computed. How long the task can slip without delaying any
             successor.
         is_critical: Computed. ``True`` when the task has no total float and is
-            on the critical path.
+            not complete.
         percent_complete: Progress in [0, 100]; a value outside the range is
             refused, not clamped. Only the remaining share of ``duration`` is
             scheduled, forward from the project ``status_date`` (ADR-0132).
