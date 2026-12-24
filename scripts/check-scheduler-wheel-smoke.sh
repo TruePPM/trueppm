@@ -24,7 +24,7 @@
 # requires the smoke to FAIL. A gate that has never been seen to fail proves nothing.
 #
 # Used by scheduler:sdist-check (via check-scheduler-sdist.sh, every MR) and
-# scheduler:build (tag; publish needs build, so a failure precedes any upload).
+# scheduler:wheel-smoke (tag; publish needs it, so a failure precedes any upload).
 #
 # Usage:  scripts/check-scheduler-wheel-smoke.sh [--negative-control] <wheel>
 # Exit:   0 pass · 1 smoke failed (or, with --negative-control, the gutted wheel passed)

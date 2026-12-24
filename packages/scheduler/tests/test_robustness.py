@@ -384,10 +384,10 @@ class TestProjectSpan:
             schedule(p)
 
     def test_parallel_work_one_task_past_the_ceiling_is_refused(self) -> None:
-        # The ceiling is a CPU bound (schedule() walks per day of duration), so the
-        # first task past it must be refused, not scheduled for tens of seconds.
+        # The ceiling bounds the total work, laid out arithmetically rather than per
+        # day, and the first task past it is refused before any pass runs.
         n = MAX_PROJECT_WORK_DAYS // MAX_DURATION_DAYS + 1
-        # Pins the CPU bound: ~100 parallel max-duration tasks (~2 s), not ~1,000 (~22 s).
+        # Pins the ceiling at about 100 parallel max-duration tasks.
         assert n <= 101
         p = make_project([task(f"t{i}", MAX_DURATION_DAYS) for i in range(n)])
         with pytest.raises(InvalidScheduleInput, match="Total project work"):

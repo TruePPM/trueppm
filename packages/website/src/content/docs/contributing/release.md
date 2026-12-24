@@ -110,7 +110,7 @@ The `git push origin main v0.2.0` command triggers the CI **publish stage**:
 
 Since the 0.4 beta, **GHCR is the public release target**, not an optional mirror. The image/chart publish jobs push to GHCR in addition to the internal GitLab container registry, and a missing `GHCR_USER`/`GHCR_TOKEN` **fails the job** rather than skipping — so a release tag can never appear to succeed without the public artifacts landing. Cosign signing is keyless (Sigstore via the GitLab `SIGSTORE_ID_TOKEN` OIDC audience) and needs no key material. Configure `GHCR_USER` + `GHCR_TOKEN` (Masked + Protected) before pushing a release tag.
 
-Additionally, pushing the `scheduler-v*` tag triggers `scheduler:build` then `scheduler:publish`, which publishes `trueppm-scheduler` to PyPI.
+Additionally, pushing the `scheduler-v*` tag triggers `scheduler:build`, `scheduler:wheel-smoke`, then `scheduler:publish`, which publishes `trueppm-scheduler` to PyPI.
 
 ## Scheduler releases
 
@@ -122,20 +122,24 @@ The scheduler package (`packages/scheduler`) is released **in lockstep** with th
 git push origin main v0.2.0 scheduler-v0.2.0
 ```
 
-The `scheduler:build` and `scheduler:publish` CI jobs fire on `scheduler-v*` tags; the second publishes to PyPI.
+The `scheduler:build`, `scheduler:wheel-smoke` and `scheduler:publish` CI jobs fire on `scheduler-v*` tags; the last publishes to PyPI and needs the other two.
 
 ## PyPI Trusted Publishing (one-time setup)
 
 ### Build and upload are separate jobs
 
-Each PyPI package releases as a pair of jobs: `scheduler:build` / `scheduler:publish`, `mcp:build` / `mcp:publish`, and `api:build:pypi` / `api:publish:pypi`. The `*:build` job installs the build tooling, builds the sdist and wheel (and, for scheduler and mcp, the CycloneDX SBOM), and holds **no** OIDC tokens. The publish job is the only one that declares `id_tokens:`; it receives `dist/` through `needs:` and runs nothing but `pypi-attestations` signing, the PyPI `mint-token` exchange, and `twine upload`. The release-notes jobs (`scheduler:release`, `mcp:release`) read their dotenv report from the `*:build` job.
+Each PyPI package releases as a pair of jobs: `scheduler:build` / `scheduler:publish`, `mcp:build` / `mcp:publish`, and `api:build:pypi` / `api:publish:pypi`. The `*:build` job installs the build tooling, builds the sdist and wheel (and, for scheduler and mcp, the CycloneDX SBOM), and holds **no** OIDC tokens. The publish job is the only one that declares `id_tokens:`; it receives `dist/` through `needs:`, checks it against the `SHA256SUMS` the build job recorded (`scripts/ci/dist_digests.py`), and then runs nothing but `pypi-attestations` signing, the PyPI `mint-token` exchange, and `twine upload`. The release-notes jobs (`scheduler:release`, `mcp:release`) read their dotenv report from the `*:build` job.
 
 The point is that code from a compromised build dependency never runs next to a minted PyPI or Sigstore identity. Two pins back that up:
 
-- `[build-system].requires` in each `packages/*/pyproject.toml` pins `hatchling` exactly (`hatchling==1.33.0`), and `python -m build` runs with `--no-isolation` so hatchling's own dependencies come from the hash-verified install rather than a fresh resolve. The `uv sync --frozen --no-editable` step that feeds the SBOM in `scheduler:build` and `mcp:build` still resolves its own build environment unhashed; those jobs hold no tokens. The SBOM does not describe the build backend.
+- `[build-system].requires` in each `packages/*/pyproject.toml` pins `hatchling` exactly (`hatchling==1.33.0`), and `python -m build` runs with `--no-isolation` so hatchling's own dependencies come from the hash-verified install rather than a fresh resolve. The environment the SBOM describes in `scheduler:build` and `mcp:build` is synced from `uv.lock` as wheels only (`uv sync --frozen --no-install-project --no-build`), and the package itself is then installed from the wheel that was just built. The SBOM does not describe the build backend.
 - The tooling is installed with `pip install --require-hashes` from `.gitlab/ci/publish-build.txt` (build, hatchling, cyclonedx-bom, uv) and `.gitlab/ci/publish-upload.txt` (twine, pypi-attestations). Regenerate them from the matching `.in` files with `uv pip compile --generate-hashes --universal --python-version 3.11 -o <name>.txt <name>.in`, and bump the hatchling pin in all three `pyproject.toml` files and `publish-build.in` together.
 
+`scheduler:wheel-smoke` installs the built wheel in a clean environment and runs a subset of the test suite against it. It is a job of its own because it installs `numpy`, `pytest` and `hypothesis` at the version ranges the wheel declares, while every install in a `*:build` or publish job is hash-verified. It takes `dist/` as an input and exports no artifact, and `scheduler:publish` needs it.
+
 `scripts/check-build-system-pins.sh` (`make build-system-pins-check`, the `ci:build-system-pins` check in the `ci:static` job) fails on an unpinned `[build-system].requires`, a hatchling pin that drifts from `publish-build.in` or from the hatchling pin in the compiled `publish-build.txt`, a requirement without a hash, an unhashed `pip install` of the toolchain in `.gitlab-ci.yml` (including one folded across lines or spelled `pip3.11 install`), or a job that holds `PYPI_ID_TOKEN` and builds (`python -m build`, `uv build`, `pyproject-build`) or installs anything beyond the hashed `publish-upload.txt`. The check is text-based: it does not follow `extends:` or `default:`, nor a script file a job calls. The manual `ci:pypi-mint-probe` job still builds and holds tokens in one job, but it installs the same hash-verified files.
+
+`scripts/check-publish-artifact-installs.py` (`make publish-artifact-installs-check`, the `ci:publish-artifact-installs` check in the same job) covers the build jobs too: starting from each job that declares `PYPI_ID_TOKEN`, it follows `needs:` to every job whose artifacts are uploaded and fails on an install that is not hash-verified, including one in a script the job runs, an `extends:` parent or a `!reference`. It also fails when a job runs `twine upload` without `scripts/ci/dist_digests.py verify` before it. To run something at open version ranges, put it in a job that exports no artifact.
 
 `scheduler:publish`, `mcp:publish`, and `api:publish:pypi` all authenticate to PyPI via **Trusted Publishing** (GitLab OIDC) — none carries a static `PYPI_TOKEN` on its publish path (`api:publish:pypi` was migrated off one in #3943). Each job presents a short-lived GitLab ID token that PyPI exchanges for a single-use, project-scoped upload token. For that exchange to succeed, a **Trusted Publisher must be registered on the corresponding PyPI project** whose claims match the pipeline exactly. This is a **one-time PyPI-side configuration per package** — do it **before the first tag** that publishes via OIDC, or the `mint-token` step fails `HTTP 422` before anything is uploaded.
 

@@ -299,11 +299,9 @@ def _lay_out_working_days(
 
     - the landing falls outside the representable ``date`` range (the walk raises
       the overflow :class:`InvalidScheduleInput`);
-    - a crossed exception run is long enough that the gap between two consecutive
-      working days could exceed the walk's per-step budget of
-      :data:`MAX_CALENDAR_SCAN_DAYS`. Exception runs are coalesced across mask-off
-      gaps, so the longest non-working stretch around a run is the run plus at most
-      six mask-off days on each side; runs within 13 days of the budget fall back.
+    - a crossed exception run leaves two consecutive working days more than
+      :data:`MAX_CALENDAR_SCAN_DAYS` apart, the walk's per-step budget
+      (:func:`_runs_within_scan_budget`).
     """
     mask = calendar.working_days
     k, offs, before = _mask_table(mask)
@@ -357,18 +355,43 @@ def _lay_out_working_days(
     return date.fromordinal(land)
 
 
-# A coalesced exception run of this many days or more may leave a non-working gap
-# (run + up to 6 mask-off days each side, + 1 to reach the next working day) wider
-# than the walk's per-step budget, where the walk raises instead of landing.
+# A coalesced exception run shorter than this cannot leave a gap past the scan budget:
+# at most 6 mask-off days sit on each side of it, plus 1 to reach the next working day.
 _LONG_RUN_DAYS = MAX_CALENDAR_SCAN_DAYS - 13
 
 
 def _runs_within_scan_budget(calendar: Calendar, lo: int, hi: int) -> bool:
-    """Whether every exception run between ordinals ``lo`` and ``hi`` is short of the budget."""
+    """Whether the day walk between working days ``lo`` and ``hi`` stays within its budget.
+
+    :func:`_scan_for_working_day` raises exactly when the next working day is more
+    than :data:`MAX_CALENDAR_SCAN_DAYS` days after the one it leaves, so the test is
+    on that distance, not on the run's length alone. ``lo`` and ``hi`` are working
+    days, so a run starting between them lies wholly between them and is crossed; one
+    starting before ``lo`` is already behind the walk.
+    """
     starts, ends, _ = calendar._exception_intervals()
-    i = max(0, bisect.bisect_right(starts, lo) - 1)
-    j = bisect.bisect_right(starts, hi)
-    return all(ends[r] - starts[r] < _LONG_RUN_DAYS for r in range(i, j))
+    i = bisect.bisect_right(starts, lo)
+    j = bisect.bisect_left(starts, hi)
+    return all(
+        ends[r] - starts[r] < _LONG_RUN_DAYS
+        or _gap_around_run(starts[r], ends[r], calendar.working_days) <= MAX_CALENDAR_SCAN_DAYS
+        for r in range(i, j)
+    )
+
+
+def _gap_around_run(start: int, end: int, mask: int) -> int:
+    """Days from the last working day before an exception run to the first one after it.
+
+    Runs are coalesced across mask-off days (``Calendar._exception_intervals``), so
+    there is a mask day between any two of them that neither covers: the nearest mask
+    day on each side of a run is a working day.
+    """
+    before, after = start - 1, end + 1
+    while not (mask >> ((before - 1) % 7)) & 1:
+        before -= 1
+    while not (mask >> ((after - 1) % 7)) & 1:
+        after += 1
+    return after - before
 
 
 def _start_from_finish(finish: date, duration_days: int, calendar: Calendar) -> date:

@@ -37,6 +37,14 @@ change between releases. Pin an exact version (e.g.
   can therefore finish earlier than before, which affects `schedule()`,
   `derive_value` and `monte_carlo`.
 
+- Durations that cross a long calendar closure are laid out faster, with the same dates.
+
+- Links that name a summary task are resolved to its leaf tasks faster in
+  `find_cycle()`, `expand_summary_dependencies()` and `schedule()`, with the same dates.
+
+- Chains of linked milestones on many different calendars are scheduled faster, with the
+  same dates.
+
 ### Added
 
 - `Project.children_map` (summary task id to direct child ids), appended as the

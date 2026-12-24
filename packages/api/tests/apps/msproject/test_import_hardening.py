@@ -15,8 +15,10 @@ Covers three red-team findings:
 
 from __future__ import annotations
 
+import base64
 import math
 import xml.etree.ElementTree as ET
+from datetime import date, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -25,13 +27,17 @@ from django.core.exceptions import ValidationError
 from django.test import override_settings
 
 from trueppm_api.apps.msproject.dataclasses import ProjectData, TaskData
-from trueppm_api.apps.msproject.importer import import_project
+from trueppm_api.apps.msproject.importer import _build_wbs_paths, import_project
+from trueppm_api.apps.msproject.models import ImportRequest, ImportRequestStatus
 from trueppm_api.apps.msproject.parser import (
+    MAX_CALENDAR_CLOSURE_DAYS,
+    MAX_OUTLINE_DEPTH,
     MsProjectImportError,
     _finite_float,
     parse_mpp,
     parse_xml,
 )
+from trueppm_api.apps.msproject.tasks import import_msproject
 from trueppm_api.apps.projects.models import Project, Task
 
 _NS = "http://schemas.microsoft.com/project"
@@ -206,6 +212,126 @@ class TestRowCap:
         xml = _build_xml(tasks=[{"UID": str(i), "Name": f"T{i}"} for i in range(1, 5)])
         data = parse_xml(xml)
         assert len(data.tasks) == 4
+
+
+# ---------------------------------------------------------------------------
+# Outline-depth and calendar-closure limits
+# ---------------------------------------------------------------------------
+
+
+def _levels(depth: int, *, base: int = 1) -> bytes:
+    """A flat-numbered file whose hierarchy is carried by ``OutlineLevel`` alone."""
+    return _build_xml(
+        tasks=[
+            {"UID": str(i), "Name": f"T{i}", "OutlineNumber": str(i), "OutlineLevel": base + i - 1}
+            for i in range(1, depth + 1)
+        ]
+    )
+
+
+def _dotted(depth: int) -> bytes:
+    return _build_xml(
+        tasks=[
+            {"UID": str(i), "Name": f"T{i}", "OutlineNumber": ".".join(["1"] * i)}
+            for i in range(1, depth + 1)
+        ]
+    )
+
+
+def _with_closure(start: str, end: str, *, legacy: bool = False) -> bytes:
+    """A one-task file whose Standard calendar is closed from ``start`` to ``end``."""
+    period = f"<TimePeriod><FromDate>{start}</FromDate><ToDate>{end}</ToDate></TimePeriod>"
+    closure = (
+        f"<WeekDays><WeekDay><DayType>0</DayType><DayWorking>0</DayWorking>{period}"
+        "</WeekDay></WeekDays>"
+        if legacy
+        else f"<Exceptions><Exception><Name>Closed</Name>{period}</Exception></Exceptions>"
+    )
+    return (
+        f'<Project xmlns="{_NS}"><CalendarUID>1</CalendarUID><Calendars><Calendar><UID>1</UID>'
+        f"<Name>Standard</Name><IsBaseCalendar>1</IsBaseCalendar>{closure}</Calendar></Calendars>"
+        "<Tasks><Task><UID>1</UID><Name>T</Name></Task></Tasks></Project>"
+    ).encode()
+
+
+class TestOutlineDepthLimit:
+    @pytest.mark.parametrize("build", [_levels, _dotted])
+    def test_outline_at_the_limit_imports(self, build: Any) -> None:
+        data = parse_xml(build(MAX_OUTLINE_DEPTH))
+        assert max(p.count(".") + 1 for p in _build_wbs_paths(data.tasks)) == MAX_OUTLINE_DEPTH
+
+    @pytest.mark.parametrize("build", [_levels, _dotted])
+    def test_outline_past_the_limit_is_rejected_naming_it(self, build: Any) -> None:
+        with pytest.raises(MsProjectImportError, match="101 levels deep; the import limit is 100"):
+            parse_xml(build(MAX_OUTLINE_DEPTH + 1))
+
+    def test_a_skipped_level_counts_as_the_levels_it_opens(self) -> None:
+        xml = _build_xml(
+            tasks=[
+                {"UID": "1", "Name": "A", "OutlineNumber": "1", "OutlineLevel": "1"},
+                {"UID": "2", "Name": "B", "OutlineNumber": "2", "OutlineLevel": "500"},
+            ]
+        )
+        with pytest.raises(MsProjectImportError, match="500 levels deep"):
+            parse_xml(xml)
+
+    def test_depth_is_counted_from_the_shallowest_level_present(self) -> None:
+        """Levels are relative, as the paths built from them are."""
+        data = parse_xml(_levels(3, base=400))
+        assert _build_wbs_paths(data.tasks) == ["1", "1.1", "1.1.1"]
+
+    def test_levels_are_ignored_when_outline_numbers_carry_the_hierarchy(self) -> None:
+        xml = _build_xml(
+            tasks=[
+                {"UID": "1", "Name": "A", "OutlineNumber": "1", "OutlineLevel": "1"},
+                {"UID": "2", "Name": "B", "OutlineNumber": "1.1", "OutlineLevel": "500"},
+            ]
+        )
+        assert _build_wbs_paths(parse_xml(xml).tasks) == ["1", "1.1"]
+
+    def test_a_file_without_tasks_parses(self) -> None:
+        assert parse_xml(_build_xml()).tasks == []
+
+
+class TestCalendarClosureLimit:
+    @pytest.mark.parametrize("legacy", [False, True])
+    def test_closure_at_the_limit_imports(self, legacy: bool) -> None:
+        end = date(2026, 1, 1) + timedelta(days=MAX_CALENDAR_CLOSURE_DAYS - 1)
+        data = parse_xml(_with_closure("2026-01-01", end.isoformat(), legacy=legacy))
+        assert [(e.start, e.end) for e in data.calendars[0].exceptions] == [
+            ("2026-01-01", end.isoformat())
+        ]
+
+    @pytest.mark.parametrize("legacy", [False, True])
+    def test_closure_past_the_limit_is_rejected_naming_it(self, legacy: bool) -> None:
+        end = date(2026, 1, 1) + timedelta(days=MAX_CALENDAR_CLOSURE_DAYS)
+        with pytest.raises(MsProjectImportError, match=r"36526 days.*limit is 36525 days"):
+            parse_xml(_with_closure("2026-01-01", end.isoformat(), legacy=legacy))
+
+
+@pytest.mark.django_db
+def test_a_limit_refusal_is_terminal_writes_nothing_and_names_the_limit() -> None:
+    project = Project.objects.create(name="Shell", start_date="2026-01-05")
+    payload = base64.b64encode(_levels(MAX_OUTLINE_DEPTH + 1)).decode("ascii")
+    req = ImportRequest.objects.create(
+        project=project, filename="deep.xml", file_content_b64=payload, creates_project=True
+    )
+    with patch("trueppm_api.apps.msproject.importer._build_wbs_paths") as build_paths:
+        result = import_msproject.apply(
+            kwargs={
+                "project_id": str(project.pk),
+                "file_content_b64": payload,
+                "filename": "deep.xml",
+                "import_request_id": str(req.id),
+                "creates_project": True,
+            }
+        )
+    assert result.failed()
+    build_paths.assert_not_called()
+    req.refresh_from_db()
+    assert req.status == ImportRequestStatus.DEAD
+    assert "the import limit is 100 levels" in req.result_summary["error"]
+    assert not Task.objects.filter(project=project).exists()
 
 
 @pytest.mark.django_db

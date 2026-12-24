@@ -25,8 +25,8 @@ from trueppm_scheduler.engine.limits import (
 )
 from trueppm_scheduler.engine.summary import (
     _check_children_map,
-    _collect_leaves,
     _expansion_exceeds_bound,
+    _leaves_by_endpoint,
     _path_counts,
 )
 from trueppm_scheduler.engine.validate import (
@@ -353,12 +353,8 @@ def _expand_edges_for_cycle_check(
             "tasks, or split the wide summary edge) and retry."
         )
 
-    # An endpoint id can recur across many edges and _collect_leaves walks the
-    # subtree each call, so resolve once per distinct id.
-    leaves = {
-        nid: (_collect_leaves(nid, children_map) if nid in summary_ids else [nid])
-        for nid in endpoint_ids
-    }
+    # An endpoint id can recur across many edges, so resolve once per distinct id.
+    leaves = _leaves_by_endpoint(endpoint_ids, children_map, counts)
 
     seen: set[tuple[str, str]] = set()
     expanded: list[tuple[str, str]] = []

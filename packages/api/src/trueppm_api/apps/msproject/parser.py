@@ -170,11 +170,12 @@ _UNMAPPED_TASK_FIELDS: tuple[tuple[str, str, Callable[[str], bool]], ...] = (
 
 
 class MsProjectImportError(ValueError):
-    """The uploaded MS Project file is too large to import (row-count cap, #1721).
+    """The uploaded MS Project file is over one of the import limits (#1721).
 
     A ``ValueError`` subclass so the import task's ``except Exception`` marks the
     outbox row DEAD (deterministic failure — the same bytes always exceed the
-    cap) and surfaces ``str(exc)`` to the UI.
+    limit) and surfaces ``str(exc)`` to the UI. Messages are written for the person
+    importing: they name the limit and what to change.
     """
 
 
@@ -205,6 +206,54 @@ def _finite_float(raw: str, default: float, *, low: float, high: float) -> float
 # choke point that covers every parser caller — primary Duration, PERT
 # Duration1/2/3, and any future Duration-typed ExtendedAttribute.
 _MAX_DURATION_DAYS = 36_525
+
+
+# Deepest outline an import may carry, the same number the CSV / Excel importer uses
+# (``csvimport.parser.MAX_OUTLINE_DEPTH``). Real plans stay in single digits.
+MAX_OUTLINE_DEPTH = 100
+
+# Longest single non-working period a calendar may carry: the ~100 years a task
+# duration and a lag are also limited to, and under the longest gap the scheduler can
+# place work across (``trueppm_scheduler.MAX_CALENDAR_SCAN_DAYS``).
+MAX_CALENDAR_CLOSURE_DAYS = 36_525
+
+
+def _outline_depth(tasks: list[TaskData]) -> int:
+    """Levels in the hierarchy ``importer._build_wbs_paths`` would build for ``tasks``.
+
+    Reads the same source that function picks: dotted outline numbers when any task
+    has one, otherwise the outline levels counted from the shallowest one present.
+    """
+    if any("." in (t.outline_number or "") for t in tasks):
+        return max((t.outline_number or "").count(".") + 1 for t in tasks)
+    levels = [t.outline_level for t in tasks]
+    return max(levels) - min(levels) + 1 if levels else 0
+
+
+def _enforce_outline_depth(tasks: list[TaskData]) -> None:
+    """Reject an outline deeper than ``MAX_OUTLINE_DEPTH``, before its paths are built.
+
+    Rejected rather than clamped as the CSV importer does: an MS Project outline
+    carries summary links and rollups that a flattened level would change the meaning
+    of, so the author has to decide how to restructure it.
+    """
+    depth = _outline_depth(tasks)
+    if depth > MAX_OUTLINE_DEPTH:
+        raise MsProjectImportError(
+            f"MS Project file nests tasks {depth} levels deep; the import limit is "
+            f"{MAX_OUTLINE_DEPTH} levels. Reduce the outline depth and import again."
+        )
+
+
+def _enforce_closure_length(calendar_name: str, start: str, end: str) -> None:
+    """Reject a non-working calendar period longer than ``MAX_CALENDAR_CLOSURE_DAYS``."""
+    days = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
+    if days > MAX_CALENDAR_CLOSURE_DAYS:
+        raise MsProjectImportError(
+            f"Calendar '{calendar_name}' has a non-working period of {days} days, "
+            f"{start} to {end}; the import limit is {MAX_CALENDAR_CLOSURE_DAYS} days. "
+            "Shorten the exception and import again."
+        )
 
 
 def _enforce_row_cap(kind: str, count: int, limit: int) -> None:
@@ -467,6 +516,7 @@ def _legacy_weekday_exception(
         )
         return None
     if start and end:
+        _enforce_closure_length(name, start, end)
         return CalendarExceptionData(start=start, end=end)
     return None
 
@@ -567,6 +617,7 @@ def _parse_calendar_exceptions(
                 f"unparseable date range and was skipped"
             )
             continue
+        _enforce_closure_length(name, start, end)
         exceptions.append(CalendarExceptionData(start=start, end=end, name=exc_name))
     return exceptions
 
@@ -1174,6 +1225,7 @@ def parse_xml(xml_content: bytes) -> ProjectData:
     project_data.tasks = _parse_tasks(
         root, ns, pert_role_to_field_id, task_assignments, project_data.warnings, day_end
     )
+    _enforce_outline_depth(project_data.tasks)
 
     return project_data
 

@@ -1963,13 +1963,13 @@ ci:build-keycloak-image:
 
 ci:static:
   extends: .fast-job
-  # Aggregate of three path-scoped CI-config gates that share an image and
+  # Aggregate of four path-scoped CI-config gates that share an image and
   # before_script (#5097): the check names below are the former job names, so
   # `=== CHECK ci:pypi-id-tokens` etc. still greps to the right step.
   #
-  # `rules:` is the UNION of the three former jobs' triggers: the job exists
+  # `rules:` is the UNION of the gates' triggers: the job exists
   # exactly when at least one of them would have, so the MR job count can only
-  # fall. The cost is that all three checks run (each is ~1s of static parsing)
+  # fall. The cost is that every check runs (each is ~1s of static parsing)
   # when only one's paths changed. `.gitlab/ci/*.yml` is listed because the
   # id-token and toolchain checks scan the includes too (#5319).
   #
@@ -1987,6 +1987,11 @@ ci:static:
   # ci:artifact-assertions — the tag publish jobs that declare artifacts:paths
   # must assert them non-empty in their own script (#4062): GitLab passes a job
   # that uploaded nothing.
+  #
+  # ci:publish-artifact-installs — every install in a PyPI publish job, and in the
+  # jobs whose artifacts it uploads, is hash-verified, and an upload checks the
+  # recorded digests first. It reads the scripts those jobs run too, so they are in
+  # `changes:` here.
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
@@ -1997,6 +2002,14 @@ ci:static:
         - packages/*/pyproject.toml
         - .gitlab/ci/publish-*
         - scripts/check-build-system-pins.sh
+        - scripts/check-pypi-token-project.py
+        - scripts/ci-assert-artifacts.sh
+        - scripts/check-publish-artifact-installs.py
+        - scripts/tests/check-publish-artifact-installs.test.sh
+        - scripts/package-conformance-corpus.sh
+        - scripts/wait-for-main-pipeline.sh
+        - scripts/lib/pipeline-job-warnings.sh
+        - scripts/ci/*
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - .gitlab-ci.yml
@@ -2008,6 +2021,12 @@ ci:static:
         - scripts/check-build-system-pins.sh
         - scripts/check-artifact-assertions.sh
         - scripts/ci-assert-artifacts.sh
+        - scripts/check-publish-artifact-installs.py
+        - scripts/tests/check-publish-artifact-installs.test.sh
+        - scripts/package-conformance-corpus.sh
+        - scripts/wait-for-main-pipeline.sh
+        - scripts/lib/pipeline-job-warnings.sh
+        - scripts/ci/*
   before_script:
     - apk add --no-cache bash python3
   script:
@@ -2021,6 +2040,8 @@ ci:static:
     - bash scripts/ci/step.sh ci:build-system-pins bash scripts/check-build-system-pins.sh
     - bash scripts/ci/step.sh ci:artifact-assertions bash scripts/check-artifact-assertions.sh --self-test
     - bash scripts/ci/step.sh ci:artifact-assertions bash scripts/check-artifact-assertions.sh
+    - bash scripts/ci/step.sh ci:publish-artifact-installs python3 scripts/check-publish-artifact-installs.py --self-test
+    - bash scripts/ci/step.sh ci:publish-artifact-installs python3 scripts/check-publish-artifact-installs.py
     - bash scripts/ci/step.sh --finish
 
 helm:metric-names:
@@ -6711,6 +6732,16 @@ scheduler:build:
   # id_tokens: it installs and runs build tooling, so it must not be able to
   # mint a PyPI token or a Sigstore identity. scheduler:publish below is the
   # only job that does, and it runs only the hash-pinned upload tools.
+  #
+  # What is pinned here: every package this job installs. The build tools and the
+  # SBOM generator come from publish-build.txt (--require-hashes), the runtime
+  # closure the SBOM describes comes from uv.lock (which carries hashes) as wheels
+  # only, and the package itself is the wheel built below. The base image is pinned
+  # by digest and pip by scripts/ci/pip-floor.sh.
+  # What is not pinned: the wheel smoke test, which installs numpy, pytest and
+  # hypothesis at the ranges the wheel declares, because those ranges are what it
+  # tests. It runs in scheduler:wheel-smoke, which exports nothing.
+  # ci:publish-artifact-installs (in ci:static) keeps it that way.
   stage: publish
   image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
   needs:
@@ -6718,12 +6749,12 @@ scheduler:build:
   rules:
     # Must stay identical to scheduler:publish's rule.
     - if: '$CI_COMMIT_TAG =~ /^scheduler-v\d+\.\d+\.\d+/'
-  cache: !reference [.scheduler-cache-pull, cache]
+  # No cache: a release is built from what this job downloads and checks itself.
   variables:
     PYTHON_KEYRING_BACKEND: keyring.backends.null.Keyring
   before_script:
     - !reference [.pip-floor, before_script]
-    # Every tool here is installed with --require-hashes from a file compiled by
+    # The tools below are installed with --require-hashes from a file compiled by
     # `uv pip compile --generate-hashes` (see .gitlab/ci/publish-build.in):
     # build, hatchling (equal to [build-system].requires, enforced by
     # scripts/check-build-system-pins.sh), cyclonedx-bom, uv, and their closure.
@@ -6761,22 +6792,19 @@ scheduler:build:
     # isolated build would fetch whatever the build backend's dependency tree
     # resolves to at tag time, unhashed (#4717).
     - python -m build --no-isolation
-    # Run the smoke subset of the test suite against the INSTALLED wheel in a
-    # throwaway venv outside the source tree (#4544). Here, not in
-    # scheduler:publish: publish `needs:` this job, so a failure stops the
-    # pipeline before publish starts (before any upload), and publish stays the
-    # only job holding id_tokens while running nothing but hash-pinned tools.
-    # This job holds none, so installing pytest/hypothesis here mints nothing.
-    - bash ../../scripts/check-scheduler-wheel-smoke.sh --self-test
-    - bash ../../scripts/check-scheduler-wheel-smoke.sh dist/*.whl
+    # Record what was built, for scheduler:publish to check what it receives against.
+    - python ../../scripts/ci/dist_digests.py record dist
     # Generate + validate the CycloneDX SBOM BEFORE uploading (#936). Ordering
     # matters: never let twine succeed (the release goes live) and then fail the
     # job on a malformed SBOM. The runtime closure is materialized from the
-    # committed uv.lock (`uv sync --frozen --no-editable`, hash-verified) — the
+    # committed uv.lock (`uv sync --frozen`, hash-verified) — the
     # same locked, OSV-audited surface scheduler:sbom describes on MRs/main — so
     # the published SBOM is reproducible rather than a fresh PyPI resolve. The
     # `dev` extra is opt-in, so a default sync keeps build/dev tooling out.
-    - UV_PYTHON_PREFERENCE=only-system uv sync --frozen --no-editable
+    # The package itself is installed from the wheel above rather than built a second
+    # time, so the SBOM describes the wheel that ships.
+    - UV_PYTHON_PREFERENCE=only-system uv sync --frozen --no-install-project --no-build
+    - uv pip install --python .venv/bin/python --no-index --no-deps dist/*.whl
     - cyclonedx-py environment .venv/bin/python --validate --output-format JSON --output-reproducible --sv 1.6 -o dist/sbom.cdx.json
     # Push the SBOM to this project's Generic Package Registry so it has a
     # STABLE, versioned URL (#3819). A job-artifact link is keyed to a job ID,
@@ -6867,6 +6895,32 @@ scheduler:build:
       dotenv: scheduler-release.env
     expire_in: never
 
+scheduler:wheel-smoke:
+  # Run the smoke subset of the test suite against the INSTALLED wheel, in a
+  # throwaway venv outside the source tree (#4544). scheduler:publish needs this
+  # job, so a failure stops the release before anything is uploaded.
+  #
+  # A job of its own because it installs the wheel's dependencies and the test tools
+  # at the version ranges the wheel declares, which cannot be hash-pinned without
+  # testing something else. It takes dist/ as an input, exports no artifact and
+  # holds no id_tokens.
+  stage: publish
+  image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
+  needs:
+    - job: tag:wait-for-main
+    - job: scheduler:build
+      artifacts: true
+  rules:
+    # Must stay identical to scheduler:publish's rule, which needs this job.
+    - if: '$CI_COMMIT_TAG =~ /^scheduler-v\d+\.\d+\.\d+/'
+  before_script:
+    - !reference [.pip-floor, before_script]
+    # For uv, which the smoke script prefers and lock:check also runs it with.
+    - pip install --require-hashes --no-deps -r .gitlab/ci/publish-build.txt --quiet
+  script:
+    - bash scripts/check-scheduler-wheel-smoke.sh --self-test
+    - bash scripts/check-scheduler-wheel-smoke.sh packages/scheduler/dist/*.whl
+
 scheduler:publish:
   # Upload half of the scheduler release (#4717). The ONLY scheduler job that
   # holds id_tokens, and it runs nothing but the hash-pinned upload tools
@@ -6878,6 +6932,8 @@ scheduler:publish:
     - job: tag:wait-for-main
     - job: scheduler:build
       artifacts: true
+    - job: scheduler:wheel-smoke
+      artifacts: false
   environment:
     name: pypi-scheduler
     url: https://pypi.org/project/trueppm-scheduler/
@@ -6906,6 +6962,9 @@ scheduler:publish:
     - pip install --require-hashes --no-deps -r .gitlab/ci/publish-upload.txt --quiet
   script:
     - cd packages/scheduler
+    # dist/ must be byte for byte what the build job recorded, and nothing more,
+    # before any of it is signed.
+    - python ../../scripts/ci/dist_digests.py verify dist
     # Sign PEP 740 attestations for the SAME sdist + wheel uploaded below — the
     # exact artifacts the SBOM is generated from — NOT the SBOM itself, which is
     # not a PyPI distribution file (the explicit *.tar.gz / *.whl globs exclude
@@ -7035,14 +7094,18 @@ mcp:build:
     # isolated build would fetch whatever the build backend's dependency tree
     # resolves to at tag time, unhashed (#4717).
     - python -m build --no-isolation
+    # Record what was built, for mcp:publish to check what it receives against.
+    - python ../../scripts/ci/dist_digests.py record dist
     # Generate + validate the CycloneDX SBOM BEFORE uploading. Ordering matters:
     # never let twine succeed (the release goes live) and then fail the job on a
     # malformed SBOM. The runtime closure is materialized from the committed
-    # uv.lock (`uv sync --frozen --no-editable`, hash-verified) — the same locked
+    # uv.lock (`uv sync --frozen`, hash-verified) — the same locked
     # surface security:osv audits — so the published SBOM is reproducible rather
     # than a fresh PyPI resolve. The `dev` extra is opt-in, so a default sync
-    # keeps test/lint tooling out of the runtime SBOM.
-    - UV_PYTHON_PREFERENCE=only-system uv sync --frozen --no-editable
+    # keeps test/lint tooling out of the runtime SBOM. The package itself comes from
+    # the wheel above; see scheduler:build.
+    - UV_PYTHON_PREFERENCE=only-system uv sync --frozen --no-install-project --no-build
+    - uv pip install --python .venv/bin/python --no-index --no-deps dist/*.whl
     - cyclonedx-py environment .venv/bin/python --validate --output-format JSON --output-reproducible --sv 1.6 -o dist/sbom.cdx.json
     # Push the SBOM to the Generic Package Registry at a stable, versioned URL —
     # see the matching block on scheduler:build for why it is here rather than
@@ -7140,6 +7203,9 @@ mcp:publish:
     - pip install --require-hashes --no-deps -r .gitlab/ci/publish-upload.txt --quiet
   script:
     - cd packages/mcp
+    # dist/ must be byte for byte what the build job recorded, and nothing more,
+    # before any of it is signed.
+    - python ../../scripts/ci/dist_digests.py verify dist
     # Sign PEP 740 attestations for the SAME sdist + wheel uploaded below. The
     # explicit globs exclude dist/sbom.cdx.json, which is not a PyPI file.
     - python -m pypi_attestations sign dist/*.tar.gz dist/*.whl
@@ -8591,6 +8657,7 @@ ci:pypi-build-dry-run:
         - packages/scheduler/pyproject.toml
         - packages/mcp/pyproject.toml
         - .gitlab/ci/publish-*
+        - scripts/ci/dist_digests.py
   needs: []
   variables:
     PYTHON_KEYRING_BACKEND: keyring.backends.null.Keyring
@@ -8620,6 +8687,17 @@ ci:pypi-build-dry-run:
         done
         echo "  $(basename "$WHEEL"): LICENSE + NOTICE present"
         echo "  $(basename "$SDIST"): LICENSE + NOTICE present"
+        # The digest hand-off and the SBOM environment, as the tag jobs run them.
+        python scripts/ci/dist_digests.py record "packages/${pkg}/dist"
+        python scripts/ci/dist_digests.py verify "packages/${pkg}/dist"
+        if [ "$pkg" != api ]; then
+          (
+            cd "packages/${pkg}"
+            UV_PYTHON_PREFERENCE=only-system uv sync --frozen --no-install-project --no-build
+            uv pip install --python .venv/bin/python --no-index --no-deps dist/*.whl
+            cyclonedx-py environment .venv/bin/python --validate --output-format JSON --output-reproducible --sv 1.6 -o dist/sbom.cdx.json
+          )
+        fi
       done
     - echo "DRY RUN COMPLETE - nothing was signed or uploaded."
 
@@ -8787,6 +8865,8 @@ api:build:pypi:
     # isolated build would fetch whatever the build backend's dependency tree
     # resolves to at tag time, unhashed (#4717).
     - python -m build --no-isolation
+    # Record what was built, for api:publish:pypi to check what it receives against.
+    - python ../../scripts/ci/dist_digests.py record dist
     # Fail HERE if the declared artifact path is empty (#4062).
     - sh "$CI_PROJECT_DIR/scripts/ci-assert-artifacts.sh" packages/api/dist/
   artifacts:
@@ -8844,6 +8924,9 @@ api:publish:pypi:
     - pip install --require-hashes --no-deps -r .gitlab/ci/publish-upload.txt --quiet
   script:
     - cd packages/api
+    # dist/ must be byte for byte what the build job recorded, and nothing more,
+    # before any of it is signed.
+    - python ../../scripts/ci/dist_digests.py verify dist
     # Sign PEP 740 attestations for the SAME sdist + wheel uploaded below.
     # Sigstore signs using the ambient SIGSTORE_ID_TOKEN.
     - python -m pypi_attestations sign dist/*.tar.gz dist/*.whl

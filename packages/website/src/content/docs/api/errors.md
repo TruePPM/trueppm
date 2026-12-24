@@ -325,6 +325,10 @@ still rejected row by row as `cyclic_dependency`, but each unreadable node in
 `offending` is an empty string (`""`): the path keeps its length and discloses no
 task id.
 
+From 0.5, a batch with many links refused as circular will give the full path for the
+first ones only. A later refusal will list the refused edge itself, as predecessor,
+successor, predecessor, or the loop already stored when there is one.
+
 **The direct `POST/PATCH /dependencies/` cycle refusal carries two deprecated
 legacy keys alongside the pair above (#3800).** That endpoint's `CycleDetectedError`
 predates the `code`/`offending` contract and is a different exception from the one

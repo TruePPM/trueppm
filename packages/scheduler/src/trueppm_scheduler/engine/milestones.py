@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import (
     Callable,
     Iterable,
-    Mapping,
 )
 from dataclasses import (
     dataclass,
+    field,
     replace,
 )
 from datetime import (
@@ -659,7 +659,7 @@ class _Inheritors:
     :func:`_start_read_cap_on` tests rather than listed path by path. Built by
     :func:`_inheriting_paths` against one ``project_finish``.
 
-    Why two numbers per calendar are enough. Every inheritor sits on the same
+    Why one date and one flag are enough. Every inheritor sits on the same
     midnight ``x``. Along a chain the reading only ever turns *on*:
     :func:`_start_reading` keeps a start-of-day reading and adds one where ``x``
     follows non-working time on that inheritor's own calendar. An inheritor ``v``
@@ -675,17 +675,44 @@ class _Inheritors:
       ``x > m(u)``, ``m(u)`` the least ``L`` over ``u`` and every inheritor
       reached through it.
 
-    The first test is ``floor``; the second only depends on ``u`` through its
-    calendar and ``m(u)``, so ``switches`` keeps, per distinct calendar, the least
-    ``m(u)`` over the inheritors on it. That is the very condition the path
-    enumeration this replaced tested, path by path, so the cap is unchanged.
+    At or before ``floor`` neither holds. From ``floor + 2`` to
+    ``project_finish + 1``, the latest a late instant can be
+    (:func:`_milestone_finish_bound`), the second always holds: the inheritor whose
+    ``L`` *is* ``floor`` works no day after it up to ``project_finish``, so ``x``
+    follows non-working time on its calendar. Only ``floor + 1`` is left to decide,
+    and there the second test reduces to an inheritor with ``m(u) == floor`` that
+    does not work on ``floor``. That is ``floor_closed``. Both fields combine from
+    the direct inheritors' own, and ``direct`` only refers to those, so a pass keeps
+    one entry per link however many calendars or milestones lie downstream.
+
+    ``direct`` serves the one caller that asks about a later instant:
+    :mod:`trueppm_scheduler.derive` shows the date each successor link would impose,
+    binding or not, and that can lie past the finish. Every ``m(u)`` is then behind
+    ``x``, so the second test needs each inheritor's calendar
+    (:func:`_inheritor_calendars`).
     """
 
     project_finish: date
     floor: date | None
     """Least ``L(c)`` over every inheritor; ``None`` when there are none."""
-    switches: Mapping[int, tuple[Calendar, date]]
-    """Per inheritor calendar (by identity): that calendar and its least ``m(u)``."""
+    floor_closed: bool = False
+    """Some inheritor with ``m(u) == floor`` does not work on ``floor`` itself."""
+    direct: tuple[tuple[Calendar, _Inheritors], ...] = field(default=(), repr=False, compare=False)
+    """Each direct inheritor's calendar and its own summary, shared, never copied."""
+
+
+def _inheritor_calendars(inheritors: _Inheritors) -> list[Calendar]:
+    """The distinct calendar objects among every inheritor, direct or not."""
+    calendars: dict[int, Calendar] = {}
+    seen = {id(inheritors)}
+    stack = [inheritors]
+    while stack:
+        for cal, summary in stack.pop().direct:
+            calendars[id(cal)] = cal
+            if id(summary) not in seen:
+                seen.add(id(summary))
+                stack.append(summary)
+    return list(calendars.values())
 
 
 def _start_read_cap_on(
@@ -707,11 +734,11 @@ def _start_read_cap_on(
     works.
 
     The midnights that keep every one of them shown by ``project_finish`` are an
-    initial run of the line (each shown day is monotone in the instant), so the
-    cap is found by stepping back from :func:`_start_read_cap`'s answer. The step
-    cannot pass the last working day on or before ``project_finish`` on any
-    inheritor's calendar: at or before it every reading is shown by the finish.
-    Each step costs ``O(C)``, ``C`` the distinct calendars among the inheritors.
+    initial run of the line (each shown day is monotone in the instant), and it ends
+    at ``floor`` or the midnight after it (:class:`_Inheritors`), so the cap is read
+    off directly. Only an instant past ``project_finish + 1``, which the backward pass
+    never has, is stepped back a day at a time, to the latest one that follows a
+    working day on every calendar involved.
     """
     capped = _start_read_cap(instant, start_display, cal, project_finish)
     if inheritors is None or inheritors.floor is None:
@@ -719,28 +746,27 @@ def _start_read_cap_on(
     if inheritors.project_finish != project_finish:
         raise ValueError("inheritors were summarized against another project_finish")
     floor = inheritors.floor
-    switches = tuple(inheritors.switches.values())
-
-    def shown_by_finish(x: date) -> bool:
-        if x > floor and _start_reading(x, start_display, cal):
-            return False
-        # The switch clause is retained for safety; no test can distinguish it.
-        # Every inheritor ``u`` it names is itself capped on the link into it
-        # (:func:`_link_start_ref` with the end-of-day reading and ``u``'s own
-        # summary), and that cap already refuses each ``x`` with ``x`` after
-        # non-working time on ``u``'s calendar and ``x > m(u)``. A zero-lag link
-        # carries that bound up to this milestone's late instant, and the safe
-        # midnights are an initial run, so ``instant`` is already at or before
-        # every midnight this clause would refuse. It is kept because that holds
-        # only while every inheritor is capped on its own link; the clause makes
-        # this function exact on its own. Disabling it, or summarizing a switch by
-        # ``L(u)`` in place of ``m(u)``, changed no result over 400,000 fuzzed
-        # networks (#4526 review).
-        return not any(x > m and _start_reading(x, False, c) for c, m in switches)
-
-    while capped > floor and not shown_by_finish(capped):
-        capped = _safe_offset(capped, -_ONE_DAY)
-    return capped
+    if capped <= floor:
+        return capped
+    if (capped - project_finish).days > 1:
+        calendars = _inheritor_calendars(inheritors)
+        while (capped - project_finish).days > 1:
+            if not _start_reading(capped, start_display, cal) and not any(
+                _start_reading(capped, False, c) for c in calendars
+            ):
+                return capped
+            capped = _safe_offset(capped, -_ONE_DAY)
+    # ``floor_closed`` is retained for safety; no ``schedule()`` test can distinguish
+    # it. Every inheritor it stands for is itself capped on the link into it
+    # (:func:`_link_start_ref` with the end-of-day reading and its own summary), and a
+    # zero-lag link carries that bound up to this milestone's late instant, so
+    # ``instant`` already sits at or before every midnight the flag would refuse. That
+    # holds only while every inheritor is capped on its own link; the flag makes this
+    # function exact on its own.
+    after_floor = _safe_offset(floor, _ONE_DAY)
+    if inheritors.floor_closed or _start_reading(after_floor, start_display, cal):
+        return floor
+    return after_floor
 
 
 def _inherits_reading(dep: Dependency) -> bool:
@@ -752,13 +778,6 @@ def _inherits_reading(dep: Dependency) -> bool:
     """
     link = _milestone_link(dep)
     return link.dep_type in _START_ANCHORED and link.lag == timedelta(0)
-
-
-def _offer_switch(switches: dict[int, tuple[Calendar, date]], c: Calendar, m: date) -> None:
-    """Keep the least ``m(u)`` seen for calendar ``c`` (:class:`_Inheritors`)."""
-    held = switches.get(id(c))
-    if held is None or m < held[1]:
-        switches[id(c)] = (c, m)
 
 
 def _inheriting_paths(
@@ -777,14 +796,12 @@ def _inheriting_paths(
     (#4526, :func:`_start_read_cap_on`).
 
     Each node's summary is built from its direct inheritors' summaries, never by
-    listing paths: a kid ``k`` contributes ``L(k)`` and its own ``floor`` to the
-    ``floor``, and its own ``switches`` plus ``(cal(k), m(k))`` to the
-    ``switches``, ``m(k) = min(L(k), k.floor)``. ``memo`` is shared across calls,
-    so over a pass every live milestone is summarized once, for ``O((V + E) * C)``
-    in all, ``C`` the distinct calendars among the milestones. Enumerating the
-    paths instead was exponential in a layered lattice of milestones and cubic in
-    a plain chain. Iterative, so a long milestone chain cannot exhaust the
-    recursion limit.
+    listing paths: a kid ``k`` contributes ``m(k) = min(L(k), k.floor)`` to the
+    ``floor``, and, where ``m(k)`` is the least, whether ``k`` itself or an inheritor
+    behind the same floor does not work on it. ``memo`` is shared across calls, so
+    over a pass every live milestone is summarized once, for ``O(V + E)`` calendar
+    lookups in all. Iterative, so a long milestone chain cannot exhaust the recursion
+    limit.
     """
     last_day: dict[int, date] = {}
 
@@ -809,18 +826,20 @@ def _inheriting_paths(
             stack.extend((k, False) for k in kids if k not in memo)
             continue
         floor: date | None = None
-        switches: dict[int, tuple[Calendar, date]] = {}
+        floor_closed = False
         for kid in kids:
             summary = memo[kid]
             kid_cal = cal_for(kid)
             m = last_working(kid_cal)
             if summary.floor is not None:
                 m = min(m, summary.floor)
-            floor = m if floor is None else min(floor, m)
-            for c, held in summary.switches.values():
-                _offer_switch(switches, c, held)
-            _offer_switch(switches, kid_cal, m)
-        memo[current] = _Inheritors(project_finish, floor, switches)
+            if floor is not None and m > floor:
+                continue
+            closed = not kid_cal.is_working_day(m) or (summary.floor == m and summary.floor_closed)
+            floor_closed = closed or (floor_closed and m == floor)
+            floor = m
+        direct = tuple((cal_for(kid), memo[kid]) for kid in kids)
+        memo[current] = _Inheritors(project_finish, floor, floor_closed, direct)
     result = memo[node_id]
     if result.project_finish != project_finish:
         raise ValueError("inheritors were summarized against another project_finish")

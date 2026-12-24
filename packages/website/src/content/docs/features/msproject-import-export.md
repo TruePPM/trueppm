@@ -158,6 +158,23 @@ the current release such a link is imported, and every recalculation of the proj
 then fails.
 :::
 
+### Import limits
+
+| Limit | Value |
+|---|---|
+| Outline depth | 100 levels |
+| Length of one non-working calendar exception | 36,525 days (about 100 years) |
+
+A file over either limit is rejected before anything is written, and the import's
+error names the limit. The upload size and row limits are set by the operator; see
+[MS Project import limit](/administration/configuration/limits/#ms-project-import-limit).
+
+:::note[Ships in 0.5]
+Both limits in this table ship in 0.5, as does an import error that names the limit a
+file is over. In 0.4 the project history lists a file over the row limit as **Failed**
+and does not say which limit it is over.
+:::
+
 ## Export a project
 
 Open the **Actions** menu in the Schedule toolbar and choose **Export to MS Project (.xml)**. The browser downloads the current schedule as MS Project XML 2003+. Export is allowed for **any project member** — Viewer role and above.

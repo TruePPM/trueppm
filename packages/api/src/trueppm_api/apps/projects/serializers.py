@@ -33,6 +33,7 @@ from trueppm_api.apps.scheduling.serializers import AnswerProvenanceSerializer
 if TYPE_CHECKING:
     from rest_framework.views import APIView
 
+    from trueppm_api.apps.projects.dependency_batch import DependencyBatchGraph
     from trueppm_api.apps.workspace.models import Workspace
 
 from trueppm_api.apps.access.models import (
@@ -147,6 +148,7 @@ from trueppm_api.apps.projects.models import (
     format_risk_short_id_display,
     format_short_id_display,
     has_full_scope,
+    refuse_oversized_span,
     three_point_estimates_ordered,
     validate_project_span,
 )
@@ -9884,6 +9886,36 @@ def _load_program_tasks_and_children_map(
     return task_ids, children_map
 
 
+def _live_links_from(task_ids: list[str], *, exclude_pk: Any = None) -> list[TypedEdge]:
+    """The live links leaving ``task_ids``, typed, optionally less the row being edited.
+
+    Scoped on the predecessor's foreign key, which hits its index directly rather than
+    joining through the task's project.
+    """
+    links = Dependency.objects.filter(
+        is_deleted=False, predecessor_id__in=[uuid.UUID(t) for t in task_ids]
+    )
+    if exclude_pk is not None:
+        links = links.exclude(pk=exclude_pk)
+    return [
+        (str(p), str(s), t, lag)
+        for p, s, t, lag in links.values_list("predecessor_id", "successor_id", "dep_type", "lag")
+    ]
+
+
+def _has_cross_project_link(project_id: Any) -> bool:
+    """Whether a live link joins a task of this project to a task of another one."""
+    from django.db.models import F, Q
+
+    return (
+        Dependency.live.filter(
+            Q(predecessor__project_id=project_id) | Q(successor__project_id=project_id)
+        )
+        .exclude(predecessor__project_id=F("successor__project_id"))
+        .exists()
+    )
+
+
 class TaskRecurrenceRuleSerializer(serializers.ModelSerializer[TaskRecurrenceRule]):
     """Read/write serializer for a task's recurrence rule (ADR-0090).
 
@@ -10407,7 +10439,11 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         from django.core.exceptions import ValidationError as DjangoValidationError
 
         effective_lag = attrs.get("lag", self.instance.lag if self.instance is not None else 0)
+        batch = self._batch_graph(predecessor)
         try:
+            if batch is not None:
+                refuse_oversized_span(batch.span_days(predecessor.project_id) + abs(effective_lag))
+                return
             validate_project_span(
                 predecessor.project_id,
                 exclude_dependency_pk=self.instance.pk if self.instance is not None else None,
@@ -10415,6 +10451,17 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             )
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"lag": exc.messages}) from exc
+
+    def _batch_graph(self, *endpoints: Task) -> DependencyBatchGraph | None:
+        """The graph a bulk write loaded for its links, when it covers ``endpoints``.
+
+        ``None`` for the single-link endpoint, which reads the database, and for a link
+        whose endpoints the batch did not lock before it loaded anything.
+        """
+        batch: DependencyBatchGraph | None = self.context.get("dependency_batch")
+        if batch is None or self.instance is not None:
+            return None
+        return batch if batch.covers(*(t.pk for t in endpoints)) else None
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         predecessor, successor = self._edge_endpoints(attrs)
@@ -10587,53 +10634,22 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             self._raise_cycle_error([predecessor, predecessor])
             return
 
+        # A bulk write has locked its endpoints and loaded the graph under those locks.
+        batch = self._batch_graph(predecessor, successor)
+        if batch is not None:
+            self._check_in_batch(batch, predecessor, successor, attrs or {})
+            return
         self._lock_endpoints_before_graph_check(predecessor, successor)
 
-        # Cross-project edges must be cycle-checked over the *merged* program
-        # graph (ADR-0120 D1): an A→B cross edge can close a cycle that is only
-        # visible when both projects' tasks and deps are present. Same-project
-        # edges keep the cheaper single-project scope. ``validate()`` has already
-        # confirmed a non-null shared program for the cross-project case before
-        # reaching here, so ``program_id`` is present; the guard degrades safely.
-        if predecessor.project_id != successor.project_id:
-            program_id = (
-                Project.objects.filter(id=predecessor.project_id)
-                .values_list("program_id", flat=True)
-                .first()
-            )
-            scope_project_ids = (
-                list(
-                    Project.objects.filter(program_id=program_id, is_deleted=False).values_list(
-                        "id", flat=True
-                    )
-                )
-                if program_id
-                else [predecessor.project_id]
-            )
-            task_ids, children_map = _load_program_tasks_and_children_map(scope_project_ids)
-        else:
-            # Single bulk pull of the project's tasks gives us both the
-            # children_map for summary expansion AND the FK list to scope the
-            # dependency edge query. `predecessor_id__in=task_ids` hits the FK
-            # index directly rather than JOINing through project_id. Perf #356.
-            task_ids, children_map = _load_project_tasks_and_children_map(predecessor.project_id)
-
-        existing_qs = Dependency.objects.filter(
-            is_deleted=False,
-            # task_ids are stringified for the children-map keys above; the FK
-            # `_id` lookup is typed to want UUID objects, so convert back here.
-            predecessor_id__in=[uuid.UUID(t) for t in task_ids],
-        ).values_list("predecessor_id", "successor_id", "dep_type", "lag")
-        if self.instance is not None:
-            existing_qs = existing_qs.exclude(pk=self.instance.pk)
+        existing_rows, children_map = self._scope_graph(predecessor, successor)
 
         # One fetch serves both checks: cycle detection reads the pairs, the
         # type-collision check reads the type and lag too.
-        existing_rows = list(existing_qs)
+        #
         # Sorted so the edge list handed to the engine does not depend on the
         # unordered DB row order. The reported cycle and where its path begins
         # do not rely on this: find_cycle is independent of edge order.
-        edges: list[tuple[str, str]] = sorted((str(p), str(s)) for p, s, _t, _lag in existing_rows)
+        edges: list[tuple[str, str]] = sorted((p, s) for p, s, _t, _lag in existing_rows)
         edges.append((str(predecessor.id), str(successor.id)))
 
         try:
@@ -10658,14 +10674,43 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             raise serializers.ValidationError(str(exc)) from exc
         if cycle_ids is None:
             self._check_no_type_collision(
-                predecessor,
-                successor,
-                attrs or {},
-                children_map,
-                [(str(p), str(s), t, lag) for p, s, t, lag in existing_rows],
+                predecessor, successor, attrs or {}, children_map, existing_rows
             )
             return
+        self._refuse_cycle(predecessor, successor, cycle_ids, children_map)
 
+    def _check_in_batch(
+        self,
+        batch: DependencyBatchGraph,
+        predecessor: Task,
+        successor: Task,
+        attrs: dict[str, Any],
+    ) -> None:
+        """:meth:`_check_no_cycle` against the graph a bulk write shares between its links."""
+        from trueppm_api.apps.projects.dependency_batch import CircularLink
+
+        try:
+            refused = batch.judge(self._proposed_edge(predecessor, successor, attrs))
+        except InvalidScheduleInput as exc:
+            # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
+            raise serializers.ValidationError(str(exc)) from exc
+        if refused is None:
+            return
+        if isinstance(refused, CircularLink):
+            self._refuse_cycle(predecessor, successor, refused.path, refused.children_map)
+        else:
+            self._check_no_type_collision(
+                predecessor, successor, attrs, refused.children_map, refused.links
+            )
+
+    def _refuse_cycle(
+        self,
+        predecessor: Task,
+        successor: Task,
+        cycle_ids: list[str],
+        children_map: dict[str, list[str]],
+    ) -> None:
+        """Raise the structured cycle refusal, naming only tasks the caller may read."""
         # Resolve to rich objects so the toast can render task names without
         # racing the frontend's task cache (a freshly created task may not be
         # there yet); see ADR-0055 §7.
@@ -10738,7 +10783,7 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
 
     @staticmethod
     def _new_cycle(
-        rows: list[tuple[Any, Any, str, int]],
+        rows: list[TypedEdge],
         children_map: dict[str, list[str]],
         predecessor: Task,
         successor: Task,
@@ -10748,16 +10793,55 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         Differential, unlike the single-project check: a loop already elsewhere in the
         program is not this project's to refuse.
         """
-        edges = sorted((str(p), str(s)) for p, s, _t, _lag in rows)
+        edges = sorted((p, s) for p, s, _t, _lag in rows)
         proposed = (str(predecessor.id), str(successor.id))
         cycle = find_cycle([*edges, proposed], children_map=children_map).cycle
         if cycle is None or find_cycle(edges, children_map=children_map).cycle is not None:
             return None
         return cycle
 
+    def _edited_pk(self) -> Any:
+        """The stored link this write edits, or ``None`` on a create."""
+        return self.instance.pk if self.instance is not None else None
+
+    def _scope_graph(
+        self, predecessor: Task, successor: Task
+    ) -> tuple[list[TypedEdge], dict[str, list[str]]]:
+        """The stored links and children map a proposed link is checked against first.
+
+        Cross-project edges must be cycle-checked over the *merged* program graph
+        (ADR-0120 D1): an A→B cross edge can close a cycle that is only visible when both
+        projects' tasks and deps are present. Same-project edges keep the cheaper
+        single-project scope. ``validate()`` has already confirmed a non-null shared
+        program for the cross-project case before reaching here.
+        """
+        if predecessor.project_id != successor.project_id:
+            return self._merged_graph(predecessor.project_id)
+        # Single bulk pull of the project's tasks gives us both the children_map for
+        # summary expansion AND the FK list to scope the dependency edge query. Perf #356.
+        task_ids, children_map = _load_project_tasks_and_children_map(predecessor.project_id)
+        return _live_links_from(task_ids, exclude_pk=self._edited_pk()), children_map
+
+    def _merged_graph(self, project_id: Any) -> tuple[list[TypedEdge], dict[str, list[str]]]:
+        """The merged program's links and children map, for a cross-project link's check."""
+        program_id = (
+            Project.objects.filter(id=project_id).values_list("program_id", flat=True).first()
+        )
+        scope_project_ids = (
+            list(
+                Project.objects.filter(program_id=program_id, is_deleted=False).values_list(
+                    "id", flat=True
+                )
+            )
+            if program_id
+            else [project_id]
+        )
+        task_ids, children_map = _load_program_tasks_and_children_map(scope_project_ids)
+        return _live_links_from(task_ids, exclude_pk=self._edited_pk()), children_map
+
     def _program_graph(
         self, project_id: Any
-    ) -> tuple[list[tuple[Any, Any, str, int]], dict[str, list[str]]] | None:
+    ) -> tuple[list[TypedEdge], dict[str, list[str]]] | None:
         """The merged program's links and children map, for a same-project link's check.
 
         ``None`` when the project has no cross-project link, or is in no program: its
@@ -10765,16 +10849,7 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         case, four otherwise. The edited row is left out of the links, pending links are
         counted, as the cross-project branch of :meth:`_check_no_cycle` does.
         """
-        from django.db.models import F, Q
-
-        crosses = (
-            Dependency.live.filter(
-                Q(predecessor__project_id=project_id) | Q(successor__project_id=project_id)
-            )
-            .exclude(predecessor__project_id=F("successor__project_id"))
-            .exists()
-        )
-        if not crosses:
+        if not _has_cross_project_link(project_id):
             return None
         member_ids = list(
             Project.objects.filter(
@@ -10785,15 +10860,7 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         if not member_ids:
             return None
         task_ids, children_map = _load_program_tasks_and_children_map(member_ids)
-        links = Dependency.objects.filter(
-            is_deleted=False, predecessor_id__in=[uuid.UUID(t) for t in task_ids]
-        )
-        if self.instance is not None:
-            links = links.exclude(pk=self.instance.pk)
-        return (
-            list(links.values_list("predecessor_id", "successor_id", "dep_type", "lag")),
-            children_map,
-        )
+        return _live_links_from(task_ids, exclude_pk=self._edited_pk()), children_map
 
     def _lock_endpoints_before_graph_check(self, predecessor: Task, successor: Task) -> None:
         """Hold both endpoints' row locks before reading the graph, for every link type.
@@ -10842,6 +10909,14 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
             .values_list("pk", flat=True)
         )
 
+    def _proposed_edge(
+        self, predecessor: Task, successor: Task, attrs: dict[str, Any]
+    ) -> TypedEdge:
+        """The link as it would be after the write, a PATCH merged over the stored row."""
+        dep_type = attrs.get("dep_type") or (self.instance.dep_type if self.instance else "FS")
+        lag = attrs.get("lag", self.instance.lag if self.instance is not None else 0)
+        return (str(predecessor.id), str(successor.id), dep_type, int(lag))
+
     def _check_no_type_collision(
         self,
         predecessor: Task,
@@ -10863,9 +10938,7 @@ class DependencySerializer(serializers.ModelSerializer[Dependency]):
         only for names the caller may read (the cycle refusal's redaction policy), so
         the program-wide scope of a cross-project check cannot disclose a title.
         """
-        dep_type = attrs.get("dep_type") or (self.instance.dep_type if self.instance else "FS")
-        lag = attrs.get("lag", self.instance.lag if self.instance is not None else 0)
-        proposed: TypedEdge = (str(predecessor.id), str(successor.id), dep_type, int(lag))
+        proposed = self._proposed_edge(predecessor, successor, attrs)
         try:
             validate_expansion_with_edge(existing, proposed, children_map=children_map)
         except InvalidScheduleInput as exc:

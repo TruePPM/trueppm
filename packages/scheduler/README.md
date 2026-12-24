@@ -778,9 +778,9 @@ input up front rather than spinning on a degenerate project:
   `InvalidScheduleInput`.
 - **Project work** — from 0.5, the sum of every task's worst-case duration plus every lag's
   magnitude must stay under `MAX_PROJECT_WORK_DAYS` (`3_660_000`, 10x the span cap);
-  0.4 has no such limit. This will bound the CPU the passes spend (they walk the calendar per day of duration),
+  0.4 has no such limit. This will bound the total work,
   not the schedule's length: 100 parallel max-duration tasks sit exactly at the cap
-  and take about 2 s to schedule. A 100,000-task project at 20 days each is 2M and
+  and, laid out arithmetically from 0.5, will schedule in well under a second. A 100,000-task project at 20 days each is 2M and
   well under it.
 - **Monte Carlo** — `runs` must be `>= 1` and at most `100_000_000` (see the
   `runs` ceiling in [Limits for embedders](#limits-for-embedders)).

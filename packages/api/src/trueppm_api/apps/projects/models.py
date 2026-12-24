@@ -147,6 +147,18 @@ def validate_project_span(
         added_task_duration_days=added_task_duration_days,
         added_lag_days=added_lag_days,
     )
+    refuse_oversized_span(span)
+
+
+def refuse_oversized_span(span: int) -> None:
+    """Raise when ``span`` working days is over :data:`MAX_PROJECT_SPAN_DAYS`.
+
+    The rule half of :func:`validate_project_span`, for a caller that already holds the
+    project's stored span and adds to it itself.
+
+    Raises:
+        ValidationError: If the span is over the cap.
+    """
     if span > MAX_PROJECT_SPAN_DAYS:
         raise ValidationError(
             f"Project span too large: the sum of task durations and dependency lags "
