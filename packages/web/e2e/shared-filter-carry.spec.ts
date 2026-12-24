@@ -108,7 +108,9 @@ test.describe('phone', () => {
     await page.getByRole('button', { name: 'Filter, 1 active' }).click();
     await page.getByRole('button', { name: 'Show 1 task' }).click();
     await expect(page.getByRole('dialog', { name: /^Filters/ })).toBeHidden();
-    const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    const over = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
     expect(over).toBe(false);
   });
 });

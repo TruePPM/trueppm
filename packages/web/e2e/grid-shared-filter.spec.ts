@@ -326,7 +326,9 @@ test.describe('Grid shared filter', () => {
         : route.fallback(),
     );
     await page.goto(`${GRID_URL}?owner=${OSEI.id}`);
-    await expect(page.getByText('Filter not applied, showing all')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Filter not applied, showing all')).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(page.getByText('Pour footings')).toBeVisible();
     down = false;
     await page.getByTestId('filter-bar').getByRole('button', { name: 'Retry' }).click();

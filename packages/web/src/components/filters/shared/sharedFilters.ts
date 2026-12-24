@@ -275,8 +275,7 @@ export const SCHEDULE_FILTERS: FilterViewCapability = {
   label: 'Schedule',
   noun: 'match',
   phoneNote: 'others dimmed',
-  cannotApply: (key, value) =>
-    key === 'status' && value === 'BACKLOG' ? 'not on Schedule' : null,
+  cannotApply: (key, value) => (key === 'status' && value === 'BACKLOG' ? 'not on Schedule' : null),
   ownsSprint: false,
 };
 
@@ -289,8 +288,7 @@ const BOARD_FILTERS: FilterViewCapability = {
 };
 const SPRINT_BOARD_FILTERS: FilterViewCapability = {
   ...BOARD_FILTERS,
-  cannotApply: (key, value) =>
-    key === 'status' && value === 'BACKLOG' ? 'not in a sprint' : null,
+  cannotApply: (key, value) => (key === 'status' && value === 'BACKLOG' ? 'not in a sprint' : null),
 };
 
 /** The Board loses "Status: Backlog" while it is scoped to one sprint. */

@@ -64,7 +64,12 @@ export interface ViewFilters {
   /** Rows this view draws that match, and rows it draws at all. */
   matching: number;
   total: number;
-  options: { owner: FilterOption[]; label: FilterOption[]; sprint: FilterOption[]; epic: FilterOption[] };
+  options: {
+    owner: FilterOption[];
+    label: FilterOption[];
+    sprint: FilterOption[];
+    epic: FilterOption[];
+  };
   statusCounts: ReadonlyMap<TaskStatus, number>;
   panelOpen: boolean;
   setPanelOpen: (open: boolean) => void;
@@ -207,7 +212,8 @@ export function useViewFilters({
   }, [drawn, match]);
 
   const epics = useMemo(
-    () => (rows ?? []).filter((t) => t.taskType === 'epic').map((t) => ({ id: t.id, name: t.name })),
+    () =>
+      (rows ?? []).filter((t) => t.taskType === 'epic').map((t) => ({ id: t.id, name: t.name })),
     [rows],
   );
 
@@ -314,28 +320,31 @@ export function useViewFilters({
     [update],
   );
 
-  const clearAll = useCallback((alsoClear?: (params: URLSearchParams) => void) => {
-    if (entries.length === 0) return;
-    const before = { pathname: location.pathname, search: location.search, hash: location.hash };
-    setSearchParams(
-      (prev) => {
-        const next = withSharedFilters(
-          prev,
-          clearedFilters(parseSharedFilters(prev).filters, capability),
-        );
-        alsoClear?.(next);
-        return next;
-      },
-      { replace: true },
-    );
-    setAnnouncement(`Filters cleared. ${plural(total, 'task')}.`);
-    toast.action(
-      `${plural(entries.length, 'filter')} cleared.`,
-      { label: 'Undo', onClick: () => void navigate(before, { replace: true }) },
-      { durationMs: UNDO_MS },
-    );
-    filterButtonRef.current?.focus();
-  }, [entries.length, location, setSearchParams, capability, total, navigate]);
+  const clearAll = useCallback(
+    (alsoClear?: (params: URLSearchParams) => void) => {
+      if (entries.length === 0) return;
+      const before = { pathname: location.pathname, search: location.search, hash: location.hash };
+      setSearchParams(
+        (prev) => {
+          const next = withSharedFilters(
+            prev,
+            clearedFilters(parseSharedFilters(prev).filters, capability),
+          );
+          alsoClear?.(next);
+          return next;
+        },
+        { replace: true },
+      );
+      setAnnouncement(`Filters cleared. ${plural(total, 'task')}.`);
+      toast.action(
+        `${plural(entries.length, 'filter')} cleared.`,
+        { label: 'Undo', onClick: () => void navigate(before, { replace: true }) },
+        { durationMs: UNDO_MS },
+      );
+      filterButtonRef.current?.focus();
+    },
+    [entries.length, location, setSearchParams, capability, total, navigate],
+  );
 
   // Bare-letter shortcuts: F shows or hides the chips, M toggles Mine. They yield to any
   // field, any surface that already handled the key, and any open modal.

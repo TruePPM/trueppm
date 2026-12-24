@@ -105,7 +105,9 @@ describe('parseSharedFilters', () => {
 
 describe('withSharedFilters', () => {
   it('rewrites aliases and keeps every other parameter, including Board-local values', () => {
-    const before = new URLSearchParams(`task=t1&fl=${B}&fa=${A},__unassigned__&fd=overdue,this_week&fp=high`);
+    const before = new URLSearchParams(
+      `task=t1&fl=${B}&fa=${A},__unassigned__&fd=overdue,this_week&fp=high`,
+    );
     const after = withSharedFilters(before, parseSharedFilters(before).filters);
     expect(Object.fromEntries(after)).toEqual({
       task: 't1',
@@ -129,13 +131,15 @@ describe('what a view can apply', () => {
       null,
     ]);
     expect(appliedFilterParams(backlogAndReview, SCHEDULE_FILTERS)).toEqual({ status: 'REVIEW' });
-    expect(appliedFilterParams(backlogAndReview, GRID_FILTERS)).toEqual({ status: 'BACKLOG,REVIEW' });
+    expect(appliedFilterParams(backlogAndReview, GRID_FILTERS)).toEqual({
+      status: 'BACKLOG,REVIEW',
+    });
   });
 
   it('asks for nothing when no value applies', () => {
-    expect(
-      appliedFilterParams({ ...NO_FILTERS, status: ['BACKLOG'] }, SCHEDULE_FILTERS),
-    ).toEqual({});
+    expect(appliedFilterParams({ ...NO_FILTERS, status: ['BACKLOG'] }, SCHEDULE_FILTERS)).toEqual(
+      {},
+    );
   });
 
   it('loses Backlog on the Board only while it is scoped to a sprint', () => {
@@ -150,7 +154,9 @@ describe('what a view can apply', () => {
     expect(appliedFilterParams(scoped, board)).toEqual({ critical: '1' });
     expect(clearedFilters(scoped, board)).toEqual({ ...NO_FILTERS, sprint: A });
     expect(clearedFilters(scoped, GRID_FILTERS)).toEqual(NO_FILTERS);
-    expect(appliedFilterParams({ ...NO_FILTERS, sprint: 'none' }, board)).toEqual({ sprint: 'none' });
+    expect(appliedFilterParams({ ...NO_FILTERS, sprint: 'none' }, board)).toEqual({
+      sprint: 'none',
+    });
   });
 });
 

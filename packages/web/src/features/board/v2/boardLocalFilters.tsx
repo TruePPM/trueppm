@@ -112,7 +112,10 @@ export function useBoardLocalFilters(
       write(toggleFacetValue(facets, group, value)),
     [facets, write],
   );
-  const matches = useCallback((task: Task, now: Date) => matchesFacets(task, facets, now), [facets]);
+  const matches = useCallback(
+    (task: Task, now: Date) => matchesFacets(task, facets, now),
+    [facets],
+  );
   return {
     facets,
     count: activeFacetCount(facets),

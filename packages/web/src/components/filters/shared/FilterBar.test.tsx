@@ -6,7 +6,12 @@ import type { Task } from '@/types';
 import type { MatchParams } from '@/test/fakeTaskMatch';
 import type { TaskMatch } from './useTaskMatch';
 import { FilterBar } from './FilterBar';
-import { GRID_FILTERS, SCHEDULE_FILTERS, boardFilters, type FilterViewCapability } from './sharedFilters';
+import {
+  GRID_FILTERS,
+  SCHEDULE_FILTERS,
+  boardFilters,
+  type FilterViewCapability,
+} from './sharedFilters';
 import { useViewFilters } from './useViewFilters';
 
 const AISHA = '11111111-1111-4111-8111-111111111111';
@@ -42,7 +47,10 @@ const row = (id: string, over: Partial<Task> = {}): Task =>
   ({ id, name: id, status: 'NOT_STARTED', isCritical: false, assignees: [], ...over }) as Task;
 const ROWS: Task[] = [
   row('Pour slab', { assignees: [{ resourceId: AISHA, name: 'Aisha N.', units: 100 }] }),
-  row('Order steel', { assignees: [{ resourceId: KAY, name: 'Kay', units: 100 }], isCritical: true }),
+  row('Order steel', {
+    assignees: [{ resourceId: KAY, name: 'Kay', units: 100 }],
+    isCritical: true,
+  }),
   row('Later', { status: 'BACKLOG' }),
 ];
 

@@ -432,7 +432,7 @@ export function GridView() {
       skeleton
     ) : (
       <div className="flex h-full flex-col overflow-hidden bg-neutral-surface">
-        <div className="flex min-h-9 shrink-0 items-center border-b border-neutral-border px-3 py-1">
+        <div className="flex min-h-11 shrink-0 items-center border-b border-neutral-border px-3 py-1">
           <FilterBar view={view} />
         </div>
         {skeleton}

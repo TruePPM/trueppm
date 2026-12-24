@@ -317,7 +317,10 @@ export function FilterPanel({
         <FilterSection title="Active" headingRef={activeRef}>
           <ul className="m-0 list-none p-0">
             {entries.map((entry) => (
-              <li key={entry.id} className="flex min-h-11 items-center gap-2 px-2 text-sm md:min-h-9">
+              <li
+                key={entry.id}
+                className="flex min-h-11 items-center gap-2 px-2 text-sm md:min-h-9"
+              >
                 <span className="min-w-0 flex-1 truncate text-p1-text-1">{entry.label}</span>
                 {entry.inactiveReason && (
                   <span className="text-xs text-p1-text-2">⊘ {entry.inactiveReason}</span>
@@ -381,7 +384,10 @@ export function FilterPanel({
           <OptionList
             label="Sprint"
             radioName={`${radioGroup}-sprint`}
-            options={[any(capability.ownsSprint ? 'Board default' : 'Any sprint'), ...options.sprint]}
+            options={[
+              any(capability.ownsSprint ? 'Board default' : 'Any sprint'),
+              ...options.sprint,
+            ]}
             isChecked={(id) => (filters.sprint ?? '') === id}
             onPick={(id) => setSingle('sprint', id)}
             empty=""
@@ -417,7 +423,9 @@ export function FilterPanel({
       <footer className="sticky bottom-0 flex items-center border-t border-p1-hairline bg-p1-surface-1 py-2">
         {phone ? (
           <Button onClick={onClose} className={`w-full ${PAGE_BUTTON}`}>
-            {settled ? `Show ${view.matching} ${view.matching === 1 ? 'task' : 'tasks'}` : 'Show tasks'}
+            {settled
+              ? `Show ${view.matching} ${view.matching === 1 ? 'task' : 'tasks'}`
+              : 'Show tasks'}
           </Button>
         ) : (
           clear

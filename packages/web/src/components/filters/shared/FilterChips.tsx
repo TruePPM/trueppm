@@ -32,7 +32,9 @@ function ChipFace({ entry, short }: { entry: LabeledFilterEntry; short: boolean 
 const chipClass = (inactive: boolean) =>
   [
     'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border pl-2.5 text-xs text-p1-text-1 max-md:h-11',
-    inactive ? 'border-dashed border-p1-text-3 bg-transparent' : 'border-p1-hairline bg-p1-brand-tint',
+    inactive
+      ? 'border-dashed border-p1-text-3 bg-transparent'
+      : 'border-p1-hairline bg-p1-brand-tint',
   ].join(' ');
 
 /**
