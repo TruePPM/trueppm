@@ -2318,6 +2318,8 @@ class MonteCarloHistoryView(APIView):
                 "expand_distribution": expand_distribution,
             },
         ).data
+        if expand_distribution:
+            _qualify_run_sensitivity(project, data)
         return Response({"results": data, "cap": cap, "enabled": True})
 
 
@@ -3092,6 +3094,25 @@ def _qualified_drivers(
     rows = drivers or []
     refs = qualified_task_refs(project, {d["task_id"] for d in rows})
     return [{**d, "qualified_id": refs.get(d["task_id"], "")} for d in rows]
+
+
+def _qualify_run_sensitivity(project: Project, runs: list[dict[str, Any]]) -> None:
+    """Add ``qualified_id`` to every run's sensitivity rows, in one query.
+
+    Replaces each ``distribution`` with a copy: the original is the model's JSON field.
+    """
+    expanded = [r for r in runs if (r.get("distribution") or {}).get("sensitivity")]
+    refs = qualified_task_refs(
+        project, {d["task_id"] for r in expanded for d in r["distribution"]["sensitivity"]}
+    )
+    for run in expanded:
+        dist = run["distribution"]
+        run["distribution"] = {
+            **dist,
+            "sensitivity": [
+                {**d, "qualified_id": refs.get(d["task_id"], "")} for d in dist["sensitivity"]
+            ],
+        }
 
 
 def _qualify_whatif_legs(project: Project, task_id: str, legs: tuple[dict[str, Any], ...]) -> str:

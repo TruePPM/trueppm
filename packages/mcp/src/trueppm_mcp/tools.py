@@ -1368,6 +1368,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``duration_is_placeholder: true`` on a task means nobody gave it a duration and
         the 1-day value is a server default; do not present it as an estimate.
 
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``).
+
         Args:
             project_id: The project's UUID (required).
             status: Filter by workflow status — exact match, one of ``BACKLOG``,
@@ -1397,6 +1399,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         is on the critical path and how much total float it has — so a computed date
         arrives explained, not bare. For the binding predecessor and per-constraint
         contribution chain, call ``get_schedule_derivation``.
+
+        Cite the task by ``qualified_id`` (``PLAT-T-10``); ``blocking_task_detail``
+        carries one too.
 
         Args:
             task_id: The task's UUID.
@@ -1826,6 +1831,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Resource Manager role or higher; ``HTTP 409`` means the schedule has no computed
         dates yet.
 
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``) on each assignment row.
+
         Args:
             project_id: The project's UUID.
             start: Window start, ``YYYY-MM-DD``. Defaults to the earliest task.
@@ -1853,6 +1860,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         the answer covers a capped set, and narrow with ``resource_ids`` or a shorter
         window. One program only; cross-program leveling is Enterprise. Needs the Resource
         Manager role or higher on the program.
+
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``) on each assignment row.
 
         Args:
             program_id: The program's UUID.
@@ -1963,6 +1972,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``get_sprint_commitment_status`` for only the requests still awaiting a
         decision. Quote the rows as sent.
 
+        Cite tasks by ``task_qualified_id`` (``PLAT-T-10``) on each event.
+
         Args:
             sprint_id: The sprint's UUID.
         """
@@ -1977,6 +1988,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         (``unreasoned`` blocks taking a new baseline), its author, and the finish
         before and after. Finish figures carry ``_provenance``; read them and do not
         re-derive them. Read-only.
+
+        Cite tasks by ``task_qualified_ids`` (``PLAT-T-10``), in ``task_ids`` order.
 
         Args:
             project_id: The project's UUID.
@@ -2003,6 +2016,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Returns an ``{items, total_count}`` envelope (``truncated: true`` when
         more rows exist than returned). Read-only.
+
+        Cite a phase by ``qualified_id`` (``PLAT-T-10``).
 
         Args:
             project_id: The project's UUID.
@@ -2135,6 +2150,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
         Returns an ``{items, total_count}`` envelope (``truncated: true`` when
         more rows exist than returned).
+
+        Cite tasks by ``qualified_id`` (``PLAT-T-10``).
         """
         return await _list_my_work(client)
 

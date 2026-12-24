@@ -144,6 +144,7 @@ from trueppm_api.apps.projects.models import (
     TaskRelation,
     TaskSource,
     TaskStatus,
+    format_qualified_ref,
     format_qualified_task_ref,
     format_risk_short_id_display,
     format_short_id_display,
@@ -5094,6 +5095,9 @@ class BlockingTaskDetailSerializer(serializers.Serializer[dict[str, Any]]):
 
     id = serializers.UUIDField(read_only=True)
     short_id = serializers.CharField(read_only=True, help_text="``T-<n>``, or empty.")
+    qualified_id = serializers.CharField(
+        read_only=True, help_text="The task's citable reference (``PLAT-T-10``)."
+    )
     title = serializers.CharField(read_only=True)
 
 
@@ -7787,7 +7791,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     def get_blocking_task_detail(self, obj: Task) -> dict[str, Any] | None:
         """Lightweight read of the soft ``blocking_task`` link (ADR-0124, #1135).
 
-        Returns ``{id, short_id, title}`` for the task this one is waiting on, or
+        Returns ``{id, short_id, qualified_id, title}`` for the task this one is waiting on, or
         ``None`` when no soft link is set. Reads the ``select_related`` relation so
         a list response adds no per-row query. This is a *soft* link — it never
         feeds CPM (distinct from a ``Dependency`` edge).
@@ -7798,6 +7802,12 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         return {
             "id": str(bt.pk),
             "short_id": f"T-{bt.short_id}" if bt.short_id else "",
+            # The link is validated to stay in-project, so ``obj.project`` (already
+            # loaded) keys it without loading ``bt.project`` per row.
+            "qualified_id": format_qualified_ref(
+                obj.project.code if bt.project_id == obj.project_id else "",
+                format_short_id_display(bt.short_id, "T"),
+            ),
             "title": bt.name,
         }
 
@@ -12981,6 +12991,11 @@ class SprintScopeChangeEventSerializer(serializers.Serializer[dict[str, Any]]):
         help_text="The task's story points when the row was written; display only.",
     )
     task_id = serializers.UUIDField(read_only=True)
+    task_qualified_id = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text="The task's citable reference (``PLAT-T-10``); null with no task.",
+    )
     proposed_start = serializers.DateField(read_only=True, allow_null=True)
     proposed_finish = serializers.DateField(read_only=True, allow_null=True)
     sprint_finish_date = serializers.DateField(
@@ -16049,11 +16064,15 @@ class PhaseSerializer(serializers.ModelSerializer[Task]):
     """
 
     task_count = serializers.SerializerMethodField()
+    qualified_id = serializers.SerializerMethodField(
+        help_text="The task's citable reference (``PLAT-T-10``)."
+    )
 
     class Meta:
         model = Task
         fields = [
             "id",
+            "qualified_id",
             "name",
             "color",
             "priority_rank",
@@ -16062,6 +16081,9 @@ class PhaseSerializer(serializers.ModelSerializer[Task]):
             "server_version",
         ]
         read_only_fields = ["id", "priority_rank", "wbs_path", "task_count", "server_version"]
+
+    def get_qualified_id(self, obj: Task) -> str:
+        return format_qualified_task_ref(obj)
 
     def get_task_count(self, obj: Task) -> int:
         """Number of non-deleted tasks in this phase, including the phase itself."""

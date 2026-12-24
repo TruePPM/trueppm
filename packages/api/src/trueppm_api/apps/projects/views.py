@@ -202,6 +202,7 @@ from trueppm_api.apps.projects.models import (
     TaskType,
     cross_project_edge_rows,
     format_qualified_ref,
+    format_qualified_task_ref,
     format_short_id_display,
     is_agent_token,
     restamp_wbs_lineage,
@@ -4288,7 +4289,7 @@ class ProjectViewSet(
                 task__project=project,
                 task__is_deleted=False,
             )
-            .select_related("resource", "task")
+            .select_related("resource", "task", "task__project")
             .annotate(
                 _span_start=Coalesce(
                     "task__scheduled_start", "task__early_start", output_field=DateField()
@@ -4352,6 +4353,7 @@ class ProjectViewSet(
                 {
                     "assignment_id": str(assignment.id),
                     "id": str(task.id),
+                    "qualified_id": format_qualified_task_ref(task),
                     "name": task.name,
                     "early_start": task.early_start.isoformat() if task.early_start else None,
                     "early_finish": task.early_finish.isoformat() if task.early_finish else None,
@@ -18679,7 +18681,7 @@ class PhaseViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVie
         # than a paged envelope (same shape choice as ProjectCustomFieldViewSet).
         # ``create`` refuses past the same cap, so the slice only ever bites rows
         # that predate it or arrived through the Task endpoint.
-        queryset = self.filter_queryset(self.get_queryset())
+        queryset = self.filter_queryset(self.get_queryset()).select_related("project")
         phases = list(queryset[:PHASE_MAX])
         self._attach_task_counts(phases)
         serializer = self.get_serializer(phases, many=True)

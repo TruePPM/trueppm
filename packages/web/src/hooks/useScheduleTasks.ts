@@ -169,7 +169,12 @@ export interface ApiTask {
   blocked_reason?: string;
   blocker_type?: string;
   blocking_task?: string | null;
-  blocking_task_detail?: { id: string; short_id: string; title: string } | null;
+  blocking_task_detail?: {
+    id: string;
+    short_id: string;
+    qualified_id?: string;
+    title: string;
+  } | null;
   blocked_since?: string | null;
   blocked_by?: { id: string; username: string } | null;
   blocked_age_seconds?: number | null;
@@ -533,7 +538,7 @@ export function mapTask(t: ApiTask): Task {
     blockingTaskDetail: t.blocking_task_detail
       ? {
           id: t.blocking_task_detail.id,
-          shortId: t.blocking_task_detail.short_id,
+          shortId: t.blocking_task_detail.qualified_id || t.blocking_task_detail.short_id,
           title: t.blocking_task_detail.title,
         }
       : null,

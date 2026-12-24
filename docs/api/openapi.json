@@ -81971,6 +81971,11 @@
                         "readOnly": true,
                         "description": "``T-<n>``, or empty."
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The task's citable reference (``PLAT-T-10``)."
+                    },
                     "title": {
                         "type": "string",
                         "readOnly": true
@@ -81978,6 +81983,7 @@
                 },
                 "required": [
                     "id",
+                    "qualified_id",
                     "short_id",
                     "title"
                 ]
@@ -83164,6 +83170,14 @@
                     "task_ids": {
                         "readOnly": true
                     },
+                    "task_qualified_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true,
+                        "description": "Citable references (``PLAT-T-10``), in ``task_ids`` order; empty when unknown."
+                    },
                     "task_names": {
                         "readOnly": true
                     },
@@ -83246,7 +83260,8 @@
                     "resolved_decision",
                     "surface",
                     "task_ids",
-                    "task_names"
+                    "task_names",
+                    "task_qualified_ids"
                 ]
             },
             "ChangesetEntryKindEnum": {
@@ -95990,6 +96005,11 @@
                         "format": "uuid",
                         "readOnly": true
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The task's citable reference (``PLAT-T-10``)."
+                    },
                     "name": {
                         "type": "string",
                         "maxLength": 512
@@ -96026,6 +96046,7 @@
                     "id",
                     "name",
                     "priority_rank",
+                    "qualified_id",
                     "server_version",
                     "task_count",
                     "wbs_path"
@@ -97157,6 +97178,11 @@
                         "nullable": true,
                         "description": "Display form, e.g. T-10 or R-003."
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Citable reference, e.g. PLAT-T-10; the bare form when the project has no key."
+                    },
                     "title": {
                         "type": "string",
                         "nullable": true
@@ -97170,6 +97196,7 @@
                     "id",
                     "kind",
                     "project_id",
+                    "qualified_id",
                     "short_id",
                     "title"
                 ]
@@ -114482,6 +114509,12 @@
                         "format": "uuid",
                         "readOnly": true
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The task's citable reference (``PLAT-T-10``); null with no task."
+                    },
                     "proposed_start": {
                         "type": "string",
                         "format": "date",
@@ -114563,7 +114596,8 @@
                     "sprint_finish_date",
                     "status",
                     "story_points",
-                    "task_id"
+                    "task_id",
+                    "task_qualified_id"
                 ]
             },
             "SprintScopeChangePayload": {

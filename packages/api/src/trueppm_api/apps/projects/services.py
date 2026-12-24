@@ -5311,6 +5311,9 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
         .order_by("-added_at")
     )
 
+    from trueppm_api.apps.projects.models import format_qualified_ref, format_short_id_display
+
+    code = sprint.project.code
     events: list[dict[str, Any]] = []
     points_added = 0
     points_removed = 0
@@ -5347,6 +5350,14 @@ def sprint_scope_change_payload(sprint: Any) -> dict[str, Any]:
             {
                 "id": str(r.pk),
                 "task_id": str(r.task_id),
+                "task_qualified_id": (
+                    format_qualified_ref(
+                        code if r.task.project_id == sprint.project_id else "",
+                        format_short_id_display(r.task.short_id, "T"),
+                    )
+                    if r.task_id is not None
+                    else None
+                ),
                 "item_name": r.item_name,
                 "story_points": (r.task.story_points if r.task_id is not None else None),
                 "added_by_name": r.added_by.get_full_name() if r.added_by else None,

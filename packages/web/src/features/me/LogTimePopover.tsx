@@ -109,7 +109,7 @@ export function LogTimePopover({ task, onClose }: Props) {
     create.mutate(
       {
         taskId: task.id,
-        taskShortId: task.short_id,
+        taskShortId: displayId(task),
         taskName: task.name,
         projectId: task.project_id,
         projectName: task.project_name,

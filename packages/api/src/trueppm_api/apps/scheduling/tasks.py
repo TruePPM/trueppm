@@ -542,8 +542,10 @@ def execute_monte_carlo_task_run(
     from django.contrib.auth import get_user_model
     from rest_framework.response import Response
 
+    from trueppm_api.apps.projects.models import Project
     from trueppm_api.apps.scheduling.views import (
         MC_TASK_NAME,
+        _qualified_drivers,
         mc_worker_authorization,
         simulate_and_record_monte_carlo,
     )
@@ -598,7 +600,13 @@ def execute_monte_carlo_task_run(
                 # A run that did not become the shared latest forecast (caller below
                 # Scheduler, or fewer runs than MC_LATEST_MIN_RUNS) has no other
                 # place to be read from, so the caller's own result rides the run.
-                summary["result"] = result
+                summary["result"] = {
+                    **result,
+                    "sensitivity": _qualified_drivers(
+                        Project.objects.only("id", "code").get(pk=project_id),
+                        result.get("sensitivity"),
+                    ),
+                }
             tracker.set_result(summary)
     except TaskRunRefused:
         # Already recorded on the run by the tracker; a refusal is an answer, not
