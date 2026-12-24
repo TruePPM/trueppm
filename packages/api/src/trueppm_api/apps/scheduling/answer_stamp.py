@@ -39,8 +39,8 @@ def _api_version() -> str:
     return str(__version__)
 
 
-#: Engine-document fields that carry the team's velocity signal. The hash covers
-#: critical-path inputs only; velocity fields are not among them (ADR-0104).
+#: Engine-document fields the critical-path pass does not read, left out of the
+#: hash (ADR-0104).
 _VELOCITY_PROJECT_FIELDS = ("velocity_samples", "sprint_length_days")
 _VELOCITY_TASK_FIELDS = ("story_points",)
 

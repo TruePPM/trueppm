@@ -997,3 +997,13 @@ def _compare_with_the_program_pass(world: World, n: int) -> None:
         assert derived.value == getattr(world.b1, quantity).isoformat()
         assert sum(c.is_binding for c in derived.contributions) == 1
     assert result.project_finish == max(t.early_finish for t in rows.values())
+
+
+@pytest.mark.parametrize("schedule", ["read", "none"])
+def test_the_driving_chain_input_hash_follows_the_schedule_scope(
+    held: World, schedule: str
+) -> None:
+    held.client = _as_agent(held, schedule=schedule)
+    body = held.get("schedule/driving-chain/", task_id=str(held.b1.pk))
+    assert body["computable"] is True
+    assert ("input_hash" in body["_provenance"]) == (schedule == "read")

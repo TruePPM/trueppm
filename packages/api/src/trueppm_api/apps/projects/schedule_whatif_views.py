@@ -223,6 +223,8 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
             "dependencies": (
                 "verdict.recompute.external_inputs.links",
                 "verdict.recompute.external_inputs.links_without_dates",
+                # A recompute hashes the moved project, dependency list included.
+                "_provenance.input_hash",
             )
         }
     }

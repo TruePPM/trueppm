@@ -53,7 +53,7 @@ from trueppm_api.apps.access.permissions import (
     declare_scope_in_body,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
-from trueppm_api.apps.projects.agent_scope import apply_agent_strips
+from trueppm_api.apps.projects.agent_scope import agent_lacks_read, apply_agent_strips
 from trueppm_api.apps.projects.mcp_settings import mcp_excluded_project_ids
 from trueppm_api.apps.projects.metric_provenance import (
     forecast_commitment_facts,
@@ -3535,6 +3535,22 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
         )
 
 
+def _stamp_driving_chain(
+    request: Request, payload: dict[str, Any], sched_project: Any
+) -> dict[str, Any]:
+    """:func:`stamp_answer` over the whole engine document, hash served per scope.
+
+    The view is in the Dependencies area, while the hashed document is the whole
+    schedule, so ``input_hash`` is served to an agent only if it also reads Schedule.
+    """
+    from trueppm_api.apps.scheduling.answer_stamp import stamp_answer
+
+    stamped = stamp_answer(payload, engine_inputs=sched_project.to_dict())
+    if agent_lacks_read(request, "schedule"):
+        del stamped["_provenance"]["input_hash"]
+    return stamped
+
+
 class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
     """The bounded driving chain through one task, from one CPM pass (ADR-1381, #4891).
 
@@ -3611,7 +3627,6 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
         from trueppm_api.apps.projects.near_critical_threshold import (
             resolve_effective_near_critical_threshold,
         )
-        from trueppm_api.apps.scheduling.answer_stamp import stamp_answer
         from trueppm_api.apps.scheduling.driving_chain import (
             DEFAULT_DEPTH,
             DRIVING_CHAIN_SCHEMA_VERSION,
@@ -3706,7 +3721,7 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
                         "edges": [],
                         "external_predecessors": [],
                     }
-                    return Response(stamp_answer(payload, engine_inputs=sched_project.to_dict()))
+                    return Response(_stamp_driving_chain(request, payload, sched_project))
 
                 result = schedule(sched_project)
             chain = build_driving_chain(
@@ -3736,7 +3751,7 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
                     hidden_project_ids=_hidden_from_agent(request),
                 )[:NODE_CAP],
             }
-            stamped = stamp_answer(payload, engine_inputs=sched_project.to_dict())
+            stamped = _stamp_driving_chain(request, payload, sched_project)
         except (CyclicDependencyError, ValueError) as exc:
             # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)

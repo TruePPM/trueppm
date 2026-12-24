@@ -427,13 +427,13 @@ def _check_deadline(deadline: float | None) -> None:
     """Raise :class:`SimulationTimeExceeded` once ``time.monotonic()`` passes ``deadline``.
 
     The simulation is vectorized, so it cannot stop mid-array: it checks at phase
-    boundaries (before and after sampling, before each calendar's working-day index, before each new
-    lag-delta array, before each
-    forward-pass chunk, before the distribution build, before the tornado, before each
-    target result and before the cost result). With a deadline the pass runs in
-    about ``_MC_DEADLINE_MIN_CHUNKS`` chunks of ``ceil(runs / 8)`` runs each (fewer
-    for small run counts), a project with a milestone or zero-base task on a
-    non-working ``actual_start`` included (#5269).
+    boundaries (before and after sampling, after the team capacity draw, before
+    each calendar's working-day index, before each new lag-delta array, before
+    each forward-pass chunk, before the distribution build, before the tornado,
+    before each target result and before the cost result). With a deadline the
+    pass runs in about ``_MC_DEADLINE_MIN_CHUNKS`` chunks of ``ceil(runs / 8)``
+    runs each (fewer for small run counts), a project with a milestone or
+    zero-base task on a non-working ``actual_start`` included (#5269).
     A deadline is therefore a bound to within one phase or chunk, not to the
     millisecond. A call already past its deadline raises before it samples anything.
     """
@@ -807,9 +807,11 @@ def monte_carlo(
         deadline:  A :func:`time.monotonic` timestamp after which the run stops
                    with :class:`SimulationTimeExceeded`, or ``None`` (the default)
                    for no time limit. Checked at phase boundaries — before and after
-                   sampling, before each forward-pass chunk, before the distribution
-                   is built and before the sensitivity tornado — so a run can
-                   overshoot it by up to one phase. An
+                   sampling, after the team capacity draw, before each calendar's
+                   working-day index, before each new lag-delta array, before each
+                   forward-pass chunk, before the distribution is built, before the
+                   sensitivity tornado, before each target result and before the
+                   cost result — so a run can overshoot it by up to one phase. An
                    embedder on a request path passes ``time.monotonic() + budget``.
                    It does not change any computed value: a run that finishes in
                    time returns exactly what it would have without one.

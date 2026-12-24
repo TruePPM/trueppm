@@ -910,3 +910,29 @@ def test_p95_latency(client: APIClient, viewer: Any, cal: Calendar, mode: str) -
         f"schedule whatif {mode} p95={p95:.0f}ms over {len(samples)} runs ({size} tasks, 50 moves)"
     )
     assert p95 < 5000
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("dependencies", ["read", "none"])
+def test_input_hash_follows_the_dependencies_scope(
+    client: APIClient, viewer: Any, cal: Calendar, dependencies: str
+) -> None:
+    project = _project(cal, viewer)
+    task = _task(project, date(2026, 3, 2), date(2026, 3, 6))
+    moves = [_move(task, date(2026, 3, 9), date(2026, 3, 13))]
+    raw = _read_token(viewer)
+    token = ApiToken.objects.get(owner=viewer)
+    patched = client.patch(
+        f"/api/v1/agents/{token.pk}/scope/",
+        {"scope": {"dependencies": dependencies}},
+        format="json",
+    )
+    assert patched.status_code == 200, patched.data
+    agent = APIClient()
+    agent.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+
+    # Twice: the second answer comes from the cache, which holds the whole payload.
+    for _ in range(2):
+        resp = _post(agent, project, moves, mode="recompute")
+        assert resp.status_code == 200, resp.content
+        assert ("input_hash" in resp.data["_provenance"]) == (dependencies == "read")
