@@ -110,6 +110,19 @@ describe('MyWorkTaskRow reference (#2671)', () => {
   });
 });
 
+describe('MyWorkTaskRow story points (#2211)', () => {
+  it('renders no unnamed image when the task has no points', () => {
+    wrap(<MyWorkTaskRow task={BASE} />);
+    for (const img of screen.queryAllByRole('img')) expect(img).toHaveAccessibleName();
+    expect(screen.queryByRole('img', { name: /story points/ })).not.toBeInTheDocument();
+  });
+
+  it('names the points when the task has them', () => {
+    wrap(<MyWorkTaskRow task={{ ...BASE, story_points: 5, remaining_points: 2 }} />);
+    expect(screen.getByRole('img', { name: '5 story points, 2 remaining' })).toBeInTheDocument();
+  });
+});
+
 describe('MyWorkTaskRow blocker badge (ADR-0124 #1135)', () => {
   it('renders no blocker badge when not blocked', () => {
     wrap(<MyWorkTaskRow task={BASE} />);

@@ -113,11 +113,11 @@ describe('BoardSprintHeader (#1138)', () => {
     expect(screen.getByLabelText(/Sprint 24.*Day 7 of 14/)).toBeInTheDocument();
   });
 
-  it('renders the goal line with the full text in title + aria-label', () => {
+  it('renders the goal line with the full text readable and in the title', () => {
     const sprint = makeSprint({ goal: 'Ship the planning bridge' });
     mockSprintData(sprint);
     renderWithProviders(<BoardSprintHeader sprint={sprint} projectId="p-1" />);
-    const goal = screen.getByLabelText('Ship the planning bridge');
+    const goal = screen.getByText('Ship the planning bridge');
     expect(goal).toHaveAttribute('title', 'Ship the planning bridge');
     expect(goal).toHaveClass('truncate');
   });

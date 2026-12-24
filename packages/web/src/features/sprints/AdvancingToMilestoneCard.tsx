@@ -461,7 +461,9 @@ function DaysOutChip({ targetIso }: { targetIso: string }) {
     <span
       role="img"
       className={`tppm-mono inline-flex items-center px-2 py-0.5 rounded border bg-transparent text-xs ${className}`}
-      aria-label={`${days} days until milestone`}
+      aria-label={
+        days < 0 ? `${Math.abs(days)} days overdue for milestone` : `${days} days until milestone`
+      }
     >
       {label}
     </span>

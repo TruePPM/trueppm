@@ -3809,7 +3809,6 @@ function TaskNameLabel(props: TaskNameContentProps) {
           clipped cell. Everything that may yield shrinks far faster instead, so
           the name gets all the room the fixed-width controls leave. */}
       <span
-        role="img"
         className={`min-w-0 shrink truncate ${isCriticalStyle} ${isSummaryStyle}`}
         data-testid="row-task-name"
         title={
@@ -3820,18 +3819,22 @@ function TaskNameLabel(props: TaskNameContentProps) {
           // notes freshness signal (ADR-0143, issue 740) rides on the row name.
           (task.latestNoteAt ? `  ·  last note ${formatRelative(new Date(task.latestNoteAt))}` : '')
         }
-        aria-label={`${task.wbs} ${task.name}${task.isCritical ? ' (critical path)' : ''}${task.assignees.length > 0 ? ` — assigned to ${task.assignees.map((a) => a.name).join(', ')}` : ''}${task.latestNoteAt ? `, last note ${formatRelative(new Date(task.latestNoteAt))}` : ''}`}
       >
         {/* An `@name` left in the committed name matched nobody on the roster — it is
             underlined rather than hidden so the author can see and correct it
-            (ADR-0774 §6). `aria-label` above already carries the plain name, so the
-            per-token annotation adds signal without duplicating the row's label. */}
+            (ADR-0774 §6). */}
         <UnresolvedTokenName
           name={task.name}
           pool={resourcePool ?? []}
           tasks={authoringCandidates?.tasks}
           phases={authoringCandidates?.phases}
         />
+      </span>
+      {/* A sibling, not a child, so the name's own text stays exactly the name.
+          Not an `aria-label` on the name: that would replace the per-token
+          "unresolved" / "overridden" text above (#2211). */}
+      <span className="sr-only">
+        {`${task.isCritical ? ' (critical path)' : ''}${task.assignees.length > 0 ? ` — assigned to ${task.assignees.map((a) => a.name).join(', ')}` : ''}${task.latestNoteAt ? `, last note ${formatRelative(new Date(task.latestNoteAt))}` : ''}`}
       </span>
       {task.latestNoteAt && (
         <span

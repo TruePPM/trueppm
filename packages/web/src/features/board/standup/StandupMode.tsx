@@ -164,7 +164,7 @@ function Header({
         {goal !== '' && (
           <p className="mt-1 flex items-center gap-1.5 text-sm text-neutral-text-secondary">
             <TargetIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span role="img" className="truncate" title={goal} aria-label={goal}>
+            <span className="truncate" title={goal}>
               {goal}
             </span>
           </p>

@@ -402,7 +402,7 @@ describe('TaskListRow', () => {
     expect(screen.getByLabelText('unscheduled')).toBeInTheDocument();
   });
 
-  it('critical task has aria-label mentioning critical path', () => {
+  it('critical task announces the critical path as screen-reader text', () => {
     renderWithRouter(
       <TaskListRow
         task={{ ...base, isCritical: true }}
@@ -412,7 +412,7 @@ describe('TaskListRow', () => {
         {...defaultTreeProps}
       />,
     );
-    expect(screen.getByLabelText(/critical path/i)).toBeInTheDocument();
+    expect(screen.getByText('(critical path)')).toHaveClass('sr-only');
   });
 
   // Rule-49 (issue 734): the critical-path signal is not color-only — the task
@@ -735,7 +735,21 @@ describe('TaskListRow', () => {
         visible={defaultVisible}
       />,
     );
-    expect(screen.getByLabelText(/assigned to Alice, Bob/i)).toBeInTheDocument();
+    expect(screen.getByText(/assigned to Alice, Bob/i)).toBeInTheDocument();
+  });
+
+  it('keeps an unresolved token announced inside the task name (#2211)', () => {
+    renderWithRouter(
+      <TaskListRow
+        task={{ ...base, name: 'Draft @nobody' }}
+        level={1}
+        widths={defaultWidths}
+        visible={defaultVisible}
+      />,
+    );
+    const token = screen.getByLabelText('@nobody — unresolved');
+    // An image role on any ancestor would make the annotation presentational.
+    expect(token.parentElement?.closest('[role="img"]')).toBeNull();
   });
 
   it('does not render assignee chips for summary tasks', () => {

@@ -369,7 +369,7 @@ function SprintEffortFieldset({
           role="img"
           className="w-24 h-9 flex items-center justify-center text-sm text-neutral-text-primary
                 tppm-mono border border-neutral-border/50 rounded-control bg-neutral-surface-raised"
-          aria-label="Committed story points (read-only)"
+          aria-label={`Committed story points (read-only): ${task.storyPoints ?? 'not set'}`}
         >
           {task.storyPoints ?? '—'}
         </span>

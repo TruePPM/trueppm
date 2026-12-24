@@ -92,12 +92,11 @@ function TaskRowName({
             </Tooltip>
           )}
           <span
-            role="img"
             className={`text-sm truncate ${task.isSummary ? 'font-semibold' : ''} text-neutral-text-primary`}
-            aria-label={`${task.name}${phase !== '—' ? `, ${phase}` : ''}`}
           >
             {task.name}
           </span>
+          {phase !== '—' && <span className="sr-only">, {phase}</span>}
           {phase !== '—' && (
             <span
               className="text-xs text-neutral-text-disabled flex-shrink-0 hidden md:inline"
