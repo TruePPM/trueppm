@@ -1,8 +1,9 @@
 """Admission control for Monte Carlo runs (#2839).
 
-Two paths run ``trueppm_scheduler.monte_carlo()``: the Celery task behind
-``run_monte_carlo`` (one simulation, off the request thread since #2273) and
-``MonteCarloWhatIfView`` (two, back to back, still inline in the request). The
+Three paths run ``trueppm_scheduler.monte_carlo()``: the Celery task behind
+``run_monte_carlo`` (one simulation, off the request thread since #2273),
+``MonteCarloWhatIfView`` (two, back to back, still inline in the request) and
+``ProjectTemplatePreviewView`` (at most one, inline in the request). The
 engine caps ``runs`` (``MC_SIMULATION_CAP``) and ``n_tasks``
 (``MC_TASK_CAP``) separately, but the simulation's working set is three live
 ``(runs, n_tasks)`` float64 matrices plus temporaries, so what it costs — in
@@ -12,8 +13,10 @@ the **product** ``runs x n_tasks``. Capping each dimension leaves the product at
 single process. This module caps the product (``MC_CELL_CAP``) and the number of
 simulations one process runs at once (``MC_MAX_CONCURRENT``). The slot is a
 per-process semaphore, so it only binds where one process runs several at once —
-the threaded API serving what-ifs. A prefork Celery child runs one task at a time
-and never contends for it; there, worker concurrency is the bound.
+the threaded API serving what-ifs and template previews. A prefork Celery child
+runs one task at a time and never contends for it; there, worker concurrency is
+the bound. Unlike the what-if, the template preview stays inside its request
+transaction, so it keeps its database connection while it waits and computes.
 
 Both are memory-safety bounds, not edition gates: refusals here are 400 / 503,
 as are the per-dimension run/task caps (400, #4652).

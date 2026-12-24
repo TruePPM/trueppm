@@ -2,14 +2,15 @@
 
 The schedule derivation, the driving chain, the program schedule, the recompute
 what-if, the finish causes on the baseline-variance and commitment-status reads, the bug
-report and the commit of a draft that an accepted link from another committed project in
-its program feeds each run a full ``schedule()`` pass on the request thread, in the same
-process that serves WebSockets. So does building a single project's network when accepted
-links from other projects feed it, so a view takes its slot before the build.
-Their per-user throttles bound each account, not the process:
+report, the template preview and the commit of a draft that an accepted link from another
+committed project in its program feeds each run a full ``schedule()`` pass on the request
+thread, in the same process that serves WebSockets. So does building a single project's
+network when accepted links from other projects feed it, so a view takes its slot before
+the build. Their per-user throttles bound each account, not the process:
 enough users at once could occupy every worker thread with CPM. This is the per-process
 bound, the same shape as :mod:`.mc_admission` but with its own slot pool so a
-running simulation does not make a derivation wait, or the reverse.
+running simulation does not make a derivation wait, or the reverse. The template
+preview keeps its database connection while it waits for a slot and computes.
 """
 
 from __future__ import annotations

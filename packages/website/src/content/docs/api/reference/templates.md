@@ -172,17 +172,18 @@ forecast.
 }
 ```
 
-- **The dates are the ones `apply` gives.** A project created the same day with this
-  start and calendar gets the same dates, float and critical path. Work is never
-  scheduled before today, so a start in the past gives later dates; `status_date` is the
-  day used.
+- **The dates are the ones `apply` gives for a project created outside any program.**
+  Such a project, created the same day with this start and calendar, gets the same dates,
+  float and critical path. Work is never scheduled before today, so a start in the past
+  gives later dates; `status_date` is the day used.
 - **Percentiles can differ slightly after a real apply.** The same request returns the
   same percentiles all day, but a real project draws its own random sample.
 - **`p50`, `p80` and `p95` are `null` when there is no range to forecast.**
   `forecast_diagnostic.reason` says why, with the same codes a Monte Carlo run uses, such
   as `no_estimates`. `cpm_finish` is still there.
 - **`calendar.source`** is `project` for the calendar you sent. Otherwise it names where
-  the calendar was inherited from: `program`, `workspace` or `system_default`.
+  the calendar was inherited from: `workspace` or `system_default`. A program's calendar
+  is not used, even when the template belongs to a program.
 - **`tasks[].id`** is stable for the template's row. It is not the id of a task that
   `apply` will create.
 

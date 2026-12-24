@@ -1560,15 +1560,18 @@ MC_CELL_CAP: int | None = 2_500_000
 # each, this bounds how many stack. 2 x ~117 MB keeps a full-size burst far inside
 # the 2 GiB default worker limit. A request waits up to 10 s for a slot, then gets
 # 503 + Retry-After. Per process, so N workers admit N x this. None = unbounded.
-# Since #2273 this binds the threaded API's what-if path; a prefork Celery child
-# runs one POST /monte-carlo/ simulation at a time, so worker concurrency bounds those.
+# Since #2273 this binds the threaded API's what-if and template preview paths; a
+# prefork Celery child runs one POST /monte-carlo/ simulation at a time, so worker
+# concurrency bounds those. Unlike the what-if, the preview keeps its database
+# connection while it waits and computes.
 MC_MAX_CONCURRENT: int | None = 2
 
 # CPM passes one API process computes inside a request at once (#4657): schedule
-# derivation, driving chain and program schedule. The per-user throttles bound an
-# account; this bounds the process, which also serves WebSockets. A request waits
-# up to 5 s for a slot, then gets 503 + Retry-After. Per process, so N workers
-# admit N x this. None = unbounded.
+# derivation, driving chain, program schedule, template preview and draft commit.
+# The per-user throttles bound an account; this bounds the process, which also
+# serves WebSockets. A request waits up to 5 s for a slot, then gets 503 +
+# Retry-After. Per process, so N workers admit N x this. None = unbounded.
+# The template preview keeps its database connection while it waits and computes.
 CPM_ON_READ_MAX_CONCURRENT: int | None = 2
 
 # Wall-clock budget for one simulation, in seconds (#4496) — a worker run or a what-if. The
