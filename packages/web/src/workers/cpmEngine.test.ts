@@ -536,8 +536,8 @@ describe('runCpmForwardPass — ADR-0132 progress semantics', () => {
       const { results } = runCpmForwardPass(tasks, edges, 'C', '2026-04-06');
       const byId = (id: string) => results.find((r) => r.taskId === id)!;
 
-      // The drag target itself is pinned — the drop is ignored, exactly as the
-      // server ignores `planned_start` on a task with recorded actuals.
+      // The drag target itself is pinned, and this drop is past its recorded
+      // finish: painting from it would invert the bar, so the bar stays.
       expect(byId('C').earlyStart).toBe('2026-01-12');
       expect(byId('C').earlyFinish).toBe('2026-01-16');
       // …and its finish still constrains D: Jan 17 is a Saturday → Jan 19.
@@ -1667,6 +1667,40 @@ describe('runCpmResizeForwardPass', () => {
     ];
     const { results } = runCpmResizeForwardPass(tasks, [], 'A', 8);
     expect(results.find((r) => r.taskId === 'A')!.earlyFinish).toBe('2025-01-10');
+  });
+
+  it.each([
+    { statusDate: '2025-01-20', finish: '2025-01-15' },
+    { statusDate: '2025-01-13', finish: '2025-01-13' },
+  ])(
+    'derives the unrecorded finish of done work from its new duration, by the data date $statusDate',
+    ({ statusDate, finish }) => {
+      const tasks: CpmTask[] = [
+        task('A', '2025-01-06', '2025-01-10', { isComplete: true, actualStart: '2025-01-06' }),
+      ];
+      const { results } = runCpmResizeForwardPass(
+        tasks,
+        [],
+        'A',
+        8,
+        undefined,
+        statusDate,
+        '2025-01-01',
+      );
+      expect(results[0]).toMatchObject({ earlyStart: '2025-01-06', earlyFinish: finish });
+    },
+  );
+
+  it('paints done work from a drop inside its recorded span, and keeps its finish', () => {
+    const tasks: CpmTask[] = [
+      task('A', '2025-01-06', '2025-01-10', {
+        isComplete: true,
+        actualStart: '2025-01-06',
+        actualFinish: '2025-01-10',
+      }),
+    ];
+    const { results } = runCpmForwardPass(tasks, [], 'A', '2025-01-08');
+    expect(results[0]).toMatchObject({ earlyStart: '2025-01-08', earlyFinish: '2025-01-10' });
   });
 
   it.each([0, -3])(

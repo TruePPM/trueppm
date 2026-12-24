@@ -7350,10 +7350,18 @@ def _attach_milestone_rollups(tasks: list[Task]) -> None:
 #: 8,000 tasks when the 2026-09-16 capacity run measured it (18 MB).
 SCHEDULE_BOOTSTRAP_MAX_TASKS = 20_000
 
-#: Columns the bootstrap loads. ``sprint`` loads the FK id only (the serializer emits
-#: the pk without fetching the row). Everything else ``Task`` holds stays deferred.
+#: Columns the bootstrap loads. ``sprint`` is emitted as the FK id; the three joined
+#: sprint columns are what ``effective_start_floor`` reads (ADR-0168), so the row needs
+#: no query of its own. Everything else ``Task`` holds stays deferred.
 # ``assignee`` orders the nested assignments (#5366); deferred, it costs one query per row.
-_SCHEDULE_ROW_LOAD_FIELDS: tuple[str, ...] = (*TASK_SCHEDULE_ROW_COLUMNS, "project", "assignee")
+_SCHEDULE_ROW_LOAD_FIELDS: tuple[str, ...] = (
+    *TASK_SCHEDULE_ROW_COLUMNS,
+    "project",
+    "assignee",
+    "sprint__start_date",
+    "sprint__state",
+    "sprint__is_deleted",
+)
 
 
 def _attach_schedule_hierarchy(tasks: list[Task], project_id: uuid.UUID) -> None:
@@ -8238,6 +8246,7 @@ class TaskViewSet(
 
         rows_qs = (
             narrowed.select_related(None)
+            .select_related("sprint")
             .prefetch_related(None)
             .only(*_SCHEDULE_ROW_LOAD_FIELDS)
             .prefetch_related(

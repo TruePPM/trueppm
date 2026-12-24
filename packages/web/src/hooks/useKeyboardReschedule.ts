@@ -43,6 +43,8 @@ export interface UseKeyboardRescheduleOptions {
   engine: GanttEngine | null;
   tasks: Task[];
   links: TaskLink[];
+  /** Links into these tasks from another project of the program (#5462). */
+  externalLinks?: TaskLink[];
   /** Polite aria-live ref — shared with useDragCpm for milestone slip messages. */
   ariaLiveRef: RefObject<HTMLDivElement | null>;
   /**
@@ -118,6 +120,7 @@ export function useKeyboardReschedule({
   engine,
   tasks,
   links,
+  externalLinks,
   ariaLiveRef,
   ariaAssertiveRef,
   keyboardModeRef,
@@ -130,6 +133,8 @@ export function useKeyboardReschedule({
 }: UseKeyboardRescheduleOptions): void {
   const workerRef = useRef<Worker | null>(null);
   const seqRef = useRef(0);
+  /** The last nudge sentence, which the worker's reply may add the hold to. */
+  const nudgeTextRef = useRef('');
 
   // Per-drag state kept in refs to avoid stale closure issues
   const selectedTaskIdRef = useRef<string | null>(null);
@@ -143,6 +148,8 @@ export function useKeyboardReschedule({
   const linksRef = useRef(links);
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   useEffect(() => { linksRef.current = links; }, [links]);
+  const externalLinksRef = useRef(externalLinks);
+  useEffect(() => { externalLinksRef.current = externalLinks; }, [externalLinks]);
   // Same stable-ref treatment: read inside an engine event callback, and a
   // status-date change must not tear down and rebuild the key bindings.
   const statusDateRef = useRef(statusDate ?? null);
@@ -176,6 +183,12 @@ export function useKeyboardReschedule({
 
       updatePreview(msg.results, msg.worstMilestone, msg.overflowCount);
 
+      // Only the worker knows the hold, so it follows the nudge sentence (rule 325).
+      // A reply landing after Enter or Escape must not overwrite their announcement.
+      if (msg.heldByOtherProject && keyboardModeRef.current && ariaAssertiveRef.current) {
+        ariaAssertiveRef.current.textContent = `${nudgeTextRef.current}, held by a task in another project`;
+      }
+
       // Polite announcement of the most-moved milestone (rule 30 pattern)
       if (ariaLiveRef.current && msg.worstMilestone) {
         ariaLiveRef.current.textContent = milestoneDeltaAnnouncement(msg.worstMilestone);
@@ -186,7 +199,7 @@ export function useKeyboardReschedule({
       worker.terminate();
       workerRef.current = null;
     };
-  }, [engine, updatePreview, ariaLiveRef]);
+  }, [engine, updatePreview, ariaLiveRef, ariaAssertiveRef, keyboardModeRef]);
 
   // Track the selected task via engine.on('selection-change') (rule 55: always unsubscribe)
   useEffect(() => {
@@ -216,7 +229,12 @@ export function useKeyboardReschedule({
         newDelta,
         resolveWorkingDayPredicate(calendarRef.current),
       );
-      const subgraph = buildSubgraph(taskId, tasksRef.current, linksRef.current);
+      const subgraph = buildSubgraph(
+        taskId,
+        tasksRef.current,
+        linksRef.current,
+        externalLinksRef.current,
+      );
       const seq = ++seqRef.current;
 
       const msg: RecalcMessage = {
@@ -236,12 +254,11 @@ export function useKeyboardReschedule({
       if (ariaAssertiveRef.current) {
         const absDelta = Math.abs(newDelta);
         const direction = newDelta > 0 ? 'later' : newDelta < 0 ? 'earlier' : 'original';
-        if (newDelta === 0) {
-          ariaAssertiveRef.current.textContent = 'Back to original start date';
-        } else {
-          ariaAssertiveRef.current.textContent =
-            `${absDelta} working day${absDelta === 1 ? '' : 's'} ${direction}`;
-        }
+        nudgeTextRef.current =
+          newDelta === 0
+            ? 'Back to original start date'
+            : `${absDelta} working day${absDelta === 1 ? '' : 's'} ${direction}`;
+        ariaAssertiveRef.current.textContent = nudgeTextRef.current;
       }
     };
 

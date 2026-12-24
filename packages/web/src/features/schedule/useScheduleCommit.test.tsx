@@ -224,7 +224,7 @@ function renderCommit(
     { wrapper: Wrapper },
   );
 
-  return { ...view, ariaAssertiveRef, canvasContainerRef };
+  return { ...view, ariaAssertiveRef, canvasContainerRef, qc };
 }
 
 beforeEach(() => {
@@ -291,6 +291,7 @@ describe('useScheduleCommit', () => {
       draggedStart: string,
       draggedStartFor: string,
       draggedAtDayEnd = false,
+      heldByOtherProject = false,
     ): void {
       useDragStore.setState({
         cascade: {
@@ -300,6 +301,7 @@ describe('useScheduleCommit', () => {
           draggedStart,
           draggedAtDayEnd,
           draggedStartFor,
+          heldByOtherProject,
         },
       });
     }
@@ -367,6 +369,44 @@ describe('useScheduleCommit', () => {
       expect(ariaAssertiveRef.current?.textContent).toBe(
         'Reschedule not applied. This task cannot start before Jan 12.',
       );
+    });
+
+    it('commits a drop that only another project holds, showing the task held', async () => {
+      const engine = new ControllableEngine();
+      const { result } = renderCommit(engine, { tasks: [TASK_FRIDAY_FINISH] });
+      heldBy('tf', '2026-01-12', '2026-01-04', false, true);
+      act(() => engine.emit('drag-task-end', { id: 'tf', left: 3, cancelled: false }));
+      // The preview still shows the hold; the write carries the drop.
+      expect(result.current.state).toMatchObject({
+        newStart: '2026-01-12',
+        plannedStart: '2026-01-05',
+        action: { newStartIso: '2026-01-12', heldSaveIso: '2026-01-05' },
+      });
+      expect(useScheduleStore.getState().scheduleActionToast).toBeNull();
+      act(() => result.current.handleConfirm());
+      await waitFor(() =>
+        expect(patchMock).toHaveBeenCalledWith(
+          '/tasks/tf/',
+          { planned_start: '2026-01-05' },
+          { demoRefusalHandled: true },
+        ),
+      );
+      await waitFor(() =>
+        expect(useScheduleStore.getState().scheduleActionToast?.message).toBe(
+          'Saved: start no earlier than Jan 5.',
+        ),
+      );
+    });
+
+    it('names the saved date when another project holds only part of the move', () => {
+      const engine = new ControllableEngine();
+      const { result } = renderCommit(engine);
+      heldBy('t1', '2026-01-08', '2026-01-04', false, true);
+      act(() => engine.emit('drag-task-end', { id: 't1', left: 3, cancelled: false }));
+      expect(result.current.state!.action).toMatchObject({
+        newStartIso: '2026-01-08',
+        heldSaveIso: '2026-01-05',
+      });
     });
 
     it('ignores a reply that lands after the popover opened — it keeps the raw drop', () => {
@@ -479,6 +519,30 @@ describe('useScheduleCommit', () => {
           milestoneAtDayEnd: true,
         });
         expect(result.current.state!.newStart).toBe('2026-01-06');
+      });
+
+      it('leaves a milestone another project holds exactly where it was in the cache', async () => {
+        const engine = new ControllableEngine();
+        const atEnd: Task = {
+          ...M,
+          milestoneAtDayEnd: true,
+          baselineFinish: '2026-01-12',
+          baselineFinishVarianceDays: 1,
+        };
+        const { result, qc } = renderCommit(engine, { tasks: [atEnd] });
+        qc.setQueryData<Task[]>(['tasks', 'p1'], [atEnd]);
+        heldBy('m', '2026-01-13', '2026-01-06', true, true);
+        act(() => engine.emit('drag-task-end', { id: 'm', left: 5, cancelled: false }));
+        act(() => result.current.handleConfirm());
+        await waitFor(() => expect(result.current.state).toBeNull());
+        expect(patchMock).toHaveBeenCalledTimes(1);
+        // The server holds it too, moves no date and sends no delta for the row.
+        expect(qc.getQueryData<Task[]>(['tasks', 'p1'])![0]).toMatchObject({
+          start: '2026-01-13',
+          finish: '2026-01-13',
+          milestoneAtDayEnd: true,
+          baselineFinishVarianceDays: 1,
+        });
       });
 
       it('opens no popover when the hold is the milestone’s current instant', () => {
@@ -1936,7 +2000,10 @@ describe('useScheduleCommit — reschedules land on the composed calendar (#4170
   it('snap-to-floor steps off a holiday floor and draws a working-day finish', async () => {
     const engine = new ControllableEngine();
     const { result } = renderCommit(engine, {
-      calendar: { working_days: 0b0011111, exceptions: [{ start: '2026-01-20', end: '2026-01-20' }] },
+      calendar: {
+        working_days: 0b0011111,
+        exceptions: [{ start: '2026-01-20', end: '2026-01-20' }],
+      },
       projectStartDate: '2026-01-20',
       effectiveFloorDate: '2026-01-20',
     });

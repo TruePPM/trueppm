@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { buildSubgraph } from '@/features/schedule/buildSubgraph';
-import type { Task } from '@/types';
+import type { Task, TaskLink } from '@/types';
 import {
   prepareCpmForwardPass,
   runCpmForwardPass,
@@ -627,5 +627,180 @@ describe('#5461: a fixed milestone links from the midnight the stored schedule s
     expect(bar(results, 'A')).toEqual(['2027-03-04', '2027-03-08']);
     expect(bar(results, 'T5')).toEqual(['2027-03-16', '2027-03-16']);
     expect(worstMilestone).toBeNull();
+  });
+});
+
+/** A web task, so the case runs through the real `buildSubgraph` as a gesture does. */
+function webTask(
+  id: string,
+  start: string,
+  finish: string,
+  duration: number,
+  o: Partial<Task> = {},
+) {
+  return {
+    id,
+    wbs: id,
+    name: id,
+    start,
+    finish,
+    duration,
+    progress: 0,
+    parentId: null,
+    isCritical: false,
+    isComplete: false,
+    isSummary: false,
+    isMilestone: false,
+    status: 'NOT_STARTED',
+    assignees: [],
+    notes: '',
+    ...o,
+  } as Task;
+}
+
+function webLink(sourceId: string, targetId: string, o: Partial<TaskLink> = {}): TaskLink {
+  return {
+    id: `${sourceId}-${targetId}`,
+    sourceId,
+    targetId,
+    type: 'FS',
+    lag: 0,
+    isCritical: false,
+    ...o,
+  };
+}
+
+const PROJECT_START = '2027-03-01';
+
+function resize(
+  tasks: Task[],
+  links: TaskLink[],
+  external: TaskLink[],
+  id: string,
+  days: number,
+): PreviewTaskResult[] {
+  const g = buildSubgraph(id, tasks, links, external);
+  return runCpmResizeForwardPass(g.tasks, g.edges, id, days, null, null, PROJECT_START).results;
+}
+
+function drag(
+  tasks: Task[],
+  links: TaskLink[],
+  external: TaskLink[],
+  id: string,
+  drop: string,
+): PreviewTaskResult[] {
+  const g = buildSubgraph(id, tasks, links, external);
+  return runCpmForwardPass(g.tasks, g.edges, id, drop, null, null, PROJECT_START).results;
+}
+
+describe('#5460: a sprint task with no planned start is held at its sprint start', () => {
+  // A (10d) -FS-> B (3d); B's sprint starts 03-08 and B has no planned_start.
+  const a = webTask('A', '2027-03-01', '2027-03-12', 10);
+  const b = webTask('B', '2027-03-15', '2027-03-17', 3, {
+    plannedStart: null,
+    effectiveStartFloor: '2027-03-08',
+  });
+
+  it('stops a pulled-in successor at the sprint start', () => {
+    // Resize A from 10 to 3 days. Server: A 03-01 .. 03-03, B 03-08 .. 03-10.
+    const results = resize([a, b], [webLink('A', 'B')], [], 'A', 3);
+    expect(bar(results, 'A')).toEqual(['2027-03-01', '2027-03-03']);
+    expect(bar(results, 'B')).toEqual(['2027-03-08', '2027-03-10']);
+  });
+
+  it('does not hold the dragged task itself: the drop becomes its planned start', () => {
+    // Server: an explicit planned_start replaces the sprint floor. B alone, dropped 03-03.
+    const results = drag([b], [], [], 'B', '2027-03-03');
+    expect(bar(results, 'B')).toEqual(['2027-03-03', '2027-03-05']);
+  });
+
+  it('uses a planned start newer than the floor the last read carried', () => {
+    const redated = { ...b, plannedStart: '2027-03-10' };
+    const results = resize([a, redated], [webLink('A', 'B')], [], 'A', 3);
+    expect(bar(results, 'B')).toEqual(['2027-03-10', '2027-03-12']);
+  });
+
+  it('floors the early start of started work without moving its painted start', () => {
+    // B is 1 of 3 days in with no recorded start, so 2 days remain, from 03-15.
+    // Server: remaining work 03-08 .. 03-09; the span backs 3 days off to 03-05.
+    const started = {
+      ...b,
+      start: '2027-03-12',
+      finish: '2027-03-16',
+      progress: 33.4,
+      remainingDuration: 2,
+    };
+    const results = resize([a, started], [webLink('A', 'B')], [], 'A', 3);
+    expect(bar(results, 'B')).toEqual(['2027-03-05', '2027-03-09']);
+  });
+});
+
+describe('#5462: a predecessor in another project holds its successor', () => {
+  // A (10d) -FS-> B (3d). EXT (10d, another project, 03-01 .. 03-12) -> B.
+  const a = webTask('A', '2027-03-01', '2027-03-12', 10);
+  const b = webTask('B', '2027-03-15', '2027-03-17', 3);
+  const local = [webLink('A', 'B')];
+  const ext = { start: '2027-03-01', finish: '2027-03-12', isMilestone: false };
+  function incoming(o: Partial<TaskLink> = {}, card: Partial<typeof ext> = {}): TaskLink {
+    return webLink('EXT', 'B', {
+      externalPredecessor: { ...ext, milestoneAtDayEnd: false, ...card },
+      ...o,
+    });
+  }
+
+  it('keeps B behind EXT when A is shortened', () => {
+    // Resize A from 10 to 2 days. Server: B stays 03-15 .. 03-17.
+    const results = resize([a, b], local, [incoming()], 'A', 2);
+    expect(bar(results, 'A')).toEqual(['2027-03-01', '2027-03-02']);
+    expect(bar(results, 'B')).toEqual(['2027-03-15', '2027-03-17']);
+    // The anchor is an input, never a previewed bar.
+    expect(results.map((r) => r.taskId).sort()).toEqual(['A', 'B']);
+  });
+
+  it('holds the dragged task itself behind EXT', () => {
+    const results = drag([b], [], [incoming()], 'B', '2027-03-03');
+    expect(bar(results, 'B')).toEqual(['2027-03-15', '2027-03-17']);
+  });
+
+  it('lets B pull in as far as EXT allows', () => {
+    // EXT ends 03-05, so B may come back to 03-08 and no further.
+    const results = resize([a, b], local, [incoming({}, { finish: '2027-03-05' })], 'A', 2);
+    expect(bar(results, 'B')).toEqual(['2027-03-08', '2027-03-10']);
+  });
+
+  it('never pushes B later than the server stored it', () => {
+    // EXT's dates are newer than B's (its project recalculated first). Growing A by
+    // nothing must not announce a slip the edit did not cause.
+    const late = incoming({}, { finish: '2027-03-19' });
+    expect(bar(resize([a, b], local, [late], 'A', 9), 'B')).toEqual(['2027-03-15', '2027-03-17']);
+    const ff = incoming({ type: 'FF' }, { finish: '2027-03-24' });
+    expect(bar(resize([a, b], local, [ff], 'A', 9), 'B')).toEqual(['2027-03-15', '2027-03-17']);
+  });
+
+  it('holds a milestone behind a milestone in another project', () => {
+    // EXT is a gate shown at the end of 03-10; M follows it and A.
+    const m = webTask('M', '2027-03-12', '2027-03-12', 0, {
+      isMilestone: true,
+      milestoneAtDayEnd: true,
+    });
+    const gate = webLink('EXT', 'M', {
+      externalPredecessor: {
+        start: '2027-03-10',
+        finish: '2027-03-10',
+        isMilestone: true,
+        milestoneAtDayEnd: true,
+      },
+    });
+    const results = resize([a, m], [webLink('A', 'M')], [gate], 'A', 2);
+    expect(bar(results, 'M')).toEqual(['2027-03-10', '2027-03-10']);
+  });
+
+  it('expands a link into a phase onto its leaves', () => {
+    const phase = webTask('P', '2027-03-15', '2027-03-17', 3, { isSummary: true });
+    const leaf = { ...b, parentId: 'P' };
+    const toPhase = { ...incoming(), id: 'EXT-P', targetId: 'P' };
+    const results = resize([a, phase, leaf], local, [toPhase], 'A', 2);
+    expect(bar(results, 'B')).toEqual(['2027-03-15', '2027-03-17']);
   });
 });

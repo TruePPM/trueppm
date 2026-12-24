@@ -5202,6 +5202,15 @@ DURATION_IS_PLACEHOLDER_HELP = (
 )
 
 
+#: Shared by the full task row and the Schedule bootstrap row, which serve one value.
+EFFECTIVE_START_FLOOR_HELP = (
+    "The date the scheduler will not start this task before, or null when nothing holds it: "
+    "the task's own `planned_start`, else the start date of the sprint it is in. A milestone "
+    "takes no sprint floor, and neither does a task in a canceled or deleted sprint. "
+    "Read-only, derived from `planned_start` and the sprint."
+)
+
+
 class TaskSerializer(serializers.ModelSerializer[Task]):
     assignee = _TaskAssigneeField(
         queryset=get_user_model()._default_manager.all(), required=False, allow_null=True
@@ -5683,6 +5692,10 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
     # than re-deriving the rule from sprint state, so presentation and enforcement
     # call one predicate (ADR-0133's "one rule; it is called twice").
     dates_locked_by_sprint = serializers.SerializerMethodField()
+    # The start-no-earlier-than date the engine schedules this task with: its own
+    # ``planned_start``, else its sprint's start (ADR-0168). Served so a client that
+    # previews a move uses the server's floor instead of re-deriving it from the sprint.
+    effective_start_floor = serializers.SerializerMethodField()
     # The queryset is the membership rule (see the field class); who may change it to whom
     # is role-gated in _validate_on_behalf_of_change.
     on_behalf_of = _TaskOnBehalfOfField(
@@ -5828,6 +5841,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "can_log_time",
             # Server-derived sprint-sovereignty date lock (#2984)
             "dates_locked_by_sprint",
+            # Engine start floor: planned_start, else the sprint start (ADR-0168)
+            "effective_start_floor",
             # Per-task custom-field values (#2143) — flat {field_id: value} map.
             "custom_fields",
             # Seed provenance (ADR-0786, #2730). All read-only and server-owned.
@@ -7767,6 +7782,16 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             return False
         sprint = obj.sprint
         return sprint is not None and sprint.state in _SPRINT_STATES_LOCKING_DATES
+
+    @extend_schema_field(
+        serializers.DateField(allow_null=True, help_text=EFFECTIVE_START_FLOOR_HELP)
+    )
+    def get_effective_start_floor(self, obj: Task) -> str | None:
+        """The engine's start floor (ADR-0168), from the function the engine input uses."""
+        from trueppm_api.apps.scheduling.services import effective_start_floor
+
+        floor = effective_start_floor(obj)
+        return floor.isoformat() if floor is not None else None
 
     def get_can_delete(self, obj: Task) -> bool:
         """Authoritative per-task delete verdict (ADR-0133).
@@ -17150,6 +17175,7 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
     )
     status_source = serializers.SerializerMethodField()
     remaining_duration = serializers.SerializerMethodField()
+    effective_start_floor = serializers.SerializerMethodField()
     short_id_display = serializers.SerializerMethodField()
     assignments = TaskAssignmentSerializer(many=True, read_only=True)
     labels = TaskLabelChipSerializer(many=True, read_only=True)
@@ -17158,6 +17184,7 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
         model = Task
         fields = [
             *TASK_SCHEDULE_ROW_COLUMNS,
+            "effective_start_floor",
             "is_summary",
             "is_phase",
             "parent_id",
@@ -17194,6 +17221,13 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
     def get_remaining_duration(self, obj: Task) -> int:
         """Working days of remaining work (ADR-0752 §2), via the full serializer."""
         return self._full().get_remaining_duration(obj)
+
+    @extend_schema_field(
+        serializers.DateField(allow_null=True, help_text=EFFECTIVE_START_FLOOR_HELP)
+    )
+    def get_effective_start_floor(self, obj: Task) -> str | None:
+        """The engine's start floor, via the full serializer (ADR-0168)."""
+        return self._full().get_effective_start_floor(obj)
 
     def get_short_id_display(self, obj: Task) -> str:
         """Compact in-project reference, e.g. ``T-8`` (#2430), via the full serializer."""

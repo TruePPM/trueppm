@@ -146,6 +146,7 @@ UNMAPPED: dict[str, str] = {
     "TaskAssignment": "client view model mapped from TaskResource; the same-named component is a different request shape",
     "DragCascadeSummary": "client-only result of the in-browser drag preview",
     "DragPreviewResult": "client-only result of the in-browser drag preview",
+    "ExternalLinkAnchor": "client view model mapped from Dependency.predecessor_card (camelCase), not a wire shape",
     "ForecastDiagnostic": "client view model (camelCase), not a wire shape",
     "McBucket": "client view model (camelCase), not a wire shape",
     "McDeltaVsCpm": "client view model (camelCase), not a wire shape",
