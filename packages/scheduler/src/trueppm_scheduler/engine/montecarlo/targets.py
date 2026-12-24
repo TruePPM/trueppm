@@ -103,6 +103,7 @@ class _TargetCollector:
         distribution: Callable[[np.ndarray, date | None], list[date]],
         completed: dict[str, tuple[date, bool]],
         project: list[tuple[date, bool]],
+        check: Callable[[], None] = lambda: None,
     ) -> dict[str, TargetForecast]:
         """One :class:`TargetForecast` per target, in request order.
 
@@ -129,6 +130,7 @@ class _TargetCollector:
         out: dict[str, TargetForecast] = {}
         runs = self.shown.shape[0]
         for j, tid in enumerate(self.ids):
+            check()
             pinned = completed.get(tid)
             if pinned is not None:
                 reading = Percentile(date=pinned[0], at_day_start=pinned[1])

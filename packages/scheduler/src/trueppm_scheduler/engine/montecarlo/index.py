@@ -480,6 +480,7 @@ def _build_lag_delta_table(
     prev_ord_of: Callable[[int], int],
     milestone_ids: frozenset[str] = frozenset(),
     max_cells: int = MAX_LAG_DELTA_CELLS,
+    check: Callable[[], None] = lambda: None,
 ) -> dict[tuple[DependencyType, timedelta, int, int], np.ndarray | None]:
     """One shared lag-delta array per *distinct* ``(dep_type, lag, pred_cal, succ_cal)`` key.
 
@@ -505,12 +506,18 @@ def _build_lag_delta_table(
     An edge out of a live milestone (``milestone_ids``, #4079) needs no array: the
     forward pass carries each run's instant as a date and resolves those edges in
     date space (:func:`_mc_milestone_bounds`).
+
+    ``check`` is called before each new array, and raises to stop the build (the
+    caller's deadline).
     """
     k_arange = np.arange(index_size, dtype=np.float64)
 
     delta_by_key: dict[tuple[DependencyType, timedelta, int, int], np.ndarray | None] = {}
+    # A running total: recounting the arrays per new key is quadratic in the keys.
+    arrays = 0
 
     def ensure(dep_type: DependencyType, lag: timedelta, pred_key: int, succ_key: int) -> None:
+        nonlocal arrays
         key = (dep_type, lag, pred_key, succ_key)
         if key in delta_by_key:
             return
@@ -522,14 +529,15 @@ def _build_lag_delta_table(
         wd_ord_succ = wd_ord_by_cal[succ_key]
         # Reject before materialising the offending array: distinct keys x
         # index_size cells is the cost the span guard does not bound (#1201).
-        non_null = sum(1 for arr in delta_by_key.values() if arr is not None) + 1
-        if non_null * index_size > max_cells:
+        arrays += 1
+        if arrays * index_size > max_cells:
             raise InvalidScheduleInput(
                 f"Monte Carlo lag-delta table would exceed {max_cells:,} "
                 "cells (distinct dependency type/lag combinations x schedule span). "
                 "The dependency network has too many distinct lag values for the "
                 "span involved — reduce the variety of lags or split the project."
             )
+        check()
         delta_by_key[key] = _build_lag_delta(
             dep_type,
             lag,
