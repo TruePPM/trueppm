@@ -161,6 +161,12 @@ Planned for 0.5: `get_project` will return the server's own `health_band` (`on_t
 | `get_board_state` | `project_id` | The board's columns and their task cards for one project. |
 | `list_my_work` | — | Your assigned tasks across every project you belong to. |
 
+The `list_tasks` keys `q`, `owner`, `label`, `due`, `epic`, `critical` and `blocked`
+will need a server from the release that ships them, 0.5. An older server will ignore
+them and return unfiltered results. `owner` other than `me` will need Resources read,
+and `blocked` will need Dependencies read. Each `blocked` match will have `is_blocked`
+true (an unfinished predecessor) or `blocked_since` set (flagged by a person).
+
 ### Schedule & risk
 
 | Tool | Arguments | Returns |

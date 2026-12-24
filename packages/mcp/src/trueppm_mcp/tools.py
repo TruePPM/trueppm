@@ -1399,6 +1399,10 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Filters combine: a task must match every one given. ``status``, ``owner`` and
         ``label`` take several comma-separated values and match any of them.
 
+        ``q``, ``owner``, ``label``, ``due``, ``epic``, ``critical`` and ``blocked``
+        need a TruePPM server from the release that ships them. An older server
+        ignores them and returns unfiltered results.
+
         Returns an ``{items, total_count}`` envelope; ``truncated: true`` is added
         when more tasks match than were returned — narrow with a filter to see the
         rest rather than reasoning over a partial set.
@@ -1420,12 +1424,14 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             q: Words that must all appear in the task name. A task reference (``T-10``
                 or ``PLAT-T-10``) also matches that task.
             owner: ``me`` or resource UUIDs (``resource_id`` in ``assignments``).
+                Anyone other than ``me`` needs Resources read.
             label: Label UUIDs.
             due: ``overdue``: finish before today in the project, and not complete.
             epic: UUID of the epic the tasks belong to.
             critical: Only critical-path tasks when true.
-            blocked: When true, only tasks waiting on an unfinished predecessor or
-                flagged blocked by a person.
+            blocked: When true, only blocked tasks: each match has ``is_blocked`` true
+                (an unfinished predecessor) or ``blocked_since`` set (a person flagged
+                it). Needs Dependencies read.
         """
         _require_uuid("project_id", project_id)
         return await _list_tasks(
