@@ -9,12 +9,13 @@
  * two polarities rule 379 requires: the lock (a withheld affordance) engages
  * on unknown; the closed banner (a disclosure) stays silent until known.
  */
-import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiSprint } from '@/types';
 import { useBoardSprintScope } from './useBoardSprintScope';
 
 let mockSprints: ApiSprint[] = [];
+let mockDefault: string | null = null;
 let mockLoading = false;
 let mockError: Error | null = null;
 
@@ -30,7 +31,7 @@ vi.mock('@/hooks/useSprints', () => ({
 vi.mock('@/hooks/useDefaultBoardSprint', () => ({
   useDefaultBoardSprint: () => ({
     isLoading: false,
-    resolveDefault: () => null,
+    resolveDefault: () => mockDefault,
     persist: vi.fn(),
   }),
 }));
@@ -104,5 +105,42 @@ describe('useBoardSprintScope — sprint write-lock vs unresolved sprints (#3424
     const s = scope('sprint=sp-missing');
     expect(s.sprintStateUnknown).toBe(false);
     expect(s.sprintClosed).toBe(false);
+  });
+});
+
+describe('useBoardSprintScope — default kept out of the URL', () => {
+  beforeEach(() => {
+    mockSprints = [sprint('s1', 'ACTIVE')];
+    mockLoading = false;
+    mockError = null;
+    mockDefault = 's1';
+  });
+  afterEach(() => {
+    mockDefault = null;
+  });
+  const mount = (params = '') => {
+    const setSearchParams = vi.fn();
+    const hook = renderHook(() =>
+      useBoardSprintScope('project-1', new URLSearchParams(params), setSearchParams, {
+        defaultInUrl: false,
+      }),
+    );
+    return { setSearchParams, hook };
+  };
+
+  it('scopes to the default sprint without writing it', () => {
+    const { hook, setSearchParams } = mount();
+    expect(hook.result.current.selectedSprintId).toBe('s1');
+    expect(setSearchParams).not.toHaveBeenCalled();
+  });
+
+  it('"All tasks" is not overruled by the default', () => {
+    const { hook } = mount();
+    act(() => hook.result.current.setSelectedSprintId(null));
+    expect(hook.result.current.selectedSprintId).toBeNull();
+  });
+
+  it('sprint=none is a filter, not a scope', () => {
+    expect(mount('sprint=none').hook.result.current.selectedSprintId).toBeNull();
   });
 });

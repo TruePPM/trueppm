@@ -1,12 +1,20 @@
 import { act, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
+import type { MatchParams } from '@/test/fakeTaskMatch';
+import type { TaskMatch } from '@/components/filters/shared/useTaskMatch';
 import type { Task } from '@/types';
 import { Board2Page } from './Board2Page';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
 
+// Real ids are UUIDs, and the shared filter refuses anything else.
+const { KAY, ANA, LEGAL } = vi.hoisted(() => ({
+  KAY: '11111111-1111-4111-8111-111111111111',
+  ANA: '22222222-2222-4222-8222-222222222222',
+  LEGAL: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+}));
 const h = vi.hoisted(() => ({
   tasks: [] as unknown[],
   error: null as Error | null,
@@ -22,9 +30,8 @@ const h = vi.hoisted(() => ({
   sprintId: null as string | null,
   sprintClosed: false,
   realScope: false,
-  myIds: ['me'],
   setSprint: vi.fn(),
-  search: { matchIds: new Set<string>(), matchCount: 0, isSearching: false },
+  match: null as unknown,
 }));
 
 vi.mock('@/hooks/useScheduleTasks', () => ({
@@ -85,12 +92,28 @@ vi.mock('@/hooks/useProject', () => ({ useProject: () => ({ data: { name: 'Proj'
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { display_name: 'Kay' } }),
 }));
-vi.mock('@/hooks/useCurrentUserResourceId', () => ({
-  useCurrentUserResourceId: () => ({ resourceId: h.myIds[0], resourceIds: new Set(h.myIds) }),
-}));
+vi.mock('@/hooks/useProjectResourcePool', () => {
+  const data = [
+    { resourceId: KAY, resource: { name: 'Kay', isMe: true } },
+    { resourceId: ANA, resource: { name: 'Ana Ruiz', isMe: false } },
+  ];
+  return { useProjectResourcePool: () => ({ data, isError: false }) };
+});
+vi.mock('@/hooks/useLabels', () => {
+  const data = [{ id: LEGAL, name: 'Legal', color: 'blue', position: 0 }];
+  return { useLabels: () => ({ data }) };
+});
+// The server decides what matches; this answers from the same mocked rows.
+vi.mock('@/components/filters/shared/useTaskMatch', async () => {
+  const { fakeTaskMatch } = await import('@/test/fakeTaskMatch');
+  return {
+    useTaskMatch: (_: string, params: MatchParams) =>
+      (h.match as TaskMatch | null) ?? fakeTaskMatch(h.tasks as Task[], params, [KAY]),
+  };
+});
 // The print path confirms with a toast; mock it so its store update stays out of act().
 vi.mock('@/components/Toast/toast', () => ({
-  toast: { success: h.toastSuccess, error: vi.fn(), info: vi.fn() },
+  toast: { success: h.toastSuccess, error: vi.fn(), info: vi.fn(), action: vi.fn() },
 }));
 vi.mock('../export/exportBoardPdf', () => ({
   exportBoardPdf: h.exportPdf,
@@ -124,7 +147,6 @@ vi.mock('../boardView/useBoardSprintScope', async (importOriginal) => {
       h.realScope ? real.useBoardSprintScope(...args) : stub(),
   };
 });
-vi.mock('@/hooks/useBoardCardSearch', () => ({ useBoardCardSearch: () => h.search }));
 vi.mock('../ClosedSprintBanner', () => ({
   ClosedSprintBanner: () => <div data-testid="closed-banner" />,
 }));
@@ -169,8 +191,7 @@ describe('Board2Page', () => {
     h.sprintId = null;
     h.sprintClosed = false;
     h.realScope = false;
-    h.myIds = ['me'];
-    h.search = { matchIds: new Set<string>(), matchCount: 0, isSearching: false };
+    h.match = null;
     h.setSprint.mockClear();
     h.move.mockClear();
     h.create.mockClear();
@@ -265,23 +286,6 @@ describe('Board2Page', () => {
       taskId: 'Get legal sign-off',
       status: 'REVIEW',
     });
-  });
-
-  it('search: matches stay bright, the rest dim in place; no matches dims nothing', () => {
-    h.search = { matchIds: new Set(['Write brief']), matchCount: 1, isSearching: false };
-    renderWithRouter(<Board2Page />, { initialEntries: ['/?q=brief'] });
-    expect(screen.getByRole('searchbox', { name: 'Search cards' })).toHaveValue('brief');
-    expect(screen.getByText('Write brief').closest('button')!.className).not.toContain(
-      'opacity-50',
-    );
-    expect(screen.getByText('Pick vendor').closest('button')!.className).toContain('opacity-50');
-  });
-
-  it('search: a query that matches nothing dims nothing', () => {
-    renderWithRouter(<Board2Page />, { initialEntries: ['/?q=zzz'] });
-    expect(screen.getByText('Pick vendor').closest('button')!.className).not.toContain(
-      'opacity-50',
-    );
   });
 
   it('sprint scope: cards outside the selected sprint are hidden', () => {
@@ -388,133 +392,117 @@ describe('Board2Page', () => {
     }
   });
 
-  it('filters to critical cards', () => {
-    renderWithRouter(<Board2Page />);
-    fireEvent.click(screen.getByRole('button', { name: 'Filter cards' }));
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Critical only/ }));
-    expect(screen.queryByText('Pick vendor')).toBeNull();
-    expect(screen.getByText('Write brief')).toBeTruthy();
-  });
-
-  describe('facet filters (#5359)', () => {
-    const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Filter cards' }));
-    const toggle = (name: string) =>
-      fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
+  describe('filter', () => {
+    const openPanel = () => fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
+    const toggle = (name: RegExp | string) =>
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('checkbox', { name }));
+    // By card, not by text: the panel has a "Mine" preset of its own.
+    const shown = () =>
+      ['Mine', 'Anas', 'Nobody'].filter((n) =>
+        document.querySelector(`[data-board2-card="${n}"], [data-backlog-card="${n}"]`),
+      );
 
     beforeEach(() => {
       seed([
         t({
           id: 'Mine',
+          finish: '2099-01-01',
           priorityRank: 1,
-          assignees: [{ resourceId: 'me', name: 'Kay', units: 100 }],
+          assignees: [{ resourceId: KAY, name: 'Kay', units: 100 }],
         }),
         t({
           id: 'Anas',
+          finish: '2099-01-01',
           priorityRank: 9,
-          labels: [{ id: 'l1', name: 'Legal', color: 'blue', position: 0 }],
-          assignees: [{ resourceId: 'r', name: 'Ana Ruiz', units: 100 }],
+          labels: [{ id: LEGAL, name: 'Legal', color: 'blue', position: 0 }],
+          assignees: [{ resourceId: ANA, name: 'Ana Ruiz', units: 100 }],
         }),
         t({ id: 'Nobody', plannedStart: '2020-01-01', finish: '2020-01-05' }),
       ]);
     });
 
-    const shown = () => ['Mine', 'Anas', 'Nobody'].filter((n) => screen.queryByText(n));
-
     it.each([
-      ['Me', ['Mine']],
-      ['Ana Ruiz', ['Anas']],
-      ['Unassigned', ['Nobody']],
-      ['High', ['Mine']],
-      ['Overdue', ['Nobody']],
-      ['Legal', ['Anas']],
-    ])('filters by %s', (name, expected) => {
+      [/^Me/, ['Mine']],
+      [/^Ana Ruiz/, ['Anas']],
+      ['Overdue only', ['Nobody']],
+      ['Unassigned only', ['Nobody']],
+      ['Priority: High', ['Mine']],
+    ])('narrows the cards by %s', (name, expected) => {
       renderWithRouter(<Board2Page />);
-      openMenu();
+      openPanel();
       toggle(name);
       expect(shown()).toEqual(expected);
-      expect(screen.getByRole('button', { name: 'Filter cards' }).textContent).toBe('Filter · 1');
+      expect(screen.getByRole('button', { name: 'Filter, 1 active' })).toBeTruthy();
     });
 
-    it('lists the current user once, as "Me"', () => {
-      renderWithRouter(<Board2Page />);
-      openMenu();
-      expect(screen.queryByRole('menuitemcheckbox', { name: 'Kay' })).toBeNull();
+    it('counts matches over the cards on the board', () => {
+      renderWithRouter(<Board2Page />, { initialEntries: [`/?owner=${ANA}`] });
+      expect(screen.getByTestId('filter-result').textContent).toBe('1 of 3 cards');
     });
 
-    it('"Me" selects every roster row the user sits on', () => {
-      h.myIds = ['me', 'me2'];
-      seed([
-        t({ id: 'Mine', assignees: [{ resourceId: 'me', name: 'Kay', units: 100 }] }),
-        t({ id: 'Anas', assignees: [{ resourceId: 'r', name: 'Ana Ruiz', units: 100 }] }),
-        t({ id: 'Also mine', assignees: [{ resourceId: 'me2', name: 'Kay (2)', units: 100 }] }),
-      ]);
-      renderWithRouter(<Board2Page />);
-      openMenu();
-      expect(screen.queryByRole('menuitemcheckbox', { name: /Kay/ })).toBeNull();
-      toggle('Me');
+    it('honors a link made on the older board', () => {
+      renderWithRouter(<Board2Page />, { initialEntries: [`/?fa=${ANA}&fl=${LEGAL}`] });
+      expect(shown()).toEqual(['Anas']);
+      expect(screen.getByRole('button', { name: 'Filter, 2 active' })).toBeTruthy();
+    });
+
+    it('marks Status: Backlog as not applied while scoped to a sprint, and hides nothing', () => {
+      h.sprintId = 's1';
+      seed([t({ id: 'Mine', sprintId: 's1' })]);
+      renderWithRouter(<Board2Page />, { initialEntries: ['/?status=BACKLOG'] });
+      expect(shown()).toEqual(['Mine']);
       expect(
-        screen.getByRole('menuitemcheckbox', { name: 'Me' }).getAttribute('aria-checked'),
-      ).toBe('true');
-      expect(screen.getByRole('button', { name: 'Filter cards' }).textContent).toBe('Filter · 1');
-      expect(screen.getByText('Mine')).toBeTruthy();
-      expect(screen.getByText('Also mine')).toBeTruthy();
-      expect(screen.queryByText('Anas')).toBeNull();
-      toggle('Me');
-      expect(screen.getByText('Anas')).toBeTruthy();
+        screen.getByRole('button', {
+          name: 'Remove Status: Backlog, not applied on Board, not in a sprint filter',
+        }),
+      ).toBeTruthy();
     });
 
-    it('counts "Me" once and shows a one-row selection as mixed', () => {
-      h.myIds = ['me', 'me2'];
+    it('filters the backlog pane too', () => {
       seed([
-        t({ id: 'Mine', assignees: [{ resourceId: 'me', name: 'Kay', units: 100 }] }),
-        t({ id: 'Also mine', assignees: [{ resourceId: 'me2', name: 'Kay (2)', units: 100 }] }),
+        t({ id: 'Mine', status: 'BACKLOG', assignees: [{ resourceId: KAY, name: 'Kay', units: 1 }] }),
+        t({ id: 'Nobody', status: 'BACKLOG' }),
       ]);
-      renderWithRouter(<Board2Page />, { initialEntries: ['/?fa=me2'] });
-      const trigger = screen.getByRole('button', { name: 'Filter cards' });
-      openMenu();
-      const me = screen.getByRole('menuitemcheckbox', { name: 'Me' });
-      expect(me.getAttribute('aria-checked')).toBe('mixed');
-      expect(me.textContent).toBe('−Me');
-      expect(trigger.textContent).toBe('Filter · 1');
-      toggle('Me');
-      expect(me.getAttribute('aria-checked')).toBe('true');
-      expect(trigger.textContent).toBe('Filter · 1');
-      expect(screen.getByText('Mine')).toBeTruthy();
-      expect(screen.getByText('Also mine')).toBeTruthy();
+      renderWithRouter(<Board2Page />, { initialEntries: ['/?owner=me'] });
+      expect(shown()).toEqual(['Mine']);
     });
 
-    it('names the facet filter on the exported PDF', async () => {
+    it('draws the skeleton until an opening filter is answered', () => {
+      h.match = { status: 'first-load', ids: null, retry: vi.fn() };
+      renderWithRouter(<Board2Page />, { initialEntries: ['/?owner=me'] });
+      expect(shown()).toEqual([]);
+    });
+
+    it('"/" opens the panel on its search box', () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.keyDown(document.body, { key: '/' });
+      expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search tasks' }));
+    });
+
+    it('names the filter on the exported PDF', async () => {
       let printed = '';
       h.exportPdf.mockImplementationOnce((...args: unknown[]) => {
         printed = (args[0] as HTMLElement).textContent ?? '';
         return Promise.resolve();
       });
-      renderWithRouter(<Board2Page />, { initialEntries: ['/?fa=r&fp=low'] });
+      renderWithRouter(<Board2Page />, { initialEntries: [`/?owner=${ANA}&fp=low`] });
       fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
       fireEvent.click(screen.getByRole('menuitem', { name: 'Export PDF' }));
       // RTL's waitFor runs inside act, so the unmount after the export is covered.
       await waitFor(() =>
         expect(document.querySelector('[data-print-text="masthead"]')).toBeNull(),
       );
-      expect(printed).toContain('Filtered — Assignee: Ana Ruiz · Priority: Low');
+      expect(printed).toContain('Filtered — Owner: Ana Ruiz · Priority: Low');
     });
 
-    it('keeps the default sprint scope when stored facets seed the same bare URL', () => {
-      h.realScope = true;
+    it('restores only its own stored filters, never a stored person', () => {
       localStorage.setItem(
         'trueppm.board.p1.facets',
-        JSON.stringify({ assignees: ['r'], priority: [], due: [], labels: [] }),
+        JSON.stringify({ assignees: [ANA], priority: ['high'], due: [], labels: [] }),
       );
-      const ana = [{ resourceId: 'r', name: 'Ana Ruiz', units: 100 }];
-      seed([
-        t({ id: 'In sprint', sprintId: 's1', assignees: ana }),
-        t({ id: 'Other sprint', sprintId: 's2', assignees: ana }),
-        t({ id: 'Filtered out', sprintId: 's1' }),
-      ]);
       renderWithRouter(<Board2Page />);
-      expect(screen.getByText('In sprint')).toBeTruthy();
-      expect(screen.queryByText('Other sprint')).toBeNull();
-      expect(screen.queryByText('Filtered out')).toBeNull();
+      expect(shown()).toEqual(['Mine']);
+      expect(screen.getByRole('button', { name: 'Filter, 1 active' })).toBeTruthy();
     });
 
     it('phone: a picked lane the filter removes falls back to all lanes', () => {
@@ -528,23 +516,14 @@ describe('Board2Page', () => {
       const lane = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Lane' });
       fireEvent.change(lane, { target: { value: 'ph' } });
       expect(screen.queryByText('In B')).toBeNull();
-      openMenu();
+      openPanel();
       toggle('Critical only');
       expect(screen.getByText('In B')).toBeTruthy();
       expect(lane.value).toBe('all');
     });
 
-    it('honors a shared v1 filter link', () => {
-      renderWithRouter(<Board2Page />, { initialEntries: ['/?fa=r'] });
-      expect(shown()).toEqual(['Anas']);
-    });
-
-    it('restores the filter the other board stored, and Clear filters drops it', () => {
-      localStorage.setItem(
-        'trueppm.board.p1.facets',
-        JSON.stringify({ assignees: ['gone'], priority: [], due: [], labels: [] }),
-      );
-      renderWithRouter(<Board2Page />);
+    it('says nothing matches, and Clear filters drops shared and Board-only filters', () => {
+      renderWithRouter(<Board2Page />, { initialEntries: [`/?owner=${ANA}&fp=high`] });
       expect(screen.getByText(/No cards match the filter/)).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
       expect(shown()).toEqual(['Mine', 'Anas', 'Nobody']);
