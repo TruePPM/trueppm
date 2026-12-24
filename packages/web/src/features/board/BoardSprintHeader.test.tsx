@@ -186,6 +186,7 @@ describe('BoardSprintHeader collapsed strip', () => {
       'aria-expanded',
       'true',
     );
+    expect(screen.getByRole('button', { name: 'Hide sprint details' })).toHaveFocus();
     view.unmount();
     renderWithProviders(<BoardSprintHeader sprint={makeSprint()} projectId="p1" />);
     expect(screen.getByRole('button', { name: 'Hide sprint details' })).toBeInTheDocument();

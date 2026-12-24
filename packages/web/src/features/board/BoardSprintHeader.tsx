@@ -12,7 +12,7 @@
  * `title` and `aria-label` so the truncated one-line render stays accessible
  * (rule 161).
  */
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, ChevronUpIcon, TargetIcon } from '@/components/Icons';
 import { compactBurnCaption } from '@/features/reports/burnChartData';
 import { useBurnChartData } from '@/features/reports/useBurnChartData';
@@ -64,7 +64,15 @@ export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSpr
   // Collapsed by default so the columns start near the top of the board; the
   // choice persists per browser, like the Board's other view preferences.
   const [expanded, setExpanded] = useState(readExpanded);
+  // The two states render different trees, so the toggle remounts; hand focus to
+  // its replacement or a keyboard user is dropped to the top of the page.
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  useEffect(() => {
+    if (toggled.current) toggleRef.current?.focus();
+  }, [expanded]);
   const toggle = () => {
+    toggled.current = true;
     const next = !expanded;
     setExpanded(next);
     try {
@@ -111,6 +119,7 @@ export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSpr
       <div className="flex items-center gap-3 border-b border-neutral-border bg-neutral-surface px-4 py-1">
         <button
           type="button"
+          ref={toggleRef}
           onClick={toggle}
           aria-expanded={false}
           className={`${disclosureClass} min-w-0 flex-1`}
@@ -148,6 +157,7 @@ export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSpr
         <div className="min-w-0">
           <button
             type="button"
+            ref={toggleRef}
             onClick={toggle}
             aria-expanded={true}
             className={disclosureClass}
