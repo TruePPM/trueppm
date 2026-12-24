@@ -20,14 +20,14 @@ A result over its baseline prints `WARN` and the check passes. A tool that canno
 run, or a failed self-test, still fails the job: a scan that did not happen must
 not read as clean.
 
-## Baselines (measured 2026-12-21)
+## Baselines (measured 2026-12-24)
 
 | Measure | Result | Recorded limit |
 |---|---|---|
 | vulture, confidence 80+, after the allowlist | 0 (18 before, all framework signatures) | 0 |
-| vulture, confidence 60 | 2349 | 2349 (`scripts/quality_baselines.json`) |
-| jscpd, `packages/web/src` | 2.06% duplicated lines, 491 clones | 2.2% |
-| jscpd, `packages/api/src` | 1.03% duplicated lines, 221 clones | 1.2% |
+| vulture, confidence 60 | 2358 | 2358 (`scripts/quality_baselines.json`) |
+| jscpd, `packages/web/src` | 2.02% duplicated lines, 488 clones | 2.2% |
+| jscpd, `packages/api/src` | 1.01% duplicated lines, 220 clones | 1.2% |
 
 Most confidence-60 findings are Django reflection (model fields, `Meta`,
 serializer methods), so that number is a trend line rather than a to-do list.
