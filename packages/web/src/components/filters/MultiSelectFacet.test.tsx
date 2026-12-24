@@ -207,7 +207,7 @@ describe('MultiSelectFacet — keyboard exits', () => {
 
     // No option to land on — the field keeps focus and the panel stays open.
     expect(search).toHaveFocus();
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('ArrowUp from the first option returns to the search field', async () => {

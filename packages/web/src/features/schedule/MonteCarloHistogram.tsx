@@ -203,6 +203,7 @@ export function MonteCarloHistogram({ result }: Props) {
         y1={PADDING.top - 4}
         x2={barX(p50Idx)}
         y2={PADDING.top + RULE_H}
+        data-percentile="P50"
         className="stroke-semantic-on-track"
         strokeWidth={1.5}
       />
@@ -213,6 +214,7 @@ export function MonteCarloHistogram({ result }: Props) {
         y1={PADDING.top - 4}
         x2={barX(p80Idx)}
         y2={PADDING.top + RULE_H}
+        data-percentile="P80"
         className="stroke-semantic-at-risk"
         strokeWidth={1.5}
         strokeDasharray="4 2"
@@ -224,6 +226,7 @@ export function MonteCarloHistogram({ result }: Props) {
         y1={PADDING.top - 4}
         x2={barX(p95Idx)}
         y2={PADDING.top + RULE_H}
+        data-percentile="P95"
         className="stroke-semantic-critical"
         strokeWidth={1.5}
         strokeDasharray="1 2"

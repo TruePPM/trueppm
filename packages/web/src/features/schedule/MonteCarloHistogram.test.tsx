@@ -88,7 +88,7 @@ describe('MonteCarloHistogram', () => {
       (r) => Number(r.getAttribute('x')) + Number(r.getAttribute('width')) / 2,
     );
     const ruleX = (name: string) =>
-      Number(container.querySelector(`line[aria-label^="${name}"]`)?.getAttribute('x1'));
+      Number(container.querySelector(`line[data-percentile="${name}"]`)?.getAttribute('x1'));
     expect(['P50', 'P80', 'P95'].map((n) => bars.indexOf(ruleX(n)))).toEqual([0, 1, 3]);
   });
 

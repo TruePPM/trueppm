@@ -88,9 +88,9 @@ export function auditDialogsAfterEach(selector: string = DIALOG_SELECTOR): void 
   afterAll(() => {
     // Said out loud: a file over the cap is only partly audited.
     if (skipped.size > 0) {
-      process.stderr.write(
+      console.warn(
         `auditDialogsAfterEach: ${expect.getState().testPath ?? 'this file'} hit the cap of ` +
-          `${MAX_AUDITS_PER_FILE} audits; ${skipped.size} distinct DOMs were NOT audited\n`,
+          `${MAX_AUDITS_PER_FILE} audits; ${skipped.size} distinct DOMs were NOT audited`,
       );
     }
     // A `-t` run may legitimately select no test that opens anything.

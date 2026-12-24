@@ -389,6 +389,8 @@ export function UnscheduledTaskRow({
         menuOpen &&
         menuPos &&
         createPortal(
+          // Escape and Arrow keys for the whole popover are handled on its container.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
           <div
             ref={menuRef}
             // A dialog, not a menu: it holds a date form. The quick actions are the menu.
