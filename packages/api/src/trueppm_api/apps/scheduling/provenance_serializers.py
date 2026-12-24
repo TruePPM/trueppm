@@ -23,5 +23,10 @@ class AnswerProvenanceSerializer(serializers.Serializer[dict[str, Any]]):
     schema_version = serializers.IntegerField()
     engine_version = serializers.CharField()
     api_version = serializers.CharField()
-    input_hash = serializers.CharField(help_text="sha256:<hex> over the canonical engine input.")
+    input_hash = serializers.CharField(
+        help_text=(
+            "sha256:<hex> over the canonical engine input; left out for an agent token "
+            "that cannot read what it covers."
+        )
+    )
     computed_at = serializers.DateTimeField()

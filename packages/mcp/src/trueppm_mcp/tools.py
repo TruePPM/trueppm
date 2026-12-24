@@ -1646,7 +1646,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         when ``depth`` or the 200-node cap cut the walk, and ``total_links`` says how long
         the whole chain is. A task CPM does not schedule (backlog, summary, epic) returns
         ``computable: false`` with a ``reason``, never a guessed chain. Carries a
-        ``_provenance`` stamp (engine_version, input_hash) so the answer is citable.
+        ``_provenance`` stamp (engine_version, input_hash) so the answer is citable;
+        the hash is left out for an agent token that cannot read what it covers.
         Each node carries ``qualified_id`` (``PLAT-T-10``): cite a task by that, not
         by its ``task_id`` UUID.
 

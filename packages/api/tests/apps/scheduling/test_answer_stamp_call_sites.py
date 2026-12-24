@@ -61,5 +61,26 @@ def _call_sites() -> Counter[tuple[str, str]]:
     return found
 
 
+def _bypasses() -> list[str]:
+    """References the call-site count cannot see: a renamed import or a direct hash."""
+    found: list[str] = []
+    for path in _PACKAGE.rglob("*.py"):
+        module = path.relative_to(_PACKAGE).as_posix()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.alias):
+                name = node.name
+                if name == "stamp_answer" and node.asname:
+                    found.append(f"{module}: stamp_answer imported as {node.asname}")
+            else:
+                name = getattr(node, "id", None) or getattr(node, "attr", None)
+            if name == "canonical_input_hash" and not module.endswith("answer_stamp.py"):
+                found.append(f"{module}: canonical_input_hash")
+    return found
+
+
+def test_stamp_answer_is_not_renamed_or_bypassed() -> None:
+    assert _bypasses() == []
+
+
 def test_every_stamp_answer_call_site_is_classified() -> None:
     assert dict(_call_sites()) == {site: count for site, (count, _) in CLASSIFIED.items()}

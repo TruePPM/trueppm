@@ -170,7 +170,9 @@ lacks the other area, rather than sending them empty:
   the sprint reforecast preview, `predecessor_count`, `is_blocked`, `readiness` and `schedule_variance_days` on a task
   (the last two also need Baselines read, and `readiness` and `schedule_variance_days` read dependency data) and `dependency_count` on
   each row of a program's project list. From 0.5, it will also govern the `cause` and
-  `derivation_ref` of each row, and of the top slip, on baseline variance.
+  `derivation_ref` of each row, and of the top slip, on baseline variance. From 0.5, the
+  Dependencies area will also govern `_provenance.input_hash` on the schedule what-if, and
+  the Schedule area will govern it on the driving chain.
 
 One gap remains:
 

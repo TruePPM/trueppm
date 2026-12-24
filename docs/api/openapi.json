@@ -80495,7 +80495,7 @@
                     },
                     "input_hash": {
                         "type": "string",
-                        "description": "sha256:<hex> over the canonical engine input."
+                        "description": "sha256:<hex> over the canonical engine input; left out for an agent token that cannot read what it covers."
                     },
                     "computed_at": {
                         "type": "string",
