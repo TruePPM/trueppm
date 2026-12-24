@@ -25,7 +25,7 @@ not read as clean.
 | Measure | Result | Recorded limit |
 |---|---|---|
 | vulture, confidence 80+, after the allowlist | 0 (18 before, all framework signatures) | 0 |
-| vulture, confidence 60 | 2358 | 2358 (`scripts/quality_baselines.json`) |
+| vulture, confidence 60 | 2367 | 2367 (`scripts/quality_baselines.json`) |
 | jscpd, `packages/web/src` | 2.02% duplicated lines, 488 clones | 2.2% |
 | jscpd, `packages/api/src` | 1.01% duplicated lines, 220 clones | 1.2% |
 
