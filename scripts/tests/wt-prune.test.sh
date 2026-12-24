@@ -690,6 +690,68 @@ bundle "$D" feat/52-amended
 prune_in "$D"
 check "committed, amended and rebased here, landed: removed" "$([[ ! -d "$P" ]]; echo $?)"
 
+# An aborted am or rebase takes back what it made (the branch is on `sib` again).
+# clash <dir> <name> — on branch $2 from main, add s1.txt with other content.
+clash() { git -C "$1" checkout -q -b "$2" main; commit_in "$1" p1; echo other > "$1/s1.txt"
+          git -C "$1" add s1.txt; git -C "$1" commit -qm clash; git -C "$1" checkout -q main; }
+head_log() { cut -f2 "$(git -C "$P" rev-parse --path-format=absolute --git-path logs/HEAD)"; }
+on_sib() { [[ "$(git -C "$P" rev-parse HEAD)" == "$(git -C "$D" rev-parse sib)" ]]; }
+
+D="$TMP/c52am"; moved "$D" feat/52-am; clash "$D" patches
+git -C "$D" format-patch -q -o "$D.patches" main..patches
+git -C "$P" merge -q --ff-only sib
+git -C "$P" am -q "$D.patches"/*.patch >/dev/null 2>&1 || true
+git -C "$P" am --abort >/dev/null 2>&1
+LOGGED="$(head_log)"
+check "aborted am: precondition — one patch applied, then undone" \
+      "$([[ "$LOGGED" == *"am: p1"*"am --abort"* ]] && on_sib; echo $?)"
+bundle "$D" sib~1 sib
+prune_in "$D"
+kept_reused "an aborted git am"
+
+D="$TMP/c52rb"; moved "$D" feat/52-abort; clash "$D" onto
+git -C "$P" merge -q --ff-only sib
+git -C "$P" rebase onto >/dev/null 2>&1 || true
+echo mid > "$P/s1.txt"; git -C "$P" add s1.txt; git -C "$P" commit -qm mid
+git -C "$P" rebase --abort
+LOGGED="$(head_log)"
+check "aborted rebase: precondition — committed while stopped, then aborted" \
+      "$([[ "$LOGGED" == *"commit: mid"*"rebase (abort): "* ]] && on_sib; echo $?)"
+bundle "$D" sib~1 sib
+prune_in "$D"
+kept_reused "a commit during a stopped rebase, then abort"
+
+D="$TMP/c52own"; mk_unpushed "$D" feat/52-kept-own 0; clash "$D" onto
+echo mine > "$P/s1.txt"; git -C "$P" add s1.txt; git -C "$P" commit -qm mine
+git -C "$P" rebase onto >/dev/null 2>&1 || true
+git -C "$P" rebase --abort
+check "own commit, aborted rebase: precondition" \
+      "$(grep -q '^rebase (abort): ' <<<"$(head_log)"; echo $?)"
+bundle "$D" feat/52-kept-own
+prune_in "$D"
+check "own commit, rebase conflict, abort, landed: removed" "$([[ ! -d "$P" ]]; echo $?)"
+
+# log.showSignature puts the verification text in front of %ct.
+echo "Case 53: log.showSignature with a signed HEAD"
+D="$TMP/c53"; mk_unpushed "$D" feat/53-signed 0
+if ssh-keygen -q -t ed25519 -N '' -f "$D.key" >/dev/null 2>&1 \
+   && git -C "$P" -c gpg.format=ssh -c user.signingkey="$D.key" commit -q -S --allow-empty -m probe 2>/dev/null; then
+  git -C "$P" reset -q --keep main
+  printf 't@t.co %s\n' "$(cat "$D.key.pub")" > "$D.signers"
+  git -C "$D" config gpg.format ssh
+  git -C "$D" config user.signingkey "$D.key"
+  git -C "$D" config gpg.ssh.allowedSignersFile "$D.signers"
+  git -C "$D" config log.showSignature true
+  echo signed > "$P/signed.txt"; git -C "$P" add signed.txt; git -C "$P" commit -q -S -m signed
+  bundle "$D" feat/53-signed
+  check "precondition: %ct alone is not a bare number" \
+        "$([[ ! "$(git -C "$P" log -1 --format=%ct 2>/dev/null)" =~ ^[0-9]+$ ]]; echo $?)"
+  prune_in "$D"
+  check "a landed signed commit is removed under log.showSignature" "$([[ ! -d "$P" ]]; echo $?)"
+else
+  echo "  skipped: cannot sign with a throwaway ssh key here"
+fi
+
 # --- Case 41: a status that cannot be read is not a clean one ---------------
 corrupt_index() { printf junk > "$(git -C "$1" rev-parse --path-format=absolute --git-path index)"; }
 status_case() { # status_case <n> <desc> [prune flag]
@@ -821,7 +883,7 @@ echo "Case 49: an unreadable commit date keeps the worktree"
 D="$TMP/c49"; mk_unpushed "$D" feat/49-date 1
 bundle "$D" feat/49-date
 # A late date AND a failure: only the exit code says the value is not an answer.
-STUB_FAIL_GIT='* log -1 --format=%ct ' STUB_FAIL_OUT=99999999999 prune_in "$D"
+STUB_FAIL_GIT='* log -1 --no-show-signature --format=%ct ' STUB_FAIL_OUT=99999999999 prune_in "$D"
 kept_reused "a worktree whose commit date cannot be read"
 back "$D" feat/49-date
 prune_in "$D"
