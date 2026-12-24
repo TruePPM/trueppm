@@ -145,20 +145,55 @@ function workedDays(row: Row, duration: number): number {
   return Math.floor(((row.percent_complete ?? 0) * duration) / 100);
 }
 
+/** Every task reachable along the links from the tasks `from` accepts. */
+function downstreamOf(c: EditCase, from: (r: Row) => boolean): Set<string> {
+  const reached = new Set<string>();
+  const queue = c.tasks.filter(from).map((r) => r.id);
+  for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+    for (const [source, target] of c.links) {
+      if (source === id && !reached.has(target)) {
+        reached.add(target);
+        queue.push(target);
+      }
+    }
+  }
+  return reached;
+}
+
+const spanDays = ([start, finish]: Bar): number => (Date.parse(finish) - Date.parse(start)) / 864e5;
+
 /**
- * Why a preview may differ from the server. `explains` ties the reason to what it
- * can cause, so a new defect in a listed case still fails when it looks different.
+ * Why a preview may differ from the server. Each check ties its reason to the tasks it
+ * can reach and, where one follows, to the direction it moves them, so a difference of
+ * another shape in a listed case still fails. A check does not verify the size: a new
+ * defect that moves the same tasks the same way passes.
  */
 const REASONS = {
   // Deliberate: the pull-to-commit prompt covers the project start instead, so the
   // preview can only show a date EARLIER than the server's. It shows when the data
   // date is not after the project start; otherwise the data date is the later floor.
   'project-start floor': (c, d) => c.status_date <= c.project_start && d.preview[1] < d.server[1],
-  // Deliberate: one calendar for the whole pass (ADR-0784).
-  'single calendar': (c) => c.tasks.some((r) => r.own_calendar),
+  // Deliberate: one calendar for the whole pass (ADR-0784). Either the task with its own
+  // calendar, or a task after one that differs. The own calendar works a subset of every
+  // project week and has no days off, so without days off in the project's calendar the
+  // preview cannot stretch that task; with them, either way is possible.
+  'single calendar': (c, d, all) =>
+    d.row.own_calendar
+      ? c.calendar.exceptions.length > 0 || spanDays(d.preview) <= spanDays(d.server)
+      : downstreamOf(
+          c,
+          (r) => r.own_calendar === true && all.some((other) => other.row.id === r.id),
+        ).has(d.row.id),
   // Deliberate: a client may read only the card of a task in another project, so its
-  // calendar and recorded start are unknown and its link is read approximately.
-  'another project': (c) => c.tasks.some((r) => r.external),
+  // calendar and recorded start are unknown and its link is read approximately. The
+  // listed case holds a task too long: later than the server, never later than the saved
+  // bar, and only behind such a link.
+  'another project': (c, d) =>
+    downstreamOf(c, (r) => r.external === true).has(d.row.id) &&
+    d.preview[1] > d.server[1] &&
+    d.preview[0] >= d.server[0] &&
+    d.preview[0] <= d.row.bar![0] &&
+    d.preview[1] <= d.row.bar![1],
   // Deliberate until TODO(#5278) settles it: a resize keeps the days already worked;
   // the engine takes them as a share of the new duration.
   'worked days': (c) => {
@@ -173,7 +208,7 @@ const REASONS = {
   // preview does not draw the inverted bar.
   'inverted span': (c, d) =>
     d.row.id === c.task && d.server[0] > d.server[1] && d.preview[1] === d.server[1],
-} satisfies Record<string, (c: EditCase, d: Difference) => boolean>;
+} satisfies Record<string, (c: EditCase, d: Difference, all: Difference[]) => boolean>;
 
 type Reason = keyof typeof REASONS;
 
@@ -211,7 +246,7 @@ describe('drag and resize preview against the engine, under a generated edit', (
   it('differs from the server only where a listed reason explains it', () => {
     const unexplained = [...found].flatMap(([c, ds]) =>
       ds
-        .filter((d) => !(KNOWN[c.id] ?? []).some((reason) => REASONS[reason](c, d)))
+        .filter((d) => !(KNOWN[c.id] ?? []).some((reason) => REASONS[reason](c, d, ds)))
         .map((d) => `${c.id} ${show(d)}`),
     );
     expect(unexplained).toEqual([]);
@@ -221,9 +256,36 @@ describe('drag and resize preview against the engine, under a generated edit', (
     const stale = Object.entries(KNOWN).flatMap(([id, reasons]) => {
       const entry = [...found].find(([c]) => c.id === id);
       return reasons
-        .filter((reason) => !entry?.[1].some((d) => REASONS[reason](entry[0], d)))
+        .filter((reason) => !entry?.[1].some((d) => REASONS[reason](entry[0], d, entry[1])))
         .map((reason) => `${id}: ${reason}`);
     });
     expect(stale).toEqual([]);
+  });
+
+  describe('a listed reason refuses a difference it cannot cause', () => {
+    const at = (id: string) => [...found].find(([c]) => c.id === id)!;
+    const row = (c: EditCase, id: string) => c.tasks.find((t) => t.id === id)!;
+
+    it('another project: a bar earlier than the server, past its saved dates, or not behind the link', () => {
+      const [c, all] = at('drag-019');
+      const [d] = all;
+      const explains = (change: Partial<Difference>) =>
+        REASONS['another project'](c, { ...d, ...change });
+      expect(explains({})).toBe(true);
+      expect(explains({ preview: ['2027-03-20', '2027-04-03', false] })).toBe(false);
+      expect(explains({ preview: ['2027-03-24', '2027-04-07', false] })).toBe(false);
+      expect(explains({ row: row(c, 'T3') })).toBe(false);
+    });
+
+    it('single calendar: a longer bar, or a task no differing own-calendar task leads to', () => {
+      const [c, all] = at('drag-005');
+      const own = all.find((d) => d.row.own_calendar)!;
+      const after = all.find((d) => !d.row.own_calendar)!;
+      const explains = (d: Difference, among = all) => REASONS['single calendar'](c, d, among);
+      expect([explains(own), explains(after)]).toEqual([true, true]);
+      expect(explains({ ...own, preview: ['2027-03-31', '2027-04-20', false] })).toBe(false);
+      expect(explains({ ...after, row: row(c, 'T1') })).toBe(false);
+      expect(explains(after, [after])).toBe(false);
+    });
   });
 });
