@@ -3825,10 +3825,10 @@ api:mutation:
   #   2026-12-17  93.83%  job 19066812863   851 of 907
   #   2026-12-18  93.82%  job 19107071122   865 of 922
   #   2026-12-19  93.82%  job 19142222661   865 of 922
-  # The 12-20, 12-21 and 12-22 nightlies are left out: they measured nothing (a
+  # Every nightly from 12-20 through 12-24 is left out: they measured nothing (a
   # test failed in mutmut's sandbox during the stats pass, and with no floor the
-  # job passed anyway). So the record predates the module changes of 2026-12-19
-  # and 12-21.
+  # job passed anyway; 12-23 and 12-24, jobs 19246047211 and 19282603371, killed
+  # 0 of 1368). So the record predates the module changes of 2026-12-19 and 12-21.
   #
   # RATCHET: a red is answered by killing the survivors or by explaining the new
   # measurement, never by lowering the floor to quiet it. Raise it only from a
