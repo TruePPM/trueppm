@@ -66,8 +66,10 @@
 #                                         using the reftable ref format. NOT protected:
 #                                         any rebase that drops all your own commits
 #                                         (interactive, --skip, or onto a branch that
-#                                         already has them); lock the worktree until
-#                                         you commit again.
+#                                         already has them), also `git rebase
+#                                         <upstream> <other-branch>`, which switches
+#                                         the worktree to that branch; lock the
+#                                         worktree until you commit again.
 #                                         If git cannot remove a worktree, prune
 #                                         reports it and goes on: it is kept, or, when
 #                                         git deleted part of it and no longer tracks
@@ -1335,8 +1337,10 @@ unpushed_branch_landed() {
 #     entry does not count: it replays a sibling's commits too. A move that does not build on the
 #     old HEAD (reset, switching branch, update-ref) leaves earlier commits behind, so the count
 #     starts again; any message not known to build on it is treated as such a move. An
-#     aborted `git am` or `git rebase` takes back what was made during it.
-# Not caught: a rebase that drops all the worktree's own commits.
+#     aborted rebase restores the count from before it; an aborted `git am` resets it to zero
+#     (a false keep).
+# Not caught: a rebase that drops all the worktree's own commits, including
+# `git rebase <upstream> <other-branch>`, which switches branch without a checkout entry.
 # If anything cannot be read the answer is true: a false keep only wastes disk.
 worktree_has_no_new_commit() {
   local path="$1" log head_time created made

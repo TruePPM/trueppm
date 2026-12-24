@@ -640,14 +640,15 @@ another MR. Detection works like this:
    commits do. Prune reads this from the worktree's own `HEAD` reflog, so it also
    keeps a finished worktree whose commits were all made elsewhere, or where a
    `git reset` to another commit or a branch switch came after the last commit.
-   It also keeps a worktree whose branch was renamed after its last commit, and
-   every worktree in a repository that uses the reftable ref format. To drop one
-   of these, use `scripts/wt remove <issue>`.
+   It also keeps a worktree whose branch was renamed after its last commit, or
+   with an aborted `git am` after it, and every worktree in a repository that uses
+   the reftable ref format. To drop one of these, use `scripts/wt remove <issue>`.
 
    One case is not protected: any rebase that drops all of your own commits (an
    interactive rebase, `git rebase --skip`, or a plain rebase onto a branch that
-   already has them). If what is left has landed, prune removes the worktree, so
-   lock it until you commit again.
+   already has them), including `git rebase <upstream> <other-branch>`, which
+   switches the worktree to that branch. If what is left has landed, prune removes
+   the worktree, so lock it until you commit again.
 
    Two landed cases cannot be proven and are kept: a branch rebased locally
    before its first push and then changed by a conflict, and a bundled commit
