@@ -313,8 +313,11 @@ def test_query_count_does_not_grow_with_the_roster(world: dict[str, Any]) -> Non
     def add(first: int, last: int) -> None:
         for n in range(first, last):
             user = User.objects.create_user(username=f"u{n}", password="x")
-            cal = Calendar.objects.create(name=f"c{n}")
-            CalendarException.objects.create(calendar=cal, exc_start=date(1), exc_end=date(1))
+            # Every other person has no calendar and is measured on the project's.
+            cal = None
+            if n % 2:
+                cal = Calendar.objects.create(name=f"c{n}")
+                CalendarException.objects.create(calendar=cal, exc_start=date(1), exc_end=date(1))
             resource = Resource.objects.create(name=f"P{n}", calendar=cal, user=user)
             book(world["mine"], resource, 50)
             book(world["home"], resource, 40)
@@ -330,7 +333,7 @@ def test_query_count_does_not_grow_with_the_roster(world: dict[str, Any]) -> Non
             assert len(roster(world).json()["people"]) == upto + 1
         counts.append(len(queries))
     assert counts[0] == counts[1]
-    assert counts[0] <= 14, [q["sql"][:90] for q in queries]
+    assert counts[0] <= 15, [q["sql"][:90] for q in queries]
 
 
 # ── assignment check ─────────────────────────────────────────────────────

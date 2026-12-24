@@ -964,7 +964,12 @@ class RosterLoadView(APIView):
         query.is_valid(raise_exception=True)
         weeks = query.validated_data["weeks"]
         start, end = whole_weeks(query.validated_data.get("start") or timezone.localdate(), weeks)
-        project = Project.objects.select_related("calendar").get(pk=pk)
+        # A person without their own calendar is measured on the project's.
+        project = (
+            Project.objects.select_related("calendar")
+            .prefetch_related("calendar__exceptions")
+            .get(pk=pk)
+        )
         rows = list(
             ProjectResource.objects.active()
             .filter(project_id=pk)
