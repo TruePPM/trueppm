@@ -27,7 +27,7 @@ AND together.
 
 | Key | Accepts | Matches |
 |---|---|---|
-| `q` | text, at most 200 characters | every term in the task name, split as `search` splits |
+| `q` | text, at most 200 characters | every term in the task name, split as `search` splits; a term that is a task reference (`T-10`, `PLAT-T-10`) also matches that task |
 | `owner` | `me`, resource UUID, user id; several | an assignment held by any of them |
 | `status` | `TaskStatus` values; several | status in the set |
 | `label` | label UUIDs; several | any live label in the set |

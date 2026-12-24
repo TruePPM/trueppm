@@ -1417,7 +1417,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             is_critical: True for critical-path tasks, false for the rest.
             type: Filter by task type — exact match, lowercase, one of ``epic``,
                 ``story``, ``task``, ``bug``, ``spike``, ``tech_debt``.
-            q: Words that must all appear in the task name.
+            q: Words that must all appear in the task name. A task reference (``T-10``
+                or ``PLAT-T-10``) also matches that task.
             owner: ``me`` or resource UUIDs (``resource_id`` in ``assignments``).
             label: Label UUIDs.
             due: ``overdue``: finish before today in the project, and not complete.

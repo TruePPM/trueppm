@@ -48,7 +48,7 @@ the match (any of them), and keys combined narrow it (all of them).
 
 | Key | Accepts | Returns tasks that |
 |---|---|---|
-| `q` | Text, up to 200 characters | have every word in the name (case-insensitive; quote a phrase to keep it together). Same as `search` |
+| `q` | Text, up to 200 characters | have every word in the name (case-insensitive; quote a phrase to keep it together). A word that is a task reference, `T-10` or `PLAT-T-10`, also matches that one task |
 | `owner` | `me`, a resource UUID, or a user id; several, comma-separated | are assigned to any of them. Another person's user id needs a workspace Admin (`403` otherwise); use the `resource_id` from the task's `assignments` instead |
 | `status` | One or more of `BACKLOG`, `NOT_STARTED`, `IN_PROGRESS`, `REVIEW`, `ON_HOLD`, `COMPLETE`, comma-separated | are in any of those statuses |
 | `label` | Label UUIDs, comma-separated | carry any of them. `labels` is the older spelling |

@@ -174,6 +174,35 @@ def test_text_needs_every_word_and_matches_search(world: World) -> None:
         assert world.names(client, q=text) == world.names(client, search=text)
 
 
+def test_text_matches_the_reference_a_row_prints(world: World) -> None:
+    Project.objects.filter(pk=world.project.pk).update(code="PLAT")
+    client = _client(world.viewer)
+    late, survey = (
+        {r["name"]: r for r in world.rows(client)}[n]
+        for n in ("Foundation pour", "Foundation survey")
+    )
+    for ref in (late["short_id_display"], late["qualified_id"], late["qualified_id"].lower()):
+        assert world.names(client, q=ref) == ["Foundation pour"]
+    # A reference is one more word: it still ANDs with the others.
+    assert world.names(client, q=f"pour {late['qualified_id']}") == ["Foundation pour"]
+    assert world.names(client, q=f"survey {late['qualified_id']}") == []
+    # Another project's key is not this task, and a prefix of a number is not that number.
+    assert world.names(client, q=late["qualified_id"].replace("PLAT", "OTHER")) == []
+    assert world.names(client, q="T-0") == []
+    assert survey["short_id_display"] != late["short_id_display"]
+    # A task that names a reference in its title is still found by it.
+    world.task("Rework after T-900")
+    assert world.names(client, q="t-900") == ["Rework after T-900"]
+
+
+def test_a_reference_decodes_past_the_ninth_task(world: World) -> None:
+    """Stored in hex, printed in decimal: the two agree for one digit and then part."""
+    Task.objects.filter(pk=world.late.pk).update(short_id="0000001A")
+    client = _client(world.viewer)
+    assert world.names(client, q="T-26") == ["Foundation pour"]
+    assert "Foundation pour" not in world.names(client, q="T-1")
+
+
 def test_owner_is_an_assignment_by_person_or_resource(world: World) -> None:
     member = _client(world.member)
     assert world.names(member, owner="me") == ["Foundation pour"]

@@ -33,7 +33,13 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.filters import search_smart_split
 from rest_framework.request import Request
 
-from trueppm_api.apps.projects.models import Dependency, Task, TaskLabel, TaskStatus
+from trueppm_api.apps.projects.models import (
+    Dependency,
+    Project,
+    Task,
+    TaskLabel,
+    TaskStatus,
+)
 
 INVALID_FILTER_VALUE_CODE = "invalid_filter_value"
 
@@ -57,6 +63,10 @@ _FALSE_TOKENS = ("0", "false")
 # A user primary key. Bounded so an over-long number is refused here rather than
 # overflowing the integer comparison in the database.
 _USER_ID = re.compile(r"[0-9]{1,18}")
+
+# A task reference as every screen prints it: ``T-10``, or ``PLAT-T-10`` with the
+# project key. Nine digits, as ``GET /resolve/`` bounds it.
+_TASK_REF = re.compile(r"(?:(?P<key>.+)-)?T-(?P<n>[0-9]{1,9})", re.IGNORECASE)
 
 
 def _refuse(name: str, message: str) -> NoReturn:
@@ -146,15 +156,32 @@ def task_is_blocked_expr() -> Exists:
     )
 
 
+def _text_term(term: str) -> Q:
+    """One ``q`` term: in the task name, or the task's own printed reference.
+
+    A reference matches whole. ``T-1`` is one task, not every task from T-10 to T-19, and
+    a bare ``10`` stays a name search because a number in a name is the likelier meaning.
+    """
+    named = Q(name__icontains=term)
+    ref = _TASK_REF.fullmatch(term)
+    if ref is None:
+        return named
+    # Stored as zero-padded hex of the sequence number the reference shows in decimal.
+    is_task = Q(short_id=f"{int(ref['n']):08X}")
+    if ref["key"]:
+        is_task &= Q(project__in=Project.objects.filter(code__iexact=ref["key"]))
+    return named | is_task
+
+
 def _by_text(qs: QuerySet[Task], params: Any, request: Request) -> QuerySet[Task]:
-    """``q``: every term appears in the task name, split exactly as ``search`` splits."""
+    """``q``: every term matches the task (:func:`_text_term`), split as ``search`` splits."""
     text = _single(params, "q")
     if text is None:
         return qs
     if len(text) > MAX_TEXT_LENGTH:
         _refuse("q", f"Must be at most {MAX_TEXT_LENGTH} characters.")
     for term in search_smart_split(text):  # type: ignore[arg-type]  # stub says list[str]
-        qs = qs.filter(name__icontains=term)
+        qs = qs.filter(_text_term(term))
     return qs
 
 
@@ -354,9 +381,9 @@ def _parameter(name: str, description: str, **kwargs: Any) -> OpenApiParameter:
 SHARED_FILTER_PARAMETERS: list[OpenApiParameter] = [
     _parameter(
         "q",
-        "Text filter on the task name: every word must appear (case-insensitive; quote a "
-        f"phrase to keep it together). Same matching as `search`. At most {MAX_TEXT_LENGTH} "
-        "characters.",
+        "Text filter. Every word must appear in the task name (case-insensitive; quote a "
+        "phrase to keep it together) or be the task's own reference, `T-10` or `PLAT-T-10`, "
+        f"which matches whole. At most {MAX_TEXT_LENGTH} characters.",
     ),
     _parameter(
         "owner",
