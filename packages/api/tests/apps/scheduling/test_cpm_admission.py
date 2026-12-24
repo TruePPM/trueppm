@@ -8,6 +8,7 @@ from datetime import date
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
@@ -15,6 +16,7 @@ from trueppm_api.apps.projects.models import (
     Baseline,
     BaselineTask,
     Calendar,
+    Dependency,
     Program,
     Project,
     Sprint,
@@ -76,8 +78,30 @@ def test_none_disables_the_bound(settings: object) -> None:
         assert first and second
 
 
+def _accept_external_predecessor(project: Project, task: Task) -> None:
+    """Hold ``task`` behind another project, so building the network runs a pass."""
+    other = Project.objects.create(
+        name="Q", start_date=project.start_date, calendar=project.calendar, program=project.program
+    )
+    predecessor = Task.objects.create(
+        project=other,
+        name="U",
+        duration=2,
+        wbs_path="1",
+        early_start=date(2026, 1, 5),
+        early_finish=date(2026, 1, 6),
+    )
+    Dependency.objects.create(
+        predecessor=predecessor,
+        successor=task,
+        pending_acceptance=False,
+        accepted_at=timezone.now(),
+    )
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["own-links", "external-links"])
 def test_no_endpoint_runs_the_engine_while_every_slot_is_held(
-    monkeypatch: pytest.MonkeyPatch, settings: object
+    monkeypatch: pytest.MonkeyPatch, settings: object, linked: bool, mc_async: None
 ) -> None:
     """With both pools held, a pass can only be one that asked for no slot."""
     import trueppm_scheduler
@@ -99,6 +123,8 @@ def test_no_endpoint_runs_the_engine_while_every_slot_is_held(
         state=SprintState.ACTIVE,
     )
     Task.objects.filter(pk=task.pk).update(sprint=sprint)
+    if linked:
+        _accept_external_predecessor(project, task)
     baseline = Baseline.objects.create(project=project, name="v1", has_cpm_dates=True)
     BaselineTask.objects.create(
         baseline=baseline,
@@ -130,10 +156,9 @@ def test_no_endpoint_runs_the_engine_while_every_slot_is_held(
                 f"{base}/schedule/whatif/", {"mode": "recompute", "moves": [move]}, format="json"
             )
         )
-        simulations = [
-            client.post(f"{base}/monte-carlo/", {}, format="json"),
-            client.get(f"{base}/monte-carlo/whatif/?task_id={task.pk}&duration_delta=1"),
-        ]
+        # The run is only queued here; its simulation is a worker's, not this thread's.
+        queued = client.post(f"{base}/monte-carlo/", {}, format="json")
+        what_if = client.get(f"{base}/monte-carlo/whatif/?task_id={task.pk}&duration_delta=1")
         reads = [client.get(url) for url in degraded]
         evaluated = client.post(
             f"{base}/schedule/whatif/", {"mode": "evaluate", "moves": [move]}, format="json"
@@ -142,7 +167,11 @@ def test_no_endpoint_runs_the_engine_while_every_slot_is_held(
     for refused in busy:
         assert refused.status_code == 503, (refused.request["PATH_INFO"], refused.content)
         assert refused.has_header("Retry-After"), refused.request["PATH_INFO"]
-    assert [r.status_code for r in simulations] == [503, 503]
+    assert queued.status_code == 202
+    # The what-if builds its network first, so the CPM pool is what refuses it.
+    assert what_if.status_code == 503
+    assert what_if.json()["code"] == "schedule_busy"
+    assert what_if.has_header("Retry-After")
     assert evaluated.status_code == 200
     variance, commitment = (response.json() for response in reads)
     for body, rows in (
@@ -152,6 +181,23 @@ def test_no_endpoint_runs_the_engine_while_every_slot_is_held(
         assert body["causes_unavailable"] is True
         assert rows
         assert all(r["cause"] is None and r["derivation_ref"] is None for r in rows)
+
+
+def test_one_slot_is_enough_for_a_project_held_by_another() -> None:
+    """The build's pass and the view's own share a request without refusing it."""
+    client, urls = _urls()
+    project = Project.objects.get(name="P")
+    task = Task.objects.get(name="T")
+    Task.objects.filter(pk=task.pk).update(
+        early_start=date(2026, 1, 7), early_finish=date(2026, 1, 8)
+    )
+    _accept_external_predecessor(project, task)
+    base = f"/api/v1/projects/{project.pk}"
+
+    for url in [*urls, f"{base}/schedule/bug-report-export/"]:
+        assert client.get(url).status_code == 200, url
+    what_if = client.get(f"{base}/monte-carlo/whatif/?task_id={task.pk}&duration_delta=1")
+    assert what_if.status_code == 200, what_if.content
 
 
 def test_the_reads_say_causes_are_available_when_a_slot_is_free() -> None:

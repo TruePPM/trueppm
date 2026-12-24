@@ -32010,7 +32010,7 @@
                                 }
                             }
                         },
-                        "description": "No free Monte Carlo slot in this API process (MC_MAX_CONCURRENT, #2839). Body {error/code: simulation_busy, message/detail}; retry after Retry-After. Also {error/code: simulation_time_exceeded, message/detail}, with no Retry-After, when the two simulations together ran past MC_WALL_CLOCK_BUDGET_SECONDS (#4496)."
+                        "description": "No free Monte Carlo slot in this API process (MC_MAX_CONCURRENT, #2839). Body {error/code: simulation_busy, message/detail}; retry after Retry-After. {code: schedule_busy, detail} with Retry-After when no CPM slot is free to build the network. Also {error/code: simulation_time_exceeded, message/detail}, with no Retry-After, when the two simulations together ran past MC_WALL_CLOCK_BUDGET_SECONDS (#4496)."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",

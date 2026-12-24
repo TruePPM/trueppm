@@ -1686,6 +1686,26 @@ def _release_db_connection_before_simulating() -> None:
         connection.close()
 
 
+def _build_network_in_cpm_slot(
+    project: Project, db_tasks: list[Any], calendar: Any
+) -> ProjectNetwork | Response:
+    """Build a project's network under a CPM slot, or answer why it could not be.
+
+    Accepted links from other projects run a ``schedule()`` pass inside the build.
+    The slot is given back on return, so a simulation that follows takes its own.
+    """
+    from trueppm_scheduler.engine import CyclicDependencyError
+
+    try:
+        with cpm_slot() as admitted:
+            if not admitted:
+                return cpm_busy_response()
+            return build_project_network(project, db_tasks, calendar)
+    except (CyclicDependencyError, ValueError) as exc:
+        # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
+        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
 # Opted out of ATOMIC_REQUESTS (#5067): the view is a pure read — it writes no row and
 # queues nothing, so it needs neither the request transaction's rollback nor its
 # on_commit deferral — and the transaction would otherwise stay open for both
@@ -1874,7 +1894,9 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
                 description=(
                     "No free Monte Carlo slot in this API process (MC_MAX_CONCURRENT, "
                     "#2839). Body {error/code: simulation_busy, message/detail}; retry after "
-                    "Retry-After. Also {error/code: simulation_time_exceeded, message/detail}, "
+                    "Retry-After. {code: schedule_busy, detail} with Retry-After when no CPM "
+                    "slot is free to build the network. "
+                    "Also {error/code: simulation_time_exceeded, message/detail}, "
                     "with no Retry-After, when the two simulations together ran past "
                     "MC_WALL_CLOCK_BUDGET_SECONDS (#4496)."
                 ),
@@ -1948,11 +1970,9 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
         # Same leaf-only shaping the real forecast uses (#3527, ADR-0105) — a what-if
         # answered against a network containing phantom phases is not a what-if about
         # this project's schedule.
-        try:
-            network = build_project_network(project, db_tasks, sched_calendar)
-        except (CyclicDependencyError, ValueError) as exc:
-            # codeql[py/stack-trace-exposure] -- intentional user-facing validation message
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        network = _build_network_in_cpm_slot(project, db_tasks, sched_calendar)
+        if isinstance(network, Response):
+            return network
 
         graph = network.graph
 
@@ -3364,16 +3384,17 @@ class ScheduleDerivationView(McpReadableViewMixin, APIView):
         # derive_value is: an unguarded ValueError here becomes a 500, and this view
         # already documents a 400 for "invalid schedule input".
         try:
-            sched_project, network = _build_cpm_sched_inputs(project, pk)
-            if not sched_project.tasks:
-                return Response(
-                    {"detail": "Project has no committed tasks to schedule."},
-                    status=status.HTTP_404_NOT_FOUND,
-                )
-            # A full schedule() pass on this thread (#4657).
+            # One slot over the build and the pass (#4657): accepted links from other
+            # projects make the build run a schedule() pass of its own.
             with cpm_slot() as admitted:
                 if not admitted:
                     return cpm_busy_response()
+                sched_project, network = _build_cpm_sched_inputs(project, pk)
+                if not sched_project.tasks:
+                    return Response(
+                        {"detail": "Project has no committed tasks to schedule."},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
                 result = schedule(sched_project)
             derivation = network.derive(sched_project, task_id, quantity, result)
             external = network.external_predecessors(
@@ -3640,51 +3661,53 @@ class ScheduleDrivingChainView(McpReadableViewMixin, APIView):
             )
 
         try:
-            sched_project, network = _build_cpm_sched_inputs(project, pk)
-            graph = network.graph
-            threshold = resolve_effective_near_critical_threshold(project)
-            # The base calendar CPM actually schedules against (project, else program,
-            # else workspace; a workspace lock wins) -- not the project's own FK, which
-            # is null for every inheriting project. Overlay layers are not named.
-            base_calendar = resolve_effective_base_calendar(project)
-            base: dict[str, Any] = {
-                "schema_version": DRIVING_CHAIN_SCHEMA_VERSION,
-                "project_id": str(project.pk),
-                "task_id": str(db_task.pk),
-                "depth": depth,
-                "node_cap": NODE_CAP,
-                "near_critical_threshold": {"value": threshold, "unit": "working_days"},
-                "calendar_id": str(base_calendar.pk) if base_calendar is not None else None,
-            }
-            in_network = set(network.own_ids(t.id for t in sched_project.tasks))
-            if str(db_task.pk) not in in_network:
-                # Never fabricate a chain for a task CPM does not schedule.
-                if str(db_task.pk) in graph.summary_ids:
-                    reason = "summary"
-                elif db_task.status == TaskStatus.BACKLOG:
-                    reason = "backlog"
-                elif db_task.type == TaskType.EPIC or db_task.is_recurring:
-                    reason = "not_committed"
-                else:
-                    reason = "not_in_network"
-                payload = {
-                    **base,
-                    "computable": False,
-                    "reason": reason,
-                    "project_finish": None,
-                    "truncated": False,
-                    "truncated_reason": None,
-                    "total_links": 0,
-                    "omitted_non_driving_count": 0,
-                    "nodes": [],
-                    "edges": [],
-                    "external_predecessors": [],
-                }
-                return Response(stamp_answer(payload, engine_inputs=sched_project.to_dict()))
-
+            # One slot over the build and the pass, as on the derivation: the build
+            # runs a pass of its own for accepted links from other projects.
             with cpm_slot() as admitted:
                 if not admitted:
                     return cpm_busy_response()
+                sched_project, network = _build_cpm_sched_inputs(project, pk)
+                graph = network.graph
+                threshold = resolve_effective_near_critical_threshold(project)
+                # The base calendar CPM actually schedules against (project, else program,
+                # else workspace; a workspace lock wins) -- not the project's own FK, which
+                # is null for every inheriting project. Overlay layers are not named.
+                base_calendar = resolve_effective_base_calendar(project)
+                base: dict[str, Any] = {
+                    "schema_version": DRIVING_CHAIN_SCHEMA_VERSION,
+                    "project_id": str(project.pk),
+                    "task_id": str(db_task.pk),
+                    "depth": depth,
+                    "node_cap": NODE_CAP,
+                    "near_critical_threshold": {"value": threshold, "unit": "working_days"},
+                    "calendar_id": str(base_calendar.pk) if base_calendar is not None else None,
+                }
+                in_network = set(network.own_ids(t.id for t in sched_project.tasks))
+                if str(db_task.pk) not in in_network:
+                    # Never fabricate a chain for a task CPM does not schedule.
+                    if str(db_task.pk) in graph.summary_ids:
+                        reason = "summary"
+                    elif db_task.status == TaskStatus.BACKLOG:
+                        reason = "backlog"
+                    elif db_task.type == TaskType.EPIC or db_task.is_recurring:
+                        reason = "not_committed"
+                    else:
+                        reason = "not_in_network"
+                    payload = {
+                        **base,
+                        "computable": False,
+                        "reason": reason,
+                        "project_finish": None,
+                        "truncated": False,
+                        "truncated_reason": None,
+                        "total_links": 0,
+                        "omitted_non_driving_count": 0,
+                        "nodes": [],
+                        "edges": [],
+                        "external_predecessors": [],
+                    }
+                    return Response(stamp_answer(payload, engine_inputs=sched_project.to_dict()))
+
                 result = schedule(sched_project)
             chain = build_driving_chain(
                 result=network.own_result(result),
