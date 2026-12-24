@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { carriedFilterSearch } from '@/components/filters/shared/sharedFilters';
 import { resolveContextTabs } from './contextTabs';
 
 const LABEL: Record<string, string> = {
@@ -98,6 +99,24 @@ describe('resolveContextTabs — project', () => {
     });
     expect(elsewhere.tabs.find((t) => t.key === 'plan')!.to).toBe('/projects/ATL/schedule');
     expect(elsewhere.tabs.filter((t) => t.active).map((t) => t.key)).toEqual(['risks']);
+  });
+
+  it('puts the carried filter on every tab and toggle link', () => {
+    const m = resolveContextTabs({
+      userHiddenViews: [],
+      scope: 'project',
+      basePath: '/projects/ATL',
+      activeView: 'grid',
+      visibleViews: WATERFALL,
+      labelFor,
+      carriedSearch: (view) => carriedFilterSearch('grid', view, '?owner=me&sort=name'),
+    });
+    const to = (view: string) =>
+      m.tabs.flatMap((t) => t.toggles).find((t) => t.view === view)!.to;
+    expect(to('board')).toBe('/projects/ATL/board?owner=me');
+    expect(to('schedule')).toBe('/projects/ATL/schedule?owner=me');
+    expect(to('calendar')).toBe('/projects/ATL/calendar');
+    expect(m.tabs.find((t) => t.key === 'deliver')!.to).toBe('/projects/ATL/board?owner=me');
   });
 
   it('every project has Plan with Schedule, even when the methodology filter removed it', () => {

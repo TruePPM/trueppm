@@ -25,6 +25,7 @@ import { useUnreadNotificationCount } from '@/hooks/useNotifications';
 import { useProject } from '@/hooks/useProject';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectRef } from '@/hooks/useProjectRef';
+import { useCarriedFilters } from './useCarriedFilters';
 import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
 import { useHasAnyProjects } from '@/hooks/useHasAnyProjects';
 import { useProgramId } from '@/hooks/useProgramId';
@@ -1765,6 +1766,7 @@ function ProjectViewsTier({
   // Build the view links from the URL's own segment (key or UUID, ADR-1237) so
   // NavLink's active match agrees with the address bar.
   const projectRef = useProjectRef() ?? projectId;
+  const carriedSearch = useCarriedFilters();
   const project = useProject(projectId);
   const { data: programs } = usePrograms();
 
@@ -1812,7 +1814,7 @@ function ProjectViewsTier({
     return (
       <NavLink
         key={view}
-        to={`/projects/${projectRef}/${view}`}
+        to={`/projects/${projectRef}/${view}${carriedSearch(view)}`}
         onClick={closeDrawer}
         title={collapsed ? labelFor(view) : undefined}
         className={({ isActive }) => rowClass(isActive, onRaisedGround, collapsed)}

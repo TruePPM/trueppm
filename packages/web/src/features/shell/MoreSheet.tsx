@@ -3,6 +3,7 @@ import { NavLink } from 'react-router';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { PinIcon } from '@/components/Icons';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
+import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 
 /**
  * The "More" overflow sheet for the mobile bottom rail (ADR-0196). Lists the
@@ -58,6 +59,7 @@ export function MoreSheet({
 }: MoreSheetProps) {
   const headingId = useId();
   const pinned = new Set(pinnedViews);
+  const carriedSearch = useCarriedFilters();
 
   // Settings is not pinnable (it is always reachable via this sheet, issue 539).
   const canPin = (view: string) => view !== 'settings';
@@ -170,7 +172,7 @@ export function MoreSheet({
             const isSettings = view === 'settings';
             const to = isSettings
               ? `/projects/${projectId}/settings`
-              : `/projects/${projectId}/${view}`;
+              : `/projects/${projectId}/${view}${carriedSearch(view)}`;
             const isActive = isSettings ? isSettingsActive : currentView === view;
             const { Icon } = meta;
             return (

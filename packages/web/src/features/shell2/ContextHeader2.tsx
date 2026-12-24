@@ -20,6 +20,7 @@ import { HealthBandChip } from '@/components/page2/StatusChip';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { useProjectViews } from '@/hooks/useProjectViews';
+import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 import { resolveContextTabs, type ContextTabsModel } from './contextTabs';
 import { ViewsRow3, lensLabel } from './ViewsRow3';
 import { CustomizeViewsDialog } from './CustomizeViewsDialog';
@@ -404,6 +405,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
   // answers, the tab row is a skeleton (never a full row that is pruned a moment later).
   // On error it fails open to the unseeded composition below, and nothing is saved.
   const viewSet = useProjectViews(projectId);
+  const carriedSearch = useCarriedFilters();
   const [customizing, setCustomizing] = useState(false);
   if (unavailable || !project) return null;
   const basePath = projectPath(project);
@@ -416,6 +418,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
     visibleViews,
     userHiddenViews: user?.hidden_views ?? [],
     labelFor,
+    carriedSearch,
     resolved: viewSet.data?.views,
     allows,
   });
