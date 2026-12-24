@@ -9752,7 +9752,8 @@ def _page_readable_project_ids(
     the caller can read. Callers pass every id the page will ask about, so a list
     costs one membership query rather than one per row.
     """
-    cache: dict[Any, bool] = serializer.context.setdefault("_readable_project_cache", {})
+    # Held on the root so every row of a list shares it.
+    cache: dict[Any, bool] = serializer.root.__dict__.setdefault("_readable_project_cache", {})
     missing = {pid for pid in project_ids if pid not in cache}
     if missing:
         found = _cycle_readable_project_ids(serializer.context.get("request"), missing)

@@ -2319,7 +2319,7 @@ class MonteCarloHistoryView(APIView):
             },
         ).data
         if expand_distribution:
-            _qualify_run_sensitivity(project, data)
+            _qualify_run_sensitivity(project, cast("list[dict[str, Any]]", data))
         return Response({"results": data, "cap": cap, "enabled": True})
 
 

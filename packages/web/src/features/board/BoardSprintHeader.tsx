@@ -16,6 +16,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, ChevronUpIcon, TargetIcon } from '@/components/Icons';
 import { compactBurnCaption } from '@/features/reports/burnChartData';
 import { useBurnChartData } from '@/features/reports/useBurnChartData';
+import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 
 import type { ApiSprint } from '@/types';
@@ -47,6 +48,7 @@ function shortDate(iso: string): string {
 }
 
 export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSprintHeaderProps) {
+  const itl = useIterationLabel(projectId);
   const range = dateRange(sprint);
   const tb = sprintTimebox(sprint.start_date, sprint.finish_date);
 
@@ -163,7 +165,7 @@ export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSpr
             className={disclosureClass}
           >
             <Chevron className="h-4 w-4 shrink-0 text-neutral-text-secondary" aria-hidden="true" />
-            <span className="font-medium text-neutral-text-secondary">Hide sprint details</span>
+            <span className="font-medium text-neutral-text-secondary">Hide {itl.lower} details</span>
           </button>
           <p
             className="flex flex-wrap items-center gap-x-2 text-sm"
@@ -222,7 +224,6 @@ export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSpr
   );
 }
 
-/** Whole days from local today to the sprint start (used only in 'before' phase). */
 const EXPANDED_KEY = 'trueppm.board.sprintHeader.expanded';
 
 function readExpanded(): boolean {
@@ -233,6 +234,7 @@ function readExpanded(): boolean {
   }
 }
 
+/** Whole days from local today to the sprint start (used only in 'before' phase). */
 function daysUntilStart(startIso: string): number {
   const start = new Date(startIso + 'T00:00:00');
   const now = new Date();

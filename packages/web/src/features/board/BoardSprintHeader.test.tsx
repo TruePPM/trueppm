@@ -23,6 +23,7 @@ vi.mock('@/hooks/useIterationLabel', () => ({
   useIterationLabel: () => ({
     singular: 'Sprint',
     plural: 'Sprints',
+    lower: 'sprint',
     possessive: "Sprint's",
   }),
 }));
