@@ -4,7 +4,7 @@
 
 Accepted (2026-12-03)
 
-> **Implementation status (2026-12-03):** the API part of #4905 and #4849 is implemented; both issues stay open.
+> **Implementation status (2026-12-03):** the API part of #4905 and #4849 is implemented. The web UI for expenses followed on 2026-12-24 (last item).
 > - `Expense` (`projects.0195`), with `projects/expenses.py` computing occurrences and
 >   `projects/expense_views.py` serving `/projects/{id}/expenses/`. Writes live in the
 >   viewset (`perform_create` / soft-delete `perform_destroy`), not a separate
