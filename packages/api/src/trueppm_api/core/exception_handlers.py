@@ -90,6 +90,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "comment_reply_depth",
         "commitment_slip_reason_required",
         "delivery_not_replayable",
+        "invalid_filter_value",
         "invalid_three_point_estimate",
         "legacy_status",
         "mention_resolution_failed",

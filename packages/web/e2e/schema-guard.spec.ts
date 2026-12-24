@@ -41,6 +41,7 @@ import {
  */
 
 const ME_URL = 'http://127.0.0.1:4173/api/v1/auth/me/';
+const TASKS_URL = 'http://127.0.0.1:4173/api/v1/tasks/?project=p-1';
 
 /** A payload that matches what the server actually sends for GET /auth/me/. */
 function validMePayload(): Record<string, unknown> {
@@ -358,6 +359,25 @@ test.describe('e2e schema guard — composition and nullability', () => {
 
   test('a value matching no declared variant is reported', () => {
     expect(enforced({ kind: 'sprint' }, oneOfSchema)).toContain(':type');
+  });
+
+  // `GET /tasks/` is the most mocked operation and answers one of two shapes, so its
+  // minimal stand-ins and its pointed failures both have to survive the union.
+  test('a minimal task page passes against the two-shape list response', () => {
+    const resolved = resolveResponseSchema('GET', TASKS_URL, 200);
+    if (resolved.kind !== 'resolved') throw new Error(`expected a schema, got ${resolved.kind}`);
+    const page = { count: 1, next: null, previous: null, results: [{ id: 't-1', name: 'Pour' }] };
+    expect(enforced(page, resolved.response.schema)).toEqual([]);
+    expect(validateBody(page, resolved.response.schema).map((v) => v.rule)).toContain(
+      'missing-required',
+    );
+    expect(enforced({ count: 1, ids: ['t-1'] }, resolved.response.schema)).toEqual([]);
+  });
+
+  test('an id set of the wrong type matches neither task list shape', () => {
+    const resolved = resolveResponseSchema('GET', TASKS_URL, 200);
+    if (resolved.kind !== 'resolved') throw new Error(`expected a schema, got ${resolved.kind}`);
+    expect(enforced({ count: 1, ids: [7] }, resolved.response.schema)).toContain(':type');
   });
 
   test('allOf members are merged, so a property from either side is known', () => {

@@ -8,7 +8,7 @@ documentedFor: "0.5"
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/tasks/` | List (filter: `?project=`, `?is_critical=true`, `?is_phase=true/false`, `?is_cpm_rollup=true/false`) |
+| GET | `/api/v1/tasks/` | List (filter: `?project=`, the [shared filter keys](#filters), `?is_critical=true`, `?is_phase=true/false`, `?is_cpm_rollup=true/false`) |
 | GET | `/api/v1/schedule-tasks/` | Slim Schedule bootstrap (required: `?project=<uuid>`; ships in 0.5): every live task of the project in one response, 48 fields per row, no pagination. Refuses with `400` `schedule_too_large` above 20,000 tasks. See [the API reference overview](/api/reference/) |
 | GET | `/api/v1/tasks/search/` | Board card search (required: `?project=`, `?q=`); returns slim `{id, name, status, short_id}` matches |
 | POST | `/api/v1/tasks/` | Create |
@@ -34,6 +34,50 @@ Every task row carries a read-only `auto_container` boolean: `true` when the row
 From 0.5, every task row will also carry a read-only `duration_is_placeholder` boolean: `true` while `duration` is the 1-day default that `POST /projects/{id}/tasks/bulk/` stored because the row sent neither `duration` nor `planned_finish`. A stored `1` cannot say on its own whether somebody estimated one day or nobody estimated at all, so read this field before treating a duration as an estimate. The next write that sends `duration` or `planned_finish` clears it, even when the value does not change: sending `1` confirms the day. It reads `false` on a phase and on a milestone, whose durations are a rollup and a fixed zero, and it reads `true` again if the row goes back to being a plain task that nobody has estimated. `false` is not proof that a person chose the duration: rows created any other way (a single `POST /tasks/`, an import, a template) are never marked, and neither are rows that existed before the upgrade. The offline sync pull will carry the field too.
 
 `?is_phase=false` excludes phase rows from the list — the rollup fields a phase carries (`status`, `is_critical`, `total_float`, and the rest) are derived from its children, not facts about the phase row itself, so a client counting or listing critical-path or at-risk work should filter it out to avoid double-counting a child's contribution. `?is_phase=true` returns only phase rows. A leaf whose only children are drawer subtasks (`is_subtask=true`) is **not** a phase — a drawer subtask is not structural work. The schedule recalculation does roll a drawer subtask's `is_critical` and `total_float` into that leaf, so a client counting critical-path or at-risk work once per chain should also pass `?is_subtask=false`, as the status summary, the health summary and the program totals do. Those server-side counts also treat a task as a leaf when its only children are epics or recurring tasks, which the recalculation never schedules; `?is_phase` still calls such a task a phase. To count that same leaf set, pass `?is_cpm_rollup=false&is_subtask=false` instead: `is_cpm_rollup` is true only for a task with at least one committed structural child (not a drawer subtask, epic, recurring or backlog row), which is the set whose critical and float values the recalculation rolls up from its children. The MCP `get_schedule_summary` critical count uses it.
+
+### Filters
+
+:::note[Ships in 0.5]
+The shared filter keys and `ids_only` ship in 0.5. Of these keys, 0.4 has only a single
+`status` value and `sprint`; it ignores the others and returns unfiltered rows.
+:::
+
+One set of keys will filter a project's tasks in the API, the MCP `list_tasks` tool, the
+Grid, the Board and the Schedule, with one meaning everywhere. Values inside a key widen
+the match (any of them), and keys combined narrow it (all of them).
+
+| Key | Accepts | Returns tasks that |
+|---|---|---|
+| `q` | Text, up to 200 characters | have every word in the name (case-insensitive; quote a phrase to keep it together). Same as `search` |
+| `owner` | `me`, a resource UUID, or a user id; several, comma-separated | are assigned to any of them. Another person's user id needs a workspace Admin (`403` otherwise); use the `resource_id` from the task's `assignments` instead |
+| `status` | One or more of `BACKLOG`, `NOT_STARTED`, `IN_PROGRESS`, `REVIEW`, `ON_HOLD`, `COMPLETE`, comma-separated | are in any of those statuses |
+| `label` | Label UUIDs, comma-separated | carry any of them. `labels` is the older spelling |
+| `due` | `overdue` | have a computed finish before today on the project's own clock and are not `COMPLETE` |
+| `sprint` | A sprint UUID, or `none` | are in that sprint, or in no sprint |
+| `epic` | An epic's task UUID | have it as their `parent_epic` |
+| `critical` | `1` or `true` | have `is_critical: true` |
+| `blocked` | `1` or `true` | wait on an unfinished predecessor (`is_blocked: true`) or have been flagged blocked by a person |
+
+A blank value is no filter. A value a key does not take is a `400` that names the
+parameter: `{"due": "Unknown value. Valid values: overdue.", "code":
+"invalid_filter_value"}`. An id that does not exist, or that you cannot see, matches
+nothing and is not an error. A filter only ever narrows what your role already shows you.
+
+`due=overdue` judges every row, including phases and drawer subtasks. Add
+`is_cpm_rollup=false&is_subtask=false` for the set the project overview counts as late.
+
+An agent whose capability scope leaves out Resources gets a `403` for any `owner` but
+`me`, and one without Dependencies gets a `403` for `blocked`, because its task rows do
+not carry those facts either.
+
+**`ids_only=1`** answers which tasks match without sending their rows. It requires
+`project` and ignores paging and ordering:
+
+```json
+{ "count": 2, "ids": ["5b1c…", "9f02…"] }
+```
+
+`GET /schedule-tasks/` takes no filter keys and always returns the whole project.
 
 ### Page size and rank writes
 

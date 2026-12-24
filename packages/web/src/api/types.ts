@@ -120,6 +120,17 @@ export interface TaskScheduleRow {
   labels: Array<{ id: string; name: string; color: string; position?: number }>;
 }
 
+/**
+ * `GET /tasks/?project=…&ids_only=1&<shared filter keys>`: which of the project's tasks
+ * match, unpaginated. The one match source for the Grid, Board and Schedule (ADR-1697),
+ * so no view re-derives "overdue" or "blocked" on the client.
+ */
+export interface TaskMatchIds {
+  /** Always `ids.length`. */
+  count: number;
+  ids: string[];
+}
+
 /** `GET /schedule-tasks/?project=` — every live task of a project as one page (#3382). */
 export interface TaskScheduleBootstrap {
   count: number;

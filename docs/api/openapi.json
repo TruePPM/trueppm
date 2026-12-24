@@ -69510,7 +69510,7 @@
         "/api/v1/tasks/": {
             "get": {
                 "operationId": "v1_tasks_list",
-                "description": "Attach batched milestone rollups to the page before serialization.\n\n``TaskSerializer.milestone_rollup`` is O(milestones × sprints) when computed\nper row on the hot Gantt fetch (#999). Batch every milestone in the page in a\nconstant number of queries here and stash the payload on each task instance\nso the serializer reads an attribute instead of re-querying per milestone.",
+                "description": "Attach batched milestone rollups to the page before serialization.\n\n``TaskSerializer.milestone_rollup`` is O(milestones × sprints) when computed\nper row on the hot Gantt fetch (#999). Batch every milestone in the page in a\nconstant number of queries here and stash the payload on each task instance\nso the serializer reads an attribute instead of re-querying per milestone.\n\n``?ids_only=1`` answers the match set instead of rows.",
                 "parameters": [
                     {
                         "in": "query",
@@ -69522,6 +69522,32 @@
                         "description": "Baseline ID used to annotate each task with baseline_start / baseline_finish. Defaults to the project's active baseline when ?project is supplied."
                     },
                     {
+                        "in": "query",
+                        "name": "blocked",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1",
+                                "true"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "`1` or `true` returns only blocked tasks: `is_blocked` is true (an unfinished predecessor), or a person has flagged the task blocked. Any other value is a 400. An agent without Dependencies read gets a 403."
+                    },
+                    {
+                        "in": "query",
+                        "name": "critical",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1",
+                                "true"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "`1` or `true` returns only tasks whose `is_critical` is true. Any other value is a 400; leave it out to turn the filter off."
+                    },
+                    {
                         "name": "cursor",
                         "required": false,
                         "in": "query",
@@ -69529,6 +69555,27 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "due",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "overdue"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "`overdue` returns tasks whose computed finish (`early_finish`) is before today on the project's own clock and whose status is not `COMPLETE`. Phases and drawer subtasks are judged like any row; add `is_cpm_rollup=false&is_subtask=false` to get the set the project overview's late count uses."
+                    },
+                    {
+                        "in": "query",
+                        "name": "epic",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "An epic's task UUID; returns the tasks whose `parent_epic` it is."
                     },
                     {
                         "in": "query",
@@ -69549,6 +69596,14 @@
                     },
                     {
                         "in": "query",
+                        "name": "ids_only",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "`1` or `true` answers `{count, ids}` instead of rows: every matching task id in one unpaginated response. Requires `project`. Paging and ordering parameters are ignored."
+                    },
+                    {
+                        "in": "query",
                         "name": "is_cpm_rollup",
                         "schema": {
                             "type": "boolean"
@@ -69561,7 +69616,7 @@
                         "schema": {
                             "type": "boolean"
                         },
-                        "description": "Filter to critical-path tasks when true (true/1)."
+                        "description": "Filter to critical-path tasks when true (true/1). `critical=1` is the shared filter key; use this one with `false` for the tasks that are not critical."
                     },
                     {
                         "in": "query",
@@ -69581,11 +69636,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "label",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Comma-separated label UUIDs; returns tasks carrying ANY of them. A malformed UUID is a 400."
+                    },
+                    {
+                        "in": "query",
                         "name": "labels",
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Comma-separated label UUIDs. Returns tasks carrying ANY of the given labels (OR), mirroring the board's label facet. Labels are project-scoped, so matches stay within projects you can see. A malformed UUID returns 400."
+                        "description": "Older spelling of `label`, still accepted. Comma-separated label UUIDs. Returns tasks carrying ANY of the given labels (OR), mirroring the board's label facet. Labels are project-scoped, so matches stay within projects you can see. A malformed UUID returns 400."
                     },
                     {
                         "in": "query",
@@ -69593,7 +69656,7 @@
                         "schema": {
                             "type": "boolean"
                         },
-                        "description": "When true (true/1), return only tasks the requesting user is assigned to (via Resource.user; an unlinked resource never matches)."
+                        "description": "When true (true/1), return only tasks the requesting user is assigned to (via Resource.user; an unlinked resource never matches). Same as `owner=me`."
                     },
                     {
                         "name": "ordering",
@@ -69603,6 +69666,14 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "in": "query",
+                        "name": "owner",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Comma-separated owners; returns tasks assigned to ANY of them. Each is `me` (the caller), a resource UUID (the `resource_id` on a task's `assignments`), or a user id. An unknown resource matches nothing; a malformed value is a 400. Another person's user id needs a workspace Admin and is a 403 for everyone else, because which account a resource is linked to is not readable by other members. An agent without Resources read gets a 403 for anyone but `me`."
                     },
                     {
                         "name": "page",
@@ -69654,6 +69725,14 @@
                         "description": "Filter to tasks in this project."
                     },
                     {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Text filter on the task name: every word must appear (case-insensitive; quote a phrase to keep it together). Same matching as `search`. At most 200 characters."
+                    },
+                    {
                         "name": "search",
                         "required": false,
                         "in": "query",
@@ -69676,7 +69755,7 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Sprint membership filter. A sprint UUID returns only tasks in that sprint; the literal 'none' returns only sprint-less tasks (project backlog)."
+                        "description": "A sprint UUID returns only tasks in that sprint; the literal `none` returns only tasks in no sprint. Anything else is a 400."
                     },
                     {
                         "in": "query",
@@ -69691,18 +69770,9 @@
                         "in": "query",
                         "name": "status",
                         "schema": {
-                            "type": "string",
-                            "enum": [
-                                "BACKLOG",
-                                "COMPLETE",
-                                "IN_PROGRESS",
-                                "NOT_STARTED",
-                                "ON_HOLD",
-                                "REVIEW"
-                            ],
-                            "x-trueppm-enum": "open"
+                            "type": "string"
                         },
-                        "description": "Filter by task status. Exact; an unknown value is a 400."
+                        "description": "Comma-separated task statuses; returns tasks in ANY of them. Exact and case-sensitive, from: `BACKLOG`, `NOT_STARTED`, `IN_PROGRESS`, `REVIEW`, `ON_HOLD`, `COMPLETE`. An unknown value is a 400."
                     },
                     {
                         "in": "query",
@@ -69744,11 +69814,44 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/PaginatedTaskList"
+                                    "$ref": "#/components/schemas/TaskListResponse"
                                 }
                             }
                         },
                         "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "A filter value is malformed. The body is keyed by the parameter; the shared filter keys add `code: invalid_filter_value`: `{\"due\": \"Unknown value. Valid values: overdue.\", \"code\": \"invalid_filter_value\"}`."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -92896,26 +92999,20 @@
             },
             "PaginatedTaskList": {
                 "type": "object",
-                "required": [
-                    "results"
-                ],
                 "properties": {
                     "count": {
                         "type": "integer",
-                        "example": 123,
                         "description": "Total matching rows. Omitted when `pagination=keyset`."
                     },
                     "next": {
                         "type": "string",
-                        "nullable": true,
                         "format": "uri",
-                        "example": "http://api.example.org/accounts/?page=4"
+                        "nullable": true
                     },
                     "previous": {
                         "type": "string",
-                        "nullable": true,
                         "format": "uri",
-                        "example": "http://api.example.org/accounts/?page=2"
+                        "nullable": true
                     },
                     "results": {
                         "type": "array",
@@ -92923,7 +93020,10 @@
                             "$ref": "#/components/schemas/Task"
                         }
                     }
-                }
+                },
+                "required": [
+                    "results"
+                ]
             },
             "PaginatedTaskNoteList": {
                 "type": "object",
@@ -119576,6 +119676,38 @@
                 "type": "string",
                 "description": "* `open` - open\n* `draft` - draft\n* `merged` - merged\n* `closed` - closed\n* `unknown` - unknown",
                 "x-trueppm-enum": "open"
+            },
+            "TaskListResponse": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/PaginatedTaskList"
+                    },
+                    {
+                        "$ref": "#/components/schemas/TaskMatchIds"
+                    }
+                ]
+            },
+            "TaskMatchIds": {
+                "type": "object",
+                "description": "The ``ids_only=1`` answer: which of a project's tasks match, and how many.",
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "description": "How many tasks match; always the length of `ids`."
+                    },
+                    "ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Every matching task id, unpaginated, in the list's default (WBS) order."
+                    }
+                },
+                "required": [
+                    "count",
+                    "ids"
+                ]
             },
             "TaskNote": {
                 "type": "object",

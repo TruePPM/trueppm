@@ -84,6 +84,7 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.scheduling.services import (
     ids_by_today,
+    overdue_q,
     project_today,
     project_zone,
     project_zones,
@@ -1256,7 +1257,7 @@ def drift_counts_by_project(
     if not project_ids:
         return {}
     incomplete = ~Q(status=TaskStatus.COMPLETE)
-    late = today_q(_resolve_todays(project_ids, today, zones), "early_finish__lt")
+    late = overdue_q(_resolve_todays(project_ids, today, zones))
     # Task.committed, not Task.objects: backlog cards, epics and recurring templates
     # carry no schedule (ADR-1152), so they can be neither overdue nor at risk. This is
     # the same population as the project overview's late count (#3676).

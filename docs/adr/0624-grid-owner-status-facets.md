@@ -4,6 +4,7 @@
 - **Date:** 2026-07-25
 - **Issue:** #2387 (found while implementing #2383)
 - **Supersedes/extends:** ADR-0620 (label filter beyond the board)
+- **Amended by:** ADR-1697 (the server answers the match; the Grid no longer has its own filter model)
 - **Design of record:** Claude Design → `Grid Facets.html`, frames 1–9
 
 ## Context

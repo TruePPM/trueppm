@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -705,10 +706,10 @@ class TestTaskLabelFilter:
 
     def test_filter_uses_exists_not_distinct(self, scenario: dict[str, Any]) -> None:
         """#4608: ``Exists`` subquery, no DISTINCT, and the two-label task is one row."""
-        from trueppm_api.apps.projects.views import _filter_tasks_by_labels
+        from trueppm_api.apps.projects.task_filters import _by_label
 
         ids = f"{scenario['label_a'].pk},{scenario['label_b'].pk}"
-        qs = _filter_tasks_by_labels(Task.objects.all(), {"labels": ids})
+        qs = _by_label(Task.objects.all(), {"labels": ids}, SimpleNamespace(user=None, auth=None))
 
         assert qs.query.distinct is False
         where = str(qs.query).split(" WHERE ", 1)[1]

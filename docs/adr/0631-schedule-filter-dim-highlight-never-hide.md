@@ -4,6 +4,7 @@
 - **Date:** 2026-07-27
 - **Issues:** #2384 (this ADR), #2332 (umbrella), #2443 / #2444 (the consumers, 0.5)
 - **Extends:** ADR-0620 (label filtering beyond the Board) — locked decision 4
+- **Extended by:** ADR-1697 (the same dim-never-hide contract for every shared filter key)
 
 ## Context
 

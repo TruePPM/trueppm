@@ -12,7 +12,7 @@ unannotated queryset instead. Two things have to hold for that to be safe:
 1. The count query must not carry the annotation SQL (this is what makes it cheap).
 2. The count must still agree with ``results`` under every filter, including the
    ones that join to a to-many relation and can multiply a row
-   (``_filter_tasks_by_labels``, ``_filter_tasks_mine``) and under the
+   (the label and owner filters) and under the
    ``filter_backends`` that run *after* ``get_queryset()`` (``?search=``,
    ``?ordering=``).
 """
@@ -90,7 +90,7 @@ class TestCountQuerySkipsAnnotations:
         self, auth_client: APIClient, project: Project, _membership: ProjectMembership
     ) -> None:
         # `?labels=` (like `?mine=true`) sets `.distinct()` on the queryset
-        # (`_filter_tasks_by_labels`), which is what makes Django's own count
+        # (the label filter), which is what makes Django's own count
         # machinery wrap the *entire annotated SELECT* — columns, RawSQL casts to
         # ::lquery and all — in `SELECT COUNT(*) FROM (...) subquery` in order to
         # count accurately post-DISTINCT. A plain unfiltered list never sets
