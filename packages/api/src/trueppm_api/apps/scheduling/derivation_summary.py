@@ -132,9 +132,7 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
                 work = f"{binding.slack_days} working day(s) of work from its start."
                 out[task_id]["cause"] = f"{held} Then {work}" if held else work.capitalize()
             else:
-                out[task_id]["cause"] = _constraint_sentence(
-                    binding, task, network.external_tasks
-                )
+                out[task_id]["cause"] = _constraint_sentence(binding, task, network.external_tasks)
         except (UnknownTaskError, SchedulerError, ValueError, OverflowError):
             continue
     return out
