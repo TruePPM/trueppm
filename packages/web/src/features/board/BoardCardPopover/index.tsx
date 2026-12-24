@@ -92,7 +92,7 @@ export function BoardCardPopover({
         <CardPopoverLogTime
           taskId={task.id}
           taskName={task.name}
-          taskShortId={task.shortId ?? ''}
+          taskShortId={task.qualifiedId ?? task.shortIdDisplay ?? ''}
           projectId={projectId}
           projectName={project?.name ?? ''}
           onLogged={onClose}

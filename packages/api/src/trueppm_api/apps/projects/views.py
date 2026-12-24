@@ -202,6 +202,7 @@ from trueppm_api.apps.projects.models import (
     TaskType,
     cross_project_edge_rows,
     format_qualified_ref,
+    format_qualified_task_ref,
     format_short_id_display,
     is_agent_token,
     restamp_wbs_lineage,
@@ -4288,7 +4289,7 @@ class ProjectViewSet(
                 task__project=project,
                 task__is_deleted=False,
             )
-            .select_related("resource", "task")
+            .select_related("resource", "task", "task__project")
             .annotate(
                 _span_start=Coalesce(
                     "task__scheduled_start", "task__early_start", output_field=DateField()
@@ -4352,6 +4353,7 @@ class ProjectViewSet(
                 {
                     "assignment_id": str(assignment.id),
                     "id": str(task.id),
+                    "qualified_id": format_qualified_task_ref(task),
                     "name": task.name,
                     "early_start": task.early_start.isoformat() if task.early_start else None,
                     "early_finish": task.early_finish.isoformat() if task.early_finish else None,
@@ -16106,7 +16108,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 early_finish__gte=today,
             )
             .order_by("early_finish")
-            .values("id", "name", "early_finish", "percent_complete", "total_float")
+            .values("id", "name", "short_id", "early_finish", "percent_complete", "total_float")
             .first()
         )
         next_milestone = None
@@ -16128,6 +16130,9 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
             )
             next_milestone = {
                 "id": str(next_milestone_qs["id"]),
+                "qualified_id": format_qualified_ref(
+                    project.code, format_short_id_display(next_milestone_qs["short_id"], "T")
+                ),
                 "name": next_milestone_qs["name"],
                 "date": early_finish.isoformat() if early_finish else None,
                 "percent_complete": next_milestone_qs["percent_complete"],
@@ -18688,7 +18693,7 @@ class PhaseViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVie
         # than a paged envelope (same shape choice as ProjectCustomFieldViewSet).
         # ``create`` refuses past the same cap, so the slice only ever bites rows
         # that predate it or arrived through the Task endpoint.
-        queryset = self.filter_queryset(self.get_queryset())
+        queryset = self.filter_queryset(self.get_queryset()).select_related("project")
         phases = list(queryset[:PHASE_MAX])
         self._attach_task_counts(phases)
         serializer = self.get_serializer(phases, many=True)
@@ -19255,8 +19260,14 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         qs = qs.prefetch_related(
             db_models.Prefetch(
                 "target_milestone__predecessors",
-                queryset=Dependency.live.filter(predecessor__is_deleted=False).only(
-                    "predecessor_id", "dep_type", "successor_id"
+                queryset=Dependency.live.filter(predecessor__is_deleted=False)
+                .select_related("predecessor__project")
+                .only(
+                    "predecessor_id",
+                    "dep_type",
+                    "successor_id",
+                    "predecessor__short_id",
+                    "predecessor__project__code",
                 ),
                 to_attr="_prefetched_predecessor_deps",
             )
@@ -19656,7 +19667,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         if warnings and not can_read_signal(request, sprint.project_id, "capacity"):
             warnings = [{"type": "over_capacity", "detail_suppressed": True} for _ in warnings]
 
-        data = SprintSerializer(sprint).data
+        data = SprintSerializer(sprint, context={"request": request}).data
         data["warnings"] = warnings
         return Response(data, status=status.HTTP_200_OK)
 
@@ -19898,7 +19909,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 from trueppm_api.apps.projects.services import recompute_milestone_rollup
 
                 recompute_milestone_rollup(sprint.target_milestone_id)
-        return Response(SprintSerializer(sprint).data, status=status.HTTP_200_OK)
+        return Response(
+            SprintSerializer(sprint, context={"request": request}).data, status=status.HTTP_200_OK
+        )
 
     @extend_schema(
         summary="Bind a sprint to a schedule milestone",
@@ -19994,7 +20007,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
-        return Response(SprintSerializer(sprint).data, status=code)
+        return Response(SprintSerializer(sprint, context={"request": request}).data, status=code)
 
     @extend_schema(
         summary="Unbind a sprint from its milestone",
@@ -20042,7 +20055,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
                 return Response({"detail": _NOT_FOUND_DETAIL}, status=status.HTTP_404_NOT_FOUND)
             self.check_object_permissions(request, sprint)
             sprint = unbind_sprint_milestone(sprint)
-        return Response(SprintSerializer(sprint).data, status=status.HTTP_200_OK)
+        return Response(
+            SprintSerializer(sprint, context={"request": request}).data, status=status.HTTP_200_OK
+        )
 
     @extend_schema(
         parameters=[
@@ -20366,7 +20381,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         snapshot_list = list(sprint.burn_snapshots.all().order_by("snapshot_date"))
         burn = compute_sprint_burn_status(sprint, snapshot_list)
         payload = {
-            "sprint": SprintSerializer(sprint).data,
+            "sprint": SprintSerializer(sprint, context={"request": request}).data,
             "snapshots": SprintBurnSnapshotSerializer(snapshot_list, many=True).data,
             "burn_status": burn["burn_status"],
             "burn_status_reason": burn["burn_status_reason"],

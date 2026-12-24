@@ -334,10 +334,12 @@ is refused with `400`. `decided_at` is read-only, stamped when `status` becomes 
 `linked_task` and `linked_risk` must resolve inside the program (an id outside it
 returns `400` "does not exist"), at most one of `linked_task` / `linked_risk` may be
 set, and the writer must be a member of the linked item's project. The read-only
-`link` object carries `title` and `short_id` only when the reader is a member of
-that project; otherwise both are `null`. `short_id` is the display reference
-(`T-10` for a task, `R-003` for a risk), the same string the item's own endpoint
-returns as `short_id_display`. Decisions are not exposed to MCP read tokens
+`link` object will carry `title`, `short_id` and `qualified_id` only when the reader
+is a member of that project; otherwise all three will be `null`. `short_id` is the
+display reference (`T-10` for a task, `R-003` for a risk), the same string the
+item's own endpoint returns as `short_id_display`; `qualified_id` will prefix it
+with the project key (`PLAT-T-10`), or repeat the bare form when the project has
+no key. Decisions are not exposed to MCP read tokens
 ([#4774](https://gitlab.com/trueppm/trueppm/-/issues/4774)), and the program seed
 export does not include them yet
 ([#4776](https://gitlab.com/trueppm/trueppm/-/issues/4776)).

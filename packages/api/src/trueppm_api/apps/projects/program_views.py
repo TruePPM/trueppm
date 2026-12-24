@@ -96,6 +96,7 @@ from trueppm_api.apps.projects.models import (
     TaskStatus,
     TaskType,
     Visibility,
+    format_qualified_task_ref,
     format_short_id_display,
     is_agent_token,
 )
@@ -797,6 +798,7 @@ def _group_contention_assignments(
             {
                 "assignment_id": str(assignment.id),
                 "id": str(task.id),
+                "qualified_id": format_qualified_task_ref(task),
                 "name": task.name,
                 "project_id": str(task.project_id),
                 "project_name": task.project.name,

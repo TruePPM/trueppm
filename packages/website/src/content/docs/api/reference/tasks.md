@@ -64,7 +64,7 @@ declares each one, so a generated client gets typed members rather than an opaqu
 | Field | Shape |
 |---|---|
 | `blocked_by` | `{id, username}` of the person who flagged the task blocked, or `null` |
-| `blocking_task_detail` | `{id, short_id, title}` of the task this one is waiting on (a soft link, never a dependency edge), or `null` |
+| `blocking_task_detail` | `{id, short_id, qualified_id, title}` of the task this one is waiting on (a soft link, never a dependency edge), or `null`. `qualified_id` (such as `PLAT-T-10`) will arrive in 0.5 |
 | `milestone_rollup` | `{percent_complete, rollup_basis (points/tasks/none), variance_days, sprint_scope_changed, scope_change_sprint_id, binding_drifted, sprint_count}` on a milestone with targeting sprints, else `null` |
 | `custom_fields` | A map keyed by custom-field id. The keys are data, so it is declared as an object whose values are a string, number, boolean, list of option keys, or a `{id, name, initials}` person; unset fields are omitted |
 

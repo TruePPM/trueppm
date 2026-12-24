@@ -20,6 +20,8 @@ interface ProgramDecisionLink {
    * decimal; `null` when the reader is not a member of the linked item's project.
    */
   short_id: string | null;
+  /** `PLAT-T-10`; null on the same terms as `short_id`. Absent on a row cached before 0.5. */
+  qualified_id?: string | null;
   /** `null` when the reader is not a member of the linked item's project. */
   title: string | null;
   project_id: string;
@@ -118,5 +120,6 @@ export function linkLabel(decision: ProgramDecision): string | null {
   if (!link) return null;
   const noun = link.kind === 'task' ? 'Task' : 'Risk';
   if (link.title === null) return `${noun} in a project you're not a member of`;
-  return link.short_id ? `${noun} ${link.short_id} · ${link.title}` : `${noun} · ${link.title}`;
+  const ref = link.qualified_id ?? link.short_id;
+  return ref ? `${noun} ${ref} · ${link.title}` : `${noun} · ${link.title}`;
 }

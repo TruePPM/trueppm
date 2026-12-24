@@ -239,6 +239,18 @@ each list of task ids) do the same for the tasks they name.
 `why.top_driver`, and its `why` sentence names that driver by it. `get_sprint_commitment_status`
 carries `task_qualified_id` on each `at_risk` and `open_scope_changes` row.
 
+In 0.5 the same references will also cover `blocking_task_detail` in `list_tasks`
+and `get_task`; `list_my_work`; the next milestone in `get_project` and
+`get_program_health`; forecast milestones in `get_release_forecast`; `list_risks`
+(`task_qualified_ids`); the `via_summary` entries of `get_schedule_driving_chain`;
+assignment rows in `get_resource_allocation` and `get_resource_contention`, and the
+over-allocated days of `get_resource_utilization` (`task_qualified_ids`);
+`get_sprint_scope_changes` and the carry-over warnings of `get_sprint_close_request`
+(`task_qualified_id`); `get_changeset` (`task_qualified_ids`); `list_phases`; the
+target milestone and its predecessors in `list_sprints`, `get_sprint` and
+`get_sprint_burndown`; and `list_program_backlog` (`pulled_task_qualified_id`). A
+reference in a project your token's owner cannot read will be `null`.
+
 ## Example prompts
 
 Once connected, ask your assistant natural-language questions and it will pick

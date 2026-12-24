@@ -18,7 +18,7 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Project, Task
+from trueppm_api.apps.projects.models import Calendar, Project, Task, format_qualified_task_ref
 from trueppm_api.apps.scheduling.models import MonteCarloRun
 from trueppm_api.apps.scheduling.serializers import MonteCarloRunSerializer
 
@@ -129,6 +129,30 @@ class TestSerializerExpansion:
         # ?expand=distribution opts in.
         res = admin_client.get(history_url(project.pk) + "?expand=distribution")
         assert res.json()["results"][0]["distribution"] is not None
+
+
+@pytest.mark.django_db
+class TestExpandedHistoryQualifiesSensitivity:
+    def test_history_get_qualifies_each_sensitivity_row(
+        self, admin_client: APIClient, project: Project, pert_task: Task
+    ) -> None:
+        MonteCarloRun.objects.create(
+            project=project,
+            p50=date(2026, 8, 20),
+            p80=date(2026, 9, 1),
+            p95=date(2026, 9, 12),
+            n_simulations=250,
+            distribution={
+                "histogram_buckets": [],
+                "confidence_curve": [],
+                "sensitivity": [{"task_id": str(pert_task.pk), "index": 0.9}],
+            },
+        )
+        rows = admin_client.get(history_url(project.pk) + "?expand=distribution").json()
+        rows = rows["results"] if isinstance(rows, dict) else rows
+        assert rows[0]["distribution"]["sensitivity"][0]["qualified_id"] == (
+            format_qualified_task_ref(pert_task)
+        )
 
 
 @pytest.mark.django_db

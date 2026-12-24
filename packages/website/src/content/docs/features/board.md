@@ -486,6 +486,14 @@ Every card with a recorded column-entry time carries a **dwell line** reading
 `4d in this column · 60% done` (or `Moved here today` on the day it lands). The progress
 clause is omitted at 0% and at 100% — a card in Done saying "100% done" adds nothing. The signal is board-local: it's visible to everyone on the board but is never rolled up into a program or portfolio metric. Leave a column's threshold blank to use the built-in default for that status.
 
+:::note[Ships in 0.5]
+The sprint header will start as a one-line strip showing the sprint name, day,
+goal (on wider screens) and points left, with the **Standup** button beside it.
+Select the strip to show the date range and compact burndown, and **Hide sprint
+details** to close it. The choice will be remembered in your browser. In the
+current release the header is always expanded.
+:::
+
 ## Mobile
 
 On a screen narrower than 768px, the board reflows into a **horizontal snap-scroll layout**: each status column becomes a full-width page, and swiping settles cleanly on one column at a time rather than leaving you half-scrolled between two. The phase swimlanes collapse on a phone — each column shows a flat list of its cards across every phase, so the narrow screen carries the status axis without nesting.

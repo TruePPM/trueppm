@@ -329,6 +329,14 @@ def build_driving_chain(
                         [
                             {
                                 "task_id": sid,
+                                "qualified_id": (
+                                    format_qualified_ref(
+                                        project_code,
+                                        format_short_id_display(db_tasks_by_id[sid].short_id, "T"),
+                                    )
+                                    if sid in db_tasks_by_id
+                                    else None
+                                ),
                                 "name": getattr(db_tasks_by_id.get(sid), "name", None),
                             }
                             for sid in f.via_summary

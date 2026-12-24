@@ -73,7 +73,7 @@ function OfflineLogTimeSheet({ tasks, onClose }: { tasks: MyWorkTask[]; onClose:
     create.mutate(
       {
         taskId: task.id,
-        taskShortId: task.short_id,
+        taskShortId: task.qualified_id ?? task.short_id_display ?? task.short_id,
         taskName: task.name,
         projectId: task.project_id,
         projectName: task.project_name,
