@@ -759,6 +759,26 @@ describe('useKeyboardReschedule', () => {
       expect(refs.ariaAssertiveRef.current?.textContent).toBe('Reschedule cancelled.');
     });
 
+    it('keeps the cancel announcement when a held reply lands after Escape', () => {
+      const engine = new ControllableEngine();
+      const refs = renderReschedule(engine);
+      enterMode(engine);
+      press('ArrowRight');
+      press('Escape');
+      act(() => {
+        workerMock.simulateResult({
+          type: 'RESULT',
+          seq: 1,
+          draggedTaskId: 't1',
+          results: [],
+          worstMilestone: null,
+          overflowCount: 0,
+          heldByOtherProject: true,
+        });
+      });
+      expect(refs.ariaAssertiveRef.current?.textContent).toBe('Reschedule cancelled.');
+    });
+
     it('still cancels on Escape even when focus is inside an input', () => {
       const engine = new ControllableEngine();
       const refs = renderReschedule(engine);
