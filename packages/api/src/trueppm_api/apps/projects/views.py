@@ -16099,7 +16099,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
                 early_finish__gte=today,
             )
             .order_by("early_finish")
-            .values("id", "name", "early_finish", "percent_complete", "total_float")
+            .values("id", "name", "short_id", "early_finish", "percent_complete", "total_float")
             .first()
         )
         next_milestone = None
@@ -16121,6 +16121,9 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
             )
             next_milestone = {
                 "id": str(next_milestone_qs["id"]),
+                "qualified_id": format_qualified_ref(
+                    project.code, format_short_id_display(next_milestone_qs["short_id"], "T")
+                ),
                 "name": next_milestone_qs["name"],
                 "date": early_finish.isoformat() if early_finish else None,
                 "percent_complete": next_milestone_qs["percent_complete"],
@@ -19248,8 +19251,14 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         qs = qs.prefetch_related(
             db_models.Prefetch(
                 "target_milestone__predecessors",
-                queryset=Dependency.live.filter(predecessor__is_deleted=False).only(
-                    "predecessor_id", "dep_type", "successor_id"
+                queryset=Dependency.live.filter(predecessor__is_deleted=False)
+                .select_related("predecessor__project")
+                .only(
+                    "predecessor_id",
+                    "dep_type",
+                    "successor_id",
+                    "predecessor__short_id",
+                    "predecessor__project__code",
                 ),
                 to_attr="_prefetched_predecessor_deps",
             )

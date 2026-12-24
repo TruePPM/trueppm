@@ -491,6 +491,12 @@ def compute_utilization(
     # level ``overallocated`` flag (any day over 100%) for the overallocation
     # drawer, so it needn't re-scan every day client-side.
     resources_out = []
+    from trueppm_api.apps.projects.models import qualified_task_refs
+
+    # One query for every task any day names (#5383).
+    refs = qualified_task_refs(
+        project, {t for row in rows for day in row["_days"].values() for t in day["tasks"]}
+    )
     for row in rows:
         periods = row["_capacity"].periods()
         days_out: dict[str, Any] = {}
@@ -509,6 +515,7 @@ def compute_utilization(
                 "hours": day["hours"],
                 "capacity_hours": round(capacity, 4),
                 "tasks": day["tasks"],
+                "task_qualified_ids": [refs.get(t, "") for t in day["tasks"]],
                 "load_pct": load_pct,
                 "load_health": band,
                 "load_band": _LEGACY_LOAD_BAND[band],

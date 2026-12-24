@@ -4225,6 +4225,9 @@ class ProgramRollupNextMilestoneSerializer(serializers.Serializer[dict[str, Any]
     """The rollup's ``next_milestone`` (#4855): the soonest milestone due today or later."""
 
     id = serializers.UUIDField(read_only=True)
+    qualified_id = serializers.CharField(
+        read_only=True, help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
     name = serializers.CharField(read_only=True)
     date = serializers.DateField(
         read_only=True, help_text="The milestone's forecast finish (early_finish)."
@@ -4659,6 +4662,26 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
     pulled_task_project_name = serializers.CharField(
         source="pulled_task.project.name", read_only=True, allow_null=True
     )
+    pulled_task_qualified_id = serializers.SerializerMethodField(
+        help_text=(
+            "The pulled task's citable reference (``PLAT-T-10``); null before a pull, "
+            "or when you cannot read the project it landed in."
+        )
+    )
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_pulled_task_qualified_id(self, obj: BacklogItem) -> str | None:
+        task = obj.pulled_task
+        if task is None:
+            return None
+        landed = {
+            row.pulled_task.project_id
+            for row in _page_rows(self, obj)
+            if row.pulled_task is not None
+        }
+        if task.project_id not in _page_readable_project_ids(self, landed):
+            return None
+        return format_qualified_task_ref(task)
 
     class Meta:
         model = BacklogItem
@@ -4676,6 +4699,7 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
             "pulled_task",
             "pulled_task_project_id",
             "pulled_task_project_name",
+            "pulled_task_qualified_id",
             "pulled_at",
             "pulled_by",
             "created_by",
@@ -9719,6 +9743,31 @@ def _cycle_readable_project_ids(request: Any, project_ids: set[Any]) -> set[Any]
     return member_of
 
 
+def _page_readable_project_ids(
+    serializer: serializers.BaseSerializer[Any], project_ids: set[Any]
+) -> set[Any]:
+    """:func:`_cycle_readable_project_ids` with a per-serializer cache (#5383).
+
+    A project key is part of a qualified id, so one is only printed for a project
+    the caller can read. Callers pass every id the page will ask about, so a list
+    costs one membership query rather than one per row.
+    """
+    cache: dict[Any, bool] = serializer.context.setdefault("_readable_project_cache", {})
+    missing = {pid for pid in project_ids if pid not in cache}
+    if missing:
+        found = _cycle_readable_project_ids(serializer.context.get("request"), missing)
+        cache.update({pid: pid in found for pid in missing})
+    return {pid for pid in project_ids if cache[pid]}
+
+
+def _page_rows(serializer: serializers.BaseSerializer[Any], obj: Any) -> Any:
+    """Every row of the list being serialized, or just ``obj`` on a detail read."""
+    parent = serializer.parent
+    if isinstance(parent, serializers.ListSerializer) and parent.instance is not None:
+        return parent.instance
+    return [obj]
+
+
 #: REST body text for :class:`MilestoneRollupLockedError`. The bulk endpoint words
 #: its per-row rejection differently on purpose (it is one row of many); the REST
 #: and sync-upload bodies are the same response and share this one string.
@@ -11842,6 +11891,20 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
         queryset=Task.objects.filter(is_deleted=False),
         required=False,
     )
+    task_qualified_ids = serializers.SerializerMethodField(
+        help_text="The linked tasks' citable references (``PLAT-T-10``), in ``tasks`` order."
+    )
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_task_qualified_ids(self, obj: Risk) -> list[str]:
+        """Reads the prefetched ``tasks``; a risk's tasks are in its own project."""
+        return [
+            format_qualified_ref(
+                obj.project.code if t.project_id == obj.project_id else "",
+                format_short_id_display(t.short_id, "T"),
+            )
+            for t in obj.tasks.all()
+        ]
 
     def get_severity(self, obj: Risk) -> int:
         return obj.probability * obj.impact
@@ -11972,6 +12035,7 @@ class RiskSerializer(serializers.ModelSerializer[Risk]):
             "created_at",
             "updated_at",
             "tasks",
+            "task_qualified_ids",
         ]
         read_only_fields = [
             "id",
@@ -12209,10 +12273,18 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             name="SprintTargetMilestoneDetail",
             fields={
                 "id": serializers.UUIDField(),
+                "qualified_id": serializers.CharField(),
                 "name": serializers.CharField(),
                 "wbs_path": serializers.CharField(allow_null=True),
                 "finish": serializers.DateField(allow_null=True),
                 "predecessor_ids": serializers.ListField(child=serializers.UUIDField()),
+                "predecessor_qualified_ids": serializers.ListField(
+                    child=serializers.CharField(allow_null=True),
+                    help_text=(
+                        "In `predecessor_ids` order; null for a predecessor in a project "
+                        "you cannot read."
+                    ),
+                ),
                 "rollup": MilestoneRollupPayloadSerializer(allow_null=True),
                 "targeting_sprint_count": serializers.IntegerField(
                     help_text=(
@@ -12263,20 +12335,44 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
         # bypass the annotated queryset.
         prefetched_deps = getattr(milestone, "_prefetched_predecessor_deps", None)
         if prefetched_deps is not None:
-            predecessor_ids = [str(d.predecessor_id) for d in prefetched_deps]
-        else:
-            predecessor_ids = [
-                str(pid)
-                for pid in Dependency.live.filter(
-                    successor_id=milestone.pk, predecessor__is_deleted=False
-                ).values_list("predecessor_id", flat=True)
+            predecessors = [
+                (d.predecessor_id, d.predecessor.short_id, d.predecessor.project)
+                for d in prefetched_deps
             ]
+        else:
+            predecessors = [
+                (d.predecessor_id, d.predecessor.short_id, d.predecessor.project)
+                for d in Dependency.live.filter(
+                    successor_id=milestone.pk, predecessor__is_deleted=False
+                ).select_related("predecessor__project")
+            ]
+        predecessor_ids = [str(pid) for pid, _, _ in predecessors]
+        # A predecessor may sit in another project of the program (ADR-0120), whose
+        # key this caller may not be allowed to see.
+        foreign = {
+            d.predecessor.project_id
+            for row in _page_rows(self, obj)
+            if row.target_milestone_id is not None
+            for d in getattr(row.target_milestone, "_prefetched_predecessor_deps", [])
+            if d.predecessor.project_id != row.project_id
+        } | {p.pk for _, _, p in predecessors if p.pk != obj.project_id}
+        readable = _page_readable_project_ids(self, foreign)
         return {
             "id": str(milestone.pk),
+            "qualified_id": format_qualified_ref(
+                obj.project.code if milestone.project_id == obj.project_id else "",
+                format_short_id_display(milestone.short_id, "T"),
+            ),
             "name": milestone.name,
             "wbs_path": str(wbs) if wbs else None,
             "finish": milestone.early_finish.isoformat() if milestone.early_finish else None,
             "predecessor_ids": predecessor_ids,
+            "predecessor_qualified_ids": [
+                format_qualified_ref(p.code, format_short_id_display(short_id, "T"))
+                if p.pk == obj.project_id or p.pk in readable
+                else None
+                for _, short_id, p in predecessors
+            ],
             "rollup": feed.rollup,
             "targeting_sprint_count": len(feed.sprints),
             "targeting_sprints": feed.sprints,
@@ -13412,6 +13508,11 @@ class CarryOverWarningSerializer(serializers.Serializer[Any]):
     """
 
     task_id = serializers.UUIDField(read_only=True)
+    task_qualified_id = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text="The task's citable reference (``PLAT-T-10``); null on older close requests.",
+    )
     task_name = serializers.CharField(read_only=True)
     rule = serializers.CharField(read_only=True)
     detail = serializers.CharField(read_only=True)
@@ -13901,6 +14002,13 @@ class ForecastSnapshotSerializer(serializers.ModelSerializer[ForecastSnapshot]):
         )
     )
 
+    milestone_qualified_id = serializers.SerializerMethodField(
+        help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
+
+    def get_milestone_qualified_id(self, obj: ForecastSnapshot) -> str:
+        return format_qualified_task_ref(obj.milestone) if obj.milestone else ""
+
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_cpm_finish_shift_days(self, obj: ForecastSnapshot) -> int | None:
         return cast("int | None", getattr(obj, "cpm_finish_shift_days", None))
@@ -13924,6 +14032,7 @@ class ForecastSnapshotSerializer(serializers.ModelSerializer[ForecastSnapshot]):
         fields = [
             "id",
             "milestone_id",
+            "milestone_qualified_id",
             "milestone_name",
             "basis",
             "cpm_finish",
@@ -16292,6 +16401,9 @@ class ProjectOverviewNextMilestoneSerializer(serializers.Serializer[dict[str, An
     """The ``next_milestone`` block of ``GET /projects/{id}/overview/`` (#3679)."""
 
     id = serializers.CharField(read_only=True)
+    qualified_id = serializers.CharField(
+        read_only=True, help_text="The milestone's citable reference (``PLAT-T-10``)."
+    )
     name = serializers.CharField(read_only=True)
     date = serializers.DateField(read_only=True, allow_null=True)
     percent_complete = serializers.IntegerField(read_only=True, allow_null=True)
@@ -16637,6 +16749,11 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
         ),
     )
     tasks = serializers.ListField(child=serializers.CharField(), read_only=True)
+    task_qualified_ids = serializers.ListField(
+        child=serializers.CharField(),
+        read_only=True,
+        help_text="The tasks' citable references (``PLAT-T-10``), in ``tasks`` order.",
+    )
     load_pct = serializers.FloatField(
         read_only=True,
         help_text=(

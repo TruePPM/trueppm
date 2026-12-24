@@ -81058,6 +81058,12 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "pulled_task_qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The pulled task's citable reference (``PLAT-T-10``); null before a pull, or when you cannot read the project it landed in."
+                    },
                     "pulled_at": {
                         "type": "string",
                         "format": "date-time",
@@ -81095,6 +81101,7 @@
                     "pulled_task",
                     "pulled_task_project_id",
                     "pulled_task_project_name",
+                    "pulled_task_qualified_id",
                     "server_version",
                     "title",
                     "updated_at"
@@ -82548,6 +82555,12 @@
                         "format": "uuid",
                         "readOnly": true
                     },
+                    "task_qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "The task's citable reference (``PLAT-T-10``); null on older close requests."
+                    },
                     "task_name": {
                         "type": "string",
                         "readOnly": true
@@ -82570,7 +82583,8 @@
                     "detail",
                     "rule",
                     "task_id",
-                    "task_name"
+                    "task_name",
+                    "task_qualified_id"
                 ]
             },
             "CascadeClassificationOperation": {
@@ -85173,6 +85187,11 @@
                     "task_id": {
                         "type": "string"
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The task's citable reference (``PLAT-T-10``)."
+                    },
                     "name": {
                         "type": "string",
                         "nullable": true
@@ -85180,6 +85199,7 @@
                 },
                 "required": [
                     "name",
+                    "qualified_id",
                     "task_id"
                 ]
             },
@@ -86576,6 +86596,11 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "milestone_qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The milestone's citable reference (``PLAT-T-10``)."
+                    },
                     "milestone_name": {
                         "type": "string",
                         "nullable": true,
@@ -86670,6 +86695,7 @@
                     "id",
                     "milestone_id",
                     "milestone_name",
+                    "milestone_qualified_id",
                     "p50",
                     "p80",
                     "previous",
@@ -90247,7 +90273,7 @@
                     },
                     "qualified_id": {
                         "type": "string",
-                        "description": "The task's citable reference (``PLAT-T-10``). Present on ``GET /projects/{pk}/monte-carlo/latest/``; empty for a task since deleted."
+                        "description": "The task's citable reference (``PLAT-T-10``). Present on ``GET /projects/{pk}/monte-carlo/latest/``, on a task run's result and on ``?expand=distribution`` history rows; empty for a task that no longer exists."
                     }
                 },
                 "required": [
@@ -98720,6 +98746,11 @@
                         "format": "uuid",
                         "readOnly": true
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The milestone's citable reference (``PLAT-T-10``)."
+                    },
                     "name": {
                         "type": "string",
                         "readOnly": true
@@ -98745,7 +98776,8 @@
                     "id",
                     "name",
                     "project_id",
-                    "project_name"
+                    "project_name",
+                    "qualified_id"
                 ]
             },
             "ProgramRollupPercentile": {
@@ -102981,6 +103013,11 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The milestone's citable reference (``PLAT-T-10``)."
+                    },
                     "name": {
                         "type": "string",
                         "readOnly": true
@@ -103016,6 +103053,7 @@
                     "id",
                     "name",
                     "percent_complete",
+                    "qualified_id",
                     "total_float"
                 ]
             },
@@ -105358,6 +105396,14 @@
                         },
                         "readOnly": true
                     },
+                    "task_qualified_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true,
+                        "description": "The tasks' citable references (``PLAT-T-10``), in ``tasks`` order."
+                    },
                     "load_pct": {
                         "type": "number",
                         "format": "double",
@@ -105402,6 +105448,7 @@
                     "load_health",
                     "load_pct",
                     "overallocated",
+                    "task_qualified_ids",
                     "tasks"
                 ]
             },
@@ -107728,6 +107775,14 @@
                             "type": "string",
                             "format": "uuid"
                         }
+                    },
+                    "task_qualified_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true,
+                        "description": "The linked tasks' citable references (``PLAT-T-10``), in ``tasks`` order."
                     }
                 },
                 "required": [
@@ -107744,6 +107799,7 @@
                     "severity",
                     "short_id",
                     "short_id_display",
+                    "task_qualified_ids",
                     "title",
                     "updated_at"
                 ]
@@ -114762,6 +114818,9 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "qualified_id": {
+                        "type": "string"
+                    },
                     "name": {
                         "type": "string"
                     },
@@ -114780,6 +114839,14 @@
                             "type": "string",
                             "format": "uuid"
                         }
+                    },
+                    "predecessor_qualified_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "nullable": true
+                        },
+                        "description": "In `predecessor_ids` order; null for a predecessor in a project you cannot read."
                     },
                     "rollup": {
                         "allOf": [
@@ -114805,6 +114872,8 @@
                     "id",
                     "name",
                     "predecessor_ids",
+                    "predecessor_qualified_ids",
+                    "qualified_id",
                     "rollup",
                     "targeting_sprint_count",
                     "targeting_sprints",
