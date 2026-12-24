@@ -73,4 +73,32 @@ describe('useTaskMatch', () => {
     });
     expect(get).toHaveBeenCalledTimes(2);
   });
+
+  it('asks again when a cleared filter is applied anew, and is not ready until answered', async () => {
+    const { result, rerender } = setup({ owner: 'me' });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    rerender({ params: {} });
+    get.mockResolvedValue({ data: { count: 1, ids: ['b'] } });
+    rerender({ params: { owner: 'me' } });
+    expect(result.current).toMatchObject({ status: 'filtering', ids: null });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.ids).toEqual(new Set(['b']));
+  });
+
+  it('does not report a cached answer as ready after leaving and returning', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const mount = () => renderHook(() => useTaskMatch('p1', { owner: 'me' }), { wrapper });
+    const first = mount();
+    await waitFor(() => expect(first.result.current.status).toBe('ready'));
+    first.unmount();
+    get.mockResolvedValue({ data: { count: 1, ids: ['b'] } });
+    const second = mount();
+    expect(second.result.current).toMatchObject({ status: 'first-load', ids: null });
+    await waitFor(() => expect(second.result.current.ids).toEqual(new Set(['b'])));
+  });
 });

@@ -1430,11 +1430,13 @@ export function ScheduleView() {
     }
     if (shellV2 && !noStartOnly) {
       // A row the reader selected or jumped to is never hidden by the cap, nor
-      // are the ancestors it hangs from.
+      // are the ancestors it hangs from. Nor is a row the filter matched, or the
+      // `context` rows leading to it: the filter must not report a match nobody can see.
       const exempt = new Set<string>();
+      for (const [id, state] of rowFilter.stateById) if (state !== 'dim') exempt.add(id);
       const byId = new Map(filtered.map((t) => [t.id, t]));
       for (const id of [selectedTaskIdForCap, scrollTargetIdForCap]) {
-        for (let cur = id ? byId.get(id) : undefined; cur && !exempt.has(cur.id); ) {
+        for (let cur = id ? byId.get(id) : undefined; cur; ) {
           exempt.add(cur.id);
           cur = cur.parentId ? byId.get(cur.parentId) : undefined;
         }

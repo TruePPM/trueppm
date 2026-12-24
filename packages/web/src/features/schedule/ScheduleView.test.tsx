@@ -1576,6 +1576,25 @@ describe('ScheduleView — shared filter (shell v2)', () => {
     expect(screen.getByText('Alpha Platform Upgrade')).toBeInTheDocument();
   });
 
+  it('never caps a matching row, or the summary above it, out of the outline', async () => {
+    const parent = FIXTURE_TASKS.find((t) => t.id === 't1')!;
+    const leaf = FIXTURE_TASKS.find((t) => t.id === 't2')!;
+    const child = (i: number) => ({
+      ...leaf,
+      id: `c${i}`,
+      name: `Child ${i}`,
+      wbs: `1.${i}`,
+      parentId: 't1',
+      isCritical: i === 13,
+    });
+    mockTasks = [parent, ...Array.from({ length: 13 }, (_, i) => child(i + 1))];
+    mockLinks = [];
+    renderSchedule(['/?critical=1']);
+    expect(await screen.findByText('Child 13')).toBeInTheDocument();
+    // The ten-row cap still applies to what did not match.
+    expect(screen.queryByText('Child 11')).toBeNull();
+  });
+
   it('keeps full contrast and says so when nothing matches', async () => {
     renderSchedule(['/?q=zzz']);
     expect(await screen.findByTestId('schedule-filter-zero-match')).toHaveTextContent(

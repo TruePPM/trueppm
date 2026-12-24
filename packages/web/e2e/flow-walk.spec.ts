@@ -208,7 +208,7 @@ for (const size of [
       const main = page.getByRole('main');
       await expect(page.getByTestId('overview2')).toBeVisible();
       await expect(page.getByText('At risk').first()).toBeVisible();
-      // Blocked by #5365: shell v2's Overview states neither an overdue nor a
+      // Blocked by #5512: shell v2's Overview states neither an overdue nor a
       // blocked count. Everything above must still pass.
       test.fail();
       await expect(main.getByText(/overdue/i).first()).toBeVisible({ timeout: 2_000 });
@@ -266,7 +266,7 @@ for (const size of [
       await expect(rowOf(page, TAX)).toContainText(/AR|Alex/);
       await expect(rowOf(page, TAX)).not.toContainText(/PN|Priya/);
 
-      // Blocked by #5365: there is no one-step replace, so adding the new owner
+      // Blocked by #5513: there is no one-step replace, so adding the new owner
       // and removing the old one costs 3. The consistency checks above must pass.
       test.fail();
       walk.expectWithin(2);

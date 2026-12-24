@@ -34,7 +34,7 @@ export function useTaskMatch(
   const signature = new URLSearchParams(params).toString();
   const active = projectId !== null && signature !== '';
 
-  const { data, isError, fetchStatus, refetch } = useQuery({
+  const { data, isError, isFetchedAfterMount, fetchStatus, refetch } = useQuery({
     queryKey: ['task-match', projectId, signature],
     queryFn: async () => {
       const res = await apiClient.get<TaskMatchIds>('/tasks/', {
@@ -43,6 +43,10 @@ export function useTaskMatch(
       return res.data;
     },
     enabled: active,
+    // A task can change while nothing is filtering or this view is not mounted, and the
+    // subscription below hears none of it. A cached answer is therefore never trusted
+    // until it has been asked again.
+    staleTime: 0,
   });
 
   // Every write path and every `task_*` broadcast either invalidates the project's task
@@ -65,7 +69,10 @@ export function useTaskMatch(
     });
   }, [active, projectId, queryClient]);
 
-  const answer = useMemo(() => (data ? new Set(data.ids) : null), [data]);
+  const cached = useMemo(() => (data ? new Set(data.ids) : null), [data]);
+  // Null until this mount (or this return to the filter) has heard from the server, and
+  // after a failed re-read.
+  const answer = isFetchedAfterMount && !isError ? cached : null;
 
   // What is on screen while the next answer is pending: null is "unfiltered".
   const shown = useRef<{ projectId: string | null; ids: ReadonlySet<string> | null } | null>(null);

@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { FOCUS_RING } from '@/components/page2/classes';
@@ -119,7 +119,10 @@ export function FilterBar({ view, viewOnly, viewOnlyCount = 0, compact = false }
     setFocus(target);
     setPanelOpen(true);
   };
+  const flushSearchRef = useRef<() => void>(() => undefined);
   const close = (refocus = true) => {
+    flushSearchRef.current();
+    flushSearchRef.current = () => undefined;
     setPanelOpen(false);
     setFocus('search');
     if (refocus) filterButtonRef.current?.focus();
@@ -138,6 +141,7 @@ export function FilterBar({ view, viewOnly, viewOnlyCount = 0, compact = false }
       viewOnly={viewOnly}
       phone={phone}
       onClose={() => close()}
+      flushRef={flushSearchRef}
     />
   );
 

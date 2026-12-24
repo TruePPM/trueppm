@@ -3110,7 +3110,9 @@ function TaskListRowInner({
         className={`relative flex items-center shrink-0 border-r border-neutral-border/20 ${
           // The bar's leading match accent, repeated here so a match is a mark and not
           // only a darker name.
-          filterState === 'match' ? 'shadow-[inset_3px_0_0_rgb(var(--brand-primary))]' : ''
+          filterState === 'match'
+            ? 'before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-brand-primary'
+            : ''
         }`}
         data-filter-state={filterState}
         style={{ width: widths.task, paddingLeft: (level - 1) * WBS_INDENT + 8 }}

@@ -60,7 +60,7 @@ describe('a Schedule row under a filter', () => {
     const name = draw({}, 'match');
     expect(name).toHaveClass('text-neutral-text-primary');
     const cell = document.querySelector('[data-filter-state="match"]');
-    expect(cell?.className).toContain('shadow-[inset_3px');
+    expect(cell?.className).toContain('before:w-[3px]');
     expect(screen.getByRole('row')).not.toHaveAttribute('aria-description');
   });
 

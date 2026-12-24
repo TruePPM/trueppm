@@ -223,3 +223,31 @@ describe('FilterBar', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Show 1 task' })).toBeNull());
   });
 });
+
+describe('FilterBar search typed just before closing', () => {
+  beforeEach(() => {
+    h.pool = [];
+    h.forced = null;
+    h.phone = false;
+  });
+  const type = (value: string) =>
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search tasks' }), {
+      target: { value },
+    });
+
+  it('keeps it when Escape closes the panel inside the debounce', () => {
+    open();
+    fireEvent.click(button());
+    type('slab');
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(url()).toBe('?q=slab');
+  });
+
+  it('drops it when Clear all closes the panel', () => {
+    open('?critical=1');
+    fireEvent.click(button());
+    type('slab');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear all' }));
+    expect(url()).toBe('');
+  });
+});

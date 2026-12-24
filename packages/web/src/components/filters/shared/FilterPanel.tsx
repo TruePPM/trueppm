@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type MutableRefObject,
+  type Ref,
+} from 'react';
 import { ChevronDownIcon, XMarkIcon } from '@/components/Icons';
 import { Button } from '@/components/Button';
 import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
@@ -198,6 +206,7 @@ export function FilterPanel({
   viewOnly,
   phone,
   onClose,
+  flushRef,
 }: {
   view: ViewFilters;
   headingId: string;
@@ -206,6 +215,8 @@ export function FilterPanel({
   viewOnly?: ReactNode;
   phone: boolean;
   onClose: () => void;
+  /** Filled with "write the typed search now", for whoever closes the panel. */
+  flushRef: MutableRefObject<() => void>;
 }) {
   const { filters, entries, options, update, capability } = view;
   const [field, setField] = useState<FieldKey | null>('owner');
@@ -230,6 +241,17 @@ export function FilterPanel({
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [draft, update]);
+
+  // Closing unmounts the panel and takes the timer with it. Done on close rather than on
+  // unmount, which also happens on navigation, where a write would undo the move.
+  useEffect(() => {
+    flushRef.current = () => {
+      const q = draft.trim();
+      if (q === written.current) return;
+      written.current = q;
+      update((current) => ({ ...current, q }));
+    };
+  });
 
   const searchRef = useRef<HTMLInputElement>(null);
   const activeRef = useRef<HTMLHeadingElement>(null);
@@ -274,6 +296,9 @@ export function FilterPanel({
       type="button"
       aria-disabled={entries.length === 0}
       onClick={() => {
+        // Typed text that has not settled is cleared too, not flushed on close.
+        written.current = draft.trim();
+        setDraft('');
         view.clearAll();
         if (entries.length > 0) onClose();
       }}
