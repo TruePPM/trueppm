@@ -67,9 +67,20 @@ if [[ "${1:-}" == "api" ]]; then
   esac
   printf '%s\n' "${GLAB_STUB_JSON:-[]}"
 fi
+[[ -z "${GLAB_STUB_LOG:-}" ]] || printf '%s\n' "$*" >> "$GLAB_STUB_LOG"
 exit 0
 EOF
 chmod +x "$TMP/bin/glab"
+# Fails `git worktree remove` of exactly $STUB_FAIL_REMOVE; all else is real git.
+cat > "$TMP/bin/git" <<EOF
+#!/usr/bin/env bash
+if [[ -n "\${STUB_FAIL_REMOVE:-}" && " \$* " == *" worktree remove "* && "\${!#}" == "\$STUB_FAIL_REMOVE" ]]; then
+  echo "fatal: stubbed remove failure" >&2
+  exit 128
+fi
+exec "$(command -v git)" "\$@"
+EOF
+chmod +x "$TMP/bin/git"
 export PATH="$TMP/bin:$PATH"
 # Sandbox worktrees are seconds old; without this every case is a grace-window keep.
 export TRUEPPM_WT_GRACE_MIN=0
@@ -118,9 +129,11 @@ land() {
 }
 
 RUN_OUT=""
-prune_in() { # prune_in <repo> [glab json]
+RUN_RC=0
+prune_in() { # prune_in <repo> [glab json] [prune flag]
   set +e
-  RUN_OUT="$( cd "$1" && GLAB_STUB_JSON="${2:-[]}" bash "$WT" prune 2>&1 )"
+  RUN_OUT="$( cd "$1" && GLAB_STUB_JSON="${2:-[]}" bash "$WT" prune ${3:+"$3"} 2>&1 )"
+  RUN_RC=$?
   set -e
 }
 
@@ -370,6 +383,97 @@ bundle "$D" feat/25-young
 TRUEPPM_WT_GRACE_MIN=30 prune_in "$D"
 check "a young landed worktree is kept"      "$([[ -d "$P" ]]; echo $?)"
 check "…by the grace window"                 "$(grep -q 'grace) — skipped' <<<"$RUN_OUT"; echo $?)"
+
+# --- Case 26: one worktree must never abort the run -------------------------
+# locked_pair <dir> <n> — two landed never-pushed worktrees. The first is locked,
+# sorts first and has a space in its path. Sets P (locked) and Q.
+locked_pair() {
+  local d="$1" n="$2"
+  mk_unpushed "$d" "feat/$n-a" 1
+  git -C "$d" worktree move "$P" "$P locked"
+  P="$P locked"
+  Q="$d.wt.feat-$n-b"
+  git -C "$d" worktree add -q --no-track -b "feat/$n-b" "$Q" main 2>/dev/null
+  commit_in "$Q" "feat-$n-b-1"
+  bundle "$d" "feat/$n-a" "feat/$n-b"
+  git -C "$d" worktree lock --reason "agent running" "$P"
+}
+check_locked_pair() { # check_locked_pair <desc>
+  check "$1: the locked worktree is kept"    "$([[ -d "$P" ]]; echo $?)"
+  check "$1: …and says so"                   "$(grep -q 'feat/[0-9]*-a: locked — skipped' <<<"$RUN_OUT"; echo $?)"
+  check "$1: the next worktree is removed"   "$([[ ! -d "$Q" ]]; echo $?)"
+  check "$1: exit status 0"                  "$([[ "$RUN_RC" -eq 0 ]]; echo $?)"
+  check "$1: counted in the summary"         "$(grep -q 'Pruned: 1\. .*Kept: 1\.' <<<"$RUN_OUT"; echo $?)"
+}
+
+echo "Case 26: a locked worktree, then a landed one"
+locked_pair "$TMP/c26" 26
+prune_in "$TMP/c26"
+check_locked_pair "locked"
+
+echo "Case 27: the same under --force"
+locked_pair "$TMP/c27" 27
+prune_in "$TMP/c27" '[]' --force
+check_locked_pair "locked, --force"
+
+echo "Case 28: a locked pushed-and-merged worktree"
+D="$TMP/c28"; mk_repo "$D"
+P="$(add_wt "$D" feat/28-locked 1)"
+git -C "$D" merge -q --no-ff feat/28-locked -m "Merge feat/28-locked"
+land "$D" feat/28-locked
+git -C "$D" worktree lock "$P"
+prune_in "$D"
+check "a locked merged worktree is kept"   "$([[ -d "$P" ]]; echo $?)"
+check "…with exit status 0"                "$([[ "$RUN_RC" -eq 0 ]]; echo $?)"
+check "…and says so"                       "$(grep -q 'feat/28-locked: locked — skipped' <<<"$RUN_OUT"; echo $?)"
+
+echo "Case 29: a remove that fails for another reason"
+D="$TMP/c29"; mk_unpushed "$D" feat/29-a 1
+Q="$D.wt.feat-29-b"
+git -C "$D" worktree add -q --no-track -b feat/29-b "$Q" main 2>/dev/null
+commit_in "$Q" feat-29-b-1
+bundle "$D" feat/29-a feat/29-b
+LEDGER="$D/.git/trueppm-wt-reservations.tsv"
+printf 'adr\tadr\t9001\tfeat/29-a\n' > "$LEDGER"
+# The stub matches the path as git lists it (not through a symlinked TMPDIR).
+STUB_FAIL_REMOVE="$(cd "$P" && pwd -P)" GLAB_STUB_LOG="$D.glab.log" prune_in "$D"
+check "a worktree git cannot remove is kept"  "$([[ -d "$P" ]]; echo $?)"
+check "…and says so"                          "$(grep -q 'feat/29-a: could not remove the worktree — kept' <<<"$RUN_OUT"; echo $?)"
+check "…the next worktree is removed"         "$([[ ! -d "$Q" ]]; echo $?)"
+check "…with exit status 0"                   "$([[ "$RUN_RC" -eq 0 ]]; echo $?)"
+check "…counted as kept, not pruned"          "$(grep -q 'Pruned: 1\. .*Kept: 1\.' <<<"$RUN_OUT"; echo $?)"
+check "…its reservation is not released"      "$(grep -q 'feat/29-a' "$LEDGER"; echo $?)"
+check "…its issue lock is not released"       "$(! grep -q 'feat/29-a' "$D.glab.log"; echo $?)"
+check "precondition: the removed one did release" "$(grep -q 'feat/29-b' "$D.glab.log"; echo $?)"
+
+echo "Case 30: an unreadable .envrc"
+D="$TMP/c30"; mk_unpushed "$D" feat/30-envrc 1
+bundle "$D" feat/30-envrc
+echo 'export A=1' > "$P/.envrc"; chmod 000 "$P/.envrc"
+if [[ -r "$P/.envrc" ]]; then
+  echo "  skipped: this user can read a mode-000 file"
+else
+  prune_in "$D"
+  check "an unreadable .envrc does not end the run" "$([[ "$RUN_RC" -eq 0 && ! -d "$P" ]]; echo $?)"
+fi
+
+# --- Case 31: the `mr` path only trusts a merged MR into main ---------------
+# The row's sha IS the local tip, so only the target and state filters keep it.
+# mr_twin <name> <desc> <target> <state>
+mr_twin() {
+  local d="$TMP/$1" tip
+  mk_repo "$d"
+  P="$(add_wt "$d" "feat/$1" 2)"
+  git -C "$d" merge -q --squash "feat/$1" >/dev/null && git -C "$d" commit -qm squashed
+  land "$d" "feat/$1"
+  tip="$(git -C "$d" rev-parse "feat/$1")"
+  prune_in "$d" "$(mr_row "$tip" "$3" "$4")"
+  check "$2 with the local tip as sha is kept"  "$([[ -d "$P" ]]; echo $?)"
+}
+echo "Case 31: matching sha, wrong target or state"
+mr_twin c31 "an MR into another branch" release/1 merged
+mr_twin c32 "an open MR"                main opened
+mr_twin c33 "an MR closed unmerged"     main closed
 
 # --- Case 7: the new code stays bash-3.2 clean -----------------------------
 echo "Case 7: bash-3.2 constructs"

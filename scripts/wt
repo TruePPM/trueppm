@@ -54,7 +54,10 @@
 #                                         a conflict, and a bundled commit whose patch
 #                                         changed. Never deletes the local branch.
 #                                         Refuses to remove worktrees with
-#                                         uncommitted work. Releases each pruned
+#                                         uncommitted work. A locked worktree (`git
+#                                         worktree lock`) is always kept, also with
+#                                         --force. A worktree git cannot remove is
+#                                         reported and kept; the run goes on. Releases each pruned
 #                                         worktree's check-out, then sweeps: removes
 #                                         status::wip from EVERY closed issue still
 #                                         carrying it (bare `claim`s, one branch that
@@ -1384,6 +1387,15 @@ prune_sweep_tracker() {
   return 0
 }
 
+# True (0) if the worktree at $1 is locked (`git worktree lock`). The path goes
+# through the environment: `awk -v` would rewrite backslashes in it.
+worktree_is_locked() {
+  git -C "$REPO_ROOT" worktree list --porcelain | WT_LOCKED_PATH="$1" awk '
+    /^worktree / { cur = ($0 == "worktree " ENVIRON["WT_LOCKED_PATH"]) }
+    cur && /^locked( |$)/ { found = 1 }
+    END { exit !found }'
+}
+
 cmd_prune() {
   # Remove worktrees whose branches have been merged and deleted on origin.
   # Conservative by default: refuses to remove a worktree with uncommitted
@@ -1407,6 +1419,13 @@ cmd_prune() {
     branch="$(git -C "$path" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
     if [[ -z "$branch" || "$branch" == "HEAD" ]]; then
       dim "  $path: detached HEAD — skipped"
+      kept=$((kept + 1))
+      continue
+    fi
+
+    # A lock says someone is using the worktree, so --force does not override it.
+    if worktree_is_locked "$path"; then
+      dim "  $branch: locked — skipped"
       kept=$((kept + 1))
       continue
     fi
@@ -1478,8 +1497,15 @@ cmd_prune() {
     # Same as cmd_remove: the test DB name lives in .envrc, which the removal
     # below deletes, so read it first (#3270).
     local prune_test_db
-    prune_test_db="$(worktree_test_db "$path")"
-    git -C "$REPO_ROOT" worktree remove --force "$path"
+    # An unreadable .envrc only loses the DB name (`wt prune-dbs` finds it later).
+    prune_test_db="$(worktree_test_db "$path" || true)"
+    # One worktree git cannot remove must not end the run under `set -e`. Keep
+    # its test DB, reservations and issue lock.
+    if ! git -C "$REPO_ROOT" worktree remove --force "$path"; then
+      warn "  $branch: could not remove the worktree — kept"
+      kept=$((kept + 1))
+      continue
+    fi
     if [[ -n "$never_pushed" ]]; then
       # No "remote gone" here: mass_merge reads it as "this branch's own MR merged".
       ok "  $branch: removed (merged to main, never pushed; every patch already in main)"
@@ -1500,7 +1526,7 @@ cmd_prune() {
       fi
     fi
     pruned=$((pruned + 1))
-  done < <(git -C "$REPO_ROOT" worktree list --porcelain | awk '/^worktree /{print $2}')
+  done < <(git -C "$REPO_ROOT" worktree list --porcelain | sed -n 's/^worktree //p')
 
   prune_sweep_tracker
 

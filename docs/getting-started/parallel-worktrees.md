@@ -630,6 +630,10 @@ another MR. Detection works like this:
 4. Apply the same safety guards as `wt remove` — refuse to drop worktrees
    with uncommitted local work (override with `--force` if you really mean it).
    A tracked `.envrc`, `.wt-owner`, or `.wt-reservation` does not count as work.
+   A locked worktree (`git worktree lock`) is always kept, also with `--force`:
+   unlock it first if nobody is using it. If git cannot remove a worktree for any
+   other reason, prune reports `could not remove the worktree`, leaves its test
+   database, reservations and check-out in place, and goes on with the rest.
 5. Drop each pruned worktree's test database, subject to the same guards as
    `wt remove` (see [Test databases](#test-databases))
 6. Report what got pruned, what was skipped, and what was kept
