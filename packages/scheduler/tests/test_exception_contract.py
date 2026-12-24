@@ -1160,3 +1160,22 @@ def test_forecast_helpers_accept_one_dimensional_numpy_histories() -> None:
 def test_forecast_helpers_refuse_other_arrays(bad: Any) -> None:
     with pytest.raises(InvalidScheduleInput):
         duration_percentiles(bad)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("duration", 0),
+        ("is_critical", "false"),
+        ("milestone_at_day_end", "false"),
+        ("zero_remaining", "false"),
+        ("summary_at_day_end", "false"),
+        ("percent_complete", "50"),
+    ],
+)
+def test_roll_up_summary_refuses_a_malformed_leaf_field(field: str, value: object) -> None:
+    """A wrong-typed field the rule reads is refused, not read by truthiness (#5470)."""
+    leaf = Task(id="a", name="a", duration=timedelta(0), early_start=_TODAY, early_finish=_TODAY)
+    setattr(leaf, field, value)
+    with pytest.raises(InvalidScheduleInput, match=field):
+        roll_up_summary("s", [leaf])

@@ -15,7 +15,7 @@ from datetime import timedelta
 
 from trueppm_scheduler.engine.calendar_math import _is_complete
 from trueppm_scheduler.engine.errors import InvalidScheduleInput
-from trueppm_scheduler.engine.validate import _require_plain_date
+from trueppm_scheduler.engine.validate import _is_finite_number, _require_plain_date
 from trueppm_scheduler.models import Task, _short_repr
 
 __all__ = ["roll_up_summary"]
@@ -49,6 +49,29 @@ def _check_leaf(leaf: object) -> None:
         raise InvalidScheduleInput(
             f"leaf {_short_repr(leaf.id)} total_float must be a timedelta, "
             f"got {_short_repr(leaf.total_float)}."
+        )
+    # The finish edge and completeness are read from these; a truthy "false" or an int
+    # zero duration would pick the wrong edge without raising.
+    if not isinstance(leaf.duration, timedelta):
+        raise InvalidScheduleInput(
+            f"leaf {_short_repr(leaf.id)} duration must be a timedelta, "
+            f"got {_short_repr(leaf.duration)}."
+        )
+    for label in ("is_critical", "milestone_at_day_end", "zero_remaining"):
+        if not isinstance(getattr(leaf, label), bool):
+            raise InvalidScheduleInput(
+                f"leaf {_short_repr(leaf.id)} {label} must be a bool, "
+                f"got {_short_repr(getattr(leaf, label))}."
+            )
+    if leaf.summary_at_day_end is not None and not isinstance(leaf.summary_at_day_end, bool):
+        raise InvalidScheduleInput(
+            f"leaf {_short_repr(leaf.id)} summary_at_day_end must be a bool or None, "
+            f"got {_short_repr(leaf.summary_at_day_end)}."
+        )
+    if leaf.percent_complete is not None and not _is_finite_number(leaf.percent_complete):
+        raise InvalidScheduleInput(
+            f"leaf {_short_repr(leaf.id)} percent_complete must be a finite number, "
+            f"got {_short_repr(leaf.percent_complete)}."
         )
 
 
@@ -103,7 +126,8 @@ def roll_up_summary(
     Raises:
         InvalidScheduleInput: ``task_id`` or ``name`` is not a string, ``leaves`` is not an
             iterable of :class:`~trueppm_scheduler.Task`, or a leaf carries a date that
-            is not a plain ``date`` or a ``total_float`` that is not a ``timedelta``.
+            is not a plain ``date``, a ``duration`` or ``total_float`` that is not a
+            ``timedelta``, a non-bool flag, or a ``percent_complete`` that is not a number.
     """
     if not isinstance(task_id, str):
         raise InvalidScheduleInput(f"task_id must be a string, got {_short_repr(task_id)}.")
