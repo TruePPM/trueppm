@@ -239,6 +239,15 @@ strip degrades safely to "waiting for first export" rather than a false alarm, b
 the counts will be understated. This does not affect trace/metric export itself.
 :::
 
+:::tip[Watch Valkey memory, not only the queue]
+The same Valkey also holds the Celery broker and the live-update channel layer. At
+`maxmemory` with `noeviction` it refuses writes, so recalculations stop being queued
+and API logs show `OOM command not allowed`. Alert on `used_memory` against
+`maxmemory` (`valkey-cli info memory`) before that point.
+[Real-time messages and Valkey memory](/administration/sizing/#real-time-messages-and-valkey-memory)
+shows how to size it.
+:::
+
 ## What has been verified against a real collector
 
 OTLP export has been checked against OpenTelemetry Collector Contrib 0.104.0, the

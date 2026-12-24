@@ -34,6 +34,10 @@ persistence:
 # overhead, so a maxmemory equal to the limit still OOMKills. ~75% of
 # resources.limits.memory is the usual headroom. Keep the two in step if you
 # raise either.
+#
+# Live updates use this memory too: the channel layer stores one copy of each
+# message per API process with a browser on the project. The sizing page
+# (/administration/sizing/#real-time-messages-and-valkey-memory) gives the estimate.
 maxmemory: 768mb
 maxmemoryPolicy: noeviction
 

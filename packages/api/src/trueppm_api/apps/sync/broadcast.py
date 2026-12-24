@@ -7,12 +7,14 @@ that was subsequently rolled back.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Mapping
 from datetime import UTC
 from typing import Any
 
 from asgiref.sync import async_to_sync
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +95,47 @@ def _record_broadcast_metric() -> None:
         metrics.record_ws_broadcast()
     except Exception:
         logger.debug("broadcast metric increment skipped", exc_info=True)
+
+
+# Upper bound on one date-delta row's JSON, used to skip measuring a delta that
+# cannot reach the cap. A row is a UUID, ISO dates, integers and flags: about 325
+# bytes keyed, about 77 as a positional float row.
+_MAX_DELTA_ROW_BYTES = 512
+
+
+def _delta_bytes(payload: dict[str, Any]) -> int:
+    """Size of ``payload`` as the JSON a socket receives.
+
+    The channel layer stores the same content as msgpack, which is slightly smaller,
+    so a cap on this figure also bounds the stored copy.
+    """
+    return len(json.dumps(payload, separators=(",", ":")).encode())
+
+
+def _cap_dates_updated(payload: dict[str, Any]) -> dict[str, Any]:
+    """Shrink a ``task_dates_updated`` delta too large for the channel layer (#4468).
+
+    The layer stores one copy of a group message for every API process with a socket
+    on the project, in a ``noeviction`` Valkey that is also the Celery broker, so an
+    oversized delta competes with recalculation requests for the same memory. Row caps
+    (``CPM_DELTA_BROADCAST_CAP``) choose the cheaper wire for a client; this one
+    protects the broker.
+
+    Both results are existing forms every client already re-fetches on: a split delta
+    drops its float-only rows first (``float_truncated``, the moved bars still
+    splice), and only a delta still too large becomes ``truncated``.
+    """
+    cap: int = settings.TRUEPPM_WS_MAX_DELTA_BYTES
+    rows = sum(len(payload[k]) for k in ("tasks", "float_tasks") if payload.get(k))
+    # Serializing is the expensive part, so it happens only when the cap is reachable.
+    if rows * _MAX_DELTA_ROW_BYTES <= cap or _delta_bytes(payload) <= cap:
+        return payload
+    if payload.get("float_tasks") and payload.get("tasks"):
+        bars = {k: v for k, v in payload.items() if k != "float_tasks"}
+        bars["float_truncated"] = True
+        if _delta_bytes(bars) <= cap:
+            return bars
+    return {"count": payload.get("count", rows), "truncated": True}
 
 
 def _replay_payload_for_dates_updated(payload: dict[str, Any]) -> dict[str, Any]:
@@ -356,6 +399,8 @@ def broadcast_board_event(
     # races this send already sees it. Best-effort: a persist failure yields
     # seq=None and the event still broadcasts.
     seq = _persist_board_event(project_id, event_type, payload)
+    if event_type == "task_dates_updated":
+        payload = _cap_dates_updated(payload)
 
     group = group_name_for_project(project_id)
     try:
@@ -413,6 +458,8 @@ async def abroadcast_board_event(
         from channels.db import database_sync_to_async
 
         seq = await database_sync_to_async(_persist_board_event)(project_id, event_type, payload)
+    if event_type == "task_dates_updated":
+        payload = _cap_dates_updated(payload)
 
     group = group_name_for_project(project_id)
     try:
