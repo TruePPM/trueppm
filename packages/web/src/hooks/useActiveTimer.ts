@@ -156,6 +156,8 @@ export function useActiveTimer() {
   const invalidateReads = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['timesheet'] });
     void qc.invalidateQueries({ queryKey: ['me', 'work'] });
+    // Actual cost is computed from time entries, so an open cost summary is stale.
+    void qc.invalidateQueries({ queryKey: ['project-cost'] });
   }, [qc]);
 
   const { data: timer = null, isLoading } = useQuery({

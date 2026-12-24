@@ -160,6 +160,7 @@ export function useTimesheetCell(mondayIso: string) {
     onSettled: () => {
       // Reconcile against the server's authoritative fold (real ids, exact totals).
       void qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: ['project-cost'] });
     },
   });
 }

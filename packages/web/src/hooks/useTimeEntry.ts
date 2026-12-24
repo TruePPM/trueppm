@@ -198,6 +198,8 @@ export function useCreateTimeEntry() {
     },
     onSettled: (_data, _err, _vars, ctx) => {
       if (ctx) void queryClient.invalidateQueries({ queryKey: weekTimesheetKey(ctx.mondayIso) });
+      // Actual cost is computed from time entries, so an open cost summary is stale.
+      void queryClient.invalidateQueries({ queryKey: ['project-cost'] });
     },
   });
 }
@@ -264,6 +266,8 @@ export function useDeleteTimeEntry() {
     },
     onSettled: (_data, _err, _vars, ctx) => {
       if (ctx) void queryClient.invalidateQueries({ queryKey: weekTimesheetKey(ctx.mondayIso) });
+      // Actual cost is computed from time entries, so an open cost summary is stale.
+      void queryClient.invalidateQueries({ queryKey: ['project-cost'] });
     },
   });
 }

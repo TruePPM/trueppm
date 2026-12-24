@@ -85,6 +85,7 @@ export function OutboxReplayer() {
       if (result.synced > 0) {
         invalidateMyWork(queryClient);
         void queryClient.invalidateQueries({ queryKey: ['timesheet'] });
+        void queryClient.invalidateQueries({ queryKey: ['project-cost'] });
         pruneTimers.push(
           setTimeout(() => void pruneSynced().catch(() => undefined), SYNCED_DISPLAY_MS),
         );

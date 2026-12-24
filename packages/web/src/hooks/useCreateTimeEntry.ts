@@ -79,6 +79,8 @@ export function useCreateTimeEntry({ toastErrors = true }: { toastErrors?: boole
     // Work infinite query (`['me','work']`) reflect the new/removed entry.
     void qc.invalidateQueries({ queryKey: ['timesheet'] });
     void qc.invalidateQueries({ queryKey: ['me', 'work'] });
+    // Actual cost is computed from time entries, so an open cost summary is stale.
+    void qc.invalidateQueries({ queryKey: ['project-cost'] });
   };
 
   const undo = useMutation({
