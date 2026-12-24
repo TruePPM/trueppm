@@ -603,7 +603,7 @@ test.describe('shell v2 project overview screenshots (#5148)', () => {
     test.describe(`${theme} theme`, () => {
       test.describe('desktop', () => {
         // Tall enough that the page content never needs to scroll inside the shell.
-        test.use({ viewport: { width: 1440, height: 1500 } });
+        test.use({ viewport: { width: 1440, height: 1800 } });
         test('overview content', async ({ page }) => {
           await openForShot(page, theme);
           await expect(page.getByTestId('overview2')).toHaveScreenshot(
