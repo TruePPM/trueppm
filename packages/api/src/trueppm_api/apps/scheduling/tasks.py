@@ -8,6 +8,7 @@ import operator
 import re
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, NamedTuple, cast
 
@@ -2942,17 +2943,98 @@ def recalculate_program_schedule(self: object, program_id: str) -> None:
     from django.utils import timezone
 
     run_started = timezone.now()
+    progress = _ProgramRunProgress()
     try:
-        _run_program_schedule(program_id, task=self)
-    except SoftTimeLimitExceeded:
+        _run_program_schedule(program_id, task=self, progress=progress)
+    except SoftTimeLimitExceeded as exc:
+        if progress.results_saved:
+            # The write-back committed and its claimed rows were retired with it; the
+            # limit fired in the post-commit follow-ups (commitment-risk detection,
+            # webhooks). Recording "recompute timed out" or marking the members failed
+            # would contradict dates that persisted, as the single-project pass already
+            # avoids (#4421).
+            logger.warning(
+                "recalculate_program_schedule: soft time limit exceeded after the results "
+                "for program %s were saved",
+                program_id,
+            )
+            raise
         # #5214: nothing in the program pass handled the limit, so no member was marked.
-        logger.error("recalculate_program_schedule: soft time limit exceeded for %s", program_id)
+        # #5436: the claimed outbox rows must be retired too. Left DISPATCHED, the drain
+        # reads them as orphans after RECALC_ORPHAN_AFTER and dispatches the same
+        # oversized pass again, every ten minutes with no end. A newer edit lands as a
+        # fresh row this pass never claimed, so it still gets its own run.
+        _end_timed_out_program_run(self, program_id, progress.claimed_ids, exc)
         _mark_program_members_failed(program_id, run_started)
         raise
     except Exception as exc:
         if _failure_is_final(self, exc):
             _mark_program_members_failed(program_id, run_started)
         raise
+
+
+@dataclass
+class _ProgramRunProgress:
+    """How far a program pass got, read by the task wrapper when the soft limit fires.
+
+    ``claimed_ids`` are the outbox rows the pass claimed, retired on a timeout (#5436).
+    ``results_saved`` is set once the write-back transaction commits; a limit after it
+    is a follow-up overrunning, not a recompute that failed.
+    """
+
+    claimed_ids: list[Any] = field(default_factory=list)
+    results_saved: bool = False
+
+
+def _end_timed_out_program_run(
+    task: object, program_id: str, claimed_ids: list[Any], exc: BaseException
+) -> None:
+    """Retire the rows a timed-out program pass claimed and leave an operator record.
+
+    Mirrors the single-project pass's ``SoftTimeLimitExceeded`` branch. The task count
+    in the log and the dead-letter row is what tells an operator the cause is program
+    size rather than a recurring worker stall (#5436). Each step is independent so a
+    failure to record cannot strand the retire.
+    """
+    from django.db.models import Count
+
+    from trueppm_api.apps.projects.lifecycle import visible_projects
+    from trueppm_api.apps.projects.models import Project, Task
+    from trueppm_api.apps.scheduling.deadletter import record_failed_task
+    from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
+
+    ScheduleRequest.objects.filter(
+        id__in=claimed_ids, status=ScheduleRequestStatus.DISPATCHED
+    ).update(status=ScheduleRequestStatus.DONE)
+    try:
+        member_ids = list(
+            visible_projects(
+                Project.objects.filter(program_id=program_id, is_deleted=False)
+            ).values_list("id", flat=True)
+        )
+        task_count = Task.objects.filter(project_id__in=member_ids, is_deleted=False).aggregate(
+            n=Count("id")
+        )["n"]
+    except Exception:
+        member_ids, task_count = [], -1
+    message = (
+        f"program {program_id} recompute timed out (soft time limit): "
+        f"{len(member_ids)} member project(s), {task_count} task(s); "
+        f"{len(claimed_ids)} outbox row(s) retired"
+    )
+    logger.error("recalculate_program_schedule: %s", message)
+    try:
+        request = task.request  # type: ignore[attr-defined]
+        record_failed_task(
+            task_name=getattr(task, "name", "unknown"),
+            task_id=request.id or "unknown",
+            args=[program_id],
+            kwargs={},
+            exception=type(exc)(message),
+            project_id=None,
+        )
+    except Exception:
+        logger.exception("recalculate_program_schedule: could not dead-letter %s", program_id)
 
 
 class _CpmDeltaPlan(NamedTuple):
@@ -3279,7 +3361,11 @@ def apply_program_result(graph: Any) -> tuple[dict[str, int], _AppliedCpm]:
     )
 
 
-def _run_program_schedule(program_id: str, task: object | None = None) -> None:
+def _run_program_schedule(
+    program_id: str,
+    task: object | None = None,
+    progress: _ProgramRunProgress | None = None,
+) -> None:
     """Gather, run, and persist the program-true schedule for ``program_id``.
 
     Extracted from the Celery task for testability — exercised directly by the
@@ -3337,6 +3423,10 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
             project_id__in=member_ids, status=ScheduleRequestStatus.DISPATCHED
         ).values_list("id", flat=True)
     )
+    # Lets the task wrapper retire exactly these rows if the soft limit fires
+    # anywhere below (#5436).
+    run = progress or _ProgramRunProgress()
+    run.claimed_ids.extend(claimed_ids)
 
     try:
         graph = gather_program_schedule(program, enforce_max=False)
@@ -3550,6 +3640,8 @@ def _run_program_schedule(program_id: str, task: object | None = None) -> None:
         # Last, after every task-row write above, one draw per member project: the
         # draw holds that project's row lock until commit (see _stamp_recomputed_rows).
         _stamp_recomputed_rows(Task, moved_tasks, cleared_rows)
+
+    run.results_saved = True
 
     logger.info(
         "recalculate_program_schedule: program %s — %d member project(s), %d of %d task(s) updated",

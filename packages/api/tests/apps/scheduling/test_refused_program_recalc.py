@@ -477,3 +477,111 @@ def test_a_refusal_in_one_project_is_not_disclosed_to_another_projects_members(
     client.force_authenticate(user=owner_a)
     assert str(offender.pk) in client.get(f"/api/v1/projects/{a.pk}/task-runs/").content.decode()
     assert str(offender.pk) in FailedTask.objects.get().exception_message
+
+
+@pytest.mark.django_db
+def test_a_timed_out_program_pass_retires_its_rows_and_the_next_drain_dispatches_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """#5436: rows left DISPATCHED were recycled by the drain every ten minutes forever.
+
+    The pass retires the rows it claimed, names the program and its task count in the
+    log and the dead-letter record, and a later drain finds nothing to dispatch.
+    """
+    program, a, b = _program("none")
+    row_a, row_b = _dispatched(a), _dispatched(b)
+
+    with caplog.at_level("ERROR"), pytest.raises(SoftTimeLimitExceeded):
+        _run_program_pass(program, SoftTimeLimitExceeded(), 0)
+
+    for row in (row_a, row_b):
+        row.refresh_from_db()
+        assert row.status == ScheduleRequestStatus.DONE
+    assert str(program.pk) in caplog.text
+    assert "4 task(s)" in caplog.text
+    failed = FailedTask.objects.get(task_name=recalculate_program_schedule.name)
+    assert str(program.pk) in failed.exception_message
+    assert "4 task(s)" in failed.exception_message
+
+    with (
+        patch("trueppm_api.apps.scheduling.tasks.recalculate_schedule.delay") as delay,
+        patch("trueppm_api.apps.scheduling.tasks.recalculate_program_schedule.delay") as pdelay,
+    ):
+        _do_drain()
+    delay.assert_not_called()
+    pdelay.assert_not_called()
+    assert not ScheduleRequest.objects.filter(
+        status__in=[ScheduleRequestStatus.PENDING, ScheduleRequestStatus.DISPATCHED]
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_a_timed_out_program_pass_leaves_a_row_dispatched_after_its_claim_alone() -> None:
+    """Only the rows claimed before the data was read are retired; a newer edit keeps its run."""
+    program, a, _b = _program("none")
+    claimed = _dispatched(a)
+    late: list[ScheduleRequest] = []
+
+    def _late_row_then_time_out(*args: Any, **kwargs: Any) -> None:
+        pending = ScheduleRequest.objects.create(project=a, status=ScheduleRequestStatus.PENDING)
+        late.append(pending)
+        raise SoftTimeLimitExceeded()
+
+    task = recalculate_program_schedule
+    task.push_request(id="p5436", retries=0)
+    try:
+        with (
+            patch("trueppm_api.core.idempotent.valkey.client"),
+            patch(
+                "trueppm_api.apps.projects.program_schedule.gather_program_schedule",
+                side_effect=_late_row_then_time_out,
+            ),
+            pytest.raises(SoftTimeLimitExceeded),
+        ):
+            task.run(str(program.pk))
+    finally:
+        task.pop_request()
+
+    claimed.refresh_from_db()
+    late[0].refresh_from_db()
+    assert claimed.status == ScheduleRequestStatus.DONE
+    assert late[0].status == ScheduleRequestStatus.PENDING
+
+
+@pytest.mark.django_db
+def test_a_time_limit_after_the_program_results_saved_is_not_dead_lettered(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A limit in the post-commit follow-ups is not a recompute that timed out (#5436).
+
+    The write-back committed, so the dates persisted: no "recompute timed out" record,
+    no member marked failed, and the claimed rows are retired by the commit itself.
+    """
+    program, a, b = _program("none")
+    row_a = _dispatched(a)
+
+    task = recalculate_program_schedule
+    task.push_request(id="p5436-saved", retries=0)
+    try:
+        with (
+            caplog.at_level("WARNING"),
+            patch("trueppm_api.core.idempotent.valkey.client"),
+            patch(
+                "trueppm_api.apps.projects.commitment_risk.detect_commitment_at_risk",
+                side_effect=SoftTimeLimitExceeded(),
+            ),
+            pytest.raises(SoftTimeLimitExceeded),
+        ):
+            task.run(str(program.pk))
+    finally:
+        task.pop_request()
+
+    row_a.refresh_from_db()
+    assert row_a.status == ScheduleRequestStatus.DONE
+    assert not FailedTask.objects.filter(task_name=recalculate_program_schedule.name).exists()
+    assert "after the results for program" in caplog.text
+    assert "recompute timed out" not in caplog.text
+    for project in (a, b):
+        project.refresh_from_db()
+        assert project.recalculated_at is not None
+        assert project.schedule_failed_at is None

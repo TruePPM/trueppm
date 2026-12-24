@@ -337,11 +337,20 @@ await synchronize({
 
 ### A task's `percent_complete` is the rolled-up value
 
-From 0.5, a task row's `percent_complete` in a **full** pull will be the value the REST task
+From 0.5, a task row's `percent_complete` will be the value the REST task
 API serves: a summary task's weighted rollup of its children, and a milestone's
 sprint-driven rollup (ADR-0074), instead of the stored column,
 which nothing writes for a summary row. Until then an offline client can show a phase at
 0% that reads 60% online. The rollup is computed when the row is pulled. A child's edit
-moves the child's `sync_seq`, not the parent's, so a delta pull does not carry this fix: it
-refreshes a parent's rollup only when the parent itself changes; a client that needs it current between
-parent edits can recompute it from the child rows it already holds.
+moves the child's `sync_seq`, not the parent's, so a **delta** pull also serves every
+ancestor of a changed task, and every milestone targeted by a changed sprint or by the
+sprint of a changed task, at its current rollup. A parent a task was moved out of (outdent,
+move, undo), the sprint a task left, and a milestone a sprint was retargeted away from are
+re-served too. A client upserts those rows like any other, so a phase's percent and
+`is_phase` flag, and a milestone's percent, are current after the next pull.
+
+On a paged pull those re-served rows come at the end of the drain, after every other
+collection, still under the `tasks` key: a client that drains every page until
+`next_cursor` is null receives them with no change. Building them reads only the
+changed rows and the rows they move, so a delta pull's cost follows the size of the
+delta, not the size of the project.

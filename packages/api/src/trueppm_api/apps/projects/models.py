@@ -3964,6 +3964,51 @@ def resync_container_declarations(
     return changed
 
 
+def restamp_wbs_lineage(task_ids: Iterable[Any]) -> int:
+    """Re-serve the rows that LOST a descendant to an offline delta pull (#5400).
+
+    A summary row's ``percent_complete`` and ``is_phase`` are read-time rollups of its
+    subtree. The delta pull serves the ancestors of every changed row
+    (``ProjectSyncView._rollup_task_rows``), but it reads the changed rows' *current*
+    paths, so a row a child moved *out of* is invisible to it: the former parent keeps
+    its old rollup on every offline client until something edits it. Every structural
+    path that takes a row out of a subtree (outdent, move, undo) calls this with the
+    former parent(s), after its own writes and inside its transaction.
+
+    Each id's row is re-read for its **current** path (a move can renumber the former
+    parent's level), then it and every ancestor of it is stamped with a fresh
+    ``sync_seq`` through :func:`~trueppm_api.apps.sync.sequence.stamp_rows_with_sync_seq`,
+    which leaves ``server_version`` alone: nobody edited these rows, so a version gap
+    with no history row behind it would make the field-level merge refuse the next
+    upload of them with a 409 (ADR-0217). The project row is already locked by the
+    restructure's own saves, so this adds row locks on the lineage after it, the same
+    order those endpoints' sibling renumbering already takes.
+
+    Returns the number of rows stamped.
+    """
+    from trueppm_api.apps.sync.sequence import stamp_rows_with_sync_seq
+
+    ids = {pk for pk in task_ids if pk is not None}
+    if not ids:
+        return 0
+    paths_by_project: dict[Any, set[str]] = {}
+    for project_id, path in Task._base_manager.filter(
+        pk__in=ids, is_deleted=False, wbs_path__isnull=False
+    ).values_list("project_id", "wbs_path"):
+        paths_by_project.setdefault(project_id, set()).add(str(path))
+    rows: list[tuple[Any, Any]] = []
+    for project_id, paths in paths_by_project.items():
+        lineage = paths | wbs_ancestor_paths(paths)
+        rows.extend(
+            Task._base_manager.filter(
+                project_id=project_id, wbs_path__in=sorted(lineage), is_deleted=False
+            ).values_list("pk", "project_id")
+        )
+    with transaction.atomic():
+        stamp_rows_with_sync_seq(Task, rows)
+    return len(rows)
+
+
 def wbs_ancestor_paths(paths: Iterable[str]) -> set[str]:
     """Every **strict** ancestor path implied by ``paths``, in one O(N·depth) sweep.
 

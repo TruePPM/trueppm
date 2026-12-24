@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import BooleanField, Prefetch
+from django.db.models import BooleanField, Prefetch, Q
 from django.db.models.expressions import RawSQL
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -49,6 +49,7 @@ from trueppm_api.apps.projects.models import (
     TaskRecurrenceRule,
     TaskRelation,
     TaskSuggestedAssignee,
+    wbs_ancestor_paths,
 )
 from trueppm_api.apps.projects.program_rollup import task_percent_complete_rollup_expr
 from trueppm_api.apps.sync.pagination import (
@@ -217,6 +218,46 @@ def _resync_required_response() -> Response:
             "next_cursor": None,
             "resync_required": True,
         }
+    )
+
+
+def _sync_task_rows(qs: Any) -> Any:
+    """Decorate a Task delta queryset with the computed fields SyncTaskSerializer serves.
+
+    is_phase annotation (ADR-0293): EXISTS a direct non-subtask child. Mirrors the
+    projects app's annotate_tasks_queryset is_phase shape so offline clients receive the
+    same computed rollup flag. Static SQL literal, empty params — no user input
+    interpolated; the ltree operator can't be expressed in the ORM.
+    """
+    return qs.annotate(
+        # nosemgrep: avoid-raw-sql
+        is_phase=RawSQL(
+            "EXISTS("
+            "  SELECT 1 FROM projects_task c"
+            "  WHERE c.project_id = projects_task.project_id"
+            "    AND c.is_deleted = false"
+            "    AND c.is_subtask = false"
+            "    AND c.id != projects_task.id"
+            "    AND c.wbs_path IS NOT NULL"
+            "    AND projects_task.wbs_path IS NOT NULL"
+            "    AND c.wbs_path ~ (projects_task.wbs_path::text || '.*{1}')::lquery"
+            ")",
+            [],
+            output_field=BooleanField(),
+        ),
+        # The rollup percent SyncTaskSerializer serves for a summary row
+        # (#1781) — the one expression the REST task list annotates.
+        percent_complete_rollup=task_percent_complete_rollup_expr(),
+    ).prefetch_related(
+        # label_ids array (ADR-0400) — filter tombstoned labels so a
+        # deleted label never rides a task's sync payload; O(1) per page.
+        Prefetch("labels", queryset=Label.objects.filter(is_deleted=False)),
+        # custom_fields map (#2143, ADR-0528) rides the task like label_ids;
+        # select_related feeds the field-type resolver + person avatar O(1).
+        Prefetch(
+            "custom_field_values",
+            queryset=TaskCustomFieldValue.objects.select_related("field", "value_user"),
+        ),
     )
 
 
@@ -461,43 +502,7 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             ),
             (
                 "tasks",
-                # is_phase annotation (ADR-0293): EXISTS a direct non-subtask child.
-                # Mirrors the projects app's annotate_tasks_queryset is_phase shape so
-                # offline clients receive the same computed rollup flag. Static SQL
-                # literal, empty params — no user input interpolated; the ltree
-                # operator can't be expressed in the ORM.
-                Task.objects.filter(project=project, sync_seq__gt=since)
-                .annotate(
-                    # nosemgrep: avoid-raw-sql
-                    is_phase=RawSQL(
-                        "EXISTS("
-                        "  SELECT 1 FROM projects_task c"
-                        "  WHERE c.project_id = projects_task.project_id"
-                        "    AND c.is_deleted = false"
-                        "    AND c.is_subtask = false"
-                        "    AND c.id != projects_task.id"
-                        "    AND c.wbs_path IS NOT NULL"
-                        "    AND projects_task.wbs_path IS NOT NULL"
-                        "    AND c.wbs_path ~ (projects_task.wbs_path::text || '.*{1}')::lquery"
-                        ")",
-                        [],
-                        output_field=BooleanField(),
-                    ),
-                    # The rollup percent SyncTaskSerializer serves for a summary row
-                    # (#1781) — the one expression the REST task list annotates.
-                    percent_complete_rollup=task_percent_complete_rollup_expr(),
-                )
-                .prefetch_related(
-                    # label_ids array (ADR-0400) — filter tombstoned labels so a
-                    # deleted label never rides a task's sync payload; O(1) per page.
-                    Prefetch("labels", queryset=Label.objects.filter(is_deleted=False)),
-                    # custom_fields map (#2143, ADR-0528) rides the task like label_ids;
-                    # select_related feeds the field-type resolver + person avatar O(1).
-                    Prefetch(
-                        "custom_field_values",
-                        queryset=TaskCustomFieldValue.objects.select_related("field", "value_user"),
-                    ),
-                ),
+                _sync_task_rows(Task.objects.filter(project=project, sync_seq__gt=since)),
                 SyncTaskSerializer,
             ),
             (
@@ -605,6 +610,21 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
                 ).select_related("source"),
                 SyncTaskRelationSerializer,
             ),
+            (
+                # Rollup rows (#5400) — task rows the `sync_seq` floor does not reach but
+                # whose served value a changed row moved. Appended LAST, as a second
+                # "tasks" source, so the tasks source above keeps its index range seek
+                # and the protocol order of every earlier source is unchanged. Lazy: the
+                # lookup runs only on the page that reaches this source. See
+                # `_rollup_task_rows`.
+                "tasks",
+                (
+                    (lambda: _sync_task_rows(self._rollup_task_rows(project, since, timestamp)))
+                    if since > 0
+                    else Task.objects.none()
+                ),
+                SyncTaskSerializer,
+            ),
         ]
 
         if since == 0:
@@ -654,6 +674,72 @@ class ProjectSyncView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
             .first()
         )
         return None if version is None else f"{project.calendar_id}:{version}"
+
+    @staticmethod
+    def _rollup_task_rows(project: Project, since: int, watermark: int) -> Any:
+        """Task rows at or below ``since`` whose served value a changed row moved (#5400).
+
+        Two values on a task row are read-time rollups of *other* rows, and an edit to
+        those rows moves only their own ``sync_seq``:
+
+        - a summary row's ``percent_complete`` and ``is_phase`` roll up its subtree, so
+          the delta adds every ancestor of a changed row;
+        - a milestone's ``percent_complete`` rolls up the sprints that target it
+          (ADR-0074), so the delta adds the milestones targeted by a changed sprint or by
+          the sprint of a changed task.
+
+        Serving them at read time, rather than bumping each one on every child write,
+        adds no write amplification and covers every writer of a child (REST, sync
+        upload, CPM write-back, status rollups). A re-served row that did not change is
+        harmless under upsert. A cold start (``since=0``) already serves every row and
+        never calls this.
+
+        **Cost follows the delta, not the project.** The rows are a separate source
+        rather than an ``OR`` on the tasks source's filter: ORing ``sync_seq > since``
+        with a path or id list turned that source's range seek on
+        ``task_proj_syncseq_idx`` into a scan and sort of the whole project. Here the
+        changed set is read once, off that same index, as a bounded ``(sync_seq,
+        id)`` range — ``since < sync_seq <= watermark``, so every page of one session
+        derives the same set; a row changed later than the watermark is the next
+        pull's — and its ancestor paths and sprint targets are resolved in Python. The
+        sprint lookup is scoped to the project, so its cost does not grow with other
+        projects' sprinted tasks. The query returned reads only the ancestors and
+        targets themselves, by primary key and the ``wbs_path`` GiST index.
+
+        It keeps ``sync_seq <= since``: a row past ``since`` is the tasks source's,
+        so the two sources are disjoint and the keyset pager neither skips nor
+        duplicates across them. A rollup row written mid-drain moves past the
+        watermark and is carried by the next pull, like any other mid-drain write.
+
+        Read time sees only where a row *is*, never where it was: a row a child moved
+        out of, a sprint a task left and a milestone a sprint was retargeted away from
+        are restamped by their writers instead (``restamp_wbs_lineage``,
+        ``maybe_record_scope_removal``, the sprint retarget paths).
+        """
+        changed = Task.objects.filter(
+            project=project, sync_seq__gt=since, sync_seq__lte=watermark
+        ).values_list("wbs_path", "sprint_id")
+        paths: set[str] = set()
+        sprint_ids: set[Any] = set()
+        for path, sprint_id in changed:
+            if path is not None:
+                paths.add(str(path))
+            if sprint_id is not None:
+                sprint_ids.add(sprint_id)
+        milestone_ids = set(
+            Sprint.objects.filter(project=project, target_milestone__isnull=False)
+            .filter(Q(sync_seq__gt=since, sync_seq__lte=watermark) | Q(pk__in=sprint_ids))
+            .values_list("target_milestone_id", flat=True)
+        )
+        ancestors = wbs_ancestor_paths(paths)
+        wanted = Q()
+        if ancestors:
+            wanted |= Q(wbs_path__in=sorted(ancestors))
+        if milestone_ids:
+            wanted |= Q(pk__in=milestone_ids, is_milestone=True)
+        if not wanted:
+            return Task.objects.none()
+        return Task.objects.filter(wanted, project=project, is_deleted=False, sync_seq__lte=since)
 
     @staticmethod
     def _calendar_delta(

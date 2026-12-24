@@ -619,8 +619,13 @@ def _undo_rejection_for(rejected: Any, project_id: Any) -> StructuralUndoRejecte
     return StructuralUndoRejected(code, detail, extra=body)
 
 
-def _restore_shape(locked: Any, task_model: Any) -> int:
-    """Undo step 3 — put the outline shape back, returning the number of rows moved.
+def _restore_shape(locked: Any, task_model: Any) -> tuple[int, list[Any]]:
+    """Undo step 3 — put the outline shape back.
+
+    Returns the number of rows moved and the pks of the rows they moved *out of*, which
+    the caller restamps for the delta pull (#5400) once the undo's last task-row write
+    is done — not here, because the later steps still write task rows and the stamp
+    must come after every one of them (``stamp_rows_with_sync_seq``).
 
     Caller holds ``transaction.atomic()`` — ``select_for_update()`` below requires it.
     """
@@ -632,14 +637,30 @@ def _restore_shape(locked: Any, task_model: Any) -> int:
             project_id=locked.project_id,
         )
     }
-    for task_id, path in (locked.shape_before or {}).items():
-        target = rows_by_id.get(task_id)
-        if target is None or str(target.wbs_path) == path:
-            continue
+    from trueppm_api.apps.projects.models import wbs_ancestor_paths
+
+    moving = [
+        (target, path)
+        for task_id, path in (locked.shape_before or {}).items()
+        if (target := rows_by_id.get(task_id)) is not None and str(target.wbs_path) != path
+    ]
+    # The rows a moved row leaves are its ancestors as they stand now, before the
+    # rewrite renumbers them. Captured by pk, because their paths may move too (#5400).
+    former_paths = wbs_ancestor_paths(str(target.wbs_path) for target, _ in moving)
+    former_ids = (
+        list(
+            task_model.objects.filter(
+                project_id=locked.project_id, wbs_path__in=sorted(former_paths), is_deleted=False
+            ).values_list("pk", flat=True)
+        )
+        if former_paths
+        else []
+    )
+    for target, path in moving:
         target.wbs_path = path
         target.save(update_fields=["wbs_path"])
         restored += 1
-    return restored
+    return restored, former_ids
 
 
 def _unmint_created_rows(locked: Any, task_model: Any) -> int:
@@ -684,6 +705,7 @@ def undo_structural_operation(
         StructuralOperation,
         SyncBatchOperationStatus,
         Task,
+        restamp_wbs_lineage,
     )
     from trueppm_api.apps.projects.task_grouping import (
         GroupingRejected,
@@ -756,7 +778,7 @@ def undo_structural_operation(
 
         restored_deps, deps_skipped = _restore_dependencies(locked, Task, Dependency)
 
-        restored = _restore_shape(locked, Task)
+        restored, former_parent_ids = _restore_shape(locked, Task)
 
         created_removed = _unmint_created_rows(locked, Task)
 
@@ -769,6 +791,12 @@ def undo_structural_operation(
         #    from current state (not replaying the act) means this converges even on the
         #    paths where the forward endpoints skip it.
         _resync_shadow_values(locked)
+
+        # The rows the restore moved a row out of, re-served to the delta pull (#5400).
+        # After the un-mint and the shadow resync, the undo's last task-row writes: the
+        # stamp draws the project's sequence and must follow every task-row write in
+        # the transaction (``stamp_rows_with_sync_seq``).
+        restamp_wbs_lineage(former_parent_ids)
 
         try:
             assert_graph_feasible(locked.project_id, graph_before)
