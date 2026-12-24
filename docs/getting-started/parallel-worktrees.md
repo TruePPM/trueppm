@@ -98,8 +98,24 @@ wt: another agent/worktree is likely on it. Re-run with --force to take it over.
   worktree, so a parallel agent sees the claim immediately. Turn it into a
   worktree later with `wt new` (no `--force` needed — you already hold it).
 - **Release** — `wt remove` and `wt prune` clear the label automatically when the
-  worktree is torn down. To release a `claim` you never turned into a worktree
+  worktree is torn down. If the label cannot be removed (an auth failure or 403),
+  `wt release` exits non-zero, and `wt remove`/`wt prune` warn with the
+  `scripts/wt release N` retry command and do not claim a release. To release a `claim` you never turned into a worktree
   (or clear a lock by hand), run `scripts/wt release 600`.
+- **Sweep** — `wt prune` also ends by removing the label from every **closed**
+  issue that still carries it, whether or not that issue ever had a worktree (a
+  bare `wt claim`, one branch that closed several issues, a worktree removed by
+  hand). It posts no comment on those issues, and it never touches an open issue:
+  a stale claim on an open issue is for a person to decide (`wt release <issue>`).
+  If the listing fails, prune says "sweep skipped" and still exits 0. A release
+  that fails (for example a 403) is named by issue number with the retry command,
+  and the summary counts only releases that worked (`Locks released on closed
+  issues: N`). The first prune after upgrading makes one GitLab call per closed
+  labeled issue, so on a large backlog it can take a few minutes; `make pre-push`
+  discards prune's warnings (stderr), so run `scripts/wt prune` once by hand to see
+  any warnings. The nightly `chore:release-stale-wip-labels` job is the
+  unattended backstop; it only writes when `WIP_SWEEP_TOKEN` (api scope) is set in
+  CI/CD variables, and otherwise just reports.
 
 The lock is **best-effort visibility**: if `glab` isn't installed or a call
 fails, `wt` warns and still creates the worktree — it never blocks worktree

@@ -6,11 +6,13 @@
 # `scripts/check-issue-collision.sh` (wired into `make pre-push`) reads it to warn when a
 # branch's issue is claimed by another worktree.
 #
-# `wt remove` and `wt prune` already release the label — but only for work that went
-# through a worktree AND was cleaned up. An issue closed any other way keeps the label
-# forever: a merged MR whose worktree was never removed, work done with a plain
-# `git checkout -b`, or an issue closed by hand in the GitLab UI. In July 2026 that left
-# 28 closed issues still claimed.
+# `wt remove` releases the label for the worktree it removes, and `wt prune` releases
+# each pruned worktree's label and then sweeps EVERY closed issue still carrying it,
+# worktree or not (#5497). But both only run when a person runs them (`make pre-push`
+# runs prune). This nightly job is the unattended backstop for people and projects that
+# never run prune: an issue closed by hand in the GitLab UI, a merged MR whose worktree
+# was never removed, or work done with a plain `git checkout -b` keeps the label until
+# somebody prunes or this job runs. In July 2026 that left 28 closed issues still claimed.
 #
 # The failure mode is the usual one for a noisy gate: the collision warning fires on work
 # that finished weeks ago, people learn to ignore it, and it stops catching the real
