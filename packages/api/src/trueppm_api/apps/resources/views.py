@@ -69,6 +69,7 @@ from trueppm_api.apps.resources.serializers import (
     ProjectResourceDeleteConflictSerializer,
     ProjectResourceDeleteResponseSerializer,
     ProjectResourceSerializer,
+    RateCoverageSerializer,
     ResourceAssignmentSerializer,
     ResourceLinkUserSerializer,
     ResourceRateResponseSerializer,
@@ -1084,6 +1085,20 @@ def _check_overallocation(
     return warnings
 
 
+RATE_COVERAGE_DEFINITIONS: dict[str, str] = {
+    "priced_hours": (
+        "Hours logged on project tasks by people whose resource has an hourly rate. "
+        "PTO, admin and training time is not counted."
+    ),
+    "logged_hours": "All hours logged on project tasks, with or without a rate.",
+    "unpriced_hours": (
+        "logged_hours - priced_hours: hours no cost figure includes, because the person "
+        "has no rate or no resource."
+    ),
+    "missing_rate_count": "Active resources in the catalog with no hourly rate.",
+}
+
+
 @extend_schema_view(
     list=extend_schema(
         parameters=[
@@ -1247,6 +1262,12 @@ class ResourceViewSet(
             from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminOrRateEditor
 
             return [IsAuthenticated(), IsNotTokenAuthenticated(), IsWorkspaceAdminOrRateEditor()]
+        if getattr(self, "action", None) == "rate_coverage":
+            # Same readers as ``cost_rate`` itself. A read, so no session-only rule: a
+            # workspace admin's token may ask, and a Rate editor's token holds no grant.
+            from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminOrRateEditor
+
+            return [IsAuthenticated(), IsWorkspaceAdminOrRateEditor()]
         if getattr(self, "action", None) in self._WORKSPACE_ADMIN_ACTIONS:
             return [IsAuthenticated(), IsWorkspaceAdminStrict()]
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
@@ -1537,6 +1558,37 @@ class ResourceViewSet(
             include_projects=IsWorkspaceAdminStrict().has_permission(request, self),
         )
         return Response(ResourceRateResponseSerializer(result).data)
+
+    @extend_schema(
+        summary="How much logged time has an hourly rate",
+        responses={200: RateCoverageSerializer},
+    )
+    @action(detail=False, methods=["get"], url_path="rate-coverage", pagination_class=None)
+    def rate_coverage(self, request: Request) -> Response:
+        """Priced and logged hours across every live project, and how many rates are missing.
+
+        For the people who set rates: workspace ADMIN+ or a Rate editor (ADR-1462).
+        Workspace-wide counts and hours only, so it names no project or person and
+        carries no amount.
+        """
+        from django.utils import timezone
+
+        from trueppm_api.apps.projects.cost import labor_hours_coverage
+        from trueppm_api.apps.workspace.models import Workspace
+
+        counts = Resource.objects.filter(is_deleted=False).aggregate(
+            total=models.Count("id"),
+            missing=models.Count("id", filter=models.Q(cost_rate__isnull=True)),
+        )
+        payload = {
+            "currency": Workspace.load().currency,
+            "as_of": timezone.now(),
+            "resource_count": counts["total"],
+            "missing_rate_count": counts["missing"],
+            **labor_hours_coverage(),
+            "definitions": RATE_COVERAGE_DEFINITIONS,
+        }
+        return Response(RateCoverageSerializer(payload).data)
 
     @extend_schema(
         summary="Link a resource to a user account",

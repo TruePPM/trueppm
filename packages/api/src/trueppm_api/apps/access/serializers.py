@@ -1005,6 +1005,10 @@ class MeSerializer(serializers.Serializer[Any]):
     # scopes and agent posture. Disclosing it leaks nothing — it is the caller's own
     # credential. Null for a session/JWT caller, which carries no token at all.
     token = serializers.SerializerMethodField()
+    # The caller's own Rate editor grant (ADR-1462), or null. Lets a client show the
+    # rate screens to a holder, who cannot read the admin-only grant list, and say who
+    # gave the grant and when. Null for a token caller: grants are human-only.
+    rate_editor_grant = serializers.SerializerMethodField()
 
     def get_max_project_role(self, obj: Any) -> int | None:
         # Memoized: get_can_access_admin_settings also needs this, so without the
@@ -1168,6 +1172,34 @@ class MeSerializer(serializers.Serializer[Any]):
         if not isinstance(auth, ApiToken):
             return None
         return {"scopes": list(auth.scopes or []), "is_agent": is_agent_token(auth)}
+
+    @extend_schema_field(
+        inline_serializer(
+            "MyRateEditorGrant",
+            {
+                "scope_all": serializers.BooleanField(),
+                "granted_by_name": serializers.CharField(allow_null=True),
+                "granted_at": serializers.DateTimeField(),
+            },
+            allow_null=True,
+        )
+    )
+    def get_rate_editor_grant(self, obj: Any) -> dict[str, Any] | None:
+        from trueppm_api.apps.access.models import RateEditorGrant
+        from trueppm_api.apps.workspace.permissions import is_rate_editor
+
+        request = self.context.get("request")
+        if request is None or not is_rate_editor(request):
+            return None
+        grant = RateEditorGrant.objects.select_related("granted_by").filter(user=obj).first()
+        if grant is None:
+            return None
+        by = grant.granted_by
+        return {
+            "scope_all": grant.scope_all,
+            "granted_by_name": _user_display_name(by) if by else None,
+            "granted_at": grant.granted_at,
+        }
 
     def get_display_name(self, obj: Any) -> str:
         return _user_display_name(obj)

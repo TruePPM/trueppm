@@ -59758,6 +59758,75 @@
                 }
             }
         },
+        "/api/v1/resources/rate-coverage/": {
+            "get": {
+                "operationId": "v1_resources_rate_coverage_retrieve",
+                "description": "Priced and logged hours across every live project, and how many rates are missing.\n\nFor the people who set rates: workspace ADMIN+ or a Rate editor (ADR-1462).\nWorkspace-wide counts and hours only, so it names no project or person and\ncarries no amount.",
+                "summary": "How much logged time has an hourly rate",
+                "tags": [
+                    "resources"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RateCoverage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/retro-items/{id}/": {
             "patch": {
                 "operationId": "v1_retro_items_partial_update",
@@ -83654,7 +83723,7 @@
                     "value": {
                         "readOnly": true,
                         "nullable": true,
-                        "description": "cost_variance: a decimal string in the workspace currency. budget_utilization, cpi, tcpi: a number (ratio). eac, etc, vac: a decimal string in the workspace currency."
+                        "description": "cost_variance: a decimal string in the workspace currency. budget_utilization, cpi, tcpi: a number (ratio). eac, etc, vac, p80_cost_vs_budget: a decimal string in the workspace currency."
                     },
                     "reason": {
                         "allOf": [
@@ -83663,7 +83732,7 @@
                             }
                         ],
                         "readOnly": true,
-                        "description": "Why there is no value: no_budget, missing_rates, no_planned_duration (cost_variance and the forecasts: the leaf work tasks plan 0 days, so earned value has no weighting basis, ADR-1447), cost_restricted, no_actual_cost (AC is 0, CPI undefined), no_earned_value (EV is 0, EAC would be infinite) or budget_exhausted (AC has reached BAC, TCPI undefined).\n\n* `no_budget` - no_budget\n* `missing_rates` - missing_rates\n* `no_planned_duration` - no_planned_duration\n* `cost_restricted` - cost_restricted\n* `no_actual_cost` - no_actual_cost\n* `no_earned_value` - no_earned_value\n* `budget_exhausted` - budget_exhausted"
+                        "description": "Why there is no value: no_budget, missing_rates, no_planned_duration (cost_variance and the forecasts: the leaf work tasks plan 0 days, so earned value has no weighting basis, ADR-1447), cost_restricted, no_actual_cost (AC is 0, CPI undefined), no_earned_value (EV is 0, EAC would be infinite), budget_exhausted (AC has reached BAC, TCPI undefined) or no_simulation (p80_cost_vs_budget: no recorded Monte Carlo run carries a cost).\n\n* `no_budget` - no_budget\n* `missing_rates` - missing_rates\n* `no_planned_duration` - no_planned_duration\n* `cost_restricted` - cost_restricted\n* `no_actual_cost` - no_actual_cost\n* `no_earned_value` - no_earned_value\n* `budget_exhausted` - budget_exhausted\n* `no_simulation` - no_simulation"
                     }
                 },
                 "required": [
@@ -83678,10 +83747,11 @@
                     "cost_restricted",
                     "no_actual_cost",
                     "no_earned_value",
-                    "budget_exhausted"
+                    "budget_exhausted",
+                    "no_simulation"
                 ],
                 "type": "string",
-                "description": "* `no_budget` - no_budget\n* `missing_rates` - missing_rates\n* `no_planned_duration` - no_planned_duration\n* `cost_restricted` - cost_restricted\n* `no_actual_cost` - no_actual_cost\n* `no_earned_value` - no_earned_value\n* `budget_exhausted` - budget_exhausted",
+                "description": "* `no_budget` - no_budget\n* `missing_rates` - missing_rates\n* `no_planned_duration` - no_planned_duration\n* `cost_restricted` - cost_restricted\n* `no_actual_cost` - no_actual_cost\n* `no_earned_value` - no_earned_value\n* `budget_exhausted` - budget_exhausted\n* `no_simulation` - no_simulation",
                 "x-trueppm-enum": "open"
             },
             "CostLine": {
@@ -83697,6 +83767,11 @@
                     "name": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "job_role": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "The resource's job role. Empty when unset or no resource."
                     },
                     "hours": {
                         "type": "string",
@@ -83722,6 +83797,7 @@
                 "required": [
                     "cost",
                     "hours",
+                    "job_role",
                     "name",
                     "rate",
                     "resource_id"
@@ -83765,6 +83841,45 @@
                     "contract_version",
                     "figures",
                     "inputs"
+                ]
+            },
+            "CostRole": {
+                "type": "object",
+                "description": "Labor cost to date for one job role. ``cost`` covers priced hours only.",
+                "properties": {
+                    "job_role": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "people_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "hours": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "unpriced_hours": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "cost": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "cost",
+                    "hours",
+                    "job_role",
+                    "people_count",
+                    "unpriced_hours"
                 ]
             },
             "CredentialSummary": {
@@ -88075,7 +88190,7 @@
                         "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "The actual cost that run started from. Null with no_simulation."
+                        "description": "The actual cost (labor plus expenses to date) that run started from. Null with no_simulation."
                     },
                     "stale": {
                         "type": "boolean",
@@ -88215,6 +88330,15 @@
                         ],
                         "nullable": true,
                         "readOnly": true
+                    },
+                    "rate_editor_grant": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MyRateEditorGrant"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -88231,6 +88355,7 @@
                     "landing",
                     "max_project_role",
                     "onboarding_required",
+                    "rate_editor_grant",
                     "role_context",
                     "timezone",
                     "token",
@@ -90858,6 +90983,27 @@
                     "requests",
                     "slip_count",
                     "truncated"
+                ]
+            },
+            "MyRateEditorGrant": {
+                "type": "object",
+                "properties": {
+                    "scope_all": {
+                        "type": "boolean"
+                    },
+                    "granted_by_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "granted_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "granted_at",
+                    "granted_by_name",
+                    "scope_all"
                 ]
             },
             "NearCriticalThreshold": {
@@ -100768,6 +100914,14 @@
                         ],
                         "readOnly": true
                     },
+                    "p80_cost_vs_budget": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CostKpi"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "cost_computable": {
                         "type": "boolean",
                         "readOnly": true
@@ -100813,6 +100967,13 @@
                         },
                         "readOnly": true
                     },
+                    "by_role": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CostRole"
+                        },
+                        "readOnly": true
+                    },
                     "expenses_to_date": {
                         "type": "string",
                         "format": "decimal",
@@ -100853,6 +101014,7 @@
                     "as_of",
                     "budget",
                     "budget_utilization",
+                    "by_role",
                     "cost_computable",
                     "cost_people_count",
                     "cost_variance",
@@ -100870,6 +101032,7 @@
                     "missing_rate_resources",
                     "p50_cost",
                     "p80_cost",
+                    "p80_cost_vs_budget",
                     "percent_complete",
                     "priced_hours",
                     "project_id",
@@ -106432,6 +106595,64 @@
                 "description": "* `ramping` - Ramping up\n* `full` - Full\n* `winding_down` - Winding down",
                 "x-trueppm-enum": "open"
             },
+            "RateCoverage": {
+                "type": "object",
+                "description": "Response for ``GET /resources/rate-coverage/``: how much logged time has a rate.",
+                "properties": {
+                    "currency": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "resource_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "missing_rate_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "logged_hours": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "priced_hours": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "unpriced_hours": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
+                        "readOnly": true
+                    },
+                    "definitions": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "currency",
+                    "definitions",
+                    "logged_hours",
+                    "missing_rate_count",
+                    "priced_hours",
+                    "resource_count",
+                    "unpriced_hours"
+                ]
+            },
             "RateEditorGrant": {
                 "type": "object",
                 "description": "One Rate editor grant. ``scope_all`` is always true until capacity pools exist.",
@@ -106448,12 +106669,21 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "user_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "scope_all": {
                         "type": "boolean",
                         "readOnly": true
                     },
                     "granted_by": {
                         "type": "integer",
+                        "readOnly": true
+                    },
+                    "granted_by_name": {
+                        "type": "string",
+                        "nullable": true,
                         "readOnly": true
                     },
                     "granted_at": {
@@ -106465,9 +106695,11 @@
                 "required": [
                     "granted_at",
                     "granted_by",
+                    "granted_by_name",
                     "id",
                     "scope_all",
                     "user",
+                    "user_name",
                     "username"
                 ]
             },
@@ -107130,6 +107362,11 @@
                         "format": "decimal",
                         "pattern": "^-?\\d{0,16}(?:\\.\\d{0,2})?$",
                         "readOnly": true
+                    },
+                    "missing_rate_count_after": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "Active catalog resources with no rate once this change is saved."
                     }
                 },
                 "required": [
@@ -107138,6 +107375,7 @@
                     "cost_rate_before",
                     "currency",
                     "dry_run",
+                    "missing_rate_count_after",
                     "resource_id",
                     "total_delta",
                     "total_hours"

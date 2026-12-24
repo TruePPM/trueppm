@@ -34,12 +34,13 @@ RATE = "123.45"
 
 @pytest.fixture
 def world(db: object) -> dict[str, Any]:
-    grantee, padmin, powner, member, viewer, other = (
-        h.user(n) for n in ("grantee", "padmin", "powner", "mem", "view", "other")
+    grantee, padmin, powner, scheduler, member, viewer, other = (
+        h.user(n) for n in ("grantee", "padmin", "powner", "sched", "mem", "view", "other")
     )
     p = h.project("Rated", budget="5000.00")
     h.member(p, padmin, Role.ADMIN)
     h.member(p, powner, Role.OWNER)
+    h.member(p, scheduler, Role.SCHEDULER)
     h.member(p, member, Role.MEMBER)
     h.member(p, viewer, Role.VIEWER)
     r = h.resource("Person", member, RATE)
@@ -52,6 +53,7 @@ def world(db: object) -> dict[str, Any]:
         "grantee": grantee,
         "padmin": padmin,
         "powner": powner,
+        "scheduler": scheduler,
         "member": member,
         "viewer": viewer,
         "other": other,
@@ -95,7 +97,7 @@ def test_grantee_previews_and_saves_a_rate_with_an_audit_row(world: dict[str, An
 
 
 def test_nobody_else_below_workspace_admin_can_set_a_rate(world: dict[str, Any]) -> None:
-    for who in ("padmin", "powner", "member", "viewer", "other"):
+    for who in ("padmin", "powner", "scheduler", "member", "viewer", "other"):
         resp = _rate(h.client(world[who]), world["r"], "1.00", dry_run=True)
         assert resp.status_code == 403, who
     assert _rate(h.client(world["wsadmin"]), world["r"], "1.00", dry_run=True).status_code == 200
@@ -120,7 +122,7 @@ def test_grantee_token_cannot_set_or_read_a_rate(world: dict[str, Any]) -> None:
 def test_grantee_reads_cost_rate_and_non_grantees_do_not(world: dict[str, Any]) -> None:
     url = f"/api/v1/resources/{world['r'].pk}/"
     assert h.client(world["grantee"]).get(url).json()["cost_rate"] == RATE
-    for who in ("padmin", "powner", "member", "viewer", "other"):
+    for who in ("padmin", "powner", "scheduler", "member", "viewer", "other"):
         body = h.client(world[who]).get(url).json()
         assert "cost_rate" not in body, who
         assert RATE not in str(h.client(world[who]).get("/api/v1/resources/").json()), who
@@ -190,6 +192,7 @@ def test_rate_response_gives_a_grantee_no_project_identity_or_total(
         "as_of",
         "total_hours",
         "total_delta",
+        "missing_rate_count_after",
     }
     assert body["total_hours"] == "2.00"
     assert body["total_delta"] == "53.10"
@@ -223,7 +226,7 @@ def test_roster_resource_detail_carries_no_rate_for_a_non_grantee(world: dict[st
         rows = data["results"] if isinstance(data, dict) else data
         return [row["resource_detail"] for row in rows]
 
-    for who in ("padmin", "powner", "member", "viewer"):
+    for who in ("padmin", "powner", "scheduler", "member", "viewer"):
         found = details(who)
         assert len(found) == 1, who
         assert "cost_rate" not in found[0], who
@@ -330,3 +333,77 @@ def test_a_guest_cannot_be_given_the_grant(world: dict[str, Any]) -> None:
     assert resp.status_code == 400, resp.content
     assert "guest" in str(resp.json()["user"]).lower()
     assert not RateEditorGrant.objects.filter(user=guest).exists()
+
+
+BELOW_THE_RATE_FLOOR = ("padmin", "powner", "scheduler", "member", "viewer", "other")
+
+
+def test_me_tells_a_grantee_who_gave_the_grant_and_when(world: dict[str, Any]) -> None:
+    """A grantee cannot list grants, so ``/auth/me/`` is where the client learns of theirs."""
+    grant = RateEditorGrant.objects.get(user=world["grantee"])
+    me = h.client(world["grantee"]).get("/api/v1/auth/me/").json()["rate_editor_grant"]
+    assert me["scope_all"] is True
+    assert me["granted_by_name"] == "wsadmin"
+    assert me["granted_at"].startswith(grant.granted_at.strftime("%Y-%m-%dT%H:%M"))
+    for who in (*BELOW_THE_RATE_FLOOR, "wsadmin"):
+        body = h.client(world[who]).get("/api/v1/auth/me/").json()
+        assert body["rate_editor_grant"] is None, who
+    token = _bearer(world["grantee"], SCOPE_API_FULL).get("/api/v1/auth/me/")
+    assert token.status_code == 200
+    assert token.json()["rate_editor_grant"] is None
+
+
+def test_grant_list_names_the_holder_and_the_granter(world: dict[str, Any]) -> None:
+    [row] = h.client(world["wsadmin"]).get("/api/v1/grants/rate-editor/").json()["results"]
+    assert (row["user_name"], row["granted_by_name"]) == ("grantee", "wsadmin")
+
+
+def test_rate_coverage_matches_the_cost_summary_and_names_nothing(world: dict[str, Any]) -> None:
+    p = world["p"]
+    t = h.task(p, "Build")
+    h.log(t, world["member"], 90)
+    h.log(t, world["viewer"], 30)  # no resource, so these hours cannot be priced
+    h.resource("Unrated")
+    gone = h.project("Deleted project")
+    h.log(h.task(gone, "Old"), world["member"], 600)
+    gone.is_deleted = True
+    gone.save()
+
+    summary = h.client(world["padmin"]).get(f"/api/v1/projects/{p.pk}/cost/").json()
+    for who in ("grantee", "wsadmin"):
+        resp = h.client(world[who]).get("/api/v1/resources/rate-coverage/")
+        assert resp.status_code == 200, resp.json()
+        body = resp.json()
+        for field in ("logged_hours", "priced_hours", "unpriced_hours"):
+            assert body[field] == summary[field], field
+        assert body["logged_hours"] == "2.00"
+        assert body["priced_hours"] == "1.50"
+        assert (body["resource_count"], body["missing_rate_count"]) == (2, 1)
+        assert body["currency"] == "USD"
+        for leaked in (p.name, str(p.pk), RATE):
+            assert leaked not in str(body), leaked
+    for who in BELOW_THE_RATE_FLOOR:
+        assert h.client(world[who]).get("/api/v1/resources/rate-coverage/").status_code == 403, who
+
+
+def test_rate_coverage_query_count_does_not_grow_with_projects(
+    world: dict[str, Any], django_assert_max_num_queries: Any
+) -> None:
+    for i in range(6):
+        h.log(h.task(h.project(f"P{i}"), "T"), world["member"], 60)
+    c = h.client(world["wsadmin"])
+    with django_assert_max_num_queries(14):
+        assert c.get("/api/v1/resources/rate-coverage/").status_code == 200
+
+
+def test_rate_response_counts_who_still_has_no_rate(world: dict[str, Any]) -> None:
+    unrated = h.resource("Unrated")
+    h.resource("Also unrated")
+    c = h.client(world["grantee"])
+    preview = _rate(c, unrated, "10.00", dry_run=True).json()
+    saved = _rate(c, unrated, "10.00", dry_run=False).json()
+    assert preview["missing_rate_count_after"] == saved["missing_rate_count_after"] == 1
+    cleared = c.post(
+        f"/api/v1/resources/{unrated.pk}/rate/", {"cost_rate": None, "dry_run": True}, format="json"
+    ).json()
+    assert cleared["missing_rate_count_after"] == 2

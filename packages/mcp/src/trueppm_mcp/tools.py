@@ -1518,7 +1518,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         reason (``missing_rates``, ``no_simulation``) instead of a value. When ``stale``
         is true the actual cost has changed since that run: the figure is not adjusted
         (it can be below today's actual), so say it is out of date.
-        ``lines`` holds one row per person (hours, rate, cost).
+        ``p80_cost_vs_budget`` is P80 cost minus the budget; positive is past budget.
+        ``lines`` holds one row per person (job role, hours, rate, cost), and ``by_role``
+        is the same labor cost grouped by job role.
 
         ``actual`` is labor only, so ``lines`` add up to it. Quote ``actual_cost`` as
         the project's actual cost: it is ``actual`` plus ``expenses_to_date``, and is

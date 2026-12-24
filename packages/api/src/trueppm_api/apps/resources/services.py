@@ -661,6 +661,11 @@ def set_resource_rate(
                 "cost_computable_after": a.cost_computable,
             }
         )
+    # Counted as if the change were saved, so the preview and the save agree.
+    still_unrated = Resource.objects.filter(is_deleted=False, cost_rate__isnull=True).exclude(
+        pk=resource.pk
+    )
+    missing_after = still_unrated.count() + int(rate is None and not resource.is_deleted)
     result: dict[str, Any] = {
         "resource_id": str(resource.pk),
         "currency": Workspace.load().currency,
@@ -670,6 +675,7 @@ def set_resource_rate(
         "as_of": timezone.now(),
         "total_hours": money(Decimal(total_minutes) / 60),
         "total_delta": total_delta,
+        "missing_rate_count_after": missing_after,
     }
     if include_projects:
         result["projects"] = projects

@@ -234,7 +234,10 @@ returns:
 - `missing_rate_resources[]` (`{resource_id|null, user_id|null, name}`; names only, no
   rates)
 - `logged_hours`, `priced_hours`, `unpriced_hours`
-- `lines[]` (`{resource_id, name, hours, rate, cost}` per person who logged time)
+- `lines[]` (`{resource_id, name, job_role, hours, rate, cost}` per person who logged time)
+- `by_role[]` (`{job_role, people_count, hours, unpriced_hours, cost}`) and
+  `p80_cost_vs_budget` (`{available, value | reason}`), added 2026-12-24 (#4810) so no
+  client sums lines or subtracts a budget
 - `definitions`: a map of field → one-sentence formula, so an agent can say *why* (ai-review)
 
 Money is serialized as **decimal strings** and ratios as numbers, the DRF
@@ -411,6 +414,14 @@ unweighted task mean, and whether per-role default rates are needed in 0.5.
 The typical-variance EAC was chosen because it needs no input beyond BAC, EV and AC, and it is the most commonly published default. The sources consulted were secondary only (PMI library articles and practitioner sites, per #4852); the standard itself was not retrieved. EV was unchanged by that addendum. Its basis was later decided by ADR-1447 (duration-weighted, #4853).
 
 Undefined denominators return no value with a reason (`no_actual_cost`, `no_earned_value`, `budget_exhausted`), never 0 or infinity. Rate-change history is not recorded because rates have no history (this ADR, §2), a deliberate limit. A `provenance` block (#4848) names the inputs and marks each figure computed or restricted. The program rollup cost KPIs do not carry it: they already report `available`/`reason` and the missing-budget and missing-rate counts per KPI, and their inputs are the per-project figures.
+
+### Addendum: the Rates screen (#4810, 2026-12-24)
+
+- **People tab order.** One order: **Capacity, Directory, Rates, Timesheets, Grants**. Pass 3 drew Directory first and #4761 made Capacity the landing tab. Capacity stays first because it is the landing tab, and a landing tab in second place reads as a mistake. The rest keep the Pass 3 order. Grants is last: it is an occasional admin task. Rates shows only to a workspace Admin or a Rate editor, and Grants only to a workspace Admin; a direct link by anyone else says who can help.
+- **The #4810 body is wider than §4.** It says "workspace admins and project PMs". §4 wins: a project Admin sees rates only on their project's cost summary, for people who logged time there, and gets no Rates tab.
+- **The preview is what the server applies.** The Pass 5 phone frame says a rate applies "from the date you set, and earlier costs don't change", shows a "from" date on each row, and draws an error for a locked timesheet period. None of that exists: a rate has no date and re-costs every past hour (§1), so no period can refuse it. The screen states the re-cost and shows whatever refusal the server returns.
+- **Coverage.** `GET /resources/rate-coverage/` (workspace Admin or Rate editor) returns workspace-wide logged, priced and unpriced hours and the missing-rate count. Hours and counts only: no project, person or amount.
+- **Monte Carlo and expenses (#4905).** `p50_cost` and `p80_cost` start from `actual_cost` (labor plus expenses to date), not labor alone. Expenses are a fixed addition to every run. Expenses dated after today are left out, so the definition "actual to date + remaining assigned hours x rate" stays true.
 
 ### Addendum: the weekly digest's cost line (#4850)
 
