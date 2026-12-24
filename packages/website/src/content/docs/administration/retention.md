@@ -481,7 +481,7 @@ module layered on `trueppm_api.settings.prod`:
 FORECAST_SNAPSHOT_RETENTION = {"daily_days": 180, "weekly_days": 730}
 ```
 
-History is read-only at `GET /api/v1/projects/{id}/forecast-snapshots/` (any project
+History is read-only at [`GET /api/v1/projects/{id}/forecast-snapshots/`](/api/reference/scheduling/#forecast-snapshots) (any project
 member). Snapshots are server-generated; there is no write surface. Each row's
 `cpm_finish_at_day_start` says whether `cpm_finish` is the start of that day (a milestone
 finish) rather than its end; compare two snapshots' finishes in working time, since the

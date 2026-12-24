@@ -81,7 +81,7 @@ Like every velocity surface it is **team-private by default** (ADR-0104): a read
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/api/v1/projects/{id}/velocity/` | Last-8 closed sprint points/tasks (each with `exclude_from_velocity`) + rolling stats + forecast range + `team_velocity_per_day` + `excluded_count`. Planned for 0.5: a `_provenance` stamp, and reads by `mcp:read` tokens, which get the same team-private suppression as the token's owner |
-| `GET` | `/api/v1/projects/{id}/sprint-forecast/` | Backlog delivery forecast — P50/P80 sprint counts + calendar dates from a velocity Monte Carlo (computed on read, cached; `velocity_suppressed` for below-audience readers) |
+| `GET` | `/api/v1/projects/{id}/sprint-forecast/` | Backlog delivery forecast — P50/P80 sprint counts + calendar dates from a velocity Monte Carlo (computed on read, cached; `velocity_suppressed` for below-audience readers). Fields: [Sprint forecast](/api/reference/scheduling/#sprint-forecast) |
 
 The `team_velocity_per_day` field is the same rolling per-day average used by [velocity calibration](/features/velocity-calibration/) suggestions on sprint close. The response also carries an `excluded_count` and a per-sprint `exclude_from_velocity` flag (see [Setup work & Sprint 0](#setup-work--sprint-0)).
 

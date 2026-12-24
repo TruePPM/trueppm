@@ -61,6 +61,8 @@ different scopes:
 | `GET /api/v1/projects/{project_id}/task-runs/` | A project's own run history; `POST .../task-runs/{id}/cancel/` (Project Manager or above) requests cancellation of one still in flight. |
 | `GET /api/v1/projects/{project_id}/scheduler-runs/` | The scheduler-recalculation subset of a project's run history, filterable by status and date range (an unknown `status` value returns `400` naming the valid values; an empty value is ignored) — the audit trail behind the Schedule view's "last recalculated" indicator. |
 
+Fields, statuses and who sees `error_detail` are in the [run history reference](/api/reference/scheduling/#run-history).
+
 ## The command palette (⌘K)
 
 :::note[Ships in 0.5]

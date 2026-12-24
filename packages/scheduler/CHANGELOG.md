@@ -16,6 +16,8 @@ change between releases. Pin an exact version (e.g.
 
 ## [Unreleased]
 
+Upgrading from 0.4? The changes you have to act on are collected, with a before and an after, on the [upgrade guide](https://docs.trueppm.com/embedding/upgrade-from-0-4/).
+
 ### Changed
 
 - **Breaking: every exported dataclass is now constructed by keyword only**

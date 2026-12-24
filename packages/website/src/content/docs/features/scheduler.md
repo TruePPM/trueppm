@@ -287,6 +287,52 @@ tracked in [#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535). Today's
 behavior is calendar-day lag, as described above.
 :::
 
+### Input fields
+
+Every exported dataclass takes keyword arguments only. A field marked "output" is overwritten by `schedule()`; an input value there is ignored.
+
+**`Project`**
+
+| Field | Type | Unit | Default | Meaning |
+|---|---|---|---|---|
+| `id`, `name` | `str` | | required | Identifier and display name |
+| `start_date` | `date` | | required | The date the schedule is anchored to when there is no `status_date` |
+| `tasks` | `list[Task]` | | `[]` | The tasks to schedule |
+| `dependencies` | `list[Dependency]` | | `[]` | Precedence links between the tasks |
+| `calendar` | `Calendar` | | a default calendar | The project-wide working calendar |
+| `status_date` | `date \| None` | | `None` | The data date. Completed work is held fixed and remaining work is scheduled no earlier than this date. The engine never reads the clock, so resolve a null date to today before calling |
+| `calendars` | `dict[str, Calendar] \| None` | | `None` | Registry of calendars that tasks opt into through `calendar_id`. When it is non-empty, a `calendar_id` with no entry is refused |
+| `velocity_samples` | `list[float] \| None` | story points per closed sprint | `None` | The team's throughput history, sampled by scrum tasks in Monte Carlo |
+| `sprint_length_days` | `int \| None` | working days of `calendar` | `None` | Sprint cadence; a positive integer. Needed, with `velocity_samples`, for a velocity forecast |
+| `children_map` | `dict[str, list[str]] \| None` | | `None` | Summary task id to the ids of its direct children. Set it only on an un-expanded graph |
+
+**`Task`**
+
+| Field | Type | Unit | Default | Meaning |
+|---|---|---|---|---|
+| `id`, `name` | `str` | | required | Identifier (unique within the project) and display name |
+| `duration` | `timedelta` | whole working days | required | The work estimate; a sub-day value is refused. For an in-progress task only the remaining share is scheduled |
+| `percent_complete` | `float` | percent, 0 to 100 | `0.0` | Progress; a value outside the range is refused, not clamped |
+| `planned_start` | `date \| None` | | `None` | A start-no-earlier-than floor |
+| `planned_finish` | `date \| None` | | `None` | Reserved: accepted and round-tripped, not read by the engine |
+| `actual_start`, `actual_finish` | `date \| None` | | `None` | Recorded dates. A task with an `actual_finish` is complete and pinned to its recorded dates |
+| `calendar_id` | `str \| None` | | `None` | The key of a calendar in `Project.calendars` for this task's durations |
+| `optimistic_duration`, `most_likely_duration`, `pessimistic_duration` | `timedelta \| None` | working days | `None` | The three-point estimate that Monte Carlo samples |
+| `delivery_mode` | `DeliveryMode \| None` | | `None` | `SCRUM` samples from the project's velocity using `story_points`; `None` is waterfall |
+| `story_points` | `float \| None` | story points | `None` | Committed points of a `SCRUM` task |
+| `zero_remaining` | `bool` | | `False` | An open task has no remaining work, though `duration` and `percent_complete` describe the work done. Used by what-if pull-ins; it does not complete the task |
+| `live_day_end_on`, `live_link_on` | `date \| None` | | `None` | Hand-backs of the previous run's `early_finish` and `milestone_link_on`, read only on a completed milestone. See [the Django guide](/embedding/django/#1-translate-django-models-to-scheduler-data-classes) |
+| `early_start`, `early_finish`, `late_start`, `late_finish`, `scheduled_start`, `total_float`, `free_float`, `is_critical`, `milestone_at_day_end`, `milestone_link_on` | | | | Output, described under [Output fields](#output-fields) |
+
+**`Dependency`**
+
+| Field | Type | Unit | Default | Meaning |
+|---|---|---|---|---|
+| `predecessor_id` | `str` | | required | The task that constrains the successor |
+| `successor_id` | `str` | | required | The task being constrained |
+| `dep_type` | `DependencyType` | | `FS` | `FS`, `SS`, `FF` or `SF` |
+| `lag` | `timedelta` | **calendar days**, negative is a lead | zero | Applied as elapsed time from the predecessor's date, then the result snaps forward to a working day on the successor's calendar. A sub-day lag is refused |
+
 ### Output fields
 
 | Field | Type | Description |

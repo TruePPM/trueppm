@@ -1074,6 +1074,8 @@ which also ships inside the wheel.
 
 ### Heads-up: `trueppm_scheduler.engine` becomes a subpackage in 0.5
 
+The full 0.4 to 0.5 list is on the [upgrade guide](https://docs.trueppm.com/embedding/upgrade-from-0-4/).
+
 0.5 will ship `trueppm_scheduler.engine` as an `engine/` subpackage instead of
 the single `trueppm_scheduler/engine.py` module. The split has landed on `main`
 and ships with 0.5
@@ -1334,6 +1336,51 @@ resource-constrained Monte Carlo once the sampler's own correctness checks are
 in place, and probabilistic branching (conditional
 paths sampled per run). 0.8 is planned to add task splitting (interruptible,
 resumable duration).
+
+## Upgrading from 0.4
+
+0.5 changes constructor calls (every dataclass is keyword-only), the `monte_carlo()` default run count, seeded percentiles, the `trueppm_scheduler.engine` layout, and several rules that move a date on unchanged input. Each change, with a before and an after, is on the [upgrade guide](https://docs.trueppm.com/embedding/upgrade-from-0-4/).
+
+## Troubleshooting
+
+**A date looks wrong.**
+
+1. Ask the engine why: `derive_value(project, task_id=..., quantity=Quantity.EARLY_START)` names the constraint that set the value (`d.binding`) and lists every other constraint it weighed (`d.contributions`). A date is most often set by a predecessor you did not expect, a lag (lag counts calendar days; duration counts working days), a `planned_start` floor, the data date, or a calendar with non-working days.
+2. Check what you passed: `status_date` (the data date) holds live work no earlier than it; a task's `percent_complete` and `actual_*` fields change which of its dates are computed and which are recorded; `calendar_id` must name an entry in `Project.calendars`.
+3. Read `early_start` and `early_finish` as the *remaining-work* window for an in-progress task. Draw the whole span from `scheduled_start`.
+4. A Monte Carlo date is a percentile, not a plan date. It changes with `runs` and `seed`; pass a `seed` to reproduce one.
+
+**A call raises.**
+
+- `InvalidScheduleInput` means the input is one the engine refuses, and the message names the field and the id: a sub-day duration, a `percent_complete` outside 0 to 100, a `calendar_id` with no entry in `calendars`, a sub-day lag.
+- `CyclicDependencyError` means the links form a loop. The error names the ids in it; remove or reverse one link.
+- `TypeError` on construction means a positional argument: every dataclass is keyword-only from 0.5.
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| Data date | `Project.status_date`: the "as of" date. Completed work is held fixed and remaining work is scheduled no earlier than it. The engine never reads the clock, so resolve a missing one to today before calling |
+| Floor | A date a task may not start before: the project start, `planned_start` (start-no-earlier-than), the data date, or a recorded `actual_start` |
+| Live milestone | A zero-duration task that is not yet completed. Its date is forecast from its predecessors. Setting `actual_finish`, or 100%, turns it into a completed milestone |
+| Completed milestone | A zero-duration task with `actual_finish` set, or 100%. It stays an instant, pinned to its recorded day when it has actuals, and its edge of the day is fixed by the sign-off, not by its predecessors |
+| Remaining work | For an in-progress task, the part of `duration` that is not done. `early_start` and `early_finish` cover only this window |
+| Zero remaining | `Task.zero_remaining`: an open task with no remaining work, while `duration` and `percent_complete` still describe the work done. It is placed as an instant and does not complete the task |
+| Span | The whole of a task's work, from `scheduled_start` to `early_finish`, whatever its state |
+| Reference ruler | In a Monte Carlo run over several calendars, the shared working-time axis onto which each calendar's per-run offsets are mapped so their finishes compare |
+| Binding | The one constraint among those a derivation weighs whose date the value took |
+| Total float | How long a task can slip without delaying the project finish, in the task's own working days |
+
+## How to report a wrong date
+
+Open an issue with:
+
+1. The version: `python -c "import trueppm_scheduler; print(trueppm_scheduler.__version__)"`.
+2. The smallest project that still shows the problem, as JSON from `project.to_json()` (rename tasks if they are sensitive; keep ids and dates). Remove tasks until the date stops being wrong, then add the last one back.
+3. The date you expected, and why: which predecessor, lag or rule should have set it.
+4. The date you got, and the `derive_value()` output for it.
+
+For a TruePPM server, see [How to report a scheduling bug](https://docs.trueppm.com/overview/known-issues/#how-to-report-a-scheduling-bug), which attaches the project's engine input for you.
 
 ## Security
 

@@ -98,56 +98,22 @@ docked at the bottom, then run a simulation from the **Monte Carlo** row — no
 API call needed. See [Forecast](/features/schedule/#forecast)
 for what the collapsed and expanded states show.
 
-To script it instead, or to integrate against it directly:
-
-```
-POST /api/v1/projects/<project_id>/monte-carlo/
-Content-Type: application/json
-
-{ "n_simulations": 1000 }
-```
-
-The `n_simulations` field is optional; it defaults to the server's
-`MC_SIMULATION_CAP` setting (1,000 on OSS; operators can raise it). On a large
-project the default is lower: runs × tasks is capped (`MC_CELL_CAP`, 2.5M on OSS),
-so a 5,000-task project gets 500 runs. The response's `n_simulations` field always
-reports how many runs were simulated (`runs` carries the same value and is
-deprecated; the scheduler library's own `monte_carlo(runs=...)` argument keeps its
-name, and the API maps it to `n_simulations`). An explicit `n_simulations` that is too large for the
-project returns HTTP 400 with the largest count allowed (`max_runs`); it is never
-reduced without telling you. See
-[Monte Carlo simulation caps](/administration/configuration/limits/#monte-carlo-simulation-caps).
+To script it instead, call `POST /api/v1/projects/<project_id>/monte-carlo/`. The
+request body, caps, errors, polling and result fields are in the
+[Scheduling and forecast API](/api/reference/scheduling/#monte-carlo). On a large
+project the default run count is lower than usual, because runs × tasks is capped
+(see [Monte Carlo simulation caps](/administration/configuration/limits/#monte-carlo-simulation-caps)).
 The simulation itself is fast — about 60–100 ms of engine time for a 200-task
 project at 10,000 runs on a current laptop CPU, more on slower server hardware.
 
 :::note[Ships in 0.5]
-From 0.5 the run will execute on a Celery worker instead of in the request
-([ADR-1430](/architecture/decisions/)). `POST .../monte-carlo/` will answer `202` with
-`{queued, task_run_id, status, n_simulations}`; poll
-`GET /projects/{id}/task-runs/{task_run_id}/` until `status` is `success`, then read
-the forecast from `GET /projects/{id}/monte-carlo/latest/`. An invalid or too-large
-`n_simulations` and an oversized project are still refused in the `POST` itself. A
-refusal the simulation reaches later (a dependency cycle, the cell cap, the
-wall-clock budget, the project archived or your membership removed while the run
-waited) arrives as a `failed` run whose `result_summary` carries the same error body
-plus `status_code`. The web app polls for you. In 0.4 the `POST` runs the simulation
-synchronously, returns the forecast in its `200` body, and answers HTTP 503 with a
-`Retry-After` header when the server is already running its limit of simultaneous
-simulations.
-
-From 0.5, a running simulation cannot be canceled: `POST .../task-runs/{id}/cancel/`
-will answer `409` for a `running` forecast run, because the engine is one uninterruptible
-call. A run that is still `pending` can be canceled. If a worker is killed or lost
-mid-run, a sweep that runs every five minutes will mark the run `failed` with
-`{error: simulation_abandoned, status_code: 503}` once it is older than the task's
-time limit plus `TRUEPPM_TASK_RUN_REAP_MARGIN_SECONDS` (default 120), so it stops
-counting as active.
-
-The what-if (`GET .../monte-carlo/whatif/`) stays on the API process and keeps
-answering `200` with its result. From 0.5 it will run outside the request's
-database transaction and release its database connection before simulating, so a slow
-what-if occupies only the web worker serving it
-([ADR-1430](/architecture/decisions/), 2026-11-25 addendum).
+From 0.5 the run will execute on a background worker instead of in the request
+([ADR-1430](/architecture/decisions/)), and the web app will poll for the result.
+A running simulation cannot be canceled. A what-if will still answer directly, and
+will release its database connection before simulating. In 0.4 the `POST` runs the
+simulation synchronously, returns the forecast in its `200` body, and answers HTTP
+503 with a `Retry-After` header when the server is already running its limit of
+simultaneous simulations.
 :::
 
 The endpoint also enforces a **task cap** (`MC_TASK_CAP`, 5,000 on OSS): a project
@@ -159,19 +125,6 @@ either cap, and self-hosted operators can raise or remove them.
 
 ### Step 3 — Read the output
 
-```json
-{
-  "project_id": "...",
-  "n_simulations": 1000,
-  "runs": 1000,
-  "p50": "2025-11-14",
-  "p80": "2025-12-02",
-  "p95": "2026-01-08",
-  "status_date": "2025-10-21",
-  "distribution": ["2025-10-21", "2025-10-22", "..."]
-}
-```
-
 ![The schedule after a Monte Carlo run: the Forecast bar shows P50, P80 and P95 finish dates, the CPM date, and the top driver](../../../assets/screenshots/monte-carlo.webp)
 
 | Field | Meaning |
@@ -179,30 +132,25 @@ either cap, and self-hosted operators can raise or remove them.
 | `p50` | 50% of simulated runs finished on or before this date. Later than the deterministic CPM date by the expected slip. |
 | `p80` | 80% of runs finished by this date. The standard commitment date for most project plans. |
 | `p95` | 95% of runs finished by this date. Use for contractual deadlines and hard external commitments. |
-| `p50_at_day_start` / `p80_at_day_start` / `p95_at_day_start` | Which edge of its day each percentile is. `true` means the start of the day: the finish is a milestone that a lag or a floor puts at the start of that day, such as a milestone a one-day lag lands on a Sunday, shown at the start of Monday. It can also be a completed milestone that keeps the start-of-day edge it had while open (ships in 0.5; in 0.4 a completed milestone's finish reads `false`). `false` means the end of the day. The start of a Monday and the end of the Friday before it are the same point in the working week. When some runs finish at the end of that Friday and others at the start of that Monday, the percentile is shown on whichever of the two days its share of runs reaches, so `p80` is still a date 80% of runs are shown on or before. |
-| `cpm_finish` / `cpm_finish_at_day_start` | The deterministic CPM finish the percentiles are compared with, and which edge of its day it is. |
-| `delta_vs_cpm` | Signed calendar days each percentile sits past `cpm_finish` (`p50`/`p80`/`p95`), measured in working time from the two readings. A percentile at the start of a Monday against a CPM finish at the end of the Friday before it is `0`, not `3`. A run recorded before TruePPM kept these readings has none: two equal days count as `0`, and otherwise each date is read as the end of its day. |
-| `status_date` | *(added in 0.4)* The data date this run was actually computed against — the project's explicit status date (set at **Project settings → General → Status date**, not API-only), or today when unset (see [Progress-aware forecasting](#progress-aware-forecasting) below). Recorded on every run so a past forecast states which "today" produced it. |
-| `distribution` | Full sorted list of all simulated finish dates. Use this to render a histogram or answer "what is the probability of finishing by date X?" |
-| `commitment_date` / `commitment_source` | The date the forecast is measured against: the active baseline's finish (`baseline`), else the parent program's target date (`program_target`), else none (`none`). Worked out on every response, so activating a baseline updates it without a rerun. |
-| `p80_delta_vs_commitment_days` / `p80_delta_vs_commitment_reason` | P80 minus the commitment, in calendar days measured in working time; positive means later than the commitment. When it cannot be computed it is `null` and the reason is `no_commitment` or `no_forecast`. |
-| `definitions` | One sentence per figure (`p50`, `p80`, `p95`, the delta, and the commitment rule that applied). See [Metric vocabulary](/features/metric-vocabulary/). `last_run_at` is when the run was made and is the as-of time for every figure. |
+
+The result also carries the deterministic CPM finish and each percentile's distance
+from it, the data date the run used (the project's status date, set at **Project
+settings → General → Status date**, or today; see
+[Progress-aware forecasting](#progress-aware-forecasting)), and the commitment date
+the forecast is measured against. Every field is described in the
+[API reference](/api/reference/scheduling/#latest-and-history).
 
 :::note[Ships in 0.5]
-The commitment fields and `definitions` ship in 0.5 (ADR-1314). In 0.4 the
-forecast has no commitment comparison.
+The commitment comparison ships in 0.5 (ADR-1314). In 0.4 the
+forecast has none.
 :::
 
-The most recent result is also available without re-running the simulation:
-
-```
-GET /api/v1/projects/<project_id>/monte-carlo/latest/
-```
+The most recent result is also available without re-running the simulation.
 
 ::::note[Ships in 0.5]
 In 0.4 and earlier, a run from any project member replaces the latest result.
 
-Only a **Scheduler** or above will be able to replace the project's latest forecast, and only with a run of at least 100 simulations. Everyone from Viewer up will still be able to run a simulation and receive the result, but a Viewer's or Member's run, or any run of fewer than 100 simulations, will be returned to the caller and not stored: the latest forecast other members read will be unchanged. The **Run** and **Rerun** controls will be shown only to a Scheduler or above; a Viewer or Member will see a note saying so where the control would be. The `POST` will always answer `202` with a task-run id; `stored_as_latest` will be on the finished task run's `result_summary`, and when it is `false` the caller's own forecast will be in `result_summary.result` (read it with `GET /projects/<project_id>/task-runs/<id>/`). That result will not be broadcast to other members. A project whose operator caps (`MC_SIMULATION_CAP`, or `MC_CELL_CAP` divided by the project's task count) admit fewer than 100 runs will lower the minimum to that admitted count, so a default Scheduler run on such a project will be stored and `latest/` will keep serving it after the 24 hour cache entry expires.
+Only a **Scheduler** or above will be able to replace the project's latest forecast, and only with a run of at least 100 simulations. Everyone from Viewer up will still be able to run a simulation and receive the result, but a Viewer's or Member's run, or any run of fewer than 100 simulations, will be returned to the caller and not stored: the latest forecast other members read will be unchanged. The **Run** and **Rerun** controls will be shown only to a Scheduler or above; a Viewer or Member will see a note saying so where the control would be. That result will not be broadcast to other members. For how a script reads it, see [Queue a run](/api/reference/scheduling/#queue-a-run). A project whose operator caps (`MC_SIMULATION_CAP`, or `MC_CELL_CAP` divided by the project's task count) admit fewer than 100 runs will lower the minimum to that admitted count, so a default Scheduler run on such a project will be stored and `latest/` will keep serving it after the 24 hour cache entry expires.
 ::::
 
 ## Which forecast a project headlines
@@ -210,7 +158,7 @@ Only a **Scheduler** or above will be able to replace the project's latest forec
 ::::note[Ships in 0.5]
 0.4 and earlier return no headline field; each client chooses what to show. From 0.5 the forecast response will carry one.
 
-`GET /api/v1/projects/{id}/forecast/` will return `headline_forecast_kind` and `headline_forecast_reason`, so every client leads with the same forecast. The server will choose; there will be no setting.
+[`GET /api/v1/projects/{id}/forecast/`](/api/reference/scheduling/#bridge-forecast) will return `headline_forecast_kind` and `headline_forecast_reason`, so every client leads with the same forecast. The server will choose; there will be no setting.
 
 The kind will be `team_velocity` when all three hold: the project has sprints, the [sprint forecast](/features/sprints/) has velocity-based values, and fewer than half of the scheduled tasks touch a dependency. A task under a linked summary counts as linked. Otherwise it will be `cpm_monte_carlo`.
 
@@ -252,24 +200,9 @@ add a history row. This keeps the drift timeline a signal about deliberate
 re-planning rather than a log of every incidental read, and prevents a
 low-privilege member from flooding the history or skewing run attribution.
 
-The history is available at:
-
-```
-GET /api/v1/projects/<project_id>/monte-carlo/history/
-```
-
-It returns persisted runs newest-first. Each run carries:
-
-| Field | Meaning |
-|---|---|
-| `taken_at` | When the simulation was run (ISO 8601). |
-| `p50` / `p80` / `p95` | The percentile finish dates as of that run. |
-| `cpm_finish` | The deterministic CPM spine at run time, for context. |
-| `n_simulations` | Number of runs in that simulation. |
-| `task_count` | Committed tasks included in that simulation — leaf tasks only, since phases are not simulated. |
-| `status_date` | *(added in 0.4)* The data date that run was computed against — see [Progress-aware forecasting](#progress-aware-forecasting) below. `null` for runs recorded before this field existed. |
-| `delta` | Per-percentile signed day change versus the immediately previous run (positive = the forecast slipped later). `null` on the oldest/baseline run. |
-| `triggered_by_name` | Who ran the simulation — see the visibility note below. |
+Each recorded run keeps its percentiles, CPM finish, run count, data date and the
+change from the run before it. The fields are listed under
+[Latest and history](/api/reference/scheduling/#latest-and-history).
 
 In the UI, the Monte Carlo drawer (and the mobile bottom sheet) has a
 collapsible **Forecast history** list showing each run with its per-run delta
@@ -280,7 +213,7 @@ this persisted history once the 24-hour cache has expired, so your most recent
 forecast survives past the cache rather than disappearing.
 
 :::note[Attribution defaults to Project Manager and above]
-By default `triggered_by_name` is returned **only** to Project Managers and Project Admins. Every
+By default the name of who ran a simulation is shown **only** to Project Managers and Project Admins. Every
 other member (Viewer and up) sees the drift values without the run-author
 name. A workspace, program, or project can widen this to Schedulers and above, or
 hide the name from everyone, with its **Run attribution visible to** setting. The
@@ -309,37 +242,11 @@ forecast land?" — without actually changing the plan to find out.
 
 A non-mutating what-if endpoint answers exactly that (#993, added in 0.4).
 Point it at one task, give it a duration change, and it recomputes CPM and Monte
-Carlo **in memory** and hands back the perturbed forecast — persisting nothing, so it
-is safe to call as many times as you like:
-
-```
-GET /api/v1/projects/<project_id>/monte-carlo/whatif/?task_id=<task_id>&duration_delta=5
-```
-
-Supply exactly one of:
-
-| Parameter | Meaning |
-|---|---|
-| `duration_delta` | Signed day offset applied to the task's current duration (`5` slips it a week later, `-2` pulls it in). |
-| `new_duration` | Absolute day count to set the task's duration to (`>= 0`). |
-
-An optional `n_simulations` controls the iteration count (default and caps are the
-same as a normal run, including the runs × tasks cap; `n_simulations` in the response reports
-the count simulated; `runs` is a deprecated alias). The response carries:
-
-| Field | Meaning |
-|---|---|
-| `current` | The unperturbed forecast — `p50`/`p80`/`p95` with their `*_at_day_start` readings, `cpm_finish` with `cpm_finish_at_day_start`, and the `critical_path` (task IDs). |
-| `whatif` | The same fields recomputed with your perturbation applied. |
-| `critical_path_changed` | `true` when the perturbation moved which tasks are on the critical path. |
-| `delta_vs_current` | Per-field signed calendar-day shift (`p50`/`p80`/`p95`/`cpm_finish`); positive = later/worse. All four are measured in working time: a finish shown at the start of a Monday counts as the end of the Friday before it, so a finish whose shown date only hops a weekend is `0` ([Scheduler Conventions](/features/scheduler-conventions/)). |
-| `applied` | The resolved perturbation (`base_duration_days`, `duration_delta_days`, `new_duration_days`). `new_duration_days` is the task's new duration, or 0 once a pull-in uses up the remaining work (the forecast then keeps the full duration with no remaining work, ADR-1474). |
-| `cpm_status_date` / `mc_status_date` | The resolved data dates fed to the deterministic CPM and Monte Carlo passes respectively — both floor a null project status date at today, so they always agree — see [Progress-aware forecasting](#progress-aware-forecasting) below. Shared by both `current` and `whatif`, since one call resolves each once. This endpoint never persists a run, so these are the only record of which data date produced the answer. |
-
-A perturbation target must be a real unit of work: a milestone (zero duration by
-definition), a phase (whose span is rolled up from its children) and a completed task
-(its dates are actuals, so a duration change could not move the forecast) are all
-rejected with a `400`. Point it at a leaf task that still has work left instead.
+Carlo **in memory** and hands back the current and perturbed forecasts with the
+difference between them, persisting nothing. A positive difference means later.
+The target must be a leaf task with work left: a milestone, a phase or a completed
+task is rejected. Parameters, response fields and errors are in
+[Monte Carlo what-if](/api/reference/scheduling/#monte-carlo-what-if).
 
 Both forecasts sample with the same fixed RNG seed, so the delta isolates the effect
 of your change rather than run-to-run noise, and the same query always returns the

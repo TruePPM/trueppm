@@ -912,6 +912,37 @@ The Deployment naming rule and the multi-replica caveat are in
 
 ---
 
+## A recalculation failed, or the schedule is marked as refused
+
+**What you see.** A user edits a task and the dates do not move, or the schedule page shows that the last recalculation failed. Reads and other writes still work, so this is a problem with one project's schedule, not with the install. If *nothing* recalculates on any project, you have the Celery problem above, not this one.
+
+Work the causes in this order:
+
+1. **The scheduler refused the data.** The engine rejects input it cannot schedule, such as a dependency loop or a start-to-start link from a summary task. A refusal is deterministic: it fails identically on every attempt, so the worker does not retry it. The worker log carries one line:
+
+   ```text
+   recalculate_schedule: project <id> holds input the scheduler refuses: <reason>
+   ```
+
+   The run is recorded as `failed`, the project's `schedule_failed_at` is set, and a dead-letter row appears under **System Health** (and at `GET /api/v1/admin/failed-tasks/`) so you can see it. The reason is in the failed run's `error_detail`. From 0.5 the API will return it only to a project Admin or above, and an empty string to everyone else. Find the run with `GET /api/v1/projects/{id}/scheduler-runs/?status=failed`. For a loop, `GET /api/v1/projects/{id}/schedule/feasibility/` names the tasks in it. Fix the link, and the next write recalculates on its own.
+2. **The recalculation ran out of time.** The log line is `recalculate_schedule: soft time limit exceeded for project <id>`, clients receive a `cpm_error` event with `{"error": "timeout"}`, and the run is recorded as failed. See [A background sweep stopped early](#a-background-sweep-stopped-early-soft-time-limit-exceeded) for the time limits and how to raise them; a project near the task ceilings in [Limits](/administration/configuration/limits/) is the usual cause.
+3. **Anything else** (a lost database connection, a broker error) is retried. `schedule_failed_at` is set only once no retry is left, and a later successful recalculation clears it. If it stays set, read the worker log around the `failed` run for the exception.
+
+**Confirm the fix.** Trigger a recalculation (`POST /api/v1/projects/{id}/schedule/`, Scheduler role) and read `GET /api/v1/projects/{id}/scheduler-runs/`: the newest run is `success` and `schedule_failed_at` is `null`. The span and counters behind this are listed in [Observability](/administration/observability/); the field-by-field run record is in the [Scheduling and forecast API](/api/reference/scheduling/#run-history).
+
+If the refusal looks like a bug rather than bad data, [report it](/overview/known-issues/#how-to-report-a-scheduling-bug).
+
+## A date looks wrong
+
+**What you see.** The schedule recalculated, no run failed, and a task's date (or the project finish) is not what you expected.
+
+1. **Ask the server why.** `GET /api/v1/projects/{id}/schedule/derivation/?task_id=<id>&quantity=early_start` returns every candidate the engine weighed and marks the one that set the date (`is_binding`); see [Derivation](/api/reference/scheduling/#derivation-why-a-value-is-what-it-is). In the schedule view this is the "why this date" panel. A date is most often explained by a predecessor you did not expect, a lag (lag counts calendar days; duration counts working days), a start-no-earlier-than constraint, the project's data date, or a calendar with non-working days. The [scheduler conventions](/features/scheduler-conventions/) page lists every rule that can move a date.
+2. **Check the calendar and the data date.** Dates snap forward to a working day of the calendar the project resolves (its own, else its program's, else the workspace's). Completed work with no recorded actual finish is capped at the data date; a recorded actual finish is kept as it is.
+3. **Check that the recalculation is current.** Compare the task's date with `GET /api/v1/projects/{id}/scheduler-runs/`: a project with a newer edit than its last `success` run has a recalculation still queued.
+4. **Is it a forecast date?** A Monte Carlo finish (`p50`, `p80`, `p95`) is a probability, not a plan date, and moves with every run; `forecast_staleness` on the latest forecast says whether the plan changed since.
+
+If the derivation shows the engine did something it should not have, [report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug): attach the project's engine input from `GET /api/v1/projects/{id}/schedule/bug-report-export/` (Scheduler role), the version, the date you expected and why.
+
 ## Related pages
 
 - [Verify your install](/getting-started/installation/#verify-your-install) — the
