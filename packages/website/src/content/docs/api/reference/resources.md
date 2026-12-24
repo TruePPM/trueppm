@@ -255,7 +255,9 @@ The baseline will apply only for a caller who holds **Scheduler or above** on th
 who is the person. For anyone else every figure, flag and source is computed without it, and
 nothing in the response says so. This covers `/project-resources/`, tasks,
 `/projects/{id}/attention/`, `/projects/{id}/overview/`, `/sprints/{id}/capacity/`, the
-warnings on sprint activation and `/me/active-sprints/`; two callers can therefore get
+warnings on sprint activation, `/me/active-sprints/` and the
+[schedule what-if](/api/reference/tasks/#schedule-what-if), whose over-allocation count,
+`review_reasons` and `commit_mode` follow the same rule; two callers can therefore get
 different verdicts about one person. The other capacity reads require Scheduler.
 
 It is an [open enum](/api/stability/#open-and-exhaustive-enums): accept a value you do not
@@ -422,8 +424,8 @@ The response carries `as_of`, `window`, `weeks` (the Mondays), `scope`
 (`project_count`, `withheld_project_count` for projects dropped by either gate, `capacity_withheld_project_count` for those dropped only because the team has not shared its capacity signal, `program_id`), `people` (most loaded
 first; each with `cells[]` of `week_start`, `load_pct`, `overallocated` and
 `reason`), `over_allocated_count`, a payload `reason` (`no_projects`,
-`no_people` or `all_withheld` when `people` is empty) and `definitions`. A week with no working time
-has `load_pct: null` and `reason: "no_capacity"`, and is `overallocated` when anything is
+`no_people` or `all_withheld` when `people` is empty) and `definitions`. A week with no capacity
+(all of it time off, or 0% availability) has `load_pct: null` and `reason: "no_capacity"`, and is `overallocated` when anything is
 booked in it. Capacity is the person's
 catalog-wide `max_units`, or their availability baseline on the days it is lower, not a
 roster override.

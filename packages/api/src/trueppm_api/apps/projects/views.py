@@ -15916,6 +15916,7 @@ def _overview_over_allocation(
         can_read_signal_for_projects,
     )
     from trueppm_api.apps.projects.utilization import compute_people_load
+    from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 
     withheld: dict[str, Any] = {
         "over_allocated_count": None,
@@ -15930,7 +15931,8 @@ def _overview_over_allocation(
     pid = str(project.pk)
     if not can_read_signal_for_projects(request, [pid], "capacity").get(pid):
         return withheld
-    load = compute_people_load([pid], week_start, OVER_ALLOCATION_WEEKS)
+    # Scheduler or above from here on, so every baseline may apply.
+    load = compute_people_load([pid], week_start, OVER_ALLOCATION_WEEKS, access=EVERY_BASELINE)
     return {
         "over_allocated_count": load["over_allocated_count"],
         "over_allocated_reason": None,

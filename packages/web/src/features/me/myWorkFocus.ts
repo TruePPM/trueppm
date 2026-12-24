@@ -184,15 +184,18 @@ const UTILIZATION_TONE: Record<
  * The "Load vs target" focus card (#1912) from the server's `utilization` signal
  * — the caller's own allocated load vs their own capacity for the lead sprint,
  * as a percentage. Returns undefined when the server omits the signal (no linked
- * resource / not allocated / no capacity), so the card is added only when a real
- * computation backs it. The percentage + the "over/under capacity" delta text
+ * resource / not allocated), so the card is added only when a real computation
+ * backs it. Hours booked against no capacity have no percentage, so the card says
+ * "No capacity" rather than "0%". The percentage + the "over/under capacity" delta text
  * both carry the meaning, so the tone color is never the only signal (a11y).
  */
 export function utilizationCard(
   utilization: NonNullable<MyWorkSignals['utilization']> | undefined,
 ): MyWorkFocusCard | undefined {
   if (!utilization) return undefined;
+  const noCapacity = utilization.available_hours <= 0;
   const pct = Math.round(utilization.ratio * 100);
+  const committed = Math.round(utilization.committed_hours);
   // Each band gets its OWN delta text so the state is never distinguished by the
   // tone color alone (WCAG 1.4.1) — "of capacity" (on-track) and "near capacity"
   // (at-risk) must not read identically to a colorblind user (web-rule: a
@@ -205,15 +208,17 @@ export function utilizationCard(
   return {
     key: 'utilization',
     label: 'Load vs target',
-    value: `${pct}%`,
+    value: noCapacity ? 'No capacity' : `${pct}%`,
     delta: DELTA[utilization.label],
     variant: UTILIZATION_TONE[utilization.label],
     // Raw hours + the window make the ratio auditable at a glance; neutral tone
     // so it never competes with the primary value color above it.
     detail: {
-      text: `${Math.round(utilization.committed_hours)}h of ${Math.round(
-        utilization.available_hours,
-      )}h · ${utilization.sprint_name}`,
+      text: `${
+        noCapacity
+          ? `${committed}h committed`
+          : `${committed}h of ${Math.round(utilization.available_hours)}h`
+      } · ${utilization.sprint_name}`,
       tone: 'neutral',
     },
   };

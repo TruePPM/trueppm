@@ -2170,8 +2170,10 @@ def _utilization_signal(user: Any, lead_sprint: Any) -> dict[str, Any] | None:
     both of which are Enterprise.
 
     ``None`` when the user has no linked resource, is not allocated on the lead
-    sprint, or the window carries no capacity — each leaves the ratio undefined,
-    and the ``available > 0`` guard also prevents a divide-by-zero.
+    sprint, or has neither hours booked nor capacity in it. Hours booked against no
+    capacity (0% availability) have no ratio either, but they are over capacity, so
+    they are reported as such with ``ratio`` 0, as :func:`capacity_summary` reports
+    its totals.
     """
     from trueppm_api.apps.projects.metric_provenance import (
         MY_WORK_UTILIZATION_DEFINED,
@@ -2191,10 +2193,11 @@ def _utilization_signal(user: Any, lead_sprint: Any) -> dict[str, Any] | None:
     mine = [m for m in summary["members"] if m["member_id"] in my_resource_ids]
     committed = sum(float(m["committed_hours"]) for m in mine)
     available = sum(float(m["available_hours"]) for m in mine)
-    if not mine or available <= 0:
+    if not mine or (available <= 0 and committed <= 0):
         return None
 
-    ratio = committed / available
+    no_capacity = available <= 0
+    ratio = 0.0 if no_capacity else committed / available
     return {
         "sprint_id": str(lead_sprint.pk),
         "sprint_name": lead_sprint.name,
@@ -2202,7 +2205,7 @@ def _utilization_signal(user: Any, lead_sprint: Any) -> dict[str, Any] | None:
         "available_hours": round(available, 2),
         "ratio": round(ratio, 4),
         "is_over": committed > available,
-        "label": _capacity_label(ratio),
+        "label": _capacity_label(float("inf") if no_capacity else ratio),
         "as_of": timezone.now().isoformat(),
         "definitions": definitions_by_field(MY_WORK_UTILIZATION_DEFINED),
     }

@@ -132,9 +132,16 @@ this decision said every member could already read it. That was wrong.
   is not published on any project surface, for any role.
 
 Reads this gates: `project-resources/`, tasks, `projects/{id}/attention/`,
-`projects/{id}/overview/`, `sprints/{id}/capacity/`, the sprint activation warnings and
-`me/active-sprints/`. The utilization, heat map, summary, allocation, contention, people-load
-and allocation-check reads already require Scheduler.
+`projects/{id}/overview/`, `sprints/{id}/capacity/`, the sprint activation warnings,
+`me/active-sprints/` and `POST projects/{id}/schedule/whatif/`. The utilization, heat map,
+summary, allocation, contention, people-load and allocation-check reads already require
+Scheduler.
+
+The what-if publishes no capacity, but its `over_allocated_count`, `review_reasons` and
+`commit_mode` are verdicts computed from one, and every project role can ask for it with
+dates of its choosing. `compute_people_load` therefore requires a `BaselineAccess` too, and
+caps a person only where the reader may see the baseline on every project in the total. The
+what-if caches its verdict, so the access is part of the cache key.
 
 The per-project engagement window (`ProjectResource.availability_percent`, #5112) is a
 later input and is not combined here.

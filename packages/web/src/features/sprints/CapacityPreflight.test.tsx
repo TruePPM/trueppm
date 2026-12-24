@@ -180,6 +180,27 @@ describe('CapacityPreflight', () => {
       expect(screen.queryByLabelText(/% of capacity committed/)).not.toBeInTheDocument();
     });
 
+    it('says "No capacity" and over when hours are committed against none (#5113)', () => {
+      render(
+        <CapacityPreflight
+          capacity={makeCapacity({
+            totals: {
+              committed_hours: 24,
+              available_hours: 0,
+              ratio: 0,
+              buffer_hours: -24,
+              label: 'over_capacity',
+              pto_days: 0,
+            },
+          })}
+        />,
+      );
+      expect(screen.getByText(/^No capacity,/)).toHaveTextContent('No capacity, 24 h committed');
+      expect(screen.getByText('Over capacity').className).toMatch(/text-semantic-critical/);
+      expect(screen.queryByText('No assignments yet')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/% of capacity committed/)).not.toBeInTheDocument();
+    });
+
     it('still renders the real ratio and label when available hours are nonzero', () => {
       render(<CapacityPreflight capacity={makeCapacity()} />);
       expect(screen.queryByText('No assignments yet')).not.toBeInTheDocument();

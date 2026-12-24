@@ -26,10 +26,13 @@ import hashlib
 import json
 from collections.abc import Sequence
 from datetime import date
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
 from django.db import connection
+
+if TYPE_CHECKING:
+    from trueppm_api.apps.resources.capacity import BaselineAccess
 
 #: Most proposed task dates one call may carry (ADR-1485 D2).
 MAX_MOVES = 500
@@ -166,16 +169,36 @@ class CallerAccess:
     visibility: str
     scope: tuple[str, ...]
     accept_authority: bool
+    #: Whose availability baselines may shape the load the verdict is judged on
+    #: (ADR-1686 decision 11). ``over_allocated_count``, ``review_reasons`` and
+    #: ``commit_mode`` all follow from it, and any project role may ask.
+    baselines: BaselineAccess
 
     def digest(self) -> str:
-        raw = f"{self.visibility}:{','.join(self.scope)}:{int(self.accept_authority)}"
+        granted = self.baselines.project_ids
+        raw = json.dumps(
+            [
+                self.visibility,
+                self.scope,
+                self.accept_authority,
+                None if granted is None else sorted(granted),
+                str(self.baselines.user_id),
+            ]
+        )
         return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 def caller_access(request: Any, project: Any) -> CallerAccess:
-    """The caller's people-load visibility and scope, and their accept authority."""
+    """The caller's people-load visibility and scope, accept authority and baselines."""
+    from trueppm_api.apps.resources.capacity import baseline_access
+
     visibility, scope = _load_scope(request, project)
-    return CallerAccess(visibility, tuple(scope), _accept_authority(request, project))
+    return CallerAccess(
+        visibility,
+        tuple(scope),
+        _accept_authority(request, project),
+        baseline_access(request, scope),
+    )
 
 
 def people_load(
@@ -188,7 +211,8 @@ def people_load(
     linked to a resource (#4936), over the weeks the moved tasks covered before or
     after the move. The people checked are the moved tasks' resources, including the
     resource a moved task's estimate lands on. ``over_allocated_count`` is the number
-    of those people over 100% in at least one of those weeks.
+    of those people over 100% in at least one of those weeks, against the capacity this
+    caller may know: below Scheduler a colleague's availability baseline is left out.
     """
     from trueppm_api.apps.resources.models import TaskResource
 
@@ -227,6 +251,7 @@ def people_load(
         scope,
         first,
         weeks,
+        access=access.baselines,
         span_overrides={m.task_id: (m.start, m.finish) for m in moves},
         resource_ids=resource_ids,
     )
@@ -620,11 +645,13 @@ def cache_key(
     Keyed per caller rather than per visibility class: the people-load scope is the
     caller's own project set and the accept authority is theirs, so two callers in
     one class can still differ. ``access`` (the resolved people-load visibility and
-    scope, and the accept authority) is in the key too, so a demotion, a lost Scrum
-    Master or Product Owner facet, or a revoked ``capacity`` signal takes effect on
-    the next call rather than after the 60 s lifetime: a caller who lost access is
-    never served a cached ``full`` verdict. The role ordinal itself is not keyed: it
-    reaches the verdict only through those three values.
+    scope, the accept authority, and the availability baselines the caller may see) is
+    in the key too, so a demotion, a lost Scrum Master or Product Owner facet, or a
+    revoked ``capacity`` signal takes effect on the next call rather than after the
+    60 s lifetime: a caller who lost access is
+    never served a cached ``full`` verdict, nor one judged on a baseline they may no
+    longer see. The role ordinal itself is not keyed: it reaches the verdict only
+    through those values.
     """
     from .services import _is_token_request
 

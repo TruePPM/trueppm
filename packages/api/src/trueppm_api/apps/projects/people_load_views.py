@@ -239,6 +239,7 @@ class MePeopleLoadView(APIView):
         from trueppm_api.apps.projects.signal_privacy_services import (
             can_read_signal_for_projects,
         )
+        from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 
         parsed = _parse_params(request)
         if isinstance(parsed, Response):
@@ -267,7 +268,8 @@ class MePeopleLoadView(APIView):
         readable = can_read_signal_for_projects(request, schedulable, "capacity")
         project_ids = [pid for pid in schedulable if readable.get(pid)]
 
-        payload = compute_people_load(project_ids, week_start, weeks)
+        # Gate 1 leaves only projects where the caller is Scheduler or above.
+        payload = compute_people_load(project_ids, week_start, weeks, access=EVERY_BASELINE)
         if not project_ids and schedulable:
             # An Owner/Admin whose every project withholds the capacity signal is
             # not "without a role": say so, so the UI does not tell them to ask

@@ -40,6 +40,7 @@ from trueppm_api.apps.projects.utilization import (
 from trueppm_api.apps.resources.capacity import (
     EVERY_BASELINE,
     AvailabilityBaseline,
+    BaselineAccess,
     CapacityProfile,
     member_baselines,
     projects_effective_units,
@@ -354,7 +355,9 @@ class TestEveryRead:
         )
         _load(project, finn, "0.45", end=WEEK2_END)
         _load(other, finn, "0.45", end=WEEK2_END)
-        (person,) = compute_people_load([project.pk, other.pk], MONDAY, 2)["people"]
+        (person,) = compute_people_load([project.pk, other.pk], MONDAY, 2, access=EVERY_BASELINE)[
+            "people"
+        ]
         assert [(c["load_pct"], c["overallocated"]) for c in person["cells"]] == [
             (90, False),
             (180, True),
@@ -572,7 +575,7 @@ class TestBookedWithNoCapacity:
     def test_people_load_lists_them_first(self, project: Project, away: Resource) -> None:
         _load(project, _person(project, "Abe"), "0.9")
         _load(project, away)
-        payload = compute_people_load([project.pk], MONDAY, 2)
+        payload = compute_people_load([project.pk], MONDAY, 2, access=EVERY_BASELINE)
         assert payload["over_allocated_count"] == 1
         zoe = payload["people"][0]
         assert (zoe["name"], zoe["overallocated"], zoe["peak_load_pct"]) == ("Zoe", True, None)
@@ -590,7 +593,8 @@ class TestBookedWithNoCapacity:
 
 def _without_clock(value: Any) -> Any:
     if isinstance(value, dict):
-        return {k: _without_clock(v) for k, v in value.items() if k != "as_of"}
+        clock = ("as_of", "computed_at")
+        return {k: _without_clock(v) for k, v in value.items() if k not in clock}
     return [_without_clock(v) for v in value] if isinstance(value, list) else value
 
 
@@ -603,6 +607,8 @@ class TestWhoMaySeeIt:
     to name. For a Scheduler the same read must change, or the comparison proves nothing.
     """
 
+    #: A POST that reads: the verdict on moving the colleague's task to next week.
+    WHATIF = "projects/{project}/schedule/whatif/"
     PATHS = (
         "project-resources/?project={project}",
         "tasks/?project={project}",
@@ -611,6 +617,7 @@ class TestWhoMaySeeIt:
         "projects/{project}/overview/",
         "sprints/{sprint}/capacity/",
         "me/active-sprints/",
+        WHATIF,
     )
     #: Reads that carry no colleague's capacity for any role.
     NEVER = ("me/work/", "projects/{project}/sync/")
@@ -659,9 +666,19 @@ class TestWhoMaySeeIt:
         c.force_authenticate(user=resource.user)
         return resource, c
 
-    @staticmethod
-    def _read(c: APIClient, path: str, ids: dict[str, Any]) -> Any:
+    @classmethod
+    def _read(cls, c: APIClient, path: str, ids: dict[str, Any]) -> Any:
+        if path == cls.WHATIF:
+            return _without_clock(cls._whatif(c, ids))
         return _without_clock(_get(c, path.format(**ids)))
+
+    @classmethod
+    def _whatif(cls, c: APIClient, ids: dict[str, Any], task: Any = None) -> Any:
+        start, end = (day + timedelta(days=7) for day in ids["span"])
+        move = {"task_id": str(task or ids["task"]), "start": str(start), "finish": str(end)}
+        resp = c.post(f"/api/v1/{cls.WHATIF.format(**ids)}", {"moves": [move]}, format="json")
+        assert resp.status_code == 200, resp.content
+        return resp.json()
 
     @pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER])
     @pytest.mark.parametrize("path", [*PATHS, *NEVER])
@@ -757,3 +774,76 @@ class TestWhoMaySeeIt:
         items = _get(reader, f"projects/{project.pk}/attention/")["items"]
         (item,) = [i for i in items if i["type"] == "overallocation"]
         assert (item["max_units"], item["max_units_source"]) == FULL
+
+    def test_a_cached_whatif_verdict_does_not_outlive_the_role(
+        self, project: Project, ids: dict[str, Any], colleague: Resource
+    ) -> None:
+        """Same person, same moves, inside the cache lifetime, one role lower.
+
+        An Admin is outside the capacity signal's default audience, so both answers are
+        ``count_only`` over this project, and the Product Owner facet keeps the accept
+        authority: only the baselines the reader may see tell the two cache keys apart.
+        """
+        from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
+
+        _baseline(colleague.user, 50)
+        resource, reader = self._reader(project, ids, Role.ADMIN)
+        team = Team.objects.create(
+            project=project, is_default=True, name="Default", short_id="T01", server_version=1
+        )
+        TeamMembership.objects.create(
+            team=team, user=resource.user, role=TeamRole.MEMBER, is_product_owner=True
+        )
+        before = self._whatif(reader, ids)["verdict"]
+        ProjectMembership.objects.filter(user=resource.user).update(role=Role.VIEWER)
+        after = self._whatif(reader, ids)["verdict"]
+
+        for verdict in (before, after):
+            assert verdict["people_load"]["visibility"] == "count_only"
+            assert verdict["sprint_commitment"]["accept_authority"] is True
+        assert before["people_load"]["over_allocated_count"] == 1
+        assert "over_allocation" in before["review_reasons"]
+        assert after["people_load"]["over_allocated_count"] == 0
+        assert "over_allocation" not in after["review_reasons"]
+
+    def test_a_whatif_on_your_own_task_uses_your_own_baseline(
+        self, project: Project, ids: dict[str, Any]
+    ) -> None:
+        me, reader = self._reader(project, ids, Role.MEMBER)
+        mine = _load(project, me, "0.6", *ids["span"])
+        _baseline(me.user, 50)
+        verdict = self._whatif(reader, ids, mine.pk)["verdict"]
+        assert verdict["people_load"]["over_allocated_count"] == 1
+
+    @pytest.mark.parametrize(("role", "warned"), [(Role.MEMBER, 0), (Role.SCHEDULER, 1)])
+    def test_the_sprint_activation_warning(
+        self,
+        project: Project,
+        ids: dict[str, Any],
+        colleague: Resource,
+        role: int,
+        warned: int,
+    ) -> None:
+        """Even the count of warnings would tell: 0.6 is over only against the baseline."""
+        _baseline(colleague.user, 50)
+        _, reader = self._reader(project, ids, role)
+        Sprint.objects.filter(pk=ids["sprint"]).update(state=SprintState.PLANNED)
+        resp = reader.post(f"/api/v1/sprints/{ids['sprint']}/activate/")
+        assert resp.status_code == 200, resp.content
+        assert len(resp.json()["warnings"]) == warned
+
+    def test_a_mixed_scope_never_caps(
+        self, project: Project, ids: dict[str, Any], colleague: Resource
+    ) -> None:
+        """A total over projects gives the cap away on each of them."""
+        _baseline(colleague.user, 50)
+        other = Project.objects.create(name="Other", start_date=MONDAY, calendar=project.calendar)
+        monday, _ = ids["span"]
+
+        def over(*granted: Any) -> int:
+            access = BaselineAccess(project_ids=frozenset(str(pid) for pid in granted))
+            load = compute_people_load([project.pk, other.pk], monday, 1, access=access)
+            return int(load["over_allocated_count"])
+
+        assert over(project.pk) == 0
+        assert over(project.pk, other.pk) == 1

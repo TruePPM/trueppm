@@ -393,8 +393,9 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
 - Cells are banded **<40 · 40–59 · 60–79 · 80–100 · ▲ 101–115 · ▲ >115** percent.
   Over-allocated cells carry a **▲** as well as a color, and a line above the grid
   says how many people are over capacity in the range.
-- A week with no working time (all of it time off) shows a dash, not 0%. If work is
-  booked in it, it is over-allocated and carries the **▲**.
+- A week with no capacity (all of it time off, or 0% availability) shows a dash, not 0%.
+  If work is booked in it, it is over-allocated and carries the **▲**, and the **≈** when
+  that work is an estimate.
 - The grid is keyboard navigable: Tab reaches one cell, and the arrow keys, Home
   and End move from there.
 - The page states the definition and when the figures were computed. Both come

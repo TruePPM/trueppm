@@ -31,9 +31,13 @@ export function useResolveOverallocation(): UseResolveOverallocationReturn {
     const capacity = dayCapacityHours(t.entry, t.hoursPerDay, t.maxUnits);
     const pct = Math.round(t.entry.load_pct);
     const overHours = Math.max(0, t.entry.hours - capacity).toFixed(1);
-    setAriaMessage(
-      `Overallocation: ${t.resourceName} is at ${pct}% on ${t.iso} — ${overHours}h over capacity. Drawer open.`,
-    );
+    // The drawer's own header branch: hours booked on a day with no capacity have no
+    // percentage, and "0%" would contradict the overallocation being announced.
+    const load =
+      capacity > 0
+        ? `is at ${pct}% on ${t.iso} — ${overHours}h over capacity`
+        : `has no capacity on ${t.iso} — ${overHours}h booked`;
+    setAriaMessage(`Overallocation: ${t.resourceName} ${load}. Drawer open.`);
     setTarget(t);
     setIsOpen(true);
   }, []);

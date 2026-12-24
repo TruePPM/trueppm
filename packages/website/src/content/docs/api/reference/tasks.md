@@ -324,6 +324,10 @@ People load is read over at most 26 weeks, starting at the Monday of the earlies
 date the moves touch. A move that reaches past that horizon is checked only in part,
 so the verdict lists `people_load_unchecked` among its `review_reasons` and asks for
 review rather than applying on release.
+
+A colleague's [availability baseline](/api/reference/resources/) will count toward the
+verdict only for a caller who holds Scheduler or above on the project, so a Member and a
+Scheduler can get a different `over_allocated_count` for the same moves.
 :::
 
 ## Task relations

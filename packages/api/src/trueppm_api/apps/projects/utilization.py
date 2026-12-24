@@ -1363,10 +1363,16 @@ def compute_people_load(
     weeks_start: datetime.date,
     num_weeks: int,
     *,
+    access: BaselineAccess,
     span_overrides: Mapping[str, tuple[datetime.date, datetime.date]] | None = None,
     resource_ids: Collection[str] | None = None,
 ) -> dict[str, Any]:
     """One person's weekly load summed across *project_ids* (#4777).
+
+    ``access`` is whose availability baselines may cap a figure for this reader
+    (ADR-1686). It has no default: the what-if verdict goes to readers of every role, so
+    each caller has to say. A person's total spans every project in the scope, so their
+    baseline applies only where the reader may see it on all of them.
 
     ``span_overrides`` and ``resource_ids`` serve the schedule what-if (ADR-1485
     D2): the first applies proposed task spans (see :func:`_project_engine_rows`),
@@ -1392,7 +1398,8 @@ def compute_people_load(
     - **Capacity** is the person's default units (``Resource.max_units``) on each
       working day of their own calendar, Monday to Friday when they have none.
       Calendar exceptions (time off) remove those days. The member's availability
-      baseline caps it on the days the baseline covers (#5113). A per-project
+      baseline caps it on the days the baseline covers (#5113), where ``access``
+      lets the reader see it. A per-project
       ``units_override`` is a statement about one project, so it does not shrink
       a total across projects.
     - A week with no capacity (all of it time off, or zero units) has
@@ -1466,7 +1473,8 @@ def compute_people_load(
             mask, exc_ranges = res.calendar.working_days, _exception_ranges(res.calendar.exceptions)
         else:
             mask, exc_ranges = _DEFAULT_WORKING_DAYS, []
-        profile = own_capacity(res, baselines)
+        may_cap = all(access.allows(pid, res.user_id) for pid in ids)
+        profile = own_capacity(res, baselines if may_cap else {})
         working_days = partial(_count_working_days_in_range, mask, exc_ranges)
         days = unit_days.get(rid, {})
         estimated_weeks = _weekly_estimate_flags(days, week_dates)
