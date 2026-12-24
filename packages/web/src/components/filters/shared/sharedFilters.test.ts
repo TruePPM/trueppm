@@ -174,6 +174,16 @@ describe('withoutEntry', () => {
   });
 });
 
+describe('the v1 Schedule critical toggle', () => {
+  it('reads crit=1 as critical, and writes only the shared key', () => {
+    const old = new URLSearchParams('crit=1&ms=1');
+    const parsed = parseSharedFilters(old);
+    expect(parsed.filters.critical).toBe(true);
+    expect(parsed.needsRewrite).toBe(true);
+    expect(withSharedFilters(old, parsed.filters).toString()).toBe('ms=1&critical=1');
+  });
+});
+
 describe('carriedFilterSearch', () => {
   it('carries shared keys between the three views and drops view-local ones', () => {
     expect(carriedFilterSearch('grid', 'board', '?owner=me&sort=name&task=t1&fp=high')).toBe(

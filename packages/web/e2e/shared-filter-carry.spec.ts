@@ -87,6 +87,66 @@ test('Status: Backlog is dashed on a sprint-scoped Board and hides nothing', asy
   await expect(page.getByRole('button', { name: 'Filter, 1 active' })).toBeVisible();
 });
 
+/** The Grid | Schedule switch inside Plan. */
+const layout = (page: Page, name: string) =>
+  page.getByRole('link', { name, exact: true }).or(page.getByRole('tab', { name, exact: true }));
+
+test('a filter set on the Grid dims the Schedule instead of hiding its rows', async ({ page }) => {
+  await open(page, '/grid?owner=me&q=brief');
+  await expect(page.getByText('Interview users')).toBeHidden();
+  await layout(page, 'Schedule').first().click();
+  await expect(page).toHaveURL(/\/schedule\?/);
+  const carried = new URL(page.url()).searchParams;
+  expect([carried.get('owner'), carried.get('q')]).toEqual(['me', 'brief']);
+  await expect(page.getByRole('button', { name: 'Filter, 2 active' })).toBeVisible();
+  await expect(page.getByTestId('filter-result')).toHaveText('1 / 3');
+  const outline = page.getByRole('treegrid');
+  // Every row is still there; the ones that do not match say so.
+  const other = outline.getByRole('row').filter({ hasText: 'Interview users' });
+  await expect(other).toBeVisible();
+  await expect(other).toHaveAttribute('aria-description', "doesn't match filter");
+  await expect(outline.getByRole('row').filter({ hasText: 'Write brief' })).not.toHaveAttribute(
+    'aria-description',
+    /.*/,
+  );
+
+  await page.getByRole('button', { name: 'Filter, 2 active' }).click();
+  await page.getByRole('checkbox', { name: 'Only matching rows' }).check();
+  await expect(other).toHaveCount(0);
+});
+
+test('Status: Backlog is dashed on the Schedule and dims nothing', async ({ page }) => {
+  // Wide enough that the chip is in the bar rather than behind "+1 more".
+  await page.setViewportSize({ width: 1680, height: 900 });
+  await open(page, '/schedule?status=BACKLOG');
+  await expect(
+    page.getByRole('button', { name: /^Remove Status: Backlog, not applied on Schedule/ }),
+  ).toBeVisible();
+  await expect(page.locator('li[data-inactive="true"]')).toHaveCSS('border-top-style', 'dashed');
+  const row = page.getByRole('treegrid').getByRole('row').filter({ hasText: 'Write brief' });
+  await expect(row).toBeVisible();
+  await expect(row).not.toHaveAttribute('aria-description', /.*/);
+});
+
+test('a filter that matches nothing keeps the Schedule at full contrast and says so', async ({
+  page,
+}) => {
+  await open(page, '/schedule?q=zzz');
+  await expect(page.getByTestId('schedule-filter-zero-match')).toHaveText(
+    'Nothing to highlight — all rows shown at full contrast',
+  );
+  await expect(page.getByTestId('filter-result')).toHaveText('0 / 3');
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`axe is clean on a dimmed Schedule (${theme})`, async ({ page }, testInfo) => {
+    await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+    await open(page, '/schedule?owner=me');
+    await expect(page.getByTestId('filter-result')).toHaveText('2 / 3');
+    await expectNoA11yViolations(page, testInfo);
+  });
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`axe is clean with chips and the panel open (${theme})`, async ({ page }, testInfo) => {
     await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);

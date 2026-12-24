@@ -1,3 +1,4 @@
+import { createRef } from 'react';
 /**
  * Branch coverage for the ARIA grid overlay's rendering contract.
  *
@@ -12,6 +13,7 @@
  * fallbacks, scroll-into-view on far jumps, and the live-region announcement.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { classifyScheduleRows } from './scheduleRowFilter';
 import { ROW_HEIGHT_FINE, ROW_HEIGHT_COARSE } from './scheduleConstants';
 import { stubCoarsePointer, restoreCoarsePointer } from '@/test/coarsePointer';
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
@@ -392,6 +394,21 @@ describe('ScheduleAriaOverlay listbox structure (#2727 — role="listbox"/"optio
     expect(document.getElementById(id ?? '')).toHaveTextContent(
       'Depends on: Gather data (in collapsed phase Assess) (FS).',
     );
+  });
+
+  it('says which bars the filter leaves dimmed, because the dimming is only paint', () => {
+    const containerRef = createRef<HTMLDivElement>();
+    render(
+      <ScheduleAriaOverlay
+        engine={null}
+        tasks={TASKS}
+        links={[]}
+        containerRef={containerRef}
+        rowFilter={classifyScheduleRows(TASKS, new Set(['t1']))}
+      />,
+    );
+    expect(cellFor('Design')).not.toHaveAttribute('aria-description');
+    expect(cellFor('Build')).toHaveAttribute('aria-description', "doesn't match filter");
   });
 
   it('omits every dep description when there are no links', () => {

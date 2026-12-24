@@ -80,6 +80,8 @@ const USER_ID = /^\d{1,18}$/;
 const LEGACY_LABEL = 'fl';
 const LEGACY_ASSIGNEE = 'fa';
 const LEGACY_DUE = 'fd';
+/** The v1 Schedule's "Critical path" toggle (`crit=1`), which is `critical=1` everywhere else. */
+const LEGACY_CRITICAL = 'crit';
 /** The v1 Board's "no assignee" token. It has no canonical key and stays Board-local. */
 const LEGACY_UNASSIGNED = '__unassigned__';
 
@@ -159,7 +161,8 @@ export function parseSharedFilters(params: URLSearchParams): ParsedSharedFilters
     }
     return on;
   };
-  const critical = flag('critical');
+  const legacyCritical = params.get(LEGACY_CRITICAL) === '1';
+  const critical = flag('critical') || legacyCritical;
   const blocked = flag('blocked');
 
   const filters: SharedFilters = {
@@ -178,6 +181,7 @@ export function parseSharedFilters(params: URLSearchParams): ParsedSharedFilters
     ownerNames.length > 0 ||
     legacyAssignees.length > 0 ||
     legacyOverdue ||
+    legacyCritical ||
     params.has(LEGACY_LABEL) ||
     SHARED_FILTER_KEYS.some((key) => {
       const present = params.getAll(key);
@@ -216,6 +220,7 @@ export function withSharedFilters(
 ): URLSearchParams {
   const next = new URLSearchParams(params);
   next.delete(LEGACY_LABEL);
+  next.delete(LEGACY_CRITICAL);
   const keepLocal = (key: string, local: string[]) => {
     if (!next.has(key)) return;
     if (local.length > 0) next.set(key, local.join(','));

@@ -1,3 +1,4 @@
+import { rowFilterDescription, type ScheduleFilterClassification } from './scheduleRowFilter';
 import type { DependencyDirection } from './deps/linkTypes';
 import { useCallback, useRef, useState, useEffect, useMemo, type RefObject } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -203,6 +204,8 @@ interface Props {
    * An empty/undefined set means focus mode is off.
    */
   focusChainIds?: Set<string>;
+  /** The shared filter's verdict per row; rows are de-emphasized, never removed, by it. */
+  rowFilter?: ScheduleFilterClassification;
   /**
    * Per-task dep-chip data — shown on the selected task row when focus mode is on.
    */
@@ -348,6 +351,7 @@ export function TaskListPanel({
   childCountById,
   onToggle,
   focusChainIds,
+  rowFilter,
   depChipsById,
   onHoverChange,
   hoveredTaskId,
@@ -487,10 +491,7 @@ export function TaskListPanel({
     rowHeight,
     // Re-read per move: the list scrolls under the pointer, so a cached top is
     // wrong the moment an autoscroll or a wheel event lands.
-    getRowsTop: useCallback(
-      () => containerRef.current?.getBoundingClientRect().top ?? null,
-      [],
-    ),
+    getRowsTop: useCallback(() => containerRef.current?.getBoundingClientRect().top ?? null, []),
     onMove: onMoveRow,
     announce: onAnnounce,
   });
@@ -673,6 +674,8 @@ export function TaskListPanel({
                     focusChainIds.size > 0 &&
                     !focusChainIds.has(task.id)
                   }
+                  filterState={rowFilter?.stateById.get(task.id)}
+                  filterNote={rowFilter && rowFilterDescription(rowFilter, task.id)}
                   depChips={depChipsById?.get(task.id)}
                   siblingIds={siblingIdsMap.get(task.id)}
                   visibleTaskIds={visibleTaskIds}

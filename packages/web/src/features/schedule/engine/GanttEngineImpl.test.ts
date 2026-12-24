@@ -2277,6 +2277,51 @@ describe('GanttEngineImpl — task shape rendering (_paintTaskAt branches)', () 
     expect(alphaSet).toHaveBeenCalledWith(0.25);
   });
 
+  it('a filter dims bars to 42%, restores the critical frame, and moves nothing', () => {
+    const { engine, flushFrame } = setup();
+    // A bar is only drawn for a committed start.
+    const bar = (id: string, from: string, to: string) => ({
+      ...makeTask(id, from, to),
+      plannedStart: from,
+    });
+    engine.setTasks([
+      bar('a', '2026-04-01', '2026-04-10'),
+      { ...bar('c', '2026-04-11', '2026-04-20'), isCritical: true },
+    ]);
+    flushFrame();
+    const ctx = (internalsOf(engine) as unknown as { _barsCtx: CanvasRenderingContext2D })._barsCtx;
+    // Record each stroke with the opacity in force when it was drawn.
+    let alpha = 1;
+    const alphas: number[] = [];
+    Object.defineProperty(ctx, 'globalAlpha', {
+      get: () => alpha,
+      set: (v: number) => {
+        alpha = v;
+        alphas.push(v);
+      },
+      configurable: true,
+    });
+    const strokes: Array<{ color: unknown; alpha: number }> = [];
+    ctx.stroke = vi.fn(() => strokes.push({ color: ctx.strokeStyle, alpha }));
+    const rects = () => (ctx.roundRect as ReturnType<typeof vi.fn>).mock.calls.map(String);
+    (ctx.roundRect as ReturnType<typeof vi.fn>).mockClear();
+    engine.setFilterHighlight({ dimmed: new Set(), matched: new Set() });
+    flushFrame();
+    const before = rects();
+
+    (ctx.roundRect as ReturnType<typeof vi.fn>).mockClear();
+    strokes.length = 0;
+    engine.setFilterHighlight({ dimmed: new Set(['a', 'c']), matched: new Set() });
+    flushFrame();
+    expect(alphas).toContain(0.42);
+    // The critical bar is painted last: its frame once inside the dimmed bar, once over it.
+    expect(strokes.at(-1)!.alpha).toBe(1);
+    expect(strokes.at(-2)).toEqual({ color: strokes.at(-1)!.color, alpha: 0.42 });
+    expect(before.length).toBeGreaterThan(0);
+    // Every bar rectangle drawn unfiltered is drawn again, at the same place and size.
+    for (const rect of before) expect(rects()).toContain(rect);
+  });
+
   it('setHoverChain with the same reference is a no-op (no repaint re-armed)', () => {
     const { engine, flushFrame, hasScheduledFrame } = setup();
     engine.setTasks([makeTask('a', '2026-04-01', '2026-04-10')]);

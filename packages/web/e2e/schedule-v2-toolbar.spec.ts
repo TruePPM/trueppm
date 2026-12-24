@@ -270,11 +270,11 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
       await expect(toolbar(page).getByRole('button', { name: 'Filter' })).toBeVisible();
       await expect(toolbar(page).getByRole('button', { name: /Add task/ })).toBeVisible();
       // A demoted command appears in exactly one place: the overflow, counted in its name.
-      const inBar = await toolbar(page).getByRole('button', { name: 'Critical only' }).count();
+      const inBar = await toolbar(page).getByRole('button', { name: 'Baseline' }).count();
       const trigger = toolbar(page).getByRole('button', { name: /^More schedule actions/ });
       await trigger.click();
-      const inMenu = await page.getByRole('menuitemcheckbox', { name: 'Critical only' }).count();
-      expect(inBar + inMenu, `Critical only is in one place at ${width}`).toBe(1);
+      const inMenu = await page.getByRole('menuitemcheckbox', { name: 'Baseline' }).count();
+      expect(inBar + inMenu, `Baseline is in one place at ${width}`).toBe(1);
       // The count names exactly the commands the menu renders (the v1 acts
       // carried over in #5106 included), never a fixed number.
       const name = (await trigger.getAttribute('aria-label')) ?? '';
@@ -297,7 +297,7 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     }
   });
 
-  test('on a phone the v2 toolbar drives the list: 44px bar, legend above the list, Critical only narrows it (#5106)', async ({
+  test('on a phone the v2 toolbar drives the list: 44px bar, legend above the list, the filter dims it (#5106)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 900 });
@@ -317,14 +317,17 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     expect(legendBox!.y).toBeLessThan(rowBox!.y);
     await expect.poll(() => clipped(page)).toEqual([]);
 
-    const inline = bar.getByRole('button', { name: 'Critical only' });
-    if ((await inline.count()) > 0) {
-      await inline.click();
-    } else {
-      await bar.getByRole('button', { name: /^More schedule actions/ }).click();
-      await page.getByRole('menuitemcheckbox', { name: 'Critical only' }).click();
-    }
-    await expect(page.getByText('Inventory legacy schemas')).toHaveCount(0);
+    await bar.getByRole('button', { name: 'Filter' }).click();
+    const sheet = page.getByRole('dialog', { name: /^Filters/ });
+    await sheet.getByRole('checkbox', { name: 'Critical only' }).check();
+    await sheet.getByRole('button', { name: /^Show \d+ / }).click();
+    await expect(sheet).toBeHidden();
+    // Chips get a row of their own, and the row that does not match stays, described.
+    await expect(bar.getByRole('button', { name: 'Remove Critical filter' })).toBeVisible();
+    await expect.poll(() => clipped(page)).toEqual([]);
+    const other = page.getByRole('button', { name: /^Inventory legacy schemas,/ });
+    await expect(other).toBeVisible();
+    await expect(other).toHaveAttribute('aria-description', "doesn't match filter");
     await expect(page.getByText('Profile data quality')).toBeVisible();
   });
 
@@ -364,21 +367,20 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     await expect(page.getByTestId('v2-demotion-live')).toHaveText('Today moved to More');
   });
 
-  test('menus are hittable: a real pointer click on a demoted Critical only turns the filter on', async ({
+  test('menus are hittable: a real pointer click on a demoted Baseline toggles it', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await goto(page, { baseline: true });
     await expect(toolbar(page)).toBeVisible({ timeout: 10_000 });
-    await narrowBar(page, 460);
+    await narrowBar(page, 400);
     await expect.poll(() => clipped(page)).toEqual([]);
-    await expect(toolbar(page).getByRole('button', { name: 'Critical only' })).toHaveCount(0);
-    await expect(page).not.toHaveURL(/[?&]crit=1/);
+    await expect(toolbar(page).getByRole('button', { name: 'Baseline' })).toHaveCount(0);
 
-    await toolbar(page)
-      .getByRole('button', { name: /^More schedule actions/ })
-      .click();
-    const item = page.getByRole('menuitemcheckbox', { name: 'Critical only' });
+    const more = toolbar(page).getByRole('button', { name: /^More schedule actions/ });
+    await more.click();
+    const item = page.getByRole('menuitemcheckbox', { name: 'Baseline' });
+    const was = await item.getAttribute('aria-checked');
     // The point a pointer would land on is the item itself, not the bar above
     // it or the canvas below — the clip that #4796's audit found.
     expect(
@@ -390,28 +392,45 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     ).toBe(true);
     await item.click();
     await expect(page.getByRole('menu')).toHaveCount(0);
-    // The filter took effect: its state is in the URL (the page's filter
-    // persistence), and the menu now reports it checked.
-    await expect(page).toHaveURL(/[?&]crit=1/);
-    await toolbar(page)
-      .getByRole('button', { name: /^More schedule actions/ })
-      .click();
-    await expect(page.getByRole('menuitemcheckbox', { name: 'Critical only' })).toHaveAttribute(
+    await more.click();
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Baseline' })).toHaveAttribute(
       'aria-checked',
-      'true',
+      was === 'true' ? 'false' : 'true',
     );
   });
 
-  test('menus are hittable: a real pointer click on a Filter item applies it', async ({ page }) => {
+  test('Milestones only is this view’s own filter and removes the other rows', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await goto(page);
     await expect(outline(page)).toBeVisible({ timeout: 10_000 });
     await toolbar(page).getByRole('button', { name: 'Filter', exact: true }).click();
-    await page.getByRole('menuitemcheckbox', { name: 'Milestones only' }).click();
-    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page
+      .getByRole('dialog', { name: /^Filters/ })
+      .getByRole('checkbox', { name: 'Milestones only' })
+      .check();
     await expect(toolbar(page).getByRole('button', { name: 'Filter, 1 active' })).toBeVisible();
     // No row in this plan is a milestone.
     await expect(outline(page).getByText('Migration tooling')).toHaveCount(0);
+  });
+
+  test('chips fold to "+N more" before the ladder spends a rung', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await goto(page);
+    await expect(toolbar(page)).toBeVisible({ timeout: 10_000 });
+    const atRest = await step(page);
+    await page.goto(
+      `${new URL(page.url()).pathname}?critical=1&blocked=1&due=overdue&status=NOT_STARTED,IN_PROGRESS,REVIEW,COMPLETE`,
+    );
+    await expect(toolbar(page).getByRole('button', { name: 'Filter, 7 active' })).toBeVisible();
+    await expect(toolbar(page).getByRole('button', { name: /^\+\d more/ })).toBeVisible();
+    expect(await step(page)).toBe(atRest);
+    for (const width of [1440, 1280, 1024, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => clipped(page), { message: `nothing clips at ${width}` }).toEqual([]);
+      expect((await toolbar(page).boundingBox())?.height, `one row at ${width}`).toBe(44);
+      await expect(toolbar(page).getByRole('button', { name: 'Clear all' })).toBeVisible();
+      await expect(toolbar(page).locator('[tabindex="0"]')).toHaveCount(1);
+    }
   });
 
   test('every bar control has a 44x44 hit target without growing past 32px (rules 5, 330)', async ({
@@ -419,7 +438,9 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
   }) => {
     const measure = async (label: string) => {
       await expect.poll(() => clipped(page)).toEqual([]);
-      const controls = toolbar(page).locator('[data-testid^="schedule-v2-"]');
+      const controls = toolbar(page).locator(
+        '[data-testid^="schedule-v2-"], [data-testid="filter-bar"] > button',
+      );
       const n = await controls.count();
       expect(n).toBeGreaterThanOrEqual(3);
       for (let i = 0; i < n; i++) {

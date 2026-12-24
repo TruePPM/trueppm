@@ -36,14 +36,20 @@ function ResultLine({
         role="img"
         aria-label="Counting matches"
         data-testid="filter-result-skeleton"
+        data-fit-min=""
         className="h-3 w-20 shrink-0 rounded bg-p1-surface-3 motion-safe:animate-pulse max-md:order-last"
       />
     );
   }
-  if (status === 'filtering') return <span className={`${place} text-p1-text-2`}>Filtering…</span>;
+  if (status === 'filtering')
+    return (
+      <span data-fit-min="" className={`${place} text-p1-text-2`}>
+        Filtering…
+      </span>
+    );
   if (status === 'error') {
     return (
-      <span role="alert" className={`${place} text-p1-risk-text`}>
+      <span role="alert" data-fit-min="" className={`${place} text-p1-risk-text`}>
         <span aria-hidden="true">◆ </span>
         {view.ids === null ? 'Filter not applied, showing all' : 'Showing the last result'}{' '}
         <button
@@ -58,12 +64,20 @@ function ResultLine({
   }
   const note = phone && view.capability.phoneNote ? ` · ${view.capability.phoneNote}` : '';
   return (
-    <span data-testid="filter-result" className={`${place} tabular-nums text-p1-text-2`}>
+    <span
+      data-testid="filter-result"
+      data-fit-min=""
+      className={`${place} tabular-nums text-p1-text-2`}
+    >
       {resultText(view, compact)}
       {note}
     </span>
   );
 }
+
+/** 32px like the toolbar's other controls, with the hit area carried to 44px around it. */
+const COMPACT_BUTTON =
+  "relative h-8 before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-[max(100%,2.75rem)] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']";
 
 export interface FilterBarProps {
   view: ViewFilters;
@@ -71,7 +85,10 @@ export interface FilterBarProps {
   viewOnly?: ReactNode;
   /** How many of those toggles are on; added to the button's count. */
   viewOnlyCount?: number;
-  /** Shorten the result line to "9 / 41". */
+  /**
+   * For a toolbar that measures itself: shortens the result line to "9 / 41" and drops
+   * the bar's own minimum width, because the toolbar charges it by `data-fit-min`.
+   */
   compact?: boolean;
 }
 
@@ -127,7 +144,7 @@ export function FilterBar({ view, viewOnly, viewOnlyCount = 0, compact = false }
   return (
     <div
       data-testid="filter-bar"
-      className="flex min-w-0 flex-1 items-center gap-2 max-md:basis-full max-md:flex-wrap md:min-w-64"
+      className={`flex min-w-0 flex-1 items-center gap-2 max-md:basis-full max-md:flex-wrap ${compact ? '' : 'md:min-w-64'}`}
     >
       <button
         ref={(el) => {
@@ -135,11 +152,12 @@ export function FilterBar({ view, viewOnly, viewOnlyCount = 0, compact = false }
           triggerRef.current = el;
         }}
         type="button"
+        data-fit-min=""
         aria-haspopup="dialog"
         aria-expanded={panelOpen}
         aria-label={count > 0 ? `Filter, ${count} active` : 'Filter'}
         onClick={() => (panelOpen ? close() : open('search'))}
-        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 hover:bg-p1-surface-2 max-md:h-11 [@media(pointer:coarse)]:h-11 ${FOCUS_RING}`}
+        className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 hover:bg-p1-surface-2 ${compact ? COMPACT_BUTTON : 'h-9 max-md:h-11 [@media(pointer:coarse)]:h-11'} ${FOCUS_RING}`}
       >
         Filter
         {count > 0 && (

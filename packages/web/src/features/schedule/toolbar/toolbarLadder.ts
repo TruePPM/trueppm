@@ -351,6 +351,25 @@ export const TOOLBAR_SPACER_ATTR = 'data-toolbar-spacer';
 export const TOOLBAR_SPACER_MIN_PX = 8;
 
 /**
+ * Marks a child that takes the bar's free space and gives it back first. It is charged
+ * only for its parts tagged `data-fit-min`, so its flexible content (filter chips) shrinks
+ * before the ladder concedes anything. The value `own-row` means it has wrapped onto a row
+ * of its own and costs this one nothing.
+ */
+export const TOOLBAR_FLEX_ATTR = 'data-toolbar-flex';
+
+/** Least width of a flexible zone: each rigid part's own width, or the number it declares. */
+function flexZoneMinWidth(zone: HTMLElement): number {
+  if (zone.getAttribute(TOOLBAR_FLEX_ATTR) === 'own-row') return 0;
+  const inner = zone.firstElementChild;
+  const gap = inner ? Number.parseFloat(getComputedStyle(inner).columnGap) || 0 : 0;
+  const parts = Array.from(zone.querySelectorAll<HTMLElement>('[data-fit-min]')).map(
+    (el) => Number(el.dataset.fitMin) || el.offsetWidth,
+  );
+  return parts.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, parts.length - 1);
+}
+
+/**
  * Natural width of the bar's contents, ignoring the spacer's stretch.
  *
  * `scrollWidth` cannot answer this. The bar holds a `flex-1` spacer, so
@@ -371,6 +390,12 @@ export function measureToolbarContent(el: HTMLElement): number {
     if (child.hasAttribute(TOOLBAR_SPACER_ATTR)) {
       total += TOOLBAR_SPACER_MIN_PX;
       rendered += 1;
+      continue;
+    }
+    if (child.hasAttribute(TOOLBAR_FLEX_ATTR)) {
+      const min = flexZoneMinWidth(child);
+      total += min;
+      if (min > 0) rendered += 1;
       continue;
     }
     // A `display:none` child (a `hidden md:inline-flex` pill below md) has no

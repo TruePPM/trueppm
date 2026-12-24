@@ -32,7 +32,7 @@ export interface HoverChain {
 }
 
 /**
- * The label filter's paint instruction (#2384, ADR-0631).
+ * The filter's paint instruction (ADR-0631, ADR-1697).
  *
  * Pure id sets — the engine never evaluates a predicate. `dimmed` holds the
  * rows to paint at reduced contrast; `matched` holds the rows that earn a
@@ -301,10 +301,6 @@ export interface GanttEngine {
    * The engine classifies nothing: the host computes the state with
    * `classifyScheduleRows` and pushes the resulting id sets here, the same
    * one-way contract as {@link setHoverChain}.
-   *
-   * TODO(#2443): no caller yet. Taking pure id sets rather than a predicate is
-   * what makes this vocabulary-agnostic, so the shared filter vocabulary can
-   * drive it unchanged when the Schedule filter surface lands in #2443/#2444.
    */
   setFilterHighlight(highlight: FilterHighlight | null): void;
 

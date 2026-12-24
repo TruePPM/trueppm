@@ -7,8 +7,9 @@
  *   select-style trigger that still shows the current tier, and Add task may
  *   collapse to an icon button that keeps its accessible name, but neither
  *   ever leaves the bar.
- * - **Inline** — Today, Baseline, Critical-only. In the bar at 1440, demoted
- *   into the overflow as the bar narrows.
+ * - **Inline** — Today, Baseline. In the bar at 1440, demoted
+ *   into the overflow as the bar narrows. Critical-only is gone: critical is a shared
+ *   filter key, set in Filter.
  * - **Overflow** — Group, Columns, Expand all, Dependency links (the design's "Link mode": it shows or hides the arrows, so it is named for what it does), Export. Always in
  *   the labeled overflow; the overflow's accessible name carries the count.
  *
@@ -16,11 +17,15 @@
  * shorten, never hide), so its only rung *relocates* it into the timeline
  * header; it never reaches the overflow.
  *
- * **Order.** The design's ladder reads "1024 folds Critical-only then Baseline;
+ * Filter's chips are not a rung. They live in the bar's one flexible zone
+ * (`TOOLBAR_FLEX_ATTR`), which is charged at its fully collapsed width, so they are down
+ * to "+N more" before the first rung is spent.
+ *
+ * **Order.** The design's ladder reads "1024 folds Baseline;
  * 768 folds Today and Zoom becomes a select; 390 makes Add task an icon". Rule
  * 343 (d) is binding over a design's interleaving: every collapse is spent
  * before any demotion, because a collapse costs a glance and a demotion costs a
- * hunt. So Zoom collapses and the legend relocates first, then the three inline
+ * hunt. So Zoom collapses and the legend relocates first, then the two inline
  * commands demote in the design's relative order, and Add task — tier A —
  * collapses last (rule 343 (e): tier A concedes last or never). The widths the
  * design names are where its own strings landed; the loop measures, so the
@@ -35,7 +40,6 @@ export interface ScheduleV2Composition {
   zoom: 'segmented' | 'select';
   /** Toolbar row, or relocated into the timeline header. Never hidden. */
   legend: 'bar' | 'timeline-header';
-  criticalOnly: Placement;
   baseline: Placement;
   today: Placement;
   /** `labeled`: "+ Add task"; `icon`: a `+` button named "Add task". */
@@ -54,7 +58,6 @@ export interface ScheduleV2Rung {
 export const SCHEDULE_V2_BASE: Readonly<ScheduleV2Composition> = {
   zoom: 'segmented',
   legend: 'bar',
-  criticalOnly: 'bar',
   baseline: 'bar',
   today: 'bar',
   addTask: 'labeled',
@@ -79,14 +82,6 @@ export const SCHEDULE_V2_LADDER: readonly ScheduleV2Rung[] = [
     },
   },
   // --- Demotions, in the design's relative order. -----------------------
-  {
-    id: 'critical-only',
-    kind: 'demote',
-    estimate: 104,
-    apply: (c) => {
-      c.criticalOnly = 'overflow';
-    },
-  },
   {
     id: 'baseline',
     kind: 'demote',
@@ -126,7 +121,7 @@ export function resolveV2Composition(step: number): ScheduleV2Composition {
 
 /** The commands that live in the overflow at every width. */
 export const ALWAYS_OVERFLOW = ['group', 'columns', 'expandAll', 'linkMode', 'export'] as const;
-export type DemotableCommand = 'criticalOnly' | 'baseline' | 'today';
+export type DemotableCommand = 'baseline' | 'today';
 
 /**
  * Inline commands currently demoted, in bar order. `baselineAvailable` is false
@@ -140,7 +135,6 @@ export function demotedCommands(
   const out: DemotableCommand[] = [];
   if (c.today === 'overflow') out.push('today');
   if (baselineAvailable && c.baseline === 'overflow') out.push('baseline');
-  if (c.criticalOnly === 'overflow') out.push('criticalOnly');
   return out;
 }
 

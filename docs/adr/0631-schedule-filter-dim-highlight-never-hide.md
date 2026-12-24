@@ -6,6 +6,12 @@
 - **Extends:** ADR-0620 (label filtering beyond the Board) — locked decision 4
 - **Extended by:** ADR-1697 (the same dim-never-hide contract for every shared filter key)
 
+> **Updated 2026-12-24 (#2444).** The consumer is in place. Four details below changed:
+> the classifier takes the server's match set instead of label ids and lives in
+> `scheduleRowFilter.ts`; the dim level is 0.42; arrows are never dimmed, so decision 2's
+> both-endpoints rule and `isArrowDimmed` are gone; and the switch is called **Only matching
+> rows**. The critical outline is re-stroked at full strength over a dimmed bar.
+
 ## Context
 
 ADR-0620 unified the label *control* across the Board, Table/Grid and Product
@@ -30,7 +36,7 @@ task leaves the task list, no bar moves, no date, float, or geometry is
 recomputed when a filter is applied or cleared.
 
 Three row states, computed by `classifyScheduleRows` in
-`features/schedule/scheduleLabelFilter.ts`:
+`features/schedule/scheduleRowFilter.ts`:
 
 | State | Meaning | Task name + row | Bar | Marker |
 |---|---|---|---|---|
@@ -109,31 +115,12 @@ dimming by itself would encode the result in contrast only.
 
 ## Status of the consumer
 
-The classification module and the engine paint channel land with this ADR. The
-**consumer does not.**
-
-The 2026-07-26 UX-flows VoC audit found that the three task views already carry
-three independent filter vocabularies, none of which survives a view switch, and
-recommended against adding a fourth standalone toolbar on the Schedule. The
-remaining scope of #2384 — the toolbar surface, the `LabelFacet` mount, the chip
-strip, the `?fl=` param and the mobile sheet — is therefore folded into **#2443**
-(one shared filter vocabulary across Schedule/Grid/Board) and **#2444** (Schedule
-text/owner/status filtering), both milestone 0.5.
-
-The audit explicitly endorsed the position recorded here and recommended
-generalizing it: whatever filter vocabulary the Schedule ends up with in 0.5,
-**it dims rather than hides**, for the reasons in decision 1. That is why this ADR
-lands now rather than waiting for its consumer — the decision is what #2443 and
-#2444 need to build against, and it is the part that was expensive to reason out.
+Shell v2's Schedule applies the shared filter (ADR-1697) through this contract. Shell v1
+does not: it keeps its own toggles.
 
 ## Consequences
 
-- `scheduleLabelFilter.ts` and `setFilterHighlight` ship **unconsumed** until 0.5.
-  This is deliberate. They are covered by 23 unit tests and a stub implementation,
-  so the contract is exercised even though no component mounts it yet.
-- There is no geometry-invariance test yet, because there is no UI path to apply a
-  filter through. The invariant is currently structural — nothing in the classifier
-  or the paint channel touches layout — and #2443/#2444 must add the assertion
-  when the consumer lands. Recorded as an acceptance criterion on both.
+- The geometry invariant is asserted in `GanttEngineImpl.test.ts`: every bar rectangle drawn
+  without a filter is drawn again with one.
 - Anything that later adds row *hiding* to the Schedule has to come back and
   amend this ADR. That is the intended friction.

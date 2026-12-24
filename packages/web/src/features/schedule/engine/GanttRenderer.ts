@@ -73,7 +73,7 @@ const MIN_NEST_WIDTH = 12;
 export const MILESTONE_SIZE = 12;
 
 /**
- * Opacity applied to a row the label filter did not match (#2384, ADR-0631).
+ * Opacity of a bar the filter did not match (ADR-0631, ADR-1697).
  *
  * Deliberately far higher than the hover-chain's 0.25: hover dimming is
  * momentary and follows the cursor, whereas a filter can sit applied for
@@ -82,7 +82,7 @@ export const MILESTONE_SIZE = 12;
  * bars sit — so this is a de-emphasis, not a fade-out. Paired with the task
  * table's own dim class, which keeps name text at >= 4.5:1 on `--gantt-surface`.
  */
-export const FILTER_DIM_ALPHA = 0.35;
+export const FILTER_DIM_ALPHA = 0.42;
 
 /** Width of the leading accent bar marking a filter-matched row. */
 export const FILTER_MARKER_WIDTH = 3;
@@ -1984,14 +1984,7 @@ export function drawTaskBar(
     }
   }
   if (criticalFrame) {
-    ctx.strokeStyle = _palette.barCritical;
-    ctx.lineWidth = 2;
-    // v2 at rest: solid, because dashed now means near-critical (#4796).
-    ctx.setLineDash(atRest != null ? [] : CRITICAL_FRAME_DASH);
-    ctx.beginPath();
-    ctx.roundRect(barLeft + 1, barTop + 1, barWidth - 2, BAR_HEIGHT - 2, 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    strokeCriticalFrame(ctx, barLeft, barTop, barWidth);
   }
 
   if (shouldDrawTaskBarChip(task, barWidth)) {
@@ -2320,6 +2313,41 @@ function drawAssigneeInitials(
   const textWidth = measureTextWidth(ctx, initials);
   ctx.fillText(initials, barLeft + barWidth - 4 - textWidth, barTop + BAR_HEIGHT / 2);
   ctx.font = canvasFont(); // Reset to engine default (rule 71)
+}
+
+function strokeCriticalFrame(
+  ctx: CanvasRenderingContext2D,
+  barLeft: number,
+  barTop: number,
+  barWidth: number,
+): void {
+  ctx.strokeStyle = _palette.barCritical;
+  ctx.lineWidth = 2;
+  // v2 at rest: solid, because dashed now means near-critical (#4796).
+  ctx.setLineDash(_chartOptions.criticalAtRest != null ? [] : CRITICAL_FRAME_DASH);
+  ctx.beginPath();
+  ctx.roundRect(barLeft + 1, barTop + 1, barWidth - 2, BAR_HEIGHT - 2, 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/**
+ * Re-stroke a filter-dimmed bar's critical frame at the ambient opacity. A filter
+ * de-emphasizes a task; it must not fade the critical path out of the plan.
+ */
+export function drawCriticalFrame(
+  ctx: CanvasRenderingContext2D,
+  task: Task,
+  rowIndex: number,
+  scales: GanttScaleData,
+  scrollLeft: number,
+): void {
+  if (!task.isCritical || task.isSummary || task.isMilestone || task.isExternal) return;
+  if (!task.plannedStart && !task.sprintId) return;
+  const barLeft = dateToLeft(task.start, scales) - scrollLeft;
+  const barWidth = Math.max(2, dateToRight(task.finish, scales) - scrollLeft - barLeft);
+  const barTop = rowIndex * ROW_HEIGHT + CHART_HEADER_HEIGHT + BAR_TOP_OFFSET;
+  strokeCriticalFrame(ctx, barLeft, barTop, barWidth);
 }
 
 /**

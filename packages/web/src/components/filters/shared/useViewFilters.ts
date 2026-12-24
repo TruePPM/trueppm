@@ -79,6 +79,7 @@ export interface ViewFilters {
 }
 
 export interface UseViewFiltersOptions {
+  /** Null turns the whole hook off: nothing is read, rewritten or bound to a key. */
   projectId: string | null;
   capability: FilterViewCapability;
   /** The project's loaded tasks: names, counts and epics for the pickers. */
@@ -163,7 +164,7 @@ export function useViewFilters({
   // string ever changing.
   const noticed = useRef(new Set<string>());
   useEffect(() => {
-    if (!needsRewrite) return;
+    if (!needsRewrite || projectId === null) return;
     if (ownerNames.length > 0 && !rosterSettled) return;
     const byName = new Map([...people.values()].map((p) => [p.name, p.id]));
     const resolved = ownerNames.flatMap((name) => byName.get(name) ?? []);
@@ -187,6 +188,7 @@ export function useViewFilters({
     );
   }, [
     needsRewrite,
+    projectId,
     invalid,
     ownerNames,
     rosterSettled,
@@ -349,6 +351,7 @@ export function useViewFilters({
   // Bare-letter shortcuts: F shows or hides the chips, M toggles Mine. They yield to any
   // field, any surface that already handled the key, and any open modal.
   useEffect(() => {
+    if (projectId === null) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       if (isTypingInInput(e.target) || document.querySelector('[aria-modal="true"]')) return;
@@ -364,7 +367,7 @@ export function useViewFilters({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleMine, chipsHidden]);
+  }, [projectId, toggleMine, chipsHidden]);
 
   return {
     capability,

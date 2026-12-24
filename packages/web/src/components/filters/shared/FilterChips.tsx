@@ -64,7 +64,15 @@ export function FilterChips({
       const widths = [...ruler.current.children].map((c) => c.getBoundingClientRect().width);
       const clearWidth = widths.pop() ?? 0;
       const moreWidth = widths.pop() ?? 0;
-      setFit(fitChips(widths, zone.current.clientWidth - clearWidth - GAP, moreWidth, GAP));
+      // The least this zone needs: everything behind "+N more". A toolbar that measures
+      // itself reads it, so chips give way before any control does.
+      zone.current.dataset.fitMin = String(Math.ceil(moreWidth + GAP + clearWidth));
+      const width = zone.current.clientWidth;
+      setFit(
+        width === 0
+          ? entries.length // not laid out yet
+          : fitChips(widths, Math.max(1, width - clearWidth - GAP), moreWidth, GAP),
+      );
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;

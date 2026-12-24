@@ -84,6 +84,42 @@ the program drift counts. The aggregates add a leaf-only population, because a p
 finish is its child's. The filter judges each row, so a phase or subtask that is late is
 returned as late; `is_cpm_rollup=false&is_subtask=false` gives the overview's set.
 
+### 6. The Schedule dims by the same answer
+
+Shell v2's Schedule mounts the same control and passes `ids` to `classifyScheduleRows`.
+Rows, dates and dependency arrows stay. Bars outside the set are painted at 42%, and a
+critical bar's outline stays at full strength. Outline names step down to the secondary ink
+instead of 42% opacity, which would leave them near 2:1 against the 4.5:1 they need. Every
+dimmed row carries `aria-description="doesn't match filter"`. A match has a leading accent,
+so contrast is never the only sign, and a phase that does not match says how many of its
+tasks do. When nothing matches, nothing dims, and the page says so.
+
+Two switches belong to this view and are not carried. **Milestones only** (`ms=1`) removes
+other rows. **Only matching rows** removes the dimmed ones; it is off on every visit and has
+no URL key, because hiding a predecessor hides the reason for a date.
+
+The filter is the one flexible zone in the measured toolbar. Its chips fold to "+N more"
+before the ladder gives up a control.
+
+### 7. The v1 Schedule controls, one by one
+
+| v1 control | URL key | Shell v2 |
+|---|---|---|
+| Critical path | `crit` | the shared `critical` key; `crit=1` is read as `critical=1` and rewritten |
+| Milestones | `ms` | **Milestones only**, in this view's part of the Filter panel |
+| CP only (arrows and rows on the critical path) | `cp` | removed on purpose; `critical` with **Only matching rows** is the nearest view |
+| Focus mode | `focus` | removed on purpose |
+| Show N changes | none | kept, as the re-forecast panel's own control |
+| Dependency lines, baseline bars | none | display toggles, in More and the toolbar |
+| Name placement, progress pills, sprint bands | none | removed on purpose |
+
+Shell v2 ignores `cp` and `focus` in an old link. It has no switch to undo them, so
+honoring them would narrow the page for good. **N no committed start**, in the item list's
+footer, is a v2 control with no shared key.
+
+The shell v1 Schedule is unchanged. It keeps its own toggles, applies none of the shared
+keys, and leaves them in the URL.
+
 ## Alternatives considered
 
 - **Client predicates over loaded rows.** Rejected: the client's "today" is the browser's,

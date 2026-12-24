@@ -42,6 +42,7 @@ import {
   setRendererRowModes,
   drawFilterMatchMarker,
   FILTER_DIM_ALPHA,
+  drawCriticalFrame,
   canvasFont,
   refreshFontScale,
   getFontScale,
@@ -743,8 +744,10 @@ export class GanttEngineImpl implements GanttEngine {
     // actually changes.
     if (this._filterHighlight === highlight) return;
     this._filterHighlight = highlight;
-    // The filter changes bars, markers and arrow contrast, but never the bg
-    // layer (row bands, grid, today line, header) — repaint only the bars.
+    // Sprint bands sit on the background layer and dim with the rows they cover.
+    if (this._sprintBands.length > 0) this._fullRepaintPending = true;
+    // Arrows keep full strength and are never dropped, so a dimmed predecessor still
+    // explains the bar it drives.
     this._barsRepaintPending = true;
     this._requestRepaint();
   }
@@ -1527,7 +1530,7 @@ export class GanttEngineImpl implements GanttEngine {
   }
 
   /**
-   * Whether every row a band covers is dimmed by the active label filter.
+   * Whether every row a band covers is dimmed by the active filter.
    *
    * A band that survives at full strength over dimmed bars inverts the filter's
    * whole message — the chart would say "ignore these rows" and "look here"
@@ -1646,7 +1649,7 @@ export class GanttEngineImpl implements GanttEngine {
           this._hoverChain.predecessors.has(task.id) ||
           this._hoverChain.successors.has(task.id);
 
-    // Label-filter dimming (#2384, ADR-0631) — a row outside the filter fades
+    // Filter dimming (ADR-0631) — a row outside the filter fades
     // but keeps its position, so no bar geometry and no date changes. Multiplied
     // with the hover-chain alpha rather than overwriting it: with both active
     // the row is dimmed by both signals, which is the honest composition.
@@ -1707,6 +1710,11 @@ export class GanttEngineImpl implements GanttEngine {
         this._scrollLeft,
         this._viewportWidth,
       );
+    }
+
+    if (filterDimmed) {
+      ctx.globalAlpha = isInChain ? 1 : 0.25;
+      drawCriticalFrame(ctx, task, rowIndex, this._scales, this._scrollLeft);
     }
 
     // Leading match marker (#2384) — drawn last so it sits above the bar, and at

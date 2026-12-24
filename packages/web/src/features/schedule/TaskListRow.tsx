@@ -1,3 +1,4 @@
+import type { RowFilterState } from './scheduleRowFilter';
 import { renameRowLabel } from './rowVocabulary';
 import type { DependencyDirection } from './deps/linkTypes';
 import { isStatusComputed } from '@/features/grid/ui';
@@ -176,6 +177,14 @@ interface Props {
    * the row is dimmed to ~22% opacity (spec: focus mode § ④).
    */
   dimmed?: boolean;
+  /**
+   * Where the row stands in the active filter; absent when nothing is filtering. Not
+   * `dimmed`: that is the momentary dependency-chain fade, this one stays for minutes and
+   * has to stay readable.
+   */
+  filterState?: RowFilterState;
+  /** The same in words, for `aria-description` ("doesn't match filter", "1 of 4 match"). */
+  filterNote?: string;
   /**
    * This row's incoming and outgoing edges — what the Links cell states (#3023).
    *
@@ -2436,11 +2445,16 @@ function buildBandedRowMenuItems(
 function taskNameStyles(
   task: Task,
   isPhaseRow: boolean,
+  filterDimmed: boolean,
 ): { isCriticalStyle: string; isSummaryStyle: string } {
   return {
+    // A row outside the filter loses its ink, not its opacity: fading 12px text to the
+    // bar's 42% would leave it near 2:1. Critical red is never dimmed away.
     isCriticalStyle: task.isCritical
       ? 'font-semibold text-semantic-critical'
-      : 'text-neutral-text-primary',
+      : filterDimmed
+        ? 'text-neutral-text-secondary'
+        : 'text-neutral-text-primary',
     // A phase gets the display face (#2956); a leaf-with-subtasks is `isSummary`
     // but NOT a phase (ADR-0293) and keeps the plain weight it always had.
     isSummaryStyle: isPhaseRow ? PHASE_BAND_NAME_CLASS : task.isSummary ? 'font-medium' : '',
@@ -2508,6 +2522,8 @@ function TaskListRowInner({
   onRowFocus,
   onFocusEdge,
   dimmed = false,
+  filterState,
+  filterNote,
   depChips,
   siblingIds,
   visibleTaskIds,
@@ -2724,7 +2740,11 @@ function TaskListRowInner({
   );
 
   const isPhaseRow = isPhaseRowOf(task, hasChildren);
-  const { isCriticalStyle, isSummaryStyle } = taskNameStyles(task, isPhaseRow);
+  const { isCriticalStyle, isSummaryStyle } = taskNameStyles(
+    task,
+    isPhaseRow,
+    filterState === 'dim',
+  );
 
   /**
    * Width of the ⇤/⇥ lane on THIS row (#3026) — **whatever the panel reserved,
@@ -2825,6 +2845,8 @@ function TaskListRowInner({
   });
 
   return (
+    // aria-description is allowed on every role (ARIA 1.3); the rule's data predates it.
+    // eslint-disable-next-line jsx-a11y/role-supports-aria-props
     <div
       ref={rowAnchorRef}
       role="row"
@@ -2840,6 +2862,7 @@ function TaskListRowInner({
       aria-selected={buildMode ? isBuildSelected : isSelected}
       tabIndex={rovingRowTabIndex}
       style={{ height: rowHeight }}
+      aria-description={filterNote}
       className={getRowClassName({
         isEditing,
         anyCellInEdit,
@@ -3084,7 +3107,12 @@ function TaskListRowInner({
           div that would leave the row's gridcell set incomplete. */}
       <div
         role="gridcell"
-        className="relative flex items-center shrink-0 border-r border-neutral-border/20"
+        className={`relative flex items-center shrink-0 border-r border-neutral-border/20 ${
+          // The bar's leading match accent, repeated here so a match is a mark and not
+          // only a darker name.
+          filterState === 'match' ? 'shadow-[inset_3px_0_0_rgb(var(--brand-primary))]' : ''
+        }`}
+        data-filter-state={filterState}
         style={{ width: widths.task, paddingLeft: (level - 1) * WBS_INDENT + 8 }}
       >
         {/* Containment chrome (#2956) — one vertical rule per ancestor level,
@@ -3146,6 +3174,7 @@ function TaskListRowInner({
             Build-mode uses the EditableCell primitive (Tab traverses to next
             cell). Flag-off path keeps the existing simple input (legacy behavior). */}
         <TaskNameContent
+          filterHint={filterState === 'context' ? filterNote : undefined}
           // `authoring`: the cell primitives branch on this to decide field vs
           // text, so a viewer reads a plan rather than a form someone locked.
           buildMode={authoring}
@@ -3438,6 +3467,8 @@ type IterationLabel = ReturnType<typeof useIterationLabel>;
  * (#2081); every branch and attribute is preserved.
  */
 interface TaskNameContentProps {
+  /** "1 of 4 match" on a phase that does not match but holds rows that do. */
+  filterHint?: string;
   buildMode: BuildMode | null;
   editingColumnName: boolean;
   task: Task;
@@ -4182,6 +4213,15 @@ function TaskNameContent(props: TaskNameContentProps) {
             style={isModeVisible(props.rowMode) ? { minWidth: MODE_CHIP_FLOOR_PX } : undefined}
             data-testid="row-badges"
           >
+            {props.filterHint && (
+              <span
+                aria-hidden="true"
+                className="tppm-mono shrink-0 whitespace-nowrap text-xs text-neutral-text-secondary"
+                data-testid="row-filter-hint"
+              >
+                {props.filterHint}
+              </span>
+            )}
             <TaskNameBadges {...props} />
             {!props.task.isSummary && !props.task.isMilestone && (
               <AssigneeChips assignees={props.task.assignees} />

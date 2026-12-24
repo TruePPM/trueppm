@@ -29,6 +29,7 @@ import { useActiveBaselineDates } from '@/hooks/useBaselines';
 import { useFiscalYearStartMonth } from '@/hooks/useFiscalYearStartMonth';
 import { useScheduleWorkingTime } from './useScheduleWorkingTime';
 import { useScheduleStore } from '@/stores/scheduleStore';
+import { filterHighlight, type ScheduleFilterClassification } from './scheduleRowFilter';
 import { ScheduleAriaOverlay } from './ScheduleAriaOverlay';
 import { PreviewOverlay } from './PreviewOverlay';
 
@@ -68,6 +69,8 @@ interface CanvasScheduleTimelineProps {
    * schedule), where each bar falls back to its own stored field.
    */
   rowModes?: ReadonlyMap<string, RowMode>;
+  /** The shared filter's verdict per row. Changes contrast only, never geometry. */
+  rowFilter?: ScheduleFilterClassification;
   /**
    * Build-mode API and the per-row edit predicate, for the Enter-creates-a-row
    * trio on a focused bar (#2784). Both omitted on the read-only program
@@ -110,6 +113,7 @@ export function CanvasScheduleTimeline({
   cadenceSegments = NO_CADENCE_SEGMENTS,
   emptySprints,
   rowModes = NO_ROW_MODES,
+  rowFilter,
   authoring = null,
   canEditRow,
   zoomLevel,
@@ -195,6 +199,13 @@ export function CanvasScheduleTimeline({
     engine.setRowModes(rowModes);
   }, [engine, rowModes]);
 
+  // Classified once per filter change, not per frame: the engine receives id sets.
+  const highlight = useMemo(() => (rowFilter ? filterHighlight(rowFilter) : null), [rowFilter]);
+  useEffect(() => {
+    if (!engine) return;
+    engine.setFilterHighlight(highlight);
+  }, [engine, highlight]);
+
   // Active baseline's ghost-bar dates (#3821). Fetched here rather than drilled
   // through ScheduleView's prop chain; react-query dedupes it with the host's
   // own read. No project route (program view) -> disabled -> nothing drawn.
@@ -263,6 +274,7 @@ export function CanvasScheduleTimeline({
         sprintBands={sprintBands}
         emptySprints={emptySprints}
         rowModes={rowModes}
+        rowFilter={rowFilter}
         authoring={authoring}
         canEditRow={canEditRow}
         containerRef={containerRef}

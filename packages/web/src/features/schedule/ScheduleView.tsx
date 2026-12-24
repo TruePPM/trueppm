@@ -1,3 +1,8 @@
+import {
+  applyHideNonMatching,
+  classifyScheduleRows,
+  type ScheduleFilterClassification,
+} from './scheduleRowFilter';
 import { ROW_VOCABULARY, countRows, outlineWidthValueText } from './rowVocabulary';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { ScheduleToolbarV2, type V2ActionItem, type V2ActionSection } from './v2/ScheduleToolbarV2';
@@ -60,6 +65,10 @@ import {
 import { formatDrfErrorSummary } from '@/lib/apiError';
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
+import { FilterBar } from '@/components/filters/shared/FilterBar';
+import { FilterCheck } from '@/components/filters/shared/FilterPanel';
+import { SCHEDULE_FILTERS } from '@/components/filters/shared/sharedFilters';
+import { useViewFilters } from '@/components/filters/shared/useViewFilters';
 import { usePausableAutoDismiss } from '@/components/Toast/usePausableAutoDismiss';
 import { useWbsStore } from '@/stores/wbsStore';
 import { useDragCpm } from '@/hooks/useDragCpm';
@@ -1233,12 +1242,17 @@ export function ScheduleView() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Focus mode and CP-only filter (issue #131) — seeded from / mirrored to URL.
-  const [focusModeEnabled, setFocusModeEnabled] = useState(() => searchParams.get('focus') === '1');
-  const [showCpOnly, setShowCpOnly] = useState(() => searchParams.get('cp') === '1');
+  // These two, and Critical path below, are shell v1 controls. Shell v2 has no switch for
+  // them, so a link that carries one must not narrow the page with no way to undo it.
+  const [focusToggle, setFocusModeEnabled] = useState(() => searchParams.get('focus') === '1');
+  const focusModeEnabled = focusToggle && !shellV2;
+  const [cpToggle, setShowCpOnly] = useState(() => searchParams.get('cp') === '1');
+  const showCpOnly = cpToggle && !shellV2;
 
   // Render filters (#248) — toggle which bar types are drawn on the canvas.
   // Both keep summary tasks visible so the WBS hierarchy doesn't collapse.
-  const [showCriticalOnly, setShowCriticalOnly] = useState(() => searchParams.get('crit') === '1');
+  const [criticalToggle, setShowCriticalOnly] = useState(() => searchParams.get('crit') === '1');
+  const showCriticalOnly = criticalToggle && !shellV2;
   const [showMilestonesOnly, setShowMilestonesOnly] = useState(
     () => searchParams.get('ms') === '1',
   );
@@ -1254,13 +1268,42 @@ export function ScheduleView() {
         };
         setFlag('focus', focusModeEnabled);
         setFlag('cp', showCpOnly);
-        setFlag('crit', showCriticalOnly);
+        // Under shell v2 this key is an old spelling of the shared `critical` filter,
+        // which reads and retires it.
+        if (!shellV2) setFlag('crit', showCriticalOnly);
         setFlag('ms', showMilestonesOnly);
         return next;
       },
       { replace: true },
     );
-  }, [focusModeEnabled, showCpOnly, showCriticalOnly, showMilestonesOnly, setSearchParams]);
+  }, [
+    shellV2,
+    focusModeEnabled,
+    showCpOnly,
+    showCriticalOnly,
+    showMilestonesOnly,
+    setSearchParams,
+  ]);
+
+  // The shared filter (ADR-1697), shell v2 only. A null project turns the hook off, so the
+  // v1 page keeps its own toggles and leaves the shared keys in the URL untouched.
+  const filterableRows = useMemo(
+    () => (showMilestonesOnly ? allTasks.filter((t) => t.isSummary || t.isMilestone) : allTasks),
+    [allTasks, showMilestonesOnly],
+  );
+  const filter = useViewFilters({
+    projectId: shellV2 ? (projectId ?? null) : null,
+    capability: SCHEDULE_FILTERS,
+    rows: rawTasks ?? undefined,
+    drawn: filterableRows,
+  });
+  const rowFilter = useMemo(
+    () => classifyScheduleRows(filterableRows, shellV2 ? filter.ids : null),
+    [filterableRows, shellV2, filter.ids],
+  );
+  // Off on every visit: hiding rows also hides the predecessors that explain a date.
+  const [onlyMatching, setOnlyMatching] = useState(false);
+  const hidingNonMatching = onlyMatching && rowFilter.stateById.size > 0;
 
   // Chart presentation prefs (#2097) — dependency-line visibility, on-bar task
   // name placement, and progress-pill visibility. localStorage-backed, never URL
@@ -1366,6 +1409,8 @@ export function ScheduleView() {
     if (reviewFilterActive && reviewTaskIds.size > 0) {
       filtered = filtered.filter((t) => t.isSummary || reviewTaskIds.has(t.id));
     }
+    // "Only matching rows". Before the cap, so its ten are ten matches.
+    filtered = applyHideNonMatching(filtered, rowFilter, onlyMatching);
     // Shell v2 (#5106): the header roll-up's filter, then the 10-child cap.
     // Both keep summaries, so the hierarchy a surviving row sits in stays legible.
     let hiddenByCap = new Map<string, number>();
@@ -1432,7 +1477,19 @@ export function ScheduleView() {
     showMilestonesOnly,
     reviewFilterActive,
     reviewTaskIds,
+    rowFilter,
+    onlyMatching,
   ]);
+
+  // Anything that takes rows out of the outline, as opposed to dimming them.
+  const rowsAreHidden =
+    showCriticalOnly || showMilestonesOnly || reviewFilterActive || hidingNonMatching;
+  const showHiddenRows = useCallback(() => {
+    setShowCriticalOnly(false);
+    setShowMilestonesOnly(false);
+    setOnlyMatching(false);
+    setReviewFilter(false);
+  }, [setReviewFilter]);
 
   /**
    * Sprint-window bands for the canvas (#2738, ADR-0803).
@@ -4421,12 +4478,8 @@ export function ScheduleView() {
       const ancestors = ancestorIdsOf(allTasks, taskIds);
       if (ancestors.length > 0) expand(ancestors);
 
-      const filtersWereActive = showCriticalOnly || showMilestonesOnly || reviewFilterActive;
-      if (filtersWereActive) {
-        setShowCriticalOnly(false);
-        setShowMilestonesOnly(false);
-        setReviewFilter(false);
-      }
+      const filtersWereActive = rowsAreHidden;
+      if (filtersWereActive) showHiddenRows();
 
       // Order is load-bearing, in both directions.
       //
@@ -4459,18 +4512,7 @@ export function ScheduleView() {
           : selected;
       }
     },
-    [
-      readOnly,
-      projectId,
-      allTasks,
-      expand,
-      showCriticalOnly,
-      showMilestonesOnly,
-      reviewFilterActive,
-      setReviewFilter,
-      focus,
-      bulkEdit,
-    ],
+    [readOnly, projectId, allTasks, expand, rowsAreHidden, showHiddenRows, focus, bulkEdit],
   );
 
   /**
@@ -4482,12 +4524,8 @@ export function ScheduleView() {
     (taskIds: string[]) => {
       const ancestors = ancestorIdsOf(allTasks, taskIds);
       if (ancestors.length > 0) expand(ancestors);
-      const filtersWereActive = showCriticalOnly || showMilestonesOnly || reviewFilterActive;
-      if (filtersWereActive) {
-        setShowCriticalOnly(false);
-        setShowMilestonesOnly(false);
-        setReviewFilter(false);
-      }
+      const filtersWereActive = rowsAreHidden;
+      if (filtersWereActive) showHiddenRows();
       focus.focusRow(taskIds[0]);
       focus.selectIds(taskIds);
       scrollToTask(taskIds[0]);
@@ -4498,16 +4536,7 @@ export function ScheduleView() {
           : selected;
       }
     },
-    [
-      allTasks,
-      expand,
-      showCriticalOnly,
-      showMilestonesOnly,
-      reviewFilterActive,
-      setReviewFilter,
-      focus,
-      scrollToTask,
-    ],
+    [allTasks, expand, rowsAreHidden, showHiddenRows, focus, scrollToTask],
   );
 
   /**
@@ -4535,8 +4564,8 @@ export function ScheduleView() {
    * expanding its ancestors.
    *
    * The render filters are the case that has to be handled separately, and it
-   * is not hypothetical: `showCriticalOnly` / `showMilestonesOnly` /
-   * `reviewFilterActive` narrow `visibleTasks`, and an undated leaf is exactly
+   * is not hypothetical: everything behind `rowsAreHidden` narrows
+   * `visibleTasks`, and an undated leaf is exactly
    * what they drop — so with one of them on, EVERY tray row can be missing
    * from `visibleTasks` for a reason no amount of expanding fixes. Expanding
    * ancestors there would change the outline's shape and still land nowhere:
@@ -4560,7 +4589,7 @@ export function ScheduleView() {
     if (!target) {
       // Nothing on screen. If a render filter is active it is the reason, and
       // expanding cannot help — refuse and explain rather than half-acting.
-      if (showCriticalOnly || showMilestonesOnly || reviewFilterActive) {
+      if (rowsAreHidden) {
         if (ariaLiveRef.current) {
           const n = unscheduledTasks.length;
           ariaLiveRef.current.textContent =
@@ -4580,16 +4609,7 @@ export function ScheduleView() {
     useScheduleStore.getState().scrollToTask(target.id);
     focusRowByIdSoon(target.id);
     // `focusRowByIdSoon` is a module-scope helper, not a dependency.
-  }, [
-    unscheduledTasks,
-    visibleTasks,
-    focus,
-    allTasks,
-    expand,
-    showCriticalOnly,
-    showMilestonesOnly,
-    reviewFilterActive,
-  ]);
+  }, [unscheduledTasks, visibleTasks, focus, allTasks, expand, rowsAreHidden]);
 
   const keyBindings = useMemo<Record<string, (e: KeyboardEvent) => void>>(() => {
     const out: Record<string, (e: KeyboardEvent) => void> = {};
@@ -4958,8 +4978,10 @@ export function ScheduleView() {
     return <QueryErrorState message="Couldn't load tasks." />;
   }
 
-  if ((isLoading || !rawTasks) && !isMobile) {
-    return (
+  // A link that arrives with a filter waits for its answer, so the chart never paints at
+  // full contrast and then dims.
+  if ((isLoading || !rawTasks || filter.status === 'first-load') && !isMobile) {
+    const skeleton = (
       <div
         role="status"
         className="flex h-full bg-neutral-surface"
@@ -4992,6 +5014,15 @@ export function ScheduleView() {
             />
           )}
         </div>
+      </div>
+    );
+    if (filter.entries.length === 0) return skeleton;
+    return (
+      <div className="flex h-full flex-col">
+        <div className="flex h-11 shrink-0 items-center border-b border-neutral-border bg-neutral-surface px-3">
+          <FilterBar view={filter} compact />
+        </div>
+        <div className="min-h-0 flex-1">{skeleton}</div>
       </div>
     );
   }
@@ -5161,10 +5192,28 @@ export function ScheduleView() {
           baselineShown={chartPrefs.baselineBarsVisible}
           baselineBarsDrawn={chartOptions.showBaselineBars === true}
           onToggleBaseline={() => setBaselineBarsVisible(!chartPrefs.baselineBarsVisible)}
-          criticalOnly={showCriticalOnly}
-          onToggleCriticalOnly={() => setShowCriticalOnly((v) => !v)}
-          milestonesOnly={showMilestonesOnly}
-          onToggleMilestonesOnly={() => setShowMilestonesOnly((v) => !v)}
+          filter={filter}
+          filterViewOnly={
+            <>
+              <FilterCheck
+                checked={showMilestonesOnly}
+                onChange={() => setShowMilestonesOnly((v) => !v)}
+              >
+                Milestones only
+              </FilterCheck>
+              <FilterCheck checked={onlyMatching} onChange={() => setOnlyMatching((v) => !v)}>
+                Only matching rows
+              </FilterCheck>
+              {!onlyMatching && (
+                <p className="px-2 py-1 text-xs text-p1-text-2">
+                  Others dimmed · no rows removed · dates unchanged
+                </p>
+              )}
+            </>
+          }
+          filterViewOnlyCount={
+            (showMilestonesOnly ? 1 : 0) + (onlyMatching && filter.entries.length > 0 ? 1 : 0)
+          }
           canGroup={groupTarget.blocked === null}
           onGroup={hasEditRights && !readOnly ? handleGroupRows : undefined}
           columns={(Object.keys(visible) as Array<keyof typeof visible>).map((key) => ({
@@ -5282,6 +5331,14 @@ export function ScheduleView() {
       {/* Shell v2 (#5106): the server says the stored network has a loop (or another
           input the scheduler refuses), so the dates on screen are the last ones it
           could compute. Named, not hidden: the user needs the tasks to fix it. */}
+      {rowFilter.isZeroMatch && allTasks.length > 0 && (
+        <p
+          data-testid="schedule-filter-zero-match"
+          className="shrink-0 border-b border-neutral-border bg-neutral-surface-raised px-3 py-1.5 text-xs text-neutral-text-secondary"
+        >
+          Nothing to highlight — all rows shown at full contrast
+        </p>
+      )}
       {shellV2 && projectId && <ScheduleFeasibilityBanner projectId={projectId} />}
 
       {/* The committed plan's open changeset (ADR-1477, Pass 5 3B): the reason
@@ -5399,8 +5456,9 @@ export function ScheduleView() {
         mobileV2={
           shellV2 && isMobile
             ? {
-                criticalOnly: showCriticalOnly,
                 milestonesOnly: showMilestonesOnly,
+                onlyMatching,
+                rowFilter,
                 todaySignal: mobileTodaySignal,
                 legend: (
                   <ScheduleLegendV2
@@ -5421,7 +5479,8 @@ export function ScheduleView() {
         canEditRow={canEditRow}
         outlineRendered={outlineRendered}
         scheduleSeeding={scheduleSeeding}
-        isLoading={isLoading}
+        isLoading={isLoading || filter.status === 'first-load'}
+        rowFilter={rowFilter}
         error={error}
         setShowAddForm={setShowAddForm}
         timelineContainerRef={timelineContainerRef}
@@ -7410,6 +7469,8 @@ interface ScheduleMainAreaProps {
   shellV2LegendPlacement: 'bar' | 'timeline-header' | null;
   /** Shell v2 on a phone (#5106): the toolbar's filters, its Today, and the legend above the list. */
   mobileV2: ComponentProps<typeof MobileSchedule>['v2'] | null;
+  /** The shared filter's verdict per row; empty when nothing is filtering. */
+  rowFilter: ScheduleFilterClassification;
   /**
    * Is drag-to-link on offer? (#3053) Distinct from `readOnly`, which is the
    * task-content gate — the two roles they admit are not nested. Threaded down so
@@ -7951,6 +8012,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
               onToggle={toggleExpand}
               readOnly={readOnly}
               focusChainIds={focusChainIds}
+              rowFilter={props.rowFilter}
               depChipsById={depChipsById}
               onHoverChange={setHoveredTaskId}
               hoveredTaskId={hoveredTaskId}
@@ -8070,6 +8132,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                   cadenceSegments={cadenceSegments}
                   emptySprints={emptySprints}
                   rowModes={rowModes}
+                  rowFilter={props.rowFilter}
                   authoring={timelineBuildMode}
                   canEditRow={canEditRow}
                   zoomLevel={zoomLevel}
@@ -8079,6 +8142,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                 />
                 {/* P50/P80/P95 vertical markers — scroll-synced via DOM ref writes (#333) */}
                 <MonteCarloGanttMarkers
+                  shellV2={shellV2}
                   result={mcResult ?? null}
                   scaleData={scheduleScales}
                   canvasScrollRef={canvasScrollRef}

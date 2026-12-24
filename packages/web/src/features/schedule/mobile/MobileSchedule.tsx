@@ -33,6 +33,12 @@ import {
   type BarGeometry,
   type ScheduleWindow,
 } from './mobileScheduleGeometry';
+import {
+  applyHideNonMatching,
+  isRowDimmed,
+  rowFilterDescription,
+  type ScheduleFilterClassification,
+} from '../scheduleRowFilter';
 import { MobileQuickAdd } from './MobileQuickAdd';
 import { ScheduleSearchButton } from '../ScheduleSearchButton';
 
@@ -69,15 +75,18 @@ export interface MobileScheduleProps {
   seeding?: boolean;
   /**
    * Shell v2 on a phone (#5106). The v2 toolbar sits above this list and its
-   * controls act here: the Filter's "Milestones only" and "Critical only" narrow
-   * the rows (summaries stay so each row keeps its phase), Today scrolls to and
+   * controls act here: the shared filter dims the rows it does not match, the
+   * Schedule's own two toggles narrow the list (summaries stay so each row keeps
+   * its phase), Today scrolls to and
    * focuses the first row still running on or after today, and the legend is
    * drawn above the list. The toolbar carries Add task, so the header's own
    * "+ Task" steps aside.
    */
   v2?: {
-    criticalOnly: boolean;
     milestonesOnly: boolean;
+    /** Hide what the filter does not match instead of dimming it. */
+    onlyMatching: boolean;
+    rowFilter: ScheduleFilterClassification;
     /** Bumped by the toolbar's Today; each change is one scroll. */
     todaySignal: number;
     legend: ReactNode;
@@ -121,14 +130,13 @@ export function MobileSchedule({
 
   // The window spans the whole list, filtered or not, so a filter never moves a bar.
   const window = useMemo(() => computeScheduleWindow(listTasks), [listTasks]);
-  const criticalOnly = v2?.criticalOnly ?? false;
   const milestonesOnly = v2?.milestonesOnly ?? false;
+  const onlyMatching = v2?.onlyMatching ?? false;
+  const rowFilter = v2?.rowFilter;
   const shownTasks = useMemo(() => {
-    if (!criticalOnly && !milestonesOnly) return listTasks;
-    return listTasks.filter(
-      (t) => t.isSummary || (criticalOnly && t.isCritical) || (milestonesOnly && t.isMilestone),
-    );
-  }, [listTasks, criticalOnly, milestonesOnly]);
+    const rows = milestonesOnly ? listTasks.filter((t) => t.isSummary || t.isMilestone) : listTasks;
+    return rowFilter ? applyHideNonMatching(rows, rowFilter, onlyMatching) : rows;
+  }, [listTasks, milestonesOnly, rowFilter, onlyMatching]);
 
   const listRef = useRef<HTMLUListElement>(null);
   const todaySignal = v2?.todaySignal ?? 0;
@@ -277,6 +285,8 @@ export function MobileSchedule({
             onOpen={() => setSelectedTaskId(task.id)}
             onComplete={() => handleComplete(task)}
             completeDisabled={toggleComplete.isPending}
+            filterDimmed={rowFilter !== undefined && isRowDimmed(rowFilter, task.id)}
+            filterNote={rowFilter && rowFilterDescription(rowFilter, task.id)}
           />
         ))}
       </ul>
@@ -330,6 +340,10 @@ interface RowProps {
   onOpen: () => void;
   onComplete: () => void;
   completeDisabled: boolean;
+  /** Outside the active filter: quieter, still listed and still in the same place. */
+  filterDimmed: boolean;
+  /** What the filter makes of the row, for `aria-description`. */
+  filterNote?: string;
 }
 
 /**
@@ -403,6 +417,7 @@ function MiniTimelineTrack({
   isCritical,
   isComplete,
   progress,
+  dimmed,
 }: {
   isMilestone: boolean;
   /** `isSummary || isPhase`; both are optional upstream, hence the undefined. */
@@ -413,14 +428,17 @@ function MiniTimelineTrack({
   isCritical: boolean;
   isComplete: boolean;
   progress: number;
+  /** Outside the active filter. A critical bar keeps its outline at full strength. */
+  dimmed: boolean;
 }) {
+  const fade = dimmed ? 'opacity-[0.42]' : '';
   if (isMilestone) {
     return (
       <div className="relative h-3 flex-1">
         <span
           aria-hidden="true"
           style={{ left: `${marker}%` }}
-          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-brand-accent"
+          className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-brand-accent ${fade}`}
         />
       </div>
     );
@@ -431,7 +449,7 @@ function MiniTimelineTrack({
         <span
           aria-hidden="true"
           style={{ left: `${geom.leftPct}%`, width: `${geom.widthPct}%` }}
-          className="absolute inset-y-0 rounded-full bg-neutral-border"
+          className={`absolute inset-y-0 rounded-full bg-neutral-border ${fade}`}
         />
       </div>
     );
@@ -444,7 +462,7 @@ function MiniTimelineTrack({
       <div
         style={{ left: `${geom.leftPct}%`, width: `${geom.widthPct}%` }}
         className={`absolute inset-y-0 rounded-full bg-brand-primary/25 ring-1 ring-inset ${
-          isCritical ? 'ring-semantic-critical' : 'ring-brand-primary/30'
+          isCritical ? 'ring-semantic-critical' : `ring-brand-primary/30 ${fade}`
         }`}
       >
         {progress > 0 && (
@@ -452,7 +470,7 @@ function MiniTimelineTrack({
             style={{ width: `${Math.min(progress, 100)}%` }}
             className={`absolute inset-y-0 left-0 rounded-full ${
               isComplete ? 'bg-semantic-on-track' : 'bg-brand-primary'
-            }`}
+            } ${isCritical ? fade : ''}`}
           />
         )}
       </div>
@@ -467,7 +485,15 @@ function MiniTimelineTrack({
   );
 }
 
-function MobileScheduleRow({ task, window, onOpen, onComplete, completeDisabled }: RowProps) {
+function MobileScheduleRow({
+  task,
+  window,
+  onOpen,
+  onComplete,
+  completeDisabled,
+  filterDimmed,
+  filterNote,
+}: RowProps) {
   const [justCompleted, setJustCompleted] = useState(false);
   const isGroup = task.isSummary || task.isPhase;
   const isMilestone = !!task.isMilestone;
@@ -502,10 +528,13 @@ function MobileScheduleRow({ task, window, onOpen, onComplete, completeDisabled 
           invalid HTML that mis-announces for screen readers. The visual content
           below is pointer-events-none so taps fall through to this layer; the
           complete button re-enables pointer events and lifts above it (z-10). */}
+      {/* aria-description is allowed on every role (ARIA 1.3); the rule's data predates it. */}
+      {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
       <button
         type="button"
         onClick={onOpen}
         aria-label={ariaLabel}
+        aria-description={filterNote}
         className="absolute inset-0 rounded-none active:bg-neutral-surface-sunken
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary"
       />
@@ -529,7 +558,9 @@ function MobileScheduleRow({ task, window, onOpen, onComplete, completeDisabled 
             className={`min-w-0 flex-1 truncate text-sm ${isGroup ? 'font-semibold' : ''} ${
               task.isComplete
                 ? 'text-neutral-text-disabled line-through'
-                : 'text-neutral-text-primary'
+                : filterDimmed
+                  ? 'text-neutral-text-secondary'
+                  : 'text-neutral-text-primary'
             }`}
           >
             {task.name}
@@ -571,6 +602,7 @@ function MobileScheduleRow({ task, window, onOpen, onComplete, completeDisabled 
             isCritical={task.isCritical}
             isComplete={task.isComplete}
             progress={task.progress}
+            dimmed={filterDimmed}
           />
           {!isMilestone && !isGroup && task.progress > 0 && (
             <span className="tppm-mono shrink-0 text-xs text-neutral-text-secondary">

@@ -12,8 +12,10 @@ import {
   DEMO_TOOLBAR_LADDER,
   FIT_HYSTERESIS_PX,
   MAX_LADDER_STEP,
+  TOOLBAR_FLEX_ATTR,
   TOOLBAR_LADDER,
   baseComposition,
+  measureToolbarContent,
   nextFitStep,
   pinFooterSentence,
   pinsFromDisplayOptions,
@@ -404,5 +406,52 @@ describe('the Display popover can always account for every control', () => {
     expect(pinFooterSentence(none, resolveComposition(none, MAX_LADDER_STEP))).toMatch(
       /Nothing is pinned/,
     );
+  });
+});
+
+describe('the flexible zone', () => {
+  const wide = (el: HTMLElement, px: number) => {
+    Object.defineProperty(el, 'offsetWidth', { value: px });
+    return el;
+  };
+  const part = (px: number, attrs: Record<string, string> = {}) => {
+    const el = wide(document.createElement('span'), px);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  };
+  function bar(chipRow: number, flex = '') {
+    const root = document.createElement('div');
+    const zone = part(chipRow, { [TOOLBAR_FLEX_ATTR]: flex });
+    const inner = document.createElement('div');
+    inner.style.columnGap = '8px';
+    // Filter button, result line, and a chip row that can fold to 120px.
+    inner.append(
+      part(80, { 'data-fit-min': '' }),
+      part(50, { 'data-fit-min': '' }),
+      part(chipRow, { 'data-fit-min': '120' }),
+    );
+    zone.append(inner);
+    root.append(zone, part(200));
+    // jsdom resolves no style for a detached tree.
+    document.body.replaceChildren(root);
+    return root;
+  }
+
+  it('is charged its folded width however many chips it holds, so chips give way first', () => {
+    // 80 + 50 + 120 + two 8px gaps, then the 200px control beside it.
+    expect(measureToolbarContent(bar(120))).toBe(466);
+    expect(measureToolbarContent(bar(900))).toBe(466);
+    const step = nextFitStep({
+      step: 0,
+      contentWidth: measureToolbarContent(bar(900)),
+      availableWidth: 500,
+      costs: [],
+      ladder: TOOLBAR_LADDER,
+    });
+    expect(step).toBe(0);
+  });
+
+  it('costs nothing once it has a row of its own', () => {
+    expect(measureToolbarContent(bar(900, 'own-row'))).toBe(200);
   });
 });

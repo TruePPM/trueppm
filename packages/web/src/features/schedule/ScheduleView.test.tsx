@@ -7,6 +7,8 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FIXTURE_TASKS, FIXTURE_LINKS } from '@/fixtures/tasks';
+import { setFeatureFlag } from '@/lib/featureFlags';
+import type { MatchParams } from '@/test/fakeTaskMatch';
 import type { Task, TaskLink } from '@/types';
 import { ROLE_VIEWER, ROLE_MEMBER, ROLE_SCHEDULER, ROLE_ADMIN } from '@/lib/roles';
 import { useScheduleStore } from '@/stores/scheduleStore';
@@ -277,6 +279,21 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
     isSlim: mockIsSlim,
   }),
 }));
+let matchPending = false;
+let matchAsked: string[] = [];
+vi.mock('@/components/filters/shared/useTaskMatch', async () => {
+  const { fakeTaskMatch } = await import('@/test/fakeTaskMatch');
+  return {
+    useTaskMatch: (projectId: string | null, params: MatchParams) => {
+      if (projectId === null) {
+        return { status: 'idle', ids: null, retry: () => undefined };
+      }
+      matchAsked.push(projectId);
+      if (matchPending) return { status: 'first-load', ids: null, retry: () => undefined };
+      return fakeTaskMatch(mockTasks ?? [], params);
+    },
+  };
+});
 vi.mock('@/hooks/useMonteCarloResult', () => ({
   useMonteCarloResult: () => ({ data: undefined }),
 }));
@@ -510,7 +527,9 @@ vi.mock('./CanvasScheduleTimeline', () => ({
     onEngineReady,
     chartOptions,
     canEditRow,
+    rowFilter,
   }: {
+    rowFilter?: import('./scheduleRowFilter').ScheduleFilterClassification;
     tasks: Task[];
     links: TaskLink[];
     onEngineReady?: (e: unknown) => void;
@@ -523,6 +542,10 @@ vi.mock('./CanvasScheduleTimeline', () => ({
     return (
       <div
         data-testid="canvas-timeline"
+        data-dimmed={tasks
+          .filter((t) => rowFilter?.stateById.get(t.id) === 'dim')
+          .map((t) => t.id)
+          .join(',')}
         data-baseline-bars={chartOptions?.showBaselineBars === true ? 'on' : 'off'}
         // The per-row authoring verdict the real timeline hands its context menu
         // and the outline's row menus (#3382): surfaced so the slim gate is observable.
@@ -907,6 +930,8 @@ function renderSchedule(initialEntries: string[] = ['/']) {
 beforeEach(() => {
   mockTasks = FIXTURE_TASKS;
   mockLinks = FIXTURE_LINKS;
+  matchPending = false;
+  matchAsked = [];
   mockIsLoading = false;
   mockIsSlim = false;
   mockError = null;
@@ -1520,6 +1545,69 @@ describe('ScheduleView — display filters', () => {
     renderSchedule(['/?ms=1']);
     await screen.findByText('Go-Live'); // milestone t6 survives
     expect(screen.queryByText('Discovery & Design')).toBeNull(); // non-milestone leaf dropped
+  });
+});
+
+describe('ScheduleView — shared filter (shell v2)', () => {
+  beforeEach(() => act(() => setFeatureFlag('shell_v2', true)));
+  afterEach(() => act(() => setFeatureFlag('shell_v2', false)));
+  const dimmed = () => screen.getByTestId('canvas-timeline').getAttribute('data-dimmed');
+
+  it('dims what does not match and keeps every row and arrow', async () => {
+    renderSchedule(['/?critical=1']);
+    await screen.findByText('Frontend Build'); // t4, not critical
+    expect(dimmed()!.split(',')).toContain('t4');
+    expect(dimmed()!.split(',')).not.toContain('t2');
+    const all = screen.getByTestId('canvas-timeline').textContent;
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Critical filter' }));
+    await waitFor(() => expect(dimmed()).toBe(''));
+    expect(screen.getByTestId('canvas-timeline').textContent).toBe(all);
+  });
+
+  it('removes rows only behind "Only matching rows"', async () => {
+    renderSchedule(['/?critical=1']);
+    await screen.findByText('Frontend Build');
+    await userEvent.click(screen.getByRole('button', { name: 'Filter, 1 active' }));
+    const panel = screen.getByRole('dialog', { name: /^Filters/ });
+    expect(panel).toHaveTextContent('Others dimmed · no rows removed · dates unchanged');
+    await userEvent.click(within(panel).getByRole('checkbox', { name: 'Only matching rows' }));
+    await waitFor(() => expect(screen.queryByText('Frontend Build')).toBeNull());
+    expect(screen.getByText('Discovery & Design')).toBeInTheDocument();
+    expect(screen.getByText('Alpha Platform Upgrade')).toBeInTheDocument();
+  });
+
+  it('keeps full contrast and says so when nothing matches', async () => {
+    renderSchedule(['/?q=zzz']);
+    expect(await screen.findByTestId('schedule-filter-zero-match')).toHaveTextContent(
+      'Nothing to highlight — all rows shown at full contrast',
+    );
+    expect(dimmed()).toBe('');
+  });
+
+  it('reads an old crit=1 link as the shared filter, and ignores cp=1', async () => {
+    renderSchedule(['/?crit=1&cp=1']);
+    expect(await screen.findByRole('button', { name: 'Remove Critical filter' })).toBeVisible();
+    expect(screen.getByText('Frontend Build')).toBeInTheDocument();
+    expect(screen.getByTestId('canvas-timeline').textContent).toBe(
+      `canvas:${FIXTURE_TASKS.length}:${FIXTURE_LINKS.length}`,
+    );
+  });
+
+  it('waits behind the skeleton, chips showing, until the first answer', () => {
+    matchPending = true;
+    renderSchedule(['/?critical=1']);
+    expect(screen.getByRole('status', { name: 'Loading Schedule' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Critical filter' })).toBeInTheDocument();
+    expect(screen.queryByTestId('canvas-timeline')).toBeNull();
+  });
+});
+
+describe('ScheduleView — shared filter keys on shell v1', () => {
+  it('neither dims nor asks, and leaves the keys in the URL', async () => {
+    renderSchedule(['/?critical=1']);
+    await screen.findByText('Frontend Build');
+    expect(screen.getByTestId('canvas-timeline')).toHaveAttribute('data-dimmed', '');
+    expect(matchAsked).toEqual([]);
   });
 });
 

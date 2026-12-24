@@ -12,7 +12,9 @@ import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { ZoomControl } from '../ZoomControl';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { useDemotionAnnounce } from '../toolbar/useDemotionAnnounce';
-import { TOOLBAR_SPACER_ATTR } from '../toolbar/toolbarLadder';
+import { FilterBar } from '@/components/filters/shared/FilterBar';
+import type { ViewFilters } from '@/components/filters/shared/useViewFilters';
+import { TOOLBAR_FLEX_ATTR } from '../toolbar/toolbarLadder';
 import {
   demotedCommands,
   overflowCommandCount,
@@ -257,7 +259,12 @@ function V2Menu({
 export function ladderSignature(
   p: Pick<
     ScheduleToolbarV2Props,
-    'baselineAvailable' | 'canAddTask' | 'baselineShown' | 'baselineBarsDrawn' | 'milestonesOnly'
+    | 'baselineAvailable'
+    | 'canAddTask'
+    | 'baselineShown'
+    | 'baselineBarsDrawn'
+    | 'filter'
+    | 'filterViewOnlyCount'
   >,
   zoomLevel: string,
 ): string {
@@ -266,7 +273,12 @@ export function ladderSignature(
     p.canAddTask,
     p.baselineShown,
     p.baselineBarsDrawn,
-    p.milestonesOnly,
+    // What the Filter zone's rigid parts say: button count, result line, chips or none.
+    p.filter.entries.map((e) => e.label).join(','),
+    p.filter.chipsHidden,
+    p.filter.status,
+    `${p.filter.matching}/${p.filter.total}`,
+    p.filterViewOnlyCount,
     zoomLevel,
   ].join('|');
 }
@@ -283,10 +295,11 @@ export interface ScheduleToolbarV2Props {
   /** True once baseline bars are actually drawable (detail resolved); the legend's Baseline entry keys on it, so it changes the bar's content width. */
   baselineBarsDrawn: boolean;
   onToggleBaseline: () => void;
-  criticalOnly: boolean;
-  onToggleCriticalOnly: () => void;
-  milestonesOnly: boolean;
-  onToggleMilestonesOnly: () => void;
+  /** The shared filter, which this bar mounts as its flexible zone. */
+  filter: ViewFilters;
+  /** The Schedule's own rows for the filter panel, and how many of them are on. */
+  filterViewOnly: ReactNode;
+  filterViewOnlyCount: number;
   /** Is there a selection to group? Disabled, with the act still named, when not. */
   canGroup: boolean;
   /** Absent for a reader without edit rights: the act is then not offered at all. */
@@ -330,8 +343,8 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   const ref = useRef<HTMLDivElement>(null);
   const zoomLevel = useScheduleStore((s) => s.zoomLevel);
   // Everything that changes the bar's CONTENT width without changing its box
-  // (rule 343): the legend gains/loses its Baseline entry, "Filter" becomes
-  // "Filter · 1", and the collapsed Zoom trigger shows the tier name.
+  // (rule 343): the legend gains/loses its Baseline entry, the filter gains a
+  // count, a result line or its first chip, and the collapsed Zoom trigger shows the tier name.
   const signature = ladderSignature(props, zoomLevel);
   const step = useLadderFit(ref, SCHEDULE_V2_LADDER, signature);
   const liveRef = useRef<HTMLSpanElement>(null);
@@ -372,6 +385,21 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
     items.forEach((el, i) => el.setAttribute('tabindex', i === current.current ? '0' : '-1'));
   });
 
+  // The filter's chips come and go without this component rendering (a resize refits
+  // them), and a new chip would arrive as a second tab stop.
+  useEffect(() => {
+    const bar = ref.current;
+    if (!bar) return undefined;
+    const observer = new MutationObserver(() => {
+      const items = rovingItems();
+      const held = items.findIndex((el) => el.getAttribute('tabindex') === '0');
+      current.current = held >= 0 ? held : 0;
+      items.forEach((el, i) => el.setAttribute('tabindex', i === current.current ? '0' : '-1'));
+    });
+    observer.observe(bar, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [rovingItems]);
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     const items = rovingItems();
@@ -399,18 +427,11 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   const demoted = demotedCommands(c, baselineOffered);
   const demotedItems: V2MenuItem[] = demoted.map((d) => {
     if (d === 'today') return { kind: 'item', label: 'Today', onSelect: props.onToday };
-    if (d === 'baseline')
-      return {
-        kind: 'checkbox',
-        label: 'Baseline',
-        checked: props.baselineShown,
-        onSelect: props.onToggleBaseline,
-      };
     return {
       kind: 'checkbox',
-      label: 'Critical only',
-      checked: props.criticalOnly,
-      onSelect: props.onToggleCriticalOnly,
+      label: 'Baseline',
+      checked: props.baselineShown,
+      onSelect: props.onToggleBaseline,
     };
   });
 
@@ -484,7 +505,8 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
       (props.structureExtras?.length ?? 0) +
       (props.actionSections ?? []).reduce((n, sec) => n + sec.items.length, 0),
   });
-  const activeFilters = props.milestonesOnly ? 1 : 0;
+  // A phone gives active chips a row of their own; there is no room beside the actions.
+  const filterOwnRow = props.phone === true && props.filter.entries.length > 0;
 
   return (
     <div
@@ -499,22 +521,21 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
       // `overflow-x-clip`, not `overflow-hidden`: the bar must never spill
       // sideways, but `hidden` also clipped the controls' 44px hit cushions
       // (rule 330) at the bar's top and bottom edge. Menus are portaled.
-      className="flex h-11 shrink-0 items-center gap-2 overflow-x-clip border-b border-neutral-border bg-neutral-surface px-3"
+      className={`flex shrink-0 items-center gap-2 overflow-x-clip border-b border-neutral-border bg-neutral-surface px-3 ${
+        filterOwnRow ? 'min-h-11 flex-wrap py-1' : 'h-11'
+      }`}
     >
-      <V2Menu
-        testId="schedule-v2-filter"
-        align="left"
-        label={activeFilters > 0 ? `Filter · ${activeFilters}` : 'Filter'}
-        accessibleName={activeFilters > 0 ? `Filter, ${activeFilters} active` : 'Filter'}
-        items={[
-          {
-            kind: 'checkbox',
-            label: 'Milestones only',
-            checked: props.milestonesOnly,
-            onSelect: props.onToggleMilestonesOnly,
-          },
-        ]}
-      />
+      <div
+        {...{ [TOOLBAR_FLEX_ATTR]: filterOwnRow ? 'own-row' : '' }}
+        className={`flex min-w-0 ${filterOwnRow ? 'basis-full' : 'flex-1'}`}
+      >
+        <FilterBar
+          view={props.filter}
+          viewOnly={props.filterViewOnly}
+          viewOnlyCount={props.filterViewOnlyCount}
+          compact={!props.phone}
+        />
+      </div>
       {!props.phone && (
         <div className="shrink-0">
           <ZoomControl onFit={props.onFit} collapsed={c.zoom === 'select'} />
@@ -554,18 +575,6 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
           Baseline
         </button>
       )}
-      {c.criticalOnly === 'bar' && (
-        <button
-          type="button"
-          className={`${BTN} ${props.criticalOnly ? BTN_ON : ''}`}
-          aria-pressed={props.criticalOnly}
-          onClick={props.onToggleCriticalOnly}
-          data-testid="schedule-v2-critical-only"
-        >
-          Critical only
-        </button>
-      )}
-      <span {...{ [TOOLBAR_SPACER_ATTR]: '' }} aria-hidden="true" className="flex-1" />
       {c.legend === 'bar' && props.legend('bar')}
       <V2Menu
         testId="schedule-v2-overflow"

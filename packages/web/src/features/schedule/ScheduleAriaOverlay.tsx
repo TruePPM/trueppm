@@ -49,6 +49,7 @@ import { useRowMetrics } from '@/hooks/useRowHeight';
 import { sprintBandByTaskId, type EmptySprintWindow, type SprintBand } from './sprintBands';
 import { rowModeSpeech, type RowMode } from './deliveryModePresentation';
 import { isPinnedByActuals } from './pinnedByActuals';
+import { rowFilterDescription, type ScheduleFilterClassification } from './scheduleRowFilter';
 import type { BuildModeApi } from './buildMode/BuildModeContext';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { formatLagCalendarDays } from './deps/linkTypes';
@@ -307,6 +308,8 @@ interface ScheduleAriaOverlayProps {
    * safe answer rather than the permissive one.
    */
   canEditRow?: (task: Task) => boolean;
+  /** The shared filter's verdict per row, spoken here because the dimming is canvas paint. */
+  rowFilter?: ScheduleFilterClassification;
   containerRef: RefObject<HTMLDivElement | null>;
 }
 
@@ -401,6 +404,7 @@ export function ScheduleAriaOverlay({
   sprintBands,
   emptySprints,
   rowModes,
+  rowFilter,
   authoring = null,
   canEditRow = NO_ROW_IS_EDITABLE,
   containerRef,
@@ -729,6 +733,8 @@ export function ScheduleAriaOverlay({
                   pointerEvents: isFocused ? 'auto' : 'none',
                 }}
               >
+                {/* aria-description is allowed on every role (ARIA 1.3); the rule's data predates it. */}
+                {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
                 <div
                   role="option"
                   data-task-id={task.id}
@@ -740,6 +746,7 @@ export function ScheduleAriaOverlay({
                   )}
                   title={sprintBandByTask.get(task.id)?.name}
                   aria-describedby={depDescId}
+                  aria-description={rowFilter && rowFilterDescription(rowFilter, task.id)}
                   aria-selected={selectedTaskIds.has(task.id)}
                   aria-setsize={tasks.length}
                   aria-posinset={rowIndex + 1}

@@ -134,6 +134,21 @@ will want to hide a column you are not reading, collapse the rail, or drag the
 divider. That order is deliberate — float is the pair a planner consults rather
 than reads on every row, so it is the right thing to spend first.
 
+### Filter the Schedule
+
+**Filter** will open the same panel as the Grid and the Board, with the same fields: search, owner, status, label, overdue, sprint, epic, critical and blocked. A filter set on one of those views will still be on when you switch to the Schedule. Search finds a task by the words in its name or by its reference, such as `T-10` or `PLAT-T-10`. Press `F` to show or hide the chips and `M` to show only your own work.
+
+The Schedule will dim what does not match instead of hiding it, because a hidden predecessor would leave a date with no explanation:
+
+- No row, arrow or date changes. Bars outside the filter are drawn paler and their names lighter. A critical bar keeps its red outline.
+- Tasks that match carry a green mark at the start of the row. A phase that does not match itself says how many of its tasks do, such as **1 of 4 match**, even when it is folded.
+- The count beside **Filter** reads **9 / 41**: nine of the 41 rows match.
+- If nothing matches, nothing is dimmed and the page says **Nothing to highlight — all rows shown at full contrast**.
+
+Two switches in the panel apply to the Schedule only. **Milestones only** removes every row that is not a milestone or a phase. **Only matching rows** removes the dimmed rows; it is off each time you open the page.
+
+A backlog task has no place on the Schedule, so a **Status: Backlog** filter that follows you here stays as a dashed chip and does nothing.
+
 ### On a phone
 
 Below the `md` breakpoint the split-pane canvas gives way to a dedicated
@@ -164,7 +179,7 @@ This section describes the redesigned Schedule page that ships in 0.5 behind the
 In 0.5 the redesigned Schedule page will put a smaller set of controls in its toolbar, and every action of the current toolbar that does not get a control of its own will move into its **More** menu. A few display options are removed rather than moved; they are listed under [Removed from the redesigned page](#removed-from-the-redesigned-page). The redesigned toolbar will hold:
 
 - **Filter**, **Zoom** and **Add task** will always stay in the bar.
-- **Today**, **Baseline** and **Critical only** will sit in the bar when the window has room, and move into the **More** menu as it narrows. **Baseline** will only appear when the project has an active baseline.
+- **Today** and **Baseline** will sit in the bar when the window has room, and move into the **More** menu as it narrows. **Baseline** will only appear when the project has an active baseline.
 - **Group**, **Columns**, **Expand all**, **Dependency links** (show or hide the arrows) and **Export** will live in the **More** menu. Its button will say how many actions it holds, and a control that moved there for lack of room will be listed under **Moved here: no room at this width**.
 - The rest of the current toolbar's actions will be in the **More** menu too, each under the same role as today:
   - **Add**: **Add milestone** and **Add phase**.
@@ -174,13 +189,13 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
   - **Bring work in**: **Import from MS Project…** and **Import from spreadsheet (CSV/Excel)…**.
   - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode**. The redesigned bar has no mode chip, so this row is how you change mode with the preview flag on.
 
-The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. Zoom will first shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **Add task** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off.
+The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. Zoom will first shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **Add task** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off. Filter chips give up room before any control does: they fold to **+N more** first.
 
 The toolbar will be a single stop for the `Tab` key. Use the left and right arrow keys, `Home` and `End` to move between its controls, and `Escape` to close the **More** menu. Inside a menu, the up and down arrow keys move between rows, and every row is 44 pixels tall.
 
 ### On a phone
 
-Below 768 pixels wide the same 44-pixel toolbar will sit above the phone's schedule list, which draws each task as a row with its own bar track. The legend will sit between the toolbar and the list. The toolbar's controls act on the list: **Filter** (**Milestones only**) and **Critical only** narrow it, keeping each row's phase, and **Today** scrolls to the first task still running on or after today and puts focus on it. **Zoom** and **Baseline** are not offered on a phone, because the list always spans the whole project and draws no baseline bars. For the same reason the phone's **More** menu leaves out **Group**, **Ungroup**, **Expand all**, **Dependency links** and **Columns**, which act on the desktop item list and chart.
+Below 768 pixels wide the same toolbar will sit above the phone's schedule list, which draws each task as a row with its own bar track. Active filters take a row of their own above the other controls. The legend will sit between the toolbar and the list. The toolbar's controls act on the list: **Filter** opens as a sheet and dims the rows that do not match, and **Today** scrolls to the first task still running on or after today and puts focus on it. **Zoom** and **Baseline** are not offered on a phone, because the list always spans the whole project and draws no baseline bars. For the same reason the phone's **More** menu leaves out **Group**, **Ungroup**, **Expand all**, **Dependency links** and **Columns**, which act on the desktop item list and chart.
 
 ### Legend and the critical path
 
@@ -201,7 +216,7 @@ The forecast strip under the chart will go away in the redesigned page. The P80 
 
 ### Commit marker and P80 tick
 
-In the marker lane under the timescale, the commitment the forecast is measured against will read **Commit** rather than **Target**, beside the **P80** tick. Hover either label for its definition and the date the forecast was computed (for example, "P80 finish: … The finish date 80% of the simulated schedules finish on or before. As of …"); a screen reader reads the same text from a list of the forecast markers. Both definitions come from the server, from the same forecast the project header shows, so the chart never describes a number differently from the server that computed it. The **Commit** marker only appears when the project has a commitment: an active baseline with dates, or else the program's target date.
+In the marker lane under the timescale, the commitment the forecast is measured against will read **Commit** rather than **Target**, beside the **P80** tick. Hover either label for its definition and the date the forecast was computed (for example, "P80 finish: … The finish date 80% of the simulated schedules finish on or before. As of …"); a screen reader reads the same text from a list of the forecast markers. Both definitions come from the server, from the same forecast the project header shows, so the chart never describes a number differently from the server that computed it. The **P50** and **P95** labels at the top of their lines will show the same date as **as of**, taken from the forecast run on the server. The **Commit** marker only appears when the project has a commitment: an active baseline with dates, or else the program's target date.
 
 ### When the schedule cannot be computed
 
@@ -223,8 +238,9 @@ them. Turn the preview flag off to use them:
 
 - **Focus mode** (**Focus chain** in the current toolbar).
 - The critical-path-only view (**CP only**), which collapses the task list to the
-  critical path. The redesigned toolbar's **Critical only** filter is its
-  critical-path view, and is the current toolbar's **Critical path** bar filter.
+  critical path. The nearest view is **Filter** → **Critical only** with **Only
+  matching rows** on. **Critical only** is also the current toolbar's **Critical
+  path** bar filter, and a link that carries it will still work.
 - Display options for where task names sit on the bar (**name placement**),
   **progress pills** and **sprint bands**.
 
@@ -233,11 +249,9 @@ menu.
 
 ### Not in the redesigned Schedule page yet
 
-These are not part of the redesigned page yet, and no release is promised for any of them, and the two below are tracked in [#5200](https://gitlab.com/trueppm/trueppm/-/issues/5200):
+This is not part of the redesigned page yet, and no release is promised for it:
 
-- Filters other than **Milestones only**. The **Filter** menu holds that one filter for now ([#5200](https://gitlab.com/trueppm/trueppm/-/issues/5200)).
 - Grouping recurring tasks under one row ([#4503](https://gitlab.com/trueppm/trueppm/-/issues/4503)).
-- An as-of date beside the P50 and P95 lines. The **P80** tick and the **Commit** marker carry theirs in their definitions (see [Commit marker and P80 tick](#commit-marker-and-p80-tick)). Tracked in [#5200](https://gitlab.com/trueppm/trueppm/-/issues/5200).
 
 ## Canvas renderer
 
