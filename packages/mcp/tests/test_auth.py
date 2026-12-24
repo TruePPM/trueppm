@@ -181,6 +181,7 @@ async def test_server_registers_read_tool_surface(settings: Settings) -> None:
         "get_resource_allocation",
         "get_resource_contention",
         "get_resource_utilization",
+        "get_allocation_check",
         "get_sprint_burndown",
         "get_sprint_close_request",
         "list_my_work",

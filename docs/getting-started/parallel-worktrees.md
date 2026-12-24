@@ -21,7 +21,11 @@ discipline — stop one session from stomping another's worktree:
 2. **A freshness grace window.** Each worktree is stamped with a `.wt-owner`
    marker at creation. `wt prune` refuses to reap any worktree younger than
    `TRUEPPM_WT_GRACE_MIN` minutes (default **30**) unless you pass `--force`, so
-   an agent mid-startup is protected even before it commits anything.
+   an agent mid-startup is protected even before it commits anything. A worktree
+   whose age cannot be read counts as fresh. After the window, a worktree with no
+   commit made in it since it was created is still kept, also with `--force`: a
+   reused branch starts on a tip that already landed, and a new one may only have
+   been moved onto another branch's commits.
 3. **Per-worktree test database.** `.envrc` exports a unique
    `TRUEPPM_TEST_DB=test_trueppm_wt_<slug>`, so N worktrees each get their **own**
    Postgres test DB. Parallel `pytest` runs no longer collide on a shared
@@ -97,8 +101,10 @@ wt: another agent/worktree is likely on it. Re-run with --force to take it over.
   create the worktree yet, `scripts/wt claim 600` applies the same lock with no
   worktree, so a parallel agent sees the claim immediately. Turn it into a
   worktree later with `wt new` (no `--force` needed — you already hold it).
-- **Release** — `wt remove` and `wt prune` clear the label automatically when the
-  worktree is torn down. If the label cannot be removed (an auth failure or 403),
+- **Release** — `wt remove` clears the label when it tears the worktree down and
+  the issue is closed, and `wt prune` clears it for each pruned branch that had
+  been pushed. For a never-pushed branch, prune leaves the label alone: the branch
+  had no MR of its own, so its issue may still be open. If the label cannot be removed (an auth failure or 403),
   `wt release` exits non-zero, and `wt remove`/`wt prune` warn with the
   `scripts/wt release N` retry command and do not claim a release. To release a `claim` you never turned into a worktree
   (or clear a lock by hand), run `scripts/wt release 600`.
@@ -584,34 +590,93 @@ docker compose down -v && make up   # destroys all local dev data
 is the canonical path. It refuses if your tree has uncommitted tracked
 changes or untracked files beyond the auto-created set (the two symlinks,
 `.envrc`, `.wt-owner`, and `.wt-reservation`). If you really do want to discard
-work, pass `--force` as the second argument. Removing a worktree also releases
+work, pass `--force` as the second argument. If `git status` fails there (a corrupt
+index, say), `wt remove` refuses even with `--force`: run the `git worktree remove
+--force` command the message prints, then release the leftovers by hand with
+`scripts/wt release <issue>` (the `status::wip` label), `scripts/wt prune-dbs` (the
+test database) and `scripts/wt release-reservation <branch>` (reserved numbers; it
+refuses until the branch is deleted). Removing a worktree also releases
 its issue check-out (see [Issue check-out lock](#issue-check-out-lock)), frees
 any ADR/migration numbers it reserved, and drops its Postgres test database (see
 [Test databases](#test-databases)).
 
 **Bulk cleanup after merges:** `scripts/wt prune` (or `make wt-prune`)
 sweeps every worktree whose branch has been merged to `main` and deleted
-on `origin`. Detection works like this:
+on `origin`, plus never-pushed branches whose work already landed through
+another MR. Detection works like this:
 
 1. `git fetch --prune` drops local tracking refs for branches deleted upstream
 2. **Skip anything inside the freshness grace window** — a worktree younger than
    `TRUEPPM_WT_GRACE_MIN` minutes (default 30) is never reaped, so an agent
    mid-startup is safe (override with `--force`)
-3. For each remaining worktree, check that its branch (a) had an upstream, (b) no
-   longer has one on `origin`, and (c) has its work in `origin/main`. Any one of
-   these proves (c):
+3. For each remaining worktree whose branch had an upstream, check that it (a) no
+   longer has one on `origin` and (b) has its work in `origin/main`. Any one of
+   these proves (b):
    - the local tip is an ancestor of `origin/main` (a merge-commit merge)
    - the local tip was rewritten after its last push (an amend, a local rebase,
      a GitLab server-side rebase), but `git cherry` finds every one of the
      branch's patches already in `origin/main`
    - GitLab has a merged MR from the branch whose head SHA is exactly the local
      tip (a squash merge; needs `glab`)
+   - the local tip was the head of an earlier version of a merged MR from the
+     branch (the MR was rebased before it merged, and a commit's patch changed;
+     needs `glab`)
 
    If none holds, prune warns `local commits NOT in origin/main` and keeps the
-   worktree. That now means real unmerged work, so check it before forcing.
+   worktree, so check it before forcing.
+
+   A branch with no upstream (never pushed) is removed only when it has at least
+   one commit of its own, `git cherry` finds every one of them already in
+   `origin/main` (they were cherry-picked into another MR), it has no merge
+   commits and no commit without changes, and no branch of that name is on
+   `origin`. A fresh `wt new` with no commits is always kept.
+
+   Whichever way the work landed, a worktree with no commit made in it since it
+   was created is kept, also with `--force`, and reported as `no commit since this
+   worktree was created`. This protects a session that has not committed yet. On a
+   reopened issue, `wt new` reuses the branch that prune kept, and its tip already
+   counts as landed. A new worktree moved onto another branch's commits
+   (`merge --ff-only`, `reset --hard`, `rebase`) counts as landed once those
+   commits do. Prune reads this from the worktree's own `HEAD` reflog, so it also
+   keeps a finished worktree whose commits were all made elsewhere, or where a
+   `git reset` to another commit or a branch switch came after the last commit.
+   It also keeps a worktree whose branch was renamed after its last commit, or
+   with an aborted `git am` after it, and every worktree in a repository that uses
+   the reftable ref format. To drop one of these, use `scripts/wt remove <issue>`.
+
+   One case is not protected: any rebase that drops all of your own commits (an
+   interactive rebase, `git rebase --skip`, or a plain rebase onto a branch that
+   already has them), including `git rebase <upstream> <other-branch>`, which
+   switches the worktree to that branch. If what is left has landed, prune removes
+   the worktree, so lock it until you commit again.
+
+   Two landed cases cannot be proven and are kept: a branch rebased locally
+   before its first push and then changed by a conflict, and a bundled commit
+   whose patch changed on the way in. Compare them with `git range-diff`.
+
+   A match shows that the work was in the MR, not that all of it landed: a commit
+   dropped from the MR before it merged stays only on the local branch. `git
+   cherry` also ignores whitespace-only differences. Prune never deletes the local
+   branch, so the commits can be recovered; ignored files in a removed worktree
+   cannot.
 4. Apply the same safety guards as `wt remove` — refuse to drop worktrees
    with uncommitted local work (override with `--force` if you really mean it).
    A tracked `.envrc`, `.wt-owner`, or `.wt-reservation` does not count as work.
+   A locked worktree (`git worktree lock`) is always kept, also with `--force`:
+   unlock it first if nobody is using it. A worktree whose `git status` fails (a
+   corrupt index, for example) is kept too, also with `--force`, and reported as
+   `could not read the worktree status`.
+
+   If git cannot remove a worktree for any other reason, prune leaves its test
+   database, reservations and check-out in place, counts it as kept, and goes on
+   with the rest. The message says which of two things happened:
+   - `could not remove the worktree`: it is still registered, and the next prune
+     tries again.
+   - `only partly removed; git no longer tracks it`: git deleted some of its files,
+     then failed (on a read-only directory, for example). No later prune sees it, so
+     delete the directory by hand. Then `scripts/wt release <issue>`,
+     `scripts/wt prune-dbs` and `scripts/wt release-reservation <branch>` clear what
+     it left; the last one works only once the local branch is deleted.
 5. Drop each pruned worktree's test database, subject to the same guards as
    `wt remove` (see [Test databases](#test-databases))
 6. Report what got pruned, what was skipped, and what was kept

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast/toast';
 import type { TaskAssignment } from '@/types';
+import type { CapacitySource } from '@/features/resource/resourceUtils';
 
 interface ApiTaskResource {
   id: string;
@@ -25,6 +26,11 @@ export interface AssignmentWarning {
   resource_id: string;
   resource_name: string;
   detail: string;
+  /** `resource_overallocated` only: the load, its day, and the capacity it exceeds. */
+  peak_units?: string;
+  peak_date?: string | null;
+  max_units?: string;
+  max_units_source?: CapacitySource;
   /** Comma-separated task ids, present only on `assignment_not_unit_tracked`. */
   task_ids?: string;
 }

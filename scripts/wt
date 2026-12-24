@@ -43,10 +43,40 @@
 #                                         is still open — e.g. removed without merging).
 #   scripts/wt prune                      Remove worktrees whose branches were merged
 #                                         to main and deleted on origin — including a
-#                                         tip rewritten after its last push, or a
-#                                         squash merge. Refuses to remove worktrees
-#                                         with uncommitted work. Releases each pruned
-#                                         worktree's check-out, then sweeps: removes
+#                                         tip rewritten after its last push, a
+#                                         squash merge, or an MR rebased before it
+#                                         merged (the local tip is an earlier version
+#                                         of it). Also removes a never-pushed branch
+#                                         whose every commit is already in main by
+#                                         patch (bundled into another MR). Kept, check
+#                                         with `git range-diff`: a branch rebased
+#                                         locally before its first push and changed by
+#                                         a conflict, and a bundled commit whose patch
+#                                         changed. Never deletes the local branch.
+#                                         Refuses to remove worktrees with
+#                                         uncommitted work. A locked worktree (`git
+#                                         worktree lock`) is always kept, also with
+#                                         --force. So is one whose `git status` fails,
+#                                         and one with no commit made in it since it
+#                                         was created (a reused branch, or one only
+#                                         moved onto commits made elsewhere);
+#                                         `wt remove` still removes the last. Kept the
+#                                         same way: a branch renamed after its last
+#                                         commit, and every worktree of a repository
+#                                         using the reftable ref format. NOT protected:
+#                                         any rebase that drops all your own commits
+#                                         (interactive, --skip, or onto a branch that
+#                                         already has them), also `git rebase
+#                                         <upstream> <other-branch>`, which switches
+#                                         the worktree to that branch; lock the
+#                                         worktree until you commit again.
+#                                         If git cannot remove a worktree, prune
+#                                         reports it and goes on: it is kept, or, when
+#                                         git deleted part of it and no longer tracks
+#                                         it, named for you to delete by hand. Releases
+#                                         each pruned worktree's check-out (not for a
+#                                         never-pushed branch: its issue may be open),
+#                                         then sweeps: removes
 #                                         status::wip from EVERY closed issue still
 #                                         carrying it (bare `claim`s, one branch that
 #                                         closed several issues, worktrees removed by
@@ -75,7 +105,8 @@
 #      deleted branch — the bug that made `wt prune` reap fresh worktrees.
 #   2. Each worktree carries a `.wt-owner` marker; `wt prune` honors a freshness
 #      grace window (TRUEPPM_WT_GRACE_MIN, default 30) and refuses to reap a
-#      worktree younger than it unless --force.
+#      worktree younger than it, or of unknown age, unless --force. A worktree whose
+#      last commit is older than the worktree itself is never reaped.
 #   3. Each worktree gets its OWN Postgres test DB (TRUEPPM_TEST_DB in .envrc), so
 #      parallel `pytest` runs never collide — no external mutex required. That DB
 #      is dropped by `wt remove`/`wt prune`: pytest-django only drops it on a
@@ -383,12 +414,13 @@ worktree_age_seconds() {
   printf '%s' "$(( $(date +%s) - created ))"
 }
 
-# True (0) if the worktree at $1 was created within the grace window.
+# True (0) if the worktree at $1 was created within the grace window, or if its age
+# cannot be read (a damaged marker, a creation time in the future): keep it.
 within_grace() {
   local age
   (( WT_GRACE_SEC > 0 )) || return 1
   age="$(worktree_age_seconds "$1")"
-  [[ "$age" =~ ^[0-9]+$ ]] || return 1
+  [[ "$age" =~ ^[0-9]+$ ]] || return 0
   (( age < WT_GRACE_SEC ))
 }
 
@@ -1112,6 +1144,26 @@ cmd_list() {
   fi
 }
 
+# Count the entries of `git status --porcelain` text $1 into three globals:
+# LOCAL_TRACKED (changes to tracked files), LOCAL_HARNESS (changes to a TRACKED
+# .envrc/.wt-owner/.wt-reservation, committed by a stray `git add -A`) and
+# LOCAL_UNTRACKED (untracked, beyond the files wt itself creates). Plain bash, no
+# pipeline: a failed grep or awk would read as a count of zero, that is, as clean.
+count_local_work() {
+  local line
+  LOCAL_TRACKED=0 LOCAL_HARNESS=0 LOCAL_UNTRACKED=0
+  while IFS= read -r line; do
+    case "$line" in
+      '') ;;
+      '?? .envrc'|'?? .wt-owner'|'?? .wt-reservation') ;;
+      '?? packages/api/.venv'|'?? packages/web/node_modules') ;;
+      '?? '*) LOCAL_UNTRACKED=$((LOCAL_UNTRACKED + 1)) ;;
+      ???.envrc|???.wt-owner|???.wt-reservation) LOCAL_HARNESS=$((LOCAL_HARNESS + 1)) ;;
+      *) LOCAL_TRACKED=$((LOCAL_TRACKED + 1)) ;;
+    esac
+  done <<< "$1"
+}
+
 cmd_remove() {
   [[ $# -ge 1 ]] || die "usage: wt remove <issue|name>"
   local needle="$1"
@@ -1129,22 +1181,21 @@ cmd_remove() {
 
   local force="${2:-}"
   if [[ -d "$path" ]]; then
+    # One status call, exit code checked: a failed one (a corrupt index) must not
+    # read as clean. --untracked-files=normal overrides status.showUntrackedFiles=no.
+    local status_text
+    status_text="$(git -C "$path" status --porcelain --untracked-files=normal)" \
+      || die "could not read the status of $path — not removed, even with --force. If its files can go: git worktree remove --force '$path' — then release the leftovers by hand: wt release ${rm_issue:-<issue>} (status::wip label), wt prune-dbs (test DB), wt release-reservation ${rm_branch:-<branch>} (reserved numbers; only once the branch is deleted)."
+    count_local_work "$status_text"
     # Tracked changes (staged or unstaged) — never auto-removable.
-    local tracked_dirty
-    tracked_dirty="$(git -C "$path" status --porcelain --untracked-files=no 2>/dev/null | wc -l | tr -d ' ')"
+    local tracked_dirty=$(( LOCAL_TRACKED + LOCAL_HARNESS ))
     if (( tracked_dirty > 0 )) && [[ "$force" != "--force" ]]; then
       die "$path has $tracked_dirty uncommitted change(s) to tracked files. Commit/push first, or re-run with --force."
     fi
     # Untracked files — auto-created ones (.envrc + our two symlinks) are
     # expected; anything else is the user's work-in-progress that we should
     # refuse to drop silently.
-    local unexpected_untracked
-    # grep -v exits 1 on no-match, which combined with pipefail would kill the
-    # script. Trailing `|| true` keeps the count at 0 in the clean case.
-    unexpected_untracked="$( ( git -C "$path" status --porcelain 2>/dev/null \
-      | awk '/^\?\? / {print $2}' \
-      | grep -Ev '^(\.envrc|\.wt-owner|\.wt-reservation|packages/api/\.venv|packages/web/node_modules)$' \
-      || true ) | wc -l | tr -d ' ')"
+    local unexpected_untracked="$LOCAL_UNTRACKED"
     if (( unexpected_untracked > 0 )) && [[ "$force" != "--force" ]]; then
       die "$path has $unexpected_untracked untracked file(s) beyond the auto-created set. Stash/commit them, or re-run with --force."
     fi
@@ -1188,22 +1239,131 @@ cmd_remove() {
   fi
 }
 
-# True (0) if GitLab has a MERGED MR from branch $1 whose head SHA is exactly $2.
+# True (0) if GitLab has a MERGED MR from branch $1 into main whose head SHA is
+# exactly $2.
 # Every failure — glab offline, unauthenticated, unparseable output — is a 1, so
 # a lookup that cannot answer keeps the worktree rather than reaping it.
 merged_mr_has_sha() {
   local branch="$1" tip="$2" enc
   enc="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$branch" 2>/dev/null || true)"
   [[ -n "$enc" ]] || return 1
-  ( cd "$REPO_ROOT" && glab api "projects/:id/merge_requests?state=merged&source_branch=${enc}" 2>/dev/null ) \
-    | python3 -c '
+  local raw
+  # Exit code checked before parsing: partial output from a failed call is not a match.
+  raw="$(cd "$REPO_ROOT" && glab api "projects/:id/merge_requests?state=merged&source_branch=${enc}&target_branch=main" </dev/null 2>/dev/null)" || return 1
+  python3 -c '
 import json, sys
 try:
     mrs = json.load(sys.stdin)
+    ok = any(
+        isinstance(m, dict)
+        and m.get("sha") == sys.argv[1]
+        and m.get("state", "merged") == "merged"
+        and m.get("target_branch", "main") == "main"
+        for m in mrs
+    )
 except Exception:
     sys.exit(1)
-sys.exit(0 if any(isinstance(m, dict) and m.get("sha") == sys.argv[1] for m in mrs) else 1)
-' "$tip" 2>/dev/null
+sys.exit(0 if ok else 1)
+' "$tip" <<< "$raw" 2>/dev/null
+}
+
+# True (0) if exactly $2 was the head of ANY version of a merged MR from branch $1
+# into main. GitLab records a version per push, so a match proves this local tip
+# was in the MR before someone rebased and merged it. Every failure is a 1: keep
+# the worktree. glab reads </dev/null because cmd_prune calls this inside its
+# `while read` loop, where it would otherwise eat the worktree list.
+merged_mr_had_version_sha() {
+  local branch="$1" tip="$2" enc raw iids iid
+  enc="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$branch" 2>/dev/null || true)"
+  [[ -n "$enc" ]] || return 1
+  raw="$(cd "$REPO_ROOT" && glab api "projects/:id/merge_requests?state=merged&source_branch=${enc}&target_branch=main" </dev/null 2>/dev/null)" || return 1
+  iids="$(python3 -c '
+import json, sys
+try:
+    for m in json.load(sys.stdin):
+        if (isinstance(m, dict) and type(m.get("iid")) is int
+                and m.get("state", "merged") == "merged"
+                and m.get("target_branch", "main") == "main"):
+            print(m["iid"])
+except Exception:
+    sys.exit(1)
+' <<< "$raw" 2>/dev/null)" || return 1
+  for iid in $iids; do
+    raw="$(cd "$REPO_ROOT" && glab api "projects/:id/merge_requests/${iid}/versions?per_page=100" </dev/null 2>/dev/null)" || return 1
+    if python3 -c '
+import json, sys
+try:
+    ok = any(isinstance(v, dict) and v.get("head_commit_sha") == sys.argv[1]
+             for v in json.load(sys.stdin))
+except Exception:
+    sys.exit(1)
+sys.exit(0 if ok else 1)
+' "$tip" <<< "$raw" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# True (0) if never-pushed branch $1 has commits of its own and every one is
+# already in main by patch (cherry-picked into another MR). A branch with no
+# commits is a fresh `wt new`, not landed work, so ancestry is never accepted
+# here. `git cherry` omits merge commits, so one makes the answer unknown. So does
+# a commit with the same tree as its parent: any two empty commits share a patch.
+# A failing git command is "not landed".
+unpushed_branch_landed() {
+  local branch="$1" cherry merges commits c tree parent_tree
+  cherry="$(git -C "$REPO_ROOT" cherry origin/main "$branch" 2>/dev/null)" || return 1
+  # Pattern match, not `| grep -q`: see branch_merged_how.
+  [[ -n "$cherry" && $'\n'"$cherry" != *$'\n+'* ]] || return 1
+  merges="$(git -C "$REPO_ROOT" rev-list --merges --count "origin/main..${branch}" 2>/dev/null)" || return 1
+  [[ "$merges" == "0" ]] || return 1
+  commits="$(git -C "$REPO_ROOT" rev-list "origin/main..${branch}" 2>/dev/null)" || return 1
+  for c in $commits; do
+    tree="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "${c}^{tree}" 2>/dev/null)" || return 1
+    parent_tree="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "${c}^1^{tree}" 2>/dev/null)" || return 1
+    [[ "$tree" != "$parent_tree" ]] || return 1
+  done
+}
+
+# True (0) if worktree $1 holds no commit made in it since it was created: prune must keep it,
+# because its session may not have committed yet. Two checks on the worktree's own HEAD reflog,
+# and either one keeps it:
+#   - HEAD's commit is older than the first entry, the worktree's creation. A reopened issue
+#     starts so: prune keeps the branch ref, `wt new` reuses it, and its tip already landed.
+#     An equal time is not older.
+#   - no entry made a commit here that the branch still carries. A session that moved a new
+#     worktree onto a sibling's newer commits (merge --ff-only, reset, rebase) has none. A rebase
+#     entry does not count: it replays a sibling's commits too. A move that does not build on the
+#     old HEAD (reset, switching branch, update-ref) leaves earlier commits behind, so the count
+#     starts again; any message not known to build on it is treated as such a move. An
+#     aborted rebase restores the count from before it; an aborted `git am` resets it to zero
+#     (a false keep).
+# Not caught: a rebase that drops all the worktree's own commits, including
+# `git rebase <upstream> <other-branch>`, which switches branch without a checkout entry.
+# If anything cannot be read the answer is true: a false keep only wastes disk.
+worktree_has_no_new_commit() {
+  local path="$1" log head_time created made
+  head_time="$(git -C "$path" log -1 --no-show-signature --format=%ct 2>/dev/null)" || return 0
+  log="$(git -C "$path" rev-parse --path-format=absolute --git-path logs/HEAD 2>/dev/null)" || return 0
+  created="$(LC_ALL=C sed -n '1s/^[^>]*> \([0-9][0-9]*\) .*/\1/p' "$log" 2>/dev/null)" || return 0
+  [[ "$head_time" =~ ^[0-9]+$ && "$created" =~ ^[0-9]+$ ]] || return 0
+  (( head_time >= created )) || return 0
+  # An entry is "<old sha> <new sha> <ident> <time> <zone><TAB><message>".
+  made="$(LC_ALL=C awk '
+    { tab = index($0, "\t"); msg = tab ? substr($0, tab + 1) : "" }
+    # An abort moves HEAD back: what was made since the start is gone again.
+    msg ~ /^(rebase|pull).* [(]start[)]: / { saved = made }
+    msg ~ /^rebase [(]abort[)]: / { made = saved }
+    msg == "am --abort" { made = 0 }
+    msg ~ /^checkout: / { split(msg, w, " "); if (w[4] != w[6]) made = 0; next }
+    $1 != $2 && msg !~ /^(commit|cherry-pick|revert|am|merge|pull|rebase)[: ]/ { made = 0 }
+    msg == "cherry-pick: fast-forward" { next }
+    msg ~ /^(commit|commit [(]initial[)]|commit [(]amend[)]|cherry-pick|revert|am): / { made = 1 }
+    END { print made + 0 }
+  ' "$log" 2>/dev/null)" || return 0
+  [[ "$made" == "1" ]] || return 0
+  return 1
 }
 
 # How branch $1's work reached origin/main, or empty if that cannot be shown (#3747).
@@ -1215,6 +1375,12 @@ sys.exit(0 if any(isinstance(m, dict) and m.get("sha") == sys.argv[1] for m in m
 #              `git cherry` finds every one of the branch's patches already there.
 #   mr       — a GitLab MR from this branch merged with this exact head SHA. Covers
 #              a squash merge, whose one combined commit matches no single patch.
+#   version  — the tip was the head of an earlier version of a merged MR from this
+#              branch (#5509). Covers an MR rebased elsewhere before merging, where
+#              a conflict or shifted context changed a patch.
+#
+# A branch rebased locally before its first push and then changed by a conflict
+# matches none of these and is kept; compare it with `git range-diff`.
 #
 # The ancestor test alone kept every rewritten tip forever with a false "local
 # commits NOT in origin/main" — the reason merged worktrees piled up past the cap.
@@ -1226,14 +1392,17 @@ branch_merged_how() {
   # `+` marks a commit whose patch is NOT in main. Matched with a pattern, not
   # `printf | grep -q`: under pipefail grep's early exit can SIGPIPE the printf,
   # and a negated failing pipeline would read as "no + lines" — a false prune.
-  cherry="$(git -C "$REPO_ROOT" cherry origin/main "$branch" 2>/dev/null || true)"
-  if [[ -n "$cherry" && $'\n'"$cherry" != *$'\n+'* ]]; then
+  # The exit code counts too: a cherry that died early did not print every line.
+  if cherry="$(git -C "$REPO_ROOT" cherry origin/main "$branch" 2>/dev/null)" \
+      && [[ -n "$cherry" && $'\n'"$cherry" != *$'\n+'* ]]; then
     printf 'patch'; return 0
   fi
   lock_available || return 0
   tip="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "$branch" 2>/dev/null || true)"
   if [[ -n "$tip" ]] && merged_mr_has_sha "$branch" "$tip"; then
     printf 'mr'
+  elif [[ -n "$tip" ]] && merged_mr_had_version_sha "$branch" "$tip"; then
+    printf 'version'
   fi
   return 0
 }
@@ -1305,6 +1474,15 @@ prune_sweep_tracker() {
   return 0
 }
 
+# True (0) if the worktree at $1 is locked (`git worktree lock`). The path goes
+# through the environment: `awk -v` would rewrite backslashes in it.
+worktree_is_locked() {
+  git -C "$REPO_ROOT" worktree list --porcelain | WT_LOCKED_PATH="$1" awk '
+    /^worktree / { cur = ($0 == "worktree " ENVIRON["WT_LOCKED_PATH"]) }
+    cur && /^locked( |$)/ { found = 1 }
+    END { exit !found }'
+}
+
 cmd_prune() {
   # Remove worktrees whose branches have been merged and deleted on origin.
   # Conservative by default: refuses to remove a worktree with uncommitted
@@ -1332,6 +1510,13 @@ cmd_prune() {
       continue
     fi
 
+    # A lock says someone is using the worktree, so --force does not override it.
+    if worktree_is_locked "$path"; then
+      dim "  $branch: locked — skipped"
+      kept=$((kept + 1))
+      continue
+    fi
+
     # Grace window: never reap a very fresh worktree. A parallel agent may be
     # mid-startup with nothing committed or pushed yet — the classic false-prune
     # that stomps another session's work. --force overrides.
@@ -1341,11 +1526,16 @@ cmd_prune() {
       continue
     fi
 
-    # Did this branch ever have an upstream? If not, it's local-only WIP.
+    # Did this branch ever have an upstream? If not, it's local-only WIP, unless
+    # every commit on it already reached main through another MR.
+    local never_pushed=""
     if ! git -C "$REPO_ROOT" config --get "branch.${branch}.remote" >/dev/null 2>&1; then
-      dim "  $branch: never pushed — skipped"
-      kept=$((kept + 1))
-      continue
+      if ! unpushed_branch_landed "$branch"; then
+        dim "  $branch: never pushed — skipped"
+        kept=$((kept + 1))
+        continue
+      fi
+      never_pushed=1
     fi
 
     # Does the remote branch still exist? (origin/<branch> resolvable.)
@@ -1355,11 +1545,11 @@ cmd_prune() {
       continue
     fi
 
-    # Remote gone. Did the branch's work reach origin/main? If that cannot be
+    # Not on origin. Did the branch's work reach origin/main? If that cannot be
     # shown, the branch may have been deleted without merging — refuse to drop
     # the work silently.
-    local merged_how merged_note=""
-    merged_how="$(branch_merged_how "$branch")"
+    local merged_how="unpushed" merged_note=""
+    [[ -n "$never_pushed" ]] || merged_how="$(branch_merged_how "$branch")"
     if [[ -z "$merged_how" ]]; then
       warn "  $branch: remote gone but local commits NOT in origin/main — skipped (inspect with 'git cherry origin/main $branch'; 'wt remove <issue> --force' if intentional)"
       kept=$((kept + 1))
@@ -1368,21 +1558,34 @@ cmd_prune() {
     case "$merged_how" in
       patch) merged_note="; local tip rewritten after push, every patch already in main" ;;
       mr)    merged_note="; merged MR head matches the local tip" ;;
+      version) merged_note="; local tip is an earlier version of the merged MR" ;;
     esac
+
+    # Also under --force. The work landed, but maybe none of it was made here: a reused
+    # branch starts on a landed tip, a new one can be moved onto a sibling's commits, and
+    # its session may not have committed yet.
+    if worktree_has_no_new_commit "$path"; then
+      dim "  $branch: no commit since this worktree was created — skipped"
+      kept=$((kept + 1))
+      continue
+    fi
 
     # Safe to consider for removal. Apply the same dirty-check as cmd_remove,
     # except that a TRACKED .envrc/.wt-owner/.wt-reservation (committed by a
     # stray `git add -A`) still counts as a harness file wt rewrites per
     # worktree, not as work — otherwise such a worktree is never reaped.
-    local tracked_dirty unexpected_untracked
-    tracked_dirty="$( ( git -C "$path" status --porcelain --untracked-files=no 2>/dev/null \
-      | awk '{print $NF}' \
-      | grep -Ev '^(\.envrc|\.wt-owner|\.wt-reservation)$' \
-      || true ) | wc -l | tr -d ' ')"
-    unexpected_untracked="$( ( git -C "$path" status --porcelain 2>/dev/null \
-      | awk '/^\?\? / {print $2}' \
-      | grep -Ev '^(\.envrc|\.wt-owner|\.wt-reservation|packages/api/\.venv|packages/web/node_modules)$' \
-      || true ) | wc -l | tr -d ' ')"
+    # One status call, exit code checked, also under --force: a failed one (a
+    # corrupt index) must not read as clean. --untracked-files=normal overrides
+    # status.showUntrackedFiles=no.
+    local status_text tracked_dirty unexpected_untracked
+    if ! status_text="$(git -C "$path" status --porcelain --untracked-files=normal)"; then
+      warn "  $branch: could not read the worktree status — kept"
+      kept=$((kept + 1))
+      continue
+    fi
+    count_local_work "$status_text"
+    tracked_dirty="$LOCAL_TRACKED"
+    unexpected_untracked="$LOCAL_UNTRACKED"
 
     if [[ "$force" != "--force" ]] && (( tracked_dirty > 0 || unexpected_untracked > 0 )); then
       warn "  $branch: merged but has local work (tracked=$tracked_dirty, untracked=$unexpected_untracked) — skipped (use --force to drop)"
@@ -1393,24 +1596,48 @@ cmd_prune() {
     # Same as cmd_remove: the test DB name lives in .envrc, which the removal
     # below deletes, so read it first (#3270).
     local prune_test_db
-    prune_test_db="$(worktree_test_db "$path")"
-    git -C "$REPO_ROOT" worktree remove --force "$path"
-    ok "  $branch: removed (merged to main, remote gone${merged_note})"
+    # An unreadable .envrc only loses the DB name (`wt prune-dbs` finds it later).
+    prune_test_db="$(worktree_test_db "$path" || true)"
+    # One worktree git cannot remove must not end the run under `set -e`. Keep
+    # its test DB, reservations and issue lock. git unregisters a worktree even
+    # when deleting its files failed half way (a read-only directory), and prune
+    # never lists such a path again: say so now. An unreadable list is "still listed".
+    if ! git -C "$REPO_ROOT" worktree remove --force "$path"; then
+      local listed
+      if listed="$(git -C "$REPO_ROOT" worktree list --porcelain)" \
+          && [[ -n "$listed" && $'\n'"$listed"$'\n' != *$'\n'"worktree $path"$'\n'* ]]; then
+        # STDOUT, not warn: a caller may hide stderr, and no later prune lists
+        # this path again.
+        say "wt:   $branch: only partly removed; git no longer tracks it — delete $path by hand"
+      else
+        warn "  $branch: could not remove the worktree — kept"
+      fi
+      kept=$((kept + 1))
+      continue
+    fi
+    if [[ -n "$never_pushed" ]]; then
+      # No "remote gone" here: mass_merge reads it as "this branch's own MR merged".
+      ok "  $branch: removed (merged to main, never pushed; every patch already in main)"
+    else
+      ok "  $branch: removed (merged to main, remote gone${merged_note})"
+    fi
     drop_worktree_test_dbs "$prune_test_db"
     # Free any numbers this branch reserved (merged ADRs/migrations are now on disk;
     # unused reservations should not linger and block reuse).
     ledger_release_branch "$branch"
-    # Release the issue check-out for the pruned branch (best-effort).
+    # Release the issue check-out for the pruned branch (best-effort). Not for a
+    # never-pushed one: it had no MR of its own, so its issue may still be open. The
+    # closing sweep releases it if the issue is closed.
     local prune_issue
     prune_issue="$(issue_from_branch "$branch")"
-    if [[ -n "$prune_issue" ]] && lock_available; then
+    if [[ -z "$never_pushed" && -n "$prune_issue" ]] && lock_available; then
       clear_lock "$prune_issue" "$branch"
       if [[ "$CLEAR_LOCK_RC" -ne 0 ]]; then
         warn "  #$prune_issue: could not release '$WT_LOCK_LABEL'; run: scripts/wt release $prune_issue"
       fi
     fi
     pruned=$((pruned + 1))
-  done < <(git -C "$REPO_ROOT" worktree list --porcelain | awk '/^worktree /{print $2}')
+  done < <(git -C "$REPO_ROOT" worktree list --porcelain | sed -n 's/^worktree //p')
 
   prune_sweep_tracker
 

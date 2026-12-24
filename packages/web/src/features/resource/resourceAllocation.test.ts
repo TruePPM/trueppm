@@ -9,6 +9,9 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  capacityForTask,
+  capacityOn,
+  dayCapacityHours,
   detectOverallocatedAssignments,
   detectOverallocationWeekRange,
   isoWeekNumber,
@@ -19,7 +22,24 @@ import {
   isoWeekMonday,
   isoWeekSunday,
 } from './resourceUtils';
-import type { AllocationTask, AllocationResponse } from './resourceUtils';
+import type { AllocationTask, AllocationResponse, ResourceCapacity } from './resourceUtils';
+
+const FULL_TIME: ResourceCapacity = { max_units: '1.00' };
+
+/** Full time, except 50% from Mon 2026-04-13 to Fri 2026-04-17 inclusive (#5113). */
+const HALF_IN_W16: ResourceCapacity = {
+  max_units: '0.50',
+  capacity_periods: [
+    { start: null, end: '2026-04-12', max_units: '1.00', max_units_source: 'resource_default' },
+    {
+      start: '2026-04-13',
+      end: '2026-04-17',
+      max_units: '0.50',
+      max_units_source: 'member_availability',
+    },
+    { start: '2026-04-18', end: null, max_units: '1.00', max_units_source: 'resource_default' },
+  ],
+};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -56,22 +76,22 @@ function makeTask(
 
 describe('detectOverallocatedAssignments', () => {
   it('returns empty set when no tasks', () => {
-    expect(detectOverallocatedAssignments([], 1.0).size).toBe(0);
+    expect(detectOverallocatedAssignments([], FULL_TIME).size).toBe(0);
   });
 
   it('single task within max_units is not flagged', () => {
     const tasks = [makeTask('a1', '2026-03-02', '2026-03-06', '0.50')];
-    expect(detectOverallocatedAssignments(tasks, 1.0).size).toBe(0);
+    expect(detectOverallocatedAssignments(tasks, FULL_TIME).size).toBe(0);
   });
 
   it('single task at exactly max_units is not flagged', () => {
     const tasks = [makeTask('a1', '2026-03-02', '2026-03-06', '1.00')];
-    expect(detectOverallocatedAssignments(tasks, 1.0).size).toBe(0);
+    expect(detectOverallocatedAssignments(tasks, FULL_TIME).size).toBe(0);
   });
 
   it('single task exceeding max_units alone is flagged', () => {
     const tasks = [makeTask('a1', '2026-03-02', '2026-03-06', '1.50')];
-    const result = detectOverallocatedAssignments(tasks, 1.0);
+    const result = detectOverallocatedAssignments(tasks, FULL_TIME);
     expect(result.has('a1')).toBe(true);
   });
 
@@ -81,7 +101,7 @@ describe('detectOverallocatedAssignments', () => {
       makeTask('a1', '2026-03-02', '2026-03-04', '0.50'),
       makeTask('a2', '2026-03-05', '2026-03-06', '0.50'),
     ];
-    expect(detectOverallocatedAssignments(tasks, 1.0).size).toBe(0);
+    expect(detectOverallocatedAssignments(tasks, FULL_TIME).size).toBe(0);
   });
 
   it('two overlapping tasks that together exceed max_units are both flagged', () => {
@@ -90,7 +110,7 @@ describe('detectOverallocatedAssignments', () => {
       makeTask('a1', '2026-03-02', '2026-03-06', '0.75'),
       makeTask('a2', '2026-03-02', '2026-03-06', '0.75'),
     ];
-    const result = detectOverallocatedAssignments(tasks, 1.0);
+    const result = detectOverallocatedAssignments(tasks, FULL_TIME);
     expect(result.has('a1')).toBe(true);
     expect(result.has('a2')).toBe(true);
   });
@@ -101,7 +121,7 @@ describe('detectOverallocatedAssignments', () => {
       makeTask('a1', '2026-03-02', '2026-03-05', '0.75'),
       makeTask('a2', '2026-03-05', '2026-03-07', '0.75'),
     ];
-    const result = detectOverallocatedAssignments(tasks, 1.0);
+    const result = detectOverallocatedAssignments(tasks, FULL_TIME);
     expect(result.has('a1')).toBe(true);
     expect(result.has('a2')).toBe(true);
   });
@@ -112,19 +132,19 @@ describe('detectOverallocatedAssignments', () => {
       makeTask('a1', '2026-03-02', '2026-03-06', '0.30'),
       makeTask('a2', '2026-03-02', '2026-03-06', '0.40'),
     ];
-    expect(detectOverallocatedAssignments(tasks, 1.0).size).toBe(0);
+    expect(detectOverallocatedAssignments(tasks, FULL_TIME).size).toBe(0);
   });
 
   it('tasks with null early_start or early_finish are ignored', () => {
     const tasks = [makeTask('a1', null, null, '1.50'), makeTask('a2', '2026-03-02', null, '1.50')];
     // No scheduled spans → nothing to overallocate
-    expect(detectOverallocatedAssignments(tasks, 1.0).size).toBe(0);
+    expect(detectOverallocatedAssignments(tasks, FULL_TIME).size).toBe(0);
   });
 
   it('respects fractional max_units (part-time resource)', () => {
     // Resource at 0.5 max_units; task at 0.6 → overallocated
     const tasks = [makeTask('a1', '2026-03-02', '2026-03-06', '0.60')];
-    const result = detectOverallocatedAssignments(tasks, 0.5);
+    const result = detectOverallocatedAssignments(tasks, { max_units: '0.50' });
     expect(result.has('a1')).toBe(true);
   });
 });
@@ -224,12 +244,12 @@ describe('isoWeekNumber', () => {
 
 describe('detectOverallocationWeekRange', () => {
   it('returns null when no tasks', () => {
-    expect(detectOverallocationWeekRange([], 1.0)).toBeNull();
+    expect(detectOverallocationWeekRange([], FULL_TIME)).toBeNull();
   });
 
   it('returns null when resource is within capacity', () => {
     const tasks = [makeTask('a1', '2026-04-27', '2026-05-03', '0.80')];
-    expect(detectOverallocationWeekRange(tasks, 1.0)).toBeNull();
+    expect(detectOverallocationWeekRange(tasks, FULL_TIME)).toBeNull();
   });
 
   it('returns single week label when only one week is over-allocated', () => {
@@ -238,7 +258,7 @@ describe('detectOverallocationWeekRange', () => {
       makeTask('a1', '2026-04-27', '2026-05-03', '0.80'),
       makeTask('a2', '2026-04-27', '2026-05-03', '0.50'),
     ];
-    const result = detectOverallocationWeekRange(tasks, 1.0);
+    const result = detectOverallocationWeekRange(tasks, FULL_TIME);
     expect(result).toBe('W18');
   });
 
@@ -248,7 +268,7 @@ describe('detectOverallocationWeekRange', () => {
       makeTask('a1', '2026-04-27', '2026-05-10', '0.80'), // W18–W19
       makeTask('a2', '2026-04-27', '2026-05-10', '0.50'),
     ];
-    const result = detectOverallocationWeekRange(tasks, 1.0);
+    const result = detectOverallocationWeekRange(tasks, FULL_TIME);
     expect(result).toBe('W18–W19');
   });
 
@@ -257,7 +277,7 @@ describe('detectOverallocationWeekRange', () => {
       makeTask('a1', null, null, '1.50'),
       makeTask('a2', '2026-04-27', '2026-05-03', '0.50'),
     ];
-    expect(detectOverallocationWeekRange(tasks, 1.0)).toBeNull();
+    expect(detectOverallocationWeekRange(tasks, FULL_TIME)).toBeNull();
   });
 });
 
@@ -293,7 +313,7 @@ describe('detectOverallocatedAssignments — SPAN start, not remaining-work wind
       makeTask('a1', '2026-04-06', '2026-04-06', '0.75', 'IN_PROGRESS', '2026-04-01'),
       makeTask('a2', '2026-04-01', '2026-04-06', '0.75'),
     ];
-    const result = detectOverallocatedAssignments(tasks, 1.0);
+    const result = detectOverallocatedAssignments(tasks, FULL_TIME);
     expect(result.has('a1')).toBe(true);
     expect(result.has('a2')).toBe(true);
   });
@@ -309,7 +329,7 @@ describe('detectOverallocatedAssignments — SPAN start, not remaining-work wind
       makeTask('a1', '2026-04-06', '2026-04-06', '0.75', 'IN_PROGRESS', '2026-04-01'),
     ];
     // a1's SPAN (Apr 1-6) overlaps a2 (Apr 1-5) at 0.75 + 0.75 = 1.5 > 1.0
-    const result = detectOverallocatedAssignments(tasks, 1.0);
+    const result = detectOverallocatedAssignments(tasks, FULL_TIME);
     expect(result.has('a1')).toBe(true);
     expect(result.has('a2')).toBe(true);
   });
@@ -324,7 +344,7 @@ describe('detectOverallocationWeekRange — SPAN start, not remaining-work windo
       makeTask('a1', '2026-05-03', '2026-05-03', '0.80', 'IN_PROGRESS', '2026-04-27'),
       makeTask('a2', '2026-04-27', '2026-05-03', '0.50'),
     ];
-    expect(detectOverallocationWeekRange(tasks, 1.0)).toBe('W18');
+    expect(detectOverallocationWeekRange(tasks, FULL_TIME)).toBe('W18');
   });
 });
 
@@ -353,5 +373,56 @@ describe('fitToAllocationWindow — SPAN start, not remaining-work window (#2677
     };
     const win = fitToAllocationWindow('2026-03-15', data);
     expect(win.start).toBe(formatISODate(isoWeekMonday(parseUTCDate('2026-03-10'))));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Dated availability baselines (#5113)
+// ---------------------------------------------------------------------------
+
+describe('capacity that changes inside the window', () => {
+  it('capacityOn reads the period covering the day, bounds inclusive', () => {
+    const days = ['2026-04-12', '2026-04-13', '2026-04-17', '2026-04-18'];
+    expect(days.map((d) => capacityOn(HALF_IN_W16, d))).toEqual([1, 0.5, 0.5, 1]);
+  });
+
+  it('capacityOn falls back to max_units from a server without periods', () => {
+    expect(capacityOn({ max_units: '0.60' }, '2026-04-13')).toBe(0.6);
+  });
+
+  it('capacityForTask is the lowest capacity the task meets', () => {
+    const before = makeTask('a', '2026-04-06', '2026-04-10', '0.60');
+    const reaching = makeTask('b', '2026-04-10', '2026-04-13', '0.60');
+    const undated = makeTask('c', null, null, '0.60');
+    expect([before, reaching, undated].map((t) => capacityForTask(HALF_IN_W16, t))).toEqual([
+      1, 0.5, 0.5,
+    ]);
+    expect(capacityForTask(FULL_TIME, before)).toBe(1);
+  });
+
+  it('flags the same load only where the baseline applies', () => {
+    const tasks = [
+      makeTask('before', '2026-04-06', '2026-04-10', '0.60'),
+      makeTask('during', '2026-04-13', '2026-04-17', '0.60'),
+    ];
+    expect([...detectOverallocatedAssignments(tasks, HALF_IN_W16)]).toEqual(['during']);
+    expect(detectOverallocationWeekRange(tasks, HALF_IN_W16)).toBe(
+      detectOverallocationWeekRange([tasks[1]], { max_units: '0.50' }),
+    );
+    expect(detectOverallocatedAssignments(tasks, FULL_TIME).size).toBe(0);
+  });
+
+  it("dayCapacityHours prefers the server's figure for that day", () => {
+    const day = {
+      hours: 4.8,
+      tasks: [],
+      load_pct: 60,
+      load_band: 'on-track' as const,
+      overallocated: false,
+    };
+    expect(dayCapacityHours({ ...day, capacity_hours: 8 }, 8, 0.5)).toBe(8);
+    expect(dayCapacityHours({ ...day, capacity_hours: 0 }, 8, 0.5)).toBe(0);
+    expect(dayCapacityHours(day, 8, 0.5)).toBe(4);
+    expect(dayCapacityHours(undefined, 8, 0.5)).toBe(4);
   });
 });

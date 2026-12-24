@@ -253,13 +253,12 @@ though the repo's own coverage gate sees it fine — this is what the module's
 `tests/apps/projects/test_overview.py::TestTeamUtilization` was added to the
 selector alongside `test_utilization.py`.
 
-In CI this runs as **`api:mutation`**, report-only (`allow_failure: true`,
-no `MUTATION_MIN` floor): unlike the scheduler's job, there is not yet a
-multi-night baseline record to set one from. [Issue
-#4268](https://gitlab.com/trueppm/trueppm/-/issues/4268) tracks setting a
-floor once that baseline window exists — see `scheduler:mutation`'s own
-comments in `.gitlab-ci.yml` for the method (observed low end of the nightly
-record, minus one point of jitter headroom, ratcheted down only).
+In CI this runs as **`api:mutation`** on the nightly schedule, with a score floor
+(`MUTATION_MIN`, set in `.gitlab-ci.yml` one point under the lowest score in a
+record of six nightly runs). A run below the floor, or one that measured nothing,
+fails the job. On merge requests that change the module or the instrument it runs
+as an allowed failure. Ratchet the floor up from a new multi-night record only;
+never lower it to quiet a red.
 
 ## CI gates
 

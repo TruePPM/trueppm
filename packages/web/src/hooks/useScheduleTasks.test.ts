@@ -26,6 +26,7 @@ import {
 } from '@/stores/wsConnectionStore';
 import { useDemoOverlayStore } from '@/stores/demoOverlayStore';
 import type { TaskScheduleRow } from '@/api/types';
+import type { TaskLink } from '@/types';
 
 // ---------------------------------------------------------------------------
 // Mocks for hook tests
@@ -861,7 +862,7 @@ function makeApiDep(id: string) {
   };
 }
 
-function depPage(results: ReturnType<typeof makeApiDep>[], next: string | null = null) {
+function depPage(results: ApiDependency[], next: string | null = null) {
   return { data: { results, next, previous: null, count: results.length } };
 }
 
@@ -902,7 +903,7 @@ describe('useScheduleTasks dependency pagination (#773)', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     const depCalls = getMock.mock.calls.filter(([url]) => url === '/dependencies/');
-    expect(callParams(depCalls[0])).toEqual({ project: 'proj-1', page_size: 200 });
+    expect(callParams(depCalls[0])).toEqual({ involves_project: 'proj-1', page_size: 200 });
     expect(depCalls.map((c) => callParams(c).page).filter(Boolean)).toEqual([2]);
     expect(depCalls).toHaveLength(2);
   });
@@ -929,6 +930,64 @@ describe('useScheduleTasks dependency pagination (#773)', () => {
     const byId = Object.fromEntries(result.current.links!.map((l) => [l.id, l.isCritical]));
     expect(byId['dc']).toBe(true);
     expect(byId['dm']).toBe(false);
+  });
+
+  it('keeps a link from another project out of `links` and returns it as an anchor (#5462)', async () => {
+    const card = {
+      project_id: 'proj-2',
+      is_milestone: false,
+      early_start: '2027-03-01',
+      early_finish: '2027-03-12',
+      milestone_at_day_end: false,
+    };
+    const incoming = { predecessor: 'ext', successor: 'b', dep_type: 'FS' as const, lag: 0 };
+    getMock.mockImplementation((url: string) => {
+      if (url === '/tasks/') {
+        return Promise.resolve(
+          paginatedResponse([
+            { ...base, id: 'a' },
+            { ...base, id: 'b' },
+          ]),
+        );
+      }
+      if (url === '/dependencies/') {
+        return Promise.resolve(
+          depPage([
+            { id: 'local', predecessor: 'a', successor: 'b', dep_type: 'FS' as const, lag: 0 },
+            // Outgoing cross-project link: its predecessor is ours, so it stays in `links`.
+            {
+              id: 'out',
+              predecessor: 'a',
+              successor: 'ext',
+              dep_type: 'FS' as const,
+              lag: 0,
+              predecessor_card: { ...card, project_id: 'proj-1' },
+            },
+            { id: 'in', ...incoming, pending_acceptance: false, predecessor_card: card },
+            // Neither holds anything on the server: one is unaccepted, one undated. The
+            // undated one stays in the cache, so a recalculation that dates it is seen.
+            { id: 'pending', ...incoming, pending_acceptance: true, predecessor_card: card },
+            { id: 'undated', ...incoming, predecessor_card: { ...card, early_start: null } },
+          ]),
+        );
+      }
+      return Promise.resolve(paginatedResponse([]));
+    });
+
+    const { result } = renderHook(() => useScheduleTasks('proj-1'), { wrapper: makeWrapper(qc) });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.links!.map((l) => l.id)).toEqual(['local', 'out']);
+    expect(result.current.externalLinks!.map((l) => l.id)).toEqual(['in']);
+    expect(result.current.externalLinks![0].externalPredecessor).toEqual({
+      start: '2027-03-01',
+      finish: '2027-03-12',
+      isMilestone: false,
+      milestoneAtDayEnd: false,
+    });
+    const cached = qc.getQueryData<TaskLink[]>(['dependencies', 'proj-1'])!;
+    expect(cached.map((l) => l.id)).toEqual(['local', 'out', 'in', 'undated']);
+    expect(cached[3].externalPredecessor).toBeNull();
   });
 });
 
@@ -985,6 +1044,44 @@ describe('useScheduleTasks fallback polling gate (#773)', () => {
       await vi.advanceTimersByTimeAsync(20_000);
     });
     await vi.waitFor(() => expect(tasksFetchCount()).toBeGreaterThan(initial));
+  });
+
+  it.each([
+    ['polls the links with the tasks when one carries another project’s dates', 'proj-2', true],
+    ['does not poll links that are all inside the project', 'proj-1', false],
+  ])('%s', async (_name, predecessorProject, polls) => {
+    const link = {
+      id: 'in',
+      predecessor: 'x',
+      successor: 'b',
+      dep_type: 'FS',
+      lag: 0,
+      predecessor_card: {
+        project_id: predecessorProject,
+        is_milestone: false,
+        early_start: '2027-03-01',
+        early_finish: '2027-03-12',
+        milestone_at_day_end: false,
+      },
+    };
+    const inner = getMock.getMockImplementation()!;
+    getMock.mockImplementation((url: string) =>
+      url === '/dependencies/'
+        ? Promise.resolve({ data: { count: 1, results: [link], next: null, previous: null } })
+        : (inner(url) as Promise<unknown>),
+    );
+    const linkReads = () => getMock.mock.calls.filter(([url]) => url === '/dependencies/').length;
+    const store = useWsConnectionStore.getState();
+    store.markDisconnected();
+    store.markDisconnected();
+    store.markDisconnected();
+
+    renderHook(() => useScheduleTasks('proj-1'), { wrapper: makeWrapper(qc) });
+    await vi.waitFor(() => expect(linkReads()).toBe(1));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31_000);
+    });
+    expect(linkReads() > 1).toBe(polls);
   });
 
   it('polls the tasks query as a fallback when the WebSocket is disconnected', async () => {
@@ -1426,6 +1523,7 @@ function slimRow(id: string, wbs: string, extra: Partial<TaskScheduleRow> = {}):
     remaining_duration: 3,
     percent_complete: 0,
     planned_start: null,
+    effective_start_floor: null,
     deadline: null,
     early_start: '2026-01-05',
     early_finish: '2026-01-07',

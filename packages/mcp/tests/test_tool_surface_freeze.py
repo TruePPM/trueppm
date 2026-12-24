@@ -26,6 +26,7 @@ from trueppm_mcp.server import build_server
 #: ``tool name -> its input parameter names``; a trailing ``=`` marks a parameter the
 #: caller may omit (not in the schema's ``required``).
 FROZEN_MCP_TOOLS: dict[str, frozenset[str]] = {
+    "get_allocation_check": frozenset({"end", "project_id", "resource_id", "share_pct", "start"}),
     "get_baseline_variance": frozenset({"baseline_id", "min_days=", "page=", "project_id"}),
     "get_board_state": frozenset({"project_id"}),
     "get_changeset": frozenset({"project_id"}),

@@ -9,8 +9,8 @@ import { setupAuth, setupApiMocks, setupCatchAll, type UserFixture } from './fix
  * reported collapsed, because the body's `flex` utility outranked preflight's
  * `[hidden] { display: none }`. `globals.css` now makes the `hidden` attribute
  * authoritative (web rule 433). The fix is global, so the Board route is
- * asserted too: its sprint header is unchanged and the panel collapses there
- * the same way.
+ * asserted too: its sprint header starts as a one-line strip and the panel
+ * collapses there the same way.
  *
  * Every endpoint the page reads is mocked with its real shape (the same set the
  * #4144 guard in `today-view.spec.ts` uses), and each test gates on a real
@@ -212,7 +212,7 @@ test.describe('Board above the fold with an active sprint (#4181)', () => {
     await expect(page.getByTestId('sprint-burndown-toggle')).toBeVisible();
   });
 
-  test('Board route — sprint header still renders in full and the columns stay above the fold', async ({
+  test('Board route — sprint header starts as a strip and the columns stay above the fold', async ({
     page,
   }) => {
     await setup(page);
@@ -220,10 +220,13 @@ test.describe('Board above the fold with an active sprint (#4181)', () => {
 
     await expectCardsAboveFold(page);
 
-    // BoardSprintHeader is untouched by the fix: meta line, goal, Standup entry.
-    await expect(page.getByLabel(/^Sprint 14, /)).toBeVisible();
+    // The strip keeps the goal and Standup entry; the meta line is one click away.
     await expect(page.getByTestId('sprint-goal')).toContainText('Checkout polish');
     await expect(page.getByRole('button', { name: /Standup/ })).toBeVisible();
+    const strip = page.getByRole('button', { name: /Sprint 14 · / });
+    await expect(strip).toHaveAttribute('aria-expanded', 'false');
+    await strip.click();
+    await expect(page.getByLabel(/^Sprint 14, /)).toBeVisible();
     await expect(page.locator('#sprint-panel-body-sp-1')).toBeHidden();
   });
 });

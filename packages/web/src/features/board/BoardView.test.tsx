@@ -277,6 +277,7 @@ vi.mock('@/features/schedule/TaskDetailDrawer', () => ({
 // mutated, so the array stays referentially stable as the query cache's would.
 let mockSprints: { id: string; name: string; state: string; goal: string }[] = [];
 vi.mock('@/hooks/useSprints', () => ({
+  useSprintBurndown: () => ({ data: undefined, isLoading: true, isError: false }),
   useSprints: () => ({ sprints: mockSprints, isLoading: false }),
   useActiveSprint: () => ({ sprint: null, isLoading: false }),
   useProjectVelocity: () => ({ data: undefined, isLoading: false }),

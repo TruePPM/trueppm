@@ -3,8 +3,9 @@
  * Each row: avatar initial, name, job role, availability bar, top-3 skill chips.
  *
  * The bar states **availability**, never load (#3235). `effectiveMaxUnits` is the
- * resource's maximum availability ceiling as a fraction of full time — the
- * `units_override` on this project, else `Resource.max_units`, which defaults to 1.0.
+ * resource's maximum availability ceiling as a fraction of full time, as of today: the
+ * `units_override` on this project, else `Resource.max_units` (which defaults to 1.0),
+ * capped by the workspace member's availability baseline when that is lower.
  * Consumed load is a different axis entirely: it is the sum of `TaskResource.units`
  * over the resource's assignments, bridged through `Resource.user`, and **no field on
  * `ProjectResource` carries it**. Nothing on this endpoint can be rendered as load.

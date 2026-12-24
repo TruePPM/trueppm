@@ -14,6 +14,7 @@ import { useRef, useState } from 'react';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import type { AllocationResource, AllocationResponse } from './resourceUtils';
 import {
+  capacityForTask,
   parseUTCDate,
   todayISO,
   detectOverallocatedAssignments,
@@ -154,7 +155,7 @@ export function ResourceAllocationTimeline({
             assignmentId,
             task,
             resourceName: resource.name,
-            maxUnits: Number.parseFloat(resource.max_units),
+            maxUnits: capacityForTask(resource, task),
             anchorEl,
           });
           return;
@@ -173,12 +174,12 @@ export function ResourceAllocationTimeline({
 
   function renderResourceRow(resource: AllocationResource) {
     const maxUnits = Number.parseFloat(resource.max_units);
-    const overloaded = detectOverallocatedAssignments(resource.tasks, maxUnits);
+    const overloaded = detectOverallocatedAssignments(resource.tasks, resource);
     const isCurrentUser = resource.id === currentUserResourceId;
     const hasOverallocation = overloaded.size > 0;
     const availDisplay = `${Math.round(maxUnits * 100)}% available`;
     const overRange = hasOverallocation
-      ? detectOverallocationWeekRange(resource.tasks, maxUnits)
+      ? detectOverallocationWeekRange(resource.tasks, resource)
       : null;
 
     return (
@@ -418,12 +419,12 @@ export function ResourceAllocationTimeline({
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {`Resource allocation timeline. ${scheduled.length} resources. `}
         {scheduled.filter((r) => {
-          const over = detectOverallocatedAssignments(r.tasks, Number.parseFloat(r.max_units));
+          const over = detectOverallocatedAssignments(r.tasks, r);
           return over.size > 0;
         }).length > 0 &&
           `${
             scheduled.filter((r) => {
-              const over = detectOverallocatedAssignments(r.tasks, Number.parseFloat(r.max_units));
+              const over = detectOverallocatedAssignments(r.tasks, r);
               return over.size > 0;
             }).length
           } overallocated. `}

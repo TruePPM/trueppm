@@ -26,6 +26,7 @@ from trueppm_api.apps.projects.models import (
     SprintScopeChange,
     SprintState,
     Task,
+    format_qualified_task_ref,
 )
 from trueppm_api.apps.projects.services import (
     ScopeAcceptForbidden,
@@ -171,6 +172,7 @@ def test_counts_both_kinds_with_the_oldest_age(world: dict[str, Any]) -> None:
     assert first["sprint_id"] == str(s.pk)
     assert first["proposed_finish"] == LATE.isoformat()
     assert first["requested_by"] == m.pk
+    assert first["task_qualified_id"] == format_qualified_task_ref(old.task)
 
     slips = _client(world["admin"]).get(URL, {"kind": "slip"}).json()
     assert slips["pending_count"] == 1

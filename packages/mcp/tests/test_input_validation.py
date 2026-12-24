@@ -43,6 +43,16 @@ _ID_TOOLS: list[tuple[str, dict[str, Any]]] = [
     ("get_resource_allocation", {"project_id": _UUID}),
     ("get_resource_contention", {"program_id": _UUID}),
     ("get_resource_utilization", {"project_id": _UUID}),
+    (
+        "get_allocation_check",
+        {
+            "project_id": _UUID,
+            "resource_id": _UUID,
+            "share_pct": 50,
+            "start": "2026-03-02",
+            "end": "2026-03-06",
+        },
+    ),
     ("get_sprint_burndown", {"sprint_id": _UUID}),
     ("get_sprint_close_request", {"sprint_id": _UUID}),
     ("get_sprint_commitment_status", {"sprint_id": _UUID}),

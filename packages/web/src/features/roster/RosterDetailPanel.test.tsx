@@ -25,10 +25,13 @@ vi.mock('@/components/Toast/toast', () => ({ toast: { error: toastErrorMock } })
 
 // Stub the capacity editor so a change fires handleCapacityChange directly.
 vi.mock('./CapacityInput', () => ({
-  CapacityInput: ({ onChange }: { onChange: (v: number) => void }) => (
-    <button type="button" onClick={() => onChange(5)}>
-      change-capacity
-    </button>
+  CapacityInput: ({ value, onChange }: { value: number; onChange: (v: number) => void }) => (
+    <>
+      <span data-testid="capacity-value">{value}</span>
+      <button type="button" onClick={() => onChange(5)}>
+        change-capacity
+      </button>
+    </>
   ),
 }));
 // Stub the cascade dialog to expose its confirm action.
@@ -57,7 +60,7 @@ function makeProjectResource(): ProjectResource {
     effectiveMaxUnits: 1,
     roleTitle: null,
     notes: '',
-    resource: { id: 'r-1', name: 'Alex', skills: [] },
+    resource: { id: 'r-1', name: 'Alex', maxUnits: 1, skills: [] },
   } as unknown as ProjectResource;
 }
 
@@ -124,5 +127,26 @@ describe('RosterDetailPanel — failure feedback (#2150)', () => {
     const forceOpts = removeMutate.mock.calls[1][1] as { onError: () => void };
     act(() => forceOpts.onError());
     expect(toastErrorMock).toHaveBeenCalledWith("Couldn't remove the resource — try again.");
+  });
+});
+
+describe('RosterDetailPanel — availability cap (#5113)', () => {
+  it('edits the stored project capacity and states the cap separately', () => {
+    render(
+      <RosterDetailPanel
+        projectResource={{
+          ...makeProjectResource(),
+          effectiveMaxUnits: 0.5,
+          effectiveMaxUnitsSource: 'member_availability',
+        }}
+      />,
+    );
+    expect(screen.getByTestId('capacity-value')).toHaveTextContent(/^1$/);
+    expect(screen.getByText(/Capped at 50% today/)).toBeInTheDocument();
+  });
+
+  it('shows no cap note when availability is not the source', () => {
+    render(<RosterDetailPanel projectResource={makeProjectResource()} />);
+    expect(screen.queryByText(/Capped at/)).not.toBeInTheDocument();
   });
 });

@@ -136,7 +136,7 @@ the matrix shows the same list under each area's name:
 |---|---|
 | Schedule & tasks | Projects, programs, tasks, phases, sprints, risks, labels, custom fields, acceptance criteria, history, status updates, forecasts, Monte Carlo, My Work and search. A task's `is_blocked` flag is left out without Dependencies, and its `readiness` without Dependencies or Baselines. |
 | Dependencies | Dependency links between tasks, the schedule's driving chain, and the derivation that explains a computed date. |
-| Resources | Project cost and rates, utilization, resource allocation, the resource heat map and resource summary, and a program's resource contention view. A task read still works, but leaves out the task's resource assignments and its overallocation flags. |
+| Resources | Project cost and rates, utilization, resource allocation, the allocation check (ships in 0.5), the resource heat map and resource summary, and a program's resource contention view. A task read still works, but leaves out the task's resource assignments and its overallocation flags. |
 | Baselines | Baselines and their task snapshots. |
 
 The project and program JSON exports, and the download of a finished export bundle,

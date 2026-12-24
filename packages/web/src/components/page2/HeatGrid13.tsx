@@ -77,7 +77,7 @@ export function HeatGrid13({
             {pct == null ? (
               <>
                 <span aria-hidden="true">–</span>
-                <span className="sr-only">no working time</span>
+                <span className="sr-only">no capacity</span>
               </>
             ) : (
               `${pct}%`

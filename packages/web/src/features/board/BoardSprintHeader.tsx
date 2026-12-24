@@ -12,10 +12,13 @@
  * `title` and `aria-label` so the truncated one-line render stays accessible
  * (rule 161).
  */
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { ChevronDownIcon, ChevronUpIcon, TargetIcon } from '@/components/Icons';
+import { compactBurnCaption } from '@/features/reports/burnChartData';
+import { useBurnChartData } from '@/features/reports/useBurnChartData';
+import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 
-import { TargetIcon } from '@/components/Icons';
 import type { ApiSprint } from '@/types';
 import { sprintTimebox } from './sprintTimebox';
 
@@ -45,6 +48,7 @@ function shortDate(iso: string): string {
 }
 
 export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSprintHeaderProps) {
+  const itl = useIterationLabel(projectId);
   const range = dateRange(sprint);
   const tb = sprintTimebox(sprint.start_date, sprint.finish_date);
 
@@ -59,11 +63,110 @@ export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSpr
 
   const goal = sprint.goal.trim();
 
+  // Collapsed by default so the columns start near the top of the board; the
+  // choice persists per browser, like the Board's other view preferences.
+  const [expanded, setExpanded] = useState(readExpanded);
+  // The two states render different trees, so the toggle remounts; hand focus to
+  // its replacement or a keyboard user is dropped to the top of the page.
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  useEffect(() => {
+    if (toggled.current) toggleRef.current?.focus();
+  }, [expanded]);
+  const toggle = () => {
+    toggled.current = true;
+    const next = !expanded;
+    setExpanded(next);
+    try {
+      window.localStorage.setItem(EXPANDED_KEY, String(next));
+    } catch {
+      // Storage unavailable (private mode): the choice lasts for this visit.
+    }
+  };
+
+  const burn = useBurnChartData({
+    projectId,
+    sprintId: sprint.id,
+    variant: 'burndown',
+    metric: 'points',
+  });
+  // No reading while the burndown is loading or failed: a caption built from a
+  // missing series would state a remaining figure nobody measured.
+  const caption =
+    burn.isLoading || burn.isError || !burn.sprint
+      ? null
+      : compactBurnCaption({
+          sprint: burn.sprint,
+          metric: burn.effectiveMetric,
+          points: burn.points,
+          sprintHasNoRealData: burn.sprintHasNoRealData,
+        });
+  const Chevron = expanded ? ChevronUpIcon : ChevronDownIcon;
+
+  const standup = onOpenStandup && (
+    <button
+      type="button"
+      onClick={onOpenStandup}
+      className="flex min-h-[44px] shrink-0 items-center rounded-control border border-neutral-border px-4 text-sm font-medium text-neutral-text-primary transition-colors hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 md:min-h-8"
+    >
+      <span aria-hidden="true">▶ </span>Standup
+    </button>
+  );
+
+  const disclosureClass =
+    'flex min-h-[44px] items-center gap-2 rounded-control text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 md:min-h-8';
+
+  if (!expanded) {
+    return (
+      <div className="flex items-center gap-3 border-b border-neutral-border bg-neutral-surface px-4 py-1">
+        <button
+          type="button"
+          ref={toggleRef}
+          onClick={toggle}
+          aria-expanded={false}
+          className={`${disclosureClass} min-w-0 flex-1`}
+        >
+          <Chevron className="h-4 w-4 shrink-0 text-neutral-text-secondary" aria-hidden="true" />
+          <span className="truncate font-semibold text-neutral-text-primary">{sprint.name}</span>
+          <span className="shrink-0 text-neutral-text-secondary">· {counter}</span>
+          {goal !== '' && (
+            <span
+              data-testid="sprint-goal"
+              title={goal}
+              className="hidden min-w-0 truncate text-neutral-text-secondary md:block"
+            >
+              · {goal}
+            </span>
+          )}
+          {caption && (
+            <span className="shrink-0 text-neutral-text-secondary">
+              · {caption.lead}
+              {caption.num && (
+                <span className="tppm-mono text-neutral-text-primary">{caption.num}</span>
+              )}
+              {caption.trail}
+            </span>
+          )}
+        </button>
+        {standup}
+      </div>
+    );
+  }
+
   return (
     <div className="border-b border-neutral-border bg-neutral-surface px-4 py-3">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        {/* Meta + goal (left) */}
         <div className="min-w-0">
+          <button
+            type="button"
+            ref={toggleRef}
+            onClick={toggle}
+            aria-expanded={true}
+            className={disclosureClass}
+          >
+            <Chevron className="h-4 w-4 shrink-0 text-neutral-text-secondary" aria-hidden="true" />
+            <span className="font-medium text-neutral-text-secondary">Hide {itl.lower} details</span>
+          </button>
           <p
             className="flex flex-wrap items-center gap-x-2 text-sm"
             // The whole meta line reads as ONE string to a screen reader. aria-label
@@ -104,15 +207,7 @@ export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSpr
 
         {/* Standup entry + compact burndown (right) */}
         <div className="flex shrink-0 items-center gap-3">
-          {onOpenStandup && (
-            <button
-              type="button"
-              onClick={onOpenStandup}
-              className="flex min-h-[44px] items-center rounded-control border border-neutral-border px-4 text-sm font-medium text-neutral-text-primary transition-colors hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-            >
-              <span aria-hidden="true">▶ </span>Standup
-            </button>
-          )}
+          {standup}
           <Suspense
             fallback={
               <div
@@ -127,6 +222,16 @@ export function BoardSprintHeader({ sprint, projectId, onOpenStandup }: BoardSpr
       </div>
     </div>
   );
+}
+
+const EXPANDED_KEY = 'trueppm.board.sprintHeader.expanded';
+
+function readExpanded(): boolean {
+  try {
+    return window.localStorage.getItem(EXPANDED_KEY) === 'true';
+  } catch {
+    return false;
+  }
 }
 
 /** Whole days from local today to the sprint start (used only in 'before' phase). */

@@ -62,6 +62,28 @@ let residentProjectStart: string | null = null;
 // built once at *_START so each *_MOVE only relaxes (#2857). RECALC is
 // stateless and never touches it.
 let residentPrepared: PreparedForwardPass | null = null;
+// The same network without the predecessors in other projects, when one of them holds
+// the dragged task itself; null otherwise, so an ordinary drag runs one pass a move.
+let residentOwnNetwork: PreparedForwardPass | null = null;
+
+/** `subgraph` without other projects' tasks, if one is a predecessor of `taskId`. */
+function ownNetwork(
+  { tasks, edges }: { tasks: CpmTask[]; edges: CpmEdge[] },
+  taskId: string,
+): { tasks: CpmTask[]; edges: CpmEdge[] } | null {
+  const external = new Set(tasks.filter((t) => t.external).map((t) => t.id));
+  if (!edges.some((e) => e.targetId === taskId && external.has(e.sourceId))) return null;
+  return {
+    tasks: tasks.filter((t) => !external.has(t.id)),
+    edges: edges.filter((e) => !external.has(e.sourceId)),
+  };
+}
+
+/** Whether `held` sits later than `free`; within a day, a milestone's end is later. */
+function isLater(held: PreviewTaskResult, free: PreviewTaskResult): boolean {
+  if (held.earlyStart !== free.earlyStart) return held.earlyStart > free.earlyStart;
+  return Boolean(held.milestoneAtDayEnd) && !free.milestoneAtDayEnd;
+}
 
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const msg = event.data;
@@ -79,6 +101,18 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         residentStatusDate,
         residentProjectStart,
       );
+      {
+        const own = ownNetwork(msg.subgraph, msg.draggedTaskId);
+        residentOwnNetwork =
+          own &&
+          prepareCpmForwardPass(
+            own.tasks,
+            own.edges,
+            residentCalendar,
+            residentStatusDate,
+            residentProjectStart,
+          );
+      }
       residentMode = 'drag';
       return;
 
@@ -94,6 +128,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         residentStatusDate,
         residentProjectStart,
       );
+      residentOwnNetwork = null;
       residentMode = 'resize';
       return;
 
@@ -104,6 +139,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       residentCalendar = null;
       residentProjectStart = null;
       residentPrepared = null;
+      residentOwnNetwork = null;
       residentMode = null;
       return;
 
@@ -116,15 +152,28 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       }
 
       {
-        const { results, worstMilestone } = runCpmForwardPassPrepared(
-          residentPrepared,
-          residentTargetTaskId,
+        const target = residentTargetTaskId;
+        const pass = (network: PreparedForwardPass) =>
+          runCpmForwardPassPrepared(
+            network,
+            target,
+            msg.newStartIso,
+            residentStatusDate,
+            residentCalendar,
+            residentProjectStart,
+          );
+        const { results, worstMilestone } = pass(residentPrepared);
+        const placed = (list: PreviewTaskResult[]) => list.find((r) => r.taskId === target);
+        const held = placed(results);
+        const free = residentOwnNetwork ? placed(pass(residentOwnNetwork).results) : undefined;
+        emitResult(
+          target,
+          results,
+          worstMilestone,
+          msg.seq,
           msg.newStartIso,
-          residentStatusDate,
-          residentCalendar,
-          residentProjectStart,
+          held !== undefined && free !== undefined && isLater(held, free),
         );
-        emitResult(residentTargetTaskId, results, worstMilestone, msg.seq, msg.newStartIso);
       }
       return;
     }
@@ -171,6 +220,7 @@ function emitResult(
   worstMilestone: PreviewMilestone | null,
   seq: number,
   forStartIso: string | null = null,
+  heldByOtherProject = false,
 ): void {
   // Cap at 10 visible preview bars; report overflow count for the "+N more" label.
   const PREVIEW_CAP = 10;
@@ -203,6 +253,7 @@ function emitResult(
     draggedStart,
     draggedAtDayEnd,
     forStartIso,
+    heldByOtherProject,
   };
 
   self.postMessage(response);
@@ -219,14 +270,26 @@ function postResult(
   calendar: PreviewCalendar | null,
   projectStart: string | null,
 ): void {
-  const { results, worstMilestone } = runCpmForwardPass(
-    tasks,
-    edges,
+  const pass = (network: { tasks: CpmTask[]; edges: CpmEdge[] }) =>
+    runCpmForwardPass(
+      network.tasks,
+      network.edges,
+      draggedTaskId,
+      newStartIso,
+      statusDate,
+      calendar,
+      projectStart,
+    );
+  const { results, worstMilestone } = pass({ tasks, edges });
+  const own = ownNetwork({ tasks, edges }, draggedTaskId);
+  const held = results.find((r) => r.taskId === draggedTaskId);
+  const free = own ? pass(own).results.find((r) => r.taskId === draggedTaskId) : undefined;
+  emitResult(
     draggedTaskId,
+    results,
+    worstMilestone,
+    seq,
     newStartIso,
-    statusDate,
-    calendar,
-    projectStart,
+    held !== undefined && free !== undefined && isLater(held, free),
   );
-  emitResult(draggedTaskId, results, worstMilestone, seq, newStartIso);
 }

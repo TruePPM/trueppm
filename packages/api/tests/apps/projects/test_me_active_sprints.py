@@ -33,6 +33,7 @@ from trueppm_api.apps.projects.services import (
     capacity_summaries_for_sprints,
     capacity_summary,
 )
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 from trueppm_api.apps.resources.models import Resource, TaskResource
 
 User = get_user_model()
@@ -353,16 +354,16 @@ def test_capacity_summaries_for_sprints_matches_per_sprint(
     # A sprint with no assignments exercises the empty-rows branch.
     sprints.append(_active_sprint(project, "Empty"))
 
-    batched = capacity_summaries_for_sprints(sprints)
+    batched = capacity_summaries_for_sprints(sprints, EVERY_BASELINE)
     for sprint in sprints:
-        assert batched[sprint.pk] == capacity_summary(sprint)
+        assert batched[sprint.pk] == capacity_summary(sprint, EVERY_BASELINE)
 
 
 @pytest.mark.django_db
 def test_capacity_summaries_for_sprints_empty_input() -> None:
     """No sprints → no query, empty map (guards the ``pks`` short-circuit, #1012)."""
     with CaptureQueriesContext(connection) as ctx:
-        assert capacity_summaries_for_sprints([]) == {}
+        assert capacity_summaries_for_sprints([], EVERY_BASELINE) == {}
     assert len(ctx.captured_queries) == 0
 
 

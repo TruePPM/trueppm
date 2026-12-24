@@ -81,7 +81,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
     # ── projects/{id}/utilization ─────────────────────────────────────────
     "load_pct": (
         "A person's booked hours on a working day divided by their capacity that day "
-        "(hours per day times their units on this project), as a percentage; "
+        "(hours per day times their units on this project, or their workspace "
+        "availability baseline where that is lower), as a percentage; "
         "non-working days and calendar time off carry no capacity and are omitted. "
         "An open task whose assignee holds no resource assignment on it counts as a "
         "full-time estimate on the resource linked to that person, and a day it "
@@ -253,18 +254,22 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "Load = booked ÷ capacity, time off removed: a person's booked days in a week, "
         "summed over the projects where you hold the Scheduler role or above and the "
         "project's team has shared its capacity signal with your role band, divided "
-        "by their default units on each working day of their own calendar (Monday to "
+        "by their default units, or their workspace availability baseline where that is "
+        "lower, on each working day of their own calendar (Monday to "
         "Friday when they have none), as a percentage. Bookings on other projects are "
         "not counted. An open task whose assignee holds no resource assignment on it "
         "counts as a full-time estimate, and a week it reaches is marked as including one."
     ),
     "people_load.over_allocated_count": (
-        "People whose load is over 100% in at least one week of the range."
+        "People whose load is over 100% in at least one week of the range, or who have "
+        "work booked in a week with no capacity."
     ),
     # ── allocation check (#4806) ───────────────────────────────────────
     "allocation.load_pct": (
-        "Weekly load = the busiest working day's bookings plus time off, as a percent "
-        "of full time, over the days of the week inside the proposed window. Each "
+        "Weekly load = one working day's bookings plus time off, as a percent of full "
+        "time: the day of the week, inside the proposed window, that is furthest over "
+        "the person's ceiling that day, or closest to it. That is the busiest day unless "
+        "their workspace availability changes during the week. Each "
         "project counts the larger of its booked share and its assigned task units "
         "that day, across every non-draft project the person is on (archived ones "
         "included). Time off is the share of those days off, applied to the person's "
@@ -320,8 +325,10 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "over_allocated_count": (
         "People on this project whose load on this project is over 100% in at least "
         "one week of the next 8 weeks, starting this Monday, time off removed: their "
-        "booked days on this project divided by their default units on each of their "
-        "own working days. Bookings on other projects are not counted, so this is not "
+        "booked days on this project divided by their default units, or their workspace "
+        "availability baseline where that is lower, on each of their own working days. "
+        "A week with work booked and no capacity counts too. "
+        "Shown to Scheduler and above. Bookings on other projects are not counted, so this is not "
         "this week's team utilization. It can differ from the Resources page's "
         "over-allocated count, which applies the project roster's units override and "
         "the project calendar instead of each person's default units and own calendar, and "

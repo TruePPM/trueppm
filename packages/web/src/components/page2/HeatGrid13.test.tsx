@@ -27,7 +27,7 @@ describe('HeatGrid13', () => {
     expect(cells[0]).toHaveAttribute('data-band', '80-100');
     expect(cells[1]).toHaveAttribute('data-band', '101-115');
     expect(cells[1]).toHaveTextContent('▲ 101% over-allocated');
-    expect(cells[2]).toHaveTextContent('no working time');
+    expect(cells[2]).toHaveTextContent('no capacity');
     expect(screen.getByRole('list', { name: 'Load legend' })).toBeInTheDocument();
   });
 

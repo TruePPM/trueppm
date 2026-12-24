@@ -134,6 +134,7 @@ import pytest
 from hypothesis import assume, event, example, given, settings
 from hypothesis import strategies as st
 
+from tests.hypothesis_budget import fixed_sample
 from tests.oracle.reference_cpm import (
     LINK_TYPES,
     MON_TO_FRI,
@@ -4283,7 +4284,7 @@ def test_the_no_remaining_generator_reaches_task_calendars_on_ff_sf_links() -> N
     dates and floats included — against the reference, not only by monotonicity."""
     hits = 0
 
-    @settings(max_examples=_ACCEPTANCE_DRAWS, derandomize=True, database=None)
+    @settings(max_examples=fixed_sample(_ACCEPTANCE_DRAWS), derandomize=True, database=None)
     @given(project=progress_projects(modeled=True, no_remaining=True))
     def draw_projects(project: RefProject) -> None:
         nonlocal hits
@@ -4301,7 +4302,7 @@ def test_the_progress_generator_hands_back_a_task_its_own_recorded_day() -> None
     generator that drew only nearby days would pass every comparison without it."""
     hits = 0
 
-    @settings(max_examples=_ACCEPTANCE_DRAWS, derandomize=True, database=None)
+    @settings(max_examples=fixed_sample(_ACCEPTANCE_DRAWS), derandomize=True, database=None)
     @given(project=progress_projects(modeled=True))
     def draw_projects(project: RefProject) -> None:
         nonlocal hits
@@ -4341,7 +4342,7 @@ def test_the_progress_generator_reaches_every_sign_off_reading() -> None:
     a single failure on a fresh seed is not proof of that."""
     seen: Counter[str] = Counter()
 
-    @settings(max_examples=2 * _ACCEPTANCE_DRAWS, derandomize=True, database=None)
+    @settings(max_examples=fixed_sample(2 * _ACCEPTANCE_DRAWS), derandomize=True, database=None)
     @given(project=progress_projects(modeled=True))
     def draw_projects(project: RefProject) -> None:
         _count_sign_off_readings(project, seen)
@@ -4538,7 +4539,7 @@ def _assert_the_reference_accepts(
     """
     outcomes: Counter[str] = Counter()
 
-    @settings(max_examples=_ACCEPTANCE_DRAWS, derandomize=True, database=None)
+    @settings(max_examples=fixed_sample(_ACCEPTANCE_DRAWS), derandomize=True, database=None)
     @given(project=projects)
     def draw_projects(project: RefProject) -> None:
         try:

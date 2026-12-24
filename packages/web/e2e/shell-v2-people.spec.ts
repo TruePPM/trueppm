@@ -150,9 +150,7 @@ test.describe('shell v2 People destination', () => {
     // ▲ on the over cell as well as color; a week off is a dash, not 0%.
     const over = grid.getByRole('gridcell', { name: /Alice Lee, .*120% load, over-allocated/ });
     await expect(over).toContainText('▲');
-    await expect(grid.getByRole('gridcell', { name: /Bo Park, .*no working time/ })).toHaveText(
-      '–',
-    );
+    await expect(grid.getByRole('gridcell', { name: /Bo Park, .*no capacity/ })).toHaveText('–');
     // The definition line is the server's sentence.
     await expect(page.getByText(DEFINITION)).toBeVisible();
 

@@ -42,6 +42,7 @@ from trueppm_api.apps.projects.utilization import (
     aggregate_utilization_weekly,
     compute_people_load,
 )
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 
 User = get_user_model()
@@ -134,7 +135,7 @@ class TestCrossProjectSum:
         ProjectResource.objects.create(project=p, resource=bob)
         _book(p, bob, "0.4", MONDAY, MONDAY + timedelta(days=9))
 
-        cross = compute_people_load([p.pk], MONDAY, 3)
+        cross = compute_people_load([p.pk], MONDAY, 3, access=EVERY_BASELINE)
         per_project = aggregate_utilization_weekly(p, MONDAY, 3)
 
         assert [c["load_pct"] for c in cross["people"][0]["cells"]] == per_project["resources"][0][
@@ -150,7 +151,7 @@ class TestCrossProjectSum:
         p = _project("Long", long_days, viewer)
         _book(p, carol, "1.0", MONDAY, MONDAY + timedelta(days=4))
 
-        cells = compute_people_load([p.pk], MONDAY, 1)["people"][0]["cells"]
+        cells = compute_people_load([p.pk], MONDAY, 1, access=EVERY_BASELINE)["people"][0]["cells"]
         assert cells[0]["load_pct"] == 100
 
     def test_time_off_removes_capacity_and_a_week_off_is_not_computable(
@@ -164,7 +165,7 @@ class TestCrossProjectSum:
         p = _project("P", own, viewer)
         ProjectResource.objects.create(project=p, resource=dee)
 
-        cells = compute_people_load([p.pk], MONDAY, 2)["people"][0]["cells"]
+        cells = compute_people_load([p.pk], MONDAY, 2, access=EVERY_BASELINE)["people"][0]["cells"]
         assert cells[0] == {
             "week_start": MONDAY.isoformat(),
             "load_pct": None,
@@ -183,7 +184,10 @@ class TestCrossProjectSum:
         ProjectResource.objects.create(project=p, resource=idle)
         ProjectResource.objects.create(project=p, resource=gone)
 
-        names = [row["name"] for row in compute_people_load([p.pk], MONDAY, 1)["people"]]
+        names = [
+            row["name"]
+            for row in compute_people_load([p.pk], MONDAY, 1, access=EVERY_BASELINE)["people"]
+        ]
         assert names == ["Idle"]
 
     def test_most_loaded_first(self, viewer: object, cal: Calendar) -> None:
@@ -193,7 +197,10 @@ class TestCrossProjectSum:
         _book(p, light, "0.2", MONDAY, MONDAY + timedelta(days=4))
         _book(p, heavy, "0.9", MONDAY, MONDAY + timedelta(days=4))
 
-        names = [row["name"] for row in compute_people_load([p.pk], MONDAY, 1)["people"]]
+        names = [
+            row["name"]
+            for row in compute_people_load([p.pk], MONDAY, 1, access=EVERY_BASELINE)["people"]
+        ]
         assert names == ["Zed", "Aaron"]
 
 
@@ -435,7 +442,9 @@ class TestBareAssigneeEstimate:
         task = _book(project, alice, "0.5", MONDAY, MONDAY + timedelta(days=4))
         Task.objects.filter(pk=task.pk).update(assignee=person)
 
-        cells = compute_people_load([project.pk], MONDAY, 1)["people"][0]["cells"]
+        cells = compute_people_load([project.pk], MONDAY, 1, access=EVERY_BASELINE)["people"][0][
+            "cells"
+        ]
 
         assert cells[0]["load_pct"] == 50
         assert cells[0]["includes_estimate"] is False

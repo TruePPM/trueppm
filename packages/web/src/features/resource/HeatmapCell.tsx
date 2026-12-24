@@ -3,6 +3,8 @@ import { cellColor } from './cellColor';
 
 interface Props {
   util: number;
+  /** The server's verdict. True at 0% when work is booked in a week with no capacity. */
+  overallocated: boolean;
   resourceName: string;
   weekLabel: string; // e.g. "2026-W18"
   onClick: () => void;
@@ -12,21 +14,22 @@ interface Props {
  * A single utilization cell in the team heatmap grid.
  *
  * Color is computed from the utilization percent using the design-spec
- * cellColor() function (issue #217).  Cells with util > 100 also render
+ * cellColor() function (issue #217).  Over-allocated cells also render
  * a semantic-critical border.
  *
  * Accessible: aria-label includes resource + week + percent, and says
- * "over-allocated" above 100, so color is never the sole signal (WCAG 1.4.1).
+ * "over-allocated" when it is, so color is never the sole signal (WCAG 1.4.1).
  */
-export function HeatmapCell({ util, resourceName, weekLabel, onClick }: Props) {
+export function HeatmapCell({ util, overallocated, resourceName, weekLabel, onClick }: Props) {
   const weekNum = weekLabel.includes('-W') ? `W${weekLabel.split('-W')[1]}` : weekLabel;
-  const { bg, fg, border } = cellColor(util);
+  const { bg, fg, border } = cellColor(util, overallocated);
+  const noCapacity = overallocated && util <= 100;
 
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${resourceName}, ${weekNum}, ${util}% utilized${util > 100 ? ', over-allocated' : ''}`}
+      aria-label={`${resourceName}, ${weekNum}, ${noCapacity ? 'no capacity' : `${util}% utilized`}${overallocated ? ', over-allocated' : ''}`}
       className={[
         'flex items-center justify-center rounded h-9 text-xs font-medium tppm-mono',
         // 4px vertical / 2px horizontal margin matches the design spec
@@ -40,8 +43,9 @@ export function HeatmapCell({ util, resourceName, weekLabel, onClick }: Props) {
       // do and don't trip the critical border (design spec consistency).
       style={{ backgroundColor: bg, color: fg, border: border ?? '1px solid transparent' }}
     >
-      {util > 100 && <OverallocBadge variant="glyph" className="mr-0.5" />}
-      {util > 0 ? `${util}%` : ''}
+      {overallocated && <OverallocBadge variant="glyph" className="mr-0.5" />}
+      {noCapacity && <span aria-hidden="true">–</span>}
+      {!noCapacity && util > 0 ? `${util}%` : ''}
     </button>
   );
 }

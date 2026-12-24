@@ -51,11 +51,36 @@ export function taskSpanStart(task: AllocationTask): string | null {
   return task.scheduled_start ?? task.early_start;
 }
 
+/**
+ * Which stored fact a published `max_units` came from (ADR-1686): this project's roster
+ * override, the resource's own capacity, or full time assumed because neither exists.
+ * An open enum on the wire: a later server may send a value not listed here, so never
+ * switch on it exhaustively.
+ */
+export type CapacitySource =
+  | 'project_override'
+  | 'resource_default'
+  | 'assumed_full_time'
+  | 'member_availability';
+
+/** A run of days with one capacity; a null bound is open. Consecutive, covering all dates. */
+export interface CapacityPeriod {
+  start: string | null;
+  end: string | null;
+  /** Decimal string, e.g. "0.80" */
+  max_units: string;
+  max_units_source: CapacitySource;
+}
+
 export interface AllocationResource {
   id: string;
   name: string;
-  /** Decimal string, e.g. "1.00" */
+  /** Decimal string, e.g. "1.00". The lowest capacity on any day of the window. */
   max_units: string;
+  /** Optional: older servers omit it. */
+  max_units_source?: CapacitySource;
+  /** Capacity day by day (#5113). Read it through {@link capacityOn}. Older servers omit it. */
+  capacity_periods?: CapacityPeriod[];
   tasks: AllocationTask[];
 }
 
@@ -85,6 +110,11 @@ export interface AllocationResponse {
 
 export interface UtilizationDayEntry {
   hours: number;
+  /**
+   * The denominator of `load_pct`: hours_per_day × the capacity in effect that day.
+   * Prefer {@link dayCapacityHours}. Optional: older servers omit it.
+   */
+  capacity_hours?: number;
   tasks: string[]; // task UUIDs
   /**
    * Server-owned load verdict (#989 / API-first #986): the API now computes the
@@ -107,6 +137,8 @@ export interface UtilizationResource {
   resource_name: string;
   /** Decimal string, e.g. "1.00" */
   max_units: string;
+  /** Optional: older servers omit it. */
+  max_units_source?: CapacitySource;
   /** Effective working hours per day after calendar resolution (e.g. 6.0 for part-time). */
   hours_per_day: number;
   calendar_id: string | null;
@@ -264,6 +296,45 @@ export function capacityHours(hoursPerDay: number, maxUnits: number): number {
 }
 
 /**
+ * One day's capacity in hours: the server's own denominator, or hours_per_day × max_units
+ * from a server that predates it. The row's `max_units` is the lowest day of the window, so
+ * deriving from it is wrong on a day outside a dated availability baseline (#5113).
+ */
+export function dayCapacityHours(
+  entry: UtilizationDayEntry | undefined,
+  hoursPerDay: number,
+  maxUnits: number,
+): number {
+  return entry?.capacity_hours ?? capacityHours(hoursPerDay, maxUnits);
+}
+
+/** What {@link capacityOn} reads; every allocation row satisfies it. */
+export type ResourceCapacity = Pick<AllocationResource, 'max_units' | 'capacity_periods'>;
+
+/** A resource's capacity on one ISO day, as a decimal fraction of full time. */
+export function capacityOn(resource: ResourceCapacity, iso: string): number {
+  // ISO dates compare correctly as strings.
+  const period = resource.capacity_periods?.find(
+    (p) => (p.start === null || p.start <= iso) && (p.end === null || iso <= p.end),
+  );
+  return Number.parseFloat(period?.max_units ?? resource.max_units);
+}
+
+/** The lowest capacity across a task's span, or the window's lowest when it has no dates. */
+export function capacityForTask(resource: ResourceCapacity, task: AllocationTask): number {
+  const start = taskSpanStart(task);
+  const end = task.early_finish;
+  if (!start || !end || !resource.capacity_periods?.length) {
+    return Number.parseFloat(resource.max_units);
+  }
+  return Math.min(
+    ...resource.capacity_periods
+      .filter((p) => (p.start === null || p.start <= end) && (p.end === null || start <= p.end))
+      .map((p) => Number.parseFloat(p.max_units)),
+  );
+}
+
+/**
  * Compute load percentage: `hours / capacity * 100`.
  * Returns 0 when capacity is 0 (guard against division by zero).
  */
@@ -374,7 +445,7 @@ export function fitToAllocationWindow(
  *
  * For a single resource, walks all scheduled spans and builds a day-by-day
  * unit sum map. Any task whose date range overlaps a day where the sum exceeds
- * max_units is flagged as overallocated.
+ * the capacity in effect that day ({@link capacityOn}) is flagged as overallocated.
  *
  * Returns a Set of assignment_ids that are overallocated on at least one day.
  * Calendar-aware exclusion of non-working days is deferred to a follow-up.
@@ -393,7 +464,7 @@ export function isoWeekNumber(d: Date): number {
  */
 export function detectOverallocationWeekRange(
   tasks: AllocationTask[],
-  maxUnits: number,
+  resource: ResourceCapacity,
 ): string | null {
   const dayUnits: Map<string, number> = new Map();
   for (const task of tasks) {
@@ -411,7 +482,7 @@ export function detectOverallocationWeekRange(
 
   const overWeeks = new Set<number>();
   for (const [iso, units] of dayUnits) {
-    if (units > maxUnits) overWeeks.add(isoWeekNumber(parseUTCDate(iso)));
+    if (units > capacityOn(resource, iso)) overWeeks.add(isoWeekNumber(parseUTCDate(iso)));
   }
 
   if (overWeeks.size === 0) return null;
@@ -423,7 +494,7 @@ export function detectOverallocationWeekRange(
 
 export function detectOverallocatedAssignments(
   tasks: AllocationTask[],
-  maxUnits: number,
+  resource: ResourceCapacity,
 ): Set<string> {
   // Build day → total units map across all scheduled tasks
   const dayUnits: Map<string, number> = new Map();
@@ -449,7 +520,7 @@ export function detectOverallocatedAssignments(
     const end = parseUTCDate(task.early_finish);
     while (cur <= end) {
       const iso = formatISODate(cur);
-      if ((dayUnits.get(iso) ?? 0) > maxUnits) {
+      if ((dayUnits.get(iso) ?? 0) > capacityOn(resource, iso)) {
         overloaded.add(task.assignment_id);
         break;
       }

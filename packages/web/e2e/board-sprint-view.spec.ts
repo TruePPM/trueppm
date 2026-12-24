@@ -115,8 +115,28 @@ const SPRINTS = [
   sprintFixture(DONE_SPRINT_ID, 'Atlas 3', 'COMPLETED'),
 ];
 
-async function setup(page: import('@playwright/test').Page) {
-  const tasks = [SUMMARY_TASK, IN_SPRINT, OUT_SPRINT, DONE_SPRINT_TASK, BACKLOG_IDEA];
+// The tallest chrome a phone meets: a sprint goal plus the scope-injection banner.
+const GOAL = 'Ship the offline sync path so field crews can log time without a signal';
+const INJECTED = {
+  ...IN_SPRINT,
+  sprint_scope_changes: [
+    {
+      id: 'sc-1',
+      item_name: 'In the sprint',
+      added_by_name: 'Priya',
+      added_at: '2026-06-03T00:00:00Z',
+      goal_impact: true,
+      status: 'pending',
+    },
+  ],
+};
+
+async function setup(page: import('@playwright/test').Page, { busy = false } = {}) {
+  const inSprint = busy ? INJECTED : IN_SPRINT;
+  const tasks = [SUMMARY_TASK, inSprint, OUT_SPRINT, DONE_SPRINT_TASK, BACKLOG_IDEA];
+  const sprints = busy
+    ? SPRINTS.map((s) => (s.id === SPRINT_ID ? { ...s, goal: GOAL, pending_count: 1 } : s))
+    : SPRINTS;
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
@@ -136,7 +156,7 @@ async function setup(page: import('@playwright/test').Page) {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ count: SPRINTS.length, next: null, previous: null, results: SPRINTS }),
+      body: JSON.stringify({ count: sprints.length, next: null, previous: null, results: sprints }),
     }),
   );
 }
@@ -191,9 +211,8 @@ test.describe('Board sprint view (#429 / chrome #1138 #1141)', () => {
     await page.goto(`${BASE_URL}/board`);
     // Smart-default lands on the single active sprint (Atlas 4).
     await expect(page).toHaveURL(/[?&]sprint=sprint-atlas-4/);
-    // The header burndown is a lazy chunk (#1536); let it swap in before touching the
-    // card, or the late re-render can close the actions menu mid-interaction.
-    await expect(page.getByLabel(/burndown$/i).first()).toBeVisible();
+    // Wait for the sprint header strip so its arrival cannot shift the card mid-interaction.
+    await expect(page.getByRole('button', { name: /Atlas 4 · / })).toBeVisible();
     const card = page.getByText('In the sprint', { exact: true });
     await expect(card).toBeVisible();
     await card.hover();
@@ -386,4 +405,38 @@ test.describe('Board sprint view (#429 / chrome #1138 #1141)', () => {
       )
       .toBe(true);
   });
+});
+
+test.describe('Board sprint strip', () => {
+  test('shell v2 phone: the column tabs are on the first screen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setup(page);
+    await page.goto(`${BASE_URL}/board?ff=shell_v2`);
+    await expect(page.getByText(/^To Do/).first()).toBeInViewport({ ratio: 1 });
+  });
+
+  for (const [width, height, target] of [
+    [1280, 800, 'card'],
+    [390, 844, 'column'],
+  ] as const) {
+    test(`at ${width}x${height} the ${target} is on the first screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await setup(page, { busy: true });
+      await page.goto(`${BASE_URL}/board`);
+      await expect(page.getByText(/added to the active .* after it started/i)).toBeVisible();
+      const strip = page.getByRole('button', { name: /Atlas 4.*(Day|Completed|Starts)/ });
+      await expect(strip).toHaveAttribute('aria-expanded', 'false');
+      // Desktop asserts a card; the phone list asserts its first column heading.
+      const first =
+        target === 'card'
+          ? page.getByText('In the sprint', { exact: true }).first()
+          : page.getByText(/next up/i).first();
+      // ratio 1: a bare toBeInViewport() passes on a one-pixel sliver.
+      await expect(first).toBeInViewport({ ratio: 1 });
+      await strip.click();
+      await expect(page.getByRole('button', { name: 'Hide sprint details' })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Hide sprint details' })).toBeVisible();
+    });
+  }
 });

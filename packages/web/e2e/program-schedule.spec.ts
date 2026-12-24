@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures/coverage';
-import { setupCatchAll } from './fixtures/api-mocks';
+import { setupApiMocks, setupCatchAll } from './fixtures/api-mocks';
 
 /**
  * Program schedule view E2E (#1118, ADR-0120 §D6 / ADR-0182).
@@ -311,5 +311,60 @@ test.describe('Program schedule view', () => {
       .filter({ hasText: "A project's task data can't be scheduled" });
     await expect(invalidInputPanel).toBeVisible();
     await expect(invalidInputPanel.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  });
+});
+
+/**
+ * The drill-down from a bar on the merged schedule into its own project, and back.
+ * Bars are canvas pixels, so the spec double-clicks the first task bar where
+ * fit-to-project draws it. A bar opens on double-click only.
+ */
+test.describe('Program schedule drill-down', () => {
+  test('a task bar lands on that task in its project, and Back returns', async ({ page }) => {
+    await setup(page, { status: 200, body: FIXTURE_SCHEDULE });
+    await setupApiMocks(page, {
+      projectId: 'proj-a',
+      projects: [
+        {
+          id: 'proj-a',
+          name: 'Helios Platform',
+          description: '',
+          start_date: '2026-03-02',
+          calendar: 'default',
+        },
+      ],
+      tasks: [
+        {
+          id: 't-a1',
+          wbs_path: '1',
+          name: 'Design API',
+          early_start: '2026-03-02',
+          early_finish: '2026-03-13',
+          duration: 10,
+          percent_complete: 0,
+          status: 'NOT_STARTED',
+          is_critical: true,
+          is_milestone: false,
+          is_summary: false,
+          parent_id: null,
+        },
+      ],
+    });
+    const programUrl = `/programs/${PROGRAM_ID}/schedule`;
+    await page.goto(programUrl);
+    await expect(page.getByText(/Cross-project critical path/)).toBeVisible();
+
+    // Second row, on the March bar (viewport coordinates from the default 1280x720).
+    await expect(async () => {
+      await page.mouse.dblclick(544, 211);
+      await expect(page).toHaveURL(/\/projects\/proj-a\/schedule\?task=t-a1/, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+
+    // Landed in context: the task's own project, with its drawer open.
+    await expect(page.getByRole('dialog').getByText('Design API').first()).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${programUrl}$`));
+    await expect(page.getByRole('heading', { name: 'Program Schedule' })).toBeVisible();
   });
 });

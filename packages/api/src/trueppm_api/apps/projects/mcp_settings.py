@@ -243,7 +243,7 @@ def mcp_excluded_project_ids(request: Request) -> QuerySet[Any] | None:
     """Project ids this request must NOT read, or ``None`` when nothing is withheld.
 
     The exclusion-shaped companion to :func:`mcp_visible_project_ids`, for the
-    program-level services (``compute_program_schedule``,
+    program-level services (``program_schedule_core``,
     ``compute_program_rollup``) whose natural seam is "drop these projects" rather
     than "keep these". Returns ``None`` for a human caller and for the common case
     where no project on the instance has opted out, so those services keep their

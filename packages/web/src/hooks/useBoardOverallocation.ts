@@ -6,13 +6,14 @@ import {
   parseUTCDate,
   formatISODate,
   addDays,
+  capacityOn,
   taskSpanStart,
   type AllocationResource,
   type AllocationTask,
 } from '@/features/resource/resourceUtils';
 
 export interface BoardOverallocationResult {
-  /** Keyed by `${resourceId}:${taskId}` → peak load factor (units / max_units) */
+  /** Keyed by `${resourceId}:${taskId}` → peak load factor (units / max_units); `Infinity` with no capacity */
   overallocByPair: Map<string, number>;
   /** Threshold currently in use (default 1.0). */
   threshold: number;
@@ -75,11 +76,26 @@ function buildDayUnits(resource: AllocationResource): Map<string, number> {
   return dayUnits;
 }
 
-/** Peak load factor (max daily units / max_units) within a task's own window. */
-function peakFactor(task: AllocationTask, dayUnits: Map<string, number>, max: number): number {
+/** Units over capacity. An unreadable capacity (`NaN`) says nothing, so it is 0. */
+function loadFactor(units: number, max: number): number {
+  if (max > 0) return units / max;
+  return max <= 0 && units > 0 ? Infinity : 0;
+}
+
+/**
+ * Peak load factor (daily units / that day's capacity) within a task's own window. Units
+ * booked on a day with no capacity are over by any measure: `Infinity`.
+ */
+function peakFactor(
+  task: AllocationTask,
+  dayUnits: Map<string, number>,
+  resource: AllocationResource,
+): number {
   let peak = 0;
   eachDayInWindow(taskSpanStart(task) as string, task.early_finish as string, (iso) => {
-    const factor = (dayUnits.get(iso) ?? 0) / max;
+    const max = capacityOn(resource, iso);
+    const units = dayUnits.get(iso) ?? 0;
+    const factor = loadFactor(units, max);
     if (factor > peak) peak = factor;
   });
   return peak;
@@ -96,14 +112,11 @@ function computeOverallocByPair(
 ): Map<string, number> {
   const out = new Map<string, number>();
   for (const resource of resources) {
-    const max = Number.parseFloat(resource.max_units);
-    if (!Number.isFinite(max) || max <= 0) continue;
-
     const dayUnits = buildDayUnits(resource);
     for (const t of resource.tasks) {
       const spanStart = taskSpanStart(t);
       if (!spanStart || !t.early_finish) continue;
-      const peak = peakFactor(t, dayUnits, max);
+      const peak = peakFactor(t, dayUnits, resource);
       if (peak > threshold) {
         out.set(pairKey(resource.id, t.id), peak);
       }

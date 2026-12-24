@@ -42,6 +42,7 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.resources.models import Resource, TaskResource
 from trueppm_api.apps.scheduling.models import MonteCarloRun
+from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership
 
 User = get_user_model()
 
@@ -425,6 +426,25 @@ def test_utilization_zero_capacity_no_divide_by_zero(calendar: Calendar, alice: 
     resp = _client(alice).get("/api/v1/me/work/")
     assert resp.status_code == 200
     assert "utilization" not in resp.data["signals"]
+
+
+@pytest.mark.django_db
+def test_utilization_booked_with_no_capacity_is_over(calendar: Calendar, alice: object) -> None:
+    """On leave (0% available) with work booked: over capacity, not a missing card."""
+    p1 = _project(calendar, "P1")
+    _member(p1, alice)
+    sprint = _util_sprint(p1)
+    r = Resource.objects.create(name="Alice R", user=alice, max_units=Decimal("1.0"))
+    WorkspaceMembership.objects.create(
+        workspace=Workspace.load(), user=alice, availability_percent=0
+    )
+    _allocated_task(
+        p1, sprint, alice, r, start=date(2026, 6, 1), finish=date(2026, 6, 2), units="1.0"
+    )
+
+    util = _client(alice).get("/api/v1/me/work/").data["signals"]["utilization"]
+    assert (util["committed_hours"], util["available_hours"]) == (16.0, 0.0)
+    assert (util["ratio"], util["is_over"], util["label"]) == (0.0, True, "over_capacity")
 
 
 @pytest.mark.django_db

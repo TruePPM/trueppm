@@ -25,7 +25,14 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Program, Project, Task, TaskStatus
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Program,
+    Project,
+    Task,
+    TaskStatus,
+    format_qualified_task_ref,
+)
 from trueppm_api.apps.resources.models import Resource, TaskResource
 
 User = get_user_model()
@@ -577,6 +584,9 @@ def test_admin_without_membership_on_a_project_gets_no_spans_from_it(
     program: Program, project_a: Project, project_b: Project, janus: Resource
 ) -> None:
     """A program role (even Admin) is not a project-read grant (ADR-0161 amendment)."""
+    Project.objects.filter(pk=project_a.pk).update(code="SECA")
+    Project.objects.filter(pk=project_b.pk).update(code="SOCB")
+    project_a.refresh_from_db()
     t_a = _scheduled_task(project_a, "In scope", date(2026, 7, 6), date(2026, 7, 10))
     t_b = _scheduled_task(project_b, "Out of reach", date(2026, 7, 6), date(2026, 7, 10))
     TaskResource.objects.create(task=t_a, resource=janus, units=Decimal("1.00"))
@@ -594,6 +604,10 @@ def test_admin_without_membership_on_a_project_gets_no_spans_from_it(
     tasks = resp.json()["resources"][0]["tasks"]
     names = {t["name"] for t in tasks}
     assert names == {"In scope"}
+    assert tasks[0]["qualified_id"] == format_qualified_task_ref(t_a)
+    assert tasks[0]["qualified_id"].startswith("SECA-T-")
+    # The key of the project the caller is not a member of appears nowhere.
+    assert "SOCB" not in resp.content.decode()
 
 
 @pytest.mark.django_db

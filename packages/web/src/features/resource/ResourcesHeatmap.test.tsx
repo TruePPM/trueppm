@@ -256,3 +256,28 @@ describe('ResourcesHeatmap', () => {
     });
   });
 });
+
+describe('ResourcesHeatmap — booked in a week with no capacity (#5113)', () => {
+  it('reads as over-allocated on desktop and mobile, though util is 0', () => {
+    renderHeatmap({
+      resources: [resource({ util: [0, 40], util_overallocated: [true, false] })],
+    });
+    expect(
+      within(grid()).getByRole('button', {
+        name: 'Anna Khoury, W18, no capacity, over-allocated',
+      }),
+    ).toBeInTheDocument();
+    expect(mobileRows()[0]).toHaveAccessibleName(
+      'Anna Khoury, over-allocated, peak no capacity in W18',
+    );
+  });
+
+  it('leaves an idle week alone', () => {
+    renderHeatmap({
+      resources: [resource({ util: [0, 40], util_overallocated: [false, false] })],
+    });
+    expect(
+      within(grid()).getByRole('button', { name: 'Anna Khoury, W18, 0% utilized' }),
+    ).toBeInTheDocument();
+  });
+});

@@ -137,12 +137,20 @@ export function RosterDetailPanel({
           >
             Capacity
           </h3>
+          {/* Seeded from the stored project capacity, not `effectiveMaxUnits`: that one is
+              capped by member availability, which this field does not edit. */}
           <CapacityInput
-            value={projectResource.unitsOverride ?? projectResource.effectiveMaxUnits}
+            value={projectResource.unitsOverride ?? resource.maxUnits}
             onChange={handleCapacityChange}
             calendarHoursPerDay={calendarHoursPerDay}
             isOverride={projectResource.unitsOverride !== null}
           />
+          {projectResource.effectiveMaxUnitsSource === 'member_availability' && (
+            <p className="mt-2 text-xs text-neutral-text-secondary">
+              Capped at {Math.round(projectResource.effectiveMaxUnits * 100)}% today by this
+              person&apos;s workspace availability.
+            </p>
+          )}
         </section>
 
         {/* Role title */}

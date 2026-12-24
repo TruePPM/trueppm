@@ -21,6 +21,7 @@ from trueppm_api.apps.projects.services import (
     compute_sprint_burn_status,
     velocity_summary_unfiltered,
 )
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE
 from trueppm_api.apps.resources.models import Resource, TaskResource
 
 
@@ -316,7 +317,7 @@ def test_capacity_check_no_warnings_when_zero_assignments(project: Project) -> N
         finish_date=date(2026, 4, 14),
         committed_points=10,
     )
-    assert capacity_check(s) == []
+    assert capacity_check(s, EVERY_BASELINE) == []
 
 
 def test_capacity_check_warns_for_overcommitment(project: Project) -> None:
@@ -334,7 +335,7 @@ def test_capacity_check_warns_for_overcommitment(project: Project) -> None:
     t2 = Task.objects.create(project=project, name="B", duration=5, sprint=s)
     TaskResource.objects.create(task=t1, resource=res, units=1.0)
     TaskResource.objects.create(task=t2, resource=res, units=1.0)
-    warnings = capacity_check(s)
+    warnings = capacity_check(s, EVERY_BASELINE)
     assert len(warnings) == 1
     w = warnings[0]
     assert w["type"] == "over_capacity"
@@ -382,7 +383,7 @@ def test_capacity_summary_uses_task_duration_overlap_not_sprint_total(
     TaskResource.objects.create(task=t1, resource=res, units=1.0)
     TaskResource.objects.create(task=t2, resource=res, units=1.0)
 
-    summary = capacity_summary(s)
+    summary = capacity_summary(s, EVERY_BASELINE)
     member = summary["members"][0]
     hours_per_day = summary["hours_per_day"]
     # Short task contributes 1 working day, long task contributes 10.

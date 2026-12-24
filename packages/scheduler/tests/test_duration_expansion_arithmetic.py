@@ -30,6 +30,7 @@ import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
+from tests.hypothesis_budget import examples, fixed_sample
 from trueppm_scheduler import (
     Calendar,
     DateRange,
@@ -118,7 +119,7 @@ _EDGE_ANCHORS = st.sampled_from(
     offset=st.integers(min_value=-500, max_value=1500),
     duration=st.integers(min_value=0, max_value=600),
 )
-@settings(max_examples=600, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@settings(max_examples=examples(600), deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @example(cal=Calendar(), offset=3, duration=10)  # Sunday start, Mon-Fri
 @example(cal=Calendar(working_days=0b1000000), offset=0, duration=53)
 def test_arithmetic_layout_equals_the_walk(cal: Calendar, offset: int, duration: int) -> None:
@@ -135,7 +136,7 @@ def test_arithmetic_layout_equals_the_walk(cal: Calendar, offset: int, duration:
     anchor=_EDGE_ANCHORS,
     duration=st.integers(0, 40),
 )
-@settings(max_examples=300, deadline=None)
+@settings(max_examples=examples(300), deadline=None)
 # A short run touching each end, with the anchor just inside it: the landing is
 # pushed over the run and off the representable range, where the walk raises.
 @example(
@@ -371,7 +372,7 @@ def _projects(draw: st.DrawFn) -> Project:
 
 
 @given(project=_projects())
-@settings(max_examples=400, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@settings(max_examples=examples(400), deadline=None, suppress_health_check=[HealthCheck.too_slow])
 def test_schedule_is_identical_with_the_walk(project: Project) -> None:
     new = _snapshot(project)
     with _walk_patched():
@@ -384,7 +385,7 @@ def test_generator_reaches_the_forward_pass() -> None:
     accepted = 0
 
     @given(project=_projects())
-    @settings(max_examples=200, deadline=None, database=None)
+    @settings(max_examples=fixed_sample(200), deadline=None, database=None)
     def probe(project: Project) -> None:
         nonlocal accepted
         accepted += _snapshot(project)[0] == "ok"

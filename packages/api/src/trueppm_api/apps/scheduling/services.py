@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta, tzinfo
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.db import IntegrityError, transaction
@@ -995,6 +995,42 @@ def _is_closed_milestone(t: Any) -> bool:
     return t.actual_finish is not None or (t.percent_complete or 0) >= 100
 
 
+def effective_start_floor(task: Any) -> date | None:
+    """The start-no-earlier-than date the engine schedules ``task`` with (ADR-0014).
+
+    An explicit ``planned_start`` always wins. Otherwise a sprint-assigned task
+    inherits its sprint's ``start_date`` as a *synthetic* floor (ADR-0168), so agile
+    work positions in its sprint window instead of at the project origin. The value is
+    engine input only and is never written back: the stored row stays null.
+
+    Shared by :func:`build_sched_tasks` (so CPM and Monte Carlo cannot drift, #1185)
+    and by the task payload's ``effective_start_floor``, so the floor a client previews
+    with is the one the server will schedule with.
+
+    What floors nothing, and why:
+
+    - A milestone: a sprint review or demo gate sits at the sprint end, not its start
+      (ADR-0106).
+    - A soft-deleted sprint: ``Sprint.soft_delete`` keeps the row and leaves
+      ``Task.sprint_id`` pointing at it, so without the ``is_deleted`` check a deleted
+      sprint would keep pinning its tasks to a window that no longer exists.
+    - A CANCELLED sprint: it will never run, so its window is not a commitment
+      (ADR-0168 amendment).
+
+    Reads ``task.sprint``; callers that pass many rows ``select_related("sprint")``.
+    """
+    from trueppm_api.apps.projects.models import SprintState
+
+    if task.planned_start is not None:
+        return cast("date", task.planned_start)
+    if not task.sprint_id or task.is_milestone:
+        return None
+    sprint = task.sprint
+    if sprint.is_deleted or sprint.state == SprintState.CANCELLED:
+        return None
+    return cast("date", sprint.start_date)
+
+
 def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any]:
     """Convert Django ``Task`` rows into scheduler ``Task`` dataclasses.
 
@@ -1019,7 +1055,7 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
     from trueppm_scheduler.models import DeliveryMode as SchedDeliveryMode
     from trueppm_scheduler.models import Task as SchedTask
 
-    from trueppm_api.apps.projects.models import DeliveryMode, EstimateStatus, SprintState
+    from trueppm_api.apps.projects.models import DeliveryMode, EstimateStatus
 
     def _pert(value: int | None, estimate_status: str | None) -> timedelta | None:
         if value is None:
@@ -1036,35 +1072,7 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
             # (MS Project allows non-zero milestone durations); the engine operates
             # on duration only, so normalise at the boundary.
             duration=timedelta(days=0) if t.is_milestone else timedelta(days=t.duration),
-            # planned_start is the engine's SNET floor (ADR-0014). An explicit value
-            # always wins; otherwise a sprint-assigned, schedulable task inherits its
-            # sprint's start_date as a *synthetic* floor (ADR-0168) so agile work
-            # positions in its sprint window instead of the project origin. Engine
-            # input only — never written back, so the stored row stays null; applying
-            # it in this one converter keeps CPM and Monte Carlo in sync (#1185).
-            # Milestones are excluded — a sprint review/demo gate sits at the sprint
-            # end, not its start (ADR-0106).
-            # A soft-deleted sprint floors nothing: Sprint.soft_delete keeps the row
-            # and leaves Task.sprint_id pointing at it, so without the is_deleted
-            # check a deleted sprint would keep pinning its tasks to a window that
-            # no longer exists, and the recompute the delete enqueues would change
-            # nothing. A CANCELLED sprint floors nothing either (ADR-0168 amendment):
-            # it will never run, so its window is not a commitment. ``t.sprint`` is
-            # already loaded for the start_date read, so the checks cost no query.
-            planned_start=(
-                t.planned_start
-                if t.planned_start is not None
-                else (
-                    t.sprint.start_date
-                    if (
-                        t.sprint_id
-                        and not t.is_milestone
-                        and not t.sprint.is_deleted
-                        and t.sprint.state != SprintState.CANCELLED
-                    )
-                    else None
-                )
-            ),
+            planned_start=effective_start_floor(t),
             percent_complete=t.percent_complete,
             actual_start=t.actual_start,
             actual_finish=t.actual_finish,

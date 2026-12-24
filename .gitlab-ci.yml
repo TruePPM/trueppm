@@ -283,6 +283,10 @@ workflow:
         # `web:test` at all, and the red lands on main instead — on whoever
         # pushes next, in a job they have no reason to read (#3963).
         - packages/wasm-scheduler/fixtures/**/*
+        # The engine's half of the preview edit differential (#5465):
+        # `cpmEngine.editDifferential.test.ts` replays it, so an engine change that
+        # regenerates it must run `web:test`.
+        - packages/scheduler/tests/fixtures/preview_edits/**/*
         # Only the docs pages `connectorManifest.test.ts` (the roadmap) and
         # `mcpExamplePrompts.test.ts` (the MCP page) read. Other reads from
         # outside the package are not listed here (#5493).
@@ -3586,6 +3590,11 @@ scheduler:fuzz-deep:
   # run-for-run Monte Carlo reference: its own shard from the start rather than a
   # new property silently landing in `other`. Its corpus starts cold too.
   #
+  # `expansion` holds test_duration_expansion_arithmetic.py (#5473): its properties
+  # pinned their own counts, so `other` had never deepened them. Through
+  # `examples()` they now run 25x the gate counts, about 20 min (~30 on the slower
+  # runner), most of it the arithmetic-versus-walk property. Its corpus starts cold.
+  #
   # A timeout now REPORTS (#5258). pytest runs under `timeout --signal=INT`,
   # 5 minutes inside the job's 50m limit: SIGINT makes pytest stop, print its
   # failure summary and write the Hypothesis database, where the job-level kill
@@ -3594,7 +3603,7 @@ scheduler:fuzz-deep:
   # budget is unchanged. When it fires, split the shard again.
   parallel:
     matrix:
-      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, other]
+      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
   timeout: 50m
   # Persist Hypothesis's example database across scheduled runs so the search
   # accumulates a shrinking corpus of interesting inputs rather than starting
@@ -3639,7 +3648,8 @@ scheduler:fuzz-deep:
         monte-carlo)       set -- tests/test_monte_carlo_chunking.py tests/test_monte_carlo_finish_reading.py ;;
         monte-carlo-oracle) set -- tests/test_monte_carlo_reference_oracle.py ;;
         floor-float)       set -- tests/test_sub_start_floor.py tests/test_total_float_shown_span.py ;;
-        other)             set -- --ignore=tests/test_contract_fuzz.py --ignore=tests/test_milestone_instant.py --ignore=tests/test_cpm_oracle.py --ignore=tests/test_cpm_invariants.py --ignore=tests/test_derive_oracle.py --ignore=tests/test_milestone_end_of_day_cap.py --ignore=tests/test_monte_carlo_chunking.py --ignore=tests/test_monte_carlo_finish_reading.py --ignore=tests/test_monte_carlo_reference_oracle.py --ignore=tests/test_sub_start_floor.py --ignore=tests/test_total_float_shown_span.py ;;
+        expansion)         set -- tests/test_duration_expansion_arithmetic.py ;;
+        other)             set -- --ignore=tests/test_duration_expansion_arithmetic.py --ignore=tests/test_contract_fuzz.py --ignore=tests/test_milestone_instant.py --ignore=tests/test_cpm_oracle.py --ignore=tests/test_cpm_invariants.py --ignore=tests/test_derive_oracle.py --ignore=tests/test_milestone_end_of_day_cap.py --ignore=tests/test_monte_carlo_chunking.py --ignore=tests/test_monte_carlo_finish_reading.py --ignore=tests/test_monte_carlo_reference_oracle.py --ignore=tests/test_sub_start_floor.py --ignore=tests/test_total_float_shown_span.py ;;
         *)                 echo "unknown FUZZ_SHARD '$FUZZ_SHARD'"; exit 1 ;;
       esac
       # Runs pytest under the 45m budget and maps a timeout to a failure and
@@ -3806,28 +3816,27 @@ api:mutation:
   # LOST allocation because early_start is the remaining-work date, not the
   # commitment date — #2621/#2623).
   #
-  # GATING POSTURE: report-only, unlike the scheduler job. MUTATION_MIN is
-  # unset (check_mutation_score.py's own default), so every run exits 0
-  # regardless of score UNLESS the stats pass could not be measured at all
-  # (exit 2, see that script's docstring) — that failure mode is not gated by
-  # a floor, it is a real bug in this job's own plumbing and must stay loud.
-  # This mirrors the scheduler job's own history, not a weaker standard: #2282
-  # ran report-only for a full observation window before #3215 set
-  # scheduler's MUTATION_MIN from a multi-night baseline record, and nobody
-  # chose that floor — it was read off the data. Setting one here before a
-  # baseline exists would be the same mistake in miniature. The follow-up
-  # issue (#4268) tracks picking a floor once a week of nightly artifacts
-  # exists; until then this job's whole value is the JSON artifact and the
-  # printed summary, not a pass/fail verdict.
+  # GATING POSTURE: the nightly schedule gates on MUTATION_MIN (#4268); the MR
+  # rules are allow_failure and informational. check_mutation_score.py reads the
+  # floor from the MUTATION_MIN environment variable (not from pyproject.toml):
+  # exit 1 below it, exit 2 if nothing could be measured.
   #
-  # job-level allow_failure: true. Unlike the scheduler's weekly run (which
-  # dropped allow_failure once #3215 gave it a real floor to enforce), this
-  # job has no floor yet to make redding meaningful, and it shares the nightly
-  # schedule with Renovate/SonarCloud/api:fuzz, and
-  # maintainers must not be trained to ignore nightly red over an open-ended,
-  # unfloored signal. Survivors are
-  # triaged from the JUnit-adjacent JSON artifact + `mutmut results`, same as
-  # the scheduler job; this is not a merge blocker on any MR shape.
+  # FLOOR: observed, not chosen, one point under the low end of this record
+  # (nightly mutmut-cicd-stats.json, detected / scored; timeouts count as killed):
+  #   2026-12-15  94.05%  job 18981833092   853 of 907
+  #   2026-12-15  93.83%  job 18992160352   851 of 907
+  #   2026-12-16  93.83%  job 19024681502   851 of 907
+  #   2026-12-17  93.83%  job 19066812863   851 of 907
+  #   2026-12-18  93.82%  job 19107071122   865 of 922
+  #   2026-12-19  93.82%  job 19142222661   865 of 922
+  # Every nightly from 12-20 through 12-24 is left out: they measured nothing (a
+  # test failed in mutmut's sandbox during the stats pass, and with no floor the
+  # job passed anyway; 12-23 and 12-24, jobs 19246047211 and 19282603371, killed
+  # 0 of 1368). So the record predates the module changes of 2026-12-19 and 12-21.
+  #
+  # RATCHET: a red is answered by killing the survivors or by explaining the new
+  # measurement, never by lowering the floor to quiet it. Raise it only from a
+  # multi-run record, one point under the new observed low.
   #
   # Why DB-backed mutation testing is safe here: --max-children=1 (below) runs
   # mutants strictly serially, one pytest-django process at a time against one
@@ -3863,20 +3872,20 @@ api:mutation:
       changes:
         - packages/api/pyproject.toml
         - packages/api/scripts/check_mutation_score.py
+      allow_failure: true
     # An MR that changes the measured module itself also runs this job,
-    # informationally — allow_failure is job-level above (no floor exists yet
-    # to make a per-rule override meaningful the way #4147 did for the
-    # scheduler), so this rule exists only to surface the score on the diff
-    # that moved it rather than waiting for the next nightly.
+    # informationally: it surfaces the score on the diff that moved it rather
+    # than waiting for the next nightly.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/api/src/trueppm_api/apps/projects/utilization.py
-  allow_failure: true
+      allow_failure: true
   variables:
     DJANGO_SETTINGS_MODULE: trueppm_api.settings.dev
     TRUEPPM_ALLOW_DEV_SETTINGS: "1"
     DATABASE_URL: "postgres://trueppm:trueppm@postgres/trueppm_test"
     REDIS_URL: "redis://valkey:6379"
+    MUTATION_MIN: "0.928"
   # Bounded well under the nightly schedule's shared window. Measured baseline
   # (serial, ~50 tests, ~800 mutants on this module): see the #4266 MR
   # description. The module has since grown to 1,346 mutants (the bare-assignee
