@@ -624,9 +624,11 @@ another MR. Detection works like this:
    before its first push and then changed by a conflict, and a bundled commit
    whose patch changed on the way in. Compare them with `git range-diff`.
 
-   Prune never deletes the local branch, so the commits of a removed worktree stay
-   recoverable. This matters if a commit was deliberately dropped from an MR
-   before it merged: a tip matching the older version is still removed.
+   A match shows that the work was in the MR, not that all of it landed: a commit
+   dropped from the MR before it merged stays only on the local branch. `git
+   cherry` also ignores whitespace-only differences. Prune never deletes the local
+   branch, so the commits can be recovered; ignored files in a removed worktree
+   cannot.
 4. Apply the same safety guards as `wt remove` — refuse to drop worktrees
    with uncommitted local work (override with `--force` if you really mean it).
    A tracked `.envrc`, `.wt-owner`, or `.wt-reservation` does not count as work.

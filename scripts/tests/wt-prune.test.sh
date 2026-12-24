@@ -66,6 +66,7 @@ if [[ "${1:-}" == "api" ]]; then
       exit "${GLAB_STUB_VERSIONS_RC:-0}" ;;
   esac
   printf '%s\n' "${GLAB_STUB_JSON:-[]}"
+  exit "${GLAB_STUB_LIST_RC:-0}"
 fi
 [[ -z "${GLAB_STUB_LOG:-}" ]] || printf '%s\n' "$*" >> "$GLAB_STUB_LOG"
 exit 0
@@ -289,6 +290,19 @@ keep_twin c14 "an MR closed unmerged"          "$(mr_row "$OTHER" main closed)" 
 keep_twin c15 "a non-integer iid"              '[{"iid": "7", "target_branch": "main", "state": "merged"}]' same
 keep_twin c16 "a failed versions call that printed a match" same same 1
 keep_twin c17 "an unparseable versions reply"  same '<html>502</html>'
+
+echo "Case 34: a failed MR list call that printed a match"
+mk_rebased "$TMP/c34" feat/34-list-rc; D="$TMP/c34"
+GLAB_STUB_LIST_RC=124 GLAB_STUB_VERSIONS="$(versions "$TIP")" prune_in "$D" "$(mr_row "$HEAD2")"
+check "a failed list call that printed a match is kept"  "$([[ -d "$P" ]]; echo $?)"
+check "…with the not-in-main warning"                    "$(grep -q 'NOT in origin/main' <<<"$RUN_OUT"; echo $?)"
+
+echo "Case 35: older MR version, but dirty"
+mk_rebased "$TMP/c35" feat/35-dirty; D="$TMP/c35"
+echo wip > "$P/wip.txt"
+GLAB_STUB_VERSIONS="$(versions "$TIP")" prune_in "$D" "$(mr_row "$HEAD2")"
+check "a dirty older-version worktree is kept"  "$([[ -d "$P" ]]; echo $?)"
+check "…as local work"                          "$(grep -q 'merged but has local work' <<<"$RUN_OUT"; echo $?)"
 
 echo "Case 18: the glab calls do not eat the worktree list"
 mk_rebased "$TMP/c18" feat/18-a; D="$TMP/c18"
