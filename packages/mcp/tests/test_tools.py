@@ -386,6 +386,30 @@ async def test_list_tasks_forwards_all_filters_as_query_params(settings: Setting
     }
 
 
+async def test_list_tasks_tool_forwards_the_shared_filter_keys(settings: Settings) -> None:
+    """Each argument reaches the API under its canonical key; ``False`` filters nothing."""
+    seen: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return _json(_page([]))
+
+    project = "123e4567-e89b-12d3-a456-426614174001"
+    given = {"q": "pour", "owner": "me,r-1", "label": "l-1", "due": "overdue", "epic": "e-1"}
+    async with _client(settings, {"tasks/": handler}) as client:
+        server = build_server(client)
+        await server.call_tool(
+            "list_tasks", {"project_id": project, **given, "critical": True, "blocked": True}
+        )
+        await server.call_tool(
+            "list_tasks", {"project_id": project, "critical": False, "blocked": False}
+        )
+    assert seen == [
+        {"project": project, **given, "critical": "1", "blocked": "1"},
+        {"project": project},
+    ]
+
+
 async def test_list_tasks_omits_unset_filters(settings: Settings) -> None:
     seen: dict[str, str] = {}
 
