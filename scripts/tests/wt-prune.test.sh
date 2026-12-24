@@ -612,7 +612,7 @@ echo wip > "$P/wip.txt"
 # `wt remove` reads the same status before the same `git worktree remove --force`.
 remove_in() { # remove_in <repo> <name>
   set +e
-  RUN_OUT="$( cd "$1" && bash "$WT" remove "$2" 2>&1 )"
+  RUN_OUT="$( cd "$1" && bash "$WT" remove "$2" ${3:+"$3"} 2>&1 )"
   RUN_RC=$?
   set -e
 }
@@ -624,6 +624,9 @@ rm -f "$P/wip.txt"; corrupt_index "$P"
 remove_in "$D" c43.wt.feat
 check "wt remove refuses a corrupt index"          "$([[ -d "$P" && "$RUN_RC" -ne 0 ]]; echo $?)"
 check "…and says so"  "$(grep -q 'could not read the status of' <<<"$RUN_OUT"; echo $?)"
+remove_in "$D" c43.wt.feat --force
+check "wt remove --force refuses a corrupt index too"  "$([[ -d "$P" && "$RUN_RC" -ne 0 ]]; echo $?)"
+check "…naming the leftovers to release"  "$(grep -q 'wt release 43 .*wt prune-dbs.*wt release-reservation feat/43-hidden' <<<"$RUN_OUT"; echo $?)"
 
 echo "Case 44: a remove that deletes only part of the worktree"
 merged_pair "$TMP/c44" 44; D="$TMP/c44"
@@ -635,7 +638,11 @@ else
   REAL_P="$(cd "$P" && pwd -P)"
   LEDGER="$D/.git/trueppm-wt-reservations.tsv"
   printf 'adr\tadr\t9001\tfeat/44-a\n' > "$LEDGER"
-  GLAB_STUB_LOG="$D.glab.log" prune_in "$D"
+  # stdout only: the "partly removed" line must survive a caller that hides stderr.
+  set +e
+  RUN_OUT="$( cd "$D" && GLAB_STUB_LOG="$D.glab.log" bash "$WT" prune 2>/dev/null )"
+  RUN_RC=$?
+  set -e
   check "precondition: git no longer lists it"  "$(! grep -qF "$REAL_P" <<<"$(git -C "$D" worktree list)"; echo $?)"
   check "a partly removed worktree is named"    "$(grep -qF "feat/44-a: only partly removed; git no longer tracks it — delete $REAL_P by hand" <<<"$RUN_OUT"; echo $?)"
   check "…and not called kept"                  "$(! grep -q 'could not remove the worktree' <<<"$RUN_OUT"; echo $?)"
@@ -701,6 +708,25 @@ back "$D" feat/48-age
 echo "created=1" > "$P/.wt-owner"
 TRUEPPM_WT_GRACE_MIN=30 prune_in "$D"
 check "an old landed worktree is removed"        "$([[ ! -d "$P" ]]; echo $?)"
+
+echo "Case 49: an unreadable commit date keeps the worktree"
+D="$TMP/c49"; mk_unpushed "$D" feat/49-date 1
+bundle "$D" feat/49-date
+# A late date AND a failure: only the exit code says the value is not an answer.
+STUB_FAIL_GIT='* log -1 --format=%ct ' STUB_FAIL_OUT=99999999999 prune_in "$D"
+kept_reused "a worktree whose commit date cannot be read"
+back "$D" feat/49-date
+prune_in "$D"
+check "…and removed once it can be read"  "$([[ ! -d "$P" ]]; echo $?)"
+
+echo "Case 50: wt remove and an edited tracked harness file"
+D="$TMP/c50"; mk_repo "$D"
+echo one > "$D/.envrc"; git -C "$D" add -f .envrc; git -C "$D" commit -qm envrc
+P="$(add_wt "$D" feat/50-envrc 1)"
+echo two > "$P/.envrc"
+remove_in "$D" c50.wt.feat
+check "wt remove refuses an edited tracked .envrc"  "$([[ -d "$P" && "$RUN_RC" -ne 0 ]]; echo $?)"
+check "…and says so"  "$(grep -q '1 uncommitted change(s) to tracked files' <<<"$RUN_OUT"; echo $?)"
 
 # --- Case 7: the new code stays bash-3.2 clean -----------------------------
 echo "Case 7: bash-3.2 constructs"

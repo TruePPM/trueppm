@@ -587,8 +587,13 @@ docker compose down -v && make up   # destroys all local dev data
 **Per-worktree:** `scripts/wt remove <issue>` (or `make wt-remove ISSUE=N`)
 is the canonical path. It refuses if your tree has uncommitted tracked
 changes or untracked files beyond the auto-created set (the two symlinks,
-`.envrc`, `.wt-owner`, and `.wt-reservation`), or if `git status` fails there. If you really do want to discard
-work, pass `--force` as the second argument. Removing a worktree also releases
+`.envrc`, `.wt-owner`, and `.wt-reservation`). If you really do want to discard
+work, pass `--force` as the second argument. If `git status` fails there (a corrupt
+index, say), `wt remove` refuses even with `--force`: run the `git worktree remove
+--force` command the message prints, then release the leftovers by hand with
+`scripts/wt release <issue>` (the `status::wip` label), `scripts/wt prune-dbs` (the
+test database) and `scripts/wt release-reservation <branch>` (reserved numbers; it
+refuses until the branch is deleted). Removing a worktree also releases
 its issue check-out (see [Issue check-out lock](#issue-check-out-lock)), frees
 any ADR/migration numbers it reserved, and drops its Postgres test database (see
 [Test databases](#test-databases)).

@@ -1174,7 +1174,7 @@ cmd_remove() {
     # read as clean. --untracked-files=normal overrides status.showUntrackedFiles=no.
     local status_text
     status_text="$(git -C "$path" status --porcelain --untracked-files=normal)" \
-      || die "could not read the status of $path — not removed. If its files can go: git worktree remove --force '$path'"
+      || die "could not read the status of $path — not removed, even with --force. If its files can go: git worktree remove --force '$path' — then release the leftovers by hand: wt release ${rm_issue:-<issue>} (status::wip label), wt prune-dbs (test DB), wt release-reservation ${rm_branch:-<branch>} (reserved numbers; only once the branch is deleted)."
     count_local_work "$status_text"
     # Tracked changes (staged or unstaged) — never auto-removable.
     local tracked_dirty=$(( LOCAL_TRACKED + LOCAL_HARNESS ))
@@ -1569,7 +1569,9 @@ cmd_prune() {
       local listed
       if listed="$(git -C "$REPO_ROOT" worktree list --porcelain)" \
           && [[ -n "$listed" && $'\n'"$listed"$'\n' != *$'\n'"worktree $path"$'\n'* ]]; then
-        warn "  $branch: only partly removed; git no longer tracks it — delete $path by hand"
+        # STDOUT, not warn: a caller may hide stderr, and no later prune lists
+        # this path again.
+        say "wt:   $branch: only partly removed; git no longer tracks it — delete $path by hand"
       else
         warn "  $branch: could not remove the worktree — kept"
       fi
