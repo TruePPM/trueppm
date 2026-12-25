@@ -225,10 +225,20 @@ the commitment date.
 ```bash
 cd packages/api
 pip install -e ".[dev]"          # mutmut is in the dev extra
-mutmut run --max-children=1       # serial — see the note on the DB below
+python scripts/run_mutation.py    # mutmut run, serial — see the note on the DB below
 mutmut results                    # list surviving mutants
 mutmut show <mutant-name>         # see the exact corruption that survived
 ```
+
+Use `run_mutation.py` rather than calling `mutmut run`. It passes
+`--max-children=1` and fixes the test database name (`TRUEPPM_TEST_DB`). Without a
+fixed name, Django builds and migrates a new `test_test_…` database for each pytest
+session mutmut starts. The first mutants that use the database then time out during
+that migration and are counted as killed.
+
+The test database is kept between runs and migrated forward. If the run fails in
+its first pass after you edit a migration or switch branches, drop that database
+(the script prints its name) and run again.
 
 `--max-children=1` is not optional the way it is for the scheduler. The
 scheduler's mutmut config mutates pure, DB-free code, so its workers can run
@@ -255,8 +265,13 @@ selector alongside `test_utilization.py`.
 
 In CI this runs as **`api:mutation`** on the nightly schedule, with a score floor
 (`MUTATION_MIN`, set in `.gitlab-ci.yml` one point under the lowest score in a
-record of six nightly runs). A run below the floor, or one that measured nothing,
-fails the job. On merge requests that change the module or the instrument it runs
+record of six nightly runs). A run below the floor fails the job, and so does one
+where more than 5% of the mutants are `no_tests` (no selected test reached them). A
+run that cannot be scored fails with exit code `2` and the reason: it measured
+nothing, it was stopped at its 50-minute budget with mutants left, or more than five
+mutants timed out. A timeout counts as a kill, so a stalled host or database would
+otherwise raise the score. The per-mutant durations are kept in the job's
+`utilization.py.meta` artifact. On merge requests that change the module or the instrument it runs
 as an allowed failure. Ratchet the floor up from a new multi-night record only;
 never lower it to quiet a red.
 

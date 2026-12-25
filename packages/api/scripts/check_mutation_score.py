@@ -20,6 +20,13 @@ a line no test covers is a *coverage* gap — already the coverage gate's job �
 an assertion-strength gap, which is the only thing mutation testing is here to
 measure.
 
+That exclusion has a limit. On 2026-12-25 a third of the module's mutants were
+``no_tests`` because the files testing them were not selected, and the rest was
+scored as if it were the module. So the share of ``no_tests`` mutants has its own
+ceiling (``DEFAULT_MAX_NO_TESTS_SHARE``), as in the scheduler copy (#5032). It is
+a second gate, not a change to the score's denominator, and like the floor it
+applies only when ``--min`` is above 0.
+
 Usage::
 
     python scripts/check_mutation_score.py mutants/mutmut-cicd-stats.json
@@ -35,10 +42,12 @@ exit  meaning
 ====  ============================================================
 0     measured, and at or above the floor — or ``--min <= 0``,
       where no floor was requested and nothing was being gated
-1     **measured, and below the floor** — a real regression
+1     **measured, and below the floor** — a real regression — or
+      over the ``no_tests`` ceiling
 2     **could not be measured** — the stats file is missing,
-      unparseable, not a JSON object, or carries zero scoreable
-      mutants while a floor was requested
+      unparseable or not a JSON object; or, while a floor was
+      requested, it carries zero scoreable mutants, some mutants
+      have no verdict, or too many of them timed out (#5533)
 ====  ============================================================
 
 Exit 2 is fail-closed and it is not theoretical — just not (yet) against this
@@ -91,6 +100,34 @@ from pathlib import Path
 
 DEFAULT_STATS_PATH = Path("mutants") / "mutmut-cicd-stats.json"
 
+# A timeout counts as a kill, so a stall raises the score. Two mutants really loop
+# (both in ``peak_concurrent_units``) and time out on every run; the rest is
+# headroom for new ones. The four passing job logs read for #5533 had 6, 6, 7 and
+# 7 timeouts, because four or five mutants were killed while migrating a database
+# (see run_mutation.py), so 5 also catches that defect if it comes back. This is a
+# count, so it has to rise when the module gains a mutant that loops; the failure
+# message says how to tell that from a stall.
+DEFAULT_MAX_TIMEOUTS = 5
+
+# The scheduler copy's ceiling. The module had ``no_tests: 0`` on 2026-12-25 (job
+# 19313677973), so this is headroom for a small helper, not for a test file that
+# stopped being selected.
+DEFAULT_MAX_NO_TESTS_SHARE = 0.05
+
+# Every count that is a verdict. The rest of ``total`` was never checked, or was
+# interrupted; ``export-cicd-stats`` does not report "not checked" as a count. It
+# does not report ``caught_by_type_check`` either, so enabling mutmut's type check
+# would make a full run read as partial here: add the count to mutmut's export first.
+VERDICT_KEYS = (
+    "killed",
+    "survived",
+    "timeout",
+    "suspicious",
+    "segfault",
+    "no_tests",
+    "skipped",
+)
+
 
 def compute_score(stats: dict[str, int]) -> float | None:
     """Return the mutation score in ``[0, 1]``, or ``None`` if nothing was scored.
@@ -124,6 +161,48 @@ def compute_score(stats: dict[str, int]) -> float | None:
     return detected / considered
 
 
+def unreliable_reason(stats: dict[str, int], max_timeouts: int) -> str | None:
+    """Return why these counts must not be scored, or ``None`` if they can be.
+
+    Args:
+        stats: The counts emitted by ``mutmut export-cicd-stats``.
+        max_timeouts: The most timeouts a healthy run can have.
+
+    Returns:
+        A reason for a partial run (the score of the mutants it reached says nothing
+        about the others) or for one with too many timeouts (each counts as a kill,
+        so a stalled host or database would otherwise read as strong tests).
+    """
+    total = stats.get("total")
+    if total is None:
+        return "the stats have no `total`, so a partial run could not be told from a full one."
+    checked = sum(stats.get(key, 0) for key in VERDICT_KEYS)
+    if checked != total:
+        return f"{total - checked} of {total} mutants have no verdict: the run did not finish."
+    timeouts = stats.get("timeout", 0)
+    if timeouts > max_timeouts:
+        return (
+            f"{timeouts} mutants timed out, over the limit of {max_timeouts}. A timeout counts "
+            "as a kill, so this score is unreliable.\n"
+            "  run_mutation.py listed them above. A run of consecutive mutants is a stall "
+            "(host or database), not test strength: rerun the job.\n"
+            "  A new mutant that really loops (`mutmut show <name>`) is a true kill: raise "
+            "DEFAULT_MAX_TIMEOUTS in check_mutation_score.py by the number of those, in the "
+            "change that added them."
+        )
+    return None
+
+
+def no_tests_share(stats: dict[str, int]) -> float:
+    """Return the share of checked mutants that no test reached, in ``[0, 1]``.
+
+    ``skipped`` mutants are left out of both sides: they were excluded on purpose.
+    """
+    no_tests = stats.get("no_tests", 0)
+    reached = sum(stats.get(key, 0) for key in VERDICT_KEYS if key != "skipped")
+    return no_tests / reached if reached else 0.0
+
+
 def _format_summary(stats: dict[str, int], score: float | None) -> str:
     lines = [
         "Mutation testing summary (API beachhead: apps/projects/utilization.py)",
@@ -132,7 +211,7 @@ def _format_summary(stats: dict[str, int], score: float | None) -> str:
         f"  survived:   {stats.get('survived', 0)}",
         f"  suspicious: {stats.get('suspicious', 0)}",
         f"  segfault:   {stats.get('segfault', 0)}",
-        f"  no_tests:   {stats.get('no_tests', 0)}  (excluded — coverage gap, not assertion gap)",
+        f"  no_tests:   {stats.get('no_tests', 0)}  (outside the score; share gated separately)",
         f"  skipped:    {stats.get('skipped', 0)}  (excluded)",
     ]
     if score is None:
@@ -146,7 +225,7 @@ def _run_real_script(stats_path: Path, floor: str) -> int:
     """Invoke this script as a subprocess and return its exit code.
 
     A subprocess rather than a call to :func:`main` because it is the exact
-    command ``scheduler:mutation`` runs, so what the self-test observes is the
+    command ``api:mutation`` runs, so what the self-test observes is the
     exit code CI observes — including any future path that exits the interpreter
     rather than returning, which an in-process call would swallow or die on.
     """
@@ -168,23 +247,81 @@ def _self_test() -> int:
     # 80 killed / 100 considered = 0.80 exactly — the at-floor case. 79/100 is one
     # mutant below it. If a single mutant does not flip the verdict, the boundary
     # is wrong.
-    at_floor = {"killed": 80, "survived": 20}
-    below_floor = {"killed": 79, "survived": 21}
+    at_floor = {"killed": 80, "survived": 20, "total": 100}
+    below_floor = {"killed": 79, "survived": 21, "total": 100}
+    cap = DEFAULT_MAX_TIMEOUTS
 
     cases: dict[str, tuple[str, str, int]] = {
         # name: (fixture json, --min, expected exit code)
-        "a score above the floor": (json.dumps({"killed": 95, "survived": 5}), "0.8", 0),
+        "a score above the floor": (
+            json.dumps({"killed": 95, "survived": 5, "total": 100}),
+            "0.8",
+            0,
+        ),
         "a score exactly at the floor": (json.dumps(at_floor), "0.8", 0),
         "a score one mutant below the floor": (json.dumps(below_floor), "0.8", 1),
-        "a score far below the floor": (json.dumps({"killed": 1, "survived": 99}), "0.9", 1),
-        # no_tests/skipped are excluded from the denominator by design, so a run
-        # that is 5/5 on what it scored passes a 0.9 floor despite 80 uncovered
-        # mutants. That is the coverage gate's job, not this one.
+        "a score far below the floor": (
+            json.dumps({"killed": 1, "survived": 99, "total": 100}),
+            "0.9",
+            1,
+        ),
+        # no_tests/skipped are excluded from the denominator by design, so this run
+        # is 90/100 on what it scored, not 90/115, and passes a 0.9 floor.
         "uncovered mutants excluded from the denominator": (
-            json.dumps({"killed": 5, "survived": 0, "no_tests": 80, "skipped": 10}),
+            json.dumps({"killed": 90, "survived": 10, "no_tests": 5, "skipped": 10, "total": 115}),
             "0.9",
             0,
         ),
+        # THE no_tests CEILING. The score of each run below meets its floor; only
+        # the share of mutants no test reached rejects it. The last is the shape of
+        # nightly job 19305414304 (951 of 1039 scored, 529 not reached).
+        "no_tests exactly at the ceiling": (
+            json.dumps({"killed": 95, "no_tests": 5, "skipped": 7, "total": 107}),
+            "0.9",
+            0,
+        ),
+        "no_tests one mutant over the ceiling": (
+            json.dumps({"killed": 94, "no_tests": 6, "skipped": 30, "total": 130}),
+            "0.9",
+            1,
+        ),
+        "a third of the module not reached": (
+            json.dumps(
+                {"killed": 949, "timeout": 2, "survived": 88, "no_tests": 529, "total": 1568}
+            ),
+            "0.9",
+            1,
+        ),
+        # A TIMEOUT COUNTS AS A KILL (#5533), so each of these scores 100% and only
+        # the limit stops it. The last is the shape of nightly job 19314402939 had
+        # it finished: 37 timeouts, 35 of them mutants that were never tested.
+        "timeouts at the limit": (
+            json.dumps({"killed": 100 - cap, "timeout": cap, "total": 100}),
+            "0.9",
+            0,
+        ),
+        "one timeout over the limit": (
+            json.dumps({"killed": 99 - cap, "timeout": cap + 1, "total": 100}),
+            "0.9",
+            2,
+        ),
+        "a block of timeouts": (
+            json.dumps({"killed": 1496, "timeout": 37, "survived": 35, "total": 1568}),
+            "0.928",
+            2,
+        ),
+        # A PARTIAL RUN IS NOT SCORED, however good the part it reached looks.
+        "a run that stopped before the end": (
+            json.dumps({"killed": 1345, "timeout": 2, "survived": 35, "total": 1568}),
+            "0.928",
+            2,
+        ),
+        "a run with one interrupted mutant": (
+            json.dumps({"killed": 99, "check_was_interrupted_by_user": 1, "total": 100}),
+            "0.9",
+            2,
+        ),
+        "counts without a total": (json.dumps({"killed": 100}), "0.9", 2),
         # THE THREE "NOT MEASURED" STATES ALL EXIT 2 (#3216). They used to
         # disagree — missing exited 2, unparseable exited 1 through an uncaught
         # JSONDecodeError, and zero-scoreable exited 0. The last of those was a
@@ -240,7 +377,7 @@ def _self_test() -> int:
     if rc == 0:
         print(
             f"SELF-TEST OK: all {len(cases) + 1} cases passed "
-            "(above, at, below, absent, malformed, unmeasured)."
+            "(above, at, below, absent, malformed, unmeasured, partial, timeouts, no_tests)."
         )
     return rc
 
@@ -263,6 +400,18 @@ def main(argv: list[str] | None = None) -> int:
             "Minimum acceptable mutation score in [0, 1]. Below this the check "
             "fails. Defaults to $MUTATION_MIN, or 0 (report-only) if unset."
         ),
+    )
+    parser.add_argument(
+        "--max-timeouts",
+        type=int,
+        default=DEFAULT_MAX_TIMEOUTS,
+        help="Most timeouts a scoreable run can have (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--max-no-tests-share",
+        type=float,
+        default=DEFAULT_MAX_NO_TESTS_SHARE,
+        help="Largest share of checked mutants that may be `no_tests` (default: %(default)s).",
     )
     parser.add_argument(
         "--self-test",
@@ -325,6 +474,23 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    reason = unreliable_reason(stats, args.max_timeouts)
+    if reason is not None:
+        # Before the floor, and exit 2: neither a pass nor a regression can be read
+        # from counts that do not describe the whole module.
+        print(f"NOT MEASURED: {reason}", file=sys.stderr)
+        return 2
+    share = no_tests_share(stats)
+    if share > args.max_no_tests_share:
+        # Exit 1, as in the scheduler copy: the run is complete, and what it shows is
+        # that tests stopped reaching part of the module.
+        print(
+            f"FAIL: {share:.1%} of the checked mutants are `no_tests`, over the ceiling of "
+            f"{args.max_no_tests_share:.1%}.\n"
+            "  No test reached them, so the score describes only the rest of the module. "
+            "Check that every file testing it is selected in [tool.mutmut]."
+        )
+        return 1
     if score < args.min:
         print(f"FAIL: score {score:.1%} is below the floor {args.min:.1%}")
         return 1

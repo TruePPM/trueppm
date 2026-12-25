@@ -3850,7 +3850,9 @@ api:mutation:
   # GATING POSTURE: the nightly schedule gates on MUTATION_MIN (#4268); the MR
   # rules are allow_failure and informational. check_mutation_score.py reads the
   # floor from the MUTATION_MIN environment variable (not from pyproject.toml):
-  # exit 1 below it, exit 2 if nothing could be measured.
+  # exit 1 below it or with over 5% of the mutants `no_tests`, exit 2 if the run
+  # cannot be scored: nothing measured, not every mutant checked, or more timeouts
+  # than a healthy run has (#5533).
   #
   # FLOOR: observed, not chosen, one point under the low end of this record
   # (nightly mutmut-cicd-stats.json, detected / scored; timeouts count as killed):
@@ -3867,13 +3869,26 @@ api:mutation:
   # The first nightly to measure them, 2026-12-25 (job 19305414304), read 91.5%:
   # 951 of 1039, with 529 more mutants `no_tests` because the files testing them
   # were not selected. #5519 selected them and killed survivors; the floor is
-  # unchanged.
+  # unchanged. The passing jobs whose logs were read for #5533 (19107071122,
+  # 19142222661, 19305414304, 19313677973) each count 4 or 5 mutants as killed that
+  # were never tested (see TIMEOUTS), at most half a point. A full local run with
+  # the fix detected the same 1,531 of 1,568 as job 19313677973, with 2 timeouts in
+  # place of 6, so that job's four were real kills. The four earlier figures above
+  # were not re-read.
   #
   # RATCHET: a red is answered by killing the survivors or by explaining the new
   # measurement, never by lowering the floor to quiet it. Raise it only from a
   # multi-run record, one point under the new observed low.
   #
-  # Why DB-backed mutation testing is safe here: --max-children=1 (below) runs
+  # TIMEOUTS (#5533): until run_mutation.py fixed the test database name, the first
+  # mutants to touch the database had to migrate a new one inside their 15 s limit.
+  # Each was killed and scored as detected until a migration got through: 4 or 5
+  # mutants in the passing jobs, 35 (job 19314402939) and 94 (job 19313108310) in
+  # the two that reached the former 45m limit, 9 and 28 min of them. Why the block
+  # ran that long in those two is not known. It was not the runner: 19314402939
+  # and the passing 19313677973 ran on the same one.
+  #
+  # Why DB-backed mutation testing is safe here: --max-children=1 (run_mutation.py) runs
   # mutants strictly serially, one pytest-django process at a time against one
   # reused test database (pytest_add_cli_args: --reuse-db in
   # packages/api/pyproject.toml [tool.mutmut]). Parallel mutant workers would
@@ -3899,12 +3914,13 @@ api:mutation:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     # An MR that
     # changes the measuring instrument itself — the mutmut pin, the
-    # [tool.mutmut] scope, or this score-check script — is measured before it
+    # [tool.mutmut] scope, or either script — is measured before it
     # merges, not the night after.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/api/pyproject.toml
         - packages/api/scripts/check_mutation_score.py
+        - packages/api/scripts/run_mutation.py
       allow_failure: true
     # An MR that changes the measured module itself also runs this job,
     # informationally: it surfaces the score on the diff that moved it rather
@@ -3919,28 +3935,34 @@ api:mutation:
     DATABASE_URL: "postgres://trueppm:trueppm@postgres/trueppm_test"
     REDIS_URL: "redis://valkey:6379"
     MUTATION_MIN: "0.928"
-  # Bounded well under the nightly schedule's shared window. Measured on the
-  # 2026-12-25 nightly: 19 min of script for 1,568 mutants, 1,039 of them run
-  # (the rest were `no_tests` and cost nothing), at 1.17 mutants/s. With all
-  # 1,568 run (#5519) that rate gives ~27 min, an estimate until a nightly
-  # measures it. An earlier 30m timeout cut the job off before the score was
-  # exported, so keep headroom and re-measure when the module grows.
-  timeout: 45m
+  # Bounded well under the nightly schedule's shared window. `--budget` is what
+  # stops a slow run: it covers all of `mutmut run`, and with the 60 s mutmut gets
+  # to stop it leaves 9 min of this limit for the image, the install and the
+  # report. Reaching this limit instead would kill mutmut in the middle of a write
+  # and name no cause. Measured from job logs: the passes before the first mutant
+  # took 5.8 to 7.9 min (three jobs, with the repeated migrations run_mutation.py
+  # removes); all 1,568 mutants took 16.6 min in job 19313677973; the slowest job
+  # read, 19314402939, did 1,382 in 39 min, 9 of them in its timeout block, a pace
+  # of about 35 min for all of them. So about 43 min at worst against 50.
+  # Re-measure when the module grows.
+  timeout: 60m
   script:
     - cd packages/api
+    # First, so a broken instrument fails before the run rather than after it.
+    - python scripts/run_mutation.py --self-test
+    - python scripts/check_mutation_score.py --self-test
     - timeout 30 sh -c 'until pg_isready --dbname "$DATABASE_URL" >/dev/null 2>&1; do sleep 1; done' || echo "warning - postgres not ready after 30s, proceeding"
-    # `|| true` on both, same reasoning as scheduler:mutation: a non-zero exit
-    # from `mutmut run` just means survivors exist, and it also swallows a
-    # stats-collection crash — which check_mutation_score.py's exit 2 below is
-    # what catches, by design (see that script's docstring).
-    - mutmut run --max-children=1 || true
+    # Not `|| true`: survivors do not make this fail. Exit 2 means the run cannot
+    # be scored, and the message above it says why.
+    - python scripts/run_mutation.py --budget 3000
     - mutmut results || true
     - mutmut export-cicd-stats
-    - python scripts/check_mutation_score.py --self-test
     - python scripts/check_mutation_score.py mutants/mutmut-cicd-stats.json
   artifacts:
     paths:
       - packages/api/mutants/mutmut-cicd-stats.json
+      # Verdict and duration of every mutant, to compare a slow run with a normal one.
+      - packages/api/mutants/src/trueppm_api/apps/projects/utilization.py.meta
     expire_in: 30 days
     when: always
 
