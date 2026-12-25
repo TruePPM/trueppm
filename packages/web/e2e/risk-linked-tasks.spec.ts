@@ -275,4 +275,34 @@ test.describe('#2156 risk → linked tasks', () => {
     // The link PATCH carried the new task id.
     expect(patchedTasks).toEqual(['task-created']);
   });
+
+  test('editing an owned risk does not send an owner in the PATCH', async ({ page }) => {
+    const owned = makeRisk({ id: 'risk-owned', title: 'Owned risk', owner: 7 });
+    await setup(page, [owned]);
+
+    let patched: Record<string, unknown> | null = null;
+    await page.route('**/api/v1/projects/*/risks/risk-owned/', (r) => {
+      if (r.request().method() === 'PATCH') {
+        patched = r.request().postDataJSON() as Record<string, unknown>;
+        return r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ...owned, title: patched.title }),
+        });
+      }
+      return r.fallback();
+    });
+
+    await page.goto(`/projects/${PROJECT_ID}/risk`);
+    await page.getByRole('button', { name: /Open risk: Owned risk/ }).click();
+
+    const drawer = page.getByRole('dialog').first();
+    await drawer.getByRole('button', { name: 'Edit', exact: true }).click();
+    await drawer.getByRole('textbox', { name: /^Title/ }).fill('Owned risk, renamed');
+    await drawer.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect.poll(() => patched).not.toBeNull();
+    expect(patched).toMatchObject({ title: 'Owned risk, renamed' });
+    expect(patched).not.toHaveProperty('owner');
+  });
 });

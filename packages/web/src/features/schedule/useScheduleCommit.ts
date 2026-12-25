@@ -7,7 +7,6 @@ import { useDragStore } from '@/stores/dragStore';
 import { describeWriteRefusal, type WriteRefusal } from '@/lib/writeRefusal';
 import { isDemoReadOnlyRefusal } from '@/lib/demoReadOnly';
 import { isDemoReadOnlySync } from '@/hooks/useDemoMode';
-import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { resizeCountStart, resizedDurationDays } from './resizeDuration';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, dragDropStartIso, leftToDate } from './engine';
@@ -314,8 +313,6 @@ export function useScheduleCommit({
   const [beforeStartPrompt, setBeforeStartPrompt] = useState<BeforeStartPromptState | null>(null);
   const rescheduleTask = useRescheduleTask();
   const updateProject = useUpdateProject(projectId);
-  // ADR-0064: the commit popover is `hidden lg:block`. See `handleConfirm`.
-  const popoverIsVisible = useBreakpoint() === 'lg';
   const setScheduleActionToast = useScheduleStore((s) => s.setScheduleActionToast);
   const setScheduleError = useScheduleStore((s) => s.setScheduleError);
 
@@ -823,15 +820,10 @@ export function useScheduleCommit({
             // The keyboard and snap paths deliberately do NOT set this: they have no
             // anchored surface, so the toast IS their affordance.
             //
-            // Conditional on the popover being VISIBLE, not merely mounted. It is
-            // `hidden lg:block` (ADR-0064), and the canvas still mounts between `md`
-            // and `lg` — so in that band suppressing the toast would leave a refused
-            // commit with no affordance at all, which is the silent failure D3 exists
-            // to prevent, not an improvement on it.
-            demoRefusalHandled: popoverIsVisible,
+            demoRefusalHandled: true,
           }
         : {
-            demoRefusalHandled: popoverIsVisible,
+            demoRefusalHandled: true,
             // #951: send the target finish DATE; the server derives the
             // working-day duration from the project calendar. `newDuration` is
             // the client estimate used only for the optimistic preview — the
@@ -890,7 +882,6 @@ export function useScheduleCommit({
     projectId,
     projectStartDate,
     effectiveFloorDate,
-    popoverIsVisible,
     rescheduleTask,
     revertEngine,
     setScheduleError,

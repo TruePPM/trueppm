@@ -1895,6 +1895,106 @@ describe('GanttEngineImpl — drag-to-link gesture (#1666)', () => {
   // drop was dropped in the React commit handler — which left the handle painted
   // and the crosshair offered for a drag that did nothing.
 
+  // Bar move/resize is off below `lg`, where ScheduleView withholds it (#5496).
+  it('neither moves nor resizes a bar, and offers no grab cursor, once bar editing is off', () => {
+    const { engine } = setup();
+    twoTasks(engine);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const { aRight } = barGeom(engine);
+    engine.setBarEditing(false);
+
+    for (const clientX of [aRight - 20, aRight - 2]) {
+      internals._onPointerMove(ptr({ clientX, clientY: 40 }));
+      expect(internals._ixCanvas.style.cursor).toBe('default');
+      internals._onPointerDown(ptr({ clientX, clientY: 40 }));
+      expect(internals._dragFSM.state).toBe('IDLE');
+    }
+
+    // Control: the same coordinate does start a drag when editing is on, and
+    // withdrawing it mid-gesture cancels.
+    engine.setBarEditing(true);
+    internals._onPointerDown(ptr({ clientX: aRight - 20, clientY: 40 }));
+    expect(internals._dragFSM.state).not.toBe('IDLE');
+    engine.setBarEditing(false);
+    expect(internals._dragFSM.state).toBe('IDLE');
+  });
+
+  it('still selects a bar on a click, and not on a press that moves past the slop, with bar editing off', () => {
+    const { engine } = setup();
+    twoTasks(engine);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const { aRight } = barGeom(engine);
+    engine.setBarEditing(false);
+    const x = aRight - 20;
+
+    // Mouse click on the body, then on the resize edge: both select, neither drags.
+    for (const clientX of [x, aRight - 2]) {
+      engine.selectTask(null);
+      internals._onPointerDown(ptr({ clientX, clientY: 40 }));
+      internals._onPointerUp(ptr({ clientX, clientY: 40 }));
+      expect([...engine.selectedTaskIds]).toEqual(['a']);
+      expect(internals._dragFSM.state).toBe('IDLE');
+    }
+
+    // Touch tap selects too.
+    engine.selectTask(null);
+    internals._onPointerDown(ptr({ clientX: x, clientY: 40, pointerType: 'touch' }));
+    internals._onPointerUp(ptr({ clientX: x, clientY: 40, pointerType: 'touch' }));
+    expect([...engine.selectedTaskIds]).toEqual(['a']);
+
+    // A press that travels beyond the slop is a pan or scroll: no selection.
+    engine.selectTask(null);
+    internals._onPointerDown(ptr({ clientX: x, clientY: 40 }));
+    internals._onPointerMove(ptr({ clientX: x + 40, clientY: 40 }));
+    internals._onPointerUp(ptr({ clientX: x + 40, clientY: 40 }));
+    expect(engine.selectedTaskIds.size).toBe(0);
+    expect(internals._dragFSM.state).toBe('IDLE');
+  });
+
+  it('pans on a touch that lands on a bar, and selects nothing, with bar editing off', () => {
+    const { engine } = setup();
+    twoTasks(engine);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const { aRight } = barGeom(engine);
+    engine.setBarEditing(false);
+    const x = aRight - 20;
+
+    internals._onPointerDown(ptr({ pointerId: 1, clientX: x, clientY: 40, pointerType: 'touch' }));
+    expect(internals._panFSM.state).toBe('PANNING');
+    expect(internals._dragFSM.state).toBe('IDLE');
+    internals._onPointerMove(
+      ptr({ pointerId: 1, clientX: x - 40, clientY: 40, pointerType: 'touch' }),
+    );
+    internals._onPointerUp(
+      ptr({ pointerId: 1, clientX: x - 40, clientY: 40, pointerType: 'touch' }),
+    );
+    expect(engine.selectedTaskIds.size).toBe(0);
+  });
+
+  it('does not select a bar when a pinch is anchored on it with bar editing off', () => {
+    const { engine } = setup();
+    twoTasks(engine);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const { aRight } = barGeom(engine);
+    engine.setBarEditing(false);
+    const x = aRight - 20;
+
+    // Thumb stays put on the bar, the other finger spreads, the thumb lifts first.
+    internals._onPointerDown(ptr({ pointerId: 1, clientX: x, clientY: 40, pointerType: 'touch' }));
+    internals._onPointerDown(
+      ptr({ pointerId: 2, clientX: x + 100, clientY: 40, pointerType: 'touch' }),
+    );
+    internals._onPointerMove(
+      ptr({ pointerId: 2, clientX: x + 160, clientY: 40, pointerType: 'touch' }),
+    );
+    internals._onPointerUp(ptr({ pointerId: 1, clientX: x, clientY: 40, pointerType: 'touch' }));
+    expect(engine.selectedTaskIds.size).toBe(0);
+  });
+
   it('does not arm, and offers no crosshair, once link authoring is withheld', () => {
     const { engine } = setup();
     twoTasks(engine);

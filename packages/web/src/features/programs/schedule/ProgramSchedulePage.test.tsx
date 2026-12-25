@@ -54,6 +54,17 @@ class TestEngine extends GanttEngineStub {
   /** #2997 — how many times the page told the canvas its row pitch moved. */
   rowMetricsCalls = 0;
 
+  barEditing = true;
+  linkAuthoring = true;
+
+  override setBarEditing(enabled: boolean): void {
+    this.barEditing = enabled;
+  }
+
+  override setLinkAuthoring(enabled: boolean): void {
+    this.linkAuthoring = enabled;
+  }
+
   override rowMetricsChanged(): void {
     this.rowMetricsCalls += 1;
   }
@@ -242,6 +253,15 @@ describe('ProgramSchedulePage', () => {
     expect(screen.getAllByTestId('program-schedule-mobile-row').length).toBeGreaterThan(0);
     await user.click(screen.getAllByRole('button', { name: /on the critical path/ })[0]);
     expect(screen.getByText('Project schedule landed')).toBeInTheDocument();
+  });
+
+  it('offers no bar drag or link drag, having nothing that saves them (#5496)', async () => {
+    const engine = new TestEngine();
+    activeEngine = engine;
+    useProgramSchedule.mockReturnValue(queryResult({ data: GOLDEN }));
+    renderPage();
+    await waitFor(() => expect(engine.barEditing).toBe(false));
+    expect(engine.linkAuthoring).toBe(false);
   });
 
   it('opens a bar on its own project schedule with the task deep-linked (#3896)', async () => {

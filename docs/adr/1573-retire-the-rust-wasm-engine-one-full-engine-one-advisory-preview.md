@@ -7,7 +7,7 @@ the removal moved from the proposed 2027-01-11 to after the 0.5 tag, targeted at
 2027-02-01, and the re-entry defect trigger set at three preview-versus-server defects
 per release.
 
-Open preview-versus-server defects: **four** as of 2026-12-24 (#5232, #5278, #5500,
+Open preview-versus-server defects: **three** as of 2026-12-25 (#5232, #5278,
 #5502). A generated drag and resize differential (#5465) compares the preview with the
 Python engine in CI, and its allow-list names a reason for every case that differs.
 
@@ -290,8 +290,7 @@ user or scheduled on the roadmap, and not before:
   server contradicts on commit) exceed three per release (the number the project owner set on
   Acceptance; it is a judgment, not a measured finding). The Status section carries
   the count of open ones; whether that count meets this trigger is the project owner's
-  call, since #5500 is a server-side rule and #5502 an inferred date rather than a
-  known wrong one;
+  call, since #5502 is an inferred date rather than a known wrong one;
 - 0.6 planning finds that honoring constraints (#3345), sub-day scheduling (#1838),
   effort (#1835) and leveling (#1442) inside the moved cone turns `cpmEngine.ts` into a
   calendar-aware, sub-day forward engine with constraint floors and ceilings. Each of

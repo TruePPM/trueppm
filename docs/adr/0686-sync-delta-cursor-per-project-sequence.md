@@ -466,3 +466,36 @@ of any project using it sees its `server_version`, which counts edits to that
 calendar. That is the calendar's own payload, already delivered to them, not another
 project's activity.
 
+
+## Amendment 2026-12-25 — restamping rows the transaction did not write (#5503)
+
+Some rows must be re-served although nobody wrote them: the summary a task was moved
+out of, the sprint a task left, the milestone a sprint stopped targeting (#5400).
+Their writer gives them a fresh `sync_seq`. Its own saves already hold the project row
+by then, while a concurrent `save()` of the same row locks the row first and the
+project second, so waiting for the row could deadlock.
+
+**Decision.** `restamp_rows()` never waits for a row while the project is held:
+
+- Rows nobody holds are locked with `FOR NO KEY UPDATE SKIP LOCKED` and stamped in the
+  writer's transaction, so the stamp commits or rolls back with the change.
+- Rows another transaction holds are stamped just after commit, in a short transaction
+  that locks the rows in primary-key order and then draws, the order `save()` uses. It
+  retries a lost deadlock and logs a final failure; it never fails the request.
+- Each row is stamped at most once per transaction. That is enough because the first
+  draw holds the project row until commit: no client can hold a cursor at or above that
+  value, so the row is delivered in its final state. The record of what was stamped
+  lives in the transaction's commit hooks, which Django discards with a rolled-back
+  savepoint, so a stamp that was undone is made again.
+
+**Accepted residual.** A deferred stamp is lost if the process dies between the commit
+and the callback, or the callback fails, and the transaction that held the row did not
+stamp it either. A holder that saves the row does stamp it: it waits for the project, so
+it draws after the first commit. What remains is a holder that only locked the row, or
+rolled back, combined with a crash in that window. The row then keeps its old rollup on
+offline clients until it or its subtree next changes.
+
+**Why not lock the rows before the first write.** A bulk request or a sync upload learns
+which sprint each task left only as it applies the rows. For a restructure, locking the
+ancestors after the task's siblings would cycle with the paths that lock a parent before
+its descendants.

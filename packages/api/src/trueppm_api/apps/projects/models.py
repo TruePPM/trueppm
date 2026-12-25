@@ -3968,7 +3968,7 @@ def resync_container_declarations(
     return changed
 
 
-def restamp_wbs_lineage(task_ids: Iterable[Any]) -> int:
+def restamp_wbs_lineage(task_ids: Iterable[Any]) -> None:
     """Re-serve the rows that LOST a descendant to an offline delta pull (#5400).
 
     A summary row's ``percent_complete`` and ``is_phase`` are read-time rollups of its
@@ -3981,36 +3981,32 @@ def restamp_wbs_lineage(task_ids: Iterable[Any]) -> int:
 
     Each id's row is re-read for its **current** path (a move can renumber the former
     parent's level), then it and every ancestor of it is stamped with a fresh
-    ``sync_seq`` through :func:`~trueppm_api.apps.sync.sequence.stamp_rows_with_sync_seq`,
-    which leaves ``server_version`` alone: nobody edited these rows, so a version gap
-    with no history row behind it would make the field-level merge refuse the next
-    upload of them with a 409 (ADR-0217). The project row is already locked by the
-    restructure's own saves, so this adds row locks on the lineage after it, the same
-    order those endpoints' sibling renumbering already takes.
-
-    Returns the number of rows stamped.
+    ``sync_seq`` through :func:`~trueppm_api.apps.sync.sequence.restamp_rows`, which
+    leaves ``server_version`` alone: nobody edited these rows, so a version gap with no
+    history row behind it would make the field-level merge refuse the next upload of
+    them with a 409 (ADR-0217). It also never waits for an ancestor somebody else is
+    editing, which the restructure, already holding the project row, could not do
+    without risking a deadlock.
     """
-    from trueppm_api.apps.sync.sequence import stamp_rows_with_sync_seq
+    from trueppm_api.apps.sync.sequence import restamp_rows
 
     ids = {pk for pk in task_ids if pk is not None}
     if not ids:
-        return 0
+        return
     paths_by_project: dict[Any, set[str]] = {}
     for project_id, path in Task._base_manager.filter(
         pk__in=ids, is_deleted=False, wbs_path__isnull=False
     ).values_list("project_id", "wbs_path"):
         paths_by_project.setdefault(project_id, set()).add(str(path))
-    rows: list[tuple[Any, Any]] = []
+    pks: list[Any] = []
     for project_id, paths in paths_by_project.items():
         lineage = paths | wbs_ancestor_paths(paths)
-        rows.extend(
+        pks.extend(
             Task._base_manager.filter(
                 project_id=project_id, wbs_path__in=sorted(lineage), is_deleted=False
-            ).values_list("pk", "project_id")
+            ).values_list("pk", flat=True)
         )
-    with transaction.atomic():
-        stamp_rows_with_sync_seq(Task, rows)
-    return len(rows)
+    restamp_rows(Task, pks)
 
 
 def wbs_ancestor_paths(paths: Iterable[str]) -> set[str]:

@@ -13,7 +13,9 @@ import { cascadeLine } from './commitCascadeLine';
  *
  * Mounted after the user releases a drag or resize. Holds the pending change
  * until Confirm fires the PATCH or Cancel/Esc/click-outside reverts. Desktop-only
- * (rendered with `hidden lg:block` per ADR-0064); touch is deferred to #481.
+ * (the bar gesture that opens this is off below `lg`, per ADR-0064, so the popover
+ * itself is never hidden by width: one already open when the window narrows must
+ * stay reachable); touch is deferred to #481.
  *
  * Esc inside this popover takes priority over the hover-chain reset (ADR-0066)
  * and build-mode focus rollback (ADR-0054) — the listener captures at the
@@ -109,6 +111,14 @@ export function ScheduleCommitPopover({
   // races the release), and it adds a line of height — so it is a layout input.
   const cascadeText = demoRefusal ? null : cascadeLine(action.cascade);
 
+  // A window that shrinks under an open popover must not leave it off-screen.
+  const [viewportRevision, setViewportRevision] = useState(0);
+  useEffect(() => {
+    const handler = () => setViewportRevision((n) => n + 1);
+    window.addEventListener('resize', handler);
+    return () => window.removeEventListener('resize', handler);
+  }, []);
+
   // Measure the popover and clamp/flip to keep it inside the viewport.
   useLayoutEffect(() => {
     const el = popoverRef.current;
@@ -150,7 +160,7 @@ export function ScheduleCommitPopover({
     if (top + rect.height > vh - VIEWPORT_PAD) top = vh - VIEWPORT_PAD - rect.height;
 
     setPosition({ top, left, flipped });
-  }, [anchor.x, anchor.y, cascadeText]);
+  }, [anchor.x, anchor.y, cascadeText, viewportRevision]);
 
   // Initial focus to Confirm — Sarah's MS Project muscle memory expects the
   // primary action to be ready under Enter (ADR-0067 ux-design spec).
@@ -301,8 +311,9 @@ export function ScheduleCommitPopover({
               .filter(Boolean)
               .join(' ')
       }
-      // ADR-0064 — Schedule canvas overlays are desktop-only.
-      className="fixed z-[70] hidden lg:block bg-neutral-surface border border-neutral-border rounded-card p-3"
+      // Not hidden below `lg`: a confirm opened at a wider window must stay reachable
+      // when the window narrows, or the pending change could be neither saved nor undone.
+      className="fixed z-[70] bg-neutral-surface border border-neutral-border rounded-card p-3"
       style={{ top: position.top, left: position.left, width: POPOVER_WIDTH }}
     >
       <div id="schedule-commit-title" className="text-sm font-semibold text-neutral-text-primary">

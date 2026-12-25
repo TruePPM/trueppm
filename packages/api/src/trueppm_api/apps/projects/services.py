@@ -3879,19 +3879,12 @@ def restamp_for_sync_delta(model: Any, ids: Any) -> None:
     (``ProjectSyncView._rollup_task_rows``, #5400). A task that left a sprint and a
     sprint retargeted away from a milestone no longer link to the row whose rollup
     moved, so the writer, the one place that still knows the old link, restamps it.
-    ``server_version`` is left alone (see ``stamp_rows_with_sync_seq``).
+    ``server_version`` is left alone (see ``stamp_rows_with_sync_seq``). Each row is
+    stamped at most once per transaction, so a bulk write calls this per task.
     """
-    from trueppm_api.apps.sync.sequence import stamp_rows_with_sync_seq
+    from trueppm_api.apps.sync.sequence import restamp_rows
 
-    wanted = [pk for pk in ids if pk is not None]
-    if not wanted:
-        return
-    # atomic: a no-op savepoint inside the writer's transaction, and it keeps the draw
-    # and the stamp in one commit for a caller in autocommit (#2617).
-    with transaction.atomic():
-        stamp_rows_with_sync_seq(
-            model, model._base_manager.filter(pk__in=wanted).values_list("pk", "project_id")
-        )
+    restamp_rows(model, [pk for pk in ids if pk is not None])
 
 
 def maybe_record_scope_removal(task: Any, old_sprint_id: Any, by: Any) -> bool:

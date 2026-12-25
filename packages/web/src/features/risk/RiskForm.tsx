@@ -140,7 +140,6 @@ function useRiskFormFields(risk: Risk | undefined) {
       status,
       probability,
       impact,
-      owner: null,
       tasks: taskIds,
       // Empty select → null, so "unset" round-trips as absent rather than ''.
       category: (category || null) as Risk['category'],
@@ -217,9 +216,11 @@ export function RiskForm({ projectId, risk, onSuccess, onCancel }: RiskFormProps
     const payload = f.toPayload();
 
     if (isEdit) {
+      // No `owner` here: the form has no owner control, and a PATCH that names it
+      // would clear it (or revert a concurrent change).
       updateMutation.mutate({ projectId, id: risk.id, data: payload }, { onSuccess });
     } else {
-      createMutation.mutate({ projectId, data: payload }, { onSuccess });
+      createMutation.mutate({ projectId, data: { ...payload, owner: null } }, { onSuccess });
     }
   }
 

@@ -2312,6 +2312,13 @@ export function ScheduleView() {
   // (web rule 243); only the Display trigger label collapses.
   const breakpoint = useBreakpoint();
 
+  // Dragging or resizing a bar is desktop-only (ADR-0064, ADR-0067): below `lg`
+  // the gesture does not start, so no change is left waiting for a confirm.
+  // Keyboard reschedule and the task drawer still work at every width.
+  useEffect(() => {
+    engine?.setBarEditing(breakpoint === 'lg');
+  }, [engine, breakpoint]);
+
   // Role gate for milestone insert (#340) — VIEWER cannot author.
   const {
     role: currentRole,

@@ -103,6 +103,13 @@ export function ProgramSchedulePage() {
     engine?.rowMetricsChanged();
   }, [engine, rowHeight]);
 
+  // Read-only view: nothing here saves a move, a resize or a link, so the engine
+  // must not offer any of them.
+  useEffect(() => {
+    engine?.setBarEditing(false);
+    engine?.setLinkAuthoring(false);
+  }, [engine]);
+
   // After a 429, refetch once when the server says the window has room again
   // (#2839). Nothing else would: the query does not retry a 429, and once a
   // burst of edits ends no live event arrives to invalidate. Keyed on the error

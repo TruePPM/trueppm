@@ -216,6 +216,7 @@ export class GanttEngineImpl implements GanttEngine {
    * it. Defaults to `true` so an unset caller keeps the pre-#3053 behavior.
    */
   private _linkAuthoring = true;
+  private _barEditing = true;
   /** True on a fine pointer (mouse/pen). Gates drag-to-link arming (rule 84/#1666). */
   private _pointerFine =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -245,6 +246,7 @@ export class GanttEngineImpl implements GanttEngine {
   private readonly _activeTouches = new Map<number, { x: number; y: number }>();
   /** A touch that may still turn out to be a tap (#481). */
   private _tap: { pointerId: number; x: number; y: number; taskId: string | null } | null = null;
+  private _clickSelect: { pointerId: number; x: number; y: number; taskId: string } | null = null;
   /** Live pinch gesture: the span + zoom captured when the second finger landed. */
   private _pinch: {
     startDist: number;
@@ -935,6 +937,17 @@ export class GanttEngineImpl implements GanttEngine {
     // repaint or the dot survives until the next hover move.
     this._fullRepaintPending = true;
     this._requestRepaint();
+  }
+
+  // ---------------------------------------------------------------------------
+  // GanttEngine — Bar move/resize availability
+  // ---------------------------------------------------------------------------
+
+  setBarEditing(enabled: boolean): void {
+    if (this._barEditing === enabled) return;
+    this._barEditing = enabled;
+    if (!enabled) this.cancelDrag();
+    this._updateCursor(this._hoverZone);
   }
 
   // ---------------------------------------------------------------------------
@@ -1844,6 +1857,14 @@ export class GanttEngineImpl implements GanttEngine {
     const isTouch = e.pointerType === 'touch';
     const zone = this._hitIndex.query(x, y, isTouch);
 
+    // With bar editing off nothing arms the drag FSM, which is what normally turns
+    // a press-and-release on a bar into a selection. Track it here instead; a move
+    // past the tap slop clears it so a pan or scroll never selects.
+    this._clickSelect =
+      !this._barEditing && zone && zone.type !== 'link-dot'
+        ? { pointerId: e.pointerId, x: e.clientX, y: e.clientY, taskId: zone.taskId }
+        : null;
+
     if (isTouch) {
       this._tap = {
         pointerId: e.pointerId,
@@ -1854,7 +1875,8 @@ export class GanttEngineImpl implements GanttEngine {
     }
 
     // A bar hit falls through to the drag path, so dragging a bar still moves it.
-    if (isTouch && !zone) {
+    // With bar editing off it pans like empty canvas, except on a link dot.
+    if (isTouch && (!zone || (!this._barEditing && zone.type !== 'link-dot'))) {
       this._tryBeginTouchPan(e);
       return;
     }
@@ -1946,6 +1968,7 @@ export class GanttEngineImpl implements GanttEngine {
 
   private _beginBarDrag(e: PointerEvent, zone: HitZone, x: number, y: number): void {
     e.preventDefault();
+    if (!this._barEditing) return;
     const dragType = zone.type === 'resize' ? 'resize' : 'move';
     this._dragFSM.onPointerDown(zone.taskId, x, y, e.pointerId, dragType);
     // Record how far inside the bar the user clicked so the bar follows the
@@ -1967,6 +1990,12 @@ export class GanttEngineImpl implements GanttEngine {
     const tap = this._tap;
     if (tap && tap.pointerId === e.pointerId) {
       if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP_PX) this._tap = null;
+    }
+    const click = this._clickSelect;
+    if (click && click.pointerId === e.pointerId) {
+      if (Math.hypot(e.clientX - click.x, e.clientY - click.y) > TAP_SLOP_PX) {
+        this._clickSelect = null;
+      }
     }
     // Gesture precedence, first claimant wins: pinch > pan > drag-to-link > bar
     // drag / hover. Each stage returns true when it consumed the event.
@@ -2129,6 +2158,8 @@ export class GanttEngineImpl implements GanttEngine {
       this._panning = false;
     }
     this._tap = null;
+    // A pinch is never a click: the anchored finger lifting inside the slop must not select.
+    this._clickSelect = null;
     // If the first finger had grabbed a bar, abort that drag cleanly.
     this.cancelDrag();
     const [a, b] = [...this._activeTouches.values()];
@@ -2153,6 +2184,9 @@ export class GanttEngineImpl implements GanttEngine {
     // A finger that started a bar drag is not a tap, even inside the tap slop.
     const tap = this._tap?.pointerId === e.pointerId ? this._tap : null;
     this._tap = null;
+    const click = this._clickSelect?.pointerId === e.pointerId ? this._clickSelect : null;
+    this._clickSelect = null;
+    if (click && !this._barEditing) this.selectTask(click.taskId);
     const dragged = this._dragFSM.state !== 'IDLE' && this._dragFSM.state !== 'HOVER_WAIT';
     this._endGesture(e);
     if (tap && !dragged) this._emit('task-tap', { taskId: tap.taskId });
@@ -2256,6 +2290,7 @@ export class GanttEngineImpl implements GanttEngine {
 
   private readonly _onPointerCancel = (e: PointerEvent): void => {
     this._tap = null;
+    this._clickSelect = null;
     if (e.pointerType === 'touch') {
       this._activeTouches.delete(e.pointerId);
       if (this._pinch && this._activeTouches.size < 2) this._pinch = null;
@@ -2418,10 +2453,10 @@ export class GanttEngineImpl implements GanttEngine {
     }
     switch (zone.type) {
       case 'bar':
-        this._ixCanvas.style.cursor = 'grab';
+        this._ixCanvas.style.cursor = this._barEditing ? 'grab' : 'default';
         break;
       case 'resize':
-        this._ixCanvas.style.cursor = 'col-resize';
+        this._ixCanvas.style.cursor = this._barEditing ? 'col-resize' : 'default';
         break;
       case 'link-dot':
         // The crosshair is a promise the gesture will do something (#3053).

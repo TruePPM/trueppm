@@ -8478,7 +8478,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         Also resets early_start when planned_start changes so the frontend's
         max(planned_start, early_start) logic doesn't snap the Gantt bar back
         to the pre-drag CPM value before the next CPM run completes.
-        CPM will re-compute early_start correctly once it runs.
+        CPM will re-compute early_start correctly once it runs. A completed task keeps
+        its dates when the new start is past its finish.
 
         Estimate governance:
         - If any PERT field is being written and the project is in SUGGEST_APPROVE
@@ -8496,7 +8497,6 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         self._guard_commitment_slip(instance, validated_data)
 
         self._apply_project_start_shift(instance, validated_data)
-        self._sync_early_start_to_planned(instance, validated_data)
         self._apply_date_gated_start_transition(instance, validated_data)
         self._apply_progress_auto_promote(instance, validated_data)
         self._apply_percent_complete_auto_status(instance, validated_data)
@@ -8513,6 +8513,9 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         self._apply_duration_change_policy(instance, validated_data)
         # Last, so it judges the status the auto-transition helpers above settled on.
         self._guard_feed_eligibility_change(instance, validated_data)
+        # After the status and percent helpers, so it sees whether this write leaves
+        # the task complete.
+        self._sync_early_start_to_planned(instance, validated_data)
 
         updated = super().update(instance, validated_data)
         if owners:
@@ -8667,13 +8670,34 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             instance._project_start_shifted_from = shifted_from  # type: ignore[attr-defined]
 
     def _sync_early_start_to_planned(self, instance: Task, validated_data: dict[str, Any]) -> None:
-        """Reset early_start when planned_start changes (avoids Gantt bar snap-back)."""
+        """Reset early_start when planned_start changes (avoids Gantt bar snap-back).
+
+        Not when that would start completed work after it finished. The engine keeps
+        such a task on its own dates, capped at the data date, and ``planned_start``
+        yields to them, so writing the drop here would publish an inverted span until
+        the recalculation puts it back. ``planned_start`` itself is stored as sent:
+        the cap moves with the data date, so refusing it would make the same write
+        legal one day and not the next.
+        """
         if (
-            "planned_start" in validated_data
-            and validated_data["planned_start"] != instance.planned_start
-            and "early_start" not in validated_data
+            "planned_start" not in validated_data
+            or validated_data["planned_start"] == instance.planned_start
+            or "early_start" in validated_data
         ):
-            validated_data["early_start"] = validated_data["planned_start"]
+            return
+        planned_start = validated_data["planned_start"]
+        # Complete as the engine reads it: a recorded finish or 100%.
+        actual_finish = validated_data.get("actual_finish", instance.actual_finish)
+        percent = validated_data.get("percent_complete", instance.percent_complete)
+        complete = actual_finish is not None or (percent or 0) >= 100
+        if (
+            complete
+            and planned_start is not None
+            and instance.early_finish is not None
+            and planned_start > instance.early_finish
+        ):
+            return
+        validated_data["early_start"] = planned_start
 
     def _apply_date_gated_start_transition(
         self, instance: Task, validated_data: dict[str, Any]

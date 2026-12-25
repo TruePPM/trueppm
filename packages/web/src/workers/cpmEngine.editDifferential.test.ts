@@ -204,10 +204,6 @@ const REASONS = {
       workedDays(row, c.days!) !== workedDays(row, row.duration!)
     );
   },
-  // Server defect, TODO(#5500): done work stored to start after it finished. The
-  // preview does not draw the inverted bar.
-  'inverted span': (c, d) =>
-    d.row.id === c.task && d.server[0] > d.server[1] && d.preview[1] === d.server[1],
 } satisfies Record<string, (c: EditCase, d: Difference, all: Difference[]) => boolean>;
 
 type Reason = keyof typeof REASONS;
@@ -221,18 +217,10 @@ const KNOWN: Record<string, Reason[]> = {
   'drag-168': ['single calendar'],
   'drag-173': ['project-start floor'],
   'resize-012': ['single calendar'],
-  'resize-020': ['inverted span'],
-  'resize-027': ['inverted span'],
   'resize-028': ['worked days'],
   'resize-047': ['single calendar'],
-  'resize-050': ['inverted span'],
   'resize-059': ['worked days'],
-  'resize-067': ['inverted span'],
-  'resize-086': ['inverted span'],
-  'resize-134': ['inverted span'],
   'resize-137': ['single calendar'],
-  'resize-155': ['inverted span'],
-  'resize-194': ['inverted span'],
 };
 
 const show = (d: Difference): string =>
@@ -250,6 +238,19 @@ describe('drag and resize preview against the engine, under a generated edit', (
         .map((d) => `${c.id} ${show(d)}`),
     );
     expect(unexplained).toEqual([]);
+  });
+
+  it('has no bar that ends before it begins, and covers done work whose planned start is past its finish', () => {
+    // The committed bar comes from the web's own rule, so the recorded one is only
+    // worth comparing with while both apply it.
+    const inverted = CASES.flatMap((c) => Object.values(c.after)).filter(([s, f]) => s > f);
+    expect(inverted).toEqual([]);
+    const pastFinish = CASES.filter((c) => {
+      const row = c.tasks.find((r) => r.id === c.task)!;
+      const done = row.percent_complete === 100 || row.actual_finish !== undefined;
+      return done && (row.planned_start ?? '') > c.after[c.task][1];
+    });
+    expect(pastFinish.length).toBeGreaterThan(5);
   });
 
   it('lists no case or reason that no longer applies', () => {

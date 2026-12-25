@@ -9,6 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { buildSubgraph } from '@/features/schedule/buildSubgraph';
+import { deriveBarGeometry } from '@/hooks/useScheduleTasks';
 import type { Task, TaskLink } from '@/types';
 import {
   prepareCpmForwardPass,
@@ -93,7 +94,9 @@ describe('#5458: a started task dropped before the data date paints at the drop'
     expect(bar(results, 'C')).toEqual(['2027-03-08', '2027-03-10']);
   });
 
-  it('never paints an inverted bar for a capped task dropped after its capped finish', () => {
+  it('keeps a capped task on its capped dates when it is dropped after its finish', () => {
+    // Server after commit: scheduled_start 02-25, early_finish 03-10. The stored
+    // `planned_start` 03-15 is past the finish, so the committed bar does not read it.
     const tasks = [task('C', '2027-02-15', '2027-02-26', { durationDays: 10, isComplete: true })];
     const { results } = runCpmForwardPass(
       tasks,
@@ -104,9 +107,17 @@ describe('#5458: a started task dropped before the data date paints at the drop'
       undefined,
       '2027-02-01',
     );
-    const [start, finish] = bar(results, 'C');
-    expect(finish).toBe('2027-03-10');
-    expect(start <= finish).toBe(true);
+    const committed = deriveBarGeometry({
+      plannedStart: '2027-03-15',
+      earlyStart: '2027-02-25',
+      earlyFinish: '2027-03-10',
+      scheduledStart: '2027-02-25',
+      duration: 10,
+      isSummary: false,
+      isDone: true,
+    });
+    expect(bar(results, 'C')).toEqual([committed.start, committed.finish]);
+    expect(bar(results, 'C')).toEqual(['2027-02-25', '2027-03-10']);
   });
 });
 

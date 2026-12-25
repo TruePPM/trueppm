@@ -341,8 +341,16 @@ use.
 
 ## Interaction
 
-- **Drag-to-reschedule** with a 4-pixel hover threshold and FSM (`IDLE → HOVER_WAIT → DRAG_STARTED → DRAGGING → DROP/CANCELLED`)
-- **Drag-to-pan** — hold **Space** and drag, or drag with the **middle mouse button**, to pan the timeline in any direction. The cursor shows a grab/grabbing hand while you pan, and task-bar dragging is paused so a pan never moves a task by accident. The hint is documented in the schedule legend. On a **tablet**, drag a single finger on empty canvas to pan both axes — a finger that lands on a task bar still drags the bar.
+- **Drag-to-reschedule** with a 4-pixel hover threshold and FSM (`IDLE → HOVER_WAIT → DRAG_STARTED → DRAGGING → DROP/CANCELLED`). In 0.4 a bar can be dragged at any window width.
+
+  :::note[Ships in 0.5]
+  Dragging a bar to move or resize it will need a window at least 1024 px wide. On a narrower one the bar will stay put, clicking it will still select it, and you will still be able to open the task or reschedule it from the keyboard.
+  :::
+- **Drag-to-pan** — hold **Space** and drag, or drag with the **middle mouse button**, to pan the timeline in any direction. The cursor shows a grab/grabbing hand while you pan, and task-bar dragging is paused so a pan never moves a task by accident. The hint is documented in the schedule legend. On a **tablet**, drag a single finger on empty canvas to pan both axes — a finger that lands on a task bar drags the bar.
+
+  :::note[Ships in 0.5]
+  A finger that lands on a task bar will drag the bar on a screen 1024 px or wider and pan on a narrower one, and a tap on the bar will still select it.
+  :::
 - **Snap-to-day** is applied inside the renderer before emitting `drag-task-move`; hold Shift to suspend snap
 - **Pointer events** throughout (no mouse/touch branching); pinch-to-zoom via two simultaneous active pointers
 - **Keyboard reschedule** as a WCAG 2.1.1 alternative (left/right arrows nudge dates; Enter confirms; Esc cancels) — see issue #34

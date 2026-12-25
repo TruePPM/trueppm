@@ -51,3 +51,8 @@ export function taskScheduleState(
   if (task.plannedStart != null) return 'scheduled';
   return task.sprintId != null && task.status !== 'BACKLOG' ? 'scheduled' : 'unscheduled';
 }
+
+/** Whether the engine reads a cached task as complete: 100%, or a recorded finish. */
+export function isDoneTask(task: Pick<Task, 'isComplete' | 'actualFinish'>): boolean {
+  return task.isComplete || Boolean(task.actualFinish);
+}

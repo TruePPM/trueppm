@@ -1201,6 +1201,85 @@ describe('deriveBarGeometry', () => {
     ).toBe('2026-10-25');
   });
 
+  describe('done work whose planned_start is past its finish', () => {
+    // 10 days, complete with no actual dates, dropped on 03-15 with the data date
+    // 03-10: the server keeps 02-25 to 03-10 and stores the drop as planned_start.
+    const dropped = {
+      plannedStart: '2027-03-15',
+      earlyStart: '2027-02-25',
+      earlyFinish: '2027-03-10',
+      scheduledStart: '2027-02-25',
+      duration: 10,
+      isSummary: false,
+    };
+
+    it('paints its own span, never a bar that ends before it begins', () => {
+      expect(deriveBarGeometry({ ...dropped, isDone: true })).toEqual({
+        start: '2027-02-25',
+        finish: '2027-03-10',
+      });
+    });
+
+    it('still paints from a planned_start inside the span, up to the finish itself', () => {
+      for (const plannedStart of ['2027-03-08', '2027-03-10']) {
+        expect(deriveBarGeometry({ ...dropped, plannedStart, isDone: true }).start).toBe(
+          plannedStart,
+        );
+      }
+    });
+
+    it('keeps the floor for open work, whose finish has yet to be recomputed', () => {
+      expect(deriveBarGeometry(dropped).start).toBe('2027-03-15');
+    });
+
+    const row = {
+      ...base,
+      duration: 10,
+      planned_start: '2027-03-15',
+      early_start: '2027-02-25',
+      early_finish: '2027-03-10',
+      scheduled_start: '2027-02-25',
+    };
+
+    it.each([
+      ['100%', { percent_complete: 100 }],
+      ['a recorded finish', { percent_complete: 80, actual_finish: '2027-03-10' }],
+    ])('is read as done from %s, by a refetch and by a pushed delta', (_label, done) => {
+      const task = mapTask({ ...row, ...done });
+      expect([task.start, task.finish]).toEqual(['2027-02-25', '2027-03-10']);
+      // The stored date itself is untouched.
+      expect(task.plannedStart).toBe('2027-03-15');
+      const spliced = applyTaskDatesDelta(task, {
+        id: task.id,
+        early_start: row.early_start,
+        early_finish: row.early_finish,
+        scheduled_start: row.scheduled_start,
+        late_start: null,
+        late_finish: null,
+        total_float: 0,
+        free_float: 0,
+        is_critical: false,
+        planned_start: row.planned_start,
+        duration: 10,
+      });
+      expect([spliced.start, spliced.finish]).toEqual(['2027-02-25', '2027-03-10']);
+    });
+
+    it('keeps a closed milestone on the edge of the day the server gives', () => {
+      const milestone = mapTask({
+        ...row,
+        duration: 0,
+        is_milestone: true,
+        milestone_at_day_end: true,
+        percent_complete: 100,
+        early_start: '2027-03-10',
+        scheduled_start: '2027-03-10',
+      });
+      expect(milestone.start).toBe('2027-03-10');
+      expect(milestone.milestoneAtDayEnd).toBe(true);
+    });
+  });
+
   it('falls back to start + duration for a leaf with no early_finish yet', () => {
     const g = deriveBarGeometry({
       plannedStart: '2026-10-05',
@@ -1703,10 +1782,9 @@ describe('useScheduleTasks bootstrap projection (#3382)', () => {
       if (url === '/tasks/') return fullPage();
       return paginatedResponse([]);
     });
-    const { result, unmount } = renderHook(
-      () => useScheduleTasks('proj-1', { bootstrap: true }),
-      { wrapper: makeWrapper(qc) },
-    );
+    const { result, unmount } = renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
     await waitFor(() => expect(result.current.tasks?.[0]?.notes).toBe('real'));
     expect(result.current.isSlim).toBe(false);
     expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(1);

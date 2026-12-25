@@ -74,8 +74,8 @@ export function useUpdateTaskStatus(options?: UpdateTaskStatusOptions): UpdateTa
       // Without it a refused move in the demo raises TWO notices for one gesture.
       // Client-only — axios carries it on the request config and never on the wire.
       //
-      // Conditional on the host having a surface, exactly like the Schedule popover's
-      // `demoRefusalHandled: popoverIsVisible`. A caller that passed no `onDemoRefusal`
+      // Conditional on the host having a surface, as the Schedule commit popover is.
+      // A caller that passed no `onDemoRefusal`
       // has nowhere to put the notice, so suppressing the global toast for it would
       // leave a refused move with NO affordance at all — the silent failure D3 exists
       // to prevent, not an improvement on it.

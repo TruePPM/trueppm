@@ -1072,7 +1072,7 @@ function applyDrag(
   if (!dragged) return;
   if (dragged.isPinned) {
     // The drop is still stored as `planned_start`, which the bar paints from
-    // (#5458). Past the finish that bar would be inverted (TODO(#5500)), so it
+    // (#5458). Past the finish it is not read (`deriveBarGeometry`), so the bar
     // stays on the recorded dates, as a milestone, which has no span, always does.
     const recordedMs = dragged.instantMs !== null ? dragged.earlyFinishMs : dragged.earlyStartMs;
     const spanMs = Math.max(nextWorkingDay(toMs(newStartIso)), recordedMs);
@@ -1133,10 +1133,8 @@ function applyDrag(
   if (cappedStartMs !== null) {
     // The early start yields to the cap (a completed task cannot still be
     // waiting to start), but the bar still paints from the drop, which the
-    // commit stores as `planned_start` (#5458). A drop AFTER the capped finish
-    // would paint an inverted bar; the server stores exactly that today
-    // (TODO(#5500)), so the preview keeps the capped start there rather than draw
-    // a bar that ends before it begins.
+    // commit stores as `planned_start` (#5458). A drop AFTER the capped finish is
+    // not read: the committed bar keeps the capped start (`deriveBarGeometry`).
     setEarlyWindow(dragged, cappedStartMs, plannedStartMs);
     if (dragged.spanStartMs > dragged.earlyFinishMs) dragged.spanStartMs = cappedStartMs;
     return;
@@ -1329,7 +1327,7 @@ function layOutCompleted(task: TaskState, storedStartMs: number, net: TargetNetw
   const startMs =
     completedNoActualsCap(task, laidOutMs, net.statusDate, net.projectStart) ?? laidOutMs;
   setEarlyWindow(task, startMs, spanFloorMs);
-  // As in `applyDrag`: never paint a bar that ends before it begins (TODO(#5500)).
+  // As in `applyDrag`: a floor past the finish is not read.
   if (task.spanStartMs > task.earlyFinishMs) task.spanStartMs = startMs;
 }
 
