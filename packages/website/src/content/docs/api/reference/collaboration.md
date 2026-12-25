@@ -234,6 +234,13 @@ report server wiring, not anything about the user or project whose document carr
 them — and both are read-only. Read them rather than hard-coding either list: a
 client-side copy drifts the moment a delivery path lands.
 
+From 0.5, `event_delivery.task_assigned` will be `true`. That row will only suppress: an
+assignment notice will be delivered on a channel when both the account-wide
+`task.assigned` preference and this matrix cell allow it and `paused` is `false`.
+`quiet_hours_*` will not apply to it; the window applies to mention email. A stored
+`task_assigned` row that is off on every channel and predates 0.5 will read as on for
+`in_app` and `email`, on both methods.
+
 `apply-preset` takes a preset name, not a preference row:
 
 ```json

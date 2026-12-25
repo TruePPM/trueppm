@@ -46,9 +46,9 @@ function renderPage() {
 }
 
 const SEED: ProjectNotificationPreferences = {
-  // Mirrors the server's #2904 classification: only comment_mention is wired.
+  // Mirrors the server's #2904 classification: comment_mention and task_assigned are wired.
   eventDelivery: {
-    task_assigned: false,
+    task_assigned: true,
     task_overdue: false,
     comment_mention: true,
     status_change: false,
@@ -66,7 +66,7 @@ const SEED: ProjectNotificationPreferences = {
     // the two delivery maps and never inferred from the matrix.
     task_assigned: { in_app: true, email: true, slack: true, mobile_push: true },
     task_overdue: { in_app: true, email: true, slack: true, mobile_push: true },
-    // The one dispatched row, seeded as #3378 now defaults it: the two undeliverable
+    // A dispatched row, seeded as #3378 now defaults it: the two undeliverable
     // columns are OFF even here, because the event being dispatched does not make a
     // channel that sends nothing deliver.
     comment_mention: { in_app: true, email: true, slack: false, mobile_push: false },
@@ -207,15 +207,15 @@ describe('ProjectNotificationsPage', () => {
     expect(pause).toHaveAttribute('aria-checked', 'true');
   });
 
-  // #2904 — eight of the nine rows are dispatched by nothing. They render, and
+  // #2904 — eight of the nine rows were dispatched by nothing (seven since #3016). They render, and
   // toggling one has no effect in either direction. The page must say so rather
   // than presenting them identically to the one that works.
   it('labels the rows the server reports as not dispatched', () => {
     renderPage();
 
     // By title, not text: the explanatory banner repeats the badge wording, so a
-    // text query would count 9 (8 badges + the banner's inline reference).
-    expect(screen.getAllByTitle(/not dispatched yet/i)).toHaveLength(8);
+    // text query would count 8 (7 badges + the banner's inline reference).
+    expect(screen.getAllByTitle(/not dispatched yet/i)).toHaveLength(7);
     // The banner names both axes now (#3378), so it is matched on its own opening
     // rather than on the row-only wording it used to carry.
     expect(screen.getByText(/^Rows and columns marked/i)).toBeInTheDocument();

@@ -38,8 +38,8 @@ User = get_user_model()
 # ---------------------------------------------------------------------------
 
 
-def test_matrix_surface_registered_at_version_one() -> None:
-    assert sm.current_version(SURFACE_PROJECT_NOTIFICATION_MATRIX) == 1
+def test_matrix_surface_registered_at_version_two() -> None:
+    assert sm.current_version(SURFACE_PROJECT_NOTIFICATION_MATRIX) == 2
 
 
 def test_matrix_v0_backfills_missing_event_and_channel() -> None:
@@ -53,8 +53,8 @@ def test_matrix_v0_backfills_missing_event_and_channel() -> None:
 
     result, version = sm.migrate_payload(SURFACE_PROJECT_NOTIFICATION_MATRIX, stale)
 
-    assert version == 1
-    assert result["schema_version"] == 1
+    assert version == 2
+    assert result["schema_version"] == 2
     # Existing value preserved
     assert (
         result[ProjectNotificationEventType.TASK_ASSIGNED.value][
@@ -82,11 +82,11 @@ def test_matrix_current_payload_unchanged() -> None:
     current[ProjectNotificationEventType.TASK_OVERDUE.value][
         ProjectNotificationChannel.EMAIL.value
     ] = False
-    current["schema_version"] = 1
+    current["schema_version"] = 2
 
     result, version = sm.migrate_payload(SURFACE_PROJECT_NOTIFICATION_MATRIX, current)
 
-    assert version == 1
+    assert version == 2
     assert result == current
 
 
@@ -136,7 +136,7 @@ def test_serializer_upgrades_stale_matrix_and_stamps_schema_version(
 
     data = ProjectNotificationPreferenceSerializer(row).data
 
-    assert data["schema_version"] == 1
+    assert data["schema_version"] == 2
     assert set(data["matrix"].keys()) == {c.value for c in ProjectNotificationEventType}
     # Existing value preserved
     assert (
@@ -172,10 +172,10 @@ def test_serializer_leaves_current_matrix_row_untouched(project: Project, alice:
         project=project,
         user=alice,
         matrix=custom,
-        schema_version=1,
+        schema_version=2,
     )
 
     data = ProjectNotificationPreferenceSerializer(row).data
 
-    assert data["schema_version"] == 1
+    assert data["schema_version"] == 2
     assert data["matrix"] == custom

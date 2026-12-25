@@ -59,7 +59,7 @@ from .models import (
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from trueppm_api.apps.access.models import ExternalStakeholder
     from trueppm_api.apps.projects.models import TaskComment
@@ -395,6 +395,16 @@ def _matrix_cell(matrix: Any, event_type: str, channel: str) -> bool:
     return bool(default_row.get(channel, False))
 
 
+def _project_routes(pref: ProjectNotificationPreference, *, event_type: str, channel: str) -> bool:
+    """Whether the member's own routing choices for this project allow the channel.
+
+    The pause switch and the matrix cell only: what the member turned off, with no
+    reference to the time of day. :func:`_preference_allows` adds quiet hours.
+    """
+    # Per-project kill-switch (#589) overrides the matrix entirely.
+    return not pref.paused and _matrix_cell(pref.matrix, event_type, channel)
+
+
 def _preference_allows(
     pref: ProjectNotificationPreference,
     *,
@@ -410,10 +420,7 @@ def _preference_allows(
     An unsaved ``ProjectNotificationPreference()`` carries the model defaults, so
     callers can pass a fresh instance for a recipient who has no row yet.
     """
-    # Per-project kill-switch (#589) overrides the matrix entirely.
-    if pref.paused:
-        return False
-    if not _matrix_cell(pref.matrix, event_type, channel):
+    if not _project_routes(pref, event_type=event_type, channel=channel):
         return False
     if channel not in _QUIET_HOURS_EXEMPT_CHANNELS and pref.quiet_hours_enabled:
         now_local = now.astimezone(tz).time()
@@ -1170,6 +1177,106 @@ def _build_event_notification_gate(
     return _allows, dnd_user_ids
 
 
+#: Account-wide event type -> the project-matrix row that also gates it (#3016).
+#:
+#: TruePPM has two notification preference models: the account-wide
+#: ``NotificationPreference`` (User -> Settings -> Notifications), which every event
+#: fan-out has always consulted, and the per-project ``ProjectNotificationPreference``
+#: matrix (Project -> Notifications). Their relationship is settled here: **the
+#: project matrix is a second, suppress-only gate.** A channel delivers only when the
+#: account toggle allows it AND the recipient's matrix cell for that project allows
+#: it, and they have not paused the project. Quiet hours are not part of this gate
+#: (the comment in ``_build_project_matrix_gate`` says why).
+#: A project cell therefore cannot *enable* what the account toggle turned off — an
+#: ON email cell for ``task_assigned`` still sends nothing until the account-level
+#: ``task.assigned`` email opt-in is on.
+#:
+#: Why suppress-only rather than authoritative: the account toggle is the older,
+#: wider-reaching promise ("never email me about X"), and a project-level ON silently
+#: overriding it would make an account-wide opt-out mean "except where a project
+#: page says otherwise". A member who wants less noise from one busy project gets it
+#: here without touching every other project.
+#:
+#: An event appears here only when its project row is in
+#: ``PROJECT_NOTIFICATION_DISPATCHED_EVENTS``; ``test_project_notification_dispatch_
+#: coverage`` holds the two together.
+PROJECT_MATRIX_ROW_FOR_EVENT: dict[str, str] = {
+    NotificationEventType.TASK_ASSIGNED.value: ProjectNotificationEventType.TASK_ASSIGNED.value,
+}
+
+
+def _allow_every_channel(_user_id: int | str, _project_id: Any, _channel: str) -> bool:
+    return True
+
+
+def _build_project_matrix_gate(
+    event_type: str,
+    pairs: Iterable[tuple[int | str | None, Any]],
+) -> Callable[[int | str, Any, str], bool]:
+    """Per-``(recipient, project, channel)`` project-matrix gate for an event fan-out.
+
+    Returns an always-true predicate for an event with no project row (see
+    :data:`PROJECT_MATRIX_ROW_FOR_EVENT`), so unmapped events pay no query. For a
+    mapped event: one ``ProjectNotificationPreference`` query over the recipient x
+    project set; a recipient with no row evaluates against an unsaved instance, i.e.
+    the default matrix.
+    """
+    project_event = PROJECT_MATRIX_ROW_FOR_EVENT.get(str(event_type))
+    keyed = {(str(uid), str(pid)) for uid, pid in pairs if uid is not None and pid is not None}
+    if project_event is None or not keyed:
+        return _allow_every_channel
+
+    from trueppm_api.apps.projects.schema_migrations import (
+        UnknownSchemaVersionError,
+        migrate_payload,
+    )
+
+    from .schema_migrations import SURFACE_PROJECT_NOTIFICATION_MATRIX
+
+    prefs: dict[tuple[str, str], ProjectNotificationPreference] = {}
+    for pref in ProjectNotificationPreference.objects.filter(
+        project_id__in={pid for _, pid in keyed},
+        user_id__in={uid for uid, _ in keyed},
+    ):
+        # Gate on the matrix as the settings page shows it: the stored payload
+        # upgraded through the forward-migration chain (in memory only, never
+        # saved here), so a v1 row still holding the #2904 all-off task_assigned
+        # seed does not silently suppress assignment notices (v1 -> v2).
+        if isinstance(pref.matrix, dict):
+            try:
+                upgraded, _version = migrate_payload(
+                    SURFACE_PROJECT_NOTIFICATION_MATRIX,
+                    pref.matrix,
+                    from_version=pref.schema_version,
+                )
+            except UnknownSchemaVersionError:
+                # A row newer than this code (a rolled-back deploy) is gated on its
+                # stored cells as-is: this runs inside an on_commit fan-out, and
+                # raising would drop every recipient's notice, not just this one.
+                logger.warning("Project notification matrix %s is ahead of this code", pref.pk)
+            else:
+                upgraded.pop("schema_version", None)
+                pref.matrix = upgraded
+        prefs[(str(pref.user_id), str(pref.project_id))] = pref
+    default_pref = ProjectNotificationPreference()
+
+    def _allows(user_id: int | str, project_id: Any, channel: str) -> bool:
+        if project_id is None:
+            return True
+        pref = prefs.get((str(user_id), str(project_id)), default_pref)
+        # QUIET-HOURS SWITCH (#3016, provisional). This calls ``_project_routes``, not
+        # ``_preference_allows``, so quiet hours do not apply to these events. Quiet
+        # hours drop an email; nothing sends it when the window ends. They are also on
+        # by default (20:00-07:00), including for a member who has no row, so applying
+        # them here would lose every night-time email of a member who asked for
+        # assignment email and never touched this project's settings. Applying them
+        # only to saved rows would not help: opening the settings page saves one.
+        # To apply them, call ``_preference_allows`` with the project's timezone.
+        return _project_routes(pref, event_type=project_event, channel=channel)
+
+    return _allows
+
+
 def event_in_app_enabled(user_id: int | str, event_type: str) -> bool:
     """Whether ``user_id``'s global preference lets an in-app ``event_type`` row through.
 
@@ -1203,6 +1310,11 @@ def create_event_notifications(
     ``email`` is enabled (default OFF — Priya's VoC blocker). A recipient who has
     turned ``in_app`` off for this event opts out of both channels.
 
+    An event listed in :data:`PROJECT_MATRIX_ROW_FOR_EVENT` (``task.assigned``) is
+    additionally gated per channel by the recipient's project notification matrix
+    for ``project_id`` — suppress-only, so the project row can turn a channel off
+    but never on (#3016).
+
     The ``subject``/``body`` are rendered by the caller at dispatch time and
     frozen onto each row, so the drain can send the email without re-deriving it
     from a (possibly later-mutated or deleted) source object.
@@ -1231,11 +1343,15 @@ def create_event_notifications(
         return 0
 
     _allows, dnd_user_ids = _build_event_notification_gate(event_type, unique_ids)
+    project_gate = _build_project_matrix_gate(
+        event_type, [(user_id, project_id) for user_id in unique_ids]
+    )
 
     notifications: list[Notification] = []
     for user_id in unique_ids:
-        if event_type not in UNMUTABLE_IN_APP_EVENTS and not _allows(
-            user_id, NotificationChannel.IN_APP.value
+        if event_type not in UNMUTABLE_IN_APP_EVENTS and not (
+            _allows(user_id, NotificationChannel.IN_APP.value)
+            and project_gate(user_id, project_id, NotificationChannel.IN_APP.value)
         ):
             continue
         notifications.append(
@@ -1248,6 +1364,7 @@ def create_event_notifications(
                 task_id=task_id,
                 agent_token_id=agent_token_id,
                 email_pending=_allows(user_id, NotificationChannel.EMAIL.value)
+                and project_gate(user_id, project_id, NotificationChannel.EMAIL.value)
                 and not _dnd_silences(
                     event_type,
                     NotificationChannel.EMAIL.value,
@@ -1333,9 +1450,10 @@ def create_event_notifications_multi_project(
     surface notice for each; looping the single-project form there cost three
     queries per project for no gain (#3335).
 
-    Gating is identical and per **recipient**, not per project — the
-    ``NotificationPreference`` matrix and account-wide DND are account-scoped, so
-    one lookup over the union of recipients answers every row.
+    Gating is identical. The ``NotificationPreference`` matrix and account-wide DND
+    are account-scoped, so one lookup over the union of recipients answers every row.
+    An event in :data:`PROJECT_MATRIX_ROW_FOR_EVENT` is also gated per (recipient,
+    project), at the cost of one more lookup whatever the number of projects.
 
     Args:
         event_type: A ``NotificationEventType`` value.
@@ -1351,13 +1469,15 @@ def create_event_notifications_multi_project(
         return 0
 
     _allows, dnd_user_ids = _build_event_notification_gate(event_type, unique_ids)
+    project_gate = _build_project_matrix_gate(event_type, [(row[0], row[1]) for row in rows])
 
     notifications: list[Notification] = []
     for recipient_id, project_id, subject, body, task_id in rows:
         if recipient_id is None:
             continue
-        if event_type not in UNMUTABLE_IN_APP_EVENTS and not _allows(
-            recipient_id, NotificationChannel.IN_APP.value
+        if event_type not in UNMUTABLE_IN_APP_EVENTS and not (
+            _allows(recipient_id, NotificationChannel.IN_APP.value)
+            and project_gate(recipient_id, project_id, NotificationChannel.IN_APP.value)
         ):
             continue
         notifications.append(
@@ -1369,6 +1489,7 @@ def create_event_notifications_multi_project(
                 project_id=project_id,
                 task_id=task_id,
                 email_pending=_allows(recipient_id, NotificationChannel.EMAIL.value)
+                and project_gate(recipient_id, project_id, NotificationChannel.EMAIL.value)
                 and not _dnd_silences(
                     event_type,
                     NotificationChannel.EMAIL.value,

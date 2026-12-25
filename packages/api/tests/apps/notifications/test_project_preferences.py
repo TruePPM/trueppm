@@ -442,8 +442,8 @@ def test_get_reports_which_events_are_dispatched(
 ) -> None:
     """The settings page needs a server fact, not a hard-coded client list.
 
-    Eight of the nine rows have no dispatcher; without this the page renders them
-    identically to the one that works and implies a delivery that never happens.
+    Seven of the nine rows have no dispatcher; without this the page renders them
+    identically to the two that work and implies a delivery that never happens.
     """
     body = alice_client.get(_url(project)).json()
 

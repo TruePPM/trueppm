@@ -67,11 +67,11 @@ export type ProjectNotificationMatrix = Record<
 export interface ProjectNotificationPreferences {
   matrix: ProjectNotificationMatrix;
   /**
-   * Per event: is a dispatcher actually wired server-side (#2904). Eight of the
-   * nine rows are not — they were rendered, defaulted ON across in-app, email and
-   * Slack, and toggling one had no effect in either direction. Read this rather
-   * than hard-coding the list here: the server owns the classification, and a
-   * client-side copy would drift the moment #3016 wires one.
+   * Per event: is a dispatcher actually wired server-side (#2904). Seven of the
+   * nine rows are not, and toggling one of those has no effect in either
+   * direction. Read this rather than hard-coding the list here: the server owns
+   * the classification, and a client-side copy would drift each time #3016 wires
+   * another row.
    *
    * An older server that does not send it yields an empty record, which the UI
    * treats as "no claim made" — never as "nothing is delivered".
