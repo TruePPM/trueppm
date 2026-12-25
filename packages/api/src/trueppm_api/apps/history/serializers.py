@@ -36,14 +36,16 @@ class FieldDiffSerializer(serializers.Serializer[Any]):
         required=False,
         help_text=(
             'Human label of ``old`` for a choice field, or "Hidden" when a relation '
-            "value is withheld from a reader below Admin; absent otherwise."
+            "value is withheld from a reader below Admin, or when a dependency change "
+            "points at a task in a project the reader has no access to; absent otherwise."
         ),
     )
     new_display = serializers.CharField(
         required=False,
         help_text=(
             'Human label of ``new`` for a choice field, or "Hidden" when a relation '
-            "value is withheld from a reader below Admin; absent otherwise."
+            "value is withheld from a reader below Admin, or when a dependency change "
+            "points at a task in a project the reader has no access to; absent otherwise."
         ),
     )
 

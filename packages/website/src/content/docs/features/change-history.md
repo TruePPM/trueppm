@@ -76,7 +76,9 @@ record (`assignee`, `lead`, `archived_by`, `sprint`, `calendar`, and every other
 relation) on the project history and project changelog endpoints. Below Admin,
 `old` and `new` will be `null` for these fields, and `old_display` / `new_display`
 will read `Hidden` for a side that held a value. A side with no `*_display` was
-empty.
+empty. From 0.5, the `predecessor` and `successor` values of a dependency change on
+the project changelog will also read `Hidden` when they point at a task in a project
+you have no access to.
 
 The per-task endpoint will apply the same rule to the fields that point at an account
 (`assignee`, `blocked_by`, `on_behalf_of`): below Admin their `old` and `new` will be
@@ -108,7 +110,7 @@ that merges non-diff activity into the same feed:
 | `schedule` | `cpm_recalculated`, `baseline_drift_detected` (system events, `actor_id` and `actor_name` are `null`) |
 | `risks` | `risk_linked`, `risk_unlinked` |
 | `resources` | `assignee_added`, `assignee_removed`, `assignee_units_changed`; from 0.5, below Admin the assigned person's name will read `Hidden` and the resource id will be omitted. From 0.5, an assignment saved over the person's ceiling will carry `overage` (`week` and `reason`), returned to the Resource Manager role and above |
-| `dependencies` | `dependency_added`, `dependency_removed` |
+| `dependencies` | `dependency_added`, `dependency_removed`; from 0.5, `other_task_id` and `other_task_name` will be `null` when you have no access to the other task's project |
 | `all` | all of the above |
 
 Without `?include`, the response is unchanged. With it, every entry — including

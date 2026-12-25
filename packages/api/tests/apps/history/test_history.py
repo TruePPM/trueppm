@@ -1717,9 +1717,30 @@ class TestDependencyActivityStream:
         added = [e for e in r.data["results"] if e.get("event_type") == "dependency_added"]
         assert added
         detail = added[0]["detail"]
-        assert detail["other_task_id"] == str(far_task.pk)
-        assert detail["other_task_name"] is None  # name redacted across the boundary
+        assert detail["other_task_id"] is None
+        assert detail["other_task_name"] is None
         assert detail["direction"] == "successor"
+
+    def test_cross_project_far_task_is_returned_to_a_member_of_its_project(
+        self,
+        viewer_client: APIClient,
+        viewer: object,
+        calendar: Calendar,
+        project: Project,
+        task: Task,
+        viewer_membership: ProjectMembership,
+    ) -> None:
+        other_project = Project.objects.create(
+            name="Other", start_date=date(2026, 1, 1), calendar=calendar
+        )
+        ProjectMembership.objects.create(project=other_project, user=viewer, role=Role.VIEWER)
+        far_task = Task.objects.create(project=other_project, name="Far Task", duration=1)
+        Dependency.objects.create(predecessor=task, successor=far_task, dep_type="FS")
+        r = viewer_client.get(self._url(project, task))
+        assert r.status_code == 200
+        added = [e for e in r.data["results"] if e.get("event_type") == "dependency_added"]
+        assert added[0]["detail"]["other_task_id"] == str(far_task.pk)
+        assert added[0]["detail"]["other_task_name"] == "Far Task"
 
     def test_far_task_name_shown_only_for_active_membership(
         self,

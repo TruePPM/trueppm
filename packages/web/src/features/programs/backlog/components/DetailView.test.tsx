@@ -247,3 +247,24 @@ describe('DetailView — save round-trip', () => {
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
   });
 });
+
+describe('DetailView — linked task in a project the caller has no access to', () => {
+  const pulled = (pulledTo: BacklogItem['pulledTo']) =>
+    makeProps({ item: makeItem({ status: 'PULLED', pulledTo }) });
+
+  it('says the task is not available and offers no Open button', () => {
+    render(<DetailView {...pulled({ at: new Date().toISOString() })} />);
+    expect(screen.getByText("The linked task isn't available to you.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+  });
+
+  it('offers Open when the task is readable', () => {
+    render(
+      <DetailView
+        {...pulled({ taskId: 't-1', projectId: 'p-1', projectName: 'Atlas', at: '2026-01-01' })}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.getByText('Backlog · Atlas')).toBeInTheDocument();
+  });
+});

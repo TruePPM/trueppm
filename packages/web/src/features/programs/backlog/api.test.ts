@@ -192,3 +192,12 @@ describe('toMemberProject', () => {
     });
   });
 });
+
+describe('fromApiItem — pulled item whose project the caller has no access to', () => {
+  it('keeps the pull timestamp and leaves the task and project absent', () => {
+    const result = fromApiItem(
+      makeApiItem({ status: 'pulled', pulled_at: '2026-03-03T10:00:00Z' }),
+    );
+    expect(result.pulledTo).toEqual({ at: '2026-03-03T10:00:00Z' });
+  });
+});

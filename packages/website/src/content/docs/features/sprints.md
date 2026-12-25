@@ -112,7 +112,7 @@ Selecting a **planned** sprint in the cadence strip switches the workspace into 
 
 ### Planning bridge banner
 
-A planned sprint shows its draft **goal** next to the schedule **milestone it advances** — the milestone diamond, its name, and its target date — so the team can see *which contract date this sprint moves* before they commit a single point. Beneath it: **"N of M predecessor tasks land in this sprint"**, the count of the milestone's predecessor tasks that are already pulled into the sprint.
+A planned sprint shows its draft **goal** next to the schedule **milestone it advances** — the milestone diamond, its name, and its target date — so the team can see *which contract date this sprint moves* before they commit a single point. Beneath it: **"N of M predecessor tasks land in this sprint"**, the count of the milestone's predecessor tasks that are already pulled into the sprint. From 0.5, a predecessor in a project you have no access to will not be listed or counted.
 
 An inline **milestone picker** lets the team bind or change the advancing milestone without leaving the planning screen. Binding here sets `Sprint.target_milestone`, which is the same link that drives the live [sprint → milestone rollup](/features/sprint-milestone-rollup/) once the sprint activates.
 

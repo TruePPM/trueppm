@@ -46,6 +46,10 @@ only when the far task's project is one the caller belongs to; otherwise the eve
 carries `other_task_name: null` (direction + dep_type still shown). This closes the
 IDOR/title-leak vector the naive `_history_fk_label(other_task)` would open.
 
+*Amended 2026-12-25 (#5526):* from 0.5 the far task's id follows the same rule as its
+name. Both `other_task_id` and `other_task_name` are `null` unless the caller can read
+the far task's project.
+
 ### #1886 — `resources` stream (TaskActivityEvent, ADR-0207 precedent)
 `TaskResource` is the same shape as `RiskTask` (a through-table with no history), so it
 follows the identical ADR-0207 pattern rather than growing a historical table. Add

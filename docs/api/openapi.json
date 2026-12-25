@@ -40356,7 +40356,7 @@
         "/api/v1/projects/{project_pk}/changelog/": {
             "get": {
                 "operationId": "v1_projects_changelog_retrieve",
-                "description": "Unified newest-first \"what changed\" stream for a whole project (ADR-0201).\n\nGET /api/v1/projects/{project_pk}/changelog/\n    ?since=&object_type=&change_type=&user=&cursor=&page_size=\n\nAggregates every project-scoped ``django-simple-history`` table (Task, Sprint,\nRisk, Project, Dependency, TaskRecurrenceRule, and the three policy singletons)\ninto one stream with a **stable keyset cursor** — pass the response's\n``next_cursor`` back as ``cursor`` to page. The cursor is opaque and safe to\npersist; a malformed cursor returns 400.\n\nPermissions: any project member (Viewer+) may read (see ADR-0201 — every\nsource's live GET is Viewer+, so membership is a sufficient row gate).\n``history_user`` and the values of relation fields (``assignee``,\n``archived_by``, ``sprint``, ...) are returned only to Owner/Admin\n(``role >= Role.ADMIN``); the\n``user=`` filter is likewise honored only for those callers, so the feed can\nnever be turned into a per-person activity tracker by a lower-privilege reader.\n\nQuery params:\n    since        ISO-8601 datetime; inclusive lower bound on the change time.\n    object_type  Comma-separated source keys (task, sprint, risk, dependency,\n                 project, task_recurrence, guardrail_policy,\n                 signal_privacy_policy, decisions_policy). Default: all.\n    change_type  Comma-separated: created, updated, deleted. Default: all.\n    user         A history_user id (Owner/Admin only; ignored otherwise).\n    cursor       Opaque keyset cursor from a prior response's ``next_cursor``.\n    page_size    1..100 (default 50).",
+                "description": "Unified newest-first \"what changed\" stream for a whole project (ADR-0201).\n\nGET /api/v1/projects/{project_pk}/changelog/\n    ?since=&object_type=&change_type=&user=&cursor=&page_size=\n\nAggregates every project-scoped ``django-simple-history`` table (Task, Sprint,\nRisk, Project, Dependency, TaskRecurrenceRule, and the three policy singletons)\ninto one stream with a **stable keyset cursor** — pass the response's\n``next_cursor`` back as ``cursor`` to page. The cursor is opaque and safe to\npersist; a malformed cursor returns 400.\n\nPermissions: any project member (Viewer+) may read (see ADR-0201 — every\nsource's live GET is Viewer+, so membership is a sufficient row gate).\n``history_user`` and the values of relation fields (``assignee``,\n``archived_by``, ``sprint``, ...) are returned only to Owner/Admin\n(``role >= Role.ADMIN``); the\n``user=`` filter is likewise honored only for those callers, so the feed can\nnever be turned into a per-person activity tracker by a lower-privilege reader.\nThe ``predecessor`` and ``successor`` values of a dependency change also read\n\"Hidden\" when they point at a task in a project the reader has no access to.\n\nQuery params:\n    since        ISO-8601 datetime; inclusive lower bound on the change time.\n    object_type  Comma-separated source keys (task, sprint, risk, dependency,\n                 project, task_recurrence, guardrail_policy,\n                 signal_privacy_policy, decisions_policy). Default: all.\n    change_type  Comma-separated: created, updated, deleted. Default: all.\n    user         A history_user id (Owner/Admin only; ignored otherwise).\n    cursor       Opaque keyset cursor from a prior response's ``next_cursor``.\n    page_size    1..100 (default 50).",
                 "summary": "Unified project changelog (aggregated, filterable, cursor-paginated)",
                 "parameters": [
                     {
@@ -81800,7 +81800,7 @@
             },
             "BacklogItem": {
                 "type": "object",
-                "description": "Read/write serializer for program backlog items (ADR-0069, #737).\n\n``program`` is bound by URL (set in the view's ``perform_create``) and is\nread-only here so a client cannot retarget an item to another program by\npayload. ``pulled_*`` are read-only — they are written only by the ``pull``\naction via ``backlog_services``. ``status`` is writable for archive /\nun-archive (PROPOSED ↔ ARCHIVED) but ``validate_status`` rejects a direct\nset to ``PULLED``: the only PROPOSED→PULLED path is the ``pull`` action.\n``tags`` is a free-form list of short strings.\n\n``pulled_task_project_*`` expose where a PULLED item landed (#1994): the list\nserializer returned only the task *id*, so the web client knew the project\nonly optimistically (from the pull the user just performed) and lost it after\na reload — the \"Pulled\" row could no longer say where the item went, and no\ndeep-link to the created task was reconstructable. These read-only fields\ncarry the target project id + name so wayfinding survives a refetch. Both are\n``None`` for a not-yet-pulled item (DRF short-circuits the source traversal\nwhen ``pulled_task`` is ``None``); ``get_queryset`` select_relates\n``pulled_task__project`` so they cost no extra query.",
+                "description": "Read/write serializer for program backlog items (ADR-0069, #737).\n\n``program`` is bound by URL (set in the view's ``perform_create``) and is\nread-only here so a client cannot retarget an item to another program by\npayload. ``pulled_*`` are read-only — they are written only by the ``pull``\naction via ``backlog_services``. ``status`` is writable for archive /\nun-archive (PROPOSED ↔ ARCHIVED) but ``validate_status`` rejects a direct\nset to ``PULLED``: the only PROPOSED→PULLED path is the ``pull`` action.\n``tags`` is a free-form list of short strings.\n\n``pulled_task_project_*`` expose where a PULLED item landed (#1994): the list\nserializer returned only the task *id*, so the web client knew the project\nonly optimistically (from the pull the user just performed) and lost it after\na reload — the \"Pulled\" row could no longer say where the item went, and no\ndeep-link to the created task was reconstructable. These read-only fields\ncarry the target project id + name so wayfinding survives a refetch. Both are\n``None`` for a not-yet-pulled item (DRF short-circuits the source traversal\nwhen ``pulled_task`` is ``None``); ``get_queryset`` select_relates\n``pulled_task__project`` so they cost no extra query.\n\n``pulled_task`` and the ``pulled_task_*`` fields are all ``None`` when the\ncaller cannot read the project the item landed in (``status`` and\n``pulled_at`` still say it was pulled). Fails closed without a request.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -81846,18 +81846,21 @@
                         "type": "string",
                         "format": "uuid",
                         "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "The task the item was pulled into; null before a pull, or when you have no access to that task's project."
                     },
                     "pulled_task_project_id": {
                         "type": "string",
                         "format": "uuid",
                         "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "The project the item was pulled into; null before a pull, or when you have no access to that project."
                     },
                     "pulled_task_project_name": {
                         "type": "string",
                         "readOnly": true,
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Name of the project the item was pulled into; null before a pull, or when you have no access to that project."
                     },
                     "pulled_task_qualified_id": {
                         "type": "string",
@@ -81991,7 +81994,7 @@
             },
             "BacklogItemRequest": {
                 "type": "object",
-                "description": "Read/write serializer for program backlog items (ADR-0069, #737).\n\n``program`` is bound by URL (set in the view's ``perform_create``) and is\nread-only here so a client cannot retarget an item to another program by\npayload. ``pulled_*`` are read-only — they are written only by the ``pull``\naction via ``backlog_services``. ``status`` is writable for archive /\nun-archive (PROPOSED ↔ ARCHIVED) but ``validate_status`` rejects a direct\nset to ``PULLED``: the only PROPOSED→PULLED path is the ``pull`` action.\n``tags`` is a free-form list of short strings.\n\n``pulled_task_project_*`` expose where a PULLED item landed (#1994): the list\nserializer returned only the task *id*, so the web client knew the project\nonly optimistically (from the pull the user just performed) and lost it after\na reload — the \"Pulled\" row could no longer say where the item went, and no\ndeep-link to the created task was reconstructable. These read-only fields\ncarry the target project id + name so wayfinding survives a refetch. Both are\n``None`` for a not-yet-pulled item (DRF short-circuits the source traversal\nwhen ``pulled_task`` is ``None``); ``get_queryset`` select_relates\n``pulled_task__project`` so they cost no extra query.",
+                "description": "Read/write serializer for program backlog items (ADR-0069, #737).\n\n``program`` is bound by URL (set in the view's ``perform_create``) and is\nread-only here so a client cannot retarget an item to another program by\npayload. ``pulled_*`` are read-only — they are written only by the ``pull``\naction via ``backlog_services``. ``status`` is writable for archive /\nun-archive (PROPOSED ↔ ARCHIVED) but ``validate_status`` rejects a direct\nset to ``PULLED``: the only PROPOSED→PULLED path is the ``pull`` action.\n``tags`` is a free-form list of short strings.\n\n``pulled_task_project_*`` expose where a PULLED item landed (#1994): the list\nserializer returned only the task *id*, so the web client knew the project\nonly optimistically (from the pull the user just performed) and lost it after\na reload — the \"Pulled\" row could no longer say where the item went, and no\ndeep-link to the created task was reconstructable. These read-only fields\ncarry the target project id + name so wayfinding survives a refetch. Both are\n``None`` for a not-yet-pulled item (DRF short-circuits the source traversal\nwhen ``pulled_task`` is ``None``); ``get_queryset`` select_relates\n``pulled_task__project`` so they cost no extra query.\n\n``pulled_task`` and the ``pulled_task_*`` fields are all ``None`` when the\ncaller cannot read the project the item landed in (``status`` and\n``pulled_at`` still say it was pulled). Fails closed without a request.",
                 "properties": {
                     "title": {
                         "type": "string",
@@ -87358,11 +87361,11 @@
                     },
                     "old_display": {
                         "type": "string",
-                        "description": "Human label of ``old`` for a choice field, or \"Hidden\" when a relation value is withheld from a reader below Admin; absent otherwise."
+                        "description": "Human label of ``old`` for a choice field, or \"Hidden\" when a relation value is withheld from a reader below Admin, or when a dependency change points at a task in a project the reader has no access to; absent otherwise."
                     },
                     "new_display": {
                         "type": "string",
-                        "description": "Human label of ``new`` for a choice field, or \"Hidden\" when a relation value is withheld from a reader below Admin; absent otherwise."
+                        "description": "Human label of ``new`` for a choice field, or \"Hidden\" when a relation value is withheld from a reader below Admin, or when a dependency change points at a task in a project the reader has no access to; absent otherwise."
                     }
                 },
                 "required": [
@@ -94410,7 +94413,7 @@
             },
             "PatchedBacklogItemRequest": {
                 "type": "object",
-                "description": "Read/write serializer for program backlog items (ADR-0069, #737).\n\n``program`` is bound by URL (set in the view's ``perform_create``) and is\nread-only here so a client cannot retarget an item to another program by\npayload. ``pulled_*`` are read-only — they are written only by the ``pull``\naction via ``backlog_services``. ``status`` is writable for archive /\nun-archive (PROPOSED ↔ ARCHIVED) but ``validate_status`` rejects a direct\nset to ``PULLED``: the only PROPOSED→PULLED path is the ``pull`` action.\n``tags`` is a free-form list of short strings.\n\n``pulled_task_project_*`` expose where a PULLED item landed (#1994): the list\nserializer returned only the task *id*, so the web client knew the project\nonly optimistically (from the pull the user just performed) and lost it after\na reload — the \"Pulled\" row could no longer say where the item went, and no\ndeep-link to the created task was reconstructable. These read-only fields\ncarry the target project id + name so wayfinding survives a refetch. Both are\n``None`` for a not-yet-pulled item (DRF short-circuits the source traversal\nwhen ``pulled_task`` is ``None``); ``get_queryset`` select_relates\n``pulled_task__project`` so they cost no extra query.",
+                "description": "Read/write serializer for program backlog items (ADR-0069, #737).\n\n``program`` is bound by URL (set in the view's ``perform_create``) and is\nread-only here so a client cannot retarget an item to another program by\npayload. ``pulled_*`` are read-only — they are written only by the ``pull``\naction via ``backlog_services``. ``status`` is writable for archive /\nun-archive (PROPOSED ↔ ARCHIVED) but ``validate_status`` rejects a direct\nset to ``PULLED``: the only PROPOSED→PULLED path is the ``pull`` action.\n``tags`` is a free-form list of short strings.\n\n``pulled_task_project_*`` expose where a PULLED item landed (#1994): the list\nserializer returned only the task *id*, so the web client knew the project\nonly optimistically (from the pull the user just performed) and lost it after\na reload — the \"Pulled\" row could no longer say where the item went, and no\ndeep-link to the created task was reconstructable. These read-only fields\ncarry the target project id + name so wayfinding survives a refetch. Both are\n``None`` for a not-yet-pulled item (DRF short-circuits the source traversal\nwhen ``pulled_task`` is ``None``); ``get_queryset`` select_relates\n``pulled_task__project`` so they cost no extra query.\n\n``pulled_task`` and the ``pulled_task_*`` fields are all ``None`` when the\ncaller cannot read the project the item landed in (``status`` and\n``pulled_at`` still say it was pulled). Fails closed without a request.",
                 "properties": {
                     "title": {
                         "type": "string",
@@ -107956,7 +107959,8 @@
                         "items": {
                             "type": "string",
                             "format": "uuid"
-                        }
+                        },
+                        "description": "Predecessors of the milestone that the forecast does not model, limited to those in projects the caller can read. It can be empty while unmodeled_dependency is true."
                     }
                 },
                 "required": [
@@ -116340,15 +116344,15 @@
                         "items": {
                             "type": "string",
                             "format": "uuid"
-                        }
+                        },
+                        "description": "The milestone's predecessor tasks. A predecessor in a project you have no access to is not listed."
                     },
                     "predecessor_qualified_ids": {
                         "type": "array",
                         "items": {
-                            "type": "string",
-                            "nullable": true
+                            "type": "string"
                         },
-                        "description": "In `predecessor_ids` order; null for a predecessor in a project you cannot read."
+                        "description": "Citable references, in `predecessor_ids` order."
                     },
                     "rollup": {
                         "allOf": [

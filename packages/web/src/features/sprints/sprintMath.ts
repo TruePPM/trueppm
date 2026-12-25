@@ -139,7 +139,7 @@ export function capacityPointsChip(
  * (`target_milestone_detail.predecessor_ids`); the intersection is computed
  * here so it stays a cheap, unit-testable derivation.
  *
- * `inSprint` ≤ `total`; `total` is the milestone's predecessor count.
+ * `inSprint` ≤ `total`; `total` is the number of the milestone's predecessors the caller can read.
  */
 export function predecessorsInSprint(
   predecessorIds: readonly string[] | null | undefined,
