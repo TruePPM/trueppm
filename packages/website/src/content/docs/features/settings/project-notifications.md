@@ -21,7 +21,7 @@ The matrix has one row per event. These are the events a project can notify you 
 | Event | Fires when | Delivered today |
 |-------|-----------|:---------------:|
 | Mention (@) in a comment | Someone `@`-mentions you (or a group you belong to) in a comment | **Yes** |
-| Task assigned to me | Someone sets you as the task's assignee, or adds you as an assigned resource to a task that has no assignee yet. Adding you to a task that already has an assignee, adding you as an owner while editing the task, and creating a task with you already assigned do not send a notice | From 0.5 |
+| Task assigned to me | Someone sets you as the task's assignee, or adds you as an assigned resource to a task that has no assignee yet. Deleting or repointing a resource assignment so that you become the task's assignee also sends one. Adding you to a task that already has an assignee, adding you as an owner while editing the task, creating a task with you already assigned, and a bulk assignee update (`tasks/bulk`) do not send a notice | From 0.5 |
 | Task I own is overdue | A task you own passes its planned date without completing | Not yet |
 | Task moves to another column | A task changes status / board column | Not yet |
 | Budget threshold crossed | A project budget threshold is exceeded | Not yet |
@@ -137,7 +137,7 @@ In-app notifications are deliberately **exempt** from quiet hours. The in-app in
 A zero-width window (from equals until) means "no quiet hours".
 
 **Quiet hours do not hold back assignment email.** If you opted in to email for
-**Assigned to me** in your personal preferences, it is sent at any hour. That will stay
+**When a task is assigned to you** in your personal preferences, it is sent at any hour. That will stay
 true in 0.5, when this project's *Task assigned to me* row and the pause switch start to
 apply to it: turning off the row's **Email** cell or pausing the project will stop the
 email, and the quiet window will not. To silence it overnight today, use
@@ -216,18 +216,18 @@ Your matrix is preserved while paused — pausing does not clear your toggles. U
 
 ## Relationship to your personal preferences
 
-This page is **project-scoped** and orthogonal to your **workspace-level** notification preferences, which live under **Me → Settings → Notifications**. The workspace-level preferences are a per-user, per-event-type channel toggle for each kind of notice you can receive, such as the global `@`-mention inbox feed (the inbox that surfaces mentions across every project you belong to) and **A task assigned to you**.
+This page is **project-scoped** and orthogonal to your **workspace-level** notification preferences, which live under **Me → Settings → Notifications**. The workspace-level preferences are a per-user, per-event-type channel toggle for each kind of notice you can receive, such as the global `@`-mention inbox feed (the inbox that surfaces mentions across every project you belong to) and **When a task is assigned to you**.
 
-The two interact for the events this page routes: comment mentions and, from 0.5, task assignments. For **email on comment mentions**, a mention emails you only when **both** are true:
+The two interact for the events this page routes: comment mentions and, from 0.5, task assignments. For **email on comment mentions**, a mention emails you only when **both** of these are true (account-wide Do Not Disturb can still hold it back):
 
 1. The project matrix has the **Email** cell on for *Mention (@) in a comment* (and it is outside quiet hours), **and**
-2. Your workspace-level mention-email preference is on.
+2. Your email opt-in for that kind of mention is on. For a direct mention or an automatic group such as `@all`, that is your workspace-level mention-email preference. For a mention through a user-defined group, it is the email default its manager set for the group, and your workspace-level preference is not consulted.
 
-The in-app inbox row for a mention, by contrast, is governed by the project matrix alone. The matrix cannot turn on an email your personal preferences turn off, and from 0.5 the only other event this page will route, **Task assigned to me**, will need its personal email opt-in too (see below). A project's row can only turn a notice off for you, in that project alone.
+The in-app inbox row for a mention, by contrast, is governed by the project matrix alone. The matrix cannot turn on an email your personal preferences turn off, and from 0.5 the only other event this page will route, **Task assigned to me**, will need its personal email opt-in too (see below). For **Task assigned to me**, a project's row can only turn a notice off for you, in that project alone.
 
 From 0.5, **Task assigned to me** will follow a stricter rule: the project matrix is a
 second gate that can only *suppress*. An assignment notice reaches a channel only when
-your personal **Assigned to me** preference allows it **and** this project's row
+your personal **When a task is assigned to you** preference allows it **and** this project's row
 allows it (the cell is on and the project is not paused). The in-app cell comes first:
 with In-app off in either place there is no inbox row, so the email is not sent either. Quiet hours will not apply to
 it. A project cell set to on cannot turn on something your personal preference turned off,
@@ -248,7 +248,7 @@ Because the in-app row is a durable record, not a transient ping. Quiet hours si
 Nothing is delivered on the Slack channel yet. TruePPM has no Slack notification delivery and there is no setting that enables it, so there is nothing you can configure to make this work today — your toggle is saved and applies once delivery ships. If you want project events in Slack now, add a Slack-format [webhook](/features/webhooks/) under **Project Settings → Integrations**. That is a project-wide feed on its own event list; it does not read this matrix and is not per-person routing.
 
 **Do my preferences carry over to other projects?**
-No. This page is per-project. Joining another project starts you on that project's default matrix. Your *workspace-level* preferences (**Me → Settings → Notifications**), including the mention and **Assigned to me** settings, are the cross-project notification settings.
+No. This page is per-project. Joining another project starts you on that project's default matrix. Your *workspace-level* preferences (**Me → Settings → Notifications**), including the mention and **When a task is assigned to you** settings, are the cross-project notification settings.
 
 **What is the API behind this page?**
 `GET` and `PATCH` `/api/v1/projects/{project_id}/notification-preferences/`. Any project member may read and update their own preferences. A `PATCH` accepts a partial matrix — toggling one cell does not require reposting the whole grid. From 0.5 it will also accept a channel key that an installed extension registers in `NOTIFICATION_CHANNELS`; such a key is not a column and is not listed in `channel_delivery`.

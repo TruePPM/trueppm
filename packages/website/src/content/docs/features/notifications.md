@@ -145,7 +145,7 @@ channel, including in-app, because a recurring send is traffic you have to
 actually want; every other row is on in-app by default so nothing in your own
 work goes unseen from day one.
 
-From 0.5, **A task assigned to you** will also be checked against the project's own
+From 0.5, **When a task is assigned to you** will also be checked against the project's own
 [Task assigned to me](/features/settings/project-notifications/#relationship-to-your-personal-preferences)
 row: a project can turn these notices off for you there, but it cannot turn on
 something you turned off here.

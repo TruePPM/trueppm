@@ -573,26 +573,28 @@ runs 0.5.
 
 From 0.5 the **Task assigned to me** row on Project Settings → Notifications will
 gate assignment notices (see [Project notifications](/features/settings/project-notifications/)).
-No migration rewrites the stored rows. The page's matrix moves to
-`schema_version` 2, and a row is upgraded when it is read.
+No migration rewrites the stored rows. The page's matrix will move to
+`schema_version` 2, and a row will be upgraded when it is read.
 
 **A saved row is reset once.** The upgrade will read a `task_assigned` row that is off
 on every channel as the new default, because it looks the same as the default earlier
 releases stored. It will read a row with In-app off and another channel on, such as
 Email only, as In-app on with the other channels as you left them, because turning
 In-app off also stops the email. A member who turned the row off on purpose must turn
-it off again after the upgrade. Email still needs the personal **Assigned to me** email
+it off again after the upgrade. Email still needs the personal **When a task is assigned to you** email
 opt-in, which stays off by default.
 
 **Rolling back to 0.4, or an old API pod during a rolling update.** Once a member
-saves anything on that page on 0.5, their row is stored at `schema_version` 2. The 0.4 code only
-knows version 1 and raises an error when it reads a higher one. Reading or saving that
+changes a matrix cell on that page on 0.5, their row will be stored at `schema_version` 2.
+Saving only the pause switch or the quiet hours leaves the row at version 1. The 0.4
+code only knows version 1 and raises an error when it reads a higher one. Reading or saving that
 member's notification settings for the project (`GET` and `PATCH`
 `/api/v1/projects/{id}/notification-preferences/`) then returns a 500, so their
 **Project Settings → Notifications** page does not load on 0.4. In the 0.4 source,
 delivery does not read the version: it reads the stored matrix directly, so
-notifications are still sent. Only members who saved that page on 0.5 are
-affected; members who did not still have a version 1 row. Returning to 0.5 clears the
+notifications are still sent. Only members whose matrix was saved on 0.5 are
+affected; members who changed only the pause switch or the quiet hours, or saved
+nothing, still have a version 1 row. Returning to 0.5 clears the
 error.
 
 ---
