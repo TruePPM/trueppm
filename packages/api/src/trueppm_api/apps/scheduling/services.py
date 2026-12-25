@@ -39,6 +39,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
+from trueppm_api.apps.projects.wbs_paths import WbsSortKey
 from trueppm_api.apps.scheduling.models import MOVEMENT_SILENT_REASONS, ScheduleRequestReason
 
 if TYPE_CHECKING:
@@ -54,6 +55,11 @@ logger = logging.getLogger(__name__)
 # stable rolling average; below that the suggestion is noise and would erode
 # PM trust in the surface.
 MIN_CLOSED_SPRINTS_FOR_SUGGESTION = 3
+
+#: The order every engine input reads tasks in: ``Task.Meta.ordering`` with ``id`` to
+#: break ties (two rows with no ``wbs_path`` and one name), so an unchanged plan
+#: builds the same engine document, ``input_hash`` and Monte Carlo seed (#5329).
+ENGINE_TASK_ORDER = (WbsSortKey("wbs_path"), "name", "id")
 
 #: A DISPATCHED outbox row older than this is treated as dead, not in flight:
 #: ``recalculate_schedule``'s soft limit is 480 s, so ten minutes means any
@@ -1400,7 +1406,13 @@ def build_sched_calendar(cal: Calendar | None, *, skip_malformed: bool = False) 
         working_days=cal.working_days,
         hours_per_day=cal.hours_per_day,
         timezone=cal.timezone,
-        exceptions=[DateRange(start=exc.exc_start, end=exc.exc_end) for exc in rows],
+        # Sorted here, not in SQL: ``rows`` is the caller's prefetch cache, and an
+        # ``order_by`` would bypass it (one query per calendar). The order is part of
+        # the engine document (#5329).
+        exceptions=sorted(
+            (DateRange(start=exc.exc_start, end=exc.exc_end) for exc in rows),
+            key=lambda r: (r.start, r.end),
+        ),
     )
 
 

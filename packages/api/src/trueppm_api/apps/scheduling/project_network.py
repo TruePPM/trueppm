@@ -58,6 +58,7 @@ from uuid import NAMESPACE_OID, uuid5
 from trueppm_api.apps.projects.models import Dependency, EstimationMode, Project, Task
 
 from .services import (
+    ENGINE_TASK_ORDER,
     SchedGraph,
     build_children_map,
     build_sched_graph,
@@ -99,8 +100,12 @@ def build_sched_deps(project_pk: str, included_ids: set[str]) -> list[Any]:
     user removed, and forecasting against it reports a finish the plan no longer
     implies (#3532).
     """
-    db_deps = Dependency.live.filter(predecessor__project_id=project_pk).only(
-        "id", "predecessor_id", "successor_id", "dep_type", "lag"
+    # Ordered because list order is part of the engine document, and so of
+    # ``input_hash`` and the Monte Carlo seed (#5329).
+    db_deps = (
+        Dependency.live.filter(predecessor__project_id=project_pk)
+        .only("id", "predecessor_id", "successor_id", "dep_type", "lag")
+        .order_by("id")
     )
     return [
         to_sched_dependency(d)
@@ -793,7 +798,8 @@ def _load_external_links(
     for pred in {d.predecessor_id: d.predecessor for d in links}.values():
         if pred.wbs_path:
             match |= Q(project_id=pred.project_id, wbs_path__descendant=str(pred.wbs_path))
-    rows = {str(t.pk): t for t in Task.committed.filter(match).select_related("sprint")}
+    held_by = Task.committed.filter(match).select_related("sprint").order_by(*ENGINE_TASK_ORDER)
+    rows = {str(t.pk): t for t in held_by}
     links = [d for d in links if str(d.predecessor_id) in rows]
     if not links:
         return None

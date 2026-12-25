@@ -2123,6 +2123,7 @@ def _run_schedule(
     run_snapshot_at = _tz.now()
     from time import perf_counter
 
+    from django.db.models import Prefetch
     from trueppm_scheduler.engine import schedule
     from trueppm_scheduler.models import Dependency as SchedDependency
     from trueppm_scheduler.models import DependencyType
@@ -2137,6 +2138,7 @@ def _run_schedule(
     )
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
     from trueppm_api.apps.scheduling.services import (
+        ENGINE_TASK_ORDER,
         apply_summary_rollups,
         build_sched_graph,
         build_sched_tasks,
@@ -2276,7 +2278,9 @@ def _run_schedule(
     # persisted CPM dates forever (#3532).
     _deps_started = perf_counter()
     db_deps = list(
-        Dependency.live.filter(predecessor__project_id=project_id).only(*_DEP_SCHEDULE_FIELDS)
+        Dependency.live.filter(predecessor__project_id=project_id)
+        .only(*_DEP_SCHEDULE_FIELDS)
+        .order_by("id")
     )
     _deps_seconds = perf_counter() - _deps_started
     sched_deps = [

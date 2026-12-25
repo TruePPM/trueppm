@@ -374,10 +374,13 @@ def recompute(
     (``WHATIF_RECOMPUTE_MAX_TASKS``) bounds the cost instead. Returns ``None`` above it.
     """
     from trueppm_api.apps.scheduling.cpm_admission import CpmBusy, cpm_slot
+    from trueppm_api.apps.scheduling.services import ENGINE_TASK_ORDER
 
     from .models import Task
 
-    db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
+    db_tasks = list(
+        Task.committed.filter(project=project).select_related("sprint").order_by(*ENGINE_TASK_ORDER)
+    )
     if len(db_tasks) > settings.WHATIF_RECOMPUTE_MAX_TASKS:
         return None
     with cpm_slot() as admitted:

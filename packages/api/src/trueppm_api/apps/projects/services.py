@@ -960,7 +960,7 @@ def velocity_eligible_sprints(project_id: str | uuid.UUID) -> QuerySet[Sprint]:
         state=SprintState.COMPLETED,
         is_deleted=False,
         exclude_from_velocity=False,
-    ).order_by("-closed_at")
+    ).order_by("-closed_at", "id")
 
 
 def scheduler_velocity_inputs(
@@ -7441,7 +7441,7 @@ def _typical_sprint_length_days(project_id: str | uuid.UUID, default: int = 14) 
         Sprint.objects.filter(project_id=project_id, is_deleted=False)
         .exclude(start_date__isnull=True)
         .exclude(finish_date__isnull=True)
-        .order_by("-start_date")
+        .order_by("-start_date", "id")
         .first()
     )
     if sprint is None:
