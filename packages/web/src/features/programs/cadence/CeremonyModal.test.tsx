@@ -15,6 +15,9 @@ import { renderWithProviders } from '@/test/utils';
 import type { CeremonyTemplate } from '@/api/types';
 import type { CeremonyCreatePayload } from '@/features/programs/hooks/useProgramCeremonyMutations';
 import { CeremonyModal } from './CeremonyModal';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const postMock = vi.fn<(url: string, body: CeremonyCreatePayload) => Promise<unknown>>();
 const patchMock = vi.fn<(url: string, body: CeremonyCreatePayload) => Promise<unknown>>();

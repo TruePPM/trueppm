@@ -61,6 +61,7 @@ export function AssignmentRow({
       {readOnly ? (
         /* Read-only: static allocation, no input or remove control. */
         <span
+          role="img"
           className="text-xs tabular-nums text-neutral-text-secondary shrink-0"
           aria-label={`Allocation ${serverPct} percent for ${assignment.resourceName}`}
         >

@@ -460,6 +460,7 @@ export function SystemHealthOverviewPage() {
       <div className="px-6 py-5 space-y-5">
         {/* ── 5 component cards ── */}
         <div
+          role="group"
           className="grid gap-3"
           style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }}
           aria-label="Component health"

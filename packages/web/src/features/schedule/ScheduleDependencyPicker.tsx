@@ -333,6 +333,15 @@ function ProjectResultsList({
   setActiveIdx: (idx: number) => void;
   submit: (item: PickItem) => void;
 }) {
+  // A listbox with no option in it is not a valid listbox, so the empty state is
+  // plain copy (the combobox drops aria-controls at the same time).
+  if (shownProjectItems.length === 0) {
+    return (
+      <p className="flex-1 px-4 pb-2 py-3 text-[13px] text-neutral-text-secondary">
+        No matching tasks. Try a different search.
+      </p>
+    );
+  }
   return (
     <ul
       id={listboxId}
@@ -340,26 +349,18 @@ function ProjectResultsList({
       aria-label="Task results"
       className="flex-1 overflow-y-auto px-2 pb-2"
     >
-      {shownProjectItems.length === 0 ? (
-        // `role="presentation"` because a bare listitem is not an allowed
-        // child of a listbox, and this is copy rather than an option.
-        <li role="presentation" className="py-3 px-2 text-[13px] text-neutral-text-secondary">
-          No matching tasks. Try a different search.
-        </li>
-      ) : (
-        shownProjectItems.map((item, i) => (
-          <ResultRow
-            key={item.id}
-            id={optionId(i)}
-            item={item}
-            query={search}
-            matchKind={matchKind}
-            active={i === activeIdx}
-            onHover={() => setActiveIdx(i)}
-            onPick={() => submit(item)}
-          />
-        ))
-      )}
+      {shownProjectItems.map((item, i) => (
+        <ResultRow
+          key={item.id}
+          id={optionId(i)}
+          item={item}
+          query={search}
+          matchKind={matchKind}
+          active={i === activeIdx}
+          onHover={() => setActiveIdx(i)}
+          onPick={() => submit(item)}
+        />
+      ))}
     </ul>
   );
 }

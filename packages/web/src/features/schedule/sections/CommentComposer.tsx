@@ -263,6 +263,7 @@ export function CommentComposer({ projectId, taskId, parentId, onSubmitted, onCa
 
   return (
     <div
+      role="group"
       className="flex flex-col gap-2 p-3 rounded-card border border-neutral-border bg-neutral-surface-raised relative"
       aria-label={parentId ? 'Reply composer' : 'Comment composer'}
     >

@@ -15,6 +15,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactElement } from 'react';
 import type { Task } from '@/types';
 import { ScheduleTaskDialog } from './ScheduleTaskDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // API client mock — capture the PATCH body

@@ -5,6 +5,9 @@ import type { ReactNode } from 'react';
 import type { Task } from '@/types';
 import type { ProgramTaskResult } from '@/features/programs/hooks/useProgramTaskSearch';
 import { RelatedLinkPicker } from './RelatedLinkPicker';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // mutate() invokes onSuccess synchronously (or onError when `relState.fail` is
 // set) so the close-vs-error branch of submit() is deterministic in tests.
@@ -155,8 +158,11 @@ describe('RelatedLinkPicker — single-project scope', () => {
       />,
     );
     // Source (Design review) excluded as self; Build feature excluded via excludedIds.
-    const listbox = screen.getByRole('listbox', { name: 'Task results' });
-    expect(within(listbox).queryByRole('option')).not.toBeInTheDocument();
+    // No empty listbox: with nothing to choose there is no list at all.
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: /Design review|Build feature|Loose task/ }),
+    ).toBeNull();
     expect(screen.getByText(/No matching tasks\. Try a different search\./)).toBeInTheDocument();
   });
 
@@ -243,7 +249,7 @@ describe('RelatedLinkPicker — relation type + submit', () => {
         onClose={onClose}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Design review/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Design review/ }));
     expect(mutateSpy).toHaveBeenCalledWith(
       { source: 't-source', target: 't-local-1', relation_type: 'relates_to' },
       expect.any(Object),
@@ -269,7 +275,7 @@ describe('RelatedLinkPicker — relation type + submit', () => {
     expect(within(select).getByRole('option', { name: 'Duplicates' })).toBeInTheDocument();
 
     fireEvent.change(select, { target: { value: 'blocks' } });
-    fireEvent.click(screen.getByRole('button', { name: /Design review/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Design review/ }));
     expect(mutateSpy).toHaveBeenCalledWith(
       expect.objectContaining({ relation_type: 'blocks', target: 't-local-1' }),
       expect.any(Object),
@@ -289,7 +295,7 @@ describe('RelatedLinkPicker — relation type + submit', () => {
         onClose={onClose}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Design review/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Design review/ }));
     expect(onClose).not.toHaveBeenCalled();
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(/Couldn.t link task\. Try again\./);
@@ -307,7 +313,7 @@ describe('RelatedLinkPicker — relation type + submit', () => {
         onClose={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Design review/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Design review/ }));
     expect(screen.getByRole('alert')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Search tasks'), { target: { value: 'x' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -372,7 +378,7 @@ describe('RelatedLinkPicker — program scope (cross-project)', () => {
       />,
     );
     fireEvent.change(screen.getByLabelText('Search tasks'), { target: { value: 'sec' } });
-    fireEvent.click(await screen.findByRole('button', { name: /Security sign-off/ }));
+    fireEvent.click(await screen.findByRole('option', { name: /Security sign-off/ }));
     expect(mutateSpy).toHaveBeenCalledWith(
       { source: 't-source', target: 'x1', relation_type: 'relates_to' },
       expect.any(Object),
@@ -626,8 +632,11 @@ describe('RelatedLinkPicker — result row rendering and hover', () => {
       />,
     );
     fireEvent.change(screen.getByLabelText('Search tasks'), { target: { value: 'zzz' } });
-    const listbox = screen.getByRole('listbox', { name: 'Task results' });
-    expect(within(listbox).queryByRole('option')).not.toBeInTheDocument();
+    // No empty listbox: with nothing to choose there is no list at all.
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: /Design review|Build feature|Loose task/ }),
+    ).toBeNull();
     expect(screen.getByText(/No matching tasks\. Try a different search\./)).toBeInTheDocument();
   });
 
@@ -647,7 +656,7 @@ describe('RelatedLinkPicker — result row rendering and hover', () => {
       'aria-selected',
       'true',
     );
-    fireEvent.mouseEnter(screen.getByRole('button', { name: /Build feature/ }));
+    fireEvent.mouseEnter(screen.getByRole('option', { name: /Build feature/ }));
     expect(screen.getByRole('option', { name: /Build feature/ })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -678,7 +687,7 @@ describe('RelatedLinkPicker — result row rendering and hover', () => {
     );
     fireEvent.change(screen.getByLabelText('Search tasks'), { target: { value: 'sec' } });
     // 'Legal go-ahead' is the third flat item, in the second project group.
-    fireEvent.mouseEnter(await screen.findByRole('button', { name: /Legal go-ahead/ }));
+    fireEvent.mouseEnter(await screen.findByRole('option', { name: /Legal go-ahead/ }));
     expect(screen.getByRole('option', { name: /Legal go-ahead/ })).toHaveAttribute(
       'aria-selected',
       'true',

@@ -151,9 +151,19 @@ test.describe('Schedule preview overlay (#2819)', () => {
     await page.getByRole('option', { name: /Foundation/ }).focus();
     await page.keyboard.press('r');
     await expect(page.getByTestId('preview-overlay')).toBeVisible();
+    // #2211: the overlay is aria-hidden, so the assertive region is the only
+    // channel a screen-reader user has. Assert each step of the gesture.
+    const live = page.locator('[aria-live="assertive"]');
+    await expect(live).toHaveText(/Keyboard reschedule: Foundation\. Arrow keys to nudge/);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(live).toHaveText('1 working day later');
+    await page.keyboard.press('ArrowLeft');
+    await expect(live).toHaveText('Back to original start date');
 
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('preview-overlay')).toHaveCount(0);
+    await expect(live).toHaveText('Reschedule cancelled.');
   });
 
   test('a complete task with NO actuals is keyboard-reschedulable (#2827)', async ({ page }) => {

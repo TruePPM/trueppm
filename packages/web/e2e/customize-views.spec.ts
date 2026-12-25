@@ -73,12 +73,16 @@ test.describe('Customize views (ADR-0139)', () => {
     await expect(scheduleRow).toHaveAttribute('aria-checked', 'false');
     // Both always-on views are shown, and neither is a toggle — offering one would
     // PATCH a key the server rejects with a 400.
-    await expect(menu.getByText('Dashboard', { exact: true })).toBeVisible();
-    await expect(menu.getByText('Settings', { exact: true })).toBeVisible();
-    await expect(menu.getByRole('menuitemcheckbox', { name: /Dashboard/ })).toHaveCount(0);
     await expect(
-      menu.getByRole('menuitemcheckbox', { name: 'Settings', exact: true }),
-    ).toHaveCount(0);
+      page.getByTestId('views-menu-panel').getByText('Dashboard', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('views-menu-panel').getByText('Settings', { exact: true }),
+    ).toBeVisible();
+    await expect(menu.getByRole('menuitemcheckbox', { name: /Dashboard/ })).toHaveCount(0);
+    await expect(menu.getByRole('menuitemcheckbox', { name: 'Settings', exact: true })).toHaveCount(
+      0,
+    );
   });
 
   test('toggling a view off PATCHes the hidden set to the profile', async ({ page }) => {
@@ -141,5 +145,4 @@ test.describe('Customize views (ADR-0139)', () => {
     await expect(menu.getByRole('menuitemcheckbox', { name: /under Deliver/ })).toHaveCount(0);
     await expect(menu.getByText('Placement')).toHaveCount(0);
   });
-
 });

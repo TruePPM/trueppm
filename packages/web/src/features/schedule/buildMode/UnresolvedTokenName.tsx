@@ -57,6 +57,7 @@ export function UnresolvedTokenName({ name, pool, tasks, phases }: Props) {
         if (seg.state === 'unresolved') {
           return (
             <span
+              role="img"
               key={`u${String(i)}`}
               className="underline decoration-wavy decoration-semantic-warning underline-offset-2
                 decoration-1"
@@ -70,6 +71,7 @@ export function UnresolvedTokenName({ name, pool, tasks, phases }: Props) {
         if (seg.state === 'overridden') {
           return (
             <span
+              role="img"
               key={`o${String(i)}`}
               className="line-through text-neutral-text-secondary"
               title={`${seg.text} was overridden by another token on this row`}

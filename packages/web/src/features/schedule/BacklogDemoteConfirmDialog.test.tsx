@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { BacklogDemoteConfirmDialog } from './BacklogDemoteConfirmDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('BacklogDemoteConfirmDialog', () => {
   it('renders the dialog with title and body', () => {

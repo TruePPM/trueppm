@@ -11,6 +11,9 @@ import type {
   UtilizationResource,
   UtilizationResponse,
 } from './resourceUtils';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const MODE_STORAGE_KEY = 'trueppm.resources.viewMode';
 
@@ -144,7 +147,7 @@ function utilizationSuccess(data: UtilizationResponse | undefined) {
 }
 
 function switchToUtilization() {
-  fireEvent.click(screen.getByRole('tab', { name: 'Utilization' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Utilization' }));
 }
 
 function fitButton() {
@@ -298,8 +301,8 @@ describe('ResourceView persisted view mode', () => {
     localStorage.setItem(MODE_STORAGE_KEY, 'utilization');
     utilizationSuccess(utilization([utilResource()]));
     renderWithProviders(<ResourceView projectId="proj-1" />);
-    expect(screen.getByRole('tab', { name: 'Utilization' })).toHaveAttribute(
-      'aria-selected',
+    expect(screen.getByRole('button', { name: 'Utilization' })).toHaveAttribute(
+      'aria-pressed',
       'true',
     );
   });
@@ -310,7 +313,10 @@ describe('ResourceView persisted view mode', () => {
     });
     allocationSuccess(allocation([allocResource()]));
     renderWithProviders(<ResourceView projectId="proj-1" />);
-    expect(screen.getByRole('tab', { name: 'Timeline' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Timeline' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     spy.mockRestore();
   });
 

@@ -46,14 +46,18 @@ export function MobileFilterSheet({
         <h2 id={headingId} className="px-1 py-2 text-sm font-semibold text-neutral-text-primary">
           Filter by {title.toLowerCase()}
         </h2>
-        <ul className="flex-1 overflow-y-auto">
+        {/* A menu only when it has rows: an empty menu is invalid. */}
+        <ul
+          className="flex-1 overflow-y-auto"
+          {...(options.length > 0 && { role: 'menu', 'aria-label': title })}
+        >
           {options.length === 0 && (
             <li className="px-1 py-3 text-xs text-neutral-text-secondary">Nothing to filter.</li>
           )}
           {options.map((option) => {
             const checked = working.includes(option.value);
             return (
-              <li key={option.value}>
+              <li key={option.value} role="none">
                 <button
                   type="button"
                   role="menuitemcheckbox"

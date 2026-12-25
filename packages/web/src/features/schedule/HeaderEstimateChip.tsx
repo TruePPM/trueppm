@@ -70,6 +70,7 @@ export function HeaderEstimateChip({ task, projectId }: { task: Task; projectId:
     return (
       <Tooltip content={explanation} describe={false}>
         <span
+          role="img"
           className="inline-flex items-center gap-1 px-1.5 py-px rounded-chip bg-neutral-surface-sunken border border-neutral-border text-xs text-neutral-text-secondary"
           aria-label={explanation}
         >
@@ -90,6 +91,7 @@ export function HeaderEstimateChip({ task, projectId }: { task: Task; projectId:
     return (
       <Tooltip content={ABBREVIATIONS.UNESTIMATED} describe={false}>
         <span
+          role="img"
           className="inline-flex items-center px-1.5 py-px rounded-chip border border-semantic-at-risk/40 bg-semantic-at-risk-bg text-xs font-medium text-semantic-at-risk"
           aria-label={ABBREVIATIONS.UNESTIMATED}
         >

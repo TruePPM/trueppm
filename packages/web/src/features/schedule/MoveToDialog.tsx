@@ -83,7 +83,7 @@ export function MoveToDialog({
           {destinations.map((destination) => {
             const isSelected = selectedId !== undefined && destination.id === selectedId;
             return (
-              <li key={destination.id ?? '__root__'}>
+              <li key={destination.id ?? '__root__'} role="none">
                 <button
                   type="button"
                   role="radio"

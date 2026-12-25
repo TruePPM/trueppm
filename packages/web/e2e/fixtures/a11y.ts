@@ -10,9 +10,8 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
  * the audit. This helper wires axe-core into the existing `web:e2e` job so those
  * regressions fail the pipeline instead.
  *
- * It is a *foothold* gate, deliberately scoped so it lands green and can be
- * ratcheted up later (more routes, a lower impact floor) rather than blocking on
- * a full-app audit:
+ * It started as a *foothold* gate (#1685), scoped to land green rather than
+ * block on a full-app audit:
  *   - Scans against the WCAG 2.1 A/AA tag set only — the same bar the
  *     /accessibility skill audits to — not axe's full best-practice ruleset,
  *     which includes opinionated rules that are not WCAG success criteria.
@@ -21,15 +20,17 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
  *
  * ## Impact-floor ratchet (#2202)
  *
- * The GLOBAL floor stays `critical`/`serious` — flipping `moderate` on for every
- * scan at once would light up the not-yet-fixed `moderate` debt on routes whose
- * audit fixes are still in flight (the 2026-07-18 audit). Instead the floor is
- * ratcheted **per scope**: a scan that is verified clean at `moderate` opts in
- * with `gateModerate: true`, so its `moderate` findings fail the build too. As
- * each remaining route's audit fix lands and its scan proves clean, flip
- * `gateModerate` on for it; once every scan carries it, promote `moderate` into
- * the global `GATED_IMPACTS` set and drop the per-call flag. This is a monotonic
- * ratchet — a scope never loses a gated impact level once it has earned one.
+ * The GLOBAL floor stays `critical`/`serious`; `moderate` is ratcheted **per
+ * scan** with `gateModerate: true`. Every scan in `a11y.spec.ts`, the
+ * table-driven route scans included, carries it (#2211). Scans that live beside
+ * their feature spec gate at the global floor until each is verified clean at
+ * `moderate`. When they all are, move `moderate` into `GATED_IMPACTS` and drop
+ * the flag (TODO(#5494) tracks that remaining ratchet). A scope never loses a gated impact level once it has earned one.
+ *
+ * The other axis, route coverage, is ratcheted by `a11y-route-manifest.ts`:
+ * `src/router.a11yManifest.test.tsx` fails a route with neither a scan nor a
+ * waiver (#4396). Component states no route reaches are scanned in vitest by
+ * `src/test/a11y.ts`.
  */
 
 /** Impact levels that fail the build for every scan. Ratchet downward (add

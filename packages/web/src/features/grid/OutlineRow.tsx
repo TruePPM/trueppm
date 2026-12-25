@@ -194,6 +194,7 @@ function OutlineRowName({
         // readings of "CP".
         <Tooltip content={ABBREVIATIONS.CRITICAL}>
           <span
+            role="img"
             aria-label="Critical path"
             className="flex-shrink-0 tppm-mono text-xs font-bold
                 text-semantic-critical border border-semantic-critical/50

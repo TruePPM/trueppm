@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, renderWithProvidersAndRouter } from '@/test/utils';
 import { ShareViewDialog } from './ShareViewDialog';
 import type { ShareLink, CreatedShareLink } from '@/features/settings/hooks/useShareLinks';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const toastSuccess = vi.fn<(m: string) => void>();
 const toastError = vi.fn<(m: string) => void>();

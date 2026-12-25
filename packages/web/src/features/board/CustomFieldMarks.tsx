@@ -106,6 +106,7 @@ function MultiSelectMark({
   const labels = value.map((v) => optionFor(field, v).label).join(', ');
   return (
     <span
+      role="img"
       className="inline-flex items-center gap-1 text-xs min-w-0"
       aria-label={`${label}: ${labels}`}
     >
@@ -138,7 +139,11 @@ function UserMark({
   named: boolean;
 }) {
   return (
-    <span className="inline-flex items-center gap-1 text-xs" aria-label={`${label}: ${value.name}`}>
+    <span
+      role="img"
+      className="inline-flex items-center gap-1 text-xs"
+      aria-label={`${label}: ${value.name}`}
+    >
       <span className={keyClass} aria-hidden="true">
         {label}:
       </span>
@@ -172,6 +177,7 @@ function TextMark({ label, value }: { label: string; value: CustomFieldValue }) 
           : '';
   return (
     <span
+      role="img"
       className="inline-flex items-center gap-1 text-xs min-w-0"
       aria-label={`${label}: ${text}`}
     >
@@ -206,6 +212,7 @@ function FieldMark({
     const option = optionFor(field, value);
     return (
       <span
+        role="img"
         className="inline-flex items-center gap-1 text-xs min-w-0"
         aria-label={`${label}: ${option.label}`}
       >
@@ -224,7 +231,11 @@ function FieldMark({
   if (field.fieldType === 'BOOLEAN') {
     // Only ever rendered for `true` (populatedCardFields filters false/unset).
     return (
-      <span className="inline-flex items-center gap-1 text-xs" aria-label={`${label}: yes`}>
+      <span
+        role="img"
+        className="inline-flex items-center gap-1 text-xs"
+        aria-label={`${label}: yes`}
+      >
         <span className={valClass}>{label}</span>
         <span
           className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-neutral-surface-sunken border border-neutral-border text-neutral-text-secondary"
@@ -239,7 +250,11 @@ function FieldMark({
   if (field.fieldType === 'DATE' && typeof value === 'string') {
     const display = formatDate(value);
     return (
-      <span className="inline-flex items-center gap-1 text-xs" aria-label={`${label}: ${display}`}>
+      <span
+        role="img"
+        className="inline-flex items-center gap-1 text-xs"
+        aria-label={`${label}: ${display}`}
+      >
         <span className={keyClass} aria-hidden="true">
           {label}:
         </span>
@@ -251,7 +266,11 @@ function FieldMark({
   if (field.fieldType === 'NUMBER' && typeof value === 'number') {
     const display = value.toLocaleString('en-US');
     return (
-      <span className="inline-flex items-center gap-1 text-xs" aria-label={`${label}: ${display}`}>
+      <span
+        role="img"
+        className="inline-flex items-center gap-1 text-xs"
+        aria-label={`${label}: ${display}`}
+      >
         <span className={keyClass} aria-hidden="true">
           {label}:
         </span>

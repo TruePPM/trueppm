@@ -68,6 +68,7 @@ export function ApiTokensManager({ scope }: ApiTokensManagerProps) {
           </h2>
           {tokens && (
             <span
+              role="img"
               className="text-[12px] text-neutral-text-secondary tppm-mono"
               aria-label={`${active.length} active tokens`}
             >

@@ -81,6 +81,7 @@ function TaskRowName({
             // grid and the drawer never drift into two readings of "CP".
             <Tooltip content={ABBREVIATIONS.CRITICAL}>
               <span
+                role="img"
                 aria-label="Critical path"
                 className="flex-shrink-0 tppm-mono text-xs font-bold
                       text-semantic-critical border border-semantic-critical/50 rounded px-0.5 leading-4
@@ -92,10 +93,10 @@ function TaskRowName({
           )}
           <span
             className={`text-sm truncate ${task.isSummary ? 'font-semibold' : ''} text-neutral-text-primary`}
-            aria-label={`${task.name}${phase !== '—' ? `, ${phase}` : ''}`}
           >
             {task.name}
           </span>
+          {phase !== '—' && <span className="sr-only">, {phase}</span>}
           {phase !== '—' && (
             <span
               className="text-xs text-neutral-text-disabled flex-shrink-0 hidden md:inline"

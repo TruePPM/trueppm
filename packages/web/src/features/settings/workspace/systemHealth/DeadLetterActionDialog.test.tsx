@@ -12,6 +12,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { DeadLetterActionDialog } from './DeadLetterActionDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function setup(props: Partial<ComponentProps<typeof DeadLetterActionDialog>> = {}) {
   const onConfirm = vi.fn();

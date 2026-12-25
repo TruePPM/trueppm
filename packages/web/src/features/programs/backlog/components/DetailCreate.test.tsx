@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DetailCreate } from './DetailCreate';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 describe('DetailCreate', () => {
   it('blocks submit and shows an inline error when the title is empty', () => {
@@ -24,7 +25,7 @@ describe('DetailCreate', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('guards a typed draft on Cancel and discards only on confirm (#1996)', () => {
+  it('guards a typed draft on Cancel and discards only on confirm (#1996)', async () => {
     const onCancel = vi.fn();
     render(<DetailCreate tagSuggestions={[]} estimationScale="fibonacci" methodology="HYBRID" onCancel={onCancel} onCreate={vi.fn()} />);
 
@@ -33,6 +34,7 @@ describe('DetailCreate', () => {
 
     // The guard interrupts — the draft is not discarded yet.
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await expectNoAxeViolations();
     expect(onCancel).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));

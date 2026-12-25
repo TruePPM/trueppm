@@ -2,7 +2,7 @@
 # Run `make help` for a list of targets.
 
 .PHONY: help setup doctor lint typecheck test build clean up down logs admin up-prod memory-check \
-        migrations-check node-version-check e2e-drift-check e2e-fixture-clock-check migrations-numbering migrations-constraint-safety migration-upgrade-notes-check bulk-create-server-version-check app-layering-check pairings-check upload-generic-package-check api-engine-boundary-check settings-contract-check on-commit-durability-check schema-check openapi-check schema-breaking-check request-body-guards-check web-lint web-knip web-typecheck web-rule-numbers-check web-row-vocabulary-check pre-push pre-push-checks semgrep-freshness-check e2e-schema-guard-check web-types-drift-check dependency-gates-check cost-ledger-check api-scheduler-lock-check correctness-ledger-check \
+        migrations-check node-version-check e2e-drift-check e2e-fixture-clock-check migrations-numbering migrations-constraint-safety migration-upgrade-notes-check bulk-create-server-version-check app-layering-check pairings-check upload-generic-package-check api-engine-boundary-check settings-contract-check on-commit-durability-check schema-check openapi-check schema-breaking-check request-body-guards-check web-lint web-knip web-typecheck web-rule-numbers-check web-row-vocabulary-check pre-push pre-push-checks semgrep-freshness-check e2e-schema-guard-check web-types-drift-check dependency-gates-check dead-code-check duplication-check cost-ledger-check api-scheduler-lock-check correctness-ledger-check \
         pre-push-behind-warn pre-push-collision-check pre-push-wasm pre-push-mobile role-route-matrix-check mobile-lint mobile-typecheck \
         mobile-version-check \
         coverage-diff coverage-diff-scheduler coverage-diff-api coverage-diff-web sonar \
@@ -953,6 +953,14 @@ tracker-refs-check: ## Fail if this branch adds a reference to a closed issue, k
 	  out=$$(bash $$g 2>&1) || { printf '%s\n' "$$out" | grep -vE '^(WARNING|  )' >&2; echo "tracker-refs-check: $$g failed" >&2; exit 1; }; \
 	done
 
+dead-code-check: ## Run the api:dead-code CI check locally (report-only vulture, #1309)
+	@python3 scripts/check-dead-code.py --self-test --allow-missing-tool
+	@python3 scripts/check-dead-code.py --allow-missing-tool
+
+duplication-check: ## Run the lint:duplication CI check locally (report-only jscpd, #1309)
+	@python3 scripts/check-duplication.py --self-test --allow-missing-tool
+	@python3 scripts/check-duplication.py --allow-missing-tool
+
 compose-ports-check: ## Fail if docker-compose.yml publishes a port on a non-loopback interface (#4648)
 	@# The dev stack runs DEBUG + AllowAny + a per-install generated SECRET_KEY (#4672); #3189 loopback-bound
 	@# db/mailpit but left api/web on 0.0.0.0. Pure text scan; no docker daemon.
@@ -1053,6 +1061,8 @@ pre-push-checks: chart-registry-check
 pre-push-checks: package-licenses-check
 pre-push-checks: scheduler-sdist-check
 pre-push-checks: mobile-version-check
+pre-push-checks: dead-code-check
+pre-push-checks: duplication-check
 pre-push-checks: prepush-parity-check
 pre-push-checks: gate-selftest-parity-check
 pre-push-checks: pre-push-wasm

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { SessionTrail } from './SessionTrail';
 import { useTrailStore } from './trailStore';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 describe('SessionTrail', () => {
   beforeEach(() => useTrailStore.getState().clear());
@@ -66,6 +67,7 @@ describe('SessionTrail', () => {
     await user.click(screen.getByRole('button', { name: /1 structural change/i }));
     const panel = screen.getByRole('dialog');
     expect(panel).toBeInTheDocument();
+    await expectNoAxeViolations();
     expect(container.contains(panel)).toBe(false);
   });
 

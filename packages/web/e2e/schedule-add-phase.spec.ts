@@ -102,11 +102,21 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
     // recomputes is_summary/is_phase from the parent_id graph; PATCH renames.
     const tasks: MockTask[] = [
       {
-        id: 't-existing', wbs_path: '1', name: 'Existing Task',
-        early_start: '2026-04-05', early_finish: '2026-04-09',
-        planned_start: '2026-04-05', duration: 5, percent_complete: 0,
-        is_critical: false, is_milestone: false, is_summary: false,
-        is_phase: false, is_subtask: false, parent_id: null, status: 'NOT_STARTED',
+        id: 't-existing',
+        wbs_path: '1',
+        name: 'Existing Task',
+        early_start: '2026-04-05',
+        early_finish: '2026-04-09',
+        planned_start: '2026-04-05',
+        duration: 5,
+        percent_complete: 0,
+        is_critical: false,
+        is_milestone: false,
+        is_summary: false,
+        is_phase: false,
+        is_subtask: false,
+        parent_id: null,
+        status: 'NOT_STARTED',
       },
     ];
     let nextRootWbs = 2;
@@ -197,13 +207,18 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
           id: op.id,
           wbs_path: parent ? `${parent.wbs_path}.1` : `${tasks.length + 1}`,
           name: (op.data.name as string) ?? 'New item',
-          early_start: '2026-04-05', early_finish: '2026-04-09',
+          early_start: '2026-04-05',
+          early_finish: '2026-04-09',
           planned_start: '2026-04-05',
           duration: (op.data.duration as number) ?? 1,
           percent_complete: 0,
-          is_critical: false, is_milestone: false, is_summary: false,
-          is_phase: false, is_subtask: false,
-          parent_id: parentId ?? null, status: 'NOT_STARTED',
+          is_critical: false,
+          is_milestone: false,
+          is_summary: false,
+          is_phase: false,
+          is_subtask: false,
+          parent_id: parentId ?? null,
+          status: 'NOT_STARTED',
         } as MockTask);
         applied.push({ index, id: op.id, op: 'create', outcome: 'created' });
       });
@@ -236,10 +251,17 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
         id: `container-${tasks.length + 1}`,
         wbs_path: first.wbs_path,
         name: body.name?.trim() || 'New phase',
-        early_start: '2026-04-05', early_finish: '2026-04-09',
-        planned_start: '2026-04-05', duration: 1, percent_complete: 0,
-        is_critical: false, is_milestone: false, is_summary: true,
-        is_phase: true, is_subtask: false, parent_id: first.parent_id,
+        early_start: '2026-04-05',
+        early_finish: '2026-04-09',
+        planned_start: '2026-04-05',
+        duration: 1,
+        percent_complete: 0,
+        is_critical: false,
+        is_milestone: false,
+        is_summary: true,
+        is_phase: true,
+        is_subtask: false,
+        parent_id: first.parent_id,
         status: 'NOT_STARTED',
       };
       tasks.splice(tasks.indexOf(first), 0, container);
@@ -253,8 +275,11 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           container: {
-            id: container.id, name: container.name, wbs_path: container.wbs_path,
-            structure_role: 'container', parent_id: container.parent_id,
+            id: container.id,
+            name: container.name,
+            wbs_path: container.wbs_path,
+            structure_role: 'container',
+            parent_id: container.parent_id,
           },
           grouped_ids: wrapped.map((t) => t.id),
           left_alone: [],
@@ -266,10 +291,14 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
     });
 
     await page.goto(BASE_URL);
-    await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({
+      timeout: 10_000,
+    });
   });
 
-  test('+ Phase button is a visible peer to + Item and + Milestone, brand-primary (not gold)', async ({ page }) => {
+  test('+ Phase button is a visible peer to + Item and + Milestone, brand-primary (not gold)', async ({
+    page,
+  }) => {
     const button = page.getByRole('button', { name: /^Add new phase, with its first task/ });
     await expect(button).toBeVisible();
     await expect(button).toContainText('Phase');
@@ -311,9 +340,7 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
 
     // The control states which act the next press performs, so the label is the
     // observable proof the gesture is armed — not an internal flag.
-    await expect(
-      page.getByRole('button', { name: /^Make Existing Task a phase/ }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Make Existing Task a phase/ })).toBeVisible();
 
     const [request] = await Promise.all([
       page.waitForRequest((r) => r.url().includes('/tasks/bulk/') && r.method() === 'POST'),
@@ -323,7 +350,9 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
     // ONE call with ONE create op — the issue's central claim. The server declares the
     // parent a container on the same write (#3036), so there is no second round trip
     // and no moment at which an empty container exists.
-    const body = request.postDataJSON() as { operations: { op: string; data: Record<string, unknown> }[] };
+    const body = request.postDataJSON() as {
+      operations: { op: string; data: Record<string, unknown> }[];
+    };
     expect(body.operations).toHaveLength(1);
     expect(body.operations[0].op).toBe('create');
     expect(body.operations[0].data).toMatchObject({ duration: 1 });
@@ -415,7 +444,10 @@ test.describe('Phase-in-waiting hint layout (#3057)', () => {
     // that it had no *width*. `toBeVisible()` would pass with the bug in place, which
     // is why this measures instead (the issue's own 1440x700 measurement read
     // `width: 0` for the label beside a 181px hint).
-    const nameBox = await grid.locator('[aria-label="1 Regulatory approvals"]').boundingBox();
+    const nameBox = await grid
+      .getByTestId('row-task-name')
+      .filter({ hasText: 'Regulatory approvals' })
+      .boundingBox();
     expect(nameBox).not.toBeNull();
     expect(nameBox!.width).toBeGreaterThan(40);
   });
@@ -495,24 +527,54 @@ test.describe('Contributor-surface exclusion — a phase never appears in Quick 
         body: JSON.stringify({
           results: [
             {
-              id: 'phase-1', short_id: 'PHZ-1', name: 'Design Phase',
-              project_id: FIXTURE_PROJECT_ID, project_name: 'Phase Action Project',
-              program_id: null, program_name: null, program_color: null,
-              sprint_id: null, sprint_name: null, status: 'IN_PROGRESS',
-              story_points: null, remaining_points: null, due: null, due_source: null,
-              is_critical: false, group: 'today', is_blocked: false, blocked_reason: '',
-              blocker_type: '', blocked_age_seconds: null, server_version: 1,
+              id: 'phase-1',
+              short_id: 'PHZ-1',
+              name: 'Design Phase',
+              project_id: FIXTURE_PROJECT_ID,
+              project_name: 'Phase Action Project',
+              program_id: null,
+              program_name: null,
+              program_color: null,
+              sprint_id: null,
+              sprint_name: null,
+              status: 'IN_PROGRESS',
+              story_points: null,
+              remaining_points: null,
+              due: null,
+              due_source: null,
+              is_critical: false,
+              group: 'today',
+              is_blocked: false,
+              blocked_reason: '',
+              blocker_type: '',
+              blocked_age_seconds: null,
+              server_version: 1,
               url: `/projects/${FIXTURE_PROJECT_ID}/schedule?task=phase-1`,
               is_phase: true,
             },
             {
-              id: 'task-1', short_id: 'TSK-1', name: 'Wireframes',
-              project_id: FIXTURE_PROJECT_ID, project_name: 'Phase Action Project',
-              program_id: null, program_name: null, program_color: null,
-              sprint_id: null, sprint_name: null, status: 'IN_PROGRESS',
-              story_points: null, remaining_points: null, due: null, due_source: null,
-              is_critical: false, group: 'today', is_blocked: false, blocked_reason: '',
-              blocker_type: '', blocked_age_seconds: null, server_version: 1,
+              id: 'task-1',
+              short_id: 'TSK-1',
+              name: 'Wireframes',
+              project_id: FIXTURE_PROJECT_ID,
+              project_name: 'Phase Action Project',
+              program_id: null,
+              program_name: null,
+              program_color: null,
+              sprint_id: null,
+              sprint_name: null,
+              status: 'IN_PROGRESS',
+              story_points: null,
+              remaining_points: null,
+              due: null,
+              due_source: null,
+              is_critical: false,
+              group: 'today',
+              is_blocked: false,
+              blocked_reason: '',
+              blocker_type: '',
+              blocked_age_seconds: null,
+              server_version: 1,
               url: `/projects/${FIXTURE_PROJECT_ID}/schedule?task=task-1`,
               is_phase: false,
             },
@@ -527,7 +589,9 @@ test.describe('Contributor-surface exclusion — a phase never appears in Quick 
 
     await page.goto('/me/work');
     const assigned = page.getByRole('region', { name: 'Assigned to me' });
-    await expect(assigned.getByRole('link', { name: 'Wireframes' })).toBeVisible({ timeout: 10_000 });
+    await expect(assigned.getByRole('link', { name: 'Wireframes' })).toBeVisible({
+      timeout: 10_000,
+    });
 
     // A phase never becomes a My Work actionable row (defense-in-depth).
     await expect(assigned.getByRole('link', { name: 'Design Phase' })).toHaveCount(0);

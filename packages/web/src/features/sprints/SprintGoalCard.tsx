@@ -173,6 +173,7 @@ export function SprintGoalCard({ sprint, projectId, canEdit = false, heading }: 
           {heading ?? `${itl.singular} Goal`}
         </h2>
         <span
+          role="img"
           className="tppm-mono text-xs px-2 py-0.5 rounded border border-neutral-border text-neutral-text-secondary"
           aria-label={`${itl.singular} id ${sprint.qualified_id}`}
         >

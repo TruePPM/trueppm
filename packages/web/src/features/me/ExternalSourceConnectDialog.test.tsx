@@ -2,6 +2,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ExternalSourceConnectDialog } from './ExternalSourceConnectDialog';
 import type { ExternalTaskSourceEntry } from '@/features/integrations/registry';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 interface MutateOpts {
   onSuccess?: () => void;

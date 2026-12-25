@@ -104,6 +104,8 @@ export function ImportDropzone({
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    // Keys from a control nested inside belong to that control.
+    if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       openPicker();
@@ -174,6 +176,9 @@ export function ImportDropzone({
       <input
         ref={inputRef}
         type="file"
+        // Driven by the dropzone button; never a control of its own.
+        aria-hidden="true"
+        tabIndex={-1}
         accept={accept.join(',')}
         className="hidden"
         onChange={(e) => {

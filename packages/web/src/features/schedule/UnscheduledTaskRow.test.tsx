@@ -22,6 +22,9 @@ import type { Task } from '@/types';
 
 import { UnscheduledTaskRow } from './UnscheduledTaskRow';
 import { startCommitClause } from './startCommitDisclosure';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const SERVER_TODAY = '2026-08-27';
 
@@ -145,5 +148,42 @@ describe('UnscheduledTaskRow — date-gated promote disclosure', () => {
     expect(clause).not.toBeNull();
     const item = screen.getByRole('menuitem', { name: /Start at the earliest/i });
     expect(item.textContent).toContain(clause as string);
+  });
+});
+
+describe('UnscheduledTaskRow — popover keyboard (#2211)', () => {
+  function open(): HTMLElement {
+    const task = makeTask({ name: 'Keys', start: '2099-01-05' });
+    render(<UnscheduledTaskRow task={task} variant="todo" />);
+    const trigger = screen.getByRole('button', { name: 'Actions for Keys' });
+    fireEvent.click(trigger);
+    return trigger;
+  }
+
+  it('leaves arrow keys in the date field to the field', () => {
+    open();
+    const input = screen.getByLabelText('Or pick a date');
+    input.focus();
+    // Not default-prevented, so the browser still steps the date.
+    expect(fireEvent.keyDown(input, { key: 'ArrowUp' })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: 'ArrowDown' })).toBe(true);
+    expect(input).toHaveFocus();
+  });
+
+  it('moves between the quick actions with arrows', () => {
+    open();
+    const [first, second] = screen.getAllByRole('menuitem');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(second).toHaveFocus();
+  });
+
+  it('returns focus to the trigger on Escape', () => {
+    const trigger = open();
+    const input = screen.getByLabelText('Or pick a date');
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 });

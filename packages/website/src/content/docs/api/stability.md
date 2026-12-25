@@ -31,7 +31,8 @@ The **stable, integrator-facing surface** is:
 - Authentication flows (JWT, project-scoped API tokens) and the
   [rate-limiting contract](/api/reference/#rate-limiting).
 - The WebSocket channels and event envelopes in the
-  [real-time](/api/websockets/) documentation.
+  [real-time](/api/websockets/) documentation. Their payloads are not described by a
+  schema; see [how strong the payload guarantee is](/api/websockets/#how-strong-the-payload-guarantee-is).
 - The [Idempotency-Key](/api/idempotency/) protocol.
 
 The following are **explicitly not part of the stable surface** and may change

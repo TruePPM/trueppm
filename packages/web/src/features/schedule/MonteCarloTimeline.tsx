@@ -60,6 +60,7 @@ export function MonteCarloTimeline({ result, p80DeltaDays }: Props) {
 
   return (
     <div
+      role="group"
       aria-label={title}
       className="flex-1 min-w-0 flex items-center justify-end gap-1.5 px-3 overflow-hidden border-t border-neutral-border bg-neutral-surface"
     >

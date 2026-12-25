@@ -684,6 +684,7 @@ function DayCell({ cell }: { cell: ReturnType<typeof classifyDay> | null }) {
   return (
     <div
       title={title}
+      role={working ? undefined : 'img'}
       aria-label={working ? undefined : title}
       style={working ? undefined : dayTypeFillStyle(cell.type)}
       className={[

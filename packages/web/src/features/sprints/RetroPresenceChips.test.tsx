@@ -4,6 +4,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { usePresenceStore, type PresenceUser } from '@/stores/presenceStore';
 import { RetroPresenceChips } from './RetroPresenceChips';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function seed(count: number): PresenceUser[] {
   return Array.from({ length: count }, (_, i) => ({

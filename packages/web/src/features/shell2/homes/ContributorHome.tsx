@@ -107,13 +107,14 @@ export function ContributorHome() {
           )}
           {timeRollup.weekMinutes > 0 && (
             <span
+              role="img"
               className={CHIP}
               aria-label={`${formatMinutesAsHm(timeRollup.todayMinutes)} logged today, ${formatMinutesAsHm(timeRollup.weekMinutes)} this week`}
             >
               {formatMinutesAsHm(timeRollup.todayMinutes)} today
             </span>
           )}
-          <span className={CHIP} aria-label={`Today is ${dateChip(now)}`}>
+          <span role="img" className={CHIP} aria-label={`Today is ${dateChip(now)}`}>
             {dateChip(now)}
           </span>
         </div>

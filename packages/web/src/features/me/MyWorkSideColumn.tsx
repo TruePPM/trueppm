@@ -109,6 +109,7 @@ export function MyWorkSideColumn({
                   </p>
                 </div>
                 <span
+                  role="img"
                   className={[
                     'tppm-mono shrink-0 text-xs',
                     s.days_remaining <= 1 ? 'text-semantic-at-risk' : 'text-neutral-text-secondary',

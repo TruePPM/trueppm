@@ -5,6 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import type { HeatmapResource } from '@/hooks/useResourceHeatmap';
 import { ResourcesHeatmap, ResourcesHeatmapSkeleton } from './ResourcesHeatmap';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 interface AllocationPayload {
   resources: Array<{ id: string; tasks: never[] }>;

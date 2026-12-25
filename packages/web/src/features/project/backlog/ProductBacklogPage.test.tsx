@@ -1569,6 +1569,15 @@ describe('Story row interaction', () => {
     expect(screen.queryByTestId('story-drawer')).not.toBeInTheDocument();
   });
 
+  it.each(['{Enter}', ' '])('leaves %j on a nested row button to that button', async (key) => {
+    const user = userEvent.setup();
+    setData(makeBacklog());
+    renderPage();
+    screen.getByRole('button', { name: 'Reorder Login flow' }).focus();
+    await user.keyboard(key);
+    expect(screen.queryByTestId('story-drawer')).not.toBeInTheDocument();
+  });
+
   it('does not open the drawer when the drag handle itself is clicked (stopPropagation)', async () => {
     const user = userEvent.setup();
     setData(makeBacklog());

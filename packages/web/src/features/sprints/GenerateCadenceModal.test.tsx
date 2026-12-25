@@ -4,6 +4,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { GenerateCadenceModal } from './GenerateCadenceModal';
 import type { GenerateSprintsResponse } from '@/hooks/useSprints';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mutateMock = vi.fn();
 const mockMutation = { mutate: mutateMock, isPending: false, isError: false };

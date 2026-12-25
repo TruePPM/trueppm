@@ -339,7 +339,7 @@ export function QuickLogTime() {
               // item takes the tab stop so keyboard entry is never stranded.
               const roving = selected || (!selectionInFiltered && t.id === filtered[0]?.id);
               return (
-                <li key={t.id}>
+                <li key={t.id} role="none">
                   <button
                     type="button"
                     role="radio"

@@ -9,6 +9,9 @@ import {
   describeEntry,
   isReviewDemoted,
 } from './ChangesetIndicator';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const state = vi.hoisted(() => ({
   data: undefined as unknown,

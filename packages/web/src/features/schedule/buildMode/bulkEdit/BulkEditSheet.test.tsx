@@ -6,6 +6,9 @@ import type { ApiSprint, ProjectResource, Task } from '@/types';
 import type { TaskBulkResponse } from '@/hooks/useTaskMutations';
 import { BulkEditSheet, type BulkEditSheetProps } from './BulkEditSheet';
 import { OWNER_ARMS } from './bulkEditSpec';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function task(id: string, over: Partial<Task> = {}): Task {
   return {

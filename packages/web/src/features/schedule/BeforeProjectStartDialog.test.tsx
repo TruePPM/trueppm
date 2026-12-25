@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { BeforeProjectStartDialog } from './BeforeProjectStartDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const baseProps = {
   projectStartDate: '2026-04-01',

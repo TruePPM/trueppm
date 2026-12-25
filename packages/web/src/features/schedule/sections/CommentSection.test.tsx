@@ -4,6 +4,7 @@ import { ROLE_ADMIN } from '@/lib/roles';
 import type { TaskAttachment, TaskComment } from '@/types';
 import { CommentSection } from './CommentSection';
 import { ComposerDirtyProvider } from '../ComposerDirtyContext';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 // This section and the CommentComposer inside it read the read-only demo gate
 // (ADR-1197 D3, #3926). Mocked so these specs keep rendering the section bare; the
@@ -384,7 +385,7 @@ describe('CommentSection — interactions', () => {
     expect(screen.queryByLabelText('Edit this comment')).toBeNull();
   });
 
-  it('confirms before deleting a top-level comment that has replies (#2171)', () => {
+  it('confirms before deleting a top-level comment that has replies (#2171)', async () => {
     const mutate = vi.fn();
     useDeleteCommentMock.mockReturnValue({ mutate, isPending: false });
     useCommentsMock.mockReturnValue({
@@ -403,6 +404,7 @@ describe('CommentSection — interactions', () => {
     expect(
       screen.getByRole('alertdialog', { name: /Confirm delete comment with replies/ }),
     ).toBeTruthy();
+    await expectNoAxeViolations();
     fireEvent.click(screen.getByRole('button', { name: 'Delete anyway' }));
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ commentId: 'p1c' }));
   });
@@ -785,7 +787,7 @@ describe('CommentSection — action bar branches', () => {
     expect(screen.getByLabelText('React with 👍').textContent).toBe('👍');
   });
 
-  it('"Keep it" dismisses the confirm without deleting (#2171)', () => {
+  it('"Keep it" dismisses the confirm without deleting (#2171)', async () => {
     const mutate = vi.fn();
     useDeleteCommentMock.mockReturnValue({ mutate, isPending: false });
     useCommentsMock.mockReturnValue({
@@ -799,6 +801,7 @@ describe('CommentSection — action bar branches', () => {
     render(<CommentSection taskId="t1" projectId="p1" canEdit />);
     fireEvent.click(screen.getAllByLabelText('Delete this comment')[0]);
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await expectNoAxeViolations();
     fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(mutate).not.toHaveBeenCalled();

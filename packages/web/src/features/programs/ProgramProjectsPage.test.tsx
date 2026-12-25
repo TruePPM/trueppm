@@ -5,6 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProgramProjectsPage } from './ProgramProjectsPage';
 import type { Project } from '@/types';
 import { ROLE_MEMBER, ROLE_OWNER, ROLE_VIEWER } from '@/lib/roles';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useProgram = vi.fn();
 const useProgramProjects = vi.fn();

@@ -188,6 +188,7 @@ function ScheduleColumn({
         Schedule (CPM)
       </span>
       <span
+        role="img"
         className="text-sm font-semibold text-neutral-text-primary"
         aria-label={`Scheduled finish ${formatShortDate(cpmFinish)}${annotation ? `, ${annotation.aria}` : ''}`}
       >
@@ -258,6 +259,7 @@ function VelocityColumn({
       ) : simulated ? (
         <>
           <span
+            role="img"
             className={chipCls}
             aria-label={`Monte Carlo P80 finish ${formatShortDate(p80 ?? p50)}`}
           >
@@ -272,6 +274,7 @@ function VelocityColumn({
       ) : (
         <>
           <span
+            role="img"
             className={chipCls}
             aria-label={`Velocity estimate, likely finish ${formatShortDate(p50)}${p80 ? ` to ${formatShortDate(p80)}` : ''}`}
           >
@@ -319,6 +322,7 @@ function DeltaLine({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <span
+        role="img"
         className={`tppm-mono inline-flex items-center px-2 py-0.5 rounded border bg-transparent text-xs ${varianceToneChipClass(tone)}`}
         aria-label={`Scheduled finish moved ${Math.abs(signedDays)} days ${word}, from ${formatShortDate(prevCpmFinish)} to ${formatShortDate(cpmFinish)}, since ${since}`}
       >

@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -81,12 +82,13 @@ describe('MobileGroomingCard (issue 1044)', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the drawer on Enter and Space, ignores other keys', () => {
+  it('opens the drawer on Enter and Space, ignores other keys', async () => {
+    const user = userEvent.setup();
     const { onOpen } = renderCard();
-    const card = screen.getByTestId('grooming-card');
-    fireEvent.keyDown(card, { key: 'Enter' });
-    fireEvent.keyDown(card, { key: ' ' });
-    fireEvent.keyDown(card, { key: 'a' });
+    screen.getByRole('button', { name: 'Open story Failover handling' }).focus();
+    await user.keyboard('{Enter}');
+    await user.keyboard(' ');
+    await user.keyboard('a');
     expect(onOpen).toHaveBeenCalledTimes(2);
   });
 

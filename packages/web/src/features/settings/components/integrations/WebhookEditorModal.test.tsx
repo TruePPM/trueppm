@@ -12,6 +12,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AxiosError, type AxiosResponse } from 'axios';
 import type { ApiWebhook } from '@/hooks/useWebhooks';
 import { WebhookEditorModal } from './WebhookEditorModal';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const h = vi.hoisted(() => ({
   createMutate: vi.fn(),

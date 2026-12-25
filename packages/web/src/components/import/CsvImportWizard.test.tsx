@@ -8,6 +8,9 @@ import { renderWithProvidersAndRouter } from '@/test/utils';
 import { isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 import { CsvImportWizard, UNDO_NEEDS_ADMIN_NOTE } from './CsvImportWizard';
 import type { CsvPreview } from '@/hooks/useCsvImport';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Controllable mutation/query state so the step machine can be driven without a
 // network layer, mirroring ImportModal.test's hoisted-mock pattern.

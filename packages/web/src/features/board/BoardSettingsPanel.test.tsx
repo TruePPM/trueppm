@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { BoardSettingsPanel } from './BoardSettingsPanel';
 import { PHASE_SWATCHES } from '@/lib/identityColors';
 import type { BoardColumnDef } from '@/hooks/useBoardConfig';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const COLUMNS: BoardColumnDef[] = [
   { status: 'BACKLOG', label: 'Backlog', visible: true, color: '#94A3B8', wipLimit: null, ageThresholdDays: null },

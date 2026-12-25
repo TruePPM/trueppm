@@ -9,10 +9,13 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { DndContext } from '@dnd-kit/core';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { BoardCard } from './BoardCard';
+import { auditDialogsAfterEach, expectNoAxeViolations } from '@/test/a11y';
 import { LaneCrumbProvider } from './LaneCrumbContext';
 import { EpicNameProvider } from './EpicNameContext';
 import type { Task, TaskStatus } from '@/types';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
+
+auditDialogsAfterEach();
 
 // Wrap the real hook in a spy so a test can count how many times BoardCard's
 // render body actually runs (useIterationLabel is called unconditionally at the
@@ -1082,6 +1085,18 @@ describe('BoardCard', () => {
       expect(card).not.toHaveAttribute('tabindex');
     });
 
+    // #2211: the KeyboardSensor's activator used to sit on the card root, so it
+    // cancelled Enter/Space on every button inside the card (··· → Move to…).
+    it.each(['Enter', ' '])('leaves a "%s" press on an in-card button alone', (key) => {
+      renderCard({ onMenuMove: vi.fn() });
+      const code = key === ' ' ? 'Space' : key;
+      const notCancelled = fireEvent.keyDown(
+        screen.getByLabelText(`Actions for ${baseTask.name}`),
+        { key, code },
+      );
+      expect(notCancelled).toBe(true);
+    });
+
     it('pulls real DOM focus onto the card title when keyboard-focused', () => {
       const { container } = renderCard({ isKeyboardFocused: true });
       expect(container.querySelector('[data-card-title]')).toHaveFocus();
@@ -1954,5 +1969,14 @@ describe('BoardCard assignee names (#2209)', () => {
   it('names the unassigned placeholder on an idea card', () => {
     renderCard({ task: { ...baseTask, readiness: 'idea', assignees: [] } });
     expect(screen.getByRole('img', { name: 'Unassigned' })).toBeInTheDocument();
+  });
+});
+
+describe('BoardCard overflow menu — axe (#2211)', () => {
+  it('has no violations with the "Move to…" submenu open', async () => {
+    renderCard({ onMenuMove: vi.fn() });
+    fireEvent.click(screen.getByLabelText(`Actions for ${baseTask.name}`));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move to…' }));
+    await expectNoAxeViolations();
   });
 });

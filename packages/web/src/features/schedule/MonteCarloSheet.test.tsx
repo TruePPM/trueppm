@@ -4,6 +4,9 @@ import { renderWithProviders, renderWithRouter } from '@/test/utils';
 import { MonteCarloSheet } from './MonteCarloSheet';
 import { FIXTURE_MC_RESULT } from '@/fixtures/monteCarlo';
 import { ADDED_TIME_FIXTURES } from '@/fixtures/addedTime';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // The sheet embeds ForecastHistorySection (ADR-0175); mock the client so its
 // history fetch resolves empty and the section stays out of these chrome tests.

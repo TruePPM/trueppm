@@ -6,6 +6,9 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import type { BoardCadence, Methodology, Task } from '@/types';
 import { TaskFormModal } from './index';
 import { ROLE_VIEWER } from '@/lib/roles';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Replace network-dependent hooks with deterministic stubs so the form can
 // render in jsdom without API access. Everything that the modal touches is

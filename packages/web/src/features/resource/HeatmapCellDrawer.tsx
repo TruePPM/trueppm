@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { OverallocBadge } from '@/components/Overalloc';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
@@ -73,7 +74,8 @@ export function HeatmapCellDrawer({
   overallocated,
   onClose,
 }: Props) {
-  const headerId = `heatmap-drawer-${resourceId}-${weekLabel}`;
+  // useId, not the week label: aria-labelledby splits its value on spaces.
+  const headerId = useId();
 
   // Fetch tasks for this resource in this week by querying the allocation endpoint
   // filtered to the resource and date window.

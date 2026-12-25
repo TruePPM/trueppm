@@ -3,6 +3,9 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import type { AgentAction } from '@/api/types';
 import { ProgramAgentsPage } from './ProgramAgentsPage';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const { hookMock, programIdMock, currentUserMock, programProjectsMock } = vi.hoisted(() => ({
   hookMock: vi.fn(),

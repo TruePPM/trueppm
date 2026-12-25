@@ -7,6 +7,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { DepPopover } from './DepPopover';
 import type { Task, TaskStatus } from '@/types';
 import type { TaskDependenciesResult } from '@/hooks/useTaskDependencies';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // Module mock — controls what useTaskDependencies returns per test

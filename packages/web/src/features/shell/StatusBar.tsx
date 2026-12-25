@@ -189,6 +189,7 @@ export function StatusBar() {
           the persistent region above already handles (#2203). */}
       {showConnection && (
         <span
+          role="img"
           className="flex items-center gap-1.5"
           aria-label={connAria}
           aria-describedby={isLive ? 'statusbar-presence-contract' : undefined}
@@ -230,7 +231,7 @@ export function StatusBar() {
       )}
 
       {/* Build hash */}
-      <span className="tppm-mono" aria-label={`Build ${__BUILD_SHA__}`}>
+      <span role="img" className="tppm-mono" aria-label={`Build ${__BUILD_SHA__}`}>
         build {__BUILD_SHA__}
       </span>
 

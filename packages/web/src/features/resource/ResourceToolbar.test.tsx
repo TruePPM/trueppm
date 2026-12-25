@@ -3,6 +3,9 @@ import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/utils';
 import { ResourceToolbar, type ViewMode } from './ResourceToolbar';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // jsdom has no matchMedia; useBreakpoint is stubbed with a mutable tier so each
 // test can drive the sm / md / lg branches of the responsive toolbar (#568).
@@ -63,33 +66,33 @@ describe('ResourceToolbar', () => {
   describe('view mode segmented control', () => {
     it('marks Timeline selected in timeline mode', () => {
       renderToolbar({ viewMode: 'timeline' });
-      expect(screen.getByRole('tab', { name: 'Timeline' })).toHaveAttribute(
-        'aria-selected',
+      expect(screen.getByRole('button', { name: 'Timeline' })).toHaveAttribute(
+        'aria-pressed',
         'true',
       );
-      expect(screen.getByRole('tab', { name: 'Utilization' })).toHaveAttribute(
-        'aria-selected',
+      expect(screen.getByRole('button', { name: 'Utilization' })).toHaveAttribute(
+        'aria-pressed',
         'false',
       );
     });
 
     it('marks Utilization selected in utilization mode', () => {
       renderToolbar({ viewMode: 'utilization' });
-      expect(screen.getByRole('tab', { name: 'Utilization' })).toHaveAttribute(
-        'aria-selected',
+      expect(screen.getByRole('button', { name: 'Utilization' })).toHaveAttribute(
+        'aria-pressed',
         'true',
       );
-      expect(screen.getByRole('tab', { name: 'Timeline' })).toHaveAttribute(
-        'aria-selected',
+      expect(screen.getByRole('button', { name: 'Timeline' })).toHaveAttribute(
+        'aria-pressed',
         'false',
       );
     });
 
     it('emits the clicked mode', async () => {
       const { onViewModeChange } = renderToolbar({ viewMode: 'timeline' });
-      await userEvent.click(screen.getByRole('tab', { name: 'Utilization' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Utilization' }));
       expect(onViewModeChange).toHaveBeenCalledWith('utilization');
-      await userEvent.click(screen.getByRole('tab', { name: 'Timeline' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Timeline' }));
       expect(onViewModeChange).toHaveBeenLastCalledWith('timeline');
     });
 
@@ -113,9 +116,7 @@ describe('ResourceToolbar', () => {
 
     it('renders the formatted date window as an accessible label', () => {
       renderToolbar({ windowStart: '2026-01-05', windowEnd: '2026-02-02' });
-      expect(
-        screen.getByLabelText('Date window: Mon 5 Jan to Mon 2 Feb'),
-      ).toBeInTheDocument();
+      expect(screen.getByLabelText('Date window: Mon 5 Jan to Mon 2 Feb')).toBeInTheDocument();
     });
   });
 
@@ -130,9 +131,7 @@ describe('ResourceToolbar', () => {
     it('offers Reset to today when the window is fitted', () => {
       renderToolbar({ isFitToProject: true });
       expect(screen.getByRole('button', { name: 'Reset to today' })).toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: '⤢ Fit to project' }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '⤢ Fit to project' })).not.toBeInTheDocument();
     });
   });
 
@@ -196,9 +195,7 @@ describe('ResourceToolbar', () => {
         statusFilters: ['IN_PROGRESS'],
         myAllocationActive: true,
       });
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Resource secondary controls' }),
-      );
+      await userEvent.click(screen.getByRole('button', { name: 'Resource secondary controls' }));
       expect(screen.getByRole('menuitemcheckbox', { name: 'My allocation' })).toHaveAttribute(
         'aria-checked',
         'true',
@@ -218,9 +215,7 @@ describe('ResourceToolbar', () => {
     it('omits My allocation when the user has no resource record', async () => {
       bp.current = 'sm';
       renderToolbar({ showMyAllocation: false });
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Resource secondary controls' }),
-      );
+      await userEvent.click(screen.getByRole('button', { name: 'Resource secondary controls' }));
       expect(
         screen.queryByRole('menuitemcheckbox', { name: 'My allocation' }),
       ).not.toBeInTheDocument();
@@ -230,9 +225,7 @@ describe('ResourceToolbar', () => {
     it('adds a status from the menu', async () => {
       bp.current = 'sm';
       const { onStatusFiltersChange } = renderToolbar({ statusFilters: ['COMPLETE'] });
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Resource secondary controls' }),
-      );
+      await userEvent.click(screen.getByRole('button', { name: 'Resource secondary controls' }));
       await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Not started' }));
       expect(onStatusFiltersChange).toHaveBeenCalledWith(['COMPLETE', 'NOT_STARTED']);
     });
@@ -242,9 +235,7 @@ describe('ResourceToolbar', () => {
       const { onStatusFiltersChange } = renderToolbar({
         statusFilters: ['COMPLETE', 'ON_HOLD'],
       });
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Resource secondary controls' }),
-      );
+      await userEvent.click(screen.getByRole('button', { name: 'Resource secondary controls' }));
       await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Complete' }));
       expect(onStatusFiltersChange).toHaveBeenCalledWith(['ON_HOLD']);
     });

@@ -8,6 +8,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { TaskListHeader } from './TaskListHeader';
 import { MIN_COL_WIDTHS, type ColumnWidths } from '@/hooks/useColumnWidths';
+import { expectNoAxeViolations, treegridHost } from '@/test/a11y';
 
 const WIDTHS: ColumnWidths['widths'] = {
   wbs: 48,
@@ -44,6 +45,8 @@ function renderHeader(setWidth = vi.fn(), gripReserve = 0, nudgeReserve = 0) {
       gripReserve={gripReserve}
       nudgeReserve={nudgeReserve}
     />,
+    // The header is a `row`, which the product renders inside the treegrid.
+    { container: treegridHost() },
   );
   return setWidth;
 }
@@ -107,7 +110,6 @@ describe('TaskListHeader column resize keyboard operability (#2205)', () => {
     expect(setWidth).toHaveBeenLastCalledWith('dur', MIN_COL_WIDTHS.dur);
   });
 });
-
 
 /**
  * #2997 — the ⋮⋮ grip's lane.
@@ -216,7 +218,9 @@ describe('TaskListHeader — the vocabulary lock (#3027)', () => {
     // pass the two assertions above and cost the outline the words it is
     // allowed to use where the type IS known.
     renderHeader();
-    expect(screen.getByRole('columnheader', { name: 'Work breakdown structure' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('columnheader', { name: 'Work breakdown structure' }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -238,7 +242,7 @@ describe('TaskListHeader — Float/Free headers surface their definition via Too
 });
 
 describe('TaskListHeader — Float/Free headers host the FloatHelp popover (#3714)', () => {
-  it('keeps the header names and opens the shared float help from a named trigger', () => {
+  it('keeps the header names and opens the shared float help from a named trigger', async () => {
     renderHeader();
     expect(screen.getByRole('columnheader', { name: 'Total float' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Free float' })).toBeInTheDocument();
@@ -252,5 +256,6 @@ describe('TaskListHeader — Float/Free headers host the FloatHelp popover (#371
     expect(screen.getByRole('dialog', { name: 'Total float and free float' })).toHaveTextContent(
       /working days/i,
     );
+    await expectNoAxeViolations();
   });
 });

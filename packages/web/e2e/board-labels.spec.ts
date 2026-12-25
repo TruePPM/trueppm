@@ -229,7 +229,7 @@ test.describe('Saved views — label swatch and deleted-label tombstone (#2394)'
     await page.goto(ROUTE);
 
     await page.getByRole('button', { name: /Board view/ }).click();
-    await page.getByRole('menuitem', { name: /Q3 triage/ }).click();
+    await page.getByRole('menuitem', { name: /^Q3 triage/ }).click();
 
     const notice = page.getByTestId('deleted-label-notice');
     await expect(notice).toBeVisible();
@@ -250,7 +250,7 @@ test.describe('Saved views — label swatch and deleted-label tombstone (#2394)'
     await page.goto(ROUTE);
 
     await page.getByRole('button', { name: /Board view/ }).click();
-    await page.getByRole('menuitem', { name: /Q3 triage/ }).click();
+    await page.getByRole('menuitem', { name: /^Q3 triage/ }).click();
     await page
       .getByTestId('deleted-label-notice')
       .getByRole('button', { name: 'Keep for now' })

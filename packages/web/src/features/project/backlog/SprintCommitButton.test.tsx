@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import type { Task } from '@/types';
 import { SprintCommitButton } from './SprintCommitButton';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 const mutateMock = vi.fn();
 const mutationState = { isPending: false, isPaused: false };
@@ -128,11 +129,12 @@ describe('SprintCommitButton', () => {
     expect(toastErrorMock).not.toHaveBeenCalled();
   });
 
-  it('asks before committing a story not marked Ready, then commits on confirm (#2699)', () => {
+  it('asks before committing a story not marked Ready, then commits on confirm (#2699)', async () => {
     renderBtn({ story: makeStory({ dor: 'idea', dorBlockers: ['unestimated'] }) });
     fireEvent.click(screen.getByRole('button', { name: /Add Pay with card to SP-3/i }));
     expect(mutateMock).not.toHaveBeenCalled();
     expect(screen.getByRole('alertdialog')).toHaveTextContent('needs an estimate');
+    await expectNoAxeViolations();
     fireEvent.click(screen.getByRole('button', { name: 'Add anyway' }));
     expect(mutateMock).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alertdialog')).toBeNull();

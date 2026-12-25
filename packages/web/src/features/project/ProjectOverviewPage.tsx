@@ -353,6 +353,7 @@ function ProjectHeader({ overview, projectId }: ProjectHeaderProps) {
     <div className="flex flex-col gap-1 pb-2 border-b border-neutral-border">
       <div className="flex items-center gap-3 flex-wrap">
         <span
+          role="img"
           className={`bg-transparent border rounded-chip px-2 py-0.5 text-xs font-medium ${healthBadgeClass}`}
           aria-label={`Schedule health: ${healthLabel}`}
         >
@@ -360,6 +361,7 @@ function ProjectHeader({ overview, projectId }: ProjectHeaderProps) {
         </span>
         {hasReport && (
           <span
+            role="img"
             className={`bg-transparent border rounded-chip px-2 py-0.5 text-xs font-medium ${REPORTED_HEALTH_ACTIVE[reportedHealth]}`}
             aria-label={`Reported project health: ${REPORTED_HEALTH_LABEL[reportedHealth]}`}
             title={REPORTED_HEALTH_TITLE}
@@ -382,6 +384,7 @@ function ProjectHeader({ overview, projectId }: ProjectHeaderProps) {
             and the one it carried here listed My Work while the visible line did not. */}
         {isDraft && (
           <span
+            role="img"
             className="bg-transparent border border-neutral-border rounded-chip px-2 py-0.5 text-xs font-medium text-neutral-text-secondary"
             aria-label="Project lifecycle: Draft"
           >
@@ -774,6 +777,7 @@ function MyTasksPanel({ tasks, projectId }: MyTasksPanelProps) {
             >
               {task.is_critical && (
                 <span
+                  role="img"
                   aria-label="Critical path"
                   title="This task is on the critical path"
                   className="flex-shrink-0 text-xs font-bold text-semantic-critical
@@ -783,6 +787,7 @@ function MyTasksPanel({ tasks, projectId }: MyTasksPanelProps) {
                 </span>
               )}
               <span
+                role="img"
                 className="flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full
                 border border-neutral-border bg-neutral-surface text-xs font-semibold tppm-mono
                 text-neutral-text-secondary"
@@ -852,6 +857,7 @@ export function CriticalPathPanel({ tasks, projectId }: CriticalPathPanelProps) 
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span
+                  role="img"
                   aria-label="Critical path"
                   className="flex-shrink-0 text-xs font-bold text-semantic-critical
                     border border-semantic-critical/50 rounded-chip px-1 leading-4"

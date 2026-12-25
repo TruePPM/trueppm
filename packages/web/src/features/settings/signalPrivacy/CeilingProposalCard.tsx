@@ -56,6 +56,7 @@ export function CeilingProposalCard({
 
   return (
     <div
+      role="group"
       className="mt-3 rounded-card border border-l-2 border-neutral-border border-l-semantic-warning bg-neutral-surface-raised p-3"
       aria-label={`Pending ceiling raise for ${signalTitle}`}
     >

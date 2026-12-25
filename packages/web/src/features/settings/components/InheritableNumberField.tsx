@@ -87,6 +87,7 @@ export function InheritableNumberField({
       : `set on this ${scopeNoun}`;
     return (
       <div
+        role="group"
         className="flex items-center gap-2 text-[13px]"
         aria-label={`${ariaLabel}: ${effective}${u}, ${provenance}. View only.`}
       >

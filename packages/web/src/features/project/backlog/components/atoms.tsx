@@ -118,6 +118,7 @@ export function AssigneeAvatar({ assignees }: { assignees: Task['assignees'] }) 
     return (
       <span
         className="flex h-6 w-6 items-center justify-center rounded-full border border-dashed border-neutral-border text-xs text-neutral-text-secondary"
+        role="img"
         aria-label="Unassigned"
         title="Unassigned"
       >
@@ -128,7 +129,12 @@ export function AssigneeAvatar({ assignees }: { assignees: Task['assignees'] }) 
   const names = assignees.map((a) => a.name).join(', ');
   const extra = assignees.length - 1;
   return (
-    <span className="flex items-center" aria-label={`Assigned to ${names}`} title={names}>
+    <span
+      className="flex items-center"
+      role="img"
+      aria-label={`Assigned to ${names}`}
+      title={names}
+    >
       <span
         aria-hidden
         className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary"

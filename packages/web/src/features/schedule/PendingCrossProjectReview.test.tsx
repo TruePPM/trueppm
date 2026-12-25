@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { PendingCrossProjectReview } from './PendingCrossProjectReview';
 import { ROLE_SCHEDULER, ROLE_MEMBER } from '@/lib/roles';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Delegates to the real hook unless a test pins the value, so the existing
 // navigator.onLine cases keep exercising it while the cases tagged "shared hook"

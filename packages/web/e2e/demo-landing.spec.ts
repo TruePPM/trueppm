@@ -269,7 +269,7 @@ test.describe('Demo landing — the merged bar (#4050 A1)', () => {
     await expect(page.getByRole('menuitem', { name: 'Platform Core' })).toBeVisible();
     // Never a route a read-only visitor cannot use (#4049): the teardown page is
     // an admin affordance, and the demo visitor is not one.
-    await expect(page.getByRole('button', { name: /Manage demo data/i })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: /Manage demo data/i })).toHaveCount(0);
   });
 });
 

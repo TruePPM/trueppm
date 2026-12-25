@@ -173,6 +173,7 @@ export function AssigneesEditor({
       {/* Σ total — David's hero indicator */}
       <div className="flex items-center justify-end pr-1 pt-0.5">
         <span
+          role="group"
           className={`tppm-mono text-xs ${totalClass}`}
           aria-live="polite"
           aria-label={`Total allocation ${total.toFixed(2)}`}

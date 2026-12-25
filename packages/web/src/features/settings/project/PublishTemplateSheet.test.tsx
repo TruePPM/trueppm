@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { PublishTemplateSheet } from './PublishTemplateSheet';
 import type { PublishPreview } from '@/hooks/useProjectTemplates';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const h = vi.hoisted(() => ({
   publish: {

@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { BacklogItem } from '../../types';
 import { MobilePullSheet } from './MobilePullSheet';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const ITEM: BacklogItem = {
   id: 'bi-1',

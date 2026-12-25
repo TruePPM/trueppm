@@ -2,6 +2,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { MyWorkTask } from '@/hooks/useMyWork';
 import { QuickLogTime } from './QuickLogTime';
+import { auditDialogsAfterEach, expectNoAxeViolations } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useMyWorkMock = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/useMyWork', () => ({ useMyWork: useMyWorkMock }));
@@ -133,7 +136,7 @@ describe('QuickLogTime', () => {
     expect(screen.getByRole('radio', { name: /Framing/ })).toBeInTheDocument();
   });
 
-  it('filters by the task\'s actual (decoded) number, not its raw hex short_id (#2671)', () => {
+  it("filters by the task's actual (decoded) number, not its raw hex short_id (#2671)", () => {
     // task-a's real short_id is the hex "00000001" — typing its actual task
     // number ("1") must find it via the decoded shortIdDisplay ("T-1"), which
     // is exactly the search predicate the raw-hex bug broke (typing a task's
@@ -181,6 +184,11 @@ describe('QuickLogTime', () => {
     expect(mutateMock).not.toHaveBeenCalled();
   });
 
+  it('has no axe violations with the popover open (#2211)', async () => {
+    openPopover();
+    await expectNoAxeViolations();
+  });
+
   it('moves the task selection with Arrow keys (radio keyboard pattern)', () => {
     openPopover();
     const group = screen.getByRole('radiogroup', { name: 'Select a task' });
@@ -224,13 +232,17 @@ describe('QuickLogTime', () => {
     setTasks([]);
     openPopover();
     // The empty state must name the path forward — search the caller's projects.
-    expect(screen.getByText(/search above to log against any task in your projects/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/search above to log against any task in your projects/i),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Log \d/ })).toBeDisabled();
   });
 
   it('searches all the caller’s projects when the query has no assigned match (#2174)', () => {
     setTasks([]);
-    setSearchHits([makeHit({ id: 'srch-1', title: 'Pour the footing', project_name: 'Bridgeworks' })]);
+    setSearchHits([
+      makeHit({ id: 'srch-1', title: 'Pour the footing', project_name: 'Bridgeworks' }),
+    ]);
     openPopover();
     fireEvent.change(screen.getByRole('textbox', { name: 'Search your tasks or projects' }), {
       target: { value: 'pour' },
@@ -264,7 +276,9 @@ describe('QuickLogTime', () => {
   it('shows a keep-typing hint when a short query matches no assigned task (#2174)', () => {
     // A 1-char query is below the search floor, so the hint must invite more typing
     // rather than silently showing nothing.
-    setTasks([makeTask({ id: 'task-z', short_id: '00000009', short_id_display: 'T-9', name: 'Zebra' })]);
+    setTasks([
+      makeTask({ id: 'task-z', short_id: '00000009', short_id_display: 'T-9', name: 'Zebra' }),
+    ]);
     openPopover();
     fireEvent.change(screen.getByRole('textbox', { name: 'Search your tasks or projects' }), {
       target: { value: 'q' },
@@ -296,7 +310,9 @@ describe('QuickLogTime', () => {
     // state, never crash on `tasks.find(t => t.id)` (regression: #1416 shell teardown).
     useMyWorkMock.mockReturnValue({ data: { pages: [[]] } });
     expect(() => openPopover()).not.toThrow();
-    expect(screen.getByText(/search above to log against any task in your projects/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/search above to log against any task in your projects/i),
+    ).toBeInTheDocument();
   });
 });
 

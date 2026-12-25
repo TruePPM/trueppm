@@ -99,7 +99,7 @@ describe('AdvancingToMilestoneCard', () => {
         projectId="proj-1"
       />,
     );
-    const chip = screen.getByLabelText(/-5 days until milestone/i);
+    const chip = screen.getByLabelText(/5 days overdue for milestone/i);
     expect(chip.className).toMatch(/text-semantic-critical/);
   });
 

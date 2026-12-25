@@ -4,6 +4,9 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Task } from '@/types';
 import { BoardCardPopover } from './index';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const { postMock, deleteMock, toastAction } = vi.hoisted(() => ({
   postMock: vi.fn(),

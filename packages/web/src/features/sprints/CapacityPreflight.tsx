@@ -98,6 +98,7 @@ export function CapacityPreflight({ capacity, points }: Props) {
         </h2>
         {pointsChip && (
           <span
+            role="img"
             className={`tppm-mono text-xs px-2 py-0.5 rounded-full border ${
               pointsChip.variant === 'critical'
                 ? 'bg-semantic-critical-bg border-semantic-critical/40 text-semantic-critical'

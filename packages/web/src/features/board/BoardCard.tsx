@@ -130,12 +130,18 @@ function BoardCardImpl(props: BoardCardProps) {
   //     path is dead on this board: Enter/Space on the title button open the
   //     card detail, so the KeyboardSensor activator never fires (#2194).
   //     Announcing a keyboard-drag that cannot happen is a false SR instruction.
-  // Pointer/touch drag is unaffected: the listeners stay on the root, and a
+  // Pointer/touch drag is unaffected: those listeners stay on the root, and a
   // pointerdown anywhere in the card — the title button included — bubbles to it.
+  // The KeyboardSensor's `onKeyDown` is dropped (#2211): on the root it also
+  // caught Enter/Space bubbling up from every button inside the card, started a
+  // drag and `preventDefault`ed the press, so the ··· → "Move to…" menu could not
+  // be opened from the keyboard at all.
+  const pointerListeners = { ...listeners };
+  delete pointerListeners.onKeyDown;
   const dragProps = readOnly
     ? { 'data-board-card': '', ...pointerTracking }
     : {
-        ...listeners,
+        ...pointerListeners,
         ...attributes,
         role: undefined,
         tabIndex: undefined,

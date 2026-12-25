@@ -12,6 +12,9 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import type { Breakpoint } from '@/hooks/useBreakpoint';
 import type { Risk, RiskComment } from '@/api/types';
 import { RiskDrawer } from './RiskDrawer';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 vi.mock('@/hooks/useUserDateFormat', async () =>
   (await import('@/test/mockUserDateFormat')).userDateFormatModule(),

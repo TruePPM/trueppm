@@ -5,6 +5,9 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProjectGeneralPage } from './ProjectGeneralPage';
 import { useSettingsSaveStore } from '../hooks/useSettingsSaveStore';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useProjectId = vi.fn();
 const useProject = vi.fn();

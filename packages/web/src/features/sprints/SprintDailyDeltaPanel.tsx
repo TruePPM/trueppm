@@ -288,7 +288,7 @@ function BurndownRow({
   return (
     <div className="px-3 py-2 text-sm flex items-center gap-2">
       <span className="text-xs text-neutral-text-secondary w-24 shrink-0">Burndown</span>
-      <span className={`tppm-mono ${tone}`} aria-label={ariaLabel}>
+      <span role="img" className={`tppm-mono ${tone}`} aria-label={ariaLabel}>
         <span aria-hidden="true">{arrow} </span>
         {delta.remaining_delta > 0 ? '+' : ''}
         {delta.remaining_delta} pts remaining

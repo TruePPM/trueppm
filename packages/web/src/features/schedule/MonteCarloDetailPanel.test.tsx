@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { MonteCarloDetailPanel } from './MonteCarloDetailPanel';
 import { FIXTURE_MC_RESULT } from '@/fixtures/monteCarlo';
 import type { Task } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const FIXTURE_TASKS: Task[] = [
   {

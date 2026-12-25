@@ -6,6 +6,9 @@ import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { renderWithProviders } from '@/test/utils';
 import { NewProjectModal } from './NewProjectModal';
 import type { ProjectTemplate } from '@/hooks/useProjectTemplates';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mutateMock = vi.fn();
 const mockMutation: {

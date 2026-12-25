@@ -53,7 +53,8 @@ export function Toggle({
     <button
       type="button"
       role="switch"
-      aria-checked={on}
+      // Coerced: a field missing from a payload must not drop the required state.
+      aria-checked={Boolean(on)}
       aria-label={ariaLabel}
       aria-describedby={describedBy}
       aria-busy={busy || undefined}
