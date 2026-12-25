@@ -180,9 +180,15 @@ vi.mock('@/hooks/useMyTasksFilter', () => ({
   useMyTasksFilter: () => mockMyTasksFilter,
 }));
 
+let mockIterationLabel: string | undefined = undefined;
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
-    data: { id: 'project-1', name: 'Test Project', agile_features: false },
+    data: {
+      id: 'project-1',
+      name: 'Test Project',
+      agile_features: false,
+      effective_iteration_label: mockIterationLabel,
+    },
     isLoading: false,
   }),
 }));
@@ -2850,6 +2856,7 @@ describe('empty-state create affordance', () => {
   describe('a board scoped to a sprint that holds no tasks (#1413)', () => {
     afterEach(() => {
       mockSprints = [];
+      mockIterationLabel = undefined;
     });
 
     const SPRINTS = [
@@ -2873,6 +2880,20 @@ describe('empty-state create affordance', () => {
       expect(
         screen.getByRole('group', { name: 'Alpha Platform Upgrade swimlane' }),
       ).toBeInTheDocument();
+    });
+
+    it('names the container with the project iteration label, not the literal "sprint"', () => {
+      mockSprints = SPRINTS;
+      mockIterationLabel = 'Iteration';
+      mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, sprintId: 's2' }));
+      // An unknown id has no name, so the title falls back to "this {label}".
+      renderBoardAt('/board?sprint=missing');
+
+      expect(screen.getByText('No tasks in this iteration')).toBeInTheDocument();
+      expect(
+        screen.getByText('This project has tasks, but none are assigned to this iteration.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('No tasks in this sprint')).toBeNull();
     });
 
     it('keeps the first-run copy for a project that has no tasks in any sprint', () => {

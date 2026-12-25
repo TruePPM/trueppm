@@ -11,9 +11,13 @@ import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import { GETTING_STARTED_QUERY_KEY } from '@/lib/gettingStartedCache';
 
+// Hoisted so the tests below reach the mock without `vi.mocked(apiClient.get)`, which
+// passes a bare object method around and trips @typescript-eslint/unbound-method.
+const { getMock } = vi.hoisted(() => ({ getMock: vi.fn() }));
 vi.mock('@/api/client', () => {
   const ok = vi.fn().mockResolvedValue({ data: { id: 'x', applied: [], status: 'success' } });
-  return { apiClient: { get: ok, post: ok, patch: ok, put: ok, delete: ok } };
+  getMock.mockResolvedValue({ data: { id: 'x', applied: [], status: 'success' } });
+  return { apiClient: { get: getMock, post: ok, patch: ok, put: ok, delete: ok } };
 });
 
 import {
@@ -31,7 +35,6 @@ import { useResolvePendingDependency } from '@/hooks/useCrossProjectReview';
 import { useCsvImportStatus } from '@/hooks/useCsvImport';
 import { useImportRequestOutcome } from '@/hooks/useImportRequests';
 import { usePromoteRetroActionItem, usePullCarryoverToSprint } from '@/hooks/useSprints';
-import { apiClient } from '@/api/client';
 import {
   useRemoveWorkspaceMember,
   useUpdateWorkspaceMember,
@@ -78,8 +81,6 @@ import {
   useRestoreTask,
   useToggleComplete,
 } from '@/hooks/useTaskMutations';
-
-const getMock = vi.mocked(apiClient.get);
 
 let client: QueryClient;
 let spy: MockInstance<QueryClient['invalidateQueries']>;
@@ -233,7 +234,7 @@ describe('getting-started checklist freshness', () => {
 
   it('refetches when a program backlog item is pulled into a project', async () => {
     const { result } = renderHook(
-      () => usePullItem('pg1', { pullFn: async () => ({ taskId: 't1' }) }),
+      () => usePullItem('pg1', { pullFn: () => Promise.resolve({ taskId: 't1' }) }),
       {
         wrapper,
       },

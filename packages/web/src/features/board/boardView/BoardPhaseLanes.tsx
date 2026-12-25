@@ -70,9 +70,11 @@ interface EmptyLanesProps {
   /**
    * Set when the board is scoped to a sprint and the project has tasks, so empty lanes
    * mean "nothing in this sprint", not "nothing on this board". `onShowAll` is the
-   * switcher's own "All tasks (project)" choice.
+   * switcher's own "All tasks (project)" choice. `label` is the project's lowercase
+   * iteration noun (`useIterationLabel().lower`), passed down because this component
+   * renders without a QueryClient in its unit tests.
    */
-  sprintScope?: { name?: string; onShowAll: () => void } | null;
+  sprintScope?: { name?: string; label: string; onShowAll: () => void } | null;
   canCreate: boolean;
   onAddTask: () => void;
   /**
@@ -149,8 +151,12 @@ function EmptyLanes({
       <EmptyState
         className="h-full bg-neutral-surface"
         icon={BoardIcon}
-        title={sprintScope.name ? `No tasks in ${sprintScope.name}` : 'No tasks in this sprint'}
-        description="This project has tasks, but none are assigned to this sprint."
+        title={
+          sprintScope.name
+            ? `No tasks in ${sprintScope.name}`
+            : `No tasks in this ${sprintScope.label}`
+        }
+        description={`This project has tasks, but none are assigned to this ${sprintScope.label}.`}
         action={
           <Button variant="secondary" onClick={sprintScope.onShowAll}>
             Show all tasks

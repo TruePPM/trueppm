@@ -123,7 +123,7 @@ interface BoardBodyProps {
   lanesFiltered: boolean;
   onClearFilters: () => void;
   /** The board is sprint-scoped and the sprint holds no tasks; see `EmptyLanes`. */
-  sprintScope?: { name?: string; onShowAll: () => void } | null;
+  sprintScope?: { name?: string; label: string; onShowAll: () => void } | null;
   /** Absent when the project has no rows at all. */
   onOpenSchedule?: () => void;
 }

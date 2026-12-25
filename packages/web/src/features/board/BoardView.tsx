@@ -3565,6 +3565,7 @@ export function BoardView() {
               selectedSprintId && (tasks ?? []).some((t) => !t.isSummary)
                 ? {
                     name: selectedSprintName,
+                    label: iterationLabel.lower,
                     onShowAll: () => {
                       setSelectedSprintId(null);
                       focusAfterFilterClear();
