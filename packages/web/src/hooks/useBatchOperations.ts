@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 
 /**
  * ⌘Z undo for the schedule outline's batch write operations (ADR-0810, #2756).
@@ -32,6 +33,7 @@ export function useUndoPasteManyOperation(projectId: string | null) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -72,6 +74,7 @@ export function useUndoImportFixOperation(projectId: string | null) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }

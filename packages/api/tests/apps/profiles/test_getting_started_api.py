@@ -97,6 +97,80 @@ def test_archived_projects_are_not_counted() -> None:
     assert _client(user).get(URL).data["project_count"] == 0
 
 
+def _revoke(project: Project, user: object) -> None:
+    """Revoke access the way the product does: soft-delete the membership row."""
+    ProjectMembership.objects.filter(project=project, user=user).update(is_deleted=True)
+
+
+@pytest.mark.django_db
+def test_revoked_membership_is_not_counted() -> None:
+    """Revoking access soft-deletes the row; the checklist must not still see it."""
+    user = User.objects.create_user(username="gs_revoked", password="pw")
+    project = _project("Revoked", user)
+    Task.objects.create(project=project, name="A", duration=1)
+    _revoke(project, user)
+    assert _client(user).get(URL).data == {
+        "project_count": 0,
+        "teammate_invited": False,
+        "schedule_project_id": None,
+        "schedule_has_items": False,
+        "schedule_has_dependencies": False,
+    }
+
+
+@pytest.mark.django_db
+def test_newest_project_skips_a_newer_revoked_membership() -> None:
+    user = User.objects.create_user(username="gs_revoked_new", password="pw")
+    live = _project("Live", user)
+    revoked = _project("Revoked", user)
+    ProjectMembership.objects.filter(project=live, user=user).update(
+        joined_at=timezone.now() - timedelta(days=2)
+    )
+    ProjectMembership.objects.filter(project=revoked, user=user).update(
+        joined_at=timezone.now() - timedelta(days=1)
+    )
+    _revoke(revoked, user)
+    data = _client(user).get(URL).data
+    assert data["project_count"] == 1
+    assert data["schedule_project_id"] == str(live.pk)
+
+
+@pytest.mark.django_db
+def test_newest_project_tie_break_is_deterministic() -> None:
+    """Two memberships joined at the same instant (a bulk add) pick the same project every time."""
+    user = User.objects.create_user(username="gs_tie", password="pw")
+    first = _project("Tie-A", user)
+    second = _project("Tie-B", user)
+    instant = timezone.now() - timedelta(hours=1)
+    ProjectMembership.objects.filter(user=user).update(joined_at=instant)
+    expected = str(max(first.pk, second.pk))
+    for _ in range(3):
+        assert _client(user).get(URL).data["schedule_project_id"] == expected
+
+
+@pytest.mark.django_db
+def test_dependency_written_in_bulk_is_seen() -> None:
+    """Importers ``bulk_create`` edges; the probe filters the denormalized column they stamp."""
+    user = User.objects.create_user(username="gs_bulk", password="pw")
+    project = _project("Bulk", user)
+    t1 = Task.objects.create(project=project, name="A", duration=1)
+    t2 = Task.objects.create(project=project, name="B", duration=1)
+    Dependency.objects.bulk_create([Dependency(predecessor=t1, successor=t2, dep_type="FS")])
+    assert _client(user).get(URL).data["schedule_has_dependencies"] is True
+
+
+@pytest.mark.django_db
+def test_soft_deleted_dependency_does_not_count() -> None:
+    user = User.objects.create_user(username="gs_dep_del", password="pw")
+    project = _project("DepDel", user)
+    t1 = Task.objects.create(project=project, name="A", duration=1)
+    t2 = Task.objects.create(project=project, name="B", duration=1)
+    dep = Dependency.objects.create(predecessor=t1, successor=t2, dep_type="FS")
+    Dependency.objects.filter(pk=dep.pk).update(is_deleted=True)
+    data = _client(user).get(URL).data
+    assert (data["schedule_has_items"], data["schedule_has_dependencies"]) == (True, False)
+
+
 @pytest.mark.django_db
 def test_another_active_member_counts_as_a_teammate() -> None:
     admin = User.objects.create_user(username="gs_admin", password="pw")
@@ -104,6 +178,16 @@ def test_another_active_member_counts_as_a_teammate() -> None:
     assert _client(admin).get(URL).data["teammate_invited"] is False
     _ws_member(User.objects.create_user(username="gs_mate", password="pw"))
     assert _client(admin).get(URL).data["teammate_invited"] is True
+
+
+@pytest.mark.django_db
+def test_removed_member_is_not_a_teammate() -> None:
+    """A soft-deleted (removed) membership is not someone the admin invited in."""
+    admin = User.objects.create_user(username="gs_rm_admin", password="pw")
+    _ws_member(admin, WorkspaceRole.ADMIN)
+    gone = _ws_member(User.objects.create_user(username="gs_rm_gone", password="pw"))
+    WorkspaceMembership.objects.filter(pk=gone.pk).update(is_deleted=True)
+    assert _client(admin).get(URL).data["teammate_invited"] is False
 
 
 def _pending_invite(admin: object) -> None:
@@ -133,6 +217,25 @@ def test_pending_invite_counts_for_an_admin_only() -> None:
 
 
 @pytest.mark.django_db
+def test_pending_invite_ignores_a_soft_deleted_admin_membership() -> None:
+    """The role comes from the shared resolver, which skips a removed row."""
+    admin = User.objects.create_user(username="gs_inv_removed", password="pw")
+    row = _ws_member(admin, WorkspaceRole.ADMIN)
+    _pending_invite(admin)
+    WorkspaceMembership.objects.filter(pk=row.pk).update(is_deleted=True)
+    assert _client(admin).get(URL).data["teammate_invited"] is False
+
+
+@pytest.mark.django_db
+def test_pending_invite_counts_for_a_superuser_with_no_membership_row() -> None:
+    """A bootstrap superuser is the implicit workspace OWNER, as everywhere else."""
+    root = User.objects.create_superuser(username="gs_inv_root", password="pw")
+    assert not WorkspaceMembership.objects.filter(user=root).exists()
+    _pending_invite(root)
+    assert _client(root).get(URL).data["teammate_invited"] is True
+
+
+@pytest.mark.django_db
 def test_query_count_does_not_grow_with_projects() -> None:
     """Every fact is an aggregate (count / exists), so the cost is constant."""
     from django.db import connection
@@ -154,3 +257,50 @@ def test_query_count_does_not_grow_with_projects() -> None:
         project = _project(f"P{i}", user)
         Task.objects.create(project=project, name="A", duration=1)
     assert _cost() == one
+
+
+@pytest.mark.django_db
+def test_query_count_does_not_grow_with_tasks() -> None:
+    """Many tasks and no links (the common state) cost the same as one task."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    user = User.objects.create_user(username="gs_q_tasks", password="pw")
+    _ws_member(user, WorkspaceRole.ADMIN)
+    client = _client(user)
+    project = _project("Tasks", user)
+    Task.objects.create(project=project, name="T0", duration=1)
+
+    def _cost() -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            data = client.get(URL).data
+        assert data["schedule_has_items"] is True
+        assert data["schedule_has_dependencies"] is False
+        return len(ctx.captured_queries)
+
+    one = _cost()
+    for i in range(1, 25):
+        Task.objects.create(project=project, name=f"T{i}", duration=1)
+    assert _cost() == one
+
+
+@pytest.mark.django_db
+def test_dismissed_column_keeps_a_database_default() -> None:
+    """Rolling-update safety (migration rule 8): an old pod's INSERT omits the column.
+
+    AddField drops the column default unless ``db_default`` is set, so an old pod
+    creating a UserProfile mid-upgrade would hit NOT NULL. Assert the DB carries it.
+    """
+    from django.db import connection
+
+    from trueppm_api.apps.profiles.models import UserProfile
+
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT column_default FROM information_schema.columns "
+            "WHERE table_name = %s AND column_name = 'getting_started_dismissed'",
+            [UserProfile._meta.db_table],
+        )
+        (default,) = cur.fetchone()
+    assert default is not None
+    assert default.lower() == "false"

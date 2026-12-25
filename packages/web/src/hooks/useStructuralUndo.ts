@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { withIdempotencyKey } from '@/lib/idempotentMutation';
 import { isRetryableConflict, retryOnRetryableConflict } from '@/lib/retryableConflict';
 
@@ -98,6 +99,7 @@ export function useUndoStructuralOperation(projectId: string | null) {
     retryDelay: 250,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }

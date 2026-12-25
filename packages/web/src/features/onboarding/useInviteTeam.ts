@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type {
   WorkspaceInviteBulkResponse,
   WorkspaceInviteBulkRow,
@@ -31,7 +32,10 @@ export function useBulkInvite() {
           invites: rows,
         })
       ).data,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['workspace-invites'] }),
+    onSuccess: () => {
+      invalidateGettingStarted(queryClient);
+      return queryClient.invalidateQueries({ queryKey: ['workspace-invites'] });
+    },
   });
 }
 

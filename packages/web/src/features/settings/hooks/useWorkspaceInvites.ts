@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { WorkspaceInvite } from '@/api/types';
 
 interface CreateInvitePayload {
@@ -16,6 +17,7 @@ export function useCreateInvite() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspace-invites'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -28,6 +30,7 @@ export function useRevokeInvite() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspace-invites'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }

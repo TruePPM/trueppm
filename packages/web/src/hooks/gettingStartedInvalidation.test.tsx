@@ -1,0 +1,190 @@
+/**
+ * The getting-started checklist stays mounted in the shell while an admin works, so
+ * a mutation that changes one of its facts (a project, a task or dependency, an
+ * invite or teammate) has to refetch it, or the item stays unticked until a window
+ * refocus. Edits must not: the facts are existence checks and an edit cannot move one.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+
+import { GETTING_STARTED_QUERY_KEY } from '@/lib/gettingStartedCache';
+
+vi.mock('@/api/client', () => {
+  const ok = vi.fn().mockResolvedValue({ data: { id: 'x', applied: [], status: 'success' } });
+  return { apiClient: { get: ok, post: ok, patch: ok, put: ok, delete: ok } };
+});
+
+import { useCreateInvite, useRevokeInvite } from '@/features/settings/hooks/useWorkspaceInvites';
+import {
+  useRemoveWorkspaceMember,
+  useUpdateWorkspaceMember,
+} from '@/features/settings/hooks/useUpdateWorkspaceMember';
+import { useBulkInvite } from '@/features/onboarding/useInviteTeam';
+import {
+  useCreateEpic,
+  useDeleteEpic,
+  useQuickAddStory,
+  useSetDor,
+  useSplitStory,
+} from '@/features/project/backlog/hooks/useProductBacklog';
+import { useUndoImportFixOperation, useUndoPasteManyOperation } from '@/hooks/useBatchOperations';
+import {
+  useCreateDependency,
+  useDeleteDependency,
+  useUpdateDependency,
+} from '@/hooks/useDependencyMutations';
+import { useCreateProjectFromImport, useImportMsProject } from '@/hooks/useMsProjectImportExport';
+import {
+  useArchiveProject,
+  useCreateProject,
+  useDeleteProject,
+  useRestoreProject,
+  useTransferProject,
+  useUnarchiveProject,
+  useUpdateProject,
+} from '@/hooks/useProjectMutations';
+import {
+  useDeleteUntouchedSeededTasks,
+  useTemplateApplication,
+  useUndoTemplateApplication,
+} from '@/hooks/useProjectTemplates';
+import { useUndoStructuralOperation } from '@/hooks/useStructuralUndo';
+import {
+  useAddDependency,
+  useBulkCreateTasks,
+  useBulkRestoreTasks,
+  useCreateTask,
+  useDeleteTask,
+  useDuplicateTask,
+  usePlaceTasks,
+  useRemoveDependency,
+  useRestoreTask,
+  useToggleComplete,
+} from '@/hooks/useTaskMutations';
+
+let client: QueryClient;
+let spy: MockInstance<QueryClient['invalidateQueries']>;
+
+function wrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
+function checklistInvalidations(): number {
+  const calls = spy.mock.calls as unknown[][];
+  return calls.filter(
+    ([filters]) =>
+      JSON.stringify((filters as { queryKey?: unknown } | undefined)?.queryKey) ===
+      JSON.stringify(GETTING_STARTED_QUERY_KEY),
+  ).length;
+}
+
+beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  spy = vi.spyOn(client, 'invalidateQueries');
+});
+
+// Each row: [label, hook factory, variables handed to mutate()]. The variables are
+// the smallest shape the hook's mutationFn reads; the mocked client answers anything.
+const P = 'p1';
+const refetching: [string, () => { mutate: (v: never) => void; isSuccess: boolean }, unknown][] = [
+  ['create project', () => useCreateProject() as never, { name: 'A', start_date: '2026-01-05' }],
+  ['archive project', () => useArchiveProject(P) as never, undefined],
+  ['unarchive project', () => useUnarchiveProject(P) as never, undefined],
+  ['transfer project', () => useTransferProject(P) as never, { new_owner_user_id: '2' }],
+  ['delete project', () => useDeleteProject(P) as never, {}],
+  ['restore project', () => useRestoreProject() as never, P],
+  [
+    'create from MS Project import',
+    () => useCreateProjectFromImport() as never,
+    { file: new File([''], 'a.xml') },
+  ],
+  ['import into a project', () => useImportMsProject(P) as never, new File([''], 'a.xml')],
+  ['create task', () => useCreateTask(P) as never, { name: 'T', duration: 1 }],
+  ['delete task', () => useDeleteTask(P) as never, 't1'],
+  ['restore task', () => useRestoreTask(P) as never, 't1'],
+  ['restore tasks in bulk', () => useBulkRestoreTasks(P) as never, ['t1']],
+  ['bulk-create tasks', () => useBulkCreateTasks(P) as never, []],
+  [
+    'place tasks by dependencies',
+    () => usePlaceTasks(P) as never,
+    { taskIds: [], floorDate: '2026-01-05', unlinked: 'leave', idempotencyKey: 'k' },
+  ],
+  [
+    'duplicate task',
+    () => useDuplicateTask() as never,
+    { projectId: P, source: { name: 'T', duration: 1 }, siblingNames: [] },
+  ],
+  [
+    'add dependency (schedule)',
+    () => useAddDependency(P) as never,
+    { predecessor: 'a', successor: 'b', dep_type: 'FS' },
+  ],
+  [
+    'remove dependency (schedule)',
+    () => useRemoveDependency(P) as never,
+    { id: 'd1', predecessor: 'a', successor: 'b' },
+  ],
+  [
+    'create dependency',
+    () => useCreateDependency(P) as never,
+    { predecessor: 'a', successor: 'b', dep_type: 'FS' },
+  ],
+  ['delete dependency', () => useDeleteDependency(P) as never, 'd1'],
+  ['quick-add backlog story', () => useQuickAddStory(P) as never, { name: 'S' }],
+  ['split backlog story', () => useSplitStory(P) as never, { taskId: 't1' }],
+  ['create epic', () => useCreateEpic(P) as never, { name: 'E' }],
+  ['delete epic', () => useDeleteEpic(P) as never, { epicId: 'e1' }],
+  ['undo a paste', () => useUndoPasteManyOperation(P) as never, 'op1'],
+  ['undo a CSV import', () => useUndoImportFixOperation(P) as never, 'op1'],
+  ['undo a structural change', () => useUndoStructuralOperation(P) as never, 'op1'],
+  ['undo a template application', () => useUndoTemplateApplication() as never, 'a1'],
+  ['delete untouched seeded tasks', () => useDeleteUntouchedSeededTasks() as never, P],
+  ['send an invite', () => useCreateInvite() as never, { email: 'a@b.co', role: 1 }],
+  ['revoke an invite', () => useRevokeInvite() as never, 'i1'],
+  ['send invites in bulk', () => useBulkInvite() as never, { rows: [] }],
+  ['remove a workspace member', () => useRemoveWorkspaceMember() as never, '7'],
+  [
+    'deactivate a workspace member',
+    () => useUpdateWorkspaceMember() as never,
+    { userId: '7', status: 'deactivated' },
+  ],
+];
+
+describe('getting-started checklist freshness', () => {
+  it.each(refetching)('%s refetches the checklist facts', async (_label, hook, vars) => {
+    const { result } = renderHook(() => hook(), { wrapper });
+    act(() => {
+      result.current.mutate(vars as never);
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(checklistInvalidations()).toBeGreaterThan(0);
+  });
+
+  const edits: [string, () => { mutate: (v: never) => void; isSuccess: boolean }, unknown][] = [
+    ['rename or edit a project', () => useUpdateProject(P) as never, { name: 'B' }],
+    ['edit a dependency', () => useUpdateDependency(P) as never, { id: 'd1', lag: 2 }],
+    [
+      'toggle task complete',
+      () => useToggleComplete() as never,
+      { id: 't1', projectId: P, percent_complete: 100 },
+    ],
+    ['set definition of ready', () => useSetDor(P) as never, { taskId: 't1', dor: 'ready' }],
+    ['change a member role', () => useUpdateWorkspaceMember() as never, { userId: '7', role: 2 }],
+  ];
+
+  it.each(edits)('%s does not (an edit cannot move a fact)', async (_label, hook, vars) => {
+    const { result } = renderHook(() => hook(), { wrapper });
+    act(() => {
+      result.current.mutate(vars as never);
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(checklistInvalidations()).toBe(0);
+  });
+
+  it('refetches once a template application job reports success', async () => {
+    renderHook(() => useTemplateApplication('a1'), { wrapper });
+    await waitFor(() => expect(checklistInvalidations()).toBeGreaterThan(0));
+  });
+});

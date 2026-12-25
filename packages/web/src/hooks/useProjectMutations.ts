@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type {
   DurationChangePercentPolicy,
   EstimationMode,
@@ -94,6 +95,7 @@ export function useCreateProject() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      invalidateGettingStarted(queryClient);
       // /auth/me/ reports the creator's memberships-derived state (and the deprecated
       // hidden_views union, ADR-1478), so refetch rather than wait out the 5 min staleTime.
       // The lens seed itself is applied on the first GET /projects/{id}/views/.
@@ -370,6 +372,7 @@ export function useArchiveProject(projectId: string | null | undefined) {
         void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId] });
       }
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -394,6 +397,7 @@ export function useUnarchiveProject(projectId: string | null | undefined) {
         void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId] });
       }
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -417,6 +421,7 @@ export function useTransferProject(projectId: string | null | undefined) {
         void queryClient.invalidateQueries({ queryKey: ['project-members', projectId] });
       }
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -438,6 +443,7 @@ export function useDeleteProject(projectId: string | null | undefined) {
         void queryClient.removeQueries({ queryKey: ['project', projectId] });
       }
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['projects-trash'] });
     },
   });
@@ -492,6 +498,7 @@ export function useRestoreProject() {
     onSuccess: (_data, projectId) => {
       void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['projects-trash'] });
     },
   });

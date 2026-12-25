@@ -156,8 +156,12 @@ class UserProfile(models.Model):
     # does not meet it again on the next. Orthogonal to workspace state on purpose
     # (#3134 T7): deleting the last project unmounts the checklist, but nothing that
     # changes underneath it ever resets this flag; only the user's own re-open does.
+    # ``db_default`` as well as ``default`` (migration rule 8): AddField otherwise drops
+    # the column default, so an old pod inserting a UserProfile during a rolling update
+    # would hit NOT NULL.
     getting_started_dismissed = models.BooleanField(
         default=False,
+        db_default=False,
         help_text="The user dismissed the shell's getting-started checklist.",
     )
     # Credential cutoff (#4499). Not a preference: security state that lives here

@@ -360,7 +360,13 @@ class MyGettingStartedView(APIView):
 
     Read by the shell's getting-started checklist (#1413) so the three items derive
     from live state the server owns (API-first) rather than from list payloads the
-    client would have to page through. Four bounded queries, no rows serialized.
+    client would have to page through. No rows are serialized. The query count is
+    fixed by the caller's state, not by data volume: a project count, the newest
+    project, a teammate probe, then (only when there is no teammate) the workspace
+    role plus an invite probe for an admin, and (only when the caller is on a
+    project) a task probe plus, if it found one, a dependency probe. That is three
+    to seven queries, each an aggregate or ``exists`` that can stop at the first
+    row, so nothing grows with projects, tasks or dependencies.
 
     Scope is the caller's own view of the workspace: project facts count only
     projects the caller is a member of, and a pending invite counts only for a
@@ -382,42 +388,46 @@ class MyGettingStartedView(APIView):
             MemberStatus,
             WorkspaceInvite,
             WorkspaceMembership,
-            WorkspaceRole,
         )
+        from trueppm_api.apps.workspace.permissions import is_workspace_admin
 
         user = cast(User, request.user)
         # Project has no creation timestamp; the caller's membership ``joined_at`` is
         # the creation instant for a project they made (perform_create grants OWNER)
         # and the arrival instant for one they were added to, which is the project
         # "Build a schedule" should point a new admin at either way.
-        live = ProjectMembership.objects.filter(
+        #
+        # ``live()`` is the revoked-membership floor: revoking access soft-deletes the
+        # row, so without it a project the caller lost still counts and can be chosen as
+        # the "Build a schedule" target. The project id breaks a ``joined_at`` tie (a
+        # bulk add stamps one instant) so the same project is named on every poll.
+        live = ProjectMembership.live().filter(
             user=user, project__is_archived=False, project__is_deleted=False
         )
         project_count = live.values("project_id").distinct().count()
-        newest = live.order_by("-joined_at").values_list("project_id", flat=True).first()
+        newest = (
+            live.order_by("-joined_at", "-project_id").values_list("project_id", flat=True).first()
+        )
 
         teammate = (
-            WorkspaceMembership.objects.filter(status=MemberStatus.ACTIVE)
+            WorkspaceMembership.objects.filter(status=MemberStatus.ACTIVE, is_deleted=False)
             .exclude(user=user)
             .exists()
         )
-        if not teammate:
-            role = (
-                WorkspaceMembership.objects.filter(user=user).values_list("role", flat=True).first()
-            )
-            if role is not None and role >= WorkspaceRole.ADMIN:
-                teammate = WorkspaceInvite.objects.filter(
-                    status=InviteStatus.PENDING, expires_at__gt=timezone.now()
-                ).exists()
+        # The invite fact is ADMIN+-only; ask the shared resolver rather than
+        # re-deriving the role, so a removed admin row or a bootstrap superuser
+        # (implicit OWNER) answers exactly as the invites endpoint does.
+        if not teammate and is_workspace_admin(user):
+            teammate = WorkspaceInvite.objects.filter(
+                status=InviteStatus.PENDING, expires_at__gt=timezone.now()
+            ).exists()
 
         has_items = has_deps = False
         if newest is not None:
             has_items = Task.objects.filter(project_id=newest, is_deleted=False).exists()
             has_deps = (
                 has_items
-                and Dependency.objects.filter(
-                    predecessor__project_id=newest, is_deleted=False
-                ).exists()
+                and Dependency.objects.filter(sync_project_id=newest, is_deleted=False).exists()
             )
 
         data = {

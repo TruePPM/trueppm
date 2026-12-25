@@ -7,6 +7,7 @@ import { announcePolite } from '@/components/emptyStateAnnouncements';
 import { toast } from '@/components/Toast';
 import { useCurrentUser, type CurrentUser } from '@/hooks/useCurrentUser';
 import { useIsWorkspaceAdmin } from '@/hooks/useIsWorkspaceAdmin';
+import { GETTING_STARTED_QUERY_KEY } from '@/lib/gettingStartedCache';
 
 import {
   deriveChecklistItems,
@@ -17,7 +18,7 @@ import {
   type GettingStartedFacts,
 } from './gettingStartedModel';
 
-export const GETTING_STARTED_QUERY_KEY = ['getting-started'] as const;
+export { GETTING_STARTED_QUERY_KEY };
 
 export interface GettingStartedState {
   /** The audience gate plus `projectCount > 0` (#3272, #3134 `T7`). */
