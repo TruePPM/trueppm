@@ -136,5 +136,45 @@ check "drill holds the Celery completion to the failover window" 0 "$rc"
 grep -qF -- '---- celery round-trip ----' "$DRILL"; rc=$?
 check "dump_diagnostics prints the celery round-trip output" 0 "$rc"
 
+# Holding the killed primary down (#5518): cordon, then delete, and uncordon
+# only when asked. kubectl is a stub that records its arguments.
+calls="$(mktemp)"
+kubectl() {
+  echo "$*" >>"$calls"
+  case "$1" in
+    get) printf '%s' "${STUB_NODES-kind-control-plane}" ;;
+    "${STUB_FAIL_VERB-none}") return 1 ;;
+  esac
+}
+verbs() { awk '{printf "%s ", $1}' "$calls"; }
+
+: >"$calls"; kill_primary ns pod-0 2>/dev/null; check "kill_primary succeeds" 0 $?
+check "the node is cordoned before the pod is deleted" "get cordon delete " "$(verbs)"
+grep -qx 'cordon kind-control-plane' "$calls"; check "the cordon names the node" 0 $?
+: >"$calls"; uncordon_nodes 2>/dev/null; uncordon_nodes 2>/dev/null
+check "uncordon runs once, then is a no-op" "uncordon " "$(verbs)"
+: >"$calls"; STUB_FAIL_VERB=cordon kill_primary ns pod-0 2>/dev/null; check "a failed cordon fails the kill" 1 $?
+grep -q '^delete' "$calls"; check "a failed cordon deletes nothing" 1 $?
+: >"$calls"; uncordon_nodes 2>/dev/null
+check "a partly applied cordon is still undone" "uncordon " "$(verbs)"
+: >"$calls"; STUB_NODES="" kill_primary ns pod-0 2>/dev/null; check "no node to cordon fails the kill" 1 $?
+cordoned_nodes="n1"; STUB_FAIL_VERB=uncordon uncordon_nodes 2>/dev/null; check "a failed uncordon is reported" 1 $?
+check "and stays pending for the exit path" "n1" "$cordoned_nodes"
+cordoned_nodes=""
+unset -f kubectl
+rm -f "$calls"
+
+# Wiring the stubs cannot see: the drill uses kill_primary, uncordons only after
+# the promotion poll, and uncordons on every exit after the diagnostics.
+line_of() { grep -nF -- "$1" "$DRILL" | head -n 1 | cut -d: -f1; }
+kill_line="$(line_of 'kill_primary "$VALKEY_NS" "$old_primary"')"
+promoted_line="$(line_of 'poll_until "$FAILOVER_WINDOW" "$POLL_INTERVAL" promoted')"
+uncordon_line="$(line_of 'uncordon_nodes || fail')"
+rejoin_line="$(line_of 'kubectl rollout status "statefulset/${VALKEY_STS}"')"
+[ "${kill_line:-0}" -gt 0 ] && [ "$kill_line" -lt "${promoted_line:-0}" ] \
+  && [ "$promoted_line" -lt "${uncordon_line:-0}" ] && [ "$uncordon_line" -lt "${rejoin_line:-0}" ]
+check "order: kill, promotion, uncordon, rejoin" 0 $?
+grep -A4 'dump_diagnostics$' "$DRILL" | grep -q 'uncordon_nodes || true'; check "on_exit uncordons after the diagnostics" 0 $?
+
 [ "$failures" -eq 0 ] && echo "all passed" && exit 0
 echo "$failures failed"; exit 1
