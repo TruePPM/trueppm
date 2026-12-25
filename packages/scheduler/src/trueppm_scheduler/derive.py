@@ -39,7 +39,6 @@ from trueppm_scheduler._slots import pickle_as_field_dict
 from trueppm_scheduler.engine import (
     _START_ANCHORED,
     InvalidScheduleInput,
-    SchedulerError,
     ScheduleResult,
     _compute_scheduled_start,
     _detached_link_start,
@@ -79,6 +78,8 @@ from trueppm_scheduler.engine import (
 )
 from trueppm_scheduler.engine.backward import _ff_latest_finish
 from trueppm_scheduler.engine.calendar_math import _elapsed_working_days
+from trueppm_scheduler.engine.errors import UnknownTaskError as UnknownTaskError
+from trueppm_scheduler.engine.errors import _result_date
 from trueppm_scheduler.engine.forward import _data_date_floor
 from trueppm_scheduler.engine.milestones import _edge_bound
 from trueppm_scheduler.engine.results import _DERIVE_INDEX_ATTR, _scheduled_from
@@ -350,19 +351,6 @@ class Derivation:
         }
 
 
-class UnknownTaskError(SchedulerError):
-    """Raised when ``task_id`` names no task in the project.
-
-    Subclasses :class:`~trueppm_scheduler.engine.SchedulerError` (which is itself
-    a :class:`ValueError`) so a single ``except SchedulerError`` catches every
-    scheduler-originated failure — including this one from the exported
-    :func:`derive_value` — while existing ``except ValueError`` callers keep
-    working. Reparented from a bare ``ValueError`` ahead of the 1.0 public-surface
-    freeze: interposing the common base is backward compatible to add now but
-    would be a breaking change to add later. The API maps it to a ``404``.
-    """
-
-
 def _cal_for(
     task_id: str,
     calendar: Calendar,
@@ -546,14 +534,15 @@ def _derive_scheduled_start(
       (``zero_remaining``, ADR-1474) the span is the elapsed days alone, backed off
       from the instant the task is placed on, so the count cited is those days.
     """
-    assert task.early_start is not None and task.early_finish is not None
+    early_start = _result_date(task, "early_start")
+    early_finish = _result_date(task, "early_finish")
     if _is_complete(task) or (task.percent_complete or 0.0) <= 0:
         contribs = [
             DerivationContribution(
-                kind=ContributionKind.EARLY_START, imposed_date=task.early_start, is_binding=True
+                kind=ContributionKind.EARLY_START, imposed_date=early_start, is_binding=True
             )
         ]
-        return task.early_start.isoformat(), contribs
+        return early_start.isoformat(), contribs
 
     if task.actual_start is not None:
         contribs = [
@@ -564,13 +553,13 @@ def _derive_scheduled_start(
         return task.actual_start.isoformat(), contribs
 
     full_days = task.duration.days
-    scheduled_start = _start_from_finish(task.early_finish, full_days, cal)
+    scheduled_start = _start_from_finish(early_finish, full_days, cal)
     if task.zero_remaining and full_days > 0:
         full_days = _elapsed_working_days(full_days, task.percent_complete or 0.0)
         scheduled_start = _compute_scheduled_start(task, cal)
     contribs = [
         DerivationContribution(
-            kind=ContributionKind.EARLY_FINISH, imposed_date=task.early_finish, is_binding=False
+            kind=ContributionKind.EARLY_FINISH, imposed_date=early_finish, is_binding=False
         ),
         DerivationContribution(
             kind=ContributionKind.FULL_DURATION_BACKOFF,
@@ -633,13 +622,14 @@ def _pred_forward_contribution(
     milestone is FS, #4272). ``keys`` then receives
     the instant and its start-of-day reading, the key the engine compares on.
     """
-    assert pred.early_start is not None and pred.early_finish is not None
+    _result_date(pred, "early_start")
+    pred_finish = _result_date(pred, "early_finish")
     ctx = link or _LinkContext()
     pred_instant = ctx.pred_instant
     anchor = _edge_anchor(
         dep_type,
         _link_start(pred),
-        pred.early_finish,
+        pred_finish,
         None if pred_instant is None else pred_instant[0],
         ctx.pred_cal,
         lag,
@@ -654,7 +644,7 @@ def _pred_forward_contribution(
             dep_type,
             lag,
             _link_start(pred),
-            pred.early_finish,
+            pred_finish,
             pred_instant,
             ctx.pred_cal,
             cal,
@@ -1046,8 +1036,7 @@ def _late_dates(
     succ: Task, _dep_type: DependencyType | None = None, _lag: timedelta | None = None
 ) -> tuple[date, date]:
     """An ordinary successor's ``(late_start, late_finish)`` references."""
-    assert succ.late_start is not None and succ.late_finish is not None
-    return succ.late_start, succ.late_finish
+    return _result_date(succ, "late_start"), _result_date(succ, "late_finish")
 
 
 def _as_seen_by(
@@ -1318,8 +1307,9 @@ def _derive_total_float(
     For a milestone, ``instants`` is its ``(early, late)`` instant pair and the span
     is measured between them, as ``engine._compute_floats`` does (#4079).
     """
-    assert task.early_start is not None and task.late_start is not None
-    span = instants or (task.early_start, task.late_start)
+    early_start = _result_date(task, "early_start")
+    late_start = _result_date(task, "late_start")
+    span = instants or (early_start, late_start)
     tf_days = _working_days_between(span[0], span[1], cal)
     # The span has two endpoints but only one binding term (the invariant on
     # DerivationContribution): early_start, which carries the slack and is what
@@ -1327,12 +1317,12 @@ def _derive_total_float(
     contribs = [
         DerivationContribution(
             kind=ContributionKind.EARLY_START,
-            imposed_date=task.early_start,
+            imposed_date=early_start,
             is_binding=True,
             slack_days=tf_days,
         ),
         DerivationContribution(
-            kind=ContributionKind.LATE_START, imposed_date=task.late_start, is_binding=False
+            kind=ContributionKind.LATE_START, imposed_date=late_start, is_binding=False
         ),
     ]
     return tf_days, contribs
@@ -1363,9 +1353,10 @@ def _inverse_link_constraint(
 
     Returns ``(latest, slack)``.
     """
-    assert task.early_start is not None and task.early_finish is not None
-    assert succ.early_start is not None and succ.early_finish is not None
-    succ_start, succ_finish = succ_refs or (succ.early_start, succ.early_finish)
+    _result_date(task, "early_start")
+    early_finish = _result_date(task, "early_finish")
+    succ_dates = _result_date(succ, "early_start"), _result_date(succ, "early_finish")
+    succ_start, succ_finish = succ_refs or succ_dates
 
     if milestone is not None:
         early, day_fn = milestone
@@ -1380,14 +1371,14 @@ def _inverse_link_constraint(
         # Latest finish that leaves succ.early_start unmoved (inverse of the
         # forward FS constraint; matches the backward pass's LF retreat).
         latest = _prev_working_day(_safe_offset(succ_start, -timedelta(days=1) - lag), cal)
-        return latest, _working_days_between(task.early_finish, latest, cal)
+        return latest, _working_days_between(early_finish, latest, cal)
     if dep_type == DependencyType.SS:
         # Measured from the start the link anchors on (engine._link_start, #4523).
         latest = _retreat_calendar_days(succ_start, lag, cal)
         return latest, _working_days_between(_link_start(task), latest, cal)
     if dep_type == DependencyType.FF:
         latest = _ff_latest_finish(succ_finish, lag, cal, succ_cal)
-        return latest, _working_days_between(task.early_finish, latest, cal)
+        return latest, _working_days_between(early_finish, latest, cal)
     # SF: the successor's finish is bounded by the working day before this task's
     # start, so the latest start is one working day past the retreat (#4145).
     latest = _sf_latest_start(succ_finish, lag, cal, succ_cal)
@@ -1442,12 +1433,6 @@ def _derive_free_float(
             # Measured from a recorded start (#4523): it limits no slip of this
             # task's remaining work, matching engine._free_float_days.
             continue
-        assert (
-            task.early_start is not None
-            and task.early_finish is not None
-            and succ.early_start is not None
-            and succ.early_finish is not None
-        )
         # FF into a live milestone is inverted as FS (#4272); the term keeps FF.
         seen = _as_seen_by(succ, dep_type, milestone_ids)
         latest, slack = _inverse_link_constraint(
@@ -1728,7 +1713,8 @@ def _milestone_context(
         return _held_at_actual_start(capped, succ, late)
 
     def early_refs(succ: Task, dep_type: DependencyType, lag: timedelta) -> tuple[date, date]:
-        assert succ.early_start is not None and succ.early_finish is not None
+        succ_start = _result_date(succ, "early_start")
+        succ_finish = _result_date(succ, "early_finish")
         early = free_instants.get(succ.id)
         if early is None:
             # A work successor is measured from the working day its start sits at,
@@ -1736,7 +1722,7 @@ def _milestone_context(
             # non-working ``actual_start`` is the same working-time position as the
             # next working day, and inverting from the raw date would explain a
             # zero slack — and a binding link — that the engine no longer reports.
-            return _next_working_day(succ.early_start, cal_of(succ.id)), succ.early_finish
+            return _next_working_day(succ_start, cal_of(succ.id)), succ_finish
         # The same reading-tie bound engine._free_float_days applies (#4183), on
         # top of the free-float instant a lagged milestone successor is measured
         # at (#4180). The two never both act on the same instant: #4180 only
@@ -1774,6 +1760,7 @@ def _milestone_context(
             pf = result.project_finish
             capped = _start_read_cap_on(instant, own_early[1], cal, own_inherited, pf)
             shown = max(capped, min(instant, own_early[0]))
+            _result_date(task, "early_start")  # _late_display reads it
             return _late_display(shown, task, own_early, cal, pf)
 
         milestone = (own[0], day_of)
@@ -1852,8 +1839,12 @@ def derive_value(
         contribution, and which pass set the value.
 
     Raises:
-        UnknownTaskError: If ``task_id`` names no task in the project, or a
-            dependency of that task names a task missing from ``result``.
+        UnknownTaskError: If ``task_id`` names no task in the project, or the
+            derivation has to read a task that ``result`` has no row for: a
+            dependency of ``task_id`` or, when a milestone replay runs, a successor
+            of a milestone anywhere in ``project``. A ``result`` from another or an
+            older project that holds every row read is accepted, and its dates are
+            used as given.
         CyclicDependencyError: If ``result`` was supplied and the derivation reaches
             the milestone replay (the project has a zero-duration task) over a
             ``project`` that has gained a dependency cycle since ``result`` was
@@ -1861,7 +1852,9 @@ def derive_value(
             cycle is not detected and a value is returned.
         InvalidScheduleInput: If ``project`` is not a :class:`Project`, or
             ``quantity`` is not a known quantity (the message lists the allowed
-            values), or ``result`` is neither a :class:`ScheduleResult` nor ``None``.
+            values), or ``result`` is neither a :class:`ScheduleResult` nor ``None``,
+            or a row the derivation reads lacks the date it needs (a result built by
+            hand, never scheduled).
             Also raised, from 0.5, when ``result`` is supplied and ``project`` is one
             :func:`schedule` would reject (for example a non-finite
             ``percent_complete``, a non-list ``tasks`` or a non-timedelta

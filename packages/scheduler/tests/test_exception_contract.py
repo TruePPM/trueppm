@@ -302,6 +302,72 @@ def test_derive_value_dangling_dependency_in_prebuilt_result() -> None:
         derive_value(p, "B", Quantity.EARLY_START, result=stale)
 
 
+def _milestone_chain_project() -> Project:
+    """``A`` and ``B``, plus a milestone ``m`` linked to a successor ``join`` (#5518)."""
+    base = _base_project()
+    base.tasks += [
+        Task(id="m", name="m", duration=timedelta(0)),
+        Task(id="join", name="join", duration=timedelta(days=1)),
+    ]
+    base.dependencies.append(Dependency(predecessor_id="m", successor_id="join"))
+    return base
+
+
+@pytest.mark.parametrize("missing", ["join", "m"])
+def test_derive_value_milestone_replay_row_missing_from_result(missing: str) -> None:
+    """#5518: the replay reads rows far from the queried task; a missing one is named."""
+    p = _milestone_chain_project()
+    res = schedule(p)
+    stale = dataclasses.replace(res, tasks=[t for t in res.tasks if t.id != missing])
+    with pytest.raises(UnknownTaskError, match=f"'{missing}'.*not in the supplied result"):
+        derive_value(p, "A", "early_start", result=stale)
+
+
+def test_derive_value_accepts_a_result_holding_every_row_read() -> None:
+    """Rows the replay never reads may be absent from a supplied result."""
+    p = _milestone_chain_project()
+    res = schedule(p)
+    other = _milestone_chain_project()
+    other.dependencies = [Dependency(predecessor_id="m", successor_id="join")]
+    partial = dataclasses.replace(res, tasks=[t for t in res.tasks if t.id != "B"])
+    assert derive_value(other, "A", "early_start", result=partial).value == "2026-01-01"
+
+
+def _unscheduled(project: Project, task_id: str) -> Any:
+    """``schedule(project)`` with ``task_id``'s row replaced by its never-scheduled task."""
+    res = schedule(project)
+    blank = {t.id: t for t in project.tasks}[task_id]
+    return dataclasses.replace(res, tasks=[blank if t.id == task_id else t for t in res.tasks])
+
+
+_QUANTITIES = [
+    "early_start",
+    "early_finish",
+    "late_start",
+    "late_finish",
+    "total_float",
+    "free_float",
+    "scheduled_start",
+]
+
+
+@pytest.mark.parametrize("quantity", _QUANTITIES)
+@pytest.mark.parametrize("unscheduled", ["A", "B", "m", "join"])
+def test_derive_value_unscheduled_result_row_never_asserts(quantity: str, unscheduled: str) -> None:
+    """#5518: a row with no dates answers or raises a SchedulerError, never an assert."""
+    p = _milestone_chain_project()
+    blank = _unscheduled(p, unscheduled)
+    for task_id in ("A", "B", "m", "join"):
+        with contextlib.suppress(InvalidScheduleInput):
+            derive_value(p, task_id, quantity, result=blank)
+
+
+def test_derive_value_unscheduled_milestone_successor_is_named() -> None:
+    p = _milestone_chain_project()
+    with pytest.raises(InvalidScheduleInput, match="'join' has no early_start"):
+        derive_value(p, "A", "early_start", result=_unscheduled(p, "join"))
+
+
 @pytest.mark.parametrize("delta", [True, False, 10**9, -(10**9), 1.5])
 def test_perturb_rejects_bool_overflow_and_float(delta: Any) -> None:
     p = _base_project()

@@ -688,7 +688,7 @@ each is individually catchable.
 | `CyclicDependencyError` | The dependency graph contains a cycle. `.cycle` holds the offending task IDs. |
 | `SimulationCapExceeded` | `monte_carlo(runs=…)` exceeds `max_runs`, or the project has more tasks than `max_tasks`. Both caps default to `None` (no limit; `runs` above an absolute 100,000,000 is always refused) — they are opt-in guards for an embedder exposing the engine to untrusted input. |
 | `InvalidScheduleInput` | The input is structurally valid but out of range, or the wrong type (see below), including `monte_carlo`'s own `sensitivity_cap`, `max_runs`, `max_tasks`, `max_lag_delta_cells` and `max_index_cells`. From 0.5, messages that echo a value will cap it at 200 characters and escape control characters, and a message that lists ids will name at most ten and then a count. |
-| `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project, or (with a supplied `result`) a dependency of that task names a task the `result` lacks. |
+| `UnknownTaskError` | `derive_value(project, task_id, …)` is called with a `task_id` that names no task in the project, or (with a supplied `result`) a dependency of that task names a task the `result` lacks. From 0.5, it will also be raised when the derivation has to read any other task the `result` has no row for (for a project with a zero-duration task or an open task with no remaining work, a successor of a milestone elsewhere in the project). |
 
 **What this guarantee actually covers.** `Project.from_dict()` / `Project.from_json()`
 — the untrusted-input path — type-check and coerce every field, so a malformed

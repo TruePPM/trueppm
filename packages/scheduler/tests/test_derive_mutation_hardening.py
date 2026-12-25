@@ -75,6 +75,7 @@ from trueppm_scheduler import (
     Calendar,
     Dependency,
     DependencyType,
+    InvalidScheduleInput,
     Project,
     Quantity,
     Task,
@@ -740,7 +741,7 @@ def test_unscheduled_inputs_are_refused_not_half_derived(call: object) -> None:
     # Each helper requires *both* dates of the pair it reads; one of the two is
     # enough for most branches to run, so a weakened guard would derive from half
     # a schedule instead of refusing it.
-    with pytest.raises(AssertionError):
+    with pytest.raises(InvalidScheduleInput, match="in the supplied result"):
         call()  # type: ignore[operator]
 
 
@@ -750,5 +751,5 @@ def test_milestone_context_early_refs_refuse_an_unscheduled_successor() -> None:
     task = result.tasks[0]
     index = _ScheduleIndex.build(project, result)
     mctx = _milestone_context(project, result, task, [], Calendar(), index)
-    with pytest.raises(AssertionError):
+    with pytest.raises(InvalidScheduleInput, match="in the supplied result"):
         mctx.early_refs(_half("S", early_finish=_D), DependencyType.FS, timedelta(0))

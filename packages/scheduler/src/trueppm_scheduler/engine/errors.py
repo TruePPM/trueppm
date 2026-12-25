@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import (
+    date,
+)
+
 from trueppm_scheduler.models import (
+    Task,
     _short_repr,
 )
 
@@ -93,3 +98,33 @@ class InvalidScheduleInput(SchedulerError):
     points so a single hostile project can never tie up a worker. The message is
     user-facing.
     """
+
+
+class UnknownTaskError(SchedulerError):
+    """Raised when ``task_id`` names no task in the project.
+
+    Also raised by :func:`~trueppm_scheduler.derive.derive_value` when the supplied
+    ``result`` has no row for a task the derivation has to read.
+
+    Subclasses :class:`SchedulerError` (which is itself
+    a :class:`ValueError`) so a single ``except SchedulerError`` catches every
+    scheduler-originated failure — including this one from the exported
+    :func:`derive_value` — while existing ``except ValueError`` callers keep
+    working. Reparented from a bare ``ValueError`` ahead of the 1.0 public-surface
+    freeze: interposing the common base is backward compatible to add now but
+    would be a breaking change to add later. The API maps it to a ``404``.
+    """
+
+
+def _result_date(row: Task, name: str) -> date:
+    """``row.<name>`` from a supplied result, refusing a row that was never scheduled.
+
+    Only a caller-built or partial ``result`` can hold ``None`` here:
+    :func:`~trueppm_scheduler.engine.schedule` dates every row it returns.
+    """
+    value: date | None = getattr(row, name)
+    if value is None:
+        raise InvalidScheduleInput(
+            f"Task {_short_repr(row.id)} has no {name} in the supplied result."
+        )
+    return value

@@ -1467,6 +1467,29 @@ _BASELINE = Project(
 _BASELINE_RESULT = schedule(_BASELINE)
 
 
+def _foreign_milestone_project(successor_id: str) -> Project:
+    """``_BASELINE`` plus a milestone whose successor ``_BASELINE_RESULT`` has no row for.
+
+    The successor is not a dependency of the queried ``t0``, so only the milestone
+    replay reads it (#5518).
+    """
+    return Project(
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[
+            *_BASELINE.tasks,
+            Task(id="m", name="m", duration=timedelta(0)),
+            Task(id=successor_id, name=successor_id, duration=timedelta(0)),
+        ],
+        dependencies=[
+            *_BASELINE.dependencies,
+            Dependency(predecessor_id="m", successor_id=successor_id),
+        ],
+        calendar=Calendar(working_days=0b0011111),
+    )
+
+
 def _malformed_derive_project(kind: str) -> Project:
     """A project whose container schedule() refuses, built past the dataclass (#4837)."""
     project = Project(
@@ -1483,6 +1506,10 @@ def _malformed_derive_project(kind: str) -> Project:
     return project
 
 
+# #5518: a milestone elsewhere in the project has a successor the result never
+# scheduled. Both ids the nightly leaked as a bare KeyError.
+@example(project=_foreign_milestone_project("join"), task_id="t0", quantity=Quantity.EARLY_START)
+@example(project=_foreign_milestone_project("t4"), task_id="t0", quantity=Quantity.FREE_FLOAT)
 @example(
     project=Project(
         id="p",
