@@ -1593,13 +1593,20 @@ _junk_knobs = st.one_of(
     st.lists(st.integers(), max_size=2),
 )
 
+# A large space of values every knob accepts. The accepted values inside ``_junk_knobs``
+# are a few dozen, which Hypothesis uses up well before the deep profile's 50000
+# examples and then draws only refused ones: 204 calls succeeded (#5518). ``flatmap``
+# keeps the two halves even; ``one_of`` would flatten the junk branches beside this one.
+_valid_knobs = st.integers(min_value=1_000, max_value=2**62)
+_knob_values = st.booleans().flatmap(lambda valid: _valid_knobs if valid else _junk_knobs)
 
-@given(
-    knob=st.sampled_from(
-        ["sensitivity_cap", "max_runs", "max_tasks", "max_lag_delta_cells", "max_index_cells"]
-    ),
-    value=_junk_knobs,
-)
+_KNOBS = ["sensitivity_cap", "max_runs", "max_tasks", "max_lag_delta_cells", "max_index_cells"]
+
+# Which knobs reached a successful call in the current run; the floor below reads it.
+_KNOBS_ACCEPTED: set[str] = set()
+
+
+@given(knob=st.sampled_from(_KNOBS), value=_knob_values)
 def test_monte_carlo_knobs_conform(knob: str, value: object) -> None:
     """monte_carlo's own cap parameters raise only a SchedulerError for any value.
 
@@ -1609,6 +1616,7 @@ def test_monte_carlo_knobs_conform(knob: str, value: object) -> None:
     _assert_conforms(
         "monte_carlo(knobs)",
         lambda: monte_carlo(_BASELINE, runs=8, seed=1, **{knob: value}),  # type: ignore[arg-type]
+        on_return=lambda _: _KNOBS_ACCEPTED.add(knob),
     )
 
 
@@ -1735,6 +1743,7 @@ _REACH_FLOORS: dict[str, tuple[Callable[[], None], float]] = {
 def test_zz_the_property_reaches_a_successful_engine_call(label: str) -> None:
     run_property, floor = _REACH_FLOORS[label]
     _REACH.pop(label, None)
+    _KNOBS_ACCEPTED.clear()
     run_property()
     calls, accepted = _REACH[label]
     print(f"{label}: {accepted}/{calls}")
@@ -1742,3 +1751,5 @@ def test_zz_the_property_reaches_a_successful_engine_call(label: str) -> None:
         f"{label}: only {accepted} of {calls} calls succeeded; the generator is refused "
         "before the engine, so the property cannot see a defect past the first validators"
     )
+    if label == "monte_carlo(knobs)":
+        assert set(_KNOBS) == _KNOBS_ACCEPTED, "a knob never reached the engine"
