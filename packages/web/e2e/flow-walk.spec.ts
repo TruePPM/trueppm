@@ -249,7 +249,7 @@ for (const size of [
       const walk = new Walk(page, 'reassign a task');
       await walk.click(assignees.getByRole('button', { name: /Add resource/i }));
       await walk.click(drawer.getByRole('option', { name: ME.resource_name }));
-      await expect(assignees.getByText(ME.resource_name)).toBeVisible();
+      await expect(assignees.getByText(ME.resource_name, { exact: true })).toBeVisible();
       await walk.click(
         assignees.getByRole('button', { name: `Remove ${PRIYA.resource_name} from task` }),
       );
