@@ -200,16 +200,22 @@ class TestWorstBreach:
         span = [Allocation(Decimal("0.6"), MONDAY, MONDAY)]
         assert worst_capacity_breach(span, MON_FRI, [], _profile("1.0", 50, WEEK2, None)) is None
 
-    def test_the_working_days_mask_names_the_breach_day(self) -> None:
-        saturday = date(2026, 3, 7)
+    @pytest.mark.parametrize(
+        ("mask", "day"),
+        [
+            (MON_FRI, WEEK2),  # Saturday is not worked, so Monday is the first day over
+            (63, date(2026, 3, 7)),  # Monday to Saturday
+        ],
+    )
+    def test_the_working_days_mask_names_the_breach_day(self, mask: int, day: date) -> None:
         breach = worst_capacity_breach(
-            [Allocation(Decimal("1.5"), saturday, WEEK2_END)],
-            63,  # Monday to Saturday
+            [Allocation(Decimal("1.5"), date(2026, 3, 7), WEEK2_END)],
+            mask,
             [],
             _profile("1.0", None),
         )
         assert breach is not None
-        assert breach.day == saturday
+        assert breach.day == day
 
     def test_a_skipped_ended_period_does_not_hide_the_periods_after_it(self) -> None:
         today = timezone.localdate()

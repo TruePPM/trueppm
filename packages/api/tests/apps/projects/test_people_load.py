@@ -646,7 +646,7 @@ class TestPeopleLoadInputs:
 
     @pytest.mark.parametrize(
         ("access_kind", "pct"),
-        [("every", 100), ("self", 100), ("nobody", 50), ("one_of_two", 50)],
+        [("every", 100), ("self", 100), ("both", 100), ("nobody", 50), ("one_of_two", 50)],
     )
     def test_a_baseline_caps_only_where_the_reader_may_see_it_everywhere(
         self, cal: Calendar, access_kind: str, pct: int
@@ -660,6 +660,7 @@ class TestPeopleLoadInputs:
         access = {
             "every": EVERY_BASELINE,
             "self": BaselineAccess(user_id=user.pk),
+            "both": BaselineAccess(project_ids=frozenset({str(a.pk), str(b.pk)})),
             "nobody": BaselineAccess(),
             "one_of_two": BaselineAccess(project_ids=frozenset({str(a.pk)})),
         }[access_kind]
@@ -667,6 +668,27 @@ class TestPeopleLoadInputs:
         cells = _load([a, b], access=access)["people"][0]["cells"]
 
         assert cells[0]["load_pct"] == pct
+
+
+@pytest.mark.django_db
+def test_baselines_are_read_once_however_many_people(cal: Calendar) -> None:
+    p = _project("P", cal, None)
+
+    def run() -> int:
+        with CaptureQueriesContext(connection) as ctx:
+            _load([p])
+        return len(ctx.captured_queries)
+
+    def add(name: str) -> None:
+        _user, r = _linked(name, calendar=cal)
+        _book(p, r, "0.5", MONDAY, FRIDAY)
+
+    add("first")
+    one = run()
+    for i in range(3):
+        add(f"more-{i}")
+
+    assert run() == one
 
 
 @pytest.mark.django_db
@@ -767,10 +789,12 @@ class TestProjectEngineRows:
         _assign(task, r)
         span = (MONDAY + timedelta(days=start), MONDAY + timedelta(days=finish))
 
-        rows = _project_engine_rows([p.pk], MONDAY, SUNDAY, {str(task.pk): span})
+        rows = _project_engine_rows([p.pk], MONDAY, FRIDAY, {str(task.pk): span})
 
-        row = rows.get(str(p.pk), {}).get(str(r.pk))
-        assert (sorted(row["_days"]) if row else []) == [f"2026-03-0{d}" for d in days]
+        # A span wholly outside the window makes no row at all, not an empty one.
+        assert {
+            rid: sorted(row["_days"]) for rows_of in rows.values() for rid, row in rows_of.items()
+        } == ({str(r.pk): [f"2026-03-0{d}" for d in days]} if days else {})
 
     def test_a_move_out_of_the_window_leaves_the_other_tasks_counted(self, cal: Calendar) -> None:
         r = Resource.objects.create(name="Mover", calendar=cal)
