@@ -322,6 +322,9 @@ _REVIEWED_FIELD_TOUCHPOINTS: dict[str, str] = {
     "apps/projects/task_filters.py": "reads emptiness only (sentinel: blocked filter)",
     "apps/projects/template_views.py": "unrelated: undo_blocked_reason ledger field",
     "apps/projects/views.py": "task write/rollup views",
+    "apps/scheduling/services.py": (
+        "named only in the not-loaded column list RECALC_DEFERRED_TASK_FIELDS; never read there"
+    ),
     "apps/workspace/export.py": "BLOCKER_REASON_EXCLUDE — column dropped from archive",
     "settings/base.py": "unrelated: undo_blocked_reason in a settings comment",
 }
