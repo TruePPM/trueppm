@@ -17090,14 +17090,14 @@ def _dependency_activity_events(
 
 def _far_endpoint_labeler(
     task: Any, request: Request, rows: list[Any]
-) -> Callable[[Any], str | None]:
-    """Build the access-gated name lookup for each edge's far endpoint.
+) -> Callable[[Any], tuple[str | None, str | None]]:
+    """Build the access-gated ``(id, name)`` lookup for each edge's far endpoint.
 
-    **Cross-project guard (ADR-0120):** an edge's far endpoint can live in a project
-    the caller is not a member of, and this endpoint only authorized the current
-    task's project. Resolves every far task in one batched query, then returns a
-    labeler that yields the name only for projects the caller may see — otherwise
-    ``None``, closing the cross-project title-leak vector.
+    **Cross-project guard (ADR-0120):** an edge's far endpoint can live in another
+    project, and this endpoint only authorized the current task's project. Resolves
+    every far task in one batched query; the labeler yields the id and name only for
+    a project the caller can read (:func:`_cycle_readable_project_ids`, which also
+    applies the team MCP opt-out for agent tokens), otherwise ``(None, None)``.
     """
     other_task_ids = {
         (row.successor_id if row.predecessor_id == task.pk else row.predecessor_id) for row in rows
@@ -17106,29 +17106,15 @@ def _far_endpoint_labeler(
     other_tasks = {
         t.pk: t for t in Task.objects.filter(pk__in=other_task_ids).only("id", "name", "project_id")
     }
-    # Projects the caller may see the far task's name in: the current project is already
-    # authorized; add any other project the caller is a member of.
+    # The current project is already authorized by the view.
     far_project_ids = {t.project_id for t in other_tasks.values()} - {task.project_id}
-    accessible_projects = {task.project_id}
-    if far_project_ids:
-        accessible_projects |= set(
-            ProjectMembership.objects.filter(
-                user=request.user,  # type: ignore[misc]
-                project_id__in=far_project_ids,
-                # Revoked memberships are soft-deleted (access/views.py soft_delete),
-                # so exclude them — a removed member must not regain the far task's
-                # name. Matches the M1 contract in access.permissions._membership_role.
-                is_deleted=False,
-                # ...and its #4577 floor: a trashed project confers no read either.
-                project__is_deleted=False,
-            ).values_list("project_id", flat=True)
-        )
+    accessible_projects = {task.project_id} | _cycle_readable_project_ids(request, far_project_ids)
 
-    def _label(other_id: Any) -> str | None:
+    def _label(other_id: Any) -> tuple[str | None, str | None]:
         other = other_tasks.get(other_id)
         if other is None or other.project_id not in accessible_projects:
-            return None
-        return other.name
+            return None, None
+        return str(other.pk), other.name
 
     return _label
 
@@ -17156,13 +17142,17 @@ def _dependency_event_type(row: Any, prev_deleted: bool | None) -> str | None:
 
 
 def _dependency_event_payload(
-    row: Any, task: Any, event_type: str, label_for: Callable[[Any], str | None]
+    row: Any,
+    task: Any,
+    event_type: str,
+    label_for: Callable[[Any], tuple[str | None, str | None]],
 ) -> dict[str, Any]:
     if row.predecessor_id == task.pk:
         # This task is the predecessor → the OTHER task is downstream.
         other_id, direction = row.successor_id, "successor"
     else:
         other_id, direction = row.predecessor_id, "predecessor"
+    other_task_id, other_task_name = label_for(other_id)
     return {
         "event_type": event_type,
         "actor": _activity_actor(row.history_user),
@@ -17175,8 +17165,8 @@ def _dependency_event_payload(
             # "predecessor" = upstream (this task depends on it),
             # "successor" = downstream (depends on this task).
             "direction": direction,
-            "other_task_id": str(other_id) if other_id else None,
-            "other_task_name": label_for(other_id),
+            "other_task_id": other_task_id,
+            "other_task_name": other_task_name,
         },
     }
 
