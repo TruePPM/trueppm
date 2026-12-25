@@ -21,6 +21,7 @@ import type { Task, TaskReadiness, TaskStatus } from '@/types';
 import { ReadinessChip } from './ReadinessChip';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
+import { emptyReason } from './boardView/emptyReason';
 import { BoardIcon, ExternalLinkIcon, MilestoneIcon, WarningIcon } from '@/components/Icons';
 
 /**
@@ -598,10 +599,10 @@ interface QueueEmptyProps {
 const QUEUE_EMPTY_BUTTON = 'min-h-11 md:min-h-0';
 
 /**
- * Why the queue has no rows. A lens is the reason only if the same tasks would list
- * without it, so that is what decides, not whether a lens is on: clearing one would
- * bring nothing back when every task is on hold. The queue ignores the board's sprint
- * scope, so a sprint is never the reason.
+ * Why the queue has no rows, from the same `emptyReason()` as the board. The queue lists by
+ * its own rules, so "drawn" here means listed by `groupTasksForQueue`; it ignores the
+ * board's sprint scope, so a sprint is never the reason. With no other lens on, "My tasks"
+ * is the only thing left that can hide a listed task.
  */
 function QueueEmpty({
   allTasks,
@@ -610,8 +611,18 @@ function QueueEmpty({
   onClearFilters,
   onShowAllTasks,
 }: QueueEmptyProps) {
-  const hiddenByLens = groupTasksForQueue(allTasks, now).some((g) => g.tasks.length > 0);
-  if (hiddenByLens && lensActive) {
+  const listed = new Set(
+    groupTasksForQueue(allTasks, now).flatMap((g) => g.tasks.map((t) => t.id)),
+  );
+  const reason = emptyReason({
+    tasks: allTasks,
+    isDrawn: (t) => listed.has(t.id),
+    selectedIterationId: null,
+    filtersOn: lensActive,
+    mineOn: true,
+    myResourceId: null,
+  });
+  if (reason.kind === 'filters') {
     return (
       <EmptyState
         icon={BoardIcon}
@@ -625,7 +636,7 @@ function QueueEmpty({
       />
     );
   }
-  if (hiddenByLens) {
+  if (reason.kind === 'mine') {
     return (
       <EmptyState
         icon={BoardIcon}
@@ -639,7 +650,7 @@ function QueueEmpty({
       />
     );
   }
-  if (allTasks.some((t) => !t.isSummary)) {
+  if (reason.kind === 'notDrawn') {
     return (
       <EmptyState
         icon={BoardIcon}

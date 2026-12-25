@@ -3006,7 +3006,7 @@ describe('empty-state create affordance', () => {
       ).toBeInTheDocument();
       expect(screen.queryByText(/No tasks assigned to you/)).toBeNull();
 
-      await user.click(screen.getByRole('button', { name: 'Show all iterations' }));
+      await user.click(screen.getByRole('button', { name: 'Show all my tasks' }));
       expect(screen.queryByText(/Nothing assigned to you/)).toBeNull();
     });
 
@@ -3020,7 +3020,7 @@ describe('empty-state create affordance', () => {
       );
       renderBoardAt('/board');
       expect(
-        screen.getByText('Nothing assigned to you is on this board. You have 1 task in the backlog.'),
+        screen.getByText('Your task in this project is in the backlog.'),
       ).toBeInTheDocument();
     });
 
@@ -3029,7 +3029,78 @@ describe('empty-state create affordance', () => {
       mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, ...NOT_MINE, sprintId: 's2' }));
       renderBoardAt('/board?sprint=s1');
       expect(screen.getByText('No tasks assigned to you in this project yet.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Show all (sprints|iterations)/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Show all my tasks' })).toBeNull();
+    });
+
+    const isAlices = (t: Task) => t.assignees.some((a) => a.resourceId === 'r1');
+
+    it('does not say tasks in no sprint are in another one', async () => {
+      const user = userEvent.setup();
+      mockSprints = SPRINTS;
+      mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, sprintId: isAlices(t) ? null : 's1' }));
+      renderBoardAt('/board?sprint=s1');
+      expect(
+        screen.getByText(
+          'Nothing assigned to you is in Sprint 1. You have 2 tasks not in any sprint.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/in other sprints/)).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Show all my tasks' }));
+      expect(mockMyTasksFilter.setEnabled).not.toHaveBeenCalled();
+      expect(screen.getByText('Backend Implementation')).toBeInTheDocument();
+    });
+
+    it('does not deny backlog tasks that belong to the selected sprint', () => {
+      mockSprints = SPRINTS;
+      mockTasks = FIXTURE_TASKS.map((t) => ({
+        ...t,
+        sprintId: 's1',
+        ...(isAlices(t) ? { status: 'BACKLOG' as const } : {}),
+      }));
+      renderBoardAt('/board?sprint=s1');
+      expect(screen.getByText('Your 2 tasks in Sprint 1 are in the backlog.')).toBeInTheDocument();
+      expect(screen.queryByText(/Nothing assigned to you/)).toBeNull();
+    });
+
+    it('turns My tasks off and leaves an empty sprint too, so "Show all tasks" shows some', async () => {
+      const user = userEvent.setup();
+      mockSprints = SPRINTS;
+      mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, sprintId: 's2' }));
+      renderBoardAt('/board?sprint=s1');
+      await user.click(screen.getByRole('button', { name: 'Show all tasks' }));
+      expect(mockMyTasksFilter.setEnabled).toHaveBeenCalledWith(false);
+      // The mocked lens stays on, so Alice's own card is what the cleared sprint lets through.
+      expect(screen.getByText('Backend Implementation')).toBeInTheDocument();
+    });
+
+    it('is named before a facet that matches nothing, and its button clears both', async () => {
+      const user = userEvent.setup();
+      mockSprints = SPRINTS;
+      mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, sprintId: isAlices(t) ? 's2' : 's1' }));
+      renderBoardAt('/board?sprint=s1&fa=nobody');
+      expect(screen.queryByText('No cards match these filters.')).toBeNull();
+      expect(screen.getByText(/You have 2 tasks in other sprints/)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Show all my tasks' }));
+      expect(screen.queryByText('No cards match these filters.')).toBeNull();
+      expect(screen.getByText('Backend Implementation')).toBeInTheDocument();
+    });
+
+    it('says it on a phone too, once, above the columns', async () => {
+      const user = userEvent.setup();
+      (window.matchMedia as ReturnType<typeof vi.fn>).mockImplementation(makeMq(true));
+      // An explicit layout, or a phone auto-selects the queue.
+      localStorage.setItem('trueppm.board.toolbarPrefs.v1', JSON.stringify({ layout: 'rail' }));
+      Element.prototype.scrollIntoView = vi.fn();
+      mockSprints = SPRINTS;
+      mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, sprintId: isAlices(t) ? 's2' : 's1' }));
+      renderBoardAt('/board?sprint=s1');
+      expect(screen.getByTestId('mobile-filter-notice')).toHaveTextContent(
+        'Nothing assigned to you is in Sprint 1. You have 2 tasks in other sprints.',
+      );
+      await user.click(screen.getByRole('button', { name: 'Show all my tasks' }));
+      expect(screen.queryByTestId('mobile-filter-notice')).toBeNull();
+      expect(screen.getByText('Backend Implementation')).toBeInTheDocument();
+      localStorage.removeItem('trueppm.board.toolbarPrefs.v1');
     });
   });
 
@@ -3067,19 +3138,21 @@ describe('empty-state create affordance', () => {
 
     it('one sprint: does not deny the backlog cards that are assigned to it', async () => {
       const user = userEvent.setup();
-      mockTasks = backlogIn('s1');
+      const [first, ...rest] = backlogIn('s1');
+      mockTasks = [{ ...first, status: 'IN_PROGRESS' as const, sprintId: 's2' }, ...rest];
       renderBoardAt('/board?sprint=s1');
       expect(screen.getByText('Every card in Sprint 1 is in the backlog')).toBeInTheDocument();
       expect(screen.queryByText(/none are assigned to this/)).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Show all tasks' }));
-      expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+      expect(screen.getByText(first.name)).toBeInTheDocument();
     });
 
-    it('one sprint whose backlog cards all belong elsewhere still reads as empty', () => {
+    it('one sprint is not blamed when the whole project is in the backlog', () => {
       mockTasks = backlogIn('s2');
       renderBoardAt('/board?sprint=s1');
-      expect(screen.getByText('No tasks in Sprint 1')).toBeInTheDocument();
-      expect(screen.queryByText(/is in the backlog/)).toBeNull();
+      expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+      expect(screen.queryByText(/No tasks in Sprint 1/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Show all tasks' })).toBeNull();
     });
 
     it('My tasks is not blamed: turning it off would bring back no lane', () => {
@@ -3091,6 +3164,23 @@ describe('empty-state create affordance', () => {
       expect(screen.queryByText(/No tasks assigned to you/)).toBeNull();
     });
   });
+
+  it.each(['phase', 'epic', 'assignee'])(
+    'grouped by %s, a filter is not blamed for a board whose cards are all in the backlog',
+    async (groupBy) => {
+      const user = userEvent.setup();
+      localStorage.setItem('trueppm.board.toolbarPrefs.v1', JSON.stringify({ groupBy }));
+      mockTasks = FIXTURE_TASKS.map((t) =>
+        t.isSummary ? t : { ...t, taskType: 'task' as const, status: 'BACKLOG' as const },
+      );
+      renderBoard();
+      await user.click(screen.getByRole('button', { name: 'Tech-debt only' }));
+      expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+      expect(screen.queryByText('No tasks match these filters')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+      localStorage.removeItem('trueppm.board.toolbarPrefs.v1');
+    },
+  );
 
   it('"Clear filters" also turns off My tasks, so one press cannot swap one empty board for another', async () => {
     const user = userEvent.setup();

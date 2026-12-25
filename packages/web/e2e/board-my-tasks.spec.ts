@@ -135,14 +135,19 @@ const PROJECT_RESOURCES_WITH_ME = [
 
 async function setup(
   page: import('@playwright/test').Page,
-  opts: { projectResources?: unknown[]; demoReadOnly?: boolean; selfRole?: number } = {},
+  opts: {
+    projectResources?: unknown[];
+    demoReadOnly?: boolean;
+    selfRole?: number;
+    tasks?: ((typeof FIXTURE_TASKS)[number] & { sprint?: string | null })[];
+  } = {},
 ) {
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
     projects: FIXTURE_PROJECTS,
     projectId: FIXTURE_PROJECT_ID,
-    tasks: FIXTURE_TASKS,
+    tasks: opts.tasks ?? FIXTURE_TASKS,
     demoReadOnly: opts.demoReadOnly,
     selfRole: opts.selfRole,
   });
@@ -265,6 +270,83 @@ test.describe('Board My tasks filter (#198)', () => {
       page.getByRole('link', { name: 'See your work across all projects →' }),
     ).toHaveAttribute('href', '/me/work');
   });
+
+  // The board says where the user's tasks are, on both layouts: "in other sprints" would be
+  // false for the one that is in no sprint at all.
+  for (const { layout, viewport } of [
+    { layout: 'desktop', viewport: { width: 1280, height: 800 } },
+    { layout: 'phone', viewport: { width: 390, height: 844 } },
+  ]) {
+    test(`an empty sprint under My tasks says where my tasks are, and shows them (${layout})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      // A phone opens in the Queue unless a column layout was chosen, and the Queue lists
+      // every sprint, so it has no empty-sprint state to check.
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          'trueppm.board.toolbarPrefs.v1',
+          JSON.stringify({ layout: 'rail', backlogDensity: 'comfortable' }),
+        );
+      });
+      const [summary, alice, bob] = FIXTURE_TASKS;
+      const sprints = [
+        { id: 'sp-1', name: 'Sprint 1', state: 'ACTIVE' },
+        { id: 'sp-2', name: 'Sprint 2', state: 'PLANNED' },
+      ].map((s) => ({
+        ...s,
+        server_version: 1,
+        short_id: s.id,
+        short_id_display: s.id,
+        qualified_id: s.id,
+        goal: '',
+        notes: '',
+        start_date: '2026-01-05',
+        finish_date: '2026-01-16',
+        target_milestone: null,
+        capacity_points: null,
+        wip_limit: null,
+        exclude_from_velocity: false,
+      }));
+      await setup(page, {
+        // A Member's board opens with My tasks on, so neither layout has to find the toggle.
+        selfRole: 100,
+        tasks: [
+          summary,
+          { ...alice, sprint: 'sp-2' },
+          { ...alice, id: 'mt-4', wbs_path: '1.3', name: 'Alice Unplanned', sprint: null },
+          { ...bob, sprint: null },
+        ],
+      });
+      await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/sprints/**`, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            count: sprints.length,
+            next: null,
+            previous: null,
+            results: sprints,
+          }),
+        }),
+      );
+      await page.goto(`${ROUTE}?sprint=sp-1&fa=r2`);
+
+      await expect(
+        page.getByText(
+          'Nothing assigned to you is in Sprint 1. You have 1 task in other sprints and 1 not in any sprint.',
+        ),
+      ).toBeVisible({ timeout: 10_000 });
+
+      await page.getByRole('button', { name: 'Show all my tasks' }).click();
+
+      // The iteration and the facet go together, and My tasks stays on.
+      await expect(page).not.toHaveURL(/[?&](sprint|fa)=/);
+      await expect(page.getByText('Alice Unplanned')).toBeVisible();
+      await expect(page.getByText('Alice Build')).toBeVisible();
+      await expect(page.getByText('Bob Build')).toHaveCount(0);
+    });
+  }
 
   test('read-only demo carve-out: a Member visitor does not default into the My tasks lens (#4052)', async ({
     page,

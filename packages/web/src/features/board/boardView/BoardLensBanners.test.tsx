@@ -32,9 +32,21 @@ describe('My tasks cross-project link (#611)', () => {
         <BoardPhaseLanes
           lanes={[]}
           renderLane={() => null}
-          mineActive
+          reason={{
+            kind: 'mine',
+            scopeEmpty: false,
+            places: {
+              here: 0,
+              otherIteration: 0,
+              noIteration: 0,
+              parkedHere: 0,
+              parkedElsewhere: 0,
+              parkedInBacklogOnly: true,
+            },
+          }}
+          iteration={null}
+          onShowAllMine={vi.fn()}
           onShowAllTasks={vi.fn()}
-          filtered={false}
           onClearFilters={vi.fn()}
           canCreate={false}
           onAddTask={vi.fn()}

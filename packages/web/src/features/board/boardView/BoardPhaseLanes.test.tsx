@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { BoardPhaseLanes, laneFilterActive } from './BoardPhaseLanes';
+import type { EmptyReason, MinePlaces } from './emptyReason';
 
 function renderEmpty(props: Partial<Parameters<typeof BoardPhaseLanes>[0]> = {}) {
   return render(
@@ -10,9 +11,10 @@ function renderEmpty(props: Partial<Parameters<typeof BoardPhaseLanes>[0]> = {})
       <BoardPhaseLanes
         lanes={[]}
         renderLane={() => null}
-        mineActive={false}
+        reason={{ kind: 'none' }}
+        iteration={null}
         onShowAllTasks={vi.fn()}
-        filtered={false}
+        onShowAllMine={vi.fn()}
         onClearFilters={vi.fn()}
         canCreate
         onAddTask={vi.fn()}
@@ -22,6 +24,8 @@ function renderEmpty(props: Partial<Parameters<typeof BoardPhaseLanes>[0]> = {})
     </MemoryRouter>,
   );
 }
+
+const SPRINT_4 = { name: 'Sprint 4', label: 'sprint', labelPlural: 'sprints' };
 
 const buttons = () => screen.queryAllByRole('button').map((b) => b.textContent);
 
@@ -39,94 +43,95 @@ describe('BoardPhaseLanes empty states (#1413 E2)', () => {
   });
 
   it('a viewer can still clear filters, which is not a write', () => {
-    renderEmpty({ canCreate: false, filtered: true });
+    renderEmpty({ canCreate: false, reason: { kind: 'filters' } });
     expect(screen.getByText('No tasks match these filters')).toBeInTheDocument();
     expect(buttons()).toEqual(['Clear filters']);
   });
 
-  it('the filtered state wins over "My tasks", whose button would not restore the lanes', () => {
-    renderEmpty({ mineActive: true, filtered: true });
-    expect(buttons()).toEqual(['Clear filters']);
-  });
+  const inProject = { kind: 'notDrawn', scope: 'project', inBacklogOnly: true } as const;
+  const inIteration = { kind: 'notDrawn', scope: 'iteration', inBacklogOnly: true } as const;
 
   it('backlog only: names the backlog, and keeps the ways to add work', () => {
-    renderEmpty({ backlogOnly: true });
+    renderEmpty({ reason: inProject });
     expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
     expect(buttons()).toEqual(['+ Add task', 'Open the schedule']);
   });
 
   it('backlog only: a viewer gets the statement with no action row', () => {
-    renderEmpty({ backlogOnly: true, canCreate: false });
+    renderEmpty({ reason: inProject, canCreate: false });
     expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
     expect(buttons()).toEqual([]);
   });
 
+  it('backlog only across the project offers no "Show all tasks", which would show nothing', () => {
+    renderEmpty({ reason: inProject, iteration: SPRINT_4 });
+    expect(buttons()).toEqual(['+ Add task', 'Open the schedule']);
+  });
+
   it.each([
-    [{ name: 'Sprint 4', label: 'sprint' }, 'Every card in Sprint 4 is in the backlog'],
-    [{ label: 'iteration' }, 'Every card in this iteration is in the backlog'],
-  ])('backlog only, scoped to %o', (scope, title) => {
-    renderEmpty({ backlogOnly: true, sprintScope: { ...scope, onShowAll: vi.fn() } });
+    [SPRINT_4, 'Every card in Sprint 4 is in the backlog'],
+    [
+      { label: 'iteration', labelPlural: 'iterations' },
+      'Every card in this iteration is in the backlog',
+    ],
+  ])('backlog only, scoped to %o', (iteration, title) => {
+    renderEmpty({ reason: inIteration, iteration });
     expect(screen.getByText(title)).toBeInTheDocument();
     expect(buttons()).toEqual(['Show all tasks']);
   });
 
-  it('a filter wins over backlog only, and backlog only wins over "My tasks"', () => {
-    const { unmount } = renderEmpty({ backlogOnly: true, filtered: true });
-    expect(buttons()).toEqual(['Clear filters']);
-    unmount();
-    renderEmpty({ backlogOnly: true, mineActive: true });
-    expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+  it.each([
+    [inProject, 'This board has no cards to show'],
+    [inIteration, 'Sprint 4 has no cards to show'],
+  ])('does not say "backlog" when a card is on hold or in a hidden column', (reason, title) => {
+    renderEmpty({ reason: { ...reason, inBacklogOnly: false }, iteration: SPRINT_4 });
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(
+      screen.getByText('Its cards are in the backlog, on hold or in a hidden column.'),
+    ).toBeInTheDocument();
   });
 });
 
 describe('BoardPhaseLanes "My tasks" empty state names where the tasks are', () => {
-  const scope = (onShowAll = vi.fn()) => ({
-    name: 'Sprint 3',
-    label: 'sprint',
-    labelPlural: 'sprints',
-    onShowAll,
+  const mine = (places: Partial<MinePlaces>): EmptyReason => ({
+    kind: 'mine',
+    scopeEmpty: false,
+    places: {
+      here: 0,
+      otherIteration: 0,
+      noIteration: 0,
+      parkedHere: 0,
+      parkedElsewhere: 0,
+      parkedInBacklogOnly: true,
+      ...places,
+    },
   });
   const text = () => screen.getByRole('status').querySelector('p')?.textContent;
 
   it('keeps the plain statement when the user has no tasks anywhere in the project', () => {
-    renderEmpty({ mineActive: true, mineElsewhere: { backlog: 0, otherIteration: 0 } });
+    renderEmpty({ reason: mine({}), iteration: SPRINT_4 });
     expect(text()).toBe('No tasks assigned to you in this project yet.');
+    expect(buttons()).toEqual(['Show all tasks']);
   });
 
-  it('points at the backlog instead of denying the tasks exist', () => {
-    renderEmpty({ mineActive: true, mineElsewhere: { backlog: 2, otherIteration: 0 } });
-    expect(text()).toBe('Nothing assigned to you is on this board. You have 2 tasks in the backlog.');
-  });
-
-  it('names the other iterations from the project label, never a hard-coded one', () => {
+  it('names every place, and offers the user\'s own tasks beside everyone\'s', () => {
+    const onShowAllMine = vi.fn();
     renderEmpty({
-      mineActive: true,
-      sprintScope: { name: 'Iteration 4', label: 'iteration', labelPlural: 'iterations', onShowAll: vi.fn() },
-      mineElsewhere: { backlog: 0, otherIteration: 1 },
+      reason: mine({ otherIteration: 3, parkedElsewhere: 1 }),
+      iteration: SPRINT_4,
+      onShowAllMine,
     });
     expect(text()).toBe(
-      'Nothing assigned to you is in Iteration 4. You have 1 task in other iterations.',
+      'Nothing assigned to you is in Sprint 4. You have 3 tasks in other sprints and 1 in the backlog.',
     );
+    expect(buttons()).toEqual(['Show all my tasks', 'Show all tasks']);
+    screen.getByRole('button', { name: 'Show all my tasks' }).click();
+    expect(onShowAllMine).toHaveBeenCalledOnce();
   });
 
-  it('names both places, and offers the iteration switch beside My tasks', () => {
-    const onShowAll = vi.fn();
-    renderEmpty({
-      mineActive: true,
-      sprintScope: scope(onShowAll),
-      mineElsewhere: { backlog: 1, otherIteration: 3 },
-    });
-    expect(text()).toBe(
-      'Nothing assigned to you is in Sprint 3. You have 3 tasks in other sprints and 1 in the backlog.',
-    );
-    expect(buttons()).toEqual(['Show all sprints', 'Show all tasks']);
-    screen.getByRole('button', { name: 'Show all sprints' }).click();
-    expect(onShowAll).toHaveBeenCalledOnce();
-  });
-
-  it('ignores another-iteration tasks when the board is not scoped to an iteration', () => {
-    renderEmpty({ mineActive: true, mineElsewhere: { backlog: 0, otherIteration: 5 } });
-    expect(text()).toBe('No tasks assigned to you in this project yet.');
+  it('offers no "Show all my tasks" when they are all in the backlog', () => {
+    renderEmpty({ reason: mine({ parkedHere: 2 }), iteration: SPRINT_4 });
+    expect(text()).toBe('Your 2 tasks in Sprint 4 are in the backlog.');
     expect(buttons()).toEqual(['Show all tasks']);
   });
 });
