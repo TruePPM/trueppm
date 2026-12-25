@@ -1920,6 +1920,39 @@ describe('GanttEngineImpl — drag-to-link gesture (#1666)', () => {
     expect(internals._dragFSM.state).toBe('IDLE');
   });
 
+  it('still selects a bar on a click, and not on a press that moves past the slop, with bar editing off', () => {
+    const { engine } = setup();
+    twoTasks(engine);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const { aRight } = barGeom(engine);
+    engine.setBarEditing(false);
+    const x = aRight - 20;
+
+    // Mouse click on the body, then on the resize edge: both select, neither drags.
+    for (const clientX of [x, aRight - 2]) {
+      engine.selectTask(null);
+      internals._onPointerDown(ptr({ clientX, clientY: 40 }));
+      internals._onPointerUp(ptr({ clientX, clientY: 40 }));
+      expect([...engine.selectedTaskIds]).toEqual(['a']);
+      expect(internals._dragFSM.state).toBe('IDLE');
+    }
+
+    // Touch tap selects too.
+    engine.selectTask(null);
+    internals._onPointerDown(ptr({ clientX: x, clientY: 40, pointerType: 'touch' }));
+    internals._onPointerUp(ptr({ clientX: x, clientY: 40, pointerType: 'touch' }));
+    expect([...engine.selectedTaskIds]).toEqual(['a']);
+
+    // A press that travels beyond the slop is a pan or scroll: no selection.
+    engine.selectTask(null);
+    internals._onPointerDown(ptr({ clientX: x, clientY: 40 }));
+    internals._onPointerMove(ptr({ clientX: x + 40, clientY: 40 }));
+    internals._onPointerUp(ptr({ clientX: x + 40, clientY: 40 }));
+    expect(engine.selectedTaskIds.size).toBe(0);
+    expect(internals._dragFSM.state).toBe('IDLE');
+  });
+
   it('does not arm, and offers no crosshair, once link authoring is withheld', () => {
     const { engine } = setup();
     twoTasks(engine);

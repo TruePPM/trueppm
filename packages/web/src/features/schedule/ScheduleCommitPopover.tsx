@@ -311,7 +311,8 @@ export function ScheduleCommitPopover({
               .filter(Boolean)
               .join(' ')
       }
-      // ADR-0064 — Schedule canvas overlays are desktop-only.
+      // Not hidden below `lg`: a confirm opened at a wider window must stay reachable
+      // when the window narrows, or the pending change could be neither saved nor undone.
       className="fixed z-[70] bg-neutral-surface border border-neutral-border rounded-card p-3"
       style={{ top: position.top, left: position.left, width: POPOVER_WIDTH }}
     >

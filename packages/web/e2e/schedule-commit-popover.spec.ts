@@ -197,6 +197,25 @@ test.describe('Schedule bar drag below lg (#5496)', () => {
     }
   });
 
+  test('a click still selects the bar below lg, and a drag selects nothing', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 1100 });
+    await page.goto(BASE_URL);
+    const bar = await barBox(page);
+    const y = bar.y + bar.height / 2;
+    const cell = page.locator(
+      '[role="listbox"][aria-label="Schedule chart"] [role="option"][aria-label^="Foundation,"]',
+    );
+    await expect(cell).toHaveAttribute('aria-selected', 'false');
+
+    await drag(page, bar.x + bar.width / 2, y);
+    await expect(cell).toHaveAttribute('aria-selected', 'false');
+    await expect(dialog(page)).toHaveCount(0);
+
+    await page.mouse.click(bar.x + bar.width / 2, y);
+    await expect(cell).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
   test('a confirm opened at lg stays on screen when the window narrows', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(BASE_URL);

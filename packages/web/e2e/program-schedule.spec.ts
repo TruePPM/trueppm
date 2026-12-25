@@ -368,3 +368,24 @@ test.describe('Program schedule drill-down', () => {
     await expect(page.getByRole('heading', { name: 'Program Schedule' })).toBeVisible();
   });
 });
+
+test.describe('Program schedule bars are read-only (#5503)', () => {
+  test('a click selects a bar and a drag neither selects nor moves it', async ({ page }) => {
+    await setup(page, { status: 200, body: FIXTURE_SCHEDULE });
+    await page.goto(`/programs/${PROGRAM_ID}/schedule`);
+    await expect(page.getByText(/Cross-project critical path/)).toBeVisible();
+    const selected = page.locator('[role="option"][aria-selected="true"]');
+
+    // Second row, on the March bar (viewport coordinates from the default 1280x720).
+    await page.mouse.move(544, 211);
+    await page.mouse.down();
+    await page.mouse.move(644, 211, { steps: 6 });
+    await page.mouse.up();
+    await expect(selected).toHaveCount(0);
+
+    await expect(async () => {
+      await page.mouse.click(544, 211);
+      await expect(selected).toHaveCount(1, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+  });
+});

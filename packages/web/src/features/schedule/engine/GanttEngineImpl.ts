@@ -246,6 +246,7 @@ export class GanttEngineImpl implements GanttEngine {
   private readonly _activeTouches = new Map<number, { x: number; y: number }>();
   /** A touch that may still turn out to be a tap (#481). */
   private _tap: { pointerId: number; x: number; y: number; taskId: string | null } | null = null;
+  private _clickSelect: { pointerId: number; x: number; y: number; taskId: string } | null = null;
   /** Live pinch gesture: the span + zoom captured when the second finger landed. */
   private _pinch: {
     startDist: number;
@@ -1856,6 +1857,14 @@ export class GanttEngineImpl implements GanttEngine {
     const isTouch = e.pointerType === 'touch';
     const zone = this._hitIndex.query(x, y, isTouch);
 
+    // With bar editing off nothing arms the drag FSM, which is what normally turns
+    // a press-and-release on a bar into a selection. Track it here instead; a move
+    // past the tap slop clears it so a pan or scroll never selects.
+    this._clickSelect =
+      !this._barEditing && zone && zone.type !== 'link-dot'
+        ? { pointerId: e.pointerId, x: e.clientX, y: e.clientY, taskId: zone.taskId }
+        : null;
+
     if (isTouch) {
       this._tap = {
         pointerId: e.pointerId,
@@ -1981,6 +1990,12 @@ export class GanttEngineImpl implements GanttEngine {
     const tap = this._tap;
     if (tap && tap.pointerId === e.pointerId) {
       if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP_PX) this._tap = null;
+    }
+    const click = this._clickSelect;
+    if (click && click.pointerId === e.pointerId) {
+      if (Math.hypot(e.clientX - click.x, e.clientY - click.y) > TAP_SLOP_PX) {
+        this._clickSelect = null;
+      }
     }
     // Gesture precedence, first claimant wins: pinch > pan > drag-to-link > bar
     // drag / hover. Each stage returns true when it consumed the event.
@@ -2167,6 +2182,9 @@ export class GanttEngineImpl implements GanttEngine {
     // A finger that started a bar drag is not a tap, even inside the tap slop.
     const tap = this._tap?.pointerId === e.pointerId ? this._tap : null;
     this._tap = null;
+    const click = this._clickSelect?.pointerId === e.pointerId ? this._clickSelect : null;
+    this._clickSelect = null;
+    if (click && !this._barEditing) this.selectTask(click.taskId);
     const dragged = this._dragFSM.state !== 'IDLE' && this._dragFSM.state !== 'HOVER_WAIT';
     this._endGesture(e);
     if (tap && !dragged) this._emit('task-tap', { taskId: tap.taskId });
@@ -2270,6 +2288,7 @@ export class GanttEngineImpl implements GanttEngine {
 
   private readonly _onPointerCancel = (e: PointerEvent): void => {
     this._tap = null;
+    this._clickSelect = null;
     if (e.pointerType === 'touch') {
       this._activeTouches.delete(e.pointerId);
       if (this._pinch && this._activeTouches.size < 2) this._pinch = null;
