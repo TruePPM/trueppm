@@ -4156,8 +4156,9 @@ perf:load:
   # in-pipeline uvicorn process on shared runner hardware, so absolute numbers are
   # noise. The value is the trend across runs and the tripwires in the k6
   # `thresholds`: each endpoint's cost alone, relative to a trivial request sent just
-  # before it, and then the task reads under load (#5536, see perf/README.md). k6 exits non-zero on a threshold breach, but `allow_failure:
-  # true` keeps a breach a triage signal, never a merge gate.
+  # before it, and then the task reads under load (#5536, see perf/README.md). k6
+  # exits non-zero on a threshold breach, but `allow_failure: true` keeps a breach a
+  # triage signal, never a merge gate.
   #
   # Schedule-only and non-gating. Like api:fuzz (which does gate its nightly), it
   # piggybacks on the existing

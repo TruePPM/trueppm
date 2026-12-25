@@ -934,49 +934,120 @@ def test_task_list_query_count_invariant_to_task_count(calendar: Calendar, user:
     )
 
 
-# Characters in the task-list page statement when nobody has an availability baseline.
-# Measured at about 28,600; the statement #5536 found was 44,300 and cost 60 ms more per
+# Characters in the task-list page statement when no availability baseline can apply.
+# Measured at about 28,700; the statement #5536 found was 44,300 and cost 60 ms more per
 # request before Postgres saw it. Raise this only for an annotation every reader of the
 # list needs, and say what it costs in milliseconds.
 TASK_LIST_SQL_BUDGET = 33_000
+# The same statement when one can: about 40,200. A reader who schedules a part-timer pays
+# for the verdict, and this keeps a second copy of its subqueries from coming back.
+CAPPED_TASK_LIST_SQL_BUDGET = 42_000
+
+
+def _task_page_statement(reader: object, project: Project) -> str:
+    """The longest statement ``reader``'s task list runs, which is the page itself."""
+    api = APIClient()
+    api.force_authenticate(user=reader)
+    with CaptureQueriesContext(connection) as ctx:
+        resp = api.get(f"/api/v1/tasks/?project={project.pk}")
+        assert resp.status_code == 200, resp.data
+        assert resp.data["results"]
+    return max((q["sql"] for q in ctx.captured_queries), key=len)
+
+
+def _part_timer(name: str = "part_timer") -> object:
+    person = User.objects.create_user(username=name, password="pw")
+    WorkspaceMembership.objects.create(
+        workspace=Workspace.load(), user=person, availability_percent=50
+    )
+    return person
 
 
 @pytest.mark.django_db
-def test_task_list_builds_the_baseline_verdict_only_when_someone_has_one(
-    client: APIClient, project: Project
+def test_task_list_builds_the_baseline_verdict_only_when_it_can_apply(
+    project: Project, calendar: Calendar, user: object, membership: ProjectMembership
 ) -> None:
     """The availability-baseline half of the over-allocation state is not free (#5536).
 
     It is one more subquery inside a statement that already runs, so every query-count
     guard in this file stayed green while the hot Gantt fetch got 1.7x slower. What moved
-    is the length of the statement, so that is what this pins. The second half is the
-    control: with a baseline in the workspace the same request must carry the verdict,
-    or the first half would pass on a list that had stopped asking.
+    is the length of the statement, so that is what this pins: with no baseline, with a
+    part-timer who has no open work here, and for a reader the verdict is withheld from.
+    The last step is the control. Once a baseline can apply, the page must carry the
+    verdict, or everything above would pass on a list that had stopped asking.
     """
     Task.objects.create(project=project, name="T", duration=1)
+    viewer = User.objects.create_user(username="viewer", password="pw")
+    ProjectMembership.objects.create(project=project, user=viewer, role=Role.VIEWER)
 
-    def page_statement() -> str:
-        with CaptureQueriesContext(connection) as ctx:
-            resp = client.get(f"/api/v1/tasks/?project={project.pk}")
-            assert resp.status_code == 200, resp.data
-            assert len(resp.data["results"]) == 1
-        return max((q["sql"] for q in ctx.captured_queries), key=len)
+    def assert_bare(reader: object) -> None:
+        sql = _task_page_statement(reader, project)
+        assert "_capped_state" not in sql
+        assert "availability_percent" not in sql
+        assert len(sql) <= TASK_LIST_SQL_BUDGET, (
+            f"the task-list page statement is {len(sql)} characters, over the "
+            f"{TASK_LIST_SQL_BUDGET} budget: an annotation grew, and every task read pays "
+            "to build and compile it"
+        )
 
-    bare = page_statement()
-    assert "availability_percent" not in bare
-    assert len(bare) <= TASK_LIST_SQL_BUDGET, (
-        f"the task-list page statement is {len(bare)} characters, over the "
-        f"{TASK_LIST_SQL_BUDGET} budget: an annotation grew, and every task read pays to "
-        "build and compile it"
+    assert_bare(user)
+
+    # At work on another project of the reader's, and finished here: neither is load here.
+    part_timer = _part_timer()
+    other = Project.objects.create(name="Beta", start_date=date(2026, 4, 1), calendar=calendar)
+    ProjectMembership.objects.create(project=other, user=user, role=Role.OWNER)
+    Task.objects.create(project=other, name="Elsewhere", duration=1, assignee=part_timer)
+    Task.objects.create(
+        project=project,
+        name="Done",
+        duration=1,
+        assignee=part_timer,
+        status=TaskStatus.COMPLETE,
+        percent_complete=100,
     )
+    assert_bare(user)
 
-    part_timer = User.objects.create_user(username="part_timer", password="pw")
-    WorkspaceMembership.objects.create(
-        workspace=Workspace.load(), user=part_timer, availability_percent=50
-    )
-    capped = page_statement()
+    Task.objects.create(project=project, name="Theirs", duration=1, assignee=part_timer)
+    assert_bare(viewer)
+    capped = _task_page_statement(user, project)
     assert "availability_percent" in capped
-    assert len(capped) > len(bare)
+    assert TASK_LIST_SQL_BUDGET < len(capped) <= CAPPED_TASK_LIST_SQL_BUDGET, len(capped)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("through", ["assignee", "resource"])
+@pytest.mark.parametrize("scoped", [True, False], ids=["one-project", "every-project"])
+@pytest.mark.parametrize("reader_role", [None, Role.VIEWER, Role.SCHEDULER])
+def test_the_baseline_guard_never_hides_a_verdict_its_reader_may_see(
+    project: Project, through: str, scoped: bool, reader_role: int | None
+) -> None:
+    """The cheap question asked first has to be true wherever the role filter is.
+
+    A guard that says no too often drops a flag without an error. So each way a person
+    carries load, asked by a Scheduler and by the person themselves at Viewer (``None``),
+    must be flagged; and a Viewer who is somebody else must not.
+    """
+    part_timer = _part_timer()
+    reader = part_timer
+    if reader_role is not None:
+        reader = User.objects.create_user(username="reader", password="pw")
+    ProjectMembership.objects.create(
+        project=project, user=reader, role=Role.VIEWER if reader_role is None else reader_role
+    )
+    day = {"early_start": date(2026, 4, 6), "early_finish": date(2026, 4, 10)}
+    if through == "assignee":
+        task = Task.objects.create(
+            project=project, name="T", duration=5, assignee=part_timer, **day
+        )
+    else:
+        task = Task.objects.create(project=project, name="T", duration=5, **day)
+        resource = Resource.objects.create(name="Pat", user=part_timer, max_units=1)
+        TaskResource.objects.create(task=task, resource=resource, units=1)
+    api = APIClient()
+    api.force_authenticate(user=reader)
+    params = {"project": str(project.pk)} if scoped else {}
+    (row,) = api.get("/api/v1/tasks/", params).data["results"]
+    assert row["assignee_is_overallocated"] is (reader_role != Role.VIEWER)
 
 
 @pytest.mark.django_db

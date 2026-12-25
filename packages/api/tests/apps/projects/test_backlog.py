@@ -55,7 +55,7 @@ User = get_user_model()
 # pending-row INSERT runs inside its own savepoint (savepoint, insert, release).
 # +1 since ADR-1687: the pull looks up the program webhooks for the status change.
 # +1: one membership read before the response prints the pulled task's qualified id.
-# +1: the task re-fetch asks whether anyone has an availability baseline (#5536).
+# +1: the task re-fetch asks whether an availability baseline can apply here (#5536).
 _PULL_QUERY_BOUND = 43
 
 

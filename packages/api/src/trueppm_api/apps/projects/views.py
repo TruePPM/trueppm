@@ -5534,6 +5534,55 @@ def ordered_assignments_prefetch() -> db_models.Prefetch[Any, Any, Any]:
     )
 
 
+def _open_load_q(prefix: str = "") -> Q:
+    """The tasks that put load on the person they are assigned to."""
+    # Same status set as the attention feed and ``_check_overallocation``:
+    # Task.committed (no BACKLOG/EPIC/recurring/deleted) minus COMPLETE, which keeps a
+    # legacy ON_HOLD task loading its assignee instead of silently dropping it. Spelled
+    # as a Q so it can filter through ``task__`` from the TaskResource half.
+    return (
+        Q(**{f"{prefix}is_deleted": False, f"{prefix}is_recurring": False})
+        & ~Q(**{f"{prefix}status__in": [TaskStatus.BACKLOG, TaskStatus.COMPLETE]})
+        & ~Q(**{f"{prefix}type": TaskType.EPIC})
+    )
+
+
+def _baseline_verdict_possible(
+    baselines: QuerySet[Any], reader_id: Any, project_id: str | None
+) -> bool:
+    """Whether any of ``baselines`` could flag a task this reader is about to read.
+
+    One query, asked before :func:`annotate_tasks_queryset` builds the verdict. It is a
+    cost guard and not an access check: the role filter inside the verdict stays the only
+    thing that decides who learns one, so this has to be true whenever that filter could
+    match a row with load. It asks for a baseline whose person has open work that is the
+    reader's own, or is on a project where the reader is Scheduler or above. Every verdict
+    needs one, because nobody is over a baseline with no load and only open work is load.
+
+    ``project_id`` only narrows it. Every caller passes the project its tasks are on.
+    """
+    if reader_id is None:
+        return False
+    from trueppm_api.apps.resources.models import TaskResource
+
+    scheduled = (
+        ProjectMembership.live()
+        .filter(user_id=reader_id, role__gte=Role.SCHEDULER, project__is_deleted=False)
+        .values("project_id")
+    )
+
+    def work(prefix: str, person: str) -> Q:
+        found = _open_load_q(prefix) & Q(**{person: OuterRef("user_id")})
+        if project_id:
+            found &= Q(**{f"{prefix}project_id": project_id})
+        return found & (Q(**{person: reader_id}) | Q(**{f"{prefix}project_id__in": scheduled}))
+
+    return baselines.filter(
+        Exists(Task.objects.filter(work("", "assignee_id")))
+        | Exists(TaskResource.objects.filter(work("task__", "resource__user_id")))
+    ).exists()
+
+
 def annotate_tasks_queryset(
     qs: QuerySet[Task],
     request: Request | None = None,
@@ -5975,31 +6024,19 @@ def annotate_tasks_queryset(
     # returned row, per anchor and per covering day -- measured 3-6x slower than the
     # pre-#3059 read and superlinear in project size.
     # ``test_user_load_halves_are_index_usable`` pins the shape.
-    #
-    # Same status set as the attention feed and ``_check_overallocation``:
-    # Task.committed (no BACKLOG/EPIC/recurring/deleted) minus COMPLETE, which keeps a
-    # legacy ON_HOLD task loading its assignee instead of silently dropping it. Spelled
-    # as a Q so it can filter through ``task__`` from the TaskResource half.
-    def _open_q(prefix: str = "") -> Q:
-        return (
-            Q(**{f"{prefix}is_deleted": False, f"{prefix}is_recurring": False})
-            & ~Q(**{f"{prefix}status__in": [TaskStatus.BACKLOG, TaskStatus.COMPLETE]})
-            & ~Q(**{f"{prefix}type": TaskType.EPIC})
-        )
-
     _load_field = db_models.DecimalField(max_digits=8, decimal_places=2)
     _zero = db_models.Value(Decimal("0"), output_field=_load_field)
     _full_time = db_models.Value(DEFAULT_MAX_UNITS, output_field=_load_field)
 
     def _tracked(uid: Any, pid: Any) -> Any:
         return _TR.objects.active().filter(
-            _open_q("task__"), resource__user_id=uid, task__project_id=pid
+            _open_load_q("task__"), resource__user_id=uid, task__project_id=pid
         )
 
     def _bare(uid: Any, pid: Any) -> Any:
         # Correlating the anti-join on the row's own ``assignee_id`` (== uid by the
         # filter) keeps it at this level, where Postgres plans NOT EXISTS as an anti-join.
-        return Task.objects.filter(_open_q(), project_id=pid, assignee_id=uid).filter(
+        return Task.objects.filter(_open_load_q(), project_id=pid, assignee_id=uid).filter(
             ~Exists(
                 _TR.objects.filter(
                     task_id=OuterRef("pk"), resource__user_id=OuterRef("assignee_id")
@@ -6225,15 +6262,29 @@ def annotate_tasks_queryset(
     # Asked first, with one short read, because this half of the annotation costs more to
     # write down than to run: about 15,000 characters of SQL that Django builds, Django
     # compiles and Postgres parses on every task read, however few rows it returns. Built
-    # unconditionally it took a 200-task page from about 80 ms to 140 ms in a workspace
-    # where nobody has a baseline (#5536), and no query count could see it.
-    # ``test_task_list_builds_the_baseline_verdict_only_when_someone_has_one`` can.
+    # unconditionally it took a 200-task page from about 80 ms to 140 ms (#5536), and no
+    # query count could see it.
+    # ``test_task_list_builds_the_baseline_verdict_only_when_it_can_apply`` can.
     baselines = WorkspaceMembership.objects.filter(is_deleted=False, availability_percent__lt=100)
     packed_state: Any = state
-    if reader_id is not None and baselines.exists():
+    if _baseline_verdict_possible(baselines, reader_id, project_id):
         _uid2, _pid2 = OuterRef("user_id"), OuterRef("_pid")
         capped_tracked = _capped_anchors("task__", _tracked(_uid2, _pid2))
         capped_bare = _capped_anchors("", _bare(_uid2, _pid2))
+        # Asked once, for the larger of its two answers, where ``state`` above asks twice:
+        # each copy is about 4,000 characters, and this half pays more to be written down
+        # than to run.
+        capped_tracked_state = (
+            capped_tracked.annotate(
+                _verdict=Case(
+                    When(Exists(_bare_on_day), then=db_models.Value(OVERALLOC_WITH_ESTIMATE)),
+                    default=db_models.Value(OVERALLOC_TRACKED),
+                    output_field=IntegerField(),
+                )
+            )
+            .order_by("-_verdict")
+            .values("_verdict")[:1]
+        )
         capped_state = (
             baselines.filter(user_id=OuterRef("pk"))
             .annotate(
@@ -6260,15 +6311,12 @@ def annotate_tasks_queryset(
                         GreaterThan(_load(_tracked(_uid2, _pid2), _bare(_uid2, _pid2)), F("_cap")),
                         then=Case(
                             When(
-                                Q(Exists(capped_bare))
-                                | Q(Exists(capped_tracked.filter(Exists(_bare_on_day)))),
+                                Exists(capped_bare),
                                 then=db_models.Value(OVERALLOC_WITH_ESTIMATE),
                             ),
-                            When(
-                                Exists(capped_tracked),
-                                then=db_models.Value(OVERALLOC_TRACKED),
+                            default=Coalesce(
+                                Subquery(capped_tracked_state), db_models.Value(OVERALLOC_NONE)
                             ),
-                            default=db_models.Value(OVERALLOC_NONE),
                             output_field=IntegerField(),
                         ),
                     ),

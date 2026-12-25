@@ -17,7 +17,8 @@
 //               is divided by a reference request (GET /health/) sent just before
 //               it, so the number is "how many trivial requests does this cost". A
 //               slow or busy runner slows both halves, and most of it cancels out.
-//               This is what says WHICH endpoint got slower, and it gates all five.
+//               This separates what an endpoint costs from what it waits for, and it
+//               gates all five. The budgets are wide: only a large slowdown breaches.
 //   hot_reads   The original 20-VU mix, unchanged, so its rows stay comparable with
 //               every earlier nightly. Only the two task rows keep a budget here, as
 //               a check that the stack does not collapse under load. The list rows
@@ -144,12 +145,19 @@ export const options = {
     // Loose tripwires — see the file header on why these are not SLAs. k6 exits
     // non-zero if any threshold is breached; the CI job is `allow_failure: true`,
     // so a breach surfaces as a warning + artifact, never a red merge gate.
+    //
+    // Twice on purpose. The solo window adds about 200 requests that hardly ever fail,
+    // so failures under load can stay under 1% of the whole run while they are over 1%
+    // of the loaded one. The run-wide line still covers setup and the solo window.
     http_req_failed: ["rate<0.01"],
+    "http_req_failed{scenario:hot_reads}": ["rate<0.01"],
     // Solo budgets, in multiples of the reference request. PROVISIONAL: they
     // are twice the highest median seen in repeated runs on one developer machine
     // (table in README.md), because no nightly has this window yet. Twice is wide
     // enough for the task and sync rows, whose multiple moved by up to 1.6x on code
-    // that had not changed; the two lists moved by about 1.15x. Re-derive from 15 nightlies of this shape.
+    // that had not changed; the two lists moved by about 1.15x. Re-derive from 15
+    // nightlies of this shape. Until then only a large slowdown breaches: the 1.7x task
+    // list that opened #5536 read about 30x here, against a budget of 50x.
     "solo_cost{endpoint:program_list}": soloBudget(7),
     "solo_cost{endpoint:project_list}": soloBudget(9),
     "solo_cost{endpoint:task_list}": soloBudget(50),
@@ -550,10 +558,19 @@ export function handleSummary(data) {
   const m = data.metrics;
   const p95 = (name) =>
     m[name] && m[name].values ? Math.round(m[name].values["p(95)"]) : "n/a";
-  const failRate =
-    m.http_req_failed && m.http_req_failed.values
-      ? (m.http_req_failed.values.rate * 100).toFixed(2)
-      : "n/a";
+  const failed = (name) => {
+    const metric = m[name];
+    const thresholds = (metric && metric.thresholds) || {};
+    // k6's own verdict, as in endpointRows.
+    const breached = Object.keys(thresholds).some(
+      (expr) => thresholds[expr].ok === false,
+    );
+    const rate =
+      metric && metric.values ? (metric.values.rate * 100).toFixed(2) : "n/a";
+    return { breached: breached, text: `${rate}%${breached ? "  BREACH" : ""}` };
+  };
+  const failedLoaded = failed("http_req_failed{scenario:hot_reads}");
+  const failedAll = failed("http_req_failed");
   const iterations =
     m["iterations{scenario:hot_reads}"] &&
     m["iterations{scenario:hot_reads}"].values
@@ -567,13 +584,16 @@ export function handleSummary(data) {
 
   const rows = endpointRows(m);
   const solo = soloRows(m);
-  const breaches = rows.concat(solo).filter((row) => row.breached);
+  const breaches = rows
+    .concat(solo, [failedLoaded, failedAll])
+    .filter((row) => row.breached);
 
   const digest = [
     "",
     "=== TruePPM perf/load digest ===",
     `iterations:            ${iterations} (under load)`,
-    `http_req_failed:       ${failRate}%`,
+    `http_req_failed:       ${failedLoaded.text}  (under load)`,
+    `                       ${failedAll.text}  (whole run)`,
     `task_list fixture:     ${gauge("fixture_task_count")} tasks`,
     `list fixtures:         ${gauge("fixture_project_count")} projects, ` +
       `${gauge("fixture_program_count")} programs`,
@@ -589,7 +609,7 @@ export function handleSummary(data) {
       "",
       breaches.length
         ? `RESULT: ${breaches.length} threshold breach(es) — see above`
-        : "RESULT: all endpoint thresholds within budget",
+        : "RESULT: all thresholds within budget",
       "================================",
       "",
     ])

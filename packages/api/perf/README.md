@@ -105,7 +105,8 @@ nightly:
 ```
 === TruePPM perf/load digest ===
 iterations:            112 (under load)
-http_req_failed:       0.00%
+http_req_failed:       0.00%  (under load)
+                       0.00%  (whole run)
 task_list fixture:     1000 tasks
 list fixtures:         2 projects, 1 programs
 p95 all endpoints:     2520 ms  (aggregate under load — not gated)
@@ -125,7 +126,7 @@ Under load, p95 by endpoint (ms):
   task_list_deep    2592  /  50000  ok
   task_list         2452  /  58000  ok
 
-RESULT: all endpoint thresholds within budget
+RESULT: all thresholds within budget
 ================================
 ```
 
@@ -137,6 +138,10 @@ nothing to judge, and that fails instead of passing.
 **Under load** rows read `p95 / budget` in milliseconds. `p95 all endpoints` is an
 average across every endpoint in that window and no threshold gates it. `iterations`
 counts that window only, so it stays comparable with older nightlies.
+
+`http_req_failed` is gated twice, at 1% each time. The solo window adds about 200 requests
+that hardly ever fail, so on a slow runner a few failures under load can be over 1% of
+the loaded requests and still under 1% of the run. The first figure is the one to read.
 
 `task_list fixture` is the row count behind the two task rows. A `task_list` p95
 is only comparable to another run's if both measured the same number of rows, so
@@ -170,7 +175,7 @@ The two list multiples barely move, so their budgets catch a doubling. The three
 rows move by up to 1.6x with no code change, so theirs catch only a larger one: the
 regression behind #5536 made `task_list` 1.7x slower and read 28 to 32 here, which is
 **inside** the budget. Its guard is a test that pins the length of the SQL statement,
-`test_task_list_builds_the_baseline_verdict_only_when_someone_has_one`.
+`test_task_list_builds_the_baseline_verdict_only_when_it_can_apply`.
 
 **Under load.** `task_list` and `task_list_deep` were baselined in **#2826** from 15
 nightlies against the 1,000-task fixture (2026-09-04 → 2026-09-15). The two list

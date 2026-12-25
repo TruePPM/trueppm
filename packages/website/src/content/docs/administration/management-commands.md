@@ -289,8 +289,9 @@ results recorded before this change used the earlier fixture, which set no start
 task and could contain repeated pairs.
 
 Reach for `--member-email` when the thing measuring the fixture signs in as somebody
-other than `capacity@trueppm.local`. Project reads are membership-scoped, so without a
-membership row the caller gets a `200` with an empty page and silently measures nothing.
+other than `capacity@trueppm.local`. Project and program reads are both
+membership-scoped, so without a membership row the caller gets a `200` with an empty page
+and silently measures nothing.
 The nightly `perf:load` job uses it for exactly this reason: it authenticates as the
 account `seed_integration_fixtures` created, then seeds the capacity project alongside it.
 
