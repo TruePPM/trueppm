@@ -575,7 +575,10 @@ def detach_recurrence_occurrences(
     occurrences = Task._base_manager.filter(recurrence_rule_id__in=rule_ids)
     if exclude_tasks is not None:
         occurrences = occurrences.exclude(pk__in=exclude_tasks)
-    pks = list(occurrences.select_for_update().values_list("pk", flat=True))
+    # ``_base_manager`` skips TaskQuerySet, so its ``no_key`` default is spelled out: the
+    # draw below waits for the project row, and a plain FOR UPDATE held meanwhile would
+    # deadlock with a child write whose foreign-key check on the occurrence is at COMMIT.
+    pks = list(occurrences.select_for_update(no_key=True).values_list("pk", flat=True))
     if not pks:
         return 0
     seq = allocate_for_projects([project_id])

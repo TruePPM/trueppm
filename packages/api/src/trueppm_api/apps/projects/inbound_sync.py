@@ -327,7 +327,13 @@ def _update_inbound_task(
         recalc_transition_block,
     )
 
-    task = link.task
+    # Everything below is a read-modify-write of the task: the status transition is
+    # computed from the stored status and dates, and the assignee is set only while there
+    # is none. Locked here through ``Task.objects`` rather than by joining the task into
+    # the link's lock, which would take it plain FOR UPDATE and deadlock, at the cursor
+    # draw below, with a write to one of the task's records.
+    task = Task.objects.select_for_update().get(pk=link.task_id)
+    link.task = task
     old_status = task.status
     new_status = resolved.status
     if new_status != old_status and is_feed_eligible(
@@ -627,7 +633,6 @@ def upsert_inbound_task(
 
     link = (
         InboundTaskLink.objects.select_for_update()
-        .select_related("task")
         .filter(
             project=project,
             source=resolved.source,

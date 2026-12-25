@@ -34,6 +34,6 @@ def test_the_root_scan_actually_carries_for_update() -> None:
         statements = [q["sql"] for q in connection.queries]
 
     assert statements, "the helper issued no query at all"
-    assert any("FOR UPDATE" in sql for sql in statements), (
+    assert any("FOR NO KEY UPDATE" in sql for sql in statements), (
         f"the root scan must lock the level it is about to number past — got: {statements}"
     )

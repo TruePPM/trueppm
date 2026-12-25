@@ -104,7 +104,7 @@ variables:
   #
   # Bump by running `bash scripts/check-ci-api-tag.sh`, which prints the value
   # the current inputs require. Enforced by api:ci-api-tag.
-  CI_API_TAG: "py3.11-040edcac5321"
+  CI_API_TAG: "py3.11-c75e19339250"
 
   # Same mechanism for the ci-scheduler image (#4791): `py3.11-<digest>` over
   # scheduler.Dockerfile plus packages/scheduler/pyproject.toml. A fixed tag let
@@ -3841,6 +3841,10 @@ api:mutation:
   # test failed in mutmut's sandbox during the stats pass, and with no floor the
   # job passed anyway; 12-23 and 12-24, jobs 19246047211 and 19282603371, killed
   # 0 of 1368). So the record predates the module changes of 2026-12-19 and 12-21.
+  # The first nightly to measure them, 2026-12-25 (job 19305414304), read 91.5%:
+  # 951 of 1039, with 529 more mutants `no_tests` because the files testing them
+  # were not selected. #5519 selected them and killed survivors; the floor is
+  # unchanged.
   #
   # RATCHET: a red is answered by killing the survivors or by explaining the new
   # measurement, never by lowering the floor to quiet it. Raise it only from a
@@ -3854,16 +3858,14 @@ api:mutation:
   # pytest-django's per-test transaction rollback only isolates tests within
   # ONE process. Serial execution is the trade against worker parallelism that
   # keeps a survivor's cause attributable to the mutation, not to another
-  # worker's concurrent writes. The beachhead module's test file
-  # (tests/apps/projects/test_utilization.py, ~50 tests) is what keeps the
-  # resulting wall time inside the nightly budget regardless — see the #4266
-  # MR description for the measured baseline this scope was chosen against.
+  # worker's concurrent writes. The wall time this costs is bounded by the
+  # timeout below.
   #
   # Scope is set in [tool.mutmut] in packages/api/pyproject.toml:
   # apps/projects/utilization.py only, via only_mutate AND
   # pytest_add_cli_args_test_selection (the latter scopes which tests even run
   # during the stats pass — without it mutmut's single pre-mutation stats run
-  # would boot and migrate against the ~3,500-test API suite before mutating a
+  # would boot and migrate against the whole API suite before mutating a
   # single line, which pytest-django under mutmut pays PER MUTANT).
   extends: .api
   stage: test
@@ -3894,13 +3896,12 @@ api:mutation:
     DATABASE_URL: "postgres://trueppm:trueppm@postgres/trueppm_test"
     REDIS_URL: "redis://valkey:6379"
     MUTATION_MIN: "0.928"
-  # Bounded well under the nightly schedule's shared window. Measured baseline
-  # (serial, ~50 tests, ~800 mutants on this module): see the #4266 MR
-  # description. The module has since grown to 1,346 mutants (the bare-assignee
-  # estimate, #4936): a run of ~8 min setup (stats + clean tests) plus ~24 min
-  # of serial mutants measured ~33 min, and 30m cut the job off at 1,224/1,346,
-  # so the score was never exported. Headroom over that measured wall time —
-  # re-measure and raise again if the mutant count grows past ~1,600.
+  # Bounded well under the nightly schedule's shared window. Measured on the
+  # 2026-12-25 nightly: 19 min of script for 1,568 mutants, 1,039 of them run
+  # (the rest were `no_tests` and cost nothing), at 1.17 mutants/s. With all
+  # 1,568 run (#5519) that rate gives ~27 min, an estimate until a nightly
+  # measures it. An earlier 30m timeout cut the job off before the score was
+  # exported, so keep headroom and re-measure when the module grows.
   timeout: 45m
   script:
     - cd packages/api

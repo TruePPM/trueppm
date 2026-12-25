@@ -159,10 +159,12 @@ def settle_deferred_constraints() -> None:
     locked ``FOR KEY SHARE``, only at ``COMMIT``. A token write appends its chain row
     after the view and holds the chain head until that ``COMMIT``, so without this the
     parent's key-share lock would be requested while holding the head. A concurrent
-    transaction that locked the same task ``FOR UPDATE`` (a structural operation, a
-    regroup) and then appended would wait on the head while the write waited on the
-    task: a deadlock. And a long transaction holding the task would park the write at
-    ``COMMIT`` with the head in hand, stalling every other append behind it.
+    transaction that locked the same parent ``FOR UPDATE`` and then appended would wait
+    on the head while the write waited on the parent: a deadlock. Task locks no longer
+    take that mode by default (``TaskQuerySet.select_for_update``), but a delete, a
+    ``no_key=False`` lock and the lockers of other parents do. And a long transaction
+    holding the row would park the write at ``COMMIT`` with the head in hand, stalling
+    every other append behind it.
 
     Settling here, before the head is taken, makes the write wait for those rows while
     it holds nothing another appender needs. ``SET CONSTRAINTS ALL IMMEDIATE`` runs

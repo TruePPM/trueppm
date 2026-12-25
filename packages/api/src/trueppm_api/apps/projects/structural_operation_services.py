@@ -506,7 +506,10 @@ def _restore_dependencies(
     """
     restored: list[Any] = []
     skipped = 0
-    for dep in dependency_model.objects.select_for_update().filter(
+    # The predecessor is joined by the filter and stays locked, so it cannot be deleted
+    # between the endpoint check and the restore. ``no_key`` because a plain FOR UPDATE on
+    # a task deadlocks with a child write (see ``TaskQuerySet.select_for_update``).
+    for dep in dependency_model.objects.select_for_update(no_key=True).filter(
         pk__in=locked.removed_dependency_ids,
         is_deleted=True,
         predecessor__project_id=locked.project_id,

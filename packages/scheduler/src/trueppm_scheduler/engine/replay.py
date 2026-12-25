@@ -14,9 +14,17 @@ from datetime import (
 from trueppm_scheduler.engine.backward import (
     _backward_pass,
 )
+from trueppm_scheduler.engine.calendar_math import (
+    _is_complete,
+)
 from trueppm_scheduler.engine.digraph import (
+    _DiGraph,
     _GraphHasCycle,
     _topological_order,
+)
+from trueppm_scheduler.engine.errors import (
+    UnknownTaskError,
+    _result_date,
 )
 from trueppm_scheduler.engine.forward import (
     _forward_pass,
@@ -30,6 +38,7 @@ from trueppm_scheduler.engine.milestones import (
     _finish_instant,
     _Instant,
     _milestone_free_instants,
+    _reads_instant,
 )
 from trueppm_scheduler.engine.results import (
     _MILESTONE_REPLAY_ATTR,
@@ -41,6 +50,7 @@ from trueppm_scheduler.engine.validate import (
 from trueppm_scheduler.models import (
     Project,
     Task,
+    _short_repr,
 )
 
 
@@ -164,10 +174,12 @@ def _project_free_instants(
     """
     g = _build_graph(project)
     task_calendars = _resolve_task_calendars(project)
+    rows = {t.id: t for t in scheduled}
+    _require_rows(g, rows, instants)
     return _milestone_free_instants(
         _topological_order(g),
         g,
-        {t.id: t for t in scheduled},
+        rows,
         instants,
         lambda tid: (
             project.calendar
@@ -176,3 +188,36 @@ def _project_free_instants(
         ),
         link_instants,
     )
+
+
+def _require_rows(g: _DiGraph, rows: dict[str, Task], instants: dict[str, _Instant]) -> None:
+    """Refuse a supplied result that lacks what :func:`_milestone_free_instants` reads.
+
+    The graph and instants come from ``project`` but the rows from the caller's
+    ``result``, which may be another project's or an older one. Mirrors that
+    function's reads exactly, so a foreign result that does hold them is still
+    accepted: the successors of each start-of-day milestone, the milestone's own
+    row for a live successor, and a live work successor's early dates.
+    """
+    for node_id, (_, start_display) in instants.items():
+        if not start_display:
+            continue
+        for succ_id in g.successors(node_id):
+            succ = rows.get(succ_id)
+            if succ is None:
+                raise UnknownTaskError(
+                    f"Dependency of task {_short_repr(node_id)} references task "
+                    f"{_short_repr(succ_id)}, which is not in the supplied result."
+                )
+            if _is_complete(succ):
+                continue
+            node = rows.get(node_id)
+            if node is None:
+                raise UnknownTaskError(
+                    f"Task {_short_repr(node_id)} is not in the supplied result."
+                )
+            if succ_id not in instants and _reads_instant(
+                node, g[node_id][succ_id]["dep"].dep_type
+            ):
+                _result_date(succ, "early_start")
+                _result_date(succ, "early_finish")

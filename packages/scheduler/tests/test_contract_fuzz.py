@@ -1467,6 +1467,29 @@ _BASELINE = Project(
 _BASELINE_RESULT = schedule(_BASELINE)
 
 
+def _foreign_milestone_project(successor_id: str) -> Project:
+    """``_BASELINE`` plus a milestone whose successor ``_BASELINE_RESULT`` has no row for.
+
+    The successor is not a dependency of the queried ``t0``, so only the milestone
+    replay reads it (#5518).
+    """
+    return Project(
+        id="p",
+        name="p",
+        start_date=date(2026, 3, 2),
+        tasks=[
+            *_BASELINE.tasks,
+            Task(id="m", name="m", duration=timedelta(0)),
+            Task(id=successor_id, name=successor_id, duration=timedelta(0)),
+        ],
+        dependencies=[
+            *_BASELINE.dependencies,
+            Dependency(predecessor_id="m", successor_id=successor_id),
+        ],
+        calendar=Calendar(working_days=0b0011111),
+    )
+
+
 def _malformed_derive_project(kind: str) -> Project:
     """A project whose container schedule() refuses, built past the dataclass (#4837)."""
     project = Project(
@@ -1483,6 +1506,10 @@ def _malformed_derive_project(kind: str) -> Project:
     return project
 
 
+# #5518: a milestone elsewhere in the project has a successor the result never
+# scheduled. Both ids the nightly leaked as a bare KeyError.
+@example(project=_foreign_milestone_project("join"), task_id="t0", quantity=Quantity.EARLY_START)
+@example(project=_foreign_milestone_project("t4"), task_id="t0", quantity=Quantity.FREE_FLOAT)
 @example(
     project=Project(
         id="p",
@@ -1566,13 +1593,20 @@ _junk_knobs = st.one_of(
     st.lists(st.integers(), max_size=2),
 )
 
+# A large space of values every knob accepts. The accepted values inside ``_junk_knobs``
+# are a few dozen, which Hypothesis uses up well before the deep profile's 50000
+# examples and then draws only refused ones: 204 calls succeeded (#5518). ``flatmap``
+# keeps the two halves even; ``one_of`` would flatten the junk branches beside this one.
+_valid_knobs = st.integers(min_value=1_000, max_value=2**62)
+_knob_values = st.booleans().flatmap(lambda valid: _valid_knobs if valid else _junk_knobs)
 
-@given(
-    knob=st.sampled_from(
-        ["sensitivity_cap", "max_runs", "max_tasks", "max_lag_delta_cells", "max_index_cells"]
-    ),
-    value=_junk_knobs,
-)
+_KNOBS = ["sensitivity_cap", "max_runs", "max_tasks", "max_lag_delta_cells", "max_index_cells"]
+
+# Which knobs reached a successful call in the current run; the floor below reads it.
+_KNOBS_ACCEPTED: set[str] = set()
+
+
+@given(knob=st.sampled_from(_KNOBS), value=_knob_values)
 def test_monte_carlo_knobs_conform(knob: str, value: object) -> None:
     """monte_carlo's own cap parameters raise only a SchedulerError for any value.
 
@@ -1582,6 +1616,7 @@ def test_monte_carlo_knobs_conform(knob: str, value: object) -> None:
     _assert_conforms(
         "monte_carlo(knobs)",
         lambda: monte_carlo(_BASELINE, runs=8, seed=1, **{knob: value}),  # type: ignore[arg-type]
+        on_return=lambda _: _KNOBS_ACCEPTED.add(knob),
     )
 
 
@@ -1708,6 +1743,7 @@ _REACH_FLOORS: dict[str, tuple[Callable[[], None], float]] = {
 def test_zz_the_property_reaches_a_successful_engine_call(label: str) -> None:
     run_property, floor = _REACH_FLOORS[label]
     _REACH.pop(label, None)
+    _KNOBS_ACCEPTED.clear()
     run_property()
     calls, accepted = _REACH[label]
     print(f"{label}: {accepted}/{calls}")
@@ -1715,3 +1751,5 @@ def test_zz_the_property_reaches_a_successful_engine_call(label: str) -> None:
         f"{label}: only {accepted} of {calls} calls succeeded; the generator is refused "
         "before the engine, so the property cannot see a defect past the first validators"
     )
+    if label == "monte_carlo(knobs)":
+        assert set(_KNOBS) == _KNOBS_ACCEPTED, "a knob never reached the engine"

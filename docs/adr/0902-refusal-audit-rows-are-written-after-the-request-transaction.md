@@ -170,6 +170,10 @@ locks both before the head:
    would fail a write that is consistent by COMMIT. At the end of the request, a
    violation the settle raises is the one COMMIT would have raised, and it rolls the
    write back the same way.
+   *Amended by #5520:* `Task` querysets now lock `FOR NO KEY UPDATE` by default, which
+   does not conflict with `FOR KEY SHARE`, so a structural operation no longer closes
+   this cycle. The settle stays: a delete, an explicit `no_key=False` lock and the
+   lockers of other parent rows still take a conflicting lock.
 2. **Rows the chain row itself references** (`project`, `actor_token`, `principal`).
    `record_agent_action` takes `FOR KEY SHARE` on each non-null one before it locks the
    head (`lock_chain_references`). Without it a project or token held `FOR UPDATE`

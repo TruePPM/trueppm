@@ -23,8 +23,9 @@
 # What a pass proves, in order:
 #   1. The release rolls out and /api/v1/readyz is 200 before the failure.
 #   2. A Celery task round-trips (broker AND result backend) before the failure.
-#   3. The primary Sentinel names is killed (pod force-deleted); Sentinel names a
-#      DIFFERENT primary within FAILOVER_WINDOW.
+#   3. The primary Sentinel names is killed (pod force-deleted) and held down by
+#      cordoning the node; Sentinel names a DIFFERENT primary within
+#      FAILOVER_WINDOW. The node is then uncordoned so the old primary rejoins.
 #   4. /api/v1/readyz returns 200 again within FAILOVER_WINDOW of the kill.
 #   5. A Celery task submitted after the kill COMMAND was issued (its submit
 #      timestamp is checked against the epoch taken just before the kill command
@@ -254,6 +255,37 @@ print("celery-fail attempts=%d" % attempts)
 sys.exit(1)
 '
 
+# Holding the killed primary down (#5518). The StatefulSet recreates a
+# force-deleted pod within seconds -- before Sentinel's down-after window -- and
+# Sentinel then logs +reboot, keeps it primary and promotes nobody. Cordoning
+# the node leaves the replacement Pending until the promotion has been seen.
+# Containers already running are unaffected. Defined above the source guard so
+# the unit test can run them against a stub kubectl.
+cordoned_nodes=""
+
+cordon_nodes() {
+  cordoned_nodes="$(kubectl get nodes -o jsonpath='{.items[*].metadata.name}')"
+  [ -n "$cordoned_nodes" ] || return 1
+  # shellcheck disable=SC2086 # one word per node name
+  kubectl cordon $cordoned_nodes >&2
+}
+
+# Safe to call when nothing is cordoned, so the exit path can always call it.
+uncordon_nodes() {
+  [ -n "$cordoned_nodes" ] || return 0
+  # shellcheck disable=SC2086 # one word per node name
+  kubectl uncordon $cordoned_nodes >&2 || return 1
+  cordoned_nodes=""
+}
+
+# kill_primary <namespace> <pod>: cordon first, so the replacement cannot be
+# scheduled in the gap after the delete.
+kill_primary() {
+  cordon_nodes || return 1
+  log "force-deleting $1/$2 (nodes cordoned so it stays down until a promotion)"
+  kubectl delete pod -n "$1" "$2" --grace-period=0 --force >&2
+}
+
 if [ "${DRILL_SOURCE_ONLY:-0}" = "1" ]; then
   return 0 2>/dev/null || exit 0
 fi
@@ -383,6 +415,8 @@ cleanup() { log "deleting kind cluster '$CLUSTER'"; kind delete cluster --name "
 on_exit() {
   local rc=$?
   [ "$rc" -ne 0 ] && dump_diagnostics
+  # After the diagnostics, so they show the state the failure happened in.
+  uncordon_nodes || true
   cleanup
   exit "$rc"
 }
@@ -504,8 +538,7 @@ old_primary="$(current_primary_pod)"
 log "primary before failure: ${old_primary}"
 
 kill_epoch="$(date +%s)"
-log "force-deleting ${VALKEY_NS}/${old_primary}"
-kubectl delete pod -n "$VALKEY_NS" "$old_primary" --grace-period=0 --force >&2
+kill_primary "$VALKEY_NS" "$old_primary" || fail "could not take the primary '${old_primary}' down"
 
 # The Celery submit starts only AFTER the kill and keeps retrying across the
 # failover. The in-pod script refuses to count a task submitted before
@@ -523,6 +556,8 @@ poll_until "$FAILOVER_WINDOW" "$POLL_INTERVAL" promoted \
   || fail "Sentinel did not promote a different primary within ${FAILOVER_WINDOW}s (still '${old_primary}')"
 new_primary="$(current_primary_pod)"
 log "new primary: ${new_primary} (promoted ${POLL_ELAPSED}s after the kill)"
+# Only now may the old primary be rescheduled; section 5 asserts it rejoins.
+uncordon_nodes || fail "could not uncordon the node, so ${old_primary} cannot rejoin"
 
 # ---- 5. recovery assertions -----------------------------------------------
 remaining=$(( FAILOVER_WINDOW - ($(date +%s) - kill_epoch) ))

@@ -275,7 +275,7 @@ class BulkContext:
     request: Request
     caller_role: int
     caller: Any
-    #: Live rows this batch references, locked FOR UPDATE, keyed by ``str(pk)``.
+    #: Live rows this batch references, row-locked, keyed by ``str(pk)``.
     #: Includes create-op ids (ADR-0772): under the upsert branch a create id may
     #: resolve to an existing row, so it must be locked with the rest or the
     #: existence check and the write are a TOCTOU window.

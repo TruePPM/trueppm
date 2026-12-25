@@ -564,7 +564,7 @@ def _child_insert_race(hold_seconds: float = 1.5) -> dict[str, str]:
 
     def lock_task_then_append(locked: threading.Event) -> None:
         with transaction.atomic():
-            Task.objects.select_for_update().get(pk=task.pk)
+            Task.objects.select_for_update(no_key=False).get(pk=task.pk)
             locked.set()
             _write_row(token, project.pk)
 
@@ -577,9 +577,10 @@ def test_task_lock_racing_a_token_write_that_inserted_a_child_does_not_deadlock(
 
     A token write inserts a dependency on task T: the key-share lock on T is taken only
     when that deferred check runs. Left to COMMIT, it is requested while holding the
-    chain head, against a transaction that locked T FOR UPDATE (a structural operation,
-    a regroup) and is waiting on the head to append. The choke point settles the
-    deferred checks before it takes the head, so the lock on T is waited for first.
+    chain head, against a transaction that locked T FOR UPDATE and is waiting on the head
+    to append. Task locks default to FOR NO KEY UPDATE, so the race asks for the full
+    lock. The choke point settles the deferred checks before it takes the head, so the
+    lock on T is waited for first.
     """
 
     errors = _child_insert_race()
@@ -638,7 +639,7 @@ def _slip_pending_insert_race(hold_seconds: float = 1.5) -> dict[str, str]:
 
     def lock_task_then_append(locked: threading.Event) -> None:
         with transaction.atomic():
-            Task.objects.select_for_update().get(pk=task.pk)
+            Task.objects.select_for_update(no_key=False).get(pk=task.pk)
             locked.set()
             _write_row(token, project.pk)
 

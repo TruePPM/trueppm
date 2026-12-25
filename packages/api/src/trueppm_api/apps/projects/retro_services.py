@@ -149,8 +149,10 @@ def promote_retro_action_item(
         # Project lock first, then the item row (#4628 global lock order).
         lock_project_before_items(_project_id_of_item(action_item.pk))
         # Re-read with row lock; the in-memory action_item passed in may be stale.
+        # of=("self",) for the reason given in ``pull_carryover_item_to_sprint``: a bare
+        # lock would also take the joined source sprint, after the project.
         locked = (
-            RetroActionItem.objects.select_for_update()
+            RetroActionItem.objects.select_for_update(of=("self",))
             .select_related("retro__sprint__project")
             .get(pk=action_item.pk)
         )
