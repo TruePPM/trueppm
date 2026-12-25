@@ -73,8 +73,9 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
-from django.db import connection, models
+from django.db import OperationalError, connection, models, transaction
 from django.db.models import F, Value
 from django.db.models.functions import Greatest
 
@@ -385,7 +386,8 @@ def stamp_rows_with_sync_seq(
     this transaction's last task-row write and holds the project lock only until
     commit. A phase-status rollup that runs earlier in the same transaction still draws
     before it writes phase rows (tracked in #5235). Projects are visited in a total
-    order so two stampers cannot cycle on project rows either.
+    order so two stampers cannot cycle on project rows either. For rows the transaction
+    did not write, use :func:`restamp_rows`, which never waits for one.
 
     ``server_version`` is deliberately left alone: it counts saves 1:1 with history
     rows, and the field-level merge (ADR-0217) reads a version gap with no history
@@ -407,6 +409,130 @@ def stamp_rows_with_sync_seq(
         for start in range(0, len(pks), batch_size):
             model._base_manager.filter(pk__in=pks[start : start + batch_size]).update(sync_seq=seq)
     return seqs
+
+
+#: Tries at a deferred restamp before it is logged as lost (:class:`_Restamp`).
+_DEFERRED_RESTAMP_ATTEMPTS = 3
+
+
+class _Restamp:
+    """One :func:`restamp_rows` call, kept in the transaction's own commit hooks.
+
+    It does two jobs. As a **record** it says which rows this transaction has already
+    dealt with. Django drops a commit hook when the savepoint it was registered under
+    rolls back, and empties the list when the transaction ends, which is exactly when
+    the stamps themselves are undone or published. A set kept anywhere else would have
+    to rebuild that bookkeeping. As a **callback** it stamps the rows in ``deferred``,
+    which another transaction held when the call ran.
+    """
+
+    def __init__(self, model: Any, block: Any, pks: set[str], deferred: set[str]) -> None:
+        self.model = model
+        self.block = block
+        self.pks = pks
+        self.deferred = deferred
+
+    def __call__(self) -> None:
+        """Stamp the deferred rows in a transaction of their own, waiting for each lock.
+
+        The wait is safe here: nothing is held yet, and the rows are locked (in pk
+        order) before the draw locks the project, as ``save()`` does. A writer that
+        saves several rows can still form a cycle with it, so a lost deadlock is
+        retried. The write that asked for the restamp has committed, so a failure is
+        logged and never raised into its request.
+        """
+        if not self.deferred:
+            return
+        for attempt in range(1, _DEFERRED_RESTAMP_ATTEMPTS + 1):
+            try:
+                with transaction.atomic():
+                    rows = list(
+                        self.model._base_manager.select_for_update(no_key=True)
+                        .filter(pk__in=self.deferred)
+                        .order_by("pk")
+                        .values_list("pk", "project_id")
+                    )
+                    stamp_rows_with_sync_seq(self.model, rows)
+                return
+            except SoftTimeLimitExceeded:
+                raise
+            except Exception as exc:
+                if isinstance(exc, OperationalError) and attempt < _DEFERRED_RESTAMP_ATTEMPTS:
+                    continue
+                logger.exception(
+                    "deferred sync restamp failed for %s %s: offline clients keep the old "
+                    "rollup until the row or its subtree next changes",
+                    self.model.__name__,
+                    sorted(self.deferred),
+                )
+                return
+
+
+def _outermost_block() -> Any:
+    """The atomic block that is this connection's real transaction.
+
+    A test case wraps every request in one database transaction; its blocks are
+    skipped so that each request counts as the transaction it is in production.
+    """
+    for block in connection.atomic_blocks:
+        if not getattr(block, "_from_testcase", False):
+            return block
+    return None
+
+
+def restamp_rows(model: Any, pks: Iterable[Any]) -> None:
+    """Re-serve rows this transaction did **not** write to the delta pull, once each.
+
+    For a row whose read-time rollup changed because another row stopped pointing at
+    it: a task's former parent, the sprint it left. :func:`stamp_rows_with_sync_seq` is
+    for rows the caller already wrote, and so already has locked.
+
+    **It never waits for a row.** The caller's own saves have drawn from the project's
+    sequence, so it holds the project row, while a concurrent ``save()`` of one of these
+    rows holds that row and waits for the project. Waiting for the row here would close
+    the cycle and Postgres would abort one side. Taking the locks before the caller's
+    first write is not open either: the set is known only from what each write found,
+    row by row in a bulk request, and locking a row's ancestors after its siblings would
+    cycle with the restructures that lock a parent before its descendants. So free rows
+    are stamped at once (``SKIP LOCKED``), committing with the change that moved their
+    rollup, and only rows another transaction holds are left for :class:`_Restamp` to
+    stamp just after commit.
+
+    A deferred stamp can be lost only if the process dies between the commit and that
+    callback, or the callback fails, *and* the holder does not itself stamp the row. A
+    holder that saves it does: it waits for the project row, so it draws after this
+    commit and re-serves the row with the new rollup.
+
+    **Once per transaction is enough.** The first draw holds the project row until
+    commit, so no client can have a cursor at or above a value drawn here: a row stamped
+    early is delivered in its final state however much later in the transaction its
+    rollup moves again. A deferred row draws after the commit, above any cursor handed
+    out in between.
+    """
+    # Text, because callers hold a pk as a UUID or as the string they were sent.
+    wanted = {str(pk) for pk in pks}
+    if not wanted:
+        return
+    # atomic: a savepoint inside the writer's transaction; for a caller in autocommit it
+    # keeps the draw, the stamp and the record in one commit (#2617).
+    with transaction.atomic():
+        block = _outermost_block()
+        for _sids, func, *_ in connection.run_on_commit:
+            if isinstance(func, _Restamp) and func.model is model and func.block is block:
+                wanted -= func.pks
+                if not wanted:
+                    return
+        rows = list(
+            model._base_manager.select_for_update(skip_locked=True, no_key=True)
+            .filter(pk__in=wanted)
+            .order_by("pk")
+            .values_list("pk", "project_id")
+        )
+        if rows:
+            stamp_rows_with_sync_seq(model, rows)
+        deferred = wanted - {str(pk) for pk, _project_id in rows}
+        # on-commit-ok: stamps rows in its own transaction, no Celery dispatch
+        transaction.on_commit(_Restamp(model, block, wanted, deferred))
 
 
 def allocate(instance: Any) -> None:
