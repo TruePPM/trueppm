@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import {
@@ -21,7 +21,7 @@ vi.mock('@/api/client', () => ({
 }));
 
 let qc: QueryClient;
-let invalidate: ReturnType<typeof vi.spyOn>;
+let invalidate: MockInstance<QueryClient['invalidateQueries']>;
 function wrapper({ children }: { children: ReactNode }) {
   return createElement(QueryClientProvider, { client: qc }, children);
 }
@@ -36,6 +36,9 @@ beforeEach(() => {
 });
 
 const GROUPS_KEY = { queryKey: ['workspace-groups'] };
+/** Refetches of the group list alone; membership changes refresh other keys as well. */
+const groupRefetches = () =>
+  invalidate.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === 'workspace-groups').length;
 
 describe('workspace group mutations', () => {
   it('create posts the payload and refreshes the groups list', async () => {
@@ -87,7 +90,7 @@ describe('workspace group mutations', () => {
     });
     expect(postMock).toHaveBeenCalledWith('/workspace/groups/g1/members/', { user: '42' });
     expect(deleteMock).toHaveBeenCalledWith('/workspace/groups/g1/members/42/');
-    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(groupRefetches()).toBe(2);
   });
 
   it('grants and revokes project access at a conferred role', async () => {
@@ -102,6 +105,6 @@ describe('workspace group mutations', () => {
       role: 3,
     });
     expect(deleteMock).toHaveBeenCalledWith('/workspace/groups/g1/projects/p1/');
-    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(groupRefetches()).toBe(2);
   });
 });

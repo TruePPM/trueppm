@@ -1396,6 +1396,8 @@ export function useFlagForBacklog(sprintId: string | null | undefined) {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['sprint', sprintId, 'outcome'] });
+      // The server files the carried-forward story as a new backlog task.
+      invalidateGettingStarted(qc);
     },
   });
 }

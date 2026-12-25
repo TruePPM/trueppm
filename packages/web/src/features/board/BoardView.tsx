@@ -2522,6 +2522,7 @@ export function BoardView() {
     () => ({ cpOnly, dueSoonDays, mineActive, myResourceId, debtOnly, riskLinkedOnly }),
     [cpOnly, dueSoonDays, mineActive, myResourceId, debtOnly, riskLinkedOnly],
   );
+  const lensActive = laneFilterActive({ cpOnly, dueSoonDays, debtOnly, riskLinkedOnly });
   const { phaseTaskMap, mobileTasksByStatus, queueTasks, totalByStatus, myCountByStatus } =
     useBoardTaskMaps({
       phases,
@@ -3497,6 +3498,7 @@ export function BoardView() {
             methodology={methodology}
             boardCadence={boardCadence}
             queueTasks={queueTasks}
+            allTasks={tasks ?? []}
             phaseNameFor={(parentId) => phaseNameMap.get(parentId ?? 'root') ?? 'Project'}
             phaseColorFor={(parentId) => colorFor(parentId ?? 'root')}
             canReorder={canManageBacklog}
@@ -3556,11 +3558,13 @@ export function BoardView() {
               myTasksFilter.setEnabled(false);
               focusAfterFilterClear();
             }}
-            lanesFiltered={
-              phases.length > 0 &&
-              laneFilterActive({ cpOnly, dueSoonDays, debtOnly, riskLinkedOnly })
-            }
+            lanesFiltered={phases.length > 0 && lensActive}
+            lensActive={lensActive}
             onClearFilters={onClearLaneFilters}
+            backlogOnly={
+              phases.length === 0 &&
+              backlogTasks.some((t) => !selectedSprintId || t.sprintId === selectedSprintId)
+            }
             sprintScope={
               selectedSprintId && (tasks ?? []).some((t) => !t.isSummary)
                 ? {

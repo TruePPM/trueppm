@@ -7,10 +7,63 @@ import {
   type BoardCardScopeActions,
 } from '../BoardCard';
 import { MobileColumnStrip, type MobileColumnStripSegment } from '../MobileColumnStrip';
+import { Button } from '@/components/Button';
+import { useEmptyStateAnnouncement } from '@/components/emptyStateAnnouncements';
 import type { ProjectCustomField } from '@/hooks/useProjectCustomFields';
 import { wipState, wipTrend } from '../wip';
 import { selectRenderWindow, BOARD_RENDER_CEILING, RENDER_CEILING_STEP } from '../cellCap';
 import { WipBreachChip, WipTrendArrow } from './columnHeaderParts';
+
+const NO_MATCH = 'No tasks match these filters';
+
+/** Speaks through the shell's one polite region; mounted only while no card is left. */
+function NoMatchAnnouncement() {
+  useEmptyStateAnnouncement(NO_MATCH);
+  return null;
+}
+
+/**
+ * The phone board's one way out of a filter that emptied a column. It sits above the
+ * swiped columns, not in each empty one, so it is reachable from whichever is in view.
+ */
+function MobileFilterNotice({
+  allHidden,
+  onClearFilters,
+}: {
+  allHidden: boolean;
+  onClearFilters: () => void;
+}) {
+  return (
+    <div
+      data-testid="mobile-filter-notice"
+      className="flex flex-shrink-0 items-center justify-between gap-2 border-b border-neutral-border bg-neutral-surface-raised px-4 py-2"
+    >
+      <p className="m-0 text-xs text-neutral-text-secondary">
+        {allHidden ? `${NO_MATCH}.` : 'Filters are hiding every task in some columns.'}
+      </p>
+      {allHidden && <NoMatchAnnouncement />}
+      <Button variant="secondary" className="min-h-11 shrink-0" onClick={onClearFilters}>
+        Clear filters
+      </Button>
+    </div>
+  );
+}
+
+/** Copy for a column with no cards; only an unfiltered one may read as empty. */
+function emptyColumnCopy(
+  hidden: boolean,
+  lensActive: boolean,
+  readOnly: boolean,
+  canCompose: boolean,
+) {
+  if (hidden) {
+    return lensActive ? `${NO_MATCH}.` : 'No tasks in this column are assigned to you.';
+  }
+  if (readOnly) return 'Nothing here yet.';
+  return canCompose
+    ? 'Nothing here yet — tap Add task, or move a card here from its ··· menu.'
+    : 'Nothing here yet — move a card here from its ··· menu.';
+}
 
 interface MobileBoardProps {
   columns: {
@@ -22,6 +75,11 @@ interface MobileBoardProps {
   }[];
   /** Flat per-status task lists — phase grouping collapses on mobile. */
   tasksByStatus: Record<TaskStatus, Task[]>;
+  /** Counts before any lens: a column with a total but no cards was emptied by one. */
+  totalByStatus: Record<TaskStatus, number>;
+  /** A board lens other than "My tasks" is on; that one has its own clear in its banner. */
+  lensActive: boolean;
+  onClearFilters: () => void;
   density: BoardDensity;
   onMenuMove: (task: Task, newStatus: TaskStatus) => void;
   focusedCardId: string | null;
@@ -69,6 +127,9 @@ interface MobileBoardProps {
 export function MobileBoard({
   columns,
   tasksByStatus,
+  totalByStatus,
+  lensActive,
+  onClearFilters,
   density,
   onMenuMove,
   focusedCardId,
@@ -135,6 +196,10 @@ export function MobileBoard({
     return () => observer.disconnect();
   }, [columns.length]);
 
+  const isHidden = (status: TaskStatus) =>
+    (tasksByStatus[status]?.length ?? 0) === 0 && totalByStatus[status] > 0;
+  const showFilterNotice = lensActive && columns.some((c) => isHidden(c.status));
+
   const renderCards = (status: TaskStatus, cards: Task[]) =>
     selectRenderWindow(cards, {
       limit: limits[status] ?? BOARD_RENDER_CEILING,
@@ -161,6 +226,12 @@ export function MobileBoard({
       <div className="flex-shrink-0 bg-neutral-surface border-b border-neutral-border">
         <MobileColumnStrip segments={segments} activeIndex={activeIndex} onJump={jumpToColumn} />
       </div>
+      {showFilterNotice && (
+        <MobileFilterNotice
+          allHidden={segments.every((s) => s.count === 0)}
+          onClearFilters={onClearFilters}
+        />
+      )}
       <div
         ref={scrollerRef}
         data-testid="mobile-board-scroller"
@@ -217,14 +288,12 @@ export function MobileBoard({
               </div>
               {cards.length === 0 ? (
                 <div
-                  className="flex items-center justify-center py-10 text-center text-sm text-neutral-text-disabled"
-                  role="status"
+                  className={`flex items-center justify-center py-10 text-center text-sm ${isHidden(col.status) ? 'text-neutral-text-secondary' : 'text-neutral-text-disabled'}`}
+                  // A filtered board announces once, through the notice above; a
+                  // status per emptied column would repeat it.
+                  role={isHidden(col.status) ? undefined : 'status'}
                 >
-                  {readOnly
-                    ? 'Nothing here yet.'
-                    : canCompose
-                      ? 'Nothing here yet — tap Add task, or move a card here from its ··· menu.'
-                      : 'Nothing here yet — move a card here from its ··· menu.'}
+                  {emptyColumnCopy(isHidden(col.status), lensActive, readOnly, canCompose)}
                 </div>
               ) : (
                 win.visible.map((task) => (

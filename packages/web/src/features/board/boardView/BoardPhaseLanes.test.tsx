@@ -48,6 +48,35 @@ describe('BoardPhaseLanes empty states (#1413 E2)', () => {
     renderEmpty({ mineActive: true, filtered: true });
     expect(buttons()).toEqual(['Clear filters']);
   });
+
+  it('backlog only: names the backlog, and keeps the ways to add work', () => {
+    renderEmpty({ backlogOnly: true });
+    expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+    expect(buttons()).toEqual(['+ Add task', 'Open the schedule']);
+  });
+
+  it('backlog only: a viewer gets the statement with no action row', () => {
+    renderEmpty({ backlogOnly: true, canCreate: false });
+    expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+    expect(buttons()).toEqual([]);
+  });
+
+  it.each([
+    [{ name: 'Sprint 4', label: 'sprint' }, 'Every card in Sprint 4 is in the backlog'],
+    [{ label: 'iteration' }, 'Every card in this iteration is in the backlog'],
+  ])('backlog only, scoped to %o', (scope, title) => {
+    renderEmpty({ backlogOnly: true, sprintScope: { ...scope, onShowAll: vi.fn() } });
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(buttons()).toEqual(['Show all tasks']);
+  });
+
+  it('a filter wins over backlog only, and backlog only wins over "My tasks"', () => {
+    const { unmount } = renderEmpty({ backlogOnly: true, filtered: true });
+    expect(buttons()).toEqual(['Clear filters']);
+    unmount();
+    renderEmpty({ backlogOnly: true, mineActive: true });
+    expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+  });
 });
 
 describe('laneFilterActive', () => {

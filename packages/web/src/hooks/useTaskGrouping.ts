@@ -16,6 +16,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 
 /**
  * Why the server left a selected row out of the new phase.
@@ -247,6 +248,11 @@ export function useUngroupTasks(projectId: string | null) {
         return asRefusal(error);
       }
     },
-    onSuccess: () => invalidateRestructure(queryClient, projectId),
+    onSuccess: () => {
+      invalidateRestructure(queryClient, projectId);
+      // Dissolving the phase deletes its row and every dependency drawn to it, which
+      // may have been the project's only one. Grouping adds a row above existing ones.
+      invalidateGettingStarted(queryClient);
+    },
   });
 }

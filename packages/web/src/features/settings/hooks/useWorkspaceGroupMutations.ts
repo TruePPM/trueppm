@@ -1,5 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 
 interface CreateGroupPayload {
   name: string;
@@ -12,6 +13,16 @@ interface UpdateGroupPayload {
   name?: string;
   description?: string;
   lead?: string | null;
+}
+
+/**
+ * After a change to who is in a group, or which projects it opens. The server rebuilds
+ * the members' project memberships from that, the caller's own included, so the
+ * checklist facts can move although no membership endpoint was called.
+ */
+function invalidateGroupAccess(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: ['workspace-groups'] });
+  invalidateGettingStarted(queryClient);
 }
 
 export function useCreateGroup() {
@@ -46,9 +57,7 @@ export function useDeleteGroup() {
     mutationFn: async (groupId: string) => {
       await apiClient.delete(`/workspace/groups/${groupId}/`);
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['workspace-groups'] });
-    },
+    onSuccess: () => invalidateGroupAccess(queryClient),
   });
 }
 
@@ -69,9 +78,7 @@ export function useAddGroupMember() {
       const res = await apiClient.post(`/workspace/groups/${groupId}/members/`, { user: userId });
       return res.data as unknown;
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['workspace-groups'] });
-    },
+    onSuccess: () => invalidateGroupAccess(queryClient),
   });
 }
 
@@ -81,9 +88,7 @@ export function useRemoveGroupMember() {
     mutationFn: async ({ groupId, userId }: RemoveGroupMemberPayload) => {
       await apiClient.delete(`/workspace/groups/${groupId}/members/${userId}/`);
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['workspace-groups'] });
-    },
+    onSuccess: () => invalidateGroupAccess(queryClient),
   });
 }
 
@@ -114,9 +119,7 @@ export function useGrantGroupProject() {
       });
       return res.data as unknown;
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['workspace-groups'] });
-    },
+    onSuccess: () => invalidateGroupAccess(queryClient),
   });
 }
 
@@ -127,8 +130,6 @@ export function useRevokeGroupProject() {
     mutationFn: async ({ groupId, projectId }: RevokeGroupProjectPayload) => {
       await apiClient.delete(`/workspace/groups/${groupId}/projects/${projectId}/`);
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['workspace-groups'] });
-    },
+    onSuccess: () => invalidateGroupAccess(queryClient),
   });
 }

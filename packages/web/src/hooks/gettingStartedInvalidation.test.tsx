@@ -28,13 +28,28 @@ import {
 } from '@/features/settings/hooks/useWorkspaceInvites';
 import { useAddMember } from '@/features/settings/hooks/useAddMember';
 import { useRemoveMember } from '@/features/settings/hooks/useRemoveMember';
+import {
+  useAddGroupMember,
+  useCreateGroup,
+  useDeleteGroup,
+  useGrantGroupProject,
+  useRemoveGroupMember,
+  useRevokeGroupProject,
+  useUpdateGroup,
+} from '@/features/settings/hooks/useWorkspaceGroupMutations';
 import { useBatchPull } from '@/features/programs/backlog/hooks/useBatchPull';
 import { usePullItem } from '@/features/programs/backlog/hooks/usePullItem';
 import { useProjectPhases } from '@/hooks/useProjectPhases';
 import { useResolvePendingDependency } from '@/hooks/useCrossProjectReview';
 import { useCsvImportStatus } from '@/hooks/useCsvImport';
 import { useImportRequestOutcome } from '@/hooks/useImportRequests';
-import { usePromoteRetroActionItem, usePullCarryoverToSprint } from '@/hooks/useSprints';
+import { usePromoteSprintToMilestone } from '@/hooks/usePromoteMilestone';
+import {
+  useFlagForBacklog,
+  usePromoteRetroActionItem,
+  usePullCarryoverToSprint,
+} from '@/hooks/useSprints';
+import { useGroupTasks, useUngroupTasks } from '@/hooks/useTaskGrouping';
 import {
   useRemoveWorkspaceMember,
   useUpdateWorkspaceMember,
@@ -171,6 +186,26 @@ const refetching: [string, () => { mutate: (v: never) => void; isSuccess: boolea
   ['resend every invite', () => useResendAllInvites() as never, undefined],
   ['add a project member', () => useAddMember(P) as never, { user: '7', role: 1 }],
   ['remove a project member', () => useRemoveMember(P) as never, 'm1'],
+  ['add a group member', () => useAddGroupMember() as never, { groupId: 'g1', userId: '7' }],
+  ['remove a group member', () => useRemoveGroupMember() as never, { groupId: 'g1', userId: '7' }],
+  [
+    'grant a group a project',
+    () => useGrantGroupProject() as never,
+    { groupId: 'g1', projectId: P, role: 100 },
+  ],
+  [
+    'revoke a group project',
+    () => useRevokeGroupProject() as never,
+    { groupId: 'g1', projectId: P },
+  ],
+  ['delete a group', () => useDeleteGroup() as never, 'g1'],
+  [
+    'promote a sprint to a new milestone',
+    () => usePromoteSprintToMilestone(P) as never,
+    { sprintId: 's1' },
+  ],
+  ['ungroup a phase', () => useUngroupTasks(P) as never, 't1'],
+  ['flag a story for the backlog', () => useFlagForBacklog('s1') as never, { outcomeId: 'o1' }],
   ['add a phase', () => useProjectPhases(P).create as never, { name: 'Phase 1' }],
   ['remove a phase', () => useProjectPhases(P).remove as never, 'ph1'],
   [
@@ -208,6 +243,13 @@ describe('getting-started checklist freshness', () => {
       'toggle task complete',
       () => useToggleComplete() as never,
       { id: 't1', projectId: P, percent_complete: 100 },
+    ],
+    ['create a group', () => useCreateGroup() as never, { name: 'G' }],
+    ['edit a group', () => useUpdateGroup() as never, { id: 'g1', name: 'H' }],
+    [
+      'group tasks under a new phase',
+      () => useGroupTasks(P) as never,
+      { taskIds: ['t1'], name: 'Phase' },
     ],
     ['set definition of ready', () => useSetDor(P) as never, { taskId: 't1', dor: 'ready' }],
     ['change a member role', () => useUpdateWorkspaceMember() as never, { userId: '7', role: 2 }],

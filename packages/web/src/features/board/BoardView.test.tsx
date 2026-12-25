@@ -2380,6 +2380,26 @@ describe('mobile snap-scroll board', () => {
     renderBoard();
     expect(screen.queryByRole('group', { name: 'Alpha Platform Upgrade swimlane' })).toBeNull();
   });
+
+  it('says a filter emptied the columns, with one Clear filters for the whole board', async () => {
+    const user = userEvent.setup();
+    mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, taskType: 'task' as const }));
+    renderBoard();
+    expect(screen.queryByTestId('mobile-filter-notice')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Board secondary controls' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Tech-debt only/ }));
+
+    const scroller = screen.getByTestId('mobile-board-scroller');
+    expect(within(scroller).getAllByText('No tasks match these filters.').length).toBeGreaterThan(
+      1,
+    );
+    expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(1);
+    expect(within(scroller).queryByRole('button', { name: 'Clear filters' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.queryByText(/No tasks match these filters/)).toBeNull();
+    expect(document.activeElement).toHaveAccessibleName(/filter/i);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -2463,6 +2483,31 @@ describe('queue layout', () => {
     expect(screen.getByTestId('queue-row-t7')).toBeInTheDocument();
     // … and the phase-grid swimlane is not rendered in queue mode.
     expect(screen.queryByRole('group', { name: 'Alpha Platform Upgrade swimlane' })).toBeNull();
+  });
+
+  it('says a filter hid everything, and Clear filters brings the queue back', async () => {
+    const user = userEvent.setup();
+    mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, taskType: 'task' as const }));
+    renderBoard();
+    await user.click(screen.getByRole('button', { name: 'Tech-debt only' }));
+    expect(screen.getByText('No tasks match these filters')).toBeInTheDocument();
+    expect(screen.queryByText(/No tasks yet/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.queryByTestId('queue-empty')).toBeNull();
+    expect(document.activeElement).toHaveAccessibleName(/filter/i);
+  });
+
+  it("says the tasks are other people's when only My tasks hides them", async () => {
+    const user = userEvent.setup();
+    mockMyTasksFilter = { ...mockMyTasksFilter, enabled: true };
+    renderBoard();
+    expect(screen.getByText('None of your tasks are in the queue')).toBeInTheDocument();
+    expect(screen.queryByText(/No tasks yet/)).toBeNull();
+    await user.click(
+      within(screen.getByTestId('queue-empty')).getByRole('button', { name: 'Show all tasks' }),
+    );
+    expect(mockMyTasksFilter.setEnabled).toHaveBeenCalledWith(false);
   });
 });
 
@@ -2902,6 +2947,65 @@ describe('empty-state create affordance', () => {
       renderBoardAt('/board?sprint=s1');
       expect(screen.getByText('No tasks yet on this board')).toBeInTheDocument();
       expect(screen.queryByText(/No tasks in Sprint 1/)).toBeNull();
+    });
+  });
+
+  // Epic and assignee grouping draw no lane for backlog cards, unlike phase grouping,
+  // so a board that holds only backlog cards has no lanes while the rail shows them.
+  describe.each(['epic', 'assignee'])('grouped by %s, every card in the backlog', (groupBy) => {
+    beforeEach(() => {
+      localStorage.setItem('trueppm.board.toolbarPrefs.v1', JSON.stringify({ groupBy }));
+      mockSprints = [
+        { id: 's1', name: 'Sprint 1', state: 'ACTIVE', goal: '' },
+        { id: 's2', name: 'Sprint 2', state: 'PLANNED', goal: '' },
+      ];
+    });
+    afterEach(() => {
+      mockSprints = [];
+      localStorage.removeItem('trueppm.board.toolbarPrefs.v1');
+    });
+    const backlogIn = (sprintId: string | null) =>
+      FIXTURE_TASKS.filter((t) => !t.isSummary).map((t) => ({
+        ...t,
+        taskType: 'task' as const,
+        status: 'BACKLOG' as const,
+        sprintId,
+      }));
+
+    it('the whole project: points at the backlog, not at a first task', () => {
+      mockSprints = []; // an active sprint would be preselected as the scope
+      mockTasks = backlogIn(null);
+      renderBoard();
+      expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+      expect(screen.queryByText(/No tasks yet on this board/)).toBeNull();
+      expect(screen.queryByText(/Add your first task/)).toBeNull();
+      expect(screen.getByRole('button', { name: '+ Add task' })).toBeInTheDocument();
+    });
+
+    it('one sprint: does not deny the backlog cards that are assigned to it', async () => {
+      const user = userEvent.setup();
+      mockTasks = backlogIn('s1');
+      renderBoardAt('/board?sprint=s1');
+      expect(screen.getByText('Every card in Sprint 1 is in the backlog')).toBeInTheDocument();
+      expect(screen.queryByText(/none are assigned to this/)).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Show all tasks' }));
+      expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+    });
+
+    it('one sprint whose backlog cards all belong elsewhere still reads as empty', () => {
+      mockTasks = backlogIn('s2');
+      renderBoardAt('/board?sprint=s1');
+      expect(screen.getByText('No tasks in Sprint 1')).toBeInTheDocument();
+      expect(screen.queryByText(/is in the backlog/)).toBeNull();
+    });
+
+    it('My tasks is not blamed: turning it off would bring back no lane', () => {
+      mockSprints = []; // an active sprint would be preselected as the scope
+      mockTasks = backlogIn(null);
+      mockMyTasksFilter = { ...mockMyTasksFilter, enabled: true };
+      renderBoard();
+      expect(screen.getByText('Every card on this board is in the backlog')).toBeInTheDocument();
+      expect(screen.queryByText(/No tasks assigned to you/)).toBeNull();
     });
   });
 

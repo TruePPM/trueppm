@@ -75,6 +75,11 @@ interface EmptyLanesProps {
    * renders without a QueryClient in its unit tests.
    */
   sprintScope?: { name?: string; label: string; onShowAll: () => void } | null;
+  /**
+   * Every card in scope is a backlog card. Epic and assignee grouping draw no lane
+   * for those, so the board is bare beside a full backlog rail.
+   */
+  backlogOnly?: boolean;
   canCreate: boolean;
   onAddTask: () => void;
   /**
@@ -96,10 +101,21 @@ function EmptyLanes({
   filtered,
   onClearFilters,
   sprintScope,
+  backlogOnly = false,
   canCreate,
   onAddTask,
   onOpenSchedule,
 }: EmptyLanesProps) {
+  const createActions = canCreate ? (
+    <>
+      <Button onClick={onAddTask}>+ Add task</Button>
+      {onOpenSchedule && (
+        <Button variant="secondary" onClick={onOpenSchedule}>
+          Open the schedule
+        </Button>
+      )}
+    </>
+  ) : undefined;
   // Before "My tasks": with both on, "Show all tasks" alone would leave the
   // other lens hiding everything.
   if (filtered) {
@@ -113,6 +129,27 @@ function EmptyLanes({
           <Button variant="secondary" onClick={onClearFilters}>
             Clear filters
           </Button>
+        }
+      />
+    );
+  }
+  // Before "My tasks": with no lanes at all, turning that lens off brings none back.
+  if (backlogOnly) {
+    const scope = sprintScope ? sprintScope.name || `this ${sprintScope.label}` : 'on this board';
+    return (
+      <EmptyState
+        className="h-full bg-neutral-surface"
+        icon={BoardIcon}
+        title={`Every card ${sprintScope ? 'in ' : ''}${scope} is in the backlog`}
+        description="Cards appear here once they leave the backlog."
+        action={
+          sprintScope ? (
+            <Button variant="secondary" onClick={sprintScope.onShowAll}>
+              Show all tasks
+            </Button>
+          ) : (
+            createActions
+          )
         }
       />
     );
@@ -171,18 +208,7 @@ function EmptyLanes({
       icon={BoardIcon}
       title="No tasks yet on this board"
       description="Add your first task — it will appear here and across every view."
-      action={
-        canCreate ? (
-          <>
-            <Button onClick={onAddTask}>+ Add task</Button>
-            {onOpenSchedule && (
-              <Button variant="secondary" onClick={onOpenSchedule}>
-                Open the schedule
-              </Button>
-            )}
-          </>
-        ) : undefined
-      }
+      action={createActions}
     />
   );
 }

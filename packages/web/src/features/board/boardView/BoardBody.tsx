@@ -45,6 +45,8 @@ interface BoardBodyProps {
 
   // Queue layout
   queueTasks: Task[];
+  /** The project's tasks before any lens; tells a filtered queue from an empty one. */
+  allTasks: Task[];
   phaseNameFor: (parentId: string | null) => string;
   phaseColorFor: (parentId: string | null) => string;
   canReorder: boolean;
@@ -121,7 +123,14 @@ interface BoardBodyProps {
   onAddTaskEmptyBoard: () => void;
   /** A lens other than "My tasks" hid every lane (drives the filtered-empty state). */
   lanesFiltered: boolean;
+  /**
+   * A lens other than "My tasks" is on. Unlike `lanesFiltered` it does not depend on
+   * the desktop grouping having lanes, so the queue and phone layouts can use it.
+   */
+  lensActive: boolean;
   onClearFilters: () => void;
+  /** No lanes because every card in scope is in the backlog; see `EmptyLanes`. */
+  backlogOnly: boolean;
   /** The board is sprint-scoped and the sprint holds no tasks; see `EmptyLanes`. */
   sprintScope?: { name?: string; label: string; onShowAll: () => void } | null;
   /** Absent when the project has no rows at all. */
@@ -145,6 +154,7 @@ export function BoardBody(props: BoardBodyProps) {
     methodology,
     boardCadence,
     queueTasks,
+    allTasks,
     phaseNameFor,
     phaseColorFor,
     canReorder,
@@ -197,7 +207,9 @@ export function BoardBody(props: BoardBodyProps) {
     onShowAllTasks,
     onAddTaskEmptyBoard,
     lanesFiltered,
+    lensActive,
     onClearFilters,
+    backlogOnly,
     sprintScope,
     onOpenSchedule,
   } = props;
@@ -210,6 +222,10 @@ export function BoardBody(props: BoardBodyProps) {
       {!facetZeroMatch && effectiveLayout === 'queue' && (
         <QueueLayout
           tasks={queueTasks}
+          allTasks={allTasks}
+          lensActive={lensActive}
+          onClearFilters={onClearFilters}
+          onShowAllTasks={onShowAllTasks}
           phaseNameFor={phaseNameFor}
           phaseColorFor={phaseColorFor}
           focusedCardId={focusedCardId}
@@ -266,6 +282,9 @@ export function BoardBody(props: BoardBodyProps) {
           // entry per status here rather than paging through lanes.
           columns={statusColumns(COLUMNS)}
           tasksByStatus={mobileTasksByStatus}
+          totalByStatus={totalByStatus}
+          lensActive={lensActive}
+          onClearFilters={onClearFilters}
           density={density}
           onMenuMove={onMenuMove}
           focusedCardId={focusedCardId}
@@ -328,6 +347,7 @@ export function BoardBody(props: BoardBodyProps) {
           onAddTaskEmptyBoard={onAddTaskEmptyBoard}
           lanesFiltered={lanesFiltered}
           onClearFilters={onClearFilters}
+          backlogOnly={backlogOnly}
           sprintScope={sprintScope}
           onOpenSchedule={onOpenSchedule}
         />
@@ -343,6 +363,8 @@ type BoardDesktopGridProps = Omit<
   | 'isMobile'
   | 'onSwitchToQueue'
   | 'queueTasks'
+  | 'allTasks'
+  | 'lensActive'
   | 'phaseNameFor'
   | 'canReorder'
   | 'onReorderGroup'
@@ -411,6 +433,7 @@ function BoardDesktopGrid({
   onAddTaskEmptyBoard,
   lanesFiltered,
   onClearFilters,
+  backlogOnly,
   sprintScope,
   onOpenSchedule,
 }: BoardDesktopGridProps) {
@@ -505,6 +528,7 @@ function BoardDesktopGrid({
             onAddTask={onAddTaskEmptyBoard}
             filtered={lanesFiltered}
             onClearFilters={onClearFilters}
+            backlogOnly={backlogOnly}
             sprintScope={sprintScope}
             onOpenSchedule={onOpenSchedule}
           />

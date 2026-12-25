@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+import { expectNoA11yViolations } from './fixtures/a11y';
 import { DEFAULT_USER } from './fixtures/api-mocks';
 
 /**
@@ -15,9 +16,14 @@ const WORKSPACE_ADMIN = 300;
 interface Options {
   projectCount?: number;
   refuseSave?: boolean;
+  /** All three rows done. */
+  finished?: boolean;
 }
 
-async function setup(page: Page, { projectCount = 1, refuseSave = false }: Options = {}) {
+async function setup(
+  page: Page,
+  { projectCount = 1, refuseSave = false, finished = false }: Options = {},
+) {
   const state = { dismissed: false };
   const json = (body: unknown, status = 200) => ({
     status,
@@ -80,10 +86,10 @@ async function setup(page: Page, { projectCount = 1, refuseSave = false }: Optio
     route.fulfill(
       json({
         project_count: projectCount,
-        teammate_invited: false,
+        teammate_invited: finished,
         schedule_project_id: projectCount > 0 ? PROJECT_ID : null,
-        schedule_has_items: false,
-        schedule_has_dependencies: false,
+        schedule_has_items: finished,
+        schedule_has_dependencies: finished,
       }),
     ),
   );
@@ -133,6 +139,34 @@ test.describe('Getting-started checklist, desktop', () => {
     await expect(panel(page)).toBeVisible();
   });
 
+  for (const theme of ['light', 'dark'] as const) {
+    test(`finished, ${theme}: three done rows, no links, and a menu row that says so`, async ({
+      page,
+    }, testInfo) => {
+      // Tall enough that the sidebar navigation above the panel does not scroll. At 720px it
+      // does, and with nothing pinned it holds only text, so axe reports a scroll region a
+      // keyboard cannot reach. That is a known gap in the sidebar on short windows, and this
+      // test does not cover it.
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+      await page.emulateMedia({ colorScheme: theme });
+      await setup(page, { finished: true });
+      await page.goto('/me/work');
+
+      await expect(panel(page).getByText('3 of 3 done')).toBeVisible();
+      await expect(page.locator('html')).toHaveClass(
+        theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/,
+      );
+      await expect(panel(page).getByRole('listitem').filter({ hasText: 'Done' })).toHaveCount(3);
+      await expect(panel(page).getByRole('link')).toHaveCount(0);
+      await expect(panel(page).getByRole('button')).toHaveText(['Dismiss']);
+      await expectNoA11yViolations(page, testInfo);
+
+      await accountButton(page).click();
+      await expect(page.getByRole('button', { name: 'Getting started · all done' })).toBeVisible();
+    });
+  }
+
   test('a workspace with no projects shows no checklist and no menu row', async ({ page }) => {
     await setup(page, { projectCount: 0 });
     await page.goto('/me/work');
@@ -167,7 +201,9 @@ test.describe('Getting-started checklist, phone', () => {
 
     await page.goto(`/projects/${PROJECT_ID}/board`);
     await accountButton(page).click();
-    await expect(page.getByRole('button', { name: /Keyboard shortcuts|Log out|Sign out/ }).first()).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /Keyboard shortcuts|Log out|Sign out/ }).first(),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: /^Getting started/ })).toHaveCount(0);
   });
 });

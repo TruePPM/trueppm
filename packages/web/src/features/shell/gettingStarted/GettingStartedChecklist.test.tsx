@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -58,6 +58,12 @@ beforeEach(() => {
   useGettingStartedFocusStore.setState({ focusRequested: false });
 });
 
+const FINISHED = {
+  teammate_invited: true,
+  schedule_has_items: true,
+  schedule_has_dependencies: true,
+};
+
 describe('GettingStartedChecklist', () => {
   it('renders a named section with three rows, the counter, and no live region', async () => {
     renderWithProvidersAndRouter(<GettingStartedChecklist />);
@@ -75,6 +81,22 @@ describe('GettingStartedChecklist', () => {
     // Dismiss is the last focusable control (D10).
     const focusables = region.querySelectorAll('a, button');
     expect(focusables[focusables.length - 1]).toHaveTextContent('Dismiss');
+  });
+
+  it('finished: every row reads done, nothing links on, and Dismiss is the one control', async () => {
+    h.get.mockImplementation(() => Promise.resolve({ data: { ...h.facts, ...FINISHED } }));
+    renderWithProvidersAndRouter(<GettingStartedChecklist />);
+    expect(await screen.findByText('3 of 3 done')).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: 'Getting started' });
+    const rows = within(region).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).toHaveTextContent(/Done/);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(
+      within(region)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Dismiss']);
   });
 
   // The workspace ladder has three tiers; a project Viewer or contributor reaches
@@ -250,6 +272,16 @@ describe('GettingStartedMenuRow', () => {
         getting_started_dismissed: false,
       }),
     );
+    act(() => release());
+  });
+
+  it('finished: the row stays, and says there is nothing left', async () => {
+    h.get.mockImplementation(() => Promise.resolve({ data: { ...h.facts, ...FINISHED } }));
+    const release = useGettingStartedFocusStore.getState().addHost();
+    renderWithProvidersAndRouter(<GettingStartedMenuRow onClose={() => {}} className="" />);
+    expect(
+      await screen.findByRole('button', { name: 'Getting started · all done' }),
+    ).toBeInTheDocument();
     act(() => release());
   });
 

@@ -241,6 +241,68 @@ describe('QueueLayout', () => {
     expect(screen.queryByTestId('queue-layout')).toBeNull();
   });
 
+  describe('why the queue is empty', () => {
+    const open = makeTask({ id: 'a', status: 'NOT_STARTED' });
+    const held = makeTask({ id: 'h', status: 'ON_HOLD' });
+    const onClearFilters = vi.fn();
+    const onShowAllTasks = vi.fn();
+    const show = (allTasks: Task[], lensActive: boolean) =>
+      render(
+        <QueueLayout
+          {...BASE_PROPS}
+          now={NOW}
+          tasks={[]}
+          allTasks={allTasks}
+          lensActive={lensActive}
+          onClearFilters={onClearFilters}
+          onShowAllTasks={onShowAllTasks}
+        />,
+      );
+
+    it('a filter hides rows: says so and offers Clear filters', () => {
+      show([open], true);
+      expect(screen.getByText('No tasks match these filters')).toBeInTheDocument();
+      expect(screen.queryByText(/No tasks yet/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(onClearFilters).toHaveBeenCalledOnce();
+    });
+
+    it('only My tasks hides rows: offers Show all tasks', () => {
+      show([open], false);
+      expect(screen.getByText('None of your tasks are in the queue')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Show all tasks' }));
+      expect(onShowAllTasks).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['every task is on hold', [held], false],
+      [
+        'the only task was completed long ago',
+        [
+          makeTask({
+            id: 'c',
+            status: 'COMPLETE',
+            actualFinish: '2020-01-01',
+            finish: '2020-01-01',
+          }),
+        ],
+        false,
+      ],
+      // Clearing the filter would still leave the queue empty, so it is not offered.
+      ['a filter is on but nothing would list without it', [held], true],
+    ])('%s: says the project has tasks, with no button', (_name, tasks, lensActive) => {
+      show(tasks, lensActive);
+      expect(screen.getByText('Nothing in the queue right now')).toBeInTheDocument();
+      expect(screen.queryByText(/No tasks yet/)).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('a project holding only a summary row is still a first run', () => {
+      show([makeTask({ id: 's', status: 'NOT_STARTED', isSummary: true })], true);
+      expect(screen.getByText('No tasks yet')).toBeInTheDocument();
+    });
+  });
+
   it('renders task names through QueueRow within their groups', () => {
     render(
       <QueueLayout

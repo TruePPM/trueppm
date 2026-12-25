@@ -19,7 +19,9 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { BuildModeRowMenu, type RowMenuItem } from '@/features/schedule/buildMode';
 import type { Task, TaskReadiness, TaskStatus } from '@/types';
 import { ReadinessChip } from './ReadinessChip';
-import { ExternalLinkIcon, MilestoneIcon, WarningIcon } from '@/components/Icons';
+import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/EmptyState';
+import { BoardIcon, ExternalLinkIcon, MilestoneIcon, WarningIcon } from '@/components/Icons';
 
 /**
  * Per-row promote/demote wiring passed down from the board. `null` when the row
@@ -583,8 +585,86 @@ export function QueueRow({
 // QueueLayout — sticky group headers, four sections, replaces the body.
 // ---------------------------------------------------------------------------
 
+interface QueueEmptyProps {
+  /** The project's tasks before any lens. */
+  allTasks: Task[];
+  now?: Date;
+  lensActive: boolean;
+  onClearFilters?: () => void;
+  onShowAllTasks?: () => void;
+}
+
+/** 44px on a phone, where the queue is the default layout; the normal size above it. */
+const QUEUE_EMPTY_BUTTON = 'min-h-11 md:min-h-0';
+
+/**
+ * Why the queue has no rows. A lens is the reason only if the same tasks would list
+ * without it, so that is what decides, not whether a lens is on: clearing one would
+ * bring nothing back when every task is on hold. The queue ignores the board's sprint
+ * scope, so a sprint is never the reason.
+ */
+function QueueEmpty({
+  allTasks,
+  now,
+  lensActive,
+  onClearFilters,
+  onShowAllTasks,
+}: QueueEmptyProps) {
+  const hiddenByLens = groupTasksForQueue(allTasks, now).some((g) => g.tasks.length > 0);
+  if (hiddenByLens && lensActive) {
+    return (
+      <EmptyState
+        icon={BoardIcon}
+        title="No tasks match these filters"
+        description="The queue has tasks, but the filters you have on hide all of them."
+        action={
+          <Button variant="secondary" className={QUEUE_EMPTY_BUTTON} onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    );
+  }
+  if (hiddenByLens) {
+    return (
+      <EmptyState
+        icon={BoardIcon}
+        title="None of your tasks are in the queue"
+        description="My tasks is on, so the queue hides tasks assigned to other people or to nobody."
+        action={
+          <Button variant="secondary" className={QUEUE_EMPTY_BUTTON} onClick={onShowAllTasks}>
+            Show all tasks
+          </Button>
+        }
+      />
+    );
+  }
+  if (allTasks.some((t) => !t.isSummary)) {
+    return (
+      <EmptyState
+        icon={BoardIcon}
+        title="Nothing in the queue right now"
+        description="This project has tasks, but the queue leaves out tasks on hold and tasks completed more than 2 weeks ago."
+      />
+    );
+  }
+  return (
+    <EmptyState
+      icon={BoardIcon}
+      title="No tasks yet"
+      description="Create tasks to see them in the queue."
+    />
+  );
+}
+
 export interface QueueLayoutProps {
   tasks: Task[];
+  /** The project's tasks before any lens; defaults to `tasks` (nothing is hidden). */
+  allTasks?: Task[];
+  /** A board lens other than "My tasks" is on. */
+  lensActive?: boolean;
+  onClearFilters?: () => void;
+  onShowAllTasks?: () => void;
   /** Resolves a phase summary task ID (or 'root') to a display name. */
   phaseNameFor: (parentId: string | null) => string;
   /** Resolves a phase summary task ID (or 'root') to a deterministic color. */
@@ -614,6 +694,10 @@ const REORDERABLE_GROUPS = new Set<QueueGroupKey>(['nextUp', 'inFlight']);
 
 export function QueueLayout({
   tasks,
+  allTasks = tasks,
+  lensActive = false,
+  onClearFilters,
+  onShowAllTasks,
   phaseNameFor,
   phaseColorFor,
   focusedCardId,
@@ -634,12 +718,14 @@ export function QueueLayout({
         data-testid="queue-empty-scroll"
       >
         {header}
-        <div
-          className="flex items-center justify-center py-16 text-neutral-text-secondary text-sm"
-          role="status"
-          data-testid="queue-empty"
-        >
-          No tasks yet. Create tasks to see them in the queue.
+        <div data-testid="queue-empty">
+          <QueueEmpty
+            allTasks={allTasks}
+            now={now}
+            lensActive={lensActive}
+            onClearFilters={onClearFilters}
+            onShowAllTasks={onShowAllTasks}
+          />
         </div>
       </div>
     );

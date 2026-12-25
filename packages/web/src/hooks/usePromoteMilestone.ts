@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { ApiSprint } from '@/types';
 
 /**
@@ -35,10 +36,7 @@ interface ApiErrorBody {
 /** Narrow an unknown mutation error to the ADR-0106 already-bound 409. */
 export function isSprintAlreadyBound(err: unknown): boolean {
   const e = err as { response?: { status?: number; data?: ApiErrorBody } };
-  return (
-    e?.response?.status === 409 &&
-    e?.response?.data?.code === SPRINT_ALREADY_BOUND
-  );
+  return e?.response?.status === 409 && e?.response?.data?.code === SPRINT_ALREADY_BOUND;
 }
 
 export interface PromotePayload {
@@ -83,8 +81,10 @@ export function usePromoteSprintToMilestone(projectId: string | null | undefined
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
-      // A create+bind mints a new milestone task; refresh the schedule too.
+      // A create+bind mints a new milestone task, which can be the project's first;
+      // refresh the schedule and the checklist too.
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -97,10 +97,7 @@ export function useUnbindSprintMilestone(projectId: string | null | undefined) {
   const queryClient = useQueryClient();
   return useMutation<ApiSprint, unknown, { sprintId: string }>({
     mutationFn: async ({ sprintId }) => {
-      const res = await apiClient.post<ApiSprint>(
-        `/sprints/${sprintId}/unbind-milestone/`,
-        {},
-      );
+      const res = await apiClient.post<ApiSprint>(`/sprints/${sprintId}/unbind-milestone/`, {});
       return res.data;
     },
     onSuccess: () => {
