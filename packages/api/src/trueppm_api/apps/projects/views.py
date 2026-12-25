@@ -17043,9 +17043,9 @@ def _dependency_activity_events(
 
     **Cross-project guard (ADR-0120):** an edge's far endpoint can live in a project the
     caller is not a member of, and this endpoint only authorized the current task's
-    project. The far task's name is rendered only when the caller can access its project;
-    otherwise ``other_task_name`` is null (direction + dep_type still shown), closing the
-    cross-project title-leak vector.
+    project. The far task's id and name are returned only when the caller can read its
+    project; otherwise ``other_task_id`` and ``other_task_name`` are null (direction and
+    dep_type are still shown). See :func:`_far_endpoint_labeler`.
     """
     from django.db.models import Q
 

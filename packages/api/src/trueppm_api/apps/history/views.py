@@ -364,6 +364,8 @@ class ProjectChangelogView(APIView):
     (``role >= Role.ADMIN``); the
     ``user=`` filter is likewise honored only for those callers, so the feed can
     never be turned into a per-person activity tracker by a lower-privilege reader.
+    The ``predecessor`` and ``successor`` values of a dependency change also read
+    "Hidden" when they point at a task in a project the reader has no access to.
 
     Query params:
         since        ISO-8601 datetime; inclusive lower bound on the change time.

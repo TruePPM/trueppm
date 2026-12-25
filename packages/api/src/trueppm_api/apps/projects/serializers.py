@@ -9786,6 +9786,10 @@ class CycleDetectedError(Exception):
 def _cycle_readable_project_ids(request: Any, project_ids: set[Any]) -> set[Any]:
     """The subset of ``project_ids`` whose tasks a cycle refusal may name (#4588).
 
+    Read paths use it too, to decide which related task ids and names a response
+    carries (dependency activity events, project changelog link ends and other
+    cross-project task references).
+
     A cross-project edge is cycle-checked over the whole program (ADR-0120 D1),
     so the cycle path can run through tasks the caller cannot read — in a third
     project, or in an endpoint project the caller reaches only through a

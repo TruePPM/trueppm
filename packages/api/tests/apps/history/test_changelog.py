@@ -1040,3 +1040,7 @@ def test_repointed_link_lists_only_readable_task_ids(
     ]
     assert change["new"] == str(other.pk)
     assert change["old"] == (str(far.pk) if member_of_far_project else None)
+    if member_of_far_project:
+        assert "old_display" not in change
+    else:
+        assert change["old_display"] == "Hidden"
