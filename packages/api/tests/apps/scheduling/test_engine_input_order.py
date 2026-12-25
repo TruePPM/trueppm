@@ -1,12 +1,16 @@
 """The engine document does not depend on the order Postgres returns rows (#5329).
 
-``input_hash`` and the Monte Carlo seed are derived from ``Project.to_dict()``, where
-list order counts. An unordered SELECT follows physical row order, which any UPDATE
-changes, so an unchanged plan could hash differently.
+``input_hash`` is derived from ``Project.to_dict()``, where list order counts. An
+unordered SELECT follows physical row order, which any UPDATE changes, so an
+unchanged plan could hash differently. The Monte Carlo seed (``_mc_input_seed``)
+sorts tasks and dependencies itself; calendar exceptions and velocity inputs reach
+it in the order read. The velocity summary and baseline preview stamp their own
+lists, so those are held to the same rule.
 
-Each test rewrites one row (a real UPDATE, which moves its tuple) and reads again.
-The planner is pinned to sequential scans so that move is visible to an unordered
-query whatever the table statistics say.
+Each test changes where rows sit and reads again: ``_move`` rewrites one row (a
+real UPDATE, which usually moves its tuple) and ``_lay_out`` rewrites a whole table
+in ``id`` order. The planner is pinned to sequential scans so that either is visible
+to an unordered query whatever the table statistics say.
 """
 
 from __future__ import annotations
@@ -24,7 +28,10 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects import schedule_whatif
+from trueppm_api.apps.projects.baselines import preview
 from trueppm_api.apps.projects.models import (
+    Baseline,
+    BaselineTask,
     Calendar,
     CalendarException,
     Dependency,
@@ -36,6 +43,10 @@ from trueppm_api.apps.projects.models import (
     Task,
 )
 from trueppm_api.apps.projects.program_schedule import gather_program_schedule
+from trueppm_api.apps.projects.services import (
+    velocity_bands_for_projects_unfiltered,
+    velocity_summary_unfiltered,
+)
 from trueppm_api.apps.scheduling import tasks as sched_tasks
 from trueppm_api.apps.scheduling.answer_stamp import canonical_input_hash
 from trueppm_api.apps.scheduling.views import _build_cpm_sched_project
@@ -56,6 +67,22 @@ def _sequential_scans() -> None:
 def _move(row: Any, field: str = "id") -> None:
     """Rewrite ``row`` unchanged, which gives it a new place in the heap."""
     type(row).objects.filter(pk=row.pk).update(**{field: F(field)})
+
+
+def _lay_out(model: Any, direction: str) -> None:
+    """Rewrite ``model``'s table in ``id`` order, ``ASC`` or ``DESC``.
+
+    Unlike :func:`_move`, this does not depend on where Postgres finds free space,
+    so a query with no tie-break reads tied rows in opposite orders for the two.
+    """
+    table = connection.ops.quote_name(model._meta.db_table)
+    with connection.cursor() as cursor:
+        # CLUSTER refuses a table with deferred foreign key checks still pending.
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute(f"CREATE INDEX engine_order_layout ON {table} (id {direction})")
+        cursor.execute(f"CLUSTER {table} USING engine_order_layout")
+        cursor.execute("DROP INDEX engine_order_layout")
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
 
 
 def _id(n: int) -> uuid.UUID:
@@ -190,15 +217,17 @@ def test_the_recalculation_schedules_the_same_document_after_rows_move(
 ) -> None:
     project = _project()
     _, edges = _chain(project)
-    tied = [
-        Task.objects.create(id=_id(n), project=project, name="Same", duration=1) for n in (4, 3)
-    ]
+    for n in (4, 3):  # tied on WBS path and name
+        _task(project, n)
     # The first run writes the outputs and the driving flags.
     sched_tasks._run_schedule(str(project.pk))
     seen = _engine_inputs(monkeypatch)
     sched_tasks._run_schedule(str(project.pk))
-    for row in (*edges, *tied):
+    for row in edges:
         _move(row)
+        sched_tasks._run_schedule(str(project.pk))
+    for direction in ("ASC", "DESC"):
+        _lay_out(Task, direction)
         sched_tasks._run_schedule(str(project.pk))
     assert len(seen) == 5
     for after in seen[1:]:
@@ -211,14 +240,17 @@ def test_the_program_pass_merges_the_same_document_after_rows_move(
     program = Program.objects.create(name="P")
     members = [_project(id=_id(n), name="Twin", program=program) for n in (200, 100)]
     _, edges = _chain(members[0])
-    tied = [
-        Task.objects.create(id=_id(n), project=members[1], name="Same", duration=1) for n in (4, 3)
-    ]
+    for n in (4, 3):  # tied on WBS path and name
+        _task(members[1], n)
     seen = _engine_inputs(monkeypatch)
     gather_program_schedule(program)
-    for row in (*members, *edges, *tied):
+    for row in (*members, *edges):
         _move(row)
         gather_program_schedule(program)
+    for direction in ("ASC", "DESC"):
+        _lay_out(Task, direction)
+        gather_program_schedule(program)
+    assert len(seen) == 7
     for after in seen[1:]:
         _assert_unmoved(seen[0], after)
 
@@ -307,3 +339,55 @@ def test_tied_external_predecessors_keep_the_pass_over_them(
     for row in preds:
         _move(row)
         assert _passes() == before
+
+
+def test_sprints_tied_on_closed_at_keep_the_velocity_summary_and_bands() -> None:
+    """Nine tied sprints, so the eight-sprint window has to leave one out."""
+    project = _project()
+    for n in range(1, 10):
+        Sprint.objects.create(
+            id=_id(n),
+            project=project,
+            name=f"S{n}",
+            start_date=START,
+            finish_date=date(2026, 3, 13),
+            state=SprintState.COMPLETED,
+            completed_points=n * n,
+        )
+
+    def _read() -> tuple[dict[str, Any], dict[str, Any]]:
+        # velocity-unfiltered-ok: row order is under test, not the audience gate.
+        summary = velocity_summary_unfiltered(project.pk)
+        return summary, velocity_bands_for_projects_unfiltered([project.pk])
+
+    reads = []
+    for direction in ("ASC", "DESC"):
+        _lay_out(Sprint, direction)
+        reads.append(_read())
+    (summary, bands), (summary_after, bands_after) = reads
+    assert len(summary["sprints"]) == 8
+    assert summary_after == summary
+    assert bands_after == bands
+    assert bands[str(project.pk)]["rolling_avg_points"] == summary["rolling_avg_points"]
+
+
+def test_milestones_tied_on_wbs_path_and_name_keep_the_baseline_preview() -> None:
+    project = _project()
+    baseline = Baseline.objects.create(project=project, name="v1", is_active=True)
+    for n in (2, 1):
+        row = _task(
+            project, n, duration=0, is_milestone=True, early_start=START, early_finish=START
+        )
+        BaselineTask.objects.create(
+            baseline=baseline,
+            task_id=row.pk,
+            start=date(2026, 2, 2),
+            finish=date(2026, 2, 2),
+            duration=0,
+        )
+    reads = []
+    for direction in ("ASC", "DESC"):
+        _lay_out(Task, direction)
+        reads.append(preview(project, baseline, commitment_moved=False).as_dict())
+    assert len(reads[0]["milestones_moved"]) == 2
+    _assert_unmoved(reads[0], reads[1])

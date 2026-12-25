@@ -33,7 +33,6 @@ from time import perf_counter
 from typing import TYPE_CHECKING, Any, NoReturn
 from uuid import UUID
 
-from django.db.models import Prefetch
 from rest_framework.exceptions import APIException
 
 if TYPE_CHECKING:
@@ -404,7 +403,7 @@ def gather_program_schedule(
     from trueppm_scheduler.models import DependencyType
     from trueppm_scheduler.models import Project as SchedProject
 
-    from trueppm_api.apps.projects.models import Dependency, EstimationMode, Task
+    from trueppm_api.apps.projects.models import Dependency, EstimationMode
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
     from trueppm_api.apps.scheduling.services import build_children_map, recalc_tasks_prefetch
 

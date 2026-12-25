@@ -58,7 +58,8 @@ MIN_CLOSED_SPRINTS_FOR_SUGGESTION = 3
 
 #: The order every engine input reads tasks in: ``Task.Meta.ordering`` with ``id`` to
 #: break ties (two rows with no ``wbs_path`` and one name), so an unchanged plan
-#: builds the same engine document, ``input_hash`` and Monte Carlo seed (#5329).
+#: builds the same engine document and ``input_hash`` (#5329). The Monte Carlo seed
+#: does not depend on it: ``_mc_input_seed`` sorts the task list itself.
 ENGINE_TASK_ORDER = (WbsSortKey("wbs_path"), "name", "id")
 
 #: A DISPATCHED outbox row older than this is treated as dead, not in flight:
@@ -1130,7 +1131,8 @@ def recalc_tasks_prefetch() -> Any:
     """The ``Prefetch`` a recalculation loads a project's tasks through (#3831).
 
     Same rows as a plain ``prefetch_related("tasks")`` (the related manager's own
-    filter still applies), minus :data:`RECALC_DEFERRED_TASK_FIELDS`.
+    filter still applies), minus :data:`RECALC_DEFERRED_TASK_FIELDS`, in
+    :data:`ENGINE_TASK_ORDER`, which is the order of the engine document's task list.
 
     Returns:
         A ``Prefetch`` for the ``tasks`` reverse relation.
@@ -1139,7 +1141,8 @@ def recalc_tasks_prefetch() -> Any:
 
     from trueppm_api.apps.projects.models import Task
 
-    return Prefetch("tasks", queryset=Task._default_manager.defer(*RECALC_DEFERRED_TASK_FIELDS))
+    queryset = Task._default_manager.defer(*RECALC_DEFERRED_TASK_FIELDS)
+    return Prefetch("tasks", queryset=queryset.order_by(*ENGINE_TASK_ORDER))
 
 
 def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any]:

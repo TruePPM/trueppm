@@ -101,7 +101,7 @@ def build_sched_deps(project_pk: str, included_ids: set[str]) -> list[Any]:
     implies (#3532).
     """
     # Ordered because list order is part of the engine document, and so of
-    # ``input_hash`` and the Monte Carlo seed (#5329).
+    # ``input_hash`` (#5329). The Monte Carlo seed sorts dependencies itself.
     db_deps = (
         Dependency.live.filter(predecessor__project_id=project_pk)
         .only("id", "predecessor_id", "successor_id", "dep_type", "lag")

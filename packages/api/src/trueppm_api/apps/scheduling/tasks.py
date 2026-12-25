@@ -2123,7 +2123,6 @@ def _run_schedule(
     run_snapshot_at = _tz.now()
     from time import perf_counter
 
-    from django.db.models import Prefetch
     from trueppm_scheduler.engine import schedule
     from trueppm_scheduler.models import Dependency as SchedDependency
     from trueppm_scheduler.models import DependencyType
@@ -2138,7 +2137,6 @@ def _run_schedule(
     )
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
     from trueppm_api.apps.scheduling.services import (
-        ENGINE_TASK_ORDER,
         apply_summary_rollups,
         build_sched_graph,
         build_sched_tasks,

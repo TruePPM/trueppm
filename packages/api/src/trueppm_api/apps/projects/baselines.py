@@ -341,6 +341,8 @@ def preview(project: Project, active: Baseline | None, *, commitment_moved: bool
     API never reimplements engine math). ``delta_days`` is the plain shown-day
     difference of the two finishes, in calendar days.
     """
+    from trueppm_api.apps.scheduling.services import ENGINE_TASK_ORDER
+
     from . import amend
 
     finish_from = baseline_finish(active)
@@ -356,8 +358,10 @@ def preview(project: Project, active: Baseline | None, *, commitment_moved: bool
         if active is not None
         else {}
     )
+    # Total order: ``milestones_moved`` is a stamped list (#5329).
     live = list(
         Task.objects.filter(project_id=project.pk, is_deleted=False)
+        .order_by(*ENGINE_TASK_ORDER)
         .annotate(_span_start=Coalesce("scheduled_start", "early_start", output_field=DateField()))
         .values("id", "name", "is_milestone", "_span_start", "early_finish")
     )
