@@ -1,0 +1,1 @@
+- A `register_initiator_rule` hook lets an owning app set who may see who started a background run of its task type.
