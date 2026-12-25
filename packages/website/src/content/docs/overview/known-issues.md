@@ -326,20 +326,15 @@ version* produced the number, inline on the answer itself.
 
 ## Findability and filtering
 
-Filtering matured on the Board first and will reach the other views unevenly. Label
-filtering reached the Table/Grid and the Product Backlog in 0.4; the Schedule does
-not have it, and today no view except the Board can save a filter by name.
+Today no view except the Board can save a filter by name. The
+[shared task filter](/features/filtering/) will reach the Grid, Board and Schedule in 0.5;
+saved views are not part of it.
 
 | Issue | Symptom | Fix planned for |
 |---|---|---|
-| [#2443](https://gitlab.com/trueppm/trueppm/-/issues/2443) | The Schedule is the only task view with no label filter — the Board, Table/Grid, and Product Backlog all get one with 0.4, the Gantt does not | 0.5 |
-| [#2444](https://gitlab.com/trueppm/trueppm/-/issues/2444) | The Schedule has no text search and no owner/status filter — you cannot find a task on the Gantt | 0.5 |
 | [#2445](https://gitlab.com/trueppm/trueppm/-/issues/2445) | Saved views are Board-only; Grid, Schedule, Backlog and My Work cannot save a named filter | 0.5 |
-| [#2443](https://gitlab.com/trueppm/trueppm/-/issues/2443) | Filter state does not survive a view switch, and the vocabulary differs per view | 0.5 |
 
-**What to do:** until these land, use the Board or Table/Grid when you need to find or
-filter tasks, and keep a saved filter on the Board if you need it again. Each row is
-tracked by the issue it links; all are planned for 0.5.
+**What to do:** keep a saved filter on the Board if you need it again.
 
 ## Performance and scale
 

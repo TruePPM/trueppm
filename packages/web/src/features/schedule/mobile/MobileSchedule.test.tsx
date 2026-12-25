@@ -15,6 +15,7 @@ import { renderWithProvidersAndRouter as render } from '@/test/utils';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Task } from '@/types';
 import { useScheduleStore } from '@/stores/scheduleStore';
+import { classifyScheduleRows } from '../scheduleRowFilter';
 import { MobileSchedule } from './MobileSchedule';
 
 const { patchMock, postMock } = vi.hoisted(() => ({
@@ -278,8 +279,9 @@ describe('MobileSchedule', () => {
 
   describe('shell v2 on a phone (#5106)', () => {
     const v2 = (over: Partial<NonNullable<ComponentProps<typeof MobileSchedule>['v2']>> = {}) => ({
-      criticalOnly: false,
       milestonesOnly: false,
+      onlyMatching: false,
+      rowFilter: classifyScheduleRows([], null),
       todaySignal: 0,
       legend: <ul aria-label="Schedule legend" />,
       ...over,
@@ -296,11 +298,43 @@ describe('MobileSchedule', () => {
       expect(screen.queryByRole('button', { name: /^Task$/ })).not.toBeInTheDocument();
     });
 
-    it('Critical only and Milestones only narrow the rows', () => {
-      const { rerender } = renderSchedule({ tasks, v2: v2({ criticalOnly: true }) });
+    it('dims what the filter does not match, and removes it only on request', () => {
+      const rowFilter = classifyScheduleRows(tasks, new Set(['a']));
+      const { rerender } = renderSchedule({ tasks, v2: v2({ rowFilter }) });
+      const open = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) });
+      expect(open('Paint fence')).toHaveAccessibleDescription("doesn't match filter");
+      expect(open('Pour footings')).not.toHaveAttribute('aria-description');
+      const bar = open('Paint fence').closest('li')!.querySelector('.ring-inset');
+      expect(bar).toHaveClass('opacity-[0.42]');
+      const view = (over: Parameters<typeof v2>[0]) => (
+        <MobileSchedule
+          tasks={tasks}
+          projectId="p1"
+          readOnly={false}
+          isLoading={false}
+          error={null}
+          onAddTask={noop}
+          effectiveMethodology="HYBRID"
+          v2={v2(over)}
+        />
+      );
+      rerender(view({ rowFilter, onlyMatching: true }));
       expect(screen.getByText('Pour footings')).toBeInTheDocument();
       expect(screen.queryByText('Paint fence')).not.toBeInTheDocument();
-      expect(screen.queryByText('Handover')).not.toBeInTheDocument();
+    });
+
+    it('never fades a critical bar’s outline', () => {
+      const rowFilter = classifyScheduleRows(tasks, new Set(['b']));
+      renderSchedule({ tasks, v2: v2({ rowFilter }) });
+      const bar = screen
+        .getByRole('button', { name: /^Pour footings,/ })
+        .closest('li')!
+        .querySelector('.ring-semantic-critical');
+      expect(bar).not.toHaveClass('opacity-[0.42]');
+    });
+
+    it('Milestones only narrows the rows', () => {
+      const { rerender } = renderSchedule({ tasks, v2: v2() });
       rerender(
         <MobileSchedule
           tasks={tasks}

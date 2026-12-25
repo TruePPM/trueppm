@@ -278,13 +278,12 @@ test.describe('Board My tasks filter (#198)', () => {
     // Both cards render — the board is not pre-filtered to a lens with zero matches.
     await expect(page.getByText('Bob Build')).toBeVisible();
 
-    // Shell v2 has no My tasks pill: "Me" is an Assignee option in the Filter menu.
-    // The lens is off when the Filter trigger carries no active count ("Filter · 1").
+    // Shell v2 has no My tasks pill: "Mine" is a preset in the Filter panel.
+    // The lens is off when the Filter button carries no active count ("Filter, 1 active").
     const filter = page
       .getByRole('toolbar', { name: 'Board controls' })
-      .getByRole('button', { name: 'Filter cards' });
+      .getByRole('button', { name: 'Filter', exact: true });
     await expect(filter).toBeVisible();
-    await expect(filter).toHaveText('Filter');
 
     // No "Filter: My tasks" lens banner/chip.
     await expect(page.getByText('Filter: My tasks')).toHaveCount(0);

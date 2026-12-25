@@ -398,6 +398,14 @@ from trueppm_api.apps.projects.summary_link_guard import (
 from trueppm_api.apps.projects.task_bulk import (
     BulkOutcome,
 )
+from trueppm_api.apps.projects.task_filters import (
+    INVALID_FILTER_VALUE_CODE,
+    SHARED_FILTER_PARAMETERS,
+    TaskMatchIdsSerializer,
+    apply_shared_filters,
+    flag_is_on,
+    task_is_blocked_expr,
+)
 from trueppm_api.apps.projects.task_keyset import (
     CURSOR_PARAM,
     KEYSET_MODE_PARAM,
@@ -413,6 +421,7 @@ from trueppm_api.apps.scheduling.finish_reading import FINISH_READING_FIELDS
 from trueppm_api.apps.scheduling.models import ScheduleRequestReason
 from trueppm_api.apps.scheduling.services import (
     collect_recalculates,
+    overdue_q,
     project_today,
     project_todays,
     project_zone,
@@ -5759,12 +5768,7 @@ def annotate_tasks_queryset(
             Subquery(predecessor_count_subq, output_field=IntegerField()),
             0,
         ),
-        is_blocked=Exists(
-            Dependency.objects.filter(
-                successor=OuterRef("pk"),
-                is_deleted=False,
-            ).exclude(predecessor__status=TaskStatus.COMPLETE)
-        ),
+        is_blocked=task_is_blocked_expr(),
         linked_risks_count=Coalesce(
             Subquery(linked_risks_count_subq, output_field=IntegerField()),
             0,
@@ -6344,8 +6348,9 @@ def _is_truthy(raw: str) -> bool:
 
 
 def _filter_task_scalars(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
-    """Apply the single-value equality filters.
+    """Apply the single-value equality filters outside the shared vocabulary.
 
+    The keys the Grid, Board, Schedule and MCP share live in ``task_filters``.
     ``?type=`` is the ADR-0178 / #1076 task-type filter backing the board tech-debt
     toggle. Like ``?status=``, an unrecognized value is a 400: an empty list read as
     "no such tasks" (#4662).
@@ -6356,13 +6361,6 @@ def _filter_task_scalars(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
     short_id = params.get("short_id")
     if short_id:
         qs = qs.filter(short_id=short_id.upper())
-    is_critical = params.get("is_critical")
-    if is_critical is not None:
-        qs = qs.filter(is_critical=_is_truthy(is_critical))
-    status = params.get("status")
-    if status:
-        _require_known_value("status", status, TaskStatus.values)
-        qs = qs.filter(status=status)
     task_type = params.get("type")
     if task_type:
         _require_known_value("type", task_type, TaskType.values)
@@ -6393,37 +6391,6 @@ def _filter_task_scalars(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
     return qs
 
 
-def _filter_tasks_mine(qs: QuerySet[Task], params: Any, user: Any) -> QuerySet[Task]:
-    """``?mine=true`` — tasks the requesting user is assigned to via ``Resource.user``.
-
-    ``Resource.user`` is the only identity test: a resource with no linked user never
-    matches, even on an equal email, because email is mutable and not an identity.
-    An ``Exists`` subquery (not a join + ``.distinct()``) keeps one row per task
-    without de-duplicating the fully annotated Task row before LIMIT (#4608).
-    """
-    from trueppm_api.apps.resources.models import TaskResource
-
-    mine = params.get("mine")
-    if not mine or not _is_truthy(mine):
-        return qs
-
-    return qs.filter(Exists(TaskResource.objects.filter(resource__user=user, task=OuterRef("pk"))))
-
-
-def _filter_tasks_by_sprint(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
-    """Sprint membership (ADR-0037 Q5).
-
-    ``?sprint=<uuid>`` selects that sprint; the literal ``?sprint=none`` selects
-    sprint-less tasks — the project backlog.
-    """
-    sprint_filter = params.get("sprint")
-    if sprint_filter == "none":
-        return qs.filter(sprint__isnull=True)
-    if sprint_filter:
-        return qs.filter(sprint_id=sprint_filter)
-    return qs
-
-
 def _filter_tasks_by_parent(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
     """``?parent=<uuid>`` — the drawer-created subtasks of one task (ADR-0060 #308)."""
     parent_filter = params.get("parent")
@@ -6435,38 +6402,6 @@ def _filter_tasks_by_parent(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
     return qs.filter(wbs_path__descendant_or_equal=parent_path, is_subtask=True).exclude(
         pk=parent_filter
     )
-
-
-def _filter_tasks_by_labels(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
-    """``?labels=<id>[,<id>…]`` — tasks carrying ANY of the given labels (#2331).
-
-    OR semantics, mirroring the Board's ``?fl=`` facet. Labels are project-scoped,
-    so a caller only ever matches labels on projects they can already see — no
-    extra scoping needed. An ``Exists`` subquery (not a join + ``.distinct()``) keeps a
-    task with two matching labels to one row without de-duplicating the annotated
-    Task row (#4608).
-
-    Each id is validated as a UUID first: an unvalidated string passed into a UUID
-    ``__in`` lookup raises at query time and surfaces as a 500 the UUID-only
-    exception handler doesn't map (#2213 class), so a malformed id must return a
-    clean 400 here instead.
-    """
-    labels_param = params.get("labels")
-    if not labels_param:
-        return qs
-
-    label_ids: list[uuid.UUID] = []
-    for chunk in labels_param.split(","):
-        raw = chunk.strip()
-        if not raw:
-            continue
-        try:
-            label_ids.append(uuid.UUID(raw))
-        except ValueError:
-            raise DRFValidationError({"labels": "Each label must be a valid UUID."}) from None
-    if not label_ids:
-        return qs
-    return qs.filter(Exists(TaskLabel.objects.filter(task=OuterRef("pk"), label_id__in=label_ids)))
 
 
 def _filter_tasks_by_ids(qs: QuerySet[Task], params: Any) -> QuerySet[Task]:
@@ -7650,6 +7585,31 @@ _TASK_WRITE_CONFLICT = PolymorphicProxySerializer(
 )
 
 
+#: ``GET /tasks/`` answers one of two shapes: a page of rows, or with ``ids_only=1`` the
+#: match set. The page is spelled out because a union cannot reference the envelope the
+#: paginator would otherwise generate.
+_TASK_LIST_RESPONSE = PolymorphicProxySerializer(
+    component_name="TaskListResponse",
+    serializers=[
+        inline_serializer(
+            name="PaginatedTaskList",
+            fields={
+                "count": serializers.IntegerField(
+                    required=False,
+                    help_text="Total matching rows. Omitted when `pagination=keyset`.",
+                ),
+                "next": serializers.URLField(allow_null=True, required=False),
+                "previous": serializers.URLField(allow_null=True, required=False),
+                "results": TaskSerializer(many=True),
+            },
+        ),
+        TaskMatchIdsSerializer,
+    ],
+    resource_type_field_name=None,
+    many=False,
+)
+
+
 @extend_schema_view(
     update=extend_schema(
         # TaskWriteResponse, not Task: a successful write can carry a ``warnings`` array
@@ -7719,6 +7679,15 @@ _TASK_WRITE_CONFLICT = PolymorphicProxySerializer(
         },
     ),
     list=extend_schema(
+        responses={
+            200: _TASK_LIST_RESPONSE,
+            400: validation_envelope_400(
+                "A filter value is malformed. The body is keyed by the parameter; the "
+                "shared filter keys add `code: invalid_filter_value`: "
+                '`{"due": "Unknown value. Valid values: overdue.", '
+                '"code": "invalid_filter_value"}`.'
+            ),
+        },
         parameters=[
             OpenApiParameter(
                 name="project",
@@ -7727,27 +7696,13 @@ _TASK_WRITE_CONFLICT = PolymorphicProxySerializer(
                 required=False,
                 description="Filter to tasks in this project.",
             ),
+            *SHARED_FILTER_PARAMETERS,
             OpenApiParameter(
                 name="short_id",
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
                 required=False,
                 description="Filter by short_id (case-insensitive; matched upper-cased).",
-            ),
-            OpenApiParameter(
-                name="is_critical",
-                type=OpenApiTypes.BOOL,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description="Filter to critical-path tasks when true (true/1).",
-            ),
-            OpenApiParameter(
-                name="status",
-                type=OpenApiTypes.STR,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                enum=TaskStatus.values,
-                description="Filter by task status. Exact; an unknown value is a 400.",
             ),
             OpenApiParameter(
                 name="type",
@@ -7758,27 +7713,6 @@ _TASK_WRITE_CONFLICT = PolymorphicProxySerializer(
                 description=(
                     "Filter by task type. Exact; an unknown value is a 400. "
                     "Backs the board tech-debt filter (ADR-0178, #1076)."
-                ),
-            ),
-            OpenApiParameter(
-                name="mine",
-                type=OpenApiTypes.BOOL,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description=(
-                    "When true (true/1), return only tasks the requesting user is "
-                    "assigned to (via Resource.user; an unlinked resource never matches)."
-                ),
-            ),
-            OpenApiParameter(
-                name="sprint",
-                type=OpenApiTypes.STR,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description=(
-                    "Sprint membership filter. A sprint UUID returns only tasks in "
-                    "that sprint; the literal 'none' returns only sprint-less tasks "
-                    "(project backlog)."
                 ),
             ),
             OpenApiParameter(
@@ -7826,18 +7760,6 @@ _TASK_WRITE_CONFLICT = PolymorphicProxySerializer(
                     "rollup, so `is_cpm_rollup=false` is the leaf set the status summary "
                     "counts critical and at-risk work over. Pair it with `is_subtask=false` "
                     "to count each chain once (#5225)."
-                ),
-            ),
-            OpenApiParameter(
-                name="labels",
-                type=OpenApiTypes.STR,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description=(
-                    "Comma-separated label UUIDs. Returns tasks carrying ANY of the "
-                    "given labels (OR), mirroring the board's label facet. Labels are "
-                    "project-scoped, so matches stay within projects you can see. A "
-                    "malformed UUID returns 400."
                 ),
             ),
             OpenApiParameter(
@@ -8057,22 +7979,26 @@ class TaskViewSet(
     # from a method other than the one that assigns it.
     _task_count_base_queryset: QuerySet[Task]
 
-    def get_queryset(self) -> QuerySet[Task]:
-        # Each query param is an independent narrowing, applied in a fixed order.
-        # They are grouped rather than chained inline so a new filter is one small
-        # function, not another paragraph in a very long method.
+    def _narrowed_queryset(self) -> QuerySet[Task]:
+        """The membership-scoped tasks this request's query params select, unannotated.
+
+        Each param is an independent narrowing, applied in a fixed order. They are
+        grouped rather than chained inline so a new filter is one small function.
+        """
         params = self.request.query_params
         qs = _filter_task_scalars(super().get_queryset(), params)
-        qs = _filter_tasks_mine(qs, params, self.request.user)
-        qs = _filter_tasks_by_sprint(qs, params)
         qs = _filter_tasks_by_parent(qs, params)
-        qs = _filter_tasks_by_labels(qs, params)
         qs = _filter_tasks_by_ids(qs, params)
         qs = _filter_tasks_by_date_range(qs, params)
+        return apply_shared_filters(qs, self.request, canonical=self.action == "list")
+
+    def get_queryset(self) -> QuerySet[Task]:
+        params = self.request.query_params
+        qs = self._narrowed_queryset()
         # #2815: stashed pre-annotation so `list()` can build a cheap COUNT off of
         # it instead of the fully annotated queryset `annotate_tasks_queryset`
-        # returns. Every `_filter_tasks_by_*` call above is pure filtering (no
-        # annotations), so `qs` at this point already carries every project/RBAC
+        # returns. `_narrowed_queryset` is pure filtering (no
+        # read-only annotations), so `qs` at this point already carries every project/RBAC
         # and query-param narrowing — just none of the read-only annotation cost.
         self._task_count_base_queryset = qs
         return annotate_tasks_queryset(qs, self.request, params.get("project"))
@@ -8098,13 +8024,33 @@ class TaskViewSet(
         ``.order_by().values("pk").distinct()`` — not a bare ``.distinct()`` —
         because `Task.Meta.ordering = [wbs_sort_key(wbs_path), "name"]` would otherwise inject
         those columns into the SELECT list and silently defeat distinctness for a
-        filter that fans out over a to-many join (``_filter_tasks_by_labels``,
-        ``_filter_tasks_mine``): two rows that are duplicates on ``pk`` alone can
+        filter that fans out over a to-many join: two rows that are duplicates on ``pk`` alone can
         differ on injected ordering columns and stop collapsing. Counting distinct
         ``pk`` values is fan-out-proof regardless of which filters are in play.
         """
         qs = self.filter_queryset(self._task_count_base_queryset)
         return qs.order_by().values("pk").distinct()
+
+    def _matching_ids(self, request: Request) -> Response:
+        """Every matching task id of one project, in one read.
+
+        A view that must keep every row loaded (the Schedule numbers siblings by
+        position, so a partial set draws a wrong plan) needs to know which rows match
+        without the server withholding the others. One column and none of the row
+        annotations, so the whole project fits in one response. ``filter_queryset`` still
+        runs, which is what applies ``?search=`` and an agent's scope.
+        """
+        raw_project = request.query_params.get("project", "")
+        try:
+            uuid.UUID(raw_project)
+        except ValueError:
+            raise DRFValidationError(
+                {"project": "A project UUID is required with `ids_only`."},
+                code=INVALID_FILTER_VALUE_CODE,
+            ) from None
+        qs = self.filter_queryset(self._narrowed_queryset()).order_by(*(Task._meta.ordering or ()))
+        ids = list(qs.values_list("pk", flat=True))
+        return Response(TaskMatchIdsSerializer({"count": len(ids), "ids": ids}).data)
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Attach batched milestone rollups to the page before serialization.
@@ -8113,7 +8059,11 @@ class TaskViewSet(
         per row on the hot Gantt fetch (#999). Batch every milestone in the page in a
         constant number of queries here and stash the payload on each task instance
         so the serializer reads an attribute instead of re-querying per milestone.
+
+        ``?ids_only=1`` answers the match set instead of rows.
         """
+        if flag_is_on(request.query_params, "ids_only"):
+            return self._matching_ids(request)
         queryset = self.filter_queryset(self.get_queryset())
         # #2815: pagination count re-ran every annotation (RawSQL/Exists/Subquery)
         # over every row purely to arrive at a page count — ~80% of the request's
@@ -16034,14 +15984,6 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         self.check_object_permissions(request, project)
 
         today = project_today(project)
-        # BACKLOG is deliberately absent: an un-triaged intake card is not committed
-        # delivery and CPM never schedules it, so it cannot be "late" (#3676).
-        active_statuses = [
-            TaskStatus.NOT_STARTED,
-            TaskStatus.IN_PROGRESS,
-            TaskStatus.REVIEW,
-            TaskStatus.ON_HOLD,  # legacy — included for rows not yet migrated
-        ]
 
         # ── Task counts (single query) ──────────────────────────────────────
         # total/complete are leaf-rows-only: a phase's status is a rollup of its
@@ -16080,9 +16022,7 @@ class ProjectOverviewView(McpReadableViewMixin, APIView):
         critical_count: int = cpm_leaves.filter(is_critical=True).count()
         # Late: CPM says it should be done but status is not complete. A phase over
         # all-complete children still reads NOT_STARTED and must not count (#4238).
-        tasks_late: int = cpm_leaves.filter(
-            early_finish__lt=today, status__in=active_statuses
-        ).count()
+        tasks_late: int = cpm_leaves.filter(overdue_q({project.pk: today})).count()
         with_duration: int = counts["with_duration"] or 0
 
         # Seeded rows nobody has touched (#3086): the Schedule's Next strip signals,
@@ -16451,16 +16391,10 @@ class ProjectAttentionView(APIView):
             Task.committed.annotate(_is_phase=task_is_cpm_rollup_expr())
             .filter(_is_phase=False, is_subtask=False)
             .filter(
+                overdue_q({project.pk: today}),
                 project=project,
                 is_deleted=False,
                 is_critical=True,
-                early_finish__lt=today,
-                status__in=[
-                    TaskStatus.NOT_STARTED,
-                    TaskStatus.IN_PROGRESS,
-                    TaskStatus.REVIEW,
-                    TaskStatus.ON_HOLD,  # legacy
-                ],
             )
             .select_related("assignee")
             .order_by("early_finish")[: self._MAX_PER_BUCKET]

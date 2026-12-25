@@ -447,6 +447,7 @@ When one request trips several of these, `code` names the first.
 | `assignee_on_phase` | `400` | A phase cannot be assigned (clearing a leftover assignee is allowed from 0.5) |
 | `phase_in_sprint_forbidden` | `400` | A phase cannot be placed in a sprint |
 | `time_log_on_phase` | `400` | Time cannot be logged against a phase. From 0.5, starting a timer answers this as an object (`detail` and `code`) where 0.4 answered a bare array |
+| `invalid_filter_value` | `400` | On `GET /tasks/`, from 0.5: a shared filter key carries a value it does not take. The body is keyed by the parameter ([Task filters](/api/reference/tasks/#filters)) |
 | `invalid_three_point_estimate` | `400` | The three-point estimates are out of order |
 | `actual_dates_out_of_order` | `400` | The actual finish is before the actual start |
 | `actual_date_in_future` | `400` | An actual date is in the future |

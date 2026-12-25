@@ -4,6 +4,7 @@
 - **Date:** 2026-07-25
 - **Issues:** #2332 (umbrella), #2383 (this ADR), #2384 (Schedule), #2385 (saved views)
 - **Supersedes / amends:** extends ADR-0199 (board facet bar) and ADR-0400 (task labels)
+- **Amended by:** ADR-1697 (one filter model and one key per filter across the Grid, Board and Schedule; replaces decision 1)
 
 ## Context
 

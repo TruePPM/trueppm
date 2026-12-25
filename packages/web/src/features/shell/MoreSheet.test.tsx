@@ -60,4 +60,26 @@ describe('MoreSheet', () => {
     const activeLinks = screen.getAllByRole('link', { name: 'My Work' });
     expect(activeLinks.some((el) => el.getAttribute('aria-current') === 'page')).toBe(true);
   });
+
+  it('carries the shared filter to a filtered view, and only there', () => {
+    renderSheet({ views: ['grid', 'risk'] }, ['/projects/proj-1/schedule?owner=me&zoom=week']);
+    expect(screen.getByRole('link', { name: 'Grid' })).toHaveAttribute(
+      'href',
+      '/projects/proj-1/grid?owner=me',
+    );
+    expect(screen.getByRole('link', { name: 'Risks' })).toHaveAttribute(
+      'href',
+      '/projects/proj-1/risk',
+    );
+  });
+
+  it("does not turn the v1 Board's automatic sprint into a Grid filter", () => {
+    renderSheet({ views: ['grid'] }, [
+      '/projects/proj-1/board?sprint=11111111-1111-4111-8111-111111111111&owner=me',
+    ]);
+    expect(screen.getByRole('link', { name: 'Grid' })).toHaveAttribute(
+      'href',
+      '/projects/proj-1/grid?owner=me',
+    );
+  });
 });

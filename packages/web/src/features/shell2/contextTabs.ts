@@ -57,6 +57,11 @@ export interface ContextTabsInput {
   userHiddenViews: ReadonlyArray<string>;
   labelFor: (view: string) => string;
   /**
+   * Query string to append to a view's link, so the shared task filter follows a switch
+   * between Schedule, Grid and Board. View-local keys are never in it.
+   */
+  carriedSearch?: (toView: string) => string;
+  /**
    * The server-resolved set (ADR-1478). When present it alone decides personal and
    * methodology visibility (the UI never re-derives precedence) and `visibleViews` /
    * `userHiddenViews` are ignored. Only `allows` (role and surface gates) narrows it.
@@ -125,7 +130,7 @@ export function resolveContextTabs(input: ContextTabsInput): ContextTabsModel {
   const toggle = (view: string): ContextToggle => ({
     view,
     label: input.labelFor(view),
-    to: `${input.basePath}/${view}`,
+    to: `${input.basePath}/${view}${input.carriedSearch?.(view) ?? ''}`,
     active: input.activeView === view,
   });
 

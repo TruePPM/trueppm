@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Task } from '@/types';
 import type { BoardColumnDef } from '@/hooks/useBoardConfig';
 import {
-  applyFilter,
   cardChips,
   columnHeads,
   groupIntoLanes,
@@ -103,22 +102,7 @@ describe('cardChips', () => {
   });
 });
 
-describe('filter and Done folding', () => {
-  it('narrows to critical and blocked cards', () => {
-    const ts = [
-      task({ id: 'c', isCritical: true }),
-      task({ id: 'b', isBlocked: true }),
-      task({ id: 'n' }),
-    ];
-    expect(applyFilter(ts, { criticalOnly: true, blockedOnly: false }).map((t) => t.id)).toEqual([
-      'c',
-    ]);
-    expect(applyFilter(ts, { criticalOnly: false, blockedOnly: true }).map((t) => t.id)).toEqual([
-      'b',
-    ]);
-    expect(applyFilter(ts, { criticalOnly: false, blockedOnly: false })).toHaveLength(3);
-  });
-
+describe('Done folding', () => {
   it('shows two done cards then folds the rest', () => {
     expect(splitDone([1, 2, 3, 4, 5], false)).toEqual({ shown: [1, 2], hidden: 3 });
     expect(splitDone([1, 2, 3], true).hidden).toBe(0);
@@ -156,5 +140,14 @@ describe('groupIntoPersonLanes', () => {
 
   it('is empty when nothing is a card', () => {
     expect(groupIntoPersonLanes([phase])).toEqual([]);
+  });
+});
+
+describe('blocked chip without a visible reason', () => {
+  it('still shows for a flagged card when the reason is withheld from the reader', () => {
+    expect(cardChips(task({ id: 'f', blockedSince: '2026-03-01T00:00:00Z' }))[0]).toEqual({
+      kind: 'blocked',
+      reason: 'flagged by the team',
+    });
   });
 });

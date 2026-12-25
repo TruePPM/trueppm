@@ -252,9 +252,9 @@ test.describe('Grid view responsive layout (#1701)', () => {
         .evaluate((el) => el.getBoundingClientRect().top);
       expect(firstRowTop).toBeGreaterThanOrEqual(triggerBottom - 1);
 
-      // Search takes its own full-width row on mobile — the placeholder is legible,
-      // not squeezed to an icon-only sliver sharing the mode-toggle row.
-      await expect(page.getByPlaceholder('Search tasks…')).toBeVisible();
+      // The filter takes its own line on a phone, at full touch size.
+      const filter = page.getByRole('button', { name: 'Filter', exact: true });
+      expect((await filter.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 
       // #1710: secondary controls live in the overflow menu below md.
       await expect(page.getByRole('button', { name: 'Export tasks as CSV' })).toHaveCount(0);
@@ -395,7 +395,7 @@ test.describe('bulk-delete confirm strip — target size (#3446)', () => {
    * sits in: the run of y-values that resolve to that button IS the hit area, pads
    * and stacking order included, and it is the only thing here that would have read
    * 28 before this change. `getComputedStyle(el, '::before')` cannot substitute — it
-   * reports the declared inset and knows nothing about whether the ChipStrip below
+   * reports the declared inset and knows nothing about whether the list below
    * paints over the overhang and takes the taps back.
    */
   async function hitBandHeight(

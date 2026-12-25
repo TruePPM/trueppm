@@ -245,7 +245,7 @@ one described in the rest of this page.
 
 With the new shell on, the Board page is rebuilt so the work is on screen first:
 
-- **Six toolbar controls** and a search box: the **sprint** switcher, **Filter**,
+- **Six toolbar controls**: the **sprint** switcher, **Filter**,
   **Lanes (Phase)**, **Backlog pane**, the **⋯** overflow, and **Add card**. Card fields, WIP limits and **Collapse Done**
   live in the overflow, which is reachable by keyboard; its label lists what it holds.
 - **Phases are lanes.** Each phase is a full-width group with its dates, its card
@@ -255,24 +255,34 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   **Lanes (Person)** then names the toolbar toggle), **Export PDF**, which produces
   the same PDF as the board above from the lanes and filters you are looking at, and
   **Print board** (from 0.5), which sends that same PDF to your print dialog.
-- **Sprint scoping, search and WIP confirmation are the board above's.** The sprint
+- **Sprint scoping and WIP confirmation are the board above's.** The sprint
   switcher scopes the columns to one sprint (a shareable `?sprint=` link, and a
   closed sprint is read-only); a card pulled in under a planned or active sprint
-  joins it. The search box finds cards by title, description and comments, mirrors to `?q=`,
-  dims non-matches in place, and <kbd>/</kbd> focuses it. A move into a column that
+  joins it. A move into a column that
   is already at its WIP limit asks first, with **Keep it here** as the default.
 - **Moving a card by touch on a phone.** Every card on the phone layout has a
   **Move to…** button, 44 pixels tall, that lists the other columns. Choosing one
   makes the same write as a drag. A move made while offline is queued and syncs when
   you reconnect. Viewers do not see the button.
-- **Filter** narrows the cards by **Critical only**, **Blocked only**, **Assignee**
-  (with a **Me** shortcut for your own cards, and **Unassigned**), **Priority**, **Due**
-  and **Label**. The four facets work as described under [Filters](#filters), and share
-  its URL and per-project memory, so a filtered link or selection carries between the
-  two boards. **Critical only** and **Blocked only** are not remembered. On this board
-  cards that don't match are hidden rather than dimmed, the button shows the number of
-  active filters, and **Clear filters** widens the board again. The Backlog pane is not filtered. There is no
-  <kbd>f</kbd> shortcut or active-filter chip bar.
+- **Filter** will be the same control on the Grid and on this board, and will follow you
+  between them. It narrows by **Owner** (with **Me**), **Status**, **Label**, **Sprint**,
+  **Epic**, **Overdue**, **Critical** and **Blocked**, plus a task search that
+  <kbd>/</kbd> opens. Active filters show as chips beside the button, with "9 of 41 cards"
+  and **Clear all**, which can be undone for ten seconds. <kbd>F</kbd> hides or shows the
+  chips and <kbd>M</kbd> toggles your own cards. Cards that don't match are hidden, in the
+  **Backlog pane** too.
+- **A filter this board can't apply stays visible.** With one sprint selected, a **Status:
+  Backlog** filter shows as a dashed chip, "not in a sprint", and hides nothing.
+- **Priority**, **Due this week** and **Unassigned** are the board's own filters, listed under
+  **This view only**. They are remembered per project in this browser and don't follow you to
+  the Grid. They don't narrow the Backlog pane.
+- **Two pairs can't be combined.** Choosing people in **Owner** clears **Unassigned only**,
+  and **Overdue** clears **Due this week**, and the other way round. The older board could
+  show both of a pair together; this one can't.
+- **Older filtered links keep working.** `?fa=`, `?fl=` and `?fd=overdue` are read and
+  rewritten to the new names; anything in a link that can't be read is dropped with a notice.
+  A link that combines a pair above keeps the owner or **Overdue** half and drops the other,
+  with the same notice.
 - **Four equal columns** that fit at 1440 and 1024 pixels wide with no sideways
   scroll. The column header stays in view and shows the name, the card count and
   the WIP limit; hover or focus **WIP** for its definition. A column over its limit

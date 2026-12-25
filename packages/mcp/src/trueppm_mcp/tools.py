@@ -575,9 +575,24 @@ def _task_params(
     sprint: str | None,
     is_critical: bool | None,
     task_type: str | None,
+    q: str | None = None,
+    owner: str | None = None,
+    label: str | None = None,
+    due: str | None = None,
+    epic: str | None = None,
+    critical: bool | None = None,
+    blocked: bool | None = None,
 ) -> dict[str, Any]:
-    """Build the ``/tasks/`` query string, omitting unset filters."""
+    """Build the ``/tasks/`` query string, omitting unset filters.
+
+    The shared filter keys go through as given: the server owns their meaning and refuses
+    a value it does not take, so checking them here would be a second definition.
+    ``critical`` and ``blocked`` only ever narrow, so ``False`` means "not filtering".
+    """
     params: dict[str, Any] = {"project": project_id}
+    shared = {"q": q, "owner": owner, "label": label, "due": due, "epic": epic}
+    params.update({key: value for key, value in shared.items() if value is not None})
+    params.update({key: "1" for key, on in (("critical", critical), ("blocked", blocked)) if on})
     if status is not None:
         params["status"] = status
     if sprint is not None:
@@ -597,6 +612,7 @@ async def _list_tasks(
     sprint: str | None = None,
     is_critical: bool | None = None,
     task_type: str | None = None,
+    **shared: Any,
 ) -> dict[str, Any]:
     """Tasks in a project, filterable and compacted."""
     params = _task_params(
@@ -605,6 +621,7 @@ async def _list_tasks(
         sprint=sprint,
         is_critical=is_critical,
         task_type=task_type,
+        **shared,
     )
     rows, total, truncated = await client.get_paginated(_TASKS_PATH, params=params)
     return _list_result(rows, total, truncated)
@@ -1369,8 +1386,22 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         sprint: str | None = None,
         is_critical: bool | None = None,
         type: str | None = None,  # mirrors the API's ?type= filter
+        q: str | None = None,
+        owner: str | None = None,
+        label: str | None = None,
+        due: str | None = None,
+        epic: str | None = None,
+        critical: bool | None = None,
+        blocked: bool | None = None,
     ) -> dict[str, Any]:
         """List a project's tasks, optionally filtered.
+
+        Filters combine: a task must match every one given. ``status``, ``owner`` and
+        ``label`` take several comma-separated values and match any of them.
+
+        ``q``, ``owner``, ``label``, ``due``, ``epic``, ``critical`` and ``blocked``
+        need a TruePPM server from the release that ships them. An older server
+        ignores them and returns unfiltered results.
 
         Returns an ``{items, total_count}`` envelope; ``truncated: true`` is added
         when more tasks match than were returned — narrow with a filter to see the
@@ -1386,10 +1417,21 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
                 ``NOT_STARTED``, ``IN_PROGRESS``, ``REVIEW``, ``ON_HOLD``,
                 ``COMPLETE``. ``ON_HOLD`` is legacy: it matches only older rows
                 that still carry it, since the API refuses it on write.
-            sprint: Filter by sprint UUID.
-            is_critical: Only critical-path tasks when true.
+            sprint: Filter by sprint UUID, or ``none`` for tasks in no sprint.
+            is_critical: True for critical-path tasks, false for the rest.
             type: Filter by task type — exact match, lowercase, one of ``epic``,
                 ``story``, ``task``, ``bug``, ``spike``, ``tech_debt``.
+            q: Words that must all appear in the task name. A task reference (``T-10``
+                or ``PLAT-T-10``) also matches that task.
+            owner: ``me`` or resource UUIDs (``resource_id`` in ``assignments``).
+                Anyone other than ``me`` needs Resources read.
+            label: Label UUIDs.
+            due: ``overdue``: finish before today in the project, and not complete.
+            epic: UUID of the epic the tasks belong to.
+            critical: Only critical-path tasks when true.
+            blocked: When true, only blocked tasks: each match has ``is_blocked`` true
+                (an unfinished predecessor) or ``blocked_since`` set (a person flagged
+                it). Needs Dependencies read.
         """
         _require_uuid("project_id", project_id)
         return await _list_tasks(
@@ -1399,6 +1441,13 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             sprint=sprint,
             is_critical=is_critical,
             task_type=type,
+            q=q,
+            owner=owner,
+            label=label,
+            due=due,
+            epic=epic,
+            critical=critical,
+            blocked=blocked,
         )
 
     @tool()

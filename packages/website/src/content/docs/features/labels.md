@@ -35,6 +35,15 @@ On the **Table / Grid** the selection is part of the URL as `?fl=<label-id>[,<id
 
 If a project has no labels yet, the facet still opens and explains where labels come from, with a link to the project's label settings.
 
+:::note[Ships in 0.5]
+The Table / Grid's **Owner**, **Status** and **Label** controls and its search box will be
+replaced by one **Filter** button, which will also offer Sprint, Epic, Overdue, Critical and
+Blocked. The server will decide what matches, so filtering will need a connection; if it can't
+be applied, the Grid will keep every row and say so. The URL key will become `?label=`, and
+`?fl=` links will keep working. The next section, and the notes above about the Grid's panel,
+keyboard model and offline behavior, describe 0.4.
+:::
+
 ### Owner and Status on the Table / Grid
 
 The Table / Grid toolbar carries three facets, reading left to right: **Owner**, **Status**, **Label**. They are one control with three option lists, so what you learn on any of them applies to the others — the same panel, the same counts, the same keyboard model, the same chips below.
@@ -130,7 +139,7 @@ Labels sync to the offline store like the rest of the schedule: the label catalo
 
 ## For integrations and agents
 
-Labels are first-class API objects. A read-only MCP client (or any API consumer) can read a task's labels, and filter the task list by them with `GET /api/v1/tasks/?labels=<id>[,<id>…]` — a comma-separated list of label UUIDs returns tasks carrying **any** of them (OR), the same semantics as the board's label facet. Labels are project-scoped, so results stay within the projects you can already see.
+Labels are first-class API objects. A read-only MCP client (or any API consumer) can read a task's labels, and filter the task list by them with `GET /api/v1/tasks/?labels=<id>[,<id>…]` — a comma-separated list of label UUIDs returns tasks carrying **any** of them (OR), the same semantics as the board's label facet. From 0.5 the parameter will also be spelled `label`, one of the [shared task filter keys](/api/reference/tasks/#filters). Labels are project-scoped, so results stay within the projects you can already see.
 
 Across a program, two read-only endpoints back the program Labels view:
 
@@ -144,6 +153,6 @@ Writing labels from an agent — attaching or detaching them — arrives with th
 ## Not in the first release
 
 - Labels do not color the **Gantt bars**. They do appear in the **schedule PDF export** (from 0.5), as pills beside each task name.
-- The **schedule / Gantt** view does not yet carry the Label facet — it is the one task view without it, since the Board, Table/Grid, and Product Backlog all have one. It lands in 0.5 as part of a single filter vocabulary shared across the task views ([#2443](https://gitlab.com/trueppm/trueppm/-/issues/2443)), and is tracked on the [Known Issues](/overview/known-issues/#findability-and-filtering) page until then. When it arrives it will **dim** non-matching rows rather than hide them, because a filtered-out task still drives the dates of the ones that remain.
+- The **schedule / Gantt** view does not yet carry the Label facet. It will from 0.5, through the [shared task filter](/features/filtering/), which will **dim** non-matching rows rather than hide them because a filtered-out task still drives the dates of the ones that remain.
 - A **workspace-wide** "tasks with label X" view does not exist — cross-project search is scoped to a single program (see [Finding a label across a program](#finding-a-label-across-a-program)).
 - Label colors are chosen from the fixed palette; free hex colors are not supported.

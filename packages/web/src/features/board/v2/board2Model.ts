@@ -147,26 +147,17 @@ export function cardChips(t: Task): CardChip[] {
   const chips: CardChip[] = [];
   if (t.isCritical) chips.push({ kind: 'critical' });
   const reason = (t.blockedReason ?? '').trim();
-  if (reason || t.isBlocked)
-    chips.push({ kind: 'blocked', reason: reason || 'waiting on a predecessor' });
+  // `blockedReason` is withheld from some readers, but `blockedSince` is not, so a flagged
+  // card reads as blocked for everyone (and matches the Blocked filter they can apply).
+  if (reason || t.blockedSince || t.isBlocked) {
+    const fallback = t.blockedSince ? 'flagged by the team' : 'waiting on a predecessor';
+    chips.push({ kind: 'blocked', reason: reason || fallback });
+  }
   const f = t.totalFloat;
   if (!t.isCritical && f != null && f > 0 && f <= NEAR_CRITICAL_FLOAT_DAYS) {
     chips.push({ kind: 'near', floatDays: f });
   }
   return chips;
-}
-
-/** Board filter: both toggles narrow (AND). */
-export interface Board2Filter {
-  criticalOnly: boolean;
-  blockedOnly: boolean;
-}
-
-export function applyFilter(tasks: readonly Task[], f: Board2Filter): Task[] {
-  return tasks.filter(
-    (t) =>
-      (!f.criticalOnly || t.isCritical) && (!f.blockedOnly || !!t.blockedReason || !!t.isBlocked),
-  );
 }
 
 /** Cells in a Done column: the first {@link DONE_VISIBLE} and how many are folded. */

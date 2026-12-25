@@ -63,7 +63,22 @@ FROZEN_MCP_TOOLS: dict[str, frozenset[str]] = {
     "list_projects": frozenset(),
     "list_risks": frozenset({"project_id"}),
     "list_sprints": frozenset({"project_id"}),
-    "list_tasks": frozenset({"is_critical=", "project_id", "sprint=", "status=", "type="}),
+    "list_tasks": frozenset(
+        {
+            "blocked=",
+            "critical=",
+            "due=",
+            "epic=",
+            "is_critical=",
+            "label=",
+            "owner=",
+            "project_id",
+            "q=",
+            "sprint=",
+            "status=",
+            "type=",
+        }
+    ),
     "resolve_reference": frozenset({"kind=", "ref"}),
     "whatif": frozenset(
         {"duration_delta=", "n_simulations=", "new_duration=", "project_id", "task_id"}

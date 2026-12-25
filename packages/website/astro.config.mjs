@@ -479,6 +479,7 @@ export default defineConfig({
                 { slug: "features/product-backlog" },
                 { slug: "features/board" },
                 { slug: "features/labels" },
+                    { slug: "features/filtering" },
                 { slug: "features/board-sharing" },
                 { slug: "features/status-updates" },
                 { slug: "features/board-sprint-panel" },

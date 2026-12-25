@@ -5,7 +5,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Task, TaskLink } from '@/types';
 import type { DragEndEvent, DragOverEvent } from '@dnd-kit/core';
 import { OutlineMode } from './OutlineMode';
-import { emptyFilters } from './filters';
 import { useWbsStore } from '@/stores/wbsStore';
 
 // Capture the DndContext callbacks so individual tests can fire synthetic
@@ -140,7 +139,7 @@ beforeEach(() => {
 function renderOutline() {
   return render(
     <OutlineMode
-      filters={emptyFilters()}
+      match={null}
       onClearFilters={vi.fn()}
       expandAllCounter={0}
       collapseAllCounter={0}
@@ -244,7 +243,7 @@ describe('OutlineMode — rendering', () => {
   it('renders the filtered-empty state when filters yield zero matches', () => {
     render(
       <OutlineMode
-        filters={{ search: 'no-such-task', ownerIds: [], statuses: [], dueFilter: 'all', labelIds: [] as const }}
+        match={new Set<string>()}
         onClearFilters={vi.fn()}
         expandAllCounter={0}
         collapseAllCounter={0}
@@ -258,7 +257,7 @@ describe('OutlineMode — rendering', () => {
     // visible so the tree remains valid. p2 (no descendant matches) is hidden.
     render(
       <OutlineMode
-        filters={{ search: 'discovery', ownerIds: [], statuses: [], dueFilter: 'all', labelIds: [] as const }}
+        match={new Set(['t1'])}
         onClearFilters={vi.fn()}
         expandAllCounter={0}
         collapseAllCounter={0}
@@ -647,7 +646,7 @@ describe('OutlineMode — no task data', () => {
   it('renders an empty treegrid (no rows) when tasks are undefined and no filter is active', () => {
     currentTasks = undefined;
     renderOutline();
-    // hasAnyFilter is false, so the filtered-empty state is NOT shown; the
+    // nothing is filtering, so the filtered-empty state is NOT shown; the
     // treegrid renders with zero data rows.
     expect(screen.getByRole('treegrid', { name: /outline task tree/i })).toBeInTheDocument();
     const dataRows = screen.queryAllByRole('row').filter((r) => r.getAttribute('data-task-id'));
@@ -660,13 +659,13 @@ describe('OutlineMode — no task data', () => {
 // ---------------------------------------------------------------------------
 describe('OutlineMode — filter ancestor dedup', () => {
   it('keeps a shared ancestor once when multiple descendants match', () => {
-    // statusFilter NOT_STARTED matches t2 (under p1), p2 (root), and t3
+    // The filter matches t2 (under p1), p2 (root), and t3
     // (under p2). Walking t3's ancestors reaches p2, which is already kept —
     // exercising the dedup break. p1 is retained as an ancestor of t2 even
     // though p1 itself does not match; t1 (IN_PROGRESS) is hidden.
     render(
       <OutlineMode
-        filters={{ search: '', ownerIds: [], statuses: ['NOT_STARTED'], dueFilter: 'all', labelIds: [] as const }}
+        match={new Set(['t2', 'p2', 't3'])}
         onClearFilters={vi.fn()}
         expandAllCounter={0}
         collapseAllCounter={0}
@@ -686,7 +685,7 @@ describe('OutlineMode — expand/collapse counters', () => {
   it('expands every node when expandAllCounter increments', () => {
     const { rerender } = render(
       <OutlineMode
-        filters={emptyFilters()}
+        match={null}
         onClearFilters={vi.fn()}
         expandAllCounter={0}
         collapseAllCounter={0}
@@ -696,7 +695,7 @@ describe('OutlineMode — expand/collapse counters', () => {
     act(() => useWbsStore.setState({ expandedIds: new Set() }));
     rerender(
       <OutlineMode
-        filters={emptyFilters()}
+        match={null}
         onClearFilters={vi.fn()}
         expandAllCounter={1}
         collapseAllCounter={0}
@@ -710,7 +709,7 @@ describe('OutlineMode — expand/collapse counters', () => {
   it('collapses every node when collapseAllCounter increments', () => {
     const { rerender } = render(
       <OutlineMode
-        filters={emptyFilters()}
+        match={null}
         onClearFilters={vi.fn()}
         expandAllCounter={0}
         collapseAllCounter={0}
@@ -719,7 +718,7 @@ describe('OutlineMode — expand/collapse counters', () => {
     act(() => useWbsStore.setState({ expandedIds: new Set(['p1', 'p2']) }));
     rerender(
       <OutlineMode
-        filters={emptyFilters()}
+        match={null}
         onClearFilters={vi.fn()}
         expandAllCounter={0}
         collapseAllCounter={1}

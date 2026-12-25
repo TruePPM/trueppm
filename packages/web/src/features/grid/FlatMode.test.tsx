@@ -2,7 +2,6 @@ import { screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { FlatMode } from './FlatMode';
-import { emptyFilters } from './filters';
 import type { Task } from '@/types';
 
 const updateMutate = vi.fn();
@@ -68,7 +67,7 @@ vi.mock('@tanstack/react-virtual', () => ({
 }));
 
 function renderFlat() {
-  return renderWithRouter(<FlatMode filters={emptyFilters()} onClearFilters={vi.fn()} />);
+  return renderWithRouter(<FlatMode match={null} onClearFilters={vi.fn()} />);
 }
 
 describe('FlatMode — sortable column headers', () => {
@@ -108,7 +107,7 @@ describe('FlatMode — sortable column headers', () => {
 
   it('seeds the sort column and direction from the URL (#2046)', () => {
     // `?sort=name&dir=desc` → alphabetical descending, so 'Discover' precedes 'Build'.
-    renderWithRouter(<FlatMode filters={emptyFilters()} onClearFilters={vi.fn()} />, {
+    renderWithRouter(<FlatMode match={null} onClearFilters={vi.fn()} />, {
       initialEntries: ['/projects/proj-1/grid?sort=name&dir=desc'],
     });
     const nameHeader = screen.getByRole('columnheader', { name: /^Name$/i });
@@ -121,7 +120,7 @@ describe('FlatMode — sortable column headers', () => {
   it('renders the filtered-empty state when no tasks match', () => {
     renderWithRouter(
       <FlatMode
-        filters={{ search: 'no-such-task', ownerIds: [], statuses: [], dueFilter: 'all', labelIds: [] as const }}
+        match={new Set<string>()}
         onClearFilters={vi.fn()}
       />,
     );

@@ -1,5 +1,9 @@
+import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { parseSharedFilters, SCHEDULE_FILTERS } from '@/components/filters/shared/sharedFilters';
+import type { ViewFilters } from '@/components/filters/shared/useViewFilters';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { TOOLBAR_FLEX_ATTR } from '../toolbar/toolbarLadder';
 import {
   HIT_TARGET,
   ladderSignature,
@@ -9,6 +13,43 @@ import {
 import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
+
+/** A filter with nothing set; the shared control has its own tests. */
+function filterView(over: Partial<ViewFilters> = {}): ViewFilters {
+  return {
+    capability: SCHEDULE_FILTERS,
+    filters: parseSharedFilters(new URLSearchParams()).filters,
+    entries: [],
+    update: vi.fn(),
+    removeEntry: vi.fn(),
+    toggleMine: vi.fn(),
+    clearAll: vi.fn(),
+    status: 'idle',
+    ids: null,
+    retry: vi.fn(),
+    matching: 41,
+    total: 41,
+    options: { owner: [], label: [], sprint: [], epic: [] },
+    statusCounts: new Map(),
+    panelOpen: false,
+    setPanelOpen: vi.fn(),
+    chipsHidden: false,
+    announcement: '',
+    filterButtonRef: createRef<HTMLButtonElement>(),
+    ...over,
+  };
+}
+const CRITICAL: ViewFilters['entries'][number] = {
+  id: 'critical',
+  key: 'critical',
+  value: '1',
+  inactiveReason: null,
+  label: 'Critical',
+  shortLabel: 'Critical',
+  accessibleName: 'Critical',
+};
+const filtered = (over: Partial<ViewFilters> = {}) =>
+  filterView({ entries: [CRITICAL], status: 'ready', matching: 9, ...over });
 
 vi.mock('../ZoomControl', () => ({
   ZoomControl: ({ collapsed }: { collapsed?: boolean }) => (
@@ -27,10 +68,9 @@ function props(over: Partial<ScheduleToolbarV2Props> = {}): ScheduleToolbarV2Pro
     baselineShown: false,
     baselineBarsDrawn: false,
     onToggleBaseline: vi.fn(),
-    criticalOnly: false,
-    onToggleCriticalOnly: vi.fn(),
-    milestonesOnly: false,
-    onToggleMilestonesOnly: vi.fn(),
+    filter: filterView(),
+    filterViewOnly: <p>Milestones only</p>,
+    filterViewOnlyCount: 0,
     canGroup: false,
     onGroup: vi.fn(),
     columns: [{ key: 'owner', label: 'Owner', visible: true }],
@@ -55,7 +95,8 @@ describe('ScheduleToolbarV2 (#4796)', () => {
       'aria-pressed',
       'false',
     );
-    expect(screen.getByRole('button', { name: 'Critical only' })).toBeInTheDocument();
+    // Critical is a filter key now, not a second control beside the filter.
+    expect(screen.queryByRole('button', { name: 'Critical only' })).toBeNull();
     expect(screen.getByRole('button', { name: 'More schedule actions, 5 items' })).toHaveAttribute(
       'aria-haspopup',
       'menu',
@@ -137,8 +178,8 @@ describe('ScheduleToolbarV2 (#4796)', () => {
 
   it('portals its menus out of the 44px bar so nothing clips them (web-rule 253)', () => {
     render(<ScheduleToolbarV2 {...props()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
-    const menu = screen.getByRole('menu', { name: 'Filter' });
+    fireEvent.click(screen.getByRole('button', { name: /^More schedule actions/ }));
+    const menu = screen.getByRole('menu');
     const toolbar = screen.getByRole('toolbar', { name: 'Schedule toolbar' });
     expect(toolbar.contains(menu)).toBe(false);
     expect(menu.parentElement).toBe(document.body);
@@ -153,7 +194,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     expect(HIT_TARGET).toContain('before:w-[max(100%,2.75rem)]');
     expect(HIT_TARGET).not.toMatch(/before:-?inset/);
     render(<ScheduleToolbarV2 {...props()} />);
-    for (const name of ['Filter', 'Add task', 'Today', 'Baseline', 'Critical only']) {
+    for (const name of ['Filter', 'Add task', 'Today', 'Baseline']) {
       const btn = screen.getByRole('button', { name: new RegExp(`^${name}`) });
       expect(btn.className, name).toContain('before:h-11');
       expect(btn.className, name).toContain('h-8');
@@ -163,13 +204,38 @@ describe('ScheduleToolbarV2 (#4796)', () => {
   });
 });
 
+describe('the filter inside the toolbar', () => {
+  it('comes first, says "9 / 41", and stays one tab stop with a chip in the bar', () => {
+    render(<ScheduleToolbarV2 {...props({ filter: filtered() })} />);
+    const bar = screen.getByRole('toolbar', { name: 'Schedule toolbar' });
+    expect(bar.querySelector('button')).toHaveAccessibleName('Filter, 1 active');
+    expect(screen.getByTestId('filter-result')).toHaveTextContent('9 / 41');
+    expect(screen.getByRole('button', { name: 'Remove Critical filter' })).toBeInTheDocument();
+    expect(bar.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it('is charged as the flexible zone on a desktop bar, and as nothing on its own phone row', () => {
+    const { rerender } = render(<ScheduleToolbarV2 {...props({ filter: filtered() })} />);
+    const bar = screen.getByRole('toolbar');
+    const zone = () => bar.querySelector(`[${TOOLBAR_FLEX_ATTR}]`);
+    expect(zone()).toHaveAttribute(TOOLBAR_FLEX_ATTR, '');
+    expect(bar.className).toContain('h-11');
+    rerender(<ScheduleToolbarV2 {...props({ phone: true, filter: filtered() })} />);
+    expect(zone()).toHaveAttribute(TOOLBAR_FLEX_ATTR, 'own-row');
+    expect(bar.className).toContain('flex-wrap');
+    rerender(<ScheduleToolbarV2 {...props({ phone: true })} />);
+    expect(zone()).toHaveAttribute(TOOLBAR_FLEX_ATTR, '');
+  });
+});
+
 describe('ladderSignature (#4796)', () => {
   const base = {
     baselineAvailable: true,
     canAddTask: true,
     baselineShown: true,
     baselineBarsDrawn: true,
-    milestonesOnly: false,
+    filter: filterView(),
+    filterViewOnlyCount: 0,
   };
   const sig = (o: Partial<typeof base> = {}, zoom = 'week') =>
     ladderSignature({ ...base, ...o }, zoom);
@@ -179,9 +245,18 @@ describe('ladderSignature (#4796)', () => {
     ['canAddTask', { canAddTask: false }],
     ['baselineShown', { baselineShown: false }],
     ['baselineBarsDrawn', { baselineBarsDrawn: false }],
-    ['milestonesOnly', { milestonesOnly: true }],
+    ['a view-only toggle', { filterViewOnlyCount: 1 }],
+    ['a chip', { filter: filtered() }],
   ])('changes when %s changes', (_n, over) => {
     expect(sig(over)).not.toBe(sig());
+  });
+
+  it.each([
+    ['the result', { matching: 12 }],
+    ['the answer state', { status: 'filtering' as const }],
+    ['chip visibility', { chipsHidden: true }],
+  ])('changes when %s of an active filter changes', (_n, over) => {
+    expect(sig({ filter: filtered(over) })).not.toBe(sig({ filter: filtered() }));
   });
 
   it('changes when the zoom level changes', () => {

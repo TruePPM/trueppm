@@ -7,7 +7,10 @@ import { filterCommandItems, type CommandItem } from './commandItems';
 
 // ---- Mocks: data hooks, router, stores ------------------------------------
 const navigate = vi.fn();
-let currentLocation = { pathname: '/', hash: '' };
+let currentLocation: { pathname: string; hash: string; search?: string } = {
+  pathname: '/',
+  hash: '',
+};
 vi.mock('react-router', () => ({
   useNavigate: () => navigate,
   useLocation: () => currentLocation,
@@ -623,6 +626,17 @@ describe('useCommandItems — tier assembly', () => {
     expect(items.get('current:hidden-view:p1:schedule')?.label).toBe('Go to Schedule');
     expect(items.get('current:hidden-view:p1:reports')?.label).toBe('Go to Reports');
     expect(items.get('current:hidden-view:p1:schedule')?.tag).toBe('View');
+  });
+
+  it('keeps the shared filter on a jump between filtered views', () => {
+    hiddenViews = ['schedule', 'reports'];
+    currentLocation = { pathname: '/projects/p1/grid', search: '?critical=1', hash: '' };
+    const { result } = renderHook(() => useCommandItems(true));
+    const items = byId(result.current);
+    items.get('current:hidden-view:p1:schedule')?.run();
+    expect(navigate).toHaveBeenLastCalledWith('/projects/p1/schedule?critical=1');
+    items.get('current:hidden-view:p1:reports')?.run();
+    expect(navigate).toHaveBeenLastCalledWith('/projects/p1/reports');
   });
 
   it('does not surface a hidden view that the methodology already hides', () => {

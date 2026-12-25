@@ -13,8 +13,7 @@ import { useTaskSelectionStore } from '@/stores/taskSelectionStore';
 import { useProjectId } from '@/hooks/useProjectId';
 import type { Task } from '@/types';
 import { sortTasks, type SortCol, type SortDir } from './sortHelpers';
-import type { GridFilterState } from './filters';
-import { matchesFilters } from './filters';
+import { keepMatching, type GridMatch } from './filters';
 
 /**
  * Sort state plus its setters. Split behind an interface so a mode can choose a
@@ -70,7 +69,8 @@ export function useUrlSyncedGridSort(): GridSortState {
 }
 
 interface UseGridTaskRowsOptions {
-  filters: GridFilterState;
+  /** Ids that survive the shared filter; null when nothing is filtering. */
+  match: GridMatch;
   /** Sort state, from `useLocalGridSort()` or `useUrlSyncedGridSort()`. */
   sort: GridSortState;
 }
@@ -83,7 +83,7 @@ interface UseGridTaskRowsOptions {
  * filtered+sorted task list. Each mode keeps only what is genuinely its own:
  * FlatMode's 1:1 row mapping, GroupedMode's bucketing by dimension.
  */
-export function useGridTaskRows({ filters, sort }: UseGridTaskRowsOptions) {
+export function useGridTaskRows({ match, sort }: UseGridTaskRowsOptions) {
   const { sortCol, sortDir, setSortCol, setSortDir } = sort;
   const projectId = useProjectId() ?? null;
   const { tasks } = useScheduleTasks(undefined, { bootstrap: true });
@@ -114,14 +114,10 @@ export function useGridTaskRows({ filters, sort }: UseGridTaskRowsOptions) {
 
   const tasksById = useMemo(() => new Map((tasks ?? []).map((t) => [t.id, t])), [tasks]);
 
-  const filtered = useMemo(() => {
-    const base = tasks ?? [];
-    return sortTasks(
-      base.filter((t) => matchesFilters(t, filters)),
-      sortCol,
-      sortDir,
-    );
-  }, [tasks, filters, sortCol, sortDir]);
+  const filtered = useMemo(
+    () => sortTasks(keepMatching(tasks ?? [], match), sortCol, sortDir),
+    [tasks, match, sortCol, sortDir],
+  );
 
   return {
     projectId,

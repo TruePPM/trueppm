@@ -157,7 +157,7 @@ endpoint and returning only what your role permits:
   `get_program_health` (single-program only; cross-program rollups are Enterprise),
   `list_program_backlog`.
 - **Tasks & work** — `list_tasks` (filterable by status, sprint,
-  criticality, and type), `get_task`, `get_board_state`,
+  criticality, and type; from 0.5 also by text, owner, label, overdue, epic, and blocked), `get_task`, `get_board_state`,
   `list_my_work`.
 - **Planned for 0.5: schedule structure** — `list_dependencies`, `list_baselines`, `list_phases`,
   `list_calendars`, `get_baseline_variance` (variance against a baseline), and `get_project_history` (who changed the project's own fields, and when).

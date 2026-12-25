@@ -41,7 +41,6 @@ export function Board2Card({
   held,
   draggable,
   showFields,
-  dimmed = false,
   onKeyDown,
   onDragStart,
   onOpen,
@@ -69,7 +68,7 @@ export function Board2Card({
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
         className={`flex w-full min-w-0 flex-col gap-1.5 rounded-md border border-p1-hairline bg-p1-surface-1 p-2.5 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 ${FOCUS_RING} ${
           task.isCritical ? 'border-l-[3px] border-l-p1-critical' : ''
-        } ${held ? 'ring-2 ring-p1-focus' : ''} ${dimmed ? 'opacity-50' : ''}`}
+        } ${held ? 'ring-2 ring-p1-focus' : ''}`}
       >
         <span className="line-clamp-2 break-words font-medium">{task.name}</span>
         {showFields && chips.length > 0 && (

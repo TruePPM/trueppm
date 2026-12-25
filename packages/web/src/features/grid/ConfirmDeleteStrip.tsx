@@ -157,10 +157,9 @@ export function ConfirmDeleteStrip({ count, isDeleting, onConfirm, onCancel }: C
           and DOM order — not the user's aim — would decide which one a tap between
           them hits. Width needs no pad anyway; the shorter label, "Cancel", is ~64px
           at `text-xs` + `px-3`, already past 44.
-          **Biased downward**: the button is centred in the 36px row, so it can only
-          give back 4px upward before it is level with the row's top edge, and
-          anything past that is clipped by `GridView`'s `overflow-hidden` root — so
-          the remaining 8px is spent downward, into the `ChipStrip` band below. That
+          **Biased downward**: the row's top edge is where `GridView`'s
+          `overflow-hidden` root clips, so most of the pad goes down, past the row
+          and over the list below. That
           is why `GridView` gives the confirm row `relative z-10`: without a stacking
           context the rows below paint later, win the hit test in the overhang, and
           the pad is decorative. The 8px is borrowed only while an `alertdialog` is

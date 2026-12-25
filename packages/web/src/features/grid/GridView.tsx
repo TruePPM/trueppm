@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import {
   ToolbarOverflowMenu,
   type ToolbarOverflowItem,
@@ -6,7 +6,7 @@ import {
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { ChevronDownIcon, ChevronUpIcon, InfoIcon } from '@/components/Icons';
 import type { ReactNode, RefObject } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useProjectId } from '@/hooks/useProjectId';
 import { canAuthorPlan } from '@/lib/roles';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
@@ -20,11 +20,10 @@ import { BulkRestoreError, BulkRowRejectedError, useBulkDeleteTasks, useBulkRest
 import { useTaskSelectionStore } from '@/stores/taskSelectionStore';
 import { useWbsStore } from '@/stores/wbsStore';
 import { exportTasksToCsv } from '@/utils/exportCsv';
-import type { Task, TaskStatus } from '@/types';
+import type { Task } from '@/types';
 import { Tooltip } from '@/components/Tooltip';
 import { ModeToggle } from './ModeToggle';
 import { GroupBySelector } from './GroupBySelector';
-import { ChipStrip } from './ChipStrip';
 import { ConfirmDeleteStrip } from './ConfirmDeleteStrip';
 import { GridEmptyState, GridFilteredEmptyState } from './GridEmptyState';
 import {
@@ -36,109 +35,18 @@ import {
   type GridGroupBy,
 } from './persistence';
 import { methodologyDefaultMode } from './methodologyDefaults';
-import { useGridUrlFilters } from './useGridUrlFilters';
 import {
   GridAddTaskModal,
-  GridFacetRow,
   GridLoadingSkeleton,
   GridModeBody,
 } from './GridViewParts';
-import { emptyFilters, matchesFilters, type GridFilterState } from './filters';
-import { countTasksByLabel, pruneUnknownLabelIds } from '@/components/filters/labelFilter';
-import { countTasksByOwner, ownerDisplayName } from '@/components/filters/ownerFilter';
-import { countTasksByStatus, statusDisplayName } from '@/components/filters/statusFilter';
-import { useLabels } from '@/hooks/useLabels';
-import { useProjectResourcePool } from '@/hooks/useProjectResourcePool';
-import { useFilterAnnouncement } from '@/hooks/useFilterAnnouncement';
-import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { awaitingFirstMatch, keepMatching } from './filters';
+import { FilterBar } from '@/components/filters/shared/FilterBar';
+import { GRID_FILTERS } from '@/components/filters/shared/sharedFilters';
+import { useViewFilters } from '@/components/filters/shared/useViewFilters';
 import { setChangesetSurface } from '@/lib/changesetHints';
 
 type DeletePhase = 'idle' | 'confirming' | 'deleting';
-
-/**
- * Unified Grid view (issue #334, ADR-0053). Replaces the legacy `TaskListView`
- * (`/projects/:id/list`) and `WbsView` (`/projects/:id/wbs`) with a single
- * surface that switches between Flat / Outline / Grouped display modes via a
- * shell-level segmented control.
- *
- * Mode + group-by selection persist to localStorage per project. The default
- * mode falls back to a methodology-specific value when no persisted selection
- * exists (WATERFALL/HYBRID → outline, AGILE → flat).
- */
-interface FacetDescriptor {
-  key: string;
-  label: string;
-  only: Partial<GridFilterState>;
-  clear: Partial<GridFilterState>;
-  onDrop: () => void;
-}
-
-/**
- * The currently-applied facets, described so the filtered-empty state can say what
- * each one costs.
- *
- * `only` is that facet applied alone (how many rows would it show by itself);
- * `clear` is everything-except-it (how many rows come back if you drop it). The
- * caller counts against both.
- */
-function activeFacetDescriptors(args: {
-  search: string;
-  ownerIds: string[];
-  statuses: TaskStatus[];
-  appliedLabelIds: string[];
-  overdue: boolean;
-  ownerChips: { name: string }[];
-  statusChips: { name: string }[];
-  labelChips: { name: string }[];
-  onClearSearch: () => void;
-  onClearOwners: () => void;
-  onClearStatuses: () => void;
-  onClearLabels: () => void;
-  onClearOverdue: () => void;
-}): FacetDescriptor[] {
-  const active: FacetDescriptor[] = [];
-  if (args.search)
-    active.push({
-      key: 'search',
-      label: `"${args.search}"`,
-      only: { search: args.search },
-      clear: { search: '' },
-      onDrop: args.onClearSearch,
-    });
-  if (args.ownerIds.length > 0)
-    active.push({
-      key: 'owner',
-      label: `Owner: ${summarizeValues(args.ownerChips.map((c) => c.name))}`,
-      only: { ownerIds: args.ownerIds },
-      clear: { ownerIds: [] },
-      onDrop: args.onClearOwners,
-    });
-  if (args.statuses.length > 0)
-    active.push({
-      key: 'status',
-      label: `Status: ${summarizeValues(args.statusChips.map((c) => c.name))}`,
-      only: { statuses: args.statuses },
-      clear: { statuses: [] },
-      onDrop: args.onClearStatuses,
-    });
-  if (args.appliedLabelIds.length > 0)
-    active.push({
-      key: 'label',
-      label: `Label: ${summarizeValues(args.labelChips.map((c) => c.name))}`,
-      only: { labelIds: args.appliedLabelIds },
-      clear: { labelIds: [] },
-      onDrop: args.onClearLabels,
-    });
-  if (args.overdue)
-    active.push({
-      key: 'overdue',
-      label: 'Overdue',
-      only: { dueFilter: 'overdue' as const },
-      clear: { dueFilter: 'all' as const },
-      onDrop: args.onClearOverdue,
-    });
-  return active;
-}
 
 /** Live-region copy for a mode switch. */
 function modeSwitchAnnouncement(next: GridMode, taskCount: number, groupBy: GridGroupBy): string {
@@ -160,7 +68,7 @@ function EmptyGridShell({
   mode,
   groupBy,
   agileFeatures,
-  searchDraft,
+  filterBar,
   canEdit,
   projectId,
   isMobile,
@@ -168,14 +76,13 @@ function EmptyGridShell({
   addFormParentId,
   onModeChange,
   onGroupByChange,
-  onSearchChange,
   onOpenAddForm,
   onCloseAddForm,
 }: {
   mode: GridMode;
   groupBy: GridGroupBy;
   agileFeatures: boolean;
-  searchDraft: string;
+  filterBar: ReactNode;
   canEdit: boolean;
   projectId: string | null;
   isMobile: boolean;
@@ -183,7 +90,6 @@ function EmptyGridShell({
   addFormParentId: string | null;
   onModeChange: (next: GridMode) => void;
   onGroupByChange: (next: GridGroupBy) => void;
-  onSearchChange: (next: string) => void;
   onOpenAddForm: () => void;
   onCloseAddForm: () => void;
 }) {
@@ -195,10 +101,8 @@ function EmptyGridShell({
       groupBy={groupBy}
       onGroupByChange={onGroupByChange}
       agileFeatures={agileFeatures}
-      searchDraft={searchDraft}
-      onSearchChange={onSearchChange}
-      filteredCount={0}
-      totalCount={0}
+      filterBar={filterBar}
+      rowTotal={null}
       deletePhase="idle"
       selectedSize={0}
       allSelected={false}
@@ -229,29 +133,15 @@ function EmptyGridShell({
 }
 
 /**
- * "2 owners, 1 status" — the applied facets, for the filter announcement.
+ * Unified Grid view (issue #334, ADR-0053). Replaces the legacy `TaskListView`
+ * (`/projects/:id/list`) and `WbsView` (`/projects/:id/wbs`) with a single
+ * surface that switches between Flat / Outline / Grouped display modes via a
+ * shell-level segmented control.
  *
- * Empty facets are omitted rather than shown as "0 owners": the string is read
- * aloud to screen-reader users on every filter change, so it names what is
- * filtering, not what could.
+ * Mode + group-by selection persist to localStorage per project. The default
+ * mode falls back to a methodology-specific value when no persisted selection
+ * exists (WATERFALL/HYBRID → outline, AGILE → flat).
  */
-function buildFacetSummary(
-  ownerIds: readonly string[],
-  statuses: readonly string[],
-  labelIds: readonly string[],
-): string {
-  const counted = (n: number, singular: string, plural: string) =>
-    n > 0 ? `${n} ${n === 1 ? singular : plural}` : null;
-
-  return [
-    counted(ownerIds.length, 'owner', 'owners'),
-    counted(statuses.length, 'status', 'statuses'),
-    counted(labelIds.length, 'label', 'labels'),
-  ]
-    .filter(Boolean)
-    .join(', ');
-}
-
 export function GridView() {
   const projectId = useProjectId() ?? null;
   const project = useProject(projectId);
@@ -323,36 +213,15 @@ export function GridView() {
     [projectId],
   );
 
-  // URL is the source of truth for the working set (issue #2046): search, owner,
-  // and status filters, the `?due=overdue` drill-down, and the flat-mode sort
-  // (in FlatMode) all round-trip through the query string so a filtered/sorted
-  // grid survives a reload and can be shared as a link — matching the Board's
-  // URL-authoritative pattern. `?task=` (the open drawer, #2031) rides the same
-  // params object.
+  // The shared filter lives in the URL under the same keys as on the Board and Schedule;
+  // `?task=` (the open drawer, #2031) and the flat-mode sort ride the same params object.
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
-
-  // Filter vocabulary + URL round-trip (#2046) — see useGridUrlFilters.
-  const {
-    search,
-    searchDraft,
-    ownerIds,
-    statuses,
-    labelIds,
-    overdue,
-    setOwnerIds,
-    setStatuses,
-    setLabelIds,
-    setOverdue,
-    onSearchChange: handleSearchChange,
-    clearSearch: handleClearSearch,
-    clearAll: handleClearFilters,
-    openFacet,
-    setOpenFacet,
-    ownerTriggerRef,
-    statusTriggerRef,
-    labelTriggerRef,
-  } = useGridUrlFilters();
+  const view = useViewFilters({
+    projectId,
+    capability: GRID_FILTERS,
+    rows: tasks ?? undefined,
+  });
+  const { overdue } = view.filters;
 
   // Arriving via the overdue drill-down shows the late tasks as a single clean,
   // clickable flat list rather than scattered through the outline/grouped
@@ -371,63 +240,6 @@ export function GridView() {
   useEffect(() => {
     setChangesetSurface(effectiveMode === 'outline' ? 'outline' : 'grid', effectiveMode);
   }, [effectiveMode]);
-
-  // The project's label catalog drives the facet's option list (every label,
-  // including ones on no loaded row — decision 2). Counts are computed over the
-  // loaded rows, not read from the catalog's server-side `taskCount`, so the
-  // number answers "how many rows *here*" and a visible 0 is truthful.
-  const { data: labelCatalog } = useLabels(projectId ?? undefined);
-  const labels = useMemo(() => labelCatalog ?? [], [labelCatalog]);
-  const labelCounts = useMemo(
-    () =>
-      countTasksByLabel(
-        tasks ?? [],
-        labels.map((l) => l.id),
-      ),
-    [tasks, labels],
-  );
-
-  // A label deleted while a `?fl=` link still names it must not silently filter
-  // everything out. Prune at the point of *application* only — the stored/URL
-  // value is left alone so a shared link stays diagnosable.
-  const appliedLabelIds = useMemo(
-    () =>
-      pruneUnknownLabelIds(
-        labelIds,
-        labels.map((l) => l.id),
-      ),
-    [labelIds, labels],
-  );
-
-  // The Owner facet's catalog is the project's resource pool — everyone who
-  // *could* own work here, not just the assignees on the loaded rows. Same
-  // contract as Label: a member with zero rows is visible, with a truthful `0`,
-  // before you select them (ADR-0624).
-  const { data: resourcePool } = useProjectResourcePool(projectId ?? '');
-  const ownerCandidates = useMemo(
-    () => (resourcePool ?? []).map((r) => ({ id: r.resourceId, name: r.resource.name })),
-    [resourcePool],
-  );
-  const ownerCounts = useMemo(
-    () =>
-      countTasksByOwner(
-        tasks ?? [],
-        ownerCandidates.map((c) => c.id),
-      ),
-    [tasks, ownerCandidates],
-  );
-  const statusCounts = useMemo(() => countTasksByStatus(tasks ?? []), [tasks]);
-
-  const filters: GridFilterState = useMemo(
-    () => ({
-      search,
-      ownerIds,
-      statuses,
-      dueFilter: overdue ? 'overdue' : 'all',
-      labelIds: appliedLabelIds,
-    }),
-    [search, ownerIds, statuses, overdue, appliedLabelIds],
-  );
 
   // Open a task's detail in the app-wide drawer (mounted in AppShell) when a
   // grid row is clicked — the grid otherwise had no click-through to detail.
@@ -579,116 +391,12 @@ export function GridView() {
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  // Filtered task set for the toolbar's "N / M shown" counter and CSV export.
-  const filteredCount = useMemo(() => {
-    if (!tasks) return 0;
-    return tasks.filter((t) => matchesFilters(t, filters)).length;
-  }, [tasks, filters]);
-
-  // Active label chips for the strip, in selection order. Built from the *applied*
-  // ids so a `?fl=` naming a deleted label does not render a nameless chip.
-  const labelChips = useMemo(
-    () =>
-      appliedLabelIds.flatMap((id) => {
-        const label = labels.find((l) => l.id === id);
-        return label
-          ? [{ id, name: label.name, color: label.color, count: labelCounts[id] ?? 0 }]
-          : [];
-      }),
-    [appliedLabelIds, labels, labelCounts],
-  );
-
-  const ownerChips = useMemo(
-    () => ownerIds.map((id) => ({ id, name: ownerDisplayName(id, ownerCandidates) })),
-    [ownerIds, ownerCandidates],
-  );
-  const statusChips = useMemo(
-    () => statuses.map((id) => ({ id, name: statusDisplayName(id) })),
-    [statuses],
-  );
-
-  // Announce the outcome once the user stops clicking, not once per selection.
-  // The tail names *how many of each* facet rather than listing every value:
-  // "2 owners, 1 status, 1 label" is the shape of the filter, which is what a
-  // screen-reader user needs after a burst of toggles — the values themselves
-  // are already in the chip strip.
-  const online = useOnlineStatus();
-  const hasFacetFilter =
-    ownerIds.length > 0 || statuses.length > 0 || appliedLabelIds.length > 0;
-  // Below md the popover has nowhere to go on a 428px toolbar, so each trigger
-  // opens the same panel body inside a bottom sheet instead.
-  const facetPresentation = isMobile ? 'sheet' : 'popover';
-  const facetSummary = buildFacetSummary(ownerIds, statuses, appliedLabelIds);
-  const announcement = useFilterAnnouncement(
-    facetSummary && tasks ? `${filteredCount} of ${tasks.length} rows — ${facetSummary}` : '',
-  );
-
-  /**
-   * Per-facet diagnosis for the zero-result state. `standalone` is how many rows
-   * the facet keeps on its own; `recovered` is how many come back if it alone is
-   * dropped — the empty state offers the drop that recovers the most, which is
-   * the click most likely to be what the user wanted.
-   *
-   * Computed only when the result set is actually empty and more than one facet
-   * is active, so the extra passes over `tasks` never run on the common path.
-   */
-  const emptyStateFacets = useMemo(() => {
-    if (!tasks || filteredCount > 0) return [];
-    const active = activeFacetDescriptors({
-      search,
-      ownerIds,
-      statuses,
-      appliedLabelIds,
-      overdue,
-      ownerChips,
-      statusChips,
-      labelChips,
-      onClearSearch: handleClearSearch,
-      onClearOwners: () => setOwnerIds([]),
-      onClearStatuses: () => setStatuses([]),
-      onClearLabels: () => setLabelIds([]),
-      onClearOverdue: () => setOverdue(false),
-    });
-    // One active facet can't have "recovered by dropping the other" semantics —
-    // the empty state only explains a multi-facet intersection.
-    if (active.length < 2) return [];
-
-    const base = emptyFilters();
-    return active.map((f) => ({
-      key: f.key,
-      label: f.label,
-      standaloneCount: tasks.filter((t) => matchesFilters(t, { ...base, ...f.only })).length,
-      recoveredCount: tasks.filter((t) => matchesFilters(t, { ...filters, ...f.clear })).length,
-      onDrop: f.onDrop,
-    }));
-  }, [
-    tasks,
-    filteredCount,
-    filters,
-    search,
-    ownerIds,
-    statuses,
-    appliedLabelIds,
-    overdue,
-    ownerChips,
-    statusChips,
-    labelChips,
-    handleClearSearch,
-    setOwnerIds,
-    setStatuses,
-    setLabelIds,
-    setOverdue,
-  ]);
-
-  const filteredEmptyState = (
-    <GridFilteredEmptyState onClear={handleClearFilters} facets={emptyStateFacets} />
-  );
+  const filteredEmptyState = <GridFilteredEmptyState onClear={() => view.clearAll()} />;
 
   const exportFilteredTasks = useCallback(() => {
     if (!tasks) return;
-    const filteredSorted = tasks.filter((t) => matchesFilters(t, filters));
-    exportTasksToCsv(filteredSorted, `tasks-view-${projectId ?? 'export'}.csv`);
-  }, [tasks, filters, projectId]);
+    exportTasksToCsv(keepMatching(tasks, view.ids), `tasks-view-${projectId ?? 'export'}.csv`);
+  }, [tasks, view.ids, projectId]);
 
   const allSelected = (tasks ?? []).length > 0 && (tasks ?? []).every((t) => selectedIds.has(t.id));
 
@@ -718,7 +426,18 @@ export function GridView() {
   }
 
   if (isLoading || !tasks) {
-    return <GridLoadingSkeleton outline={effectiveMode === 'outline'} />;
+    const skeleton = <GridLoadingSkeleton outline={effectiveMode === 'outline'} />;
+    // Chips come from the URL, so they can show before any row does.
+    return view.entries.length === 0 ? (
+      skeleton
+    ) : (
+      <div className="flex h-full flex-col overflow-hidden bg-neutral-surface">
+        <div className="flex min-h-11 shrink-0 items-center border-b border-neutral-border px-3 py-1">
+          <FilterBar view={view} />
+        </div>
+        {skeleton}
+      </div>
+    );
   }
 
   if (tasks.length === 0) {
@@ -727,7 +446,7 @@ export function GridView() {
         mode={effectiveMode}
         groupBy={groupBy}
         agileFeatures={agileFeatures}
-        searchDraft={searchDraft}
+        filterBar={<FilterBar view={view} />}
         canEdit={canEdit}
         projectId={projectId}
         isMobile={isMobile}
@@ -735,7 +454,6 @@ export function GridView() {
         addFormParentId={addFormParentId}
         onModeChange={handleModeChange}
         onGroupByChange={handleGroupByChange}
-        onSearchChange={handleSearchChange}
         onOpenAddForm={() => {
           setAddFormParentId(null);
           setShowAddForm(true);
@@ -760,10 +478,8 @@ export function GridView() {
         groupBy={groupBy}
         onGroupByChange={handleGroupByChange}
         agileFeatures={agileFeatures}
-        searchDraft={searchDraft}
-        onSearchChange={handleSearchChange}
-        filteredCount={filteredCount}
-        totalCount={tasks.length}
+        filterBar={<FilterBar view={view} />}
+        rowTotal={view.status === 'idle' ? tasks.length : null}
         deletePhase={deletePhase}
         selectedSize={selectedIds.size}
         allSelected={selectionAllSelected || allSelected}
@@ -786,74 +502,25 @@ export function GridView() {
         onExpandAll={() => setExpandAllCounter((c) => c + 1)}
         onCollapseAll={() => setCollapseAllCounter((c) => c + 1)}
         onCsvExport={exportFilteredTasks}
-        canExport={filteredCount > 0}
-        facets={
-          <GridFacetRow
-            ownerTriggerRef={ownerTriggerRef}
-            statusTriggerRef={statusTriggerRef}
-            labelTriggerRef={labelTriggerRef}
-            ownerCandidates={ownerCandidates}
-            ownerCounts={ownerCounts}
-            ownerIds={ownerIds}
-            setOwnerIds={setOwnerIds}
-            statusCounts={statusCounts}
-            statuses={statuses}
-            setStatuses={setStatuses}
-            labels={labels}
-            labelCounts={labelCounts}
-            labelIds={labelIds}
-            setLabelIds={setLabelIds}
-            openFacet={openFacet}
-            setOpenFacet={setOpenFacet}
-            presentation={facetPresentation}
-            onOpenLabelSettings={
-              projectId ? () => void navigate(`/projects/${projectId}/settings/labels`) : undefined
-            }
-          />
-        }
+        canExport={view.matching > 0 && !awaitingFirstMatch(view.status)}
         canEdit={canEdit}
       />
 
-      {/* Polite live region for the filter outcome. Rendered unconditionally so
-          the node exists before the first announcement — a live region added to
-          the DOM at the same moment it gains text is not reliably announced. */}
-      <span aria-live="polite" className="sr-only">
-        {announcement}
-      </span>
-
-      <ChipStrip
-        search={search}
-        ownerChips={ownerChips}
-        statusChips={statusChips}
-        labelChips={labelChips}
-        overdue={overdue}
-        ownerTriggerRef={ownerTriggerRef}
-        statusTriggerRef={statusTriggerRef}
-        labelTriggerRef={labelTriggerRef}
-        note={
-          !online && hasFacetFilter
-            ? `Offline — filtering the ${tasks.length} rows already loaded`
-            : undefined
-        }
-        onRemoveSearch={handleClearSearch}
-        onRemoveOwner={(id) => setOwnerIds((prev) => prev.filter((v) => v !== id))}
-        onRemoveStatus={(id) => setStatuses((prev) => prev.filter((v) => v !== id))}
-        onRemoveLabel={(id) => setLabelIds((prev) => prev.filter((v) => v !== id))}
-        onRemoveOverdue={() => setOverdue(false)}
-        onClearAll={handleClearFilters}
-      />
-
-      <GridModeBody
-        mode={effectiveMode}
-        groupBy={groupBy}
-        filters={filters}
-        onClearFilters={handleClearFilters}
-        filteredEmptyState={filteredEmptyState}
-        onOpenDetail={handleOpenDetail}
-        canEdit={canEdit}
-        expandAllCounter={expandAllCounter}
-        collapseAllCounter={collapseAllCounter}
-      />
+      {awaitingFirstMatch(view.status) ? (
+        <GridLoadingSkeleton outline={effectiveMode === 'outline'} />
+      ) : (
+        <GridModeBody
+          mode={effectiveMode}
+          groupBy={groupBy}
+          match={view.ids}
+          onClearFilters={() => view.clearAll()}
+          filteredEmptyState={filteredEmptyState}
+          onOpenDetail={handleOpenDetail}
+          canEdit={canEdit}
+          expandAllCounter={expandAllCounter}
+          collapseAllCounter={collapseAllCounter}
+        />
+      )}
 
       <GridAddTaskModal
         show={showAddForm}
@@ -883,10 +550,10 @@ interface ToolbarProps {
   groupBy: GridGroupBy;
   onGroupByChange: (next: GridGroupBy) => void;
   agileFeatures: boolean;
-  searchDraft: string;
-  onSearchChange: (v: string) => void;
-  filteredCount: number;
-  totalCount: number;
+  /** The shared Filter control, injected so the Toolbar stays presentational. */
+  filterBar: ReactNode;
+  /** Row count to show while nothing filters; the filter's result line replaces it. */
+  rowTotal: number | null;
   deletePhase: DeletePhase;
   selectedSize: number;
   allSelected: boolean;
@@ -913,12 +580,6 @@ interface ToolbarProps {
   onCollapseAll: () => void;
   onCsvExport: () => void;
   canExport: boolean;
-  /**
-   * The Owner / Status / Label facet triggers, injected rather than constructed
-   * here so the Toolbar stays presentational and the catalog/count/open-state
-   * wiring lives with the rest of the filter state.
-   */
-  facets?: ReactNode;
   /** Member+ may author (#2145). Below it, the select-all box, bulk Delete, and
    *  the +Task / +Child create buttons are suppressed — a Viewer never sees a
    *  destructive bulk flow that 403s per task. */
@@ -931,10 +592,8 @@ function Toolbar({
   groupBy,
   onGroupByChange,
   agileFeatures,
-  searchDraft,
-  onSearchChange,
-  filteredCount,
-  totalCount,
+  filterBar,
+  rowTotal,
   deletePhase,
   selectedSize,
   allSelected,
@@ -952,19 +611,18 @@ function Toolbar({
   onCollapseAll,
   onCsvExport,
   canExport,
-  facets,
   canEdit,
 }: ToolbarProps) {
   const inline = useBreakpoint() !== 'sm';
   if (deletePhase !== 'idle') {
     return (
       // `relative z-10` is what makes the buttons' 44px hit pad real (#3446): the
-      // pad overhangs the row by 8px, and without a stacking context the ChipStrip
+      // pad overhangs the row by 8px, and without a stacking context the list
       // below paints later, wins the hit test in that band, and the pad becomes
       // decoration. See the geometry comment in `ConfirmDeleteStrip`.
       <div
         ref={confirmRowRef}
-        className="relative z-10 flex items-center gap-3 px-3 h-9 border-b border-neutral-border flex-shrink-0"
+        className="relative z-10 flex items-center gap-3 px-3 h-11 border-b border-neutral-border flex-shrink-0"
       >
         <ConfirmDeleteStrip
           count={selectedSize}
@@ -1017,11 +675,11 @@ function Toolbar({
   });
 
   return (
-    // Mobile (< md): the search field and facet cluster still wrap, so the
-    // container must grow to contain them (`min-h-9` + `py-1`) — a fixed `h-9` clamps the height while
-    // the wrapped rows overflow visibly and land on top of the task list below
-    // (the #1708 overlap). Desktop (md:+) keeps the single fixed-height nowrap row.
-    <div className="flex items-center gap-2 px-3 py-1 md:py-0 min-h-9 md:h-9 border-b border-neutral-border flex-shrink-0 flex-wrap md:flex-nowrap">
+    // Mobile (< md): the filter bar takes its own line, so the container must grow to
+    // contain it (`min-h-9` + `py-1`) — a fixed `h-9` clamps the height while the wrapped
+    // rows overflow visibly and land on top of the task list below (the #1708 overlap).
+    // Desktop (md:+) is one nowrap row, tall enough for the 36px Filter button.
+    <div className="flex items-center gap-2 px-3 py-1 min-h-11 border-b border-neutral-border flex-shrink-0 flex-wrap md:flex-nowrap">
       <ModeToggle mode={mode} onChange={onModeChange} />
 
       {mode === 'grouped' && (
@@ -1053,41 +711,14 @@ function Toolbar({
 
       <span className="hidden md:block border-r border-neutral-border h-5 mx-1" aria-hidden="true" />
 
-      {/* Search — takes its own full-width row on mobile (`w-full` forces a wrap
-          break); a fixed `w-52` sharing the mode-toggle row squeezed it to an
-          icon-only sliver on a phone. Reverts to the fixed inline width at md:+. */}
-      <div className="relative flex items-center w-full md:w-auto md:flex-none">
-        <svg
-          aria-hidden="true"
-          className="absolute left-2 w-3 h-3 text-neutral-text-secondary"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z"
-          />
-        </svg>
-        <input
-          type="search"
-          value={searchDraft}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search tasks…"
-          aria-label="Search tasks"
-          className="
-            pl-7 pr-2 h-7 w-full md:w-52 text-xs rounded border border-neutral-border
-            bg-neutral-surface text-neutral-text-primary placeholder:text-neutral-text-secondary
-            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary
-          "
-        />
-      </div>
+      {/* Takes the row's free space, so nothing else needs a spacer. */}
+      {filterBar}
 
-      {/* Facet cluster sits with the search field, and reads left→right in the
-          same order the chip strip below lists them: Owner · Status · Label. */}
-      {facets}
+      {rowTotal !== null && (
+        <span className="tppm-mono shrink-0 text-xs text-neutral-text-secondary">
+          {rowTotal} {rowTotal === 1 ? 'row' : 'rows'}
+        </span>
+      )}
 
       {inline && supportsBulkSelect && (
         // Same WCAG 2.5.8 treatment as the per-row select box (TaskRow): a
@@ -1136,17 +767,9 @@ function Toolbar({
         </>
       )}
 
-      <span className="tppm-mono text-xs text-neutral-text-secondary">
-        {filteredCount} / {totalCount} shown
-      </span>
-
-      {/* Right-align spacer is desktop-only; on mobile it would claim a wrapped
-          line and force the actions onto a third row. */}
-      <div className="hidden md:block flex-1" />
-
       {/* Standalone toolbar buttons use focus: (not focus-visible:) so the ring shows
           on pointer-initiated focus in Firefox/Safari (rule 214, WCAG 2.4.7). The
-          search input and select-all checkbox keep focus-visible: as form fields. */}
+          select-all checkbox keeps focus-visible: as a form field. */}
       {canEdit && (
         <button
           type="button"
@@ -1230,15 +853,4 @@ function Toolbar({
       )}
     </div>
   );
-}
-
-/**
- * Compact a facet's selected values for a one-line label: the first value, plus
- * `+N` for the rest. Used by the zero-result diagnosis, where naming all five
- * selected owners would bury the sentence it sits in.
- */
-function summarizeValues(names: string[]): string {
-  if (names.length === 0) return 'any';
-  if (names.length === 1) return names[0];
-  return `${names[0]} +${names.length - 1}`;
 }

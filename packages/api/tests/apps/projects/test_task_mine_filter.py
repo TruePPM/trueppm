@@ -8,6 +8,7 @@ An unlinked resource never matches, even on an equal email (#3665).
 from __future__ import annotations
 
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -203,11 +204,13 @@ def test_mine_filter_uses_exists_not_distinct(
     """#4608: a join + bare ``.distinct()`` de-duplicates the whole annotated Task row
     before LIMIT. The filter must be an ``Exists`` predicate and set no DISTINCT, while
     a task with two matching assignments still appears exactly once."""
-    from trueppm_api.apps.projects.views import _filter_tasks_mine
+    from trueppm_api.apps.projects.task_filters import _by_owner
 
     second = Resource.objects.create(name="Alice Alt", email="alice@example.com", user=user_alice)
     TaskResource.objects.create(task=tasks_with_assignments["alice"], resource=second, units=0.5)
-    qs = _filter_tasks_mine(Task.objects.all(), {"mine": "true"}, user_alice)
+    qs = _by_owner(
+        Task.objects.all(), {"mine": "true"}, SimpleNamespace(user=user_alice, auth=None)
+    )
 
     assert qs.query.distinct is False
     where = str(qs.query).split(" WHERE ", 1)[1]

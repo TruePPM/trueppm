@@ -4,7 +4,7 @@ import { setupTaskStore, type TaskRow } from './fixtures/task-store';
 
 /**
  * Shell v2 Board page (#4797), behind `?ff=shell_v2`. Phase lanes, six toolbar
- * buttons plus a search box, four equal columns above the fold. Card moves go through the same
+ * buttons, four equal columns above the fold. Card moves go through the same
  * PATCH the v1 board sends, so the write is asserted on the wire; the list mock
  * is `setupTaskStore` so the post-move DOM is the refetch's, not the optimistic patch's.
  */
@@ -119,28 +119,31 @@ test.describe('shell v2 board', () => {
       ).toContainText('▲ 1 critical');
     });
 
-    test('filters by assignee, mirrors it to ?fa= and shows an empty state (#5359)', async ({
+    test('filters by a person in two presses, with a shareable URL and an empty state', async ({
       page,
     }) => {
+      const ana = '11111111-1111-4111-8111-111111111111';
       await open(page, [
         PHASE,
         card(1, 'Write brief', 'NOT_STARTED', {
-          assignments: [{ resource_id: 'r1', resource_name: 'Ana Ruiz', units: '1.00' }],
+          assignments: [{ resource_id: ana, resource_name: 'Ana Ruiz', units: '1.00' }],
         }),
         card(2, 'Interview users', 'IN_PROGRESS'),
       ]);
-      await page.getByRole('button', { name: 'Filter cards' }).click();
-      await page.getByRole('menuitemcheckbox', { name: 'Ana Ruiz' }).click();
+      await page.getByRole('button', { name: 'Filter', exact: true }).click();
+      const panel = page.getByRole('dialog', { name: /^Filters/ });
+      await panel.getByRole('checkbox', { name: /^Ana Ruiz/ }).check();
       await expect(page.getByText('Write brief')).toBeVisible();
       await expect(page.getByText('Interview users')).toHaveCount(0);
-      await expect(page).toHaveURL(/[?&]fa=r1/);
+      await expect(page).toHaveURL(new RegExp(`[?&]owner=${ana}`));
 
       // No card is both Ana's and critical.
-      await page.getByRole('menuitemcheckbox', { name: 'Critical only' }).click();
+      await panel.getByRole('checkbox', { name: 'Critical only' }).check();
       await expect(page.getByText('No cards match the filter.')).toBeVisible();
-      await page.getByRole('menuitem', { name: 'Clear filters' }).click();
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Clear filters' }).click();
       await expect(page.getByText('Interview users')).toBeVisible();
-      await expect(page).not.toHaveURL(/[?&]fa=/);
+      await expect(page).not.toHaveURL(/[?&]owner=/);
     });
 
     test('a long blocked reason stays inside its card (#5364)', async ({ page }) => {
@@ -265,19 +268,17 @@ test.describe('shell v2 board', () => {
       );
     });
 
-    test('search is back: typing mirrors to ?q= and a match-less query dims nothing', async ({
+    test('"/" opens the filter on its search box, and typing narrows the cards', async ({
       page,
     }) => {
-      await page.route('**/api/v1/tasks/search/**', (route) =>
-        route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
-      );
       await open(page);
-      const box = page.getByRole('searchbox', { name: 'Search cards' });
+      await page.keyboard.press('/');
+      const box = page.getByRole('searchbox', { name: 'Search tasks' });
+      await expect(box).toBeFocused();
       await box.fill('brief');
       await expect(page).toHaveURL(/[?&]q=brief/);
-      await expect(page.locator('[data-board2-card="c2"]')).not.toHaveClass(/opacity-50/);
-      await page.keyboard.press('Escape');
-      await expect(page).not.toHaveURL(/[?&]q=/);
+      await expect(page.locator('[data-board2-card="c2"]')).toHaveCount(0);
+      await expect(page.locator('[data-board2-card="c1"]')).toBeVisible();
     });
 
     test('offline: the board says it is showing a saved copy', async ({ page }) => {
@@ -319,7 +320,7 @@ test.describe('shell v2 board', () => {
       }
       for (const control of [
         page.getByRole('combobox', { name: 'Lane' }),
-        page.getByRole('button', { name: 'Filter cards' }),
+        page.getByRole('button', { name: 'Filter', exact: true }),
       ]) {
         expect((await control.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
       }

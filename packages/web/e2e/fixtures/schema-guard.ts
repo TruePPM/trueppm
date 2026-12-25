@@ -222,15 +222,16 @@ function validateOneOfAnyOf(
     validate(value, branch, at, probe);
     return probe;
   });
-  // A clean branch wins outright. Failing that, a branch whose only findings are
-  // new values on an open enum still matches (ADR-1291) — otherwise a nullable
-  // choice field (`oneOf: [{X}, {BlankEnum}, {NullEnum}]`) would re-close every
-  // open enum through the branch matcher. Its `open-enum-value` findings are
-  // forwarded so the measurement is not lost inside the probe.
+  // A clean branch wins outright. Failing that, a branch with no *enforced* finding
+  // still matches: a new value on an open enum (ADR-1291), or a required key a minimal
+  // stand-in leaves out. Counting either as a mismatch would enforce inside a union what
+  // this guard only measures everywhere else, so declaring a second response variant
+  // would fail every `{id, name}` fixture of the first. Those findings are forwarded so
+  // the measurement is not lost inside the probe.
   const anyMatched =
     probes.some((probe) => probe.length === 0) ||
     probes.some((probe) => {
-      if (!probe.every((v) => v.rule === 'open-enum-value')) return false;
+      if (enforcedViolations(probe).length > 0) return false;
       out.push(...probe);
       return true;
     });
@@ -240,6 +241,13 @@ function validateOneOfAnyOf(
       at,
       message: `matches none of the ${branches.length} declared variants`,
     });
+    // "Matches none" alone hides which property of a long mocked row is wrong, so the
+    // nearest variant's own findings follow it, with their paths.
+    out.push(
+      ...probes
+        .map(enforcedViolations)
+        .reduce((best, probe) => (probe.length < best.length ? probe : best)),
+    );
   }
   return true;
 }

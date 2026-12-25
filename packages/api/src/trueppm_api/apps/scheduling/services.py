@@ -187,6 +187,18 @@ def today_q(todays: dict[Any, date], lookup: str) -> Q:
     return q
 
 
+def overdue_q(todays: dict[Any, date]) -> Q:
+    """THE definition of an overdue task: finish before its project's today, and not done.
+
+    A row outside the schedulable set has no ``early_finish`` (ADR-1152), so a backlog
+    card or an epic is never overdue. Aggregates add their own leaf-only population on
+    top, because a phase's finish is a rollup of the child it would double-count.
+    """
+    from trueppm_api.apps.projects.models import TaskStatus
+
+    return today_q(todays, "early_finish__lt") & ~Q(status=TaskStatus.COMPLETE)
+
+
 def resolve_cpm_status_date(project: Any) -> date:
     """Resolve a project's CPM data date, flooring a null value at today.
 

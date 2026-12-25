@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 
 import { useProjects } from '@/hooks/useProjects';
 import { usePrograms } from '@/hooks/usePrograms';
+import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProgramId } from '@/hooks/useProgramId';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
@@ -136,6 +137,7 @@ function buildCurrentItems(
   user: CurrentUser,
   iteration: IterationLabel,
   go: Go,
+  carried: (toView: string) => string,
 ): CommandItem[] {
   const currentItems: CommandItem[] = [];
   if (!tier2Id) return currentItems;
@@ -194,7 +196,7 @@ function buildCurrentItems(
       group: 'current',
       tag: 'View',
       keywords: `view hidden ${view}`,
-      run: go(`/projects/${tier2Id}/${view}`),
+      run: go(`/projects/${tier2Id}/${view}${carried(view)}`),
     });
   }
   return currentItems;
@@ -431,6 +433,8 @@ function buildLabelItems(
 function buildBacklogAndBoard(
   projects: ProjectsData,
   go: Go,
+  currentId: string | undefined,
+  carried: (toView: string) => string,
 ): { backlog: CommandItem[]; board: CommandItem[] } {
   const backlog: CommandItem[] = [];
   const board: CommandItem[] = [];
@@ -453,7 +457,10 @@ function buildBacklogAndBoard(
       group: 'board',
       tag: 'Board',
       keywords: 'kanban sprint board',
-      run: go(projectPath(project, 'board')),
+      // Filters name this project's people and labels, so only its own jump keeps them.
+      run: go(
+        `${projectPath(project, 'board')}${project.id === currentId ? carried('board') : ''}`,
+      ),
     });
   }
   return { backlog, board };
@@ -572,6 +579,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   // Current project context (Tier 2). Undefined off a project route — every
   // Tier-2 hook below is no-op'd in that case, and while the palette is closed.
   const currentProjectId = useProjectId();
+  const carried = useCarriedFilters();
   const tier2Id = enabled ? currentProjectId : undefined;
   const { tasks } = useScheduleTasks(tier2Id);
   const { sprint: activeSprint } = useActiveSprint(tier2Id);
@@ -671,6 +679,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       user,
       iteration,
       go,
+      carried,
     );
     // Query-gated like the task/people tiers: a cold palette is not a label browser.
     const labelItems = buildLabelItems(trimmedQuery.length > 0, tier2Id, labels, go);
@@ -703,7 +712,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       trimmedQuery.length === 0 ? recentSettingIds : [],
       settingsSections,
     );
-    const { backlog, board } = buildBacklogAndBoard(projects, go);
+    const { backlog, board } = buildBacklogAndBoard(projects, go, tier2Id, carried);
     const actions = [
       ...buildActions(theme, setTheme, toggleSidebar, act, openFeedbackRef.current),
       ...buildLogTimeAction(lastTask, canEditTask(lastTaskRole), startLogTime),
@@ -734,6 +743,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
       ...actions,
     ];
   }, [
+    carried,
     navigate,
     programs,
     projects,

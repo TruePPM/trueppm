@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 import { formatShortDate } from '@/features/sprints/sprintMath';
 import { useProjectForecast, type ProjectForecast } from '@/hooks/useSprints';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
@@ -68,10 +69,7 @@ export function VelocityForecastLine({ projectId, targetMilestoneId, enabled }: 
       : undefined;
 
   return (
-    <p
-      className="mt-2 text-xs text-neutral-text-secondary"
-      data-testid="velocity-forecast-line"
-    >
+    <p className="mt-2 text-xs text-neutral-text-secondary" data-testid="velocity-forecast-line">
       <span className="font-medium text-neutral-text-primary">Forecast: </span>
       {milestone ? (
         <MilestoneForecast
@@ -163,9 +161,7 @@ function BacklogForecast({
   // bug — which is exactly where a second layer is worth having.
   if (remaining == null) {
     return (
-      <span>
-        Velocity is private to this team, so the delivery forecast is not shown here.
-      </span>
+      <span>Velocity is private to this team, so the delivery forecast is not shown here.</span>
     );
   }
   if (low == null || high == null) {
@@ -179,7 +175,8 @@ function BacklogForecast({
   const date = cadence != null ? projectDate(high, cadence) : null;
   return (
     <span>
-      At current pace, {range} more {high === 1 ? itl.lower : itl.lowerPlural} to clear {remaining} pts
+      At current pace, {range} more {high === 1 ? itl.lower : itl.lowerPlural} to clear {remaining}{' '}
+      pts
       {date && (
         <>
           {' '}
@@ -205,13 +202,8 @@ function BacklogForecast({
  * progress framing — which would read as stalled — and keep just the input
  * nudges, which are the actual fix.
  */
-function ForecastWarmup({
-  forecast,
-  projectId,
-}: {
-  forecast: ProjectForecast;
-  projectId: string;
-}) {
+function ForecastWarmup({ forecast, projectId }: { forecast: ProjectForecast; projectId: string }) {
+  const carried = useCarriedFilters();
   const closed = forecast.velocity.sprints.length;
   // The sprint the team is currently building toward the floor with — closed
   // sprints plus the one in flight, capped at the floor.
@@ -228,7 +220,7 @@ function ForecastWarmup({
       <span aria-hidden="true" className="mx-1 text-neutral-text-disabled">
         ·
       </span>
-      <Link to={`/projects/${projectId}/board`} className={WARMUP_LINK_CLASS}>
+      <Link to={`/projects/${projectId}/board${carried('board')}`} className={WARMUP_LINK_CLASS}>
         Capacity set?
       </Link>
     </span>

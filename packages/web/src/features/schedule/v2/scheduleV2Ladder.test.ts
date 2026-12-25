@@ -26,9 +26,9 @@ describe('shell v2 Schedule toolbar ladder (#4796, rule 343)', () => {
     expect(SCHEDULE_V2_LADDER.slice(lastDemote + 1).map((r) => r.id)).toEqual(['add-task-icon']);
   });
 
-  it('demotes Critical-only, then Baseline, then Today — the design relative order', () => {
+  it('demotes Baseline, then Today — the design relative order', () => {
     const demotes = SCHEDULE_V2_LADDER.filter((r) => r.kind === 'demote').map((r) => r.id);
-    expect(demotes).toEqual(['critical-only', 'baseline', 'today']);
+    expect(demotes).toEqual(['baseline', 'today']);
   });
 
   it('never lets a primary control or the legend reach the overflow', () => {
@@ -42,7 +42,6 @@ describe('shell v2 Schedule toolbar ladder (#4796, rule 343)', () => {
     expect(narrowest).toEqual({
       zoom: 'select',
       legend: 'timeline-header',
-      criticalOnly: 'overflow',
       baseline: 'overflow',
       today: 'overflow',
       addTask: 'icon',
@@ -56,8 +55,8 @@ describe('shell v2 Schedule toolbar ladder (#4796, rule 343)', () => {
 
   it('omits Baseline from the demoted set when the project has no baseline', () => {
     const c = resolveV2Composition(SCHEDULE_V2_MAX_STEP);
-    expect(demotedCommands(c, true)).toEqual(['today', 'baseline', 'criticalOnly']);
-    expect(demotedCommands(c, false)).toEqual(['today', 'criticalOnly']);
+    expect(demotedCommands(c, true)).toEqual(['today', 'baseline']);
+    expect(demotedCommands(c, false)).toEqual(['today']);
   });
 
   it('names the overflow with its count', () => {

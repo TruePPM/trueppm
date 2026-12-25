@@ -15,6 +15,7 @@ import { MoreSheet } from '@/features/shell/MoreSheet';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useShellStore } from '@/stores/shellStore';
+import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 
 // Bottom navigation rail — shown at < md (768px) in place of the top-bar view
 // tabs (ADR-0134 rule 3: mobile carries view nav here, never the desktop
@@ -53,6 +54,7 @@ export function BottomNav() {
   const isSettingsActive = projectId !== undefined && currentView === 'settings';
   // Links are built from the key-or-UUID segment so they match the address bar.
   const projectRef = useProjectRef() ?? projectId;
+  const carriedSearch = useCarriedFilters();
 
   // Default to HYBRID (all tabs visible) until the project loads; read the
   // server-resolved methodology (ADR-0107) so the rail mirrors ViewTabs.
@@ -130,7 +132,7 @@ export function BottomNav() {
           const isSettings = view === 'settings';
           const to = isSettings
             ? `/projects/${projectRef}/settings`
-            : `/projects/${projectRef}/${view}`;
+            : `/projects/${projectRef}/${view}${carriedSearch(view)}`;
           const isActive = isSettings ? isSettingsActive : currentView === view;
           const { Icon } = meta;
           const label = view === 'sprints' ? sprintsLabel : meta.label;
