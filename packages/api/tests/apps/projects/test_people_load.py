@@ -39,11 +39,15 @@ from trueppm_api.apps.projects.models import (
     Task,
 )
 from trueppm_api.apps.projects.utilization import (
+    _compute_utilization_internal,
+    _project_engine_rows,
     aggregate_utilization_weekly,
+    bare_assignee_resource_ids,
     compute_people_load,
 )
-from trueppm_api.apps.resources.capacity import EVERY_BASELINE
+from trueppm_api.apps.resources.capacity import EVERY_BASELINE, BaselineAccess
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
+from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership
 
 User = get_user_model()
 
@@ -448,3 +452,352 @@ class TestBareAssigneeEstimate:
 
         assert cells[0]["load_pct"] == 50
         assert cells[0]["includes_estimate"] is False
+
+
+# ---------------------------------------------------------------------------
+# The payload contract and the engine's edges, pinned by exact value (#5519).
+# ---------------------------------------------------------------------------
+
+FRIDAY = MONDAY + timedelta(days=4)
+SUNDAY = MONDAY + timedelta(days=6)
+
+
+def _load(projects: list[Project], weeks: int = 1, **kw: object) -> dict:
+    kw.setdefault("access", EVERY_BASELINE)
+    return compute_people_load([p.pk for p in projects], MONDAY, weeks, **kw)
+
+
+def _named(body: dict) -> dict[str, dict]:
+    return {row["name"]: row for row in body["people"]}
+
+
+def _task(project: Project, name: str, **fields: object) -> Task:
+    fields.setdefault("early_start", MONDAY)
+    fields.setdefault("early_finish", FRIDAY)
+    return Task.objects.create(project=project, name=name, duration=5, **fields)
+
+
+def _assign(task: Task, resource: Resource, units: str = "1.0") -> None:
+    TaskResource.objects.create(task=task, resource=resource, units=units)
+
+
+def _linked(name: str, **kw: object) -> tuple[object, Resource]:
+    user = User.objects.create_user(username=f"linked-{name}", password="x")
+    return user, Resource.objects.create(name=name, user=user, **kw)
+
+
+@pytest.mark.django_db
+class TestPayloadShape:
+    def test_no_projects_payload(self) -> None:
+        assert compute_people_load([], MONDAY, 2, access=EVERY_BASELINE) == {
+            "window": {"start": "2026-03-02", "end": "2026-03-15"},
+            "weeks": ["2026-03-02", "2026-03-09"],
+            "people": [],
+            "over_allocated_count": 0,
+            "reason": "no_projects",
+        }
+
+    def test_one_person_payload(self, cal: Calendar) -> None:
+        ada = Resource.objects.create(name="Ada Lovelace", job_role="Analyst", calendar=cal)
+        p = _project("P", cal, None)
+        _book(p, ada, "0.5", MONDAY, FRIDAY)
+
+        assert _load([p]) == {
+            "window": {"start": "2026-03-02", "end": "2026-03-08"},
+            "weeks": ["2026-03-02"],
+            "people": [
+                {
+                    "resource_id": str(ada.pk),
+                    "name": "Ada Lovelace",
+                    "initials": "AL",
+                    "job_role": "Analyst",
+                    "overallocated": False,
+                    "includes_estimate": False,
+                    "peak_load_pct": 50,
+                    "project_count": 1,
+                    "cells": [
+                        {
+                            "week_start": "2026-03-02",
+                            "load_pct": 50,
+                            "overallocated": False,
+                            "includes_estimate": False,
+                            "reason": None,
+                        }
+                    ],
+                }
+            ],
+            "over_allocated_count": 0,
+            "reason": None,
+        }
+
+    @pytest.mark.parametrize(("units", "pct", "over"), [("1.0", 100, False), ("1.01", 101, True)])
+    def test_over_allocation_starts_above_one_hundred(
+        self, cal: Calendar, units: str, pct: int, over: bool
+    ) -> None:
+        r = Resource.objects.create(name="Edge", calendar=cal)
+        p = _project("P", cal, None)
+        _book(p, r, units, MONDAY, FRIDAY)
+
+        row = _load([p])["people"][0]
+
+        assert (row["cells"][0]["load_pct"], row["cells"][0]["overallocated"]) == (pct, over)
+        assert row["overallocated"] is over
+        assert row["job_role"] == ""
+
+    def test_peak_is_zero_when_idle_and_null_when_never_computable(self, cal: Calendar) -> None:
+        off = Calendar.objects.create(name="Off", working_days=31, hours_per_day=8.0)
+        CalendarException.objects.create(calendar=off, exc_start=MONDAY, exc_end=SUNDAY)
+        p = _project("P", cal, None)
+        for resource in (
+            Resource.objects.create(name="Idle", calendar=cal),
+            Resource.objects.create(name="Away", calendar=off),
+        ):
+            ProjectResource.objects.create(project=p, resource=resource)
+
+        rows = _named(_load([p]))
+
+        assert rows["Idle"]["peak_load_pct"] == 0
+        assert rows["Away"]["peak_load_pct"] is None
+
+    def test_exactly_one_unit_day_of_capacity_is_computable(self, cal: Calendar) -> None:
+        """0.2 units over five days is 1.0 unit-day: small, not missing."""
+        r = Resource.objects.create(name="Fifth", max_units="0.2", calendar=cal)
+        p = _project("P", cal, None)
+        _book(p, r, "0.1", MONDAY, FRIDAY)
+
+        assert _load([p])["people"][0]["cells"][0]["load_pct"] == 50
+
+    def test_booked_with_zero_capacity_is_over_allocated(self, cal: Calendar) -> None:
+        r = Resource.objects.create(name="Zero", max_units="0", calendar=cal)
+        p = _project("P", cal, None)
+        _book(p, r, "0.5", MONDAY, FRIDAY)
+
+        cell = _load([p])["people"][0]["cells"][0]
+
+        assert (cell["load_pct"], cell["overallocated"]) == (None, True)
+        assert cell["reason"] == "no_capacity"
+
+
+@pytest.mark.django_db
+class TestOrdering:
+    def test_over_allocated_people_come_before_everyone_else(self, cal: Calendar) -> None:
+        p = _project("P", cal, None)
+        _book(p, Resource.objects.create(name="Aa", calendar=cal), "0.5", MONDAY, FRIDAY)
+        _book(p, Resource.objects.create(name="Zz", calendar=cal), "1.5", MONDAY, FRIDAY)
+
+        assert [r["name"] for r in _load([p])["people"]] == ["Zz", "Aa"]
+
+    def test_one_percent_outranks_a_person_with_no_computable_figure(self, cal: Calendar) -> None:
+        p = _project("P", cal, None)
+        _book(p, Resource.objects.create(name="Zed", calendar=cal), "0.01", MONDAY, FRIDAY)
+        none = Resource.objects.create(name="Aaron", max_units="0", calendar=cal)
+        ProjectResource.objects.create(project=p, resource=none)
+
+        assert [r["name"] for r in _load([p])["people"]] == ["Zed", "Aaron"]
+
+    def test_ties_break_on_the_lowercased_name(self, cal: Calendar) -> None:
+        p = _project("P", cal, None)
+        for name in ("Alba", "Al_x"):
+            ProjectResource.objects.create(
+                project=p, resource=Resource.objects.create(name=name, calendar=cal)
+            )
+
+        # "_" sorts before "b" but after "B", so only lowercasing gives this order.
+        assert [r["name"] for r in _load([p])["people"]] == ["Al_x", "Alba"]
+
+
+@pytest.mark.django_db
+class TestPeopleLoadInputs:
+    def test_resource_ids_narrows_and_never_adds_people(self, cal: Calendar) -> None:
+        p = _project("P", cal, None)
+        wanted = Resource.objects.create(name="Wanted", calendar=cal)
+        other = Resource.objects.create(name="Other", calendar=cal)
+        outsider = Resource.objects.create(name="Outsider", calendar=cal)
+        for r in (wanted, other):
+            _book(p, r, "0.5", MONDAY, FRIDAY)
+
+        body = _load([p], resource_ids={str(wanted.pk), str(outsider.pk)})
+
+        assert [r["name"] for r in body["people"]] == ["Wanted"]
+
+    def test_span_overrides_move_the_reported_load(self, cal: Calendar) -> None:
+        r = Resource.objects.create(name="Mover", calendar=cal)
+        p = _project("P", cal, None)
+        task = _book(p, r, "1.0", MONDAY, FRIDAY)
+        week2 = MONDAY + timedelta(days=7)
+
+        body = _load([p], 2, span_overrides={str(task.pk): (week2, week2 + timedelta(days=4))})
+
+        assert [c["load_pct"] for c in body["people"][0]["cells"]] == [0, 100]
+
+    def test_a_one_hour_day_is_counted_and_a_zero_hour_day_is_skipped(self, cal: Calendar) -> None:
+        """A zero-hour calendar cannot be turned into unit-days; it must not end the fold."""
+        zero = Calendar.objects.create(name="Zero", working_days=31, hours_per_day=0.0)
+        hour = Calendar.objects.create(name="Hour", working_days=31, hours_per_day=1.0)
+        p = _project("P", cal, None)
+        _assign(_task(p, "a"), Resource.objects.create(name="NoHours", calendar=zero))
+        _assign(_task(p, "b"), Resource.objects.create(name="OneHour", calendar=hour))
+
+        rows = _named(_load([p]))
+
+        assert rows["OneHour"]["cells"][0]["load_pct"] == 100
+        assert rows["OneHour"]["project_count"] == 1
+        assert "NoHours" not in rows
+
+    @pytest.mark.parametrize(
+        ("access_kind", "pct"),
+        [("every", 100), ("self", 100), ("nobody", 50), ("one_of_two", 50)],
+    )
+    def test_a_baseline_caps_only_where_the_reader_may_see_it_everywhere(
+        self, cal: Calendar, access_kind: str, pct: int
+    ) -> None:
+        user, r = _linked("Baselined", calendar=cal)
+        WorkspaceMembership.objects.create(
+            workspace=Workspace.load(), user=user, availability_percent=50
+        )
+        a, b = _project("A", cal, None), _project("B", cal, None)
+        _book(a, r, "0.5", MONDAY, FRIDAY)
+        access = {
+            "every": EVERY_BASELINE,
+            "self": BaselineAccess(user_id=user.pk),
+            "nobody": BaselineAccess(),
+            "one_of_two": BaselineAccess(project_ids=frozenset({str(a.pk)})),
+        }[access_kind]
+
+        cells = _load([a, b], access=access)["people"][0]["cells"]
+
+        assert cells[0]["load_pct"] == pct
+
+
+@pytest.mark.django_db
+class TestProjectEngineRows:
+    def test_rows_match_the_single_project_engine(self, cal: Calendar) -> None:
+        """Hours, hours per day, working days and the differs flag, tracked and estimated."""
+        six_day = Calendar.objects.create(name="Six", working_days=63, hours_per_day=10.0)
+        CalendarException.objects.create(
+            calendar=six_day,
+            exc_start=MONDAY + timedelta(days=1),
+            exc_end=MONDAY + timedelta(days=1),
+        )
+        p = _project("P", six_day, None)
+        for suffix, own in (("inherits", None), ("same", six_day), ("other", cal)):
+            _u, tracked = _linked(f"tracked-{suffix}", calendar=own)
+            _assign(_task(p, f"t-{suffix}", early_finish=SUNDAY), tracked, "0.5")
+            user, _bare = _linked(f"bare-{suffix}", calendar=own)
+            _task(p, f"b-{suffix}", early_finish=SUNDAY, assignee=user)
+
+        rows = _project_engine_rows([p.pk], MONDAY, SUNDAY)[str(p.pk)]
+        single = {
+            row["resource_id"]: row
+            for row in _compute_utilization_internal(p, MONDAY, SUNDAY, EVERY_BASELINE)
+        }
+
+        def shape(row: dict) -> tuple:
+            return row["hours_per_day"], row["calendar_differs_from_project"], dict(row["_days"])
+
+        assert {k: shape(v) for k, v in rows.items()} == {k: shape(v) for k, v in single.items()}
+        inherits = next(r for r in rows.values() if r["resource_name"] == "bare-inherits")
+        assert sorted(inherits["_days"]) == [
+            "2026-03-02",
+            "2026-03-04",
+            "2026-03-05",
+            "2026-03-06",
+            "2026-03-07",
+        ]
+        assert inherits["_days"]["2026-03-07"]["hours"] == 10.0
+
+    def test_unscheduled_deleted_deactivated_and_out_of_window_work_is_ignored(
+        self, cal: Calendar
+    ) -> None:
+        p = _project("P", cal, None)
+        week = timedelta(days=7)
+        ignored = {
+            "unscheduled": {"early_start": None, "scheduled_start": MONDAY},
+            "deleted": {"is_deleted": True},
+            "later": {"early_start": MONDAY + week, "early_finish": FRIDAY + week},
+            "earlier": {"early_start": MONDAY - week, "early_finish": FRIDAY - week},
+        }
+        for name, fields in ignored.items():
+            _assign(_task(p, name, **fields), Resource.objects.create(name=name, calendar=cal))
+        gone = Resource.objects.create(name="gone", calendar=cal, is_deleted=True)
+        _assign(_task(p, "deactivated"), gone)
+
+        assert _project_engine_rows([p.pk], MONDAY, SUNDAY) == {}
+
+    def test_load_starts_at_scheduled_start(self, cal: Calendar) -> None:
+        r = Resource.objects.create(name="Span", calendar=cal)
+        p = _project("P", cal, None)
+        _assign(_task(p, "t", early_start=FRIDAY, scheduled_start=MONDAY), r)
+
+        rows = _project_engine_rows([p.pk], MONDAY, SUNDAY)[str(p.pk)]
+
+        assert len(rows[str(r.pk)]["_days"]) == 5
+
+    def test_an_unlinked_bare_task_does_not_stop_the_estimates_after_it(
+        self, cal: Calendar
+    ) -> None:
+        p = _project("P", cal, None)
+        nobody = User.objects.create_user(username="no-resource", password="x")
+        user, r = _linked("Linked", calendar=cal)
+        _task(p, "a", assignee=nobody)
+        _task(p, "b", assignee=user)
+
+        assert list(_project_engine_rows([p.pk], MONDAY, SUNDAY)[str(p.pk)]) == [str(r.pk)]
+
+    @pytest.mark.parametrize(
+        ("start", "finish", "days"),
+        [
+            # Straddles the window on both sides: clipped to it.
+            (-3, 9, [2, 3, 4, 5, 6]),
+            # Touches the first and the last day of the window.
+            (-7, 0, [2]),
+            (4, 11, [6]),
+            # Wholly outside it.
+            (7, 11, []),
+            (-7, -3, []),
+        ],
+    )
+    def test_an_overridden_span_is_clipped_to_the_window(
+        self, cal: Calendar, start: int, finish: int, days: list[int]
+    ) -> None:
+        r = Resource.objects.create(name="Mover", calendar=cal)
+        p = _project("P", cal, None)
+        # Stored with no dates at all, so only the override can bring it in.
+        task = _task(p, "moved", early_start=None, early_finish=None)
+        _assign(task, r)
+        span = (MONDAY + timedelta(days=start), MONDAY + timedelta(days=finish))
+
+        rows = _project_engine_rows([p.pk], MONDAY, SUNDAY, {str(task.pk): span})
+
+        row = rows.get(str(p.pk), {}).get(str(r.pk))
+        assert (sorted(row["_days"]) if row else []) == [f"2026-03-0{d}" for d in days]
+
+    def test_a_move_out_of_the_window_leaves_the_other_tasks_counted(self, cal: Calendar) -> None:
+        r = Resource.objects.create(name="Mover", calendar=cal)
+        p = _project("P", cal, None)
+        moved = _task(p, "a-moved")
+        kept = _task(p, "b-kept")
+        for task in (moved, kept):
+            _assign(task, r)
+        later = (MONDAY + timedelta(days=14), MONDAY + timedelta(days=15))
+
+        rows = _project_engine_rows([p.pk], MONDAY, SUNDAY, {str(moved.pk): later})
+
+        day = rows[str(p.pk)][str(r.pk)]["_days"][MONDAY.isoformat()]
+        assert day["tasks"] == [str(kept.pk)]
+
+
+@pytest.mark.django_db
+class TestBareAssigneeResourceIds:
+    def test_only_the_estimated_assignees_of_the_given_tasks(self, cal: Calendar) -> None:
+        p = _project("P", cal, None)
+        bare_user, bare = _linked("Bare")
+        tracked_user, tracked = _linked("Tracked")
+        other_user, _other = _linked("NotAsked")
+        estimated = _task(p, "estimated", assignee=bare_user)
+        owned = _task(p, "owned", assignee=tracked_user)
+        _assign(owned, tracked, "0.5")
+        _task(p, "not-asked", assignee=other_user)
+
+        assert bare_assignee_resource_ids([estimated.pk, owned.pk]) == {str(bare.pk)}
+        assert bare_assignee_resource_ids([]) == set()

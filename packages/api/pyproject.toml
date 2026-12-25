@@ -353,6 +353,9 @@ only_mutate = [
 pytest_add_cli_args_test_selection = [
     "tests/apps/projects/test_utilization.py",
     "tests/apps/projects/test_overview.py::TestTeamUtilization",
+    "tests/apps/projects/test_people_load.py",
+    "tests/apps/projects/test_availability_baseline_5113.py::TestWorstBreach",
+    "tests/apps/projects/test_planned_start_floor.py",
 ]
 # --reuse-db: the stats pass creates+migrates the test DB once; every
 # subsequent mutant run (a fresh fork of mutmut's main process) reuses it

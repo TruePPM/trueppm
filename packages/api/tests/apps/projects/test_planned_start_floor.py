@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -24,7 +24,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Project, Task
+from trueppm_api.apps.projects.models import Calendar, CalendarException, Project, Task
 
 User = get_user_model()
 
@@ -330,3 +330,50 @@ def test_first_working_day_respects_calendar_exception(weekend_project: Project)
     )
     weekend_project.refresh_from_db()
     assert first_working_day(weekend_project) == date(2026, 6, 2)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("mask", "floor"),
+    [
+        (63, date(2026, 5, 30)),  # Saturday works on this calendar
+        (31, date(2026, 6, 1)),
+    ],
+)
+def test_first_working_day_reads_the_projects_own_mask(mask: int, floor: date) -> None:
+    cal = Calendar.objects.create(name="Mask", working_days=mask, hours_per_day=8.0)
+    project = Project.objects.create(name="P", start_date=date(2026, 5, 30), calendar=cal)
+
+    from trueppm_api.apps.projects.utilization import first_working_day
+
+    assert first_working_day(project) == floor
+
+
+@pytest.mark.parametrize("has_attribute", [True, False])
+def test_first_working_day_without_a_calendar_is_monday_to_friday(has_attribute: bool) -> None:
+    from types import SimpleNamespace
+
+    from trueppm_api.apps.projects.utilization import first_working_day
+
+    project = SimpleNamespace(start_date=date(2026, 5, 30))  # a Saturday
+    if has_attribute:
+        project.calendar = None
+
+    assert first_working_day(project) == date(2026, 6, 1)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("blacked_out_days", "reached"), [(365, True), (366, False)])
+def test_first_working_day_gives_up_after_a_year(blacked_out_days: int, reached: bool) -> None:
+    """A working day more than a year out falls back to the literal start date."""
+    start = date(2026, 6, 1)
+    cal = Calendar.objects.create(name="Dark", working_days=127, hours_per_day=8.0)
+    CalendarException.objects.create(
+        calendar=cal, exc_start=start, exc_end=start + timedelta(days=blacked_out_days - 1)
+    )
+    project = Project.objects.create(name="P", start_date=start, calendar=cal)
+
+    from trueppm_api.apps.projects.utilization import first_working_day
+
+    expected = start + timedelta(days=blacked_out_days) if reached else start
+    assert first_working_day(project) == expected

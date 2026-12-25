@@ -167,6 +167,81 @@ class TestWorstBreach:
         assert breach is not None
         assert (breach.peak, breach.day) == (Decimal("0.6"), MONDAY)
 
+    def test_without_a_baseline_the_one_figure_judges_every_allocation(self) -> None:
+        breach = worst_capacity_breach(
+            [Allocation(Decimal("1.5"), MONDAY, FRIDAY)], MON_FRI, [], _profile("1.0", None)
+        )
+        assert breach is not None
+        assert (breach.peak, breach.day) == (Decimal("1.5"), MONDAY)
+
+    def test_without_a_baseline_a_weekend_only_span_is_still_judged(self) -> None:
+        saturday = date(2026, 3, 7)
+        breach = worst_capacity_breach(
+            [Allocation(Decimal("1.5"), saturday, saturday)], MON_FRI, [], _profile("1.0", None)
+        )
+        assert breach is not None
+        assert breach.day == saturday
+
+    def test_load_exactly_at_capacity_is_not_a_breach(self) -> None:
+        span = [Allocation(Decimal("1.0"), MONDAY, FRIDAY)]
+        assert worst_capacity_breach(span, MON_FRI, [], _profile("1.0", None)) is None
+
+    @pytest.mark.parametrize(("start", "end"), [(MONDAY, None), (None, FRIDAY)])
+    def test_a_half_dated_allocation_is_undated_in_every_period(
+        self, start: date | None, end: date | None
+    ) -> None:
+        breach = worst_capacity_breach(
+            [Allocation(Decimal("0.6"), start, end)], MON_FRI, [], _profile("1.0", 50, WEEK2, None)
+        )
+        assert breach is not None
+        assert (breach.peak, breach.day) == (Decimal("0.6"), None)
+
+    def test_a_one_day_task_before_the_baseline_is_dated_not_undated(self) -> None:
+        span = [Allocation(Decimal("0.6"), MONDAY, MONDAY)]
+        assert worst_capacity_breach(span, MON_FRI, [], _profile("1.0", 50, WEEK2, None)) is None
+
+    def test_the_working_days_mask_names_the_breach_day(self) -> None:
+        saturday = date(2026, 3, 7)
+        breach = worst_capacity_breach(
+            [Allocation(Decimal("1.5"), saturday, WEEK2_END)],
+            63,  # Monday to Saturday
+            [],
+            _profile("1.0", None),
+        )
+        assert breach is not None
+        assert breach.day == saturday
+
+    def test_a_skipped_ended_period_does_not_hide_the_periods_after_it(self) -> None:
+        today = timezone.localdate()
+        profile = _profile("1.0", 50, today - timedelta(days=10), today + timedelta(days=10))
+        breach = worst_capacity_breach(
+            [Allocation(Decimal("0.6"), None, None)], MON_FRI, [], profile
+        )
+        assert breach is not None
+        assert breach.capacity.units == Decimal("0.50")
+
+    @pytest.mark.parametrize(
+        ("second_units", "day"),
+        [
+            ("0.6", MONDAY),  # the same excess of 0.1: the earlier day wins
+            ("0.7", WEEK2),  # a larger excess wins
+        ],
+    )
+    def test_the_largest_excess_is_returned_earliest_on_a_tie(
+        self, second_units: str, day: date
+    ) -> None:
+        breach = worst_capacity_breach(
+            [
+                Allocation(Decimal("1.1"), MONDAY, FRIDAY),
+                Allocation(Decimal(second_units), WEEK2, WEEK2_END),
+            ],
+            MON_FRI,
+            [],
+            _profile("1.0", 50, WEEK2, None),
+        )
+        assert breach is not None
+        assert breach.day == day
+
 
 @pytest.fixture
 def project(db: object) -> Project:
