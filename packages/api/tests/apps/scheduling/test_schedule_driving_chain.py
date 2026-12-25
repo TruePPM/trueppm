@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from rest_framework.test import APIClient
+from trueppm_scheduler.models import Calendar as SchedCalendar
+from trueppm_scheduler.models import Project as SchedProject
+from trueppm_scheduler.models import Task as SchedTask
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import (
@@ -23,6 +27,7 @@ from trueppm_api.apps.projects.models import (
     format_qualified_task_ref,
     format_short_id_display,
 )
+from trueppm_api.apps.scheduling.answer_stamp import canonical_input_hash
 from trueppm_api.apps.scheduling.serializers import ScheduleDrivingChainSerializer
 from trueppm_api.apps.workspace.models import Workspace
 
@@ -630,3 +635,63 @@ class TestDrivingChainThrottle:
         params = {"task_id": str(chain["B"].pk)}
         statuses = [client.get(url(project.pk), params).status_code for _ in range(2)]
         assert statuses == [200, 429]
+
+
+@pytest.mark.django_db
+class TestInputHashLeavesVelocityOut:
+    def test_changing_a_closed_sprints_points_keeps_the_hash(
+        self, viewer_client: APIClient, project: Project, chain: dict[str, Task]
+    ) -> None:
+        sprint = Sprint.objects.create(
+            project=project,
+            name="Closed",
+            start_date=date(2026, 2, 2),
+            finish_date=date(2026, 2, 13),
+            state=SprintState.COMPLETED,
+            completed_points=21,
+        )
+        task_id = {"task_id": str(chain["B"].pk)}
+        before = viewer_client.get(url(project.pk), task_id).json()["_provenance"]["input_hash"]
+
+        sprint.completed_points = 34
+        sprint.save(update_fields=["completed_points"])
+        Task.objects.filter(pk=chain["C"].pk).update(story_points=8)
+        cache.clear()
+        after = viewer_client.get(url(project.pk), task_id).json()["_provenance"]["input_hash"]
+
+        assert after == before
+
+    def test_a_duration_change_still_moves_the_hash(
+        self, viewer_client: APIClient, project: Project, chain: dict[str, Task]
+    ) -> None:
+        task_id = {"task_id": str(chain["B"].pk)}
+        before = viewer_client.get(url(project.pk), task_id).json()["_provenance"]["input_hash"]
+
+        Task.objects.filter(pk=chain["C"].pk).update(duration=5)
+        cache.clear()
+        after = viewer_client.get(url(project.pk), task_id).json()["_provenance"]["input_hash"]
+
+        assert after != before
+
+
+@pytest.mark.parametrize("wrap", [lambda doc: doc, lambda doc: {"mode": "x", "project": doc}])
+def test_the_hash_leaves_velocity_out_of_every_document_shape(
+    wrap: Callable[[object], dict],
+) -> None:
+    """The rule lives in the hash itself, so every ``stamp_answer`` call gets it."""
+
+    def doc(samples: list[float] | None, points: int | None, days: int = 2) -> dict:
+        return SchedProject(
+            id="p",
+            name="P",
+            start_date=date(2026, 1, 5),
+            calendar=SchedCalendar(),
+            tasks=[SchedTask(id="t", name="T", duration=timedelta(days=days), story_points=points)],
+            dependencies=[],
+            velocity_samples=samples,
+            sprint_length_days=10 if samples else None,
+        ).to_dict()
+
+    plain = canonical_input_hash(wrap(doc(None, None)))
+    assert canonical_input_hash(wrap(doc([21.0, 34.0], 5))) == plain
+    assert canonical_input_hash(wrap(doc(None, None, days=3))) != plain

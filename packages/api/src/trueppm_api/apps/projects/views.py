@@ -20322,11 +20322,15 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         both kinds with batch, requester, age and proposed dates. Accepting or
         rejecting stays on the Admin+ routes and is refused to API tokens.
         """
+        from trueppm_api.apps.projects.agent_scope import agent_lacks_read
         from trueppm_api.apps.projects.commitment_risk import commitment_status_payload
 
         sprint = self._sprint_or_404(pk)
         self.check_object_permissions(request, sprint)
-        data = SprintCommitmentStatusSerializer(commitment_status_payload(sprint)).data
+        payload = commitment_status_payload(
+            sprint, with_causes=not agent_lacks_read(request, "dependencies")
+        )
+        data = SprintCommitmentStatusSerializer(payload).data
         apply_agent_strips(data, request, self.agent_strips["commitment_status"])
         return Response(data, status=status.HTTP_200_OK)
 

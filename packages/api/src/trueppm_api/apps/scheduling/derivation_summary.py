@@ -71,7 +71,9 @@ def _constraint_sentence(contribution: Any, task: Any, external: Collection[str]
     return sentences.get(kind, f"Set to {when} by the scheduling rule '{kind}'.")
 
 
-def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, dict[str, Any]]:
+def finish_causes(
+    project: Any, expected: dict[str, date | None]
+) -> dict[str, dict[str, Any]] | None:
     """``{task_id: {"cause", "derivation_ref"}}`` for the given tasks.
 
     Runs **one** CPM pass for the whole batch and derives each task from it, so a
@@ -83,30 +85,47 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
     recalculation is still pending) the cause is ``None`` rather than a sentence
     explaining a different date.
 
+    The pass runs under a :func:`~.cpm_admission.cpm_slot`, so the caller must not
+    hold one already. Returns ``None`` when none came free: the read serves its rows
+    without causes and says so, rather than failing.
+
     A summary task reads :data:`SUMMARY_CAUSE` with no ref (its dates are rolled
     up, never produced by a pass). A task outside the scheduled network, or a
     graph the engine refuses, yields ``None`` for both.
     """
-    from trueppm_scheduler.derive import UnknownTaskError
-    from trueppm_scheduler.engine import SchedulerError, schedule
-
-    from .views import _build_cpm_sched_inputs
+    from .cpm_admission import cpm_slot
 
     out: dict[str, dict[str, Any]] = {
         task_id: {"cause": None, "derivation_ref": None} for task_id in expected
     }
     if not expected:
         return out
+    with cpm_slot() as admitted:
+        if not admitted:
+            return None
+        _fill_causes(project, expected, out)
+    return out
+
+
+def _fill_causes(
+    project: Any, expected: dict[str, date | None], out: dict[str, dict[str, Any]]
+) -> None:
+    """Run the pass and write into ``out`` whatever causes it supports."""
+    from trueppm_scheduler.derive import UnknownTaskError
+    from trueppm_scheduler.engine import SchedulerError, schedule
+
+    from .views import _build_cpm_sched_inputs
+
     try:
         sched_project, network = _build_cpm_sched_inputs(project, str(project.pk))
         for task_id in expected:
             if task_id in network.graph.children_map:
                 out[task_id]["cause"] = SUMMARY_CAUSE
         if not sched_project.tasks:
-            return out
+            return
         result = schedule(sched_project)
     except (SchedulerError, ValueError, OverflowError):
-        return out
+        return
 
     scheduled = {t.id: t for t in result.tasks}
     for task_id, shown in expected.items():
@@ -135,4 +154,3 @@ def finish_causes(project: Any, expected: dict[str, date | None]) -> dict[str, d
                 out[task_id]["cause"] = _constraint_sentence(binding, task, network.external_tasks)
         except (UnknownTaskError, SchedulerError, ValueError, OverflowError):
             continue
-    return out

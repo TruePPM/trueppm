@@ -32010,7 +32010,7 @@
                                 }
                             }
                         },
-                        "description": "No free Monte Carlo slot in this API process (MC_MAX_CONCURRENT, #2839). Body {error/code: simulation_busy, message/detail}; retry after Retry-After. Also {error/code: simulation_time_exceeded, message/detail}, with no Retry-After, when the two simulations together ran past MC_WALL_CLOCK_BUDGET_SECONDS (#4496)."
+                        "description": "No free Monte Carlo slot in this API process (MC_MAX_CONCURRENT, #2839). Body {error/code: simulation_busy, message/detail}; retry after Retry-After. {code: schedule_busy, detail} with Retry-After when no CPM slot is free to build the network. Also {error/code: simulation_time_exceeded, message/detail}, with no Retry-After, when the two simulations together ran past MC_WALL_CLOCK_BUDGET_SECONDS (#4496)."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -34583,6 +34583,9 @@
                     },
                     "429": {
                         "description": "Throttled; see Retry-After."
+                    },
+                    "503": {
+                        "description": "`schedule_busy`: recompute only; every CPM slot is in use. See Retry-After."
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -80479,7 +80482,7 @@
             },
             "AnswerProvenance": {
                 "type": "object",
-                "description": "The ``_provenance`` answer stamp (ADR-0112 §2.1, ADR-1381).\n\n``(engine_version, input_hash)`` identifies the exact engine and inputs that\nproduced the answer, so it can be reproduced by re-running that scheduler version.",
+                "description": "The ``_provenance`` answer stamp (ADR-0112 §2.1, ADR-1381).\n\n``(engine_version, input_hash)`` identifies the exact engine and inputs that\nproduced the answer, so it can be reproduced by re-running that scheduler version.\nThe hash does not cover the team's velocity inputs, which no critical-path\nquantity is computed from.",
                 "properties": {
                     "schema_version": {
                         "type": "integer"
@@ -80492,7 +80495,7 @@
                     },
                     "input_hash": {
                         "type": "string",
-                        "description": "sha256:<hex> over the canonical engine input."
+                        "description": "sha256:<hex> over the canonical engine input; left out for an agent token that cannot read what it covers."
                     },
                     "computed_at": {
                         "type": "string",
@@ -81684,6 +81687,10 @@
                     "as_of": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "causes_unavailable": {
+                        "type": "boolean",
+                        "description": "True when the server was too busy to work out causes for this response. Each ``cause`` and ``derivation_ref`` is then null; retry to get them."
                     }
                 },
                 "required": [
@@ -81691,6 +81698,7 @@
                     "as_of",
                     "baseline_id",
                     "baseline_name",
+                    "causes_unavailable",
                     "count",
                     "has_cpm_dates",
                     "min_days",
@@ -113207,12 +113215,17 @@
                     "as_of": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "causes_unavailable": {
+                        "type": "boolean",
+                        "description": "True when the server was too busy to work out causes for this response. Each ``cause`` and ``derivation_ref`` is then null; retry to get them."
                     }
                 },
                 "required": [
                     "as_of",
                     "at_risk",
                     "at_risk_count",
+                    "causes_unavailable",
                     "oldest_open_age_seconds",
                     "open_scope_change_count",
                     "open_scope_changes",
@@ -120238,7 +120251,7 @@
             },
             "TaskRun": {
                 "type": "object",
-                "description": "Read-only serializer for TaskRun progress records.\n\nExposes all fields needed to drive a progress indicator: status,\nprogress_pct, progress_msg, and timing fields for duration display.\nAll fields are read-only — TaskRun records are created and updated\nby the Celery worker, never directly via the API.\n\n``initiated_by`` is exposed as a username string, not the raw auth.User\ninteger PK, so a Viewer-tier member cannot harvest user ids. ``error_detail``\nis blank for callers below the Admin role.",
+                "description": "Read-only serializer for TaskRun progress records.\n\nExposes all fields needed to drive a progress indicator: status,\nprogress_pct, progress_msg, and timing fields for duration display.\nAll fields are read-only — TaskRun records are created and updated\nby the Celery worker, never directly via the API.\n\n``initiated_by`` is exposed as a username string, not the raw auth.User\ninteger PK, so a Viewer-tier member cannot harvest user ids. ``error_detail``\nis blank for callers below the Admin role. On a Monte Carlo run the username\nfollows the project's run-attribution audience (ADR-0144); the person who\nstarted the run always sees it.",
                 "properties": {
                     "id": {
                         "type": "string",

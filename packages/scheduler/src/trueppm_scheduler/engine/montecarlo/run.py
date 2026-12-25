@@ -427,11 +427,13 @@ def _check_deadline(deadline: float | None) -> None:
     """Raise :class:`SimulationTimeExceeded` once ``time.monotonic()`` passes ``deadline``.
 
     The simulation is vectorized, so it cannot stop mid-array: it checks at phase
-    boundaries (before and after sampling, before each forward-pass chunk, before the
-    distribution build and before the tornado). With a deadline the pass runs in
-    about ``_MC_DEADLINE_MIN_CHUNKS`` chunks of ``ceil(runs / 8)`` runs each (fewer
-    for small run counts), a project with a milestone or zero-base task on a
-    non-working ``actual_start`` included (#5269).
+    boundaries (before and after sampling, after the team capacity draw, before
+    each calendar's working-day index, before each new lag-delta array, before
+    each forward-pass chunk, before the distribution build, before the tornado,
+    before each target result and before the cost result). With a deadline the
+    pass runs in about ``_MC_DEADLINE_MIN_CHUNKS`` chunks of ``ceil(runs / 8)``
+    runs each (fewer for small run counts), a project with a milestone or
+    zero-base task on a non-working ``actual_start`` included (#5269).
     A deadline is therefore a bound to within one phase or chunk, not to the
     millisecond. A call already past its deadline raises before it samples anything.
     """
@@ -440,6 +442,17 @@ def _check_deadline(deadline: float | None) -> None:
             "Monte Carlo simulation exceeded its time budget and was stopped. "
             "Reduce the number of runs, or simplify the project's calendars."
         )
+
+
+def _build_indices(
+    origin: date, calendars: dict[int, Calendar], size: int, deadline: float | None
+) -> dict[int, _WorkingDayIndex]:
+    """One working-day index per distinct calendar, checking the deadline before each."""
+    out = {}
+    for key, cal in calendars.items():
+        _check_deadline(deadline)
+        out[key] = _build_working_day_index(origin, cal, size)
+    return out
 
 
 def _mc_chunked_finishes(
@@ -794,9 +807,11 @@ def monte_carlo(
         deadline:  A :func:`time.monotonic` timestamp after which the run stops
                    with :class:`SimulationTimeExceeded`, or ``None`` (the default)
                    for no time limit. Checked at phase boundaries — before and after
-                   sampling, before each forward-pass chunk, before the distribution
-                   is built and before the sensitivity tornado — so a run can
-                   overshoot it by up to one phase. An
+                   sampling, after the team capacity draw, before each calendar's
+                   working-day index, before each new lag-delta array, before each
+                   forward-pass chunk, before the distribution is built, before the
+                   sensitivity tornado, before each target result and before the
+                   cost result — so a run can overshoot it by up to one phase. An
                    embedder on a request path passes ``time.monotonic() + budget``.
                    It does not change any computed value: a run that finishes in
                    time returns exactly what it would have without one.
@@ -1012,10 +1027,7 @@ def monte_carlo(
             f"{len(distinct_cals):,} distinct calendars x a {index_size:,}-day index. "
             "Reduce the number of distinct calendars or the project span."
         )
-    wd_index_by_cal = {
-        key: _build_working_day_index(index_origin, cal, index_size)
-        for key, cal in distinct_cals.items()
-    }
+    wd_index_by_cal = _build_indices(index_origin, distinct_cals, index_size, deadline)
     # One ordinal array per calendar answers offset->date, date->offset and the
     # vectorised delta-table searchsorted alike; the offset map is the same object.
     offset_of_by_cal: dict[int, _OffsetLookup] = dict(wd_index_by_cal)
@@ -1052,7 +1064,14 @@ def monte_carlo(
     milestone_ids = frozenset(tid for col, tid in live_zero_cols if not durations.column_any(col))
     zero_base_ids = frozenset(tid for _, tid in live_zero_cols) - milestone_ids
     delta_by_key = _build_lag_delta_table(
-        g, wd_ord_by_cal, index_size, cal_key_of, prev_ord_of, milestone_ids, max_lag_delta_cells
+        g,
+        wd_ord_by_cal,
+        index_size,
+        cal_key_of,
+        prev_ord_of,
+        milestone_ids,
+        max_lag_delta_cells,
+        check=lambda: _check_deadline(deadline),
     )
     edge_lag_delta: dict[tuple[str, str], np.ndarray | None] = {
         (u, v): delta_by_key[(data["dep"].dep_type, data["dep"].lag, cal_key_of[u], cal_key_of[v])]
@@ -1320,8 +1339,10 @@ def monte_carlo(
                 for tid, (_es_date, ef_date) in completed_dates.items()
             },
             percentiles,
+            check=lambda: _check_deadline(deadline),
         )
     )
+    _check_deadline(deadline)
 
     return MonteCarloResult(
         project_id=project.id,

@@ -1670,6 +1670,58 @@ def test_baseline_variance_view_follows_the_baselines_area(world: dict[str, Any]
 
 
 @pytest.mark.django_db
+def test_baseline_variance_causes_follow_the_dependencies_area(rich_world: dict[str, Any]) -> None:
+    from trueppm_scheduler import schedule
+
+    from trueppm_api.apps.projects.models import Task
+    from trueppm_api.apps.scheduling.views import _build_cpm_sched_inputs
+
+    # A cause is written only for a finish the engine agrees with, so store its finishes.
+    project = rich_world["project"]
+    for task in schedule(_build_cpm_sched_inputs(project, str(project.pk))[0]).tasks:
+        Task.objects.filter(pk=task.id).update(early_finish=task.early_finish)
+    path = _declared_urls(rich_world)["BaselineVarianceView"]
+    seen = _as(rich_world["principal"]).get(path).data
+    assert any(row["cause"] for row in seen["results"])
+    assert seen["summary"]["top_slip"]["derivation_ref"]
+
+    _set_scope(rich_world, dependencies="none")
+    agent = _bearer(rich_world["raw"]).get(path)
+    assert agent.status_code == 200, agent.data
+    for row in [*agent.data["results"], agent.data["summary"]["top_slip"]]:
+        assert row["task_name"]
+        assert row.get("cause") is None
+        assert row.get("derivation_ref") is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("view_key", ["BaselineVarianceView", "SprintViewSet.commitment_status"])
+def test_causes_are_not_computed_for_an_agent_that_cannot_read_dependencies(
+    rich_world: dict[str, Any], monkeypatch: pytest.MonkeyPatch, view_key: str
+) -> None:
+    from trueppm_api.apps.projects import baseline_variance_views
+    from trueppm_api.apps.scheduling import derivation_summary
+
+    calls: list[object] = []
+
+    def busy(*args: object) -> None:
+        calls.append(args)
+
+    # The variance view binds the name at import; commitment status looks it up per call.
+    monkeypatch.setattr(baseline_variance_views, "finish_causes", busy)
+    monkeypatch.setattr(derivation_summary, "finish_causes", busy)
+    path = _declared_urls(rich_world)[view_key]
+    assert _as(rich_world["principal"]).get(path).data["causes_unavailable"] is True
+    assert len(calls) == 1
+
+    _set_scope(rich_world, dependencies="none")
+    agent = _bearer(rich_world["raw"]).get(path)
+    assert agent.status_code == 200, agent.data
+    assert agent.data["causes_unavailable"] is False
+    assert len(calls) == 1
+
+
+@pytest.mark.django_db
 def test_overview_baseline_fields_follow_the_baselines_area(world: dict[str, Any]) -> None:
     from trueppm_api.apps.projects.models import Task
 
@@ -1978,6 +2030,7 @@ def _declared_urls(w: dict[str, Any]) -> dict[str, str]:
         "TaskViewSet.retrieve": f"/api/v1/tasks/{w['task'].id}/",
         "TaskViewSet.schedule_bootstrap": f"/api/v1/schedule-tasks/?project={pid}",
         "ProjectOverviewView": f"/api/v1/projects/{pid}/overview/",
+        "BaselineVarianceView": (f"/api/v1/projects/{pid}/baselines/{w['baseline'].id}/variance/"),
         "MonteCarloLatestView": f"/api/v1/projects/{pid}/monte-carlo/latest/",
         "SprintViewSet.capacity": f"/api/v1/sprints/{w['sprint'].id}/capacity/",
         "SprintViewSet.commitment_status": (
@@ -2034,15 +2087,21 @@ def test_every_declared_strip_is_present_for_a_person_and_absent_for_an_agent(
     for key, strips in sorted(declared.items()):
         seen = _read_declared(person, key, rich_world)
         assert seen.status_code == 200, (key, seen.data)
+        # A view that declares from the envelope (``results[]…``) is read unwrapped.
+        enveloped = any(p.startswith("results[]") for ps in strips.values() for p in ps)
+
+        def rows(data: Any, *, whole: bool = enveloped) -> list[Any]:
+            return [data] if whole else _rows(data)
+
         for area, paths in strips.items():
             _set_scope(rich_world, **{area: "none"})
             agent = _read_declared(_bearer(rich_world["raw"]), key, rich_world)
             assert agent.status_code == 200, (key, area, agent.data)
             for path in paths:
-                assert any(agent_scope.find_paths(r, path) for r in _rows(seen.data)), (
+                assert any(agent_scope.find_paths(r, path) for r in rows(seen.data)), (
                     f"{key}: declared {area} path {path!r} is not in a person's response"
                 )
-                for row in _rows(agent.data):
+                for row in rows(agent.data):
                     hits = agent_scope.find_paths(row, path)
                     if (key, path) in _SUPPRESSED_TO_EMPTY:
                         assert all(p[k] == [] for p, k in hits), (key, path)
@@ -2051,6 +2110,69 @@ def test_every_declared_strip_is_present_for_a_person_and_absent_for_an_agent(
                 checked += 1
             _set_scope(rich_world, **{area: "read"})
     assert checked >= 40, checked
+
+
+#: The keys ``finish_causes`` produces. Both are Dependencies data wherever they appear.
+_CAUSE_KEYS = ("cause", "derivation_ref")
+
+
+def _cause_paths(schema: dict[str, Any], components: dict[str, Any], prefix: str = "") -> set[str]:
+    """``agent_strips`` paths of every :data:`_CAUSE_KEYS` property under ``schema``."""
+    if "$ref" in schema:
+        schema = components[schema["$ref"].rsplit("/", 1)[1]]
+    found: set[str] = set()
+    for part in ("allOf", "oneOf", "anyOf"):
+        for sub in schema.get(part, []):
+            found |= _cause_paths(sub, components, prefix)
+    if "items" in schema:
+        # A bare-array body has no key to name; a list property gets its ``[]``.
+        found |= _cause_paths(schema["items"], components, f"{prefix}[]" if prefix else "")
+    for name, sub in schema.get("properties", {}).items():
+        path = f"{prefix}.{name}" if prefix else name
+        if name in _CAUSE_KEYS:
+            found.add(path)
+        else:
+            found |= _cause_paths(sub, components, path)
+    return found
+
+
+def test_every_read_serving_a_finish_cause_declares_a_dependencies_strip() -> None:
+    """Found from the published schema, so a new consumer of the helper needs no list here."""
+    import json
+    import re
+    from pathlib import Path
+
+    from django.urls import resolve
+
+    from trueppm_api.apps.access.permissions import McpReadableViewMixin
+
+    root = next(p for p in Path(__file__).parents if (p / "docs/api/openapi.json").exists())
+    spec = json.loads((root / "docs/api/openapi.json").read_text())
+    components = spec["components"]["schemas"]
+    checked: set[str] = set()
+    missing: dict[str, set[str]] = {}
+    for url, operations in spec["paths"].items():
+        content = operations.get("get", {}).get("responses", {}).get("200", {}).get("content", {})
+        paths = _cause_paths(content.get("application/json", {}).get("schema", {}), components)
+        if not paths:
+            continue
+        match = resolve(re.sub(r"\{[^}]+\}", "00000000-0000-0000-0000-000000000000", url))
+        cls = getattr(match.func, "cls", None) or getattr(match.func, "view_class", None)
+        assert cls is not None, url
+        if not issubclass(cls, McpReadableViewMixin):
+            continue  # an agent token cannot reach it at all
+        action = (getattr(match.func, "actions", None) or {}).get("get")
+        view = cls()
+        view.action = action
+        if agent_scope.areas_for_view(view) == ("dependencies",):
+            continue
+        strips = (getattr(cls, "agent_strips", None) or {}).get(action) or {}
+        gap = paths - set(strips.get("dependencies", ()))
+        checked.add(url)
+        if gap:
+            missing[_view_key(cls.__name__, action)] = gap
+    assert len(checked) >= 2, f"the schema walk found too little to prove anything: {checked}"
+    assert not missing, f"finish causes served without a dependencies strip: {missing}"
 
 
 #: Response keys that name another area's data. Matched against every key, recursively.

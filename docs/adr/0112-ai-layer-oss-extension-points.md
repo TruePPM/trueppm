@@ -256,6 +256,8 @@ Serialized into computed responses under a reserved `_provenance` key:
 
 Canonicalization rules (the contract): keys sorted, UUIDs lowercased, timestamps in UTC ISO-8601, floats fixed-precision, no insignificant whitespace (JCS-style). The same inputs hash identically across processes and machines; the same `(engine_version, input_hash)` therefore proves *this engine version, given these exact inputs, produces this answer* — reproducible by re-running the pinned `trueppm-scheduler` version. This rides the engine-as-referee principle (#1062): because the scheduler is a deterministic pure function (architect skill constraint — zero Django deps, data-in/data-out), the stamp is sufficient to reproduce, no replay log required for the OSS guarantee.
 
+**Amendment (2026-12-24): what the hash covers.** From 0.5, `input_hash` will leave out the engine document's velocity fields (`velocity_samples`, `sprint_length_days`, `story_points`) for every computed endpoint (ADR-0104), so reproducing a result that depends on them needs those inputs as well. A response will serve the hash only to a caller who may read everything it covers, and will leave it out otherwise.
+
 The stamping logic lives in a single OSS service helper `stamp_answer(payload, *, engine_inputs, actor=None)` in `apps/provenance/services.py`, so every computed endpoint and the MCP wrapper stamp identically and the canonicalization exists in exactly one place.
 
 #### 2.3 The extension hook

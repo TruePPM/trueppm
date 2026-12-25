@@ -1110,7 +1110,8 @@ async def _get_sprint_commitment_status(client: TruePPMClient, sprint_id: str) -
     """The sprint's at-risk committed tasks and open scope changes (ADR-1485 D3).
 
     Returned as the server sends it, so a null ``cause`` or ``derivation_ref``
-    stays visible rather than being filled in.
+    stays visible rather than being filled in. ``causes_unavailable`` true means
+    the server was too busy to work causes out, not that there are none.
     """
     payload = await client.get(f"sprints/{sprint_id}/commitment-status/")
     return dict(payload) if isinstance(payload, Mapping) else {}
@@ -1645,7 +1646,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         when ``depth`` or the 200-node cap cut the walk, and ``total_links`` says how long
         the whole chain is. A task CPM does not schedule (backlog, summary, epic) returns
         ``computable: false`` with a ``reason``, never a guessed chain. Carries a
-        ``_provenance`` stamp (engine_version, input_hash) so the answer is citable.
+        ``_provenance`` stamp (engine_version, input_hash) so the answer is citable;
+        the hash is left out for an agent token that cannot read what it covers.
         Each node carries ``qualified_id`` (``PLAT-T-10``): cite a task by that, not
         by its ``task_id`` UUID.
 
@@ -1756,7 +1758,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Each row has signed start and finish deltas in WORKING days (positive is
         later than the baseline), the server's one-line ``cause`` of the task's
         current finish, and ``derivation_ref`` (the ``task_id`` and ``quantity``
-        to pass to ``get_schedule_derivation``). ``added`` and ``removed`` count
+        to pass to ``get_schedule_derivation``). ``causes_unavailable`` true means
+        the server was too busy to work causes out; retry. ``added`` and ``removed`` count
         tasks with no counterpart. ``summary`` is the "what moved" rollup over
         every row, the same on every page: ``tasks_moved``, ``tasks_finishing_later``
         and ``_earlier``, ``finish_slip_working_days_total``, ``top_slip`` (the task
@@ -1962,7 +1965,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         sprint's end, each with its ``finish``, ``working_days_after_sprint_end``,
         the server's one-line ``cause`` and ``derivation_ref`` (the ``task_id`` and
         ``quantity`` to pass to ``get_schedule_derivation``). Quote ``cause`` as sent;
-        null means the server has none. ``open_scope_changes`` lists the requests
+        null means the server has none, unless ``causes_unavailable`` is true
+        (too busy to work them out; retry). ``open_scope_changes`` lists the requests
         still awaiting accept or reject, of kind ``injection`` or ``slip``, with
         ``batch_id``, requester, ``age_seconds`` and proposed dates. A token can read
         this and can never accept or reject. Only an ACTIVE sprint has a commitment,

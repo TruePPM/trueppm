@@ -776,3 +776,52 @@ def test_cancel_pending_monte_carlo_still_accepted(
     with patch("trueppm_api.core.valkey.client"):
         resp = admin_client.post(f"/api/v1/projects/{project.pk}/task-runs/{run.pk}/cancel/")
     assert resp.status_code == 202
+
+
+def _mc_run(project: Project, user: object) -> TaskRun:
+    return TaskRun.objects.create(
+        project=project,
+        task_name="scheduling.monte_carlo",
+        initiated_by=user,  # type: ignore[misc]
+        status=TaskRunStatus.RUNNING,
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("audience", "named_roles"),
+    [
+        ("admin_owner", {Role.ADMIN, Role.OWNER}),
+        ("scheduler_plus", {Role.SCHEDULER, Role.ADMIN, Role.OWNER}),
+        ("none", set()),
+    ],
+)
+def test_monte_carlo_runner_follows_the_attribution_audience(
+    project: Project, audience: str, named_roles: set[int]
+) -> None:
+    Project.objects.filter(pk=project.pk).update(mc_history_attribution_audience=audience)
+    runner = User.objects.create_user(username="runner", password="pw")
+    run = _mc_run(project, runner)
+    ProjectMembership.objects.create(project=project, user=runner, role=Role.SCHEDULER)
+    urls = [
+        f"/api/v1/projects/{project.pk}/task-runs/",
+        f"/api/v1/projects/{project.pk}/task-runs/{run.pk}/",
+        "/api/v1/task-runs/active/",
+        f"/api/v1/task-runs/{run.pk}/",
+    ]
+
+    def names(user: object) -> set[str | None]:
+        client = APIClient()
+        client.force_authenticate(user=user)
+        bodies = [client.get(url).json() for url in urls]
+        return {
+            (body["results"][0] if "results" in body else body)["initiated_by_username"]
+            for body in bodies
+        }
+
+    for role in (Role.VIEWER, Role.MEMBER, Role.SCHEDULER, Role.ADMIN, Role.OWNER):
+        reader = User.objects.create_user(username=f"reader-{role}", password="pw")
+        ProjectMembership.objects.create(project=project, user=reader, role=role)
+        assert names(reader) == ({"runner"} if role in named_roles else {None}), role
+    # The person who started the run always sees their own name.
+    assert names(runner) == {"runner"}
