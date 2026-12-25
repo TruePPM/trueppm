@@ -117,10 +117,17 @@ def _load_scope(request: Any, project: Any) -> tuple[str, list[str]]:
     read per-person load on (the ``/me/people-load/`` scope). ``count_only``: anyone
     else gets an over-allocation count over this project's bookings alone, and no
     per-person rows.
+
+    For an agent token the scope also leaves out every project closed to agent reads
+    (ADR-0678): the view's own guard sees only the project in the URL, and this scope
+    spans all of the caller's projects. Such a project is dropped, not counted and
+    withheld as the allocation check does, because this response has no field that
+    could say a figure includes load the caller may not read.
     """
     from trueppm_api.apps.access.models import ProjectMembership, Role
 
     from .lifecycle import exclude_draft_projects
+    from .mcp_settings import mcp_visible_project_ids
     from .signal_privacy_services import can_read_signal_for_projects
 
     memberships = ProjectMembership.objects.filter(
@@ -129,6 +136,11 @@ def _load_scope(request: Any, project: Any) -> tuple[str, list[str]]:
         project__is_deleted=False,
         role__gte=Role.SCHEDULER,
     )
+    agent_readable = mcp_visible_project_ids(request)
+    if agent_readable is not None:
+        memberships = memberships.filter(project_id__in=agent_readable)
+        # Tells the audit row this read was narrowed (ADR-0678 T8).
+        request._mcp_scope_filtered = True
     schedulable = [
         str(p) for p in exclude_draft_projects(memberships).values_list("project_id", flat=True)
     ]
