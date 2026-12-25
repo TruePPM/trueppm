@@ -58,6 +58,11 @@ models allow it. The project matrix can turn a channel off. It cannot turn one o
 | off | on | no |
 | off | off | no |
 
+The In-app column comes first. `create_event_notifications` writes no inbox row, and so
+no email, for a recipient whose in-app cell is off in either model, because `email_pending`
+lives on that row. So In-app off in the account preference or in the project row also stops
+the email, whatever the Email cells say.
+
 The map is explicit. An event that is not in it ignores the project matrix, and it does so in
 the open: `event_delivery` reports the row as `false`. This change adds one entry,
 `task.assigned` to `task_assigned`.
@@ -67,12 +72,16 @@ the open: `event_delivery` reports the row as `false`. This change adds one entr
 "On" in a suppress-only matrix means "this project does not suppress it". Rows created since
 #2904 stored `task_assigned` off on every channel, while it did nothing. Read literally they
 would silence assignment notices people receive today. The matrix payload moves from version 1
-to 2, and an all-off row at version 1 is read as the new default. Saving stamps the current
-version, so a later opt-out is kept.
+to 2, and two shapes of version 1 row are read differently. An all-off row takes the new
+default. A row with in-app off and another channel on (the seed, then the member switched on
+Email only) is read with in-app on and the other channels as stored, because off in-app would
+drop the inbox row and the email with it. A row with in-app on is kept. Saving stamps the
+current version, so a later opt-out is kept.
 
 This overrides some real choices. Before #2904 the row defaulted on, and the page did not say
 that it had no effect, so a member who turned it off everywhere meant it. Their row is
-identical to the seed. The error is visible to them and takes one click to undo, whereas the
+identical to the seed, and a member who turned in-app off while leaving another channel on is
+reset the same way. The error is visible to them and takes one click to undo, whereas the
 opposite error is invisible, so the reset stands and the docs disclose it.
 
 ### 3. Open: quiet hours and assignment email
@@ -106,7 +115,7 @@ hours to apply to web push, so it depends on this answer.
 
 - A member can quiet assignment notices from one busy project without touching the others.
 - Turning a project's email cell on may appear to do nothing until the account preference is on
-  too. The docs say so; the page's own help text does not yet.
+  too, and turning in-app off also stops the email. The docs and the page's help text say so.
 - Each further event needs its own entry in the map and its own answer on volume and
   recipients. The other seven stay reported as not delivered.
 - Events with a project row but no account-level twin need an account-level event first.

@@ -266,10 +266,29 @@ def test_a_v1_row_holding_the_all_off_seed_still_delivers(project: Project, dev:
     assert _assign(project, dev) == 1
 
 
-def test_a_v1_row_with_a_channel_on_is_a_choice_and_is_kept() -> None:
-    row = {**_ALL_OFF, "slack": True}
+def test_a_v1_row_with_in_app_on_is_a_choice_and_is_kept() -> None:
+    row = {**_ALL_OFF, "in_app": True, "slack": True}
     upgraded = _project_notification_matrix_v1_to_v2(_with_row(row))
     assert upgraded["task_assigned"] == row
+
+
+def test_a_v1_row_with_in_app_off_and_email_on_gets_in_app_on() -> None:
+    """The seed, then the member switched on Email only. Nothing read that cell, so
+    in-app off was never a choice, and it would drop the inbox row and the email."""
+    upgraded = _project_notification_matrix_v1_to_v2(_with_row({**_ALL_OFF, "email": True}))
+    assert upgraded["task_assigned"] == {**_ALL_OFF, "in_app": True, "email": True}
+
+
+def test_a_v1_email_only_row_still_gets_the_inbox_row_and_the_email(
+    project: Project, dev: Any
+) -> None:
+    _opt_into_email(dev)
+    _pref(project, dev, schema_version=1, matrix=_with_row({**_ALL_OFF, "email": True}))
+
+    assert _assign(project, dev) == 1
+
+    note = Notification.objects.get(recipient=dev, event_type=ASSIGNED)
+    assert note.email_pending is True
 
 
 def test_v1_to_v2_resets_only_the_all_off_seed() -> None:
@@ -330,6 +349,18 @@ def test_a_patch_that_skips_the_matrix_echoes_the_grid_get_shows(
     assert patched.status_code == 200
     assert patched.json()["matrix"]["task_assigned"]["in_app"] is True
     assert patched.json()["matrix"] == client.get(_url(project)).json()["matrix"]
+
+
+def test_should_deliver_reads_the_upgraded_matrix_and_skips_quiet_hours(
+    project: Project, dev: Any
+) -> None:
+    """The single-recipient check agrees with the fan-out gate on a stored v1 row: the
+    seed is read as the default and the project's quiet hours do not apply."""
+    project.timezone = "Asia/Tokyo"
+    project.save(update_fields=["timezone"])
+    _pref(project, dev, schema_version=1, matrix=_with_row(_ALL_OFF))
+    for channel in ("in_app", "email"):
+        assert should_deliver(dev, project, "task_assigned", channel, now=_TOKYO_NIGHT) is True
 
 
 def test_a_row_ahead_of_this_code_does_not_break_the_fan_out(project: Project, dev: Any) -> None:

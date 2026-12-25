@@ -763,7 +763,8 @@ class ProjectNotificationPreferenceSerializer(
         The stored payload's version is the model's ``schema_version`` column
         (rows predating the convention carry the migration default of 1; the
         v1 -> v2 step resets a ``task_assigned`` row still holding the #2904
-        all-off seed, #3016). Passing it explicitly keeps the column as the single source of
+        all-off seed, or with in-app off and another channel on, #3016).
+        Passing it explicitly keeps the column as the single source of
         truth for "which shape is this" rather than sniffing the payload.
         """
         data = super().to_representation(instance)

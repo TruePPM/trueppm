@@ -1,6 +1,6 @@
 ---
 title: Project notifications
-description: Per-project notification routing — pick which events reach you on which channel, set quiet hours, or pause everything for one project.
+description: Per-project notification routing — pick which events reach you on which channel, set quiet hours, or pause mention and assignment notices for one project.
 documentedFor: "0.5"
 ---
 
@@ -8,7 +8,7 @@ The **Project Settings → Notifications** page controls how a single project's 
 
 The page has three parts:
 
-1. A **pause-all** kill-switch that silences every notification for you on this project.
+1. A **pause-all** switch that stops the notices this page routes: comment mentions and, from 0.5, task assignments. Other events are not affected.
 2. An **event × channel matrix** — one toggle per (event, channel) pair.
 3. A **quiet-hours** window that holds back mention email overnight.
 
@@ -21,7 +21,7 @@ The matrix has one row per event. These are the events a project can notify you 
 | Event | Fires when | Delivered today |
 |-------|-----------|:---------------:|
 | Mention (@) in a comment | Someone `@`-mentions you (or a group you belong to) in a comment | **Yes** |
-| Task assigned to me | A task is assigned to you | From 0.5 |
+| Task assigned to me | Someone assigns an existing task to you. A task created with you already assigned does not send a notice | From 0.5 |
 | Task I own is overdue | A task you own passes its planned date without completing | Not yet |
 | Task moves to another column | A task changes status / board column | Not yet |
 | Budget threshold crossed | A project budget threshold is exceeded | Not yet |
@@ -62,7 +62,7 @@ and will not appear in `channel_delivery`.
 
 | Channel | Notes |
 |---------|-------|
-| In-app | The notification inbox in the app. This is a durable record — see [Quiet hours](#quiet-hours) for why it behaves differently. |
+| In-app | The notification inbox in the app. This is a durable record — see [Quiet hours](#quiet-hours) for why it behaves differently. Turning it off for an event also stops that event's email, because the email is sent from the inbox row. |
 | Email | Sent as an email. Email also depends on your workspace-level preference — see [Relationship to your personal preferences](#relationship-to-your-personal-preferences). |
 | Slack | **Not delivered yet.** TruePPM has no Slack notification delivery, and no setting anywhere enables it — a toggle here records your intent for when it ships. To get project events into Slack today, add a Slack-format [webhook](/features/webhooks/): a project-wide feed with its own event list, which does not read this matrix. |
 | Mobile push | **Not delivered yet.** TruePPM has no push delivery, and no device setting enables it — a toggle here records your intent for when it ships. |
@@ -104,9 +104,15 @@ read as on for in-app and email. Rows first created by a 0.4 release were seeded
 way while the row did nothing, so the seed cannot be told apart from a choice; without
 this, saved seeds would silently stop assignment notices. **If you turned this row off
 on every channel yourself before 0.5, that choice will be reset too — turn it off again
-after upgrading.** A row with any channel on will be kept as-is, and once you save the
-page from 0.5 onward your choice will be stored and never reset: turning the row off
-then will turn assignment notices off.
+after upgrading.**
+
+A saved row with **In-app off** and another channel on, such as Email only, will be read
+with In-app on and the other channels as you left them. Off in-app is the seed, and with
+no inbox row an assignment sends no email either, so keeping it off would stop the notices
+you chose. **If you turned In-app off on purpose before 0.5, turn it off again after
+upgrading.** A row with In-app on will be kept as-is. Once you save the page from 0.5
+onward your choice will be stored and never reset: turning In-app off then will turn
+assignment notices off, email included.
 
 The mention and assignment rows are the events TruePPM delivers, and they still default **off** for
 Slack and mobile push — being dispatched does not make a channel that sends nothing
@@ -116,8 +122,8 @@ wires up the missing half.
 If you have used TruePPM before 0.4, whatever you had stored is kept as-is —
 including a Slack or mobile-push toggle you already had on. These defaults apply to
 a preference row the first time it is created, not to one you already have, and
-nothing rewrites a choice you made, with one exception coming in 0.5: the all-off
-*Task assigned to me* row described above. From 0.4 the column is labeled **not delivered
+nothing rewrites a choice you made, with one exception coming in 0.5: the *Task assigned to me*
+row described above, when it is off on every channel or off only in-app. From 0.4 the column is labeled **not delivered
 yet** either way, so a stored `on` no longer reads as a promise.
 
 Defaults are applied lazily the first time you open the page — there is no per-member backfill when you join a project. If TruePPM adds a new event type later, your saved preferences are merged with the new defaults on read, so a row that predates the new event still routes correctly.
@@ -202,7 +208,9 @@ Critical-path slips and risk escalations are surfaced immediately regardless of 
 
 ## Pause all notifications
 
-The **Pause all notifications** switch at the top of the page is a one-click opt-out from *every* notification on this project, on every channel, regardless of the matrix. It is useful while you are still dialing in your routing.
+The **Pause all notifications** switch at the top of the page stops the notices this page routes, on every channel, regardless of the matrix: comment mentions and, from 0.5, task assignments. It is useful while you are still dialing in your routing.
+
+Pause does not silence every event. Events that this page does not route, such as a task you own becoming blocked, ignore it and still reach you under your personal preferences.
 
 Your matrix is preserved while paused — pausing does not clear your toggles. Unpausing restores your previous preferences exactly.
 
@@ -220,7 +228,8 @@ The in-app inbox row for a mention, by contrast, is governed by the project matr
 From 0.5, **Task assigned to me** will follow a stricter rule: the project matrix is a
 second gate that can only *suppress*. An assignment notice reaches a channel only when
 your personal **Assigned to me** preference allows it **and** this project's row
-allows it (the cell is on and the project is not paused). Quiet hours will not apply to
+allows it (the cell is on and the project is not paused). The in-app cell comes first:
+with In-app off in either place there is no inbox row, so the email is not sent either. Quiet hours will not apply to
 it. A project cell set to on cannot turn on something your personal preference turned off,
 so the row's **Email** default of on sends nothing until you also opt into assignment
 email under **Me → Settings → Notifications** — where it is off by default. To hear

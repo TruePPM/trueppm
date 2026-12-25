@@ -15,6 +15,8 @@ import { FieldHelp } from '@/components/FieldHelp';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { quietHoursTimezoneCopy } from './quietHoursTimezone';
 
+const PAGE_SUBTITLE = 'Your routing rules for this project. Each member sets their own.';
+
 const QUIET_FROM_OPTIONS = ['18:00', '19:00', '20:00', '21:00', '22:00'];
 const QUIET_UNTIL_OPTIONS = ['06:00', '07:00', '08:00', '09:00'];
 
@@ -82,7 +84,7 @@ export function ProjectNotificationsPage() {
       <div>
         <SettingsPageTitle
           title="Notifications"
-          subtitle="Per-project routing rules. Members can override these in their personal preferences."
+          subtitle={PAGE_SUBTITLE}
         />
         <LoadingSkeleton label="Loading notification rules…" rows={4} className="px-6 pb-8" />
       </div>
@@ -94,7 +96,7 @@ export function ProjectNotificationsPage() {
       <div>
         <SettingsPageTitle
           title="Notifications"
-          subtitle="Per-project routing rules. Members can override these in their personal preferences."
+          subtitle={PAGE_SUBTITLE}
         />
         <div className="px-6 pb-8 text-[13px] text-semantic-critical" role="alert">
           Failed to load preferences. Try refreshing the page.
@@ -107,7 +109,7 @@ export function ProjectNotificationsPage() {
     <div>
       <SettingsPageTitle
         title="Notifications"
-        subtitle="Per-project routing rules. Members can override these in their personal preferences."
+        subtitle={PAGE_SUBTITLE}
       />
 
       <div className="px-6 pb-8 max-w-[920px] space-y-4">
@@ -127,8 +129,8 @@ export function ProjectNotificationsPage() {
             </h2>
             <p className="text-[12px] text-neutral-text-secondary leading-snug mt-0.5">
               {preferences.paused
-                ? 'Paused — no notifications will fire for you on this project. Your matrix below is preserved and resumes when you unpause.'
-                : 'One-click opt-out from every notification on this project. Useful while you dial in the matrix below.'}
+                ? 'Paused — mentions and task assignments from this project will not reach you. Other notifications are not affected. Your matrix below is kept and applies again when you unpause.'
+                : 'Stops mention and task-assignment notifications from this project. Other notifications are not affected. Useful while you dial in the matrix below.'}
             </p>
           </div>
         </div>
@@ -149,7 +151,7 @@ export function ProjectNotificationsPage() {
               Event
               <FieldHelp
                 label="Notification routing"
-                body="Each row is an event that can happen on this project; each column is a delivery channel. Turning a cell on says you want that event on that channel; turning it off silences it. That is a routing choice, not a promise that it reaches you — rows and columns marked not delivered yet send nothing today, and your choice is saved until they do. These are your personal rules for this project: other members set their own, and you can override them in your account-wide notification preferences."
+                body="Each row is an event that can happen on this project; each column is a delivery channel. Turning a cell on says you want that event on that channel; turning it off silences it. That is a routing choice, not a promise that it reaches you — rows and columns marked not delivered yet send nothing today, and your choice is saved until they do. These are your own rules for this project: each member sets theirs. For task assignments, your personal preference must also allow the channel, so a cell here can turn a channel off but never on. Turning In-app off also stops the email."
                 docHref="features/settings/project-notifications/#the-default-matrix"
               />
             </span>
@@ -186,6 +188,12 @@ export function ProjectNotificationsPage() {
               applies once delivery ships.
             </p>
           )}
+
+          <p className="px-4 py-2 text-[12px] text-neutral-text-secondary border-b border-neutral-border/55">
+            For Task assigned to me, Email sends nothing
+            until you also turn on assignment email in Me → Settings → Notifications. Turning
+            In-app off here also stops the email.
+          </p>
 
           {PROJECT_NOTIFICATION_EVENTS.map((evt, ri) => (
             <div
@@ -276,7 +284,7 @@ export function ProjectNotificationsPage() {
               <h2 className="text-[13px] font-semibold text-neutral-text-primary">Quiet hours</h2>
               <FieldHelp
                 label="Quiet hours"
-                body="During the window you set, non-critical notifications are held back so you aren't pinged overnight. Critical-path slips and risk escalations always notify immediately, regardless of quiet hours. The window may wrap past midnight (e.g. 20:00 to 07:00). The times are read in the project's timezone, set under Project → Settings → General; a project that sets none follows the workspace default, which a workspace admin changes under Workspace → Settings → General. It is not a display timezone — times elsewhere in TruePPM are still shown in your own."
+                body="During the window you set, email for comment mentions is held back and is not sent later; the mention stays in your inbox. Task assignment email is not held back. In-app inbox rows are always recorded. Critical-path slips and risk escalations always notify immediately, regardless of quiet hours. The window may wrap past midnight (e.g. 20:00 to 07:00). The times are read in the project's timezone, set under Project → Settings → General; a project that sets none follows the workspace default, which a workspace admin changes under Workspace → Settings → General. It is not a display timezone — times elsewhere in TruePPM are still shown in your own."
                 docHref="features/settings/project-notifications/#quiet-hours"
               />
             </div>
@@ -286,7 +294,7 @@ export function ProjectNotificationsPage() {
                 onToggle={toggleQuiet}
                 ariaLabel="Quiet hours"
               />
-              <span className="text-[13px] text-neutral-text-primary">Suppress non-critical notifications</span>
+              <span className="text-[13px] text-neutral-text-primary">Hold back mention email</span>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2.5">
               <QuietHourSelect

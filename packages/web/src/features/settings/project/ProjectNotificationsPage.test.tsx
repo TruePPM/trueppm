@@ -183,7 +183,20 @@ describe('ProjectNotificationsPage', () => {
     const pause = screen.getByRole('switch', { name: /pause all project notifications/i });
     expect(pause).toHaveAttribute('aria-checked', 'false');
     expect(pause).toHaveClass('focus-visible:ring-2'); // shared Toggle (#4621)
-    expect(screen.getByText(/one-click opt-out/i)).toBeInTheDocument();
+    // Pause covers the events the matrix routes (mentions, assignments), not every
+    // notification: task.blocked still arrives on a paused project.
+    expect(screen.getByText(/stops mention and task-assignment notifications/i)).toBeInTheDocument();
+    expect(screen.queryByText(/every notification/i)).not.toBeInTheDocument();
+  });
+
+  it('says what the Task assigned row needs beyond this page, and drops the override claim', () => {
+    renderPage();
+    expect(screen.getByText(/each member sets their own/i)).toBeInTheDocument();
+    expect(screen.queryByText(/override/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/email sends nothing until you also turn on assignment email in me/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/in-app off here also stops the email/i)).toBeInTheDocument();
   });
 
   it('PATCHes paused=true when the kill-switch is toggled on (#589)', async () => {

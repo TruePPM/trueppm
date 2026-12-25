@@ -405,6 +405,40 @@ def _project_routes(pref: ProjectNotificationPreference, *, event_type: str, cha
     return not pref.paused and _matrix_cell(pref.matrix, event_type, channel)
 
 
+def _upgrade_project_matrix(pref: ProjectNotificationPreference) -> None:
+    """Replace ``pref.matrix`` with the stored payload run through the forward chain.
+
+    In memory only, never saved: a caller that routes on the matrix reads it as the
+    settings page shows it, so a v1 row still holding the #2904 ``task_assigned``
+    seed does not suppress assignment notices (v1 -> v2). Used by the task.assigned
+    gate and :func:`should_deliver`, so the two cannot disagree on a stored row.
+    """
+    if not isinstance(pref.matrix, dict):
+        return
+
+    from trueppm_api.apps.projects.schema_migrations import (
+        UnknownSchemaVersionError,
+        migrate_payload,
+    )
+
+    from .schema_migrations import SURFACE_PROJECT_NOTIFICATION_MATRIX
+
+    try:
+        upgraded, _version = migrate_payload(
+            SURFACE_PROJECT_NOTIFICATION_MATRIX,
+            pref.matrix,
+            from_version=pref.schema_version,
+        )
+    except UnknownSchemaVersionError:
+        # A row newer than this code (a rolled-back deploy) is routed on its stored
+        # cells as-is: this runs inside an on_commit fan-out, and raising would drop
+        # every recipient's notice, not just this one.
+        logger.warning("Project notification matrix %s is ahead of this code", pref.pk)
+    else:
+        upgraded.pop("schema_version", None)
+        pref.matrix = upgraded
+
+
 def _preference_allows(
     pref: ProjectNotificationPreference,
     *,
@@ -438,32 +472,45 @@ def should_deliver(
     now: datetime.datetime | None = None,
     workspace: Any = None,
 ) -> bool:
-    """Whether a project-scoped notification should be delivered to ``user``.
+    """Whether the project routing rules let a notification reach ``user`` on a channel.
 
-    The routing source of truth for project notifications (#674). Loads — and
-    lazily creates — the user's :class:`ProjectNotificationPreference` row, then
-    applies, in order: the per-project pause kill-switch (#589), the matrix cell
-    (defaults overlaid for missing keys), and the quiet-hours window (transient
-    channels only — the in-app inbox is always recorded). ``now`` defaults to the
-    current time and is injectable for testing.
+    A single-recipient check on the project's own rules (#674): the pause switch (#589),
+    the matrix cell, and account-wide Do Not Disturb, with the matrix read as the
+    settings page shows it (the stored payload upgraded through its forward chain).
+    ``event_type`` is a project-matrix row key, not an account event type. It loads, and
+    lazily creates, the user's :class:`ProjectNotificationPreference` row. ``now``
+    defaults to the current time and is injectable for testing.
 
-    Call before sending at any project-scoped dispatch site. For a fan-out to
-    many recipients, batch-load rows and reuse :func:`_preference_allows` rather
-    than calling this once per recipient. If you must loop this instead, pass
-    ``workspace`` — otherwise every iteration re-reads the workspace singleton on
-    top of the per-recipient ``get_or_create``, turning one query per recipient
-    into two (#3377).
+    Which events it serves: ones that apply the project's quiet hours, as comment
+    mentions do. For those, quiet hours also drop transient channels (the in-app inbox
+    is always recorded). The ``task_assigned`` row is the exception, because
+    ``task.assigned`` does not apply quiet hours (see :data:`PROJECT_MATRIX_ROW_FOR_EVENT`),
+    so for that row this skips them too and agrees with the fan-out. It does not model
+    the account-wide ``NotificationPreference`` that ``task.assigned`` also needs, or the
+    rule that an off in-app cell stops the email. For ``task.assigned`` the authority is
+    the gate inside :func:`create_event_notifications` and its batch and multi-project
+    siblings. Nothing in production calls this today.
+
+    For a fan-out to many recipients, batch-load rows and reuse :func:`_preference_allows`
+    rather than calling this once per recipient. If you must loop this instead, pass
+    ``workspace``: otherwise every iteration re-reads the workspace singleton on top of
+    the per-recipient ``get_or_create``, turning one query per recipient into two (#3377).
     """
     if now is None:
         now = timezone.now()
     pref, _ = ProjectNotificationPreference.objects.get_or_create(project=project, user=user)
-    return _preference_allows(
-        pref,
-        event_type=event_type,
-        channel=channel,
-        now=now,
-        tz=_project_timezone(project, workspace=workspace),
-    ) and _dnd_allows(user, event_type, channel)
+    _upgrade_project_matrix(pref)
+    if event_type in PROJECT_MATRIX_ROW_FOR_EVENT.values():
+        routed = _project_routes(pref, event_type=event_type, channel=channel)
+    else:
+        routed = _preference_allows(
+            pref,
+            event_type=event_type,
+            channel=channel,
+            now=now,
+            tz=_project_timezone(project, workspace=workspace),
+        )
+    return routed and _dnd_allows(user, event_type, channel)
 
 
 # ---------------------------------------------------------------------------
@@ -1226,37 +1273,12 @@ def _build_project_matrix_gate(
     if project_event is None or not keyed:
         return _allow_every_channel
 
-    from trueppm_api.apps.projects.schema_migrations import (
-        UnknownSchemaVersionError,
-        migrate_payload,
-    )
-
-    from .schema_migrations import SURFACE_PROJECT_NOTIFICATION_MATRIX
-
     prefs: dict[tuple[str, str], ProjectNotificationPreference] = {}
     for pref in ProjectNotificationPreference.objects.filter(
         project_id__in={pid for _, pid in keyed},
         user_id__in={uid for uid, _ in keyed},
     ):
-        # Gate on the matrix as the settings page shows it: the stored payload
-        # upgraded through the forward-migration chain (in memory only, never
-        # saved here), so a v1 row still holding the #2904 all-off task_assigned
-        # seed does not silently suppress assignment notices (v1 -> v2).
-        if isinstance(pref.matrix, dict):
-            try:
-                upgraded, _version = migrate_payload(
-                    SURFACE_PROJECT_NOTIFICATION_MATRIX,
-                    pref.matrix,
-                    from_version=pref.schema_version,
-                )
-            except UnknownSchemaVersionError:
-                # A row newer than this code (a rolled-back deploy) is gated on its
-                # stored cells as-is: this runs inside an on_commit fan-out, and
-                # raising would drop every recipient's notice, not just this one.
-                logger.warning("Project notification matrix %s is ahead of this code", pref.pk)
-            else:
-                upgraded.pop("schema_version", None)
-                pref.matrix = upgraded
+        _upgrade_project_matrix(pref)
         prefs[(str(pref.user_id), str(pref.project_id))] = pref
     default_pref = ProjectNotificationPreference()
 

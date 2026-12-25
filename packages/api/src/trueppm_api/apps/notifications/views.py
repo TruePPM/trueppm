@@ -680,8 +680,8 @@ class ProjectNotificationPreferenceView(IdempotencyMixin, APIView):
             # the version, so the cells this request did not touch are the ones the
             # page showed (GET upgrades on read) and a later forward migration does
             # not rewrite a choice made against the current shape (#3016: v1 -> v2
-            # resets an all-off task_assigned row, which must only ever hit the
-            # #2904 seed, never a deliberate post-#3016 opt-out).
+            # resets an all-off or in-app-off task_assigned row, which must only ever
+            # hit the #2904 seed, never a deliberate post-#3016 opt-out).
             stored, version = migrate_payload(
                 SURFACE_PROJECT_NOTIFICATION_MATRIX,
                 pref.matrix if isinstance(pref.matrix, dict) else {},
