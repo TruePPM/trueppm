@@ -5,6 +5,12 @@ import { UserMenu } from './UserMenu';
 import { FOCUSABLE_SELECTOR } from '@/hooks/useFocusTrap';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
+// The getting-started checklist (#1413) has its own suite; stub it so this
+// shell suite needs no QueryClient for a panel it does not exercise.
+vi.mock('@/features/shell/gettingStarted/GettingStartedMenuRow', () => ({
+  GettingStartedMenuRow: () => null,
+}));
+
 auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------

@@ -280,9 +280,9 @@ def get_hidden_views(user: Any) -> list[str]:
     return list(profile.hidden_views) if profile is not None else []
 
 
-def get_profile_prefs(user: Any) -> tuple[str, list[str], str, str, str, str | None]:
+def get_profile_prefs(user: Any) -> tuple[str, list[str], str, str, str, str | None, bool]:
     """All app preferences in one row read — ``(default_landing, hidden_views,
-    role_context, timezone, date_format, home_override)``.
+    role_context, timezone, date_format, home_override, getting_started_dismissed)``.
 
     ``/auth/me/`` surfaces all five fields, so reading them together (one
     ``.only()`` query) avoids extra ``UserProfile`` lookups per response. Returns
@@ -307,11 +307,12 @@ def get_profile_prefs(user: Any) -> tuple[str, list[str], str, str, str, str | N
             "timezone",
             "date_format",
             "home_override",
+            "getting_started_dismissed",
         )
         .first()
     )
     if profile is None:
-        return DefaultLanding.AUTO, [], RoleContext.UNIFIED, "auto", DateFormat.AUTO, None
+        return DefaultLanding.AUTO, [], RoleContext.UNIFIED, "auto", DateFormat.AUTO, None, False
     return (
         profile.default_landing,
         effective_hidden_views(user, list(profile.hidden_views)),
@@ -319,6 +320,7 @@ def get_profile_prefs(user: Any) -> tuple[str, list[str], str, str, str, str | N
         profile.timezone,
         profile.date_format,
         profile.home_override,
+        profile.getting_started_dismissed,
     )
 
 

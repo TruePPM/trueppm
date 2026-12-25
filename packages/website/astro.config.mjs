@@ -470,6 +470,7 @@ export default defineConfig({
                 { slug: "features/subtasks" },
                 { slug: "features/recurring-tasks" },
                 { slug: "features/baselines" },
+                { slug: "features/getting-started-checklist" },
               ],
             },
             {

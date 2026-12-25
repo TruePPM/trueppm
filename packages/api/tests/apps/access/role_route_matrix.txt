@@ -200,6 +200,7 @@
 -------  GET api/v1/agents/audit-verify/::get
 -++++++  GET api/v1/assets/::get
 -++++++  GET api/v1/auth/me/::get
+-++++++  GET api/v1/auth/me/getting-started/::get
 -++++++  GET api/v1/auth/me/pinned/::get
 -++++++  GET api/v1/auth/me/profile/::get
 +++++++  GET api/v1/auth/oidc/callback/::get

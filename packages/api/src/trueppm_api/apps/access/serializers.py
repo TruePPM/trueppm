@@ -913,6 +913,11 @@ class TokenPostureSerializer(serializers.Serializer[Any]):
     )
 
 
+#: ``get_profile_prefs``' row: (default_landing, hidden_views, role_context,
+#: timezone, date_format, home_override, getting_started_dismissed).
+_ProfilePrefs = tuple[str, list[str], str, str, str, str | None, bool]
+
+
 class MeSerializer(serializers.Serializer[Any]):
     """Read-only serializer for GET /api/v1/auth/me/."""
 
@@ -996,6 +1001,10 @@ class MeSerializer(serializers.Serializer[Any]):
     #   - date_format: style for all displayed dates ("auto"/"iso"/"us"/"eu").
     timezone = serializers.SerializerMethodField()
     date_format = serializers.SerializerMethodField()
+    # Getting-started checklist dismissal (#1413 D6). Read here so the shell knows
+    # on first paint whether to mount the checklist, with no second request; written
+    # through PATCH /auth/me/profile/.
+    getting_started_dismissed = serializers.SerializerMethodField()
     # Caller's own credential posture (#2938). ``is_agent_token()`` decides on every
     # request whether the caller is governed by the MCP control layer (kill switch,
     # team opt-out, row filtering) but reports it nowhere — so a member who points
@@ -1057,7 +1066,7 @@ class MeSerializer(serializers.Serializer[Any]):
     def get_is_workspace_operator(self, obj: Any) -> bool:
         return _is_workspace_operator(obj)
 
-    def _prefs(self, obj: Any) -> tuple[str, list[str], str, str, str, str | None]:
+    def _prefs(self, obj: Any) -> _ProfilePrefs:
         # Memoized single read of (default_landing, hidden_views, role_context,
         # timezone, date_format): every pref getter needs a UserProfile column, so
         # reading them in one .only() query keeps /auth/me at one profile read
@@ -1065,9 +1074,7 @@ class MeSerializer(serializers.Serializer[Any]):
         if not hasattr(self, "_prefs_cache"):
             from trueppm_api.apps.profiles.services import get_profile_prefs
 
-            self._prefs_cache: tuple[str, list[str], str, str, str, str | None] = get_profile_prefs(
-                obj
-            )
+            self._prefs_cache: _ProfilePrefs = get_profile_prefs(obj)
         return self._prefs_cache
 
     def get_default_landing(self, obj: Any) -> str:
@@ -1151,6 +1158,10 @@ class MeSerializer(serializers.Serializer[Any]):
     @extend_schema_field(serializers.ChoiceField(choices=DateFormat.choices))
     def get_date_format(self, obj: Any) -> str:
         return self._prefs(obj)[4]
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_getting_started_dismissed(self, obj: Any) -> bool:
+        return self._prefs(obj)[6]
 
     @extend_schema_field(serializers.BooleanField())
     def get_dnd_enabled(self, obj: Any) -> bool:

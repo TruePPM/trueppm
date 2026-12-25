@@ -3174,6 +3174,65 @@
                 "summary": "Retrieve me"
             }
         },
+        "/api/v1/auth/me/getting-started/": {
+            "get": {
+                "operationId": "v1_auth_me_getting_started_retrieve",
+                "description": "GET ``/api/v1/auth/me/getting-started/`` — the checklist's workspace facts.\n\nRead by the shell's getting-started checklist (#1413) so the three items derive\nfrom live state the server owns (API-first) rather than from list payloads the\nclient would have to page through. Four bounded queries, no rows serialized.\n\nScope is the caller's own view of the workspace: project facts count only\nprojects the caller is a member of, and a pending invite counts only for a\nworkspace admin, because invites are ADMIN+-readable everywhere else (#1724). A\nnon-admin therefore learns nothing here that their own membership does not\nalready show them.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GettingStarted"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve getting started"
+            }
+        },
         "/api/v1/auth/me/pinned/": {
             "get": {
                 "operationId": "v1_auth_me_pinned_list",
@@ -87546,6 +87605,41 @@
                 "description": "* `daily` - Daily\n* `weekly` - Weekly\n* `off` - Off",
                 "x-trueppm-enum": "open"
             },
+            "GettingStarted": {
+                "type": "object",
+                "description": "The workspace facts the shell's getting-started checklist reads (#1413).\n\nEach field is a fact about the workspace as the caller can see it, never about\na plan (design D15): a fourth \"item\" that is a property of a plan belongs to\nADR-0799's derived Next strip, not here. ``schedule_project_id`` is the caller's\nnewest member project, which is where the \"Build a schedule\" item points (D2);\nits two booleans are the compound fact behind that item's ``1 of 2`` state.",
+                "properties": {
+                    "project_count": {
+                        "type": "integer",
+                        "description": "Unarchived projects the caller is a member of."
+                    },
+                    "teammate_invited": {
+                        "type": "boolean",
+                        "description": "Another active workspace member exists, or (workspace admins only) a pending invite is outstanding."
+                    },
+                    "schedule_project_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The caller's newest member project, or null."
+                    },
+                    "schedule_has_items": {
+                        "type": "boolean",
+                        "description": "That project has at least one live schedule item."
+                    },
+                    "schedule_has_dependencies": {
+                        "type": "boolean",
+                        "description": "That project has at least one live dependency."
+                    }
+                },
+                "required": [
+                    "project_count",
+                    "schedule_has_dependencies",
+                    "schedule_has_items",
+                    "schedule_project_id",
+                    "teammate_invited"
+                ]
+            },
             "GitAutomationConfig": {
                 "type": "object",
                 "description": "Read view of a project's Git-event card automation (#329, ADR-0158).\n\nNever renders the secret — only whether one is set. ``webhook_url`` is the\nper-project endpoint the admin pastes into GitHub/GitLab; the secret travels\nin the provider's signature header, never in the URL.",
@@ -89025,6 +89119,10 @@
                         ],
                         "readOnly": true
                     },
+                    "getting_started_dismissed": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "token": {
                         "allOf": [
                             {
@@ -89051,6 +89149,7 @@
                     "display_name",
                     "dnd_enabled",
                     "email",
+                    "getting_started_dismissed",
                     "hidden_views",
                     "id",
                     "initials",
@@ -96338,7 +96437,7 @@
             },
             "PatchedUserProfileRequest": {
                 "type": "object",
-                "description": "Read/write the caller's own app preferences.\n\n``default_landing`` and ``role_context`` choice validation is enforced by the\nmodel fields' ``choices`` (DRF rejects an out-of-range value with 400).\n``hidden_views`` is a bounded list of canonical view keys (ADR-0139);\n``validate_hidden_views`` rejects unknown keys and de-duplicates.\n``RETIRED_FIELDS`` are 400-rejected by name (see ``validate``).\n``home_override`` (``\"rm\"`` or null) picks the shell-v2 home; a write to\n``default_landing`` clears it (see ``update``), so a request that sets both\n``default_landing`` and a non-null ``home_override`` is 400-rejected (see\n``validate``) rather than silently dropping the override.\n``timezone`` / ``date_format`` are the personal display frame (#1953, ADR-0410):\n``date_format`` choice validation is enforced by the model field's ``choices``;\n``timezone`` is validated below against stdlib ``zoneinfo`` (``\"auto\"`` accepted).",
+                "description": "Read/write the caller's own app preferences.\n\n``default_landing`` and ``role_context`` choice validation is enforced by the\nmodel fields' ``choices`` (DRF rejects an out-of-range value with 400).\n``hidden_views`` is a bounded list of canonical view keys (ADR-0139);\n``validate_hidden_views`` rejects unknown keys and de-duplicates.\n``RETIRED_FIELDS`` are 400-rejected by name (see ``validate``).\n``home_override`` (``\"rm\"`` or null) picks the shell-v2 home; a write to\n``default_landing`` clears it (see ``update``), so a request that sets both\n``default_landing`` and a non-null ``home_override`` is 400-rejected (see\n``validate``) rather than silently dropping the override.\n``timezone`` / ``date_format`` are the personal display frame (#1953, ADR-0410):\n``date_format`` choice validation is enforced by the model field's ``choices``;\n``timezone`` is validated below against stdlib ``zoneinfo`` (``\"auto\"`` accepted).\n``getting_started_dismissed`` persists the shell checklist's dismissal per user\n(#1413 D6); the web client only offers it to a workspace admin (#3272), but the\nflag is the caller's own preference, so no role gate applies to writing it.",
                 "properties": {
                     "default_landing": {
                         "allOf": [
@@ -96391,6 +96490,10 @@
                                 "$ref": "#/components/schemas/NullEnum"
                             }
                         ]
+                    },
+                    "getting_started_dismissed": {
+                        "type": "boolean",
+                        "description": "The user dismissed the shell's getting-started checklist."
                     }
                 }
             },
@@ -124826,7 +124929,7 @@
             },
             "UserProfile": {
                 "type": "object",
-                "description": "Read/write the caller's own app preferences.\n\n``default_landing`` and ``role_context`` choice validation is enforced by the\nmodel fields' ``choices`` (DRF rejects an out-of-range value with 400).\n``hidden_views`` is a bounded list of canonical view keys (ADR-0139);\n``validate_hidden_views`` rejects unknown keys and de-duplicates.\n``RETIRED_FIELDS`` are 400-rejected by name (see ``validate``).\n``home_override`` (``\"rm\"`` or null) picks the shell-v2 home; a write to\n``default_landing`` clears it (see ``update``), so a request that sets both\n``default_landing`` and a non-null ``home_override`` is 400-rejected (see\n``validate``) rather than silently dropping the override.\n``timezone`` / ``date_format`` are the personal display frame (#1953, ADR-0410):\n``date_format`` choice validation is enforced by the model field's ``choices``;\n``timezone`` is validated below against stdlib ``zoneinfo`` (``\"auto\"`` accepted).",
+                "description": "Read/write the caller's own app preferences.\n\n``default_landing`` and ``role_context`` choice validation is enforced by the\nmodel fields' ``choices`` (DRF rejects an out-of-range value with 400).\n``hidden_views`` is a bounded list of canonical view keys (ADR-0139);\n``validate_hidden_views`` rejects unknown keys and de-duplicates.\n``RETIRED_FIELDS`` are 400-rejected by name (see ``validate``).\n``home_override`` (``\"rm\"`` or null) picks the shell-v2 home; a write to\n``default_landing`` clears it (see ``update``), so a request that sets both\n``default_landing`` and a non-null ``home_override`` is 400-rejected (see\n``validate``) rather than silently dropping the override.\n``timezone`` / ``date_format`` are the personal display frame (#1953, ADR-0410):\n``date_format`` choice validation is enforced by the model field's ``choices``;\n``timezone`` is validated below against stdlib ``zoneinfo`` (``\"auto\"`` accepted).\n``getting_started_dismissed`` persists the shell checklist's dismissal per user\n(#1413 D6); the web client only offers it to a workspace admin (#3272), but the\nflag is the caller's own preference, so no role gate applies to writing it.",
                 "properties": {
                     "default_landing": {
                         "allOf": [
@@ -124878,6 +124981,10 @@
                                 "$ref": "#/components/schemas/NullEnum"
                             }
                         ]
+                    },
+                    "getting_started_dismissed": {
+                        "type": "boolean",
+                        "description": "The user dismissed the shell's getting-started checklist."
                     }
                 }
             },

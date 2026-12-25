@@ -159,6 +159,12 @@ import { useMyWork } from '@/hooks/useMyWork';
 import { useEdition } from '@/hooks/useEdition';
 import { useLoadSampleProgram } from '@/hooks/useProgramSeedIo';
 import type { LoadSampleResult } from '@/hooks/useProgramSeedIo';
+
+// The getting-started checklist (#1413) has its own suite; stub it so this
+// shell suite needs no QueryClient for a panel it does not exercise.
+vi.mock('./gettingStarted/GettingStartedChecklist', () => ({
+  GettingStartedChecklist: () => null,
+}));
 const mockUseProjectId = useProjectId as ReturnType<typeof vi.fn>;
 const mockUseProgramId = useProgramId as ReturnType<typeof vi.fn>;
 const mockUseProject = useProject as ReturnType<typeof vi.fn>;
@@ -378,7 +384,9 @@ describe('Sidebar rail — Tier 1 folds on an in-context route (#3473)', () => {
     // "is anything waiting for me" (ADR-0979 §2) is the one thing the fold may not
     // cost. Digits alone would read as "Anika K. 3 4" to a screen reader.
     expect(
-      screen.getByRole('button', { name: 'Your work, 3 due today, 4 unread. Show personal destinations' }),
+      screen.getByRole('button', {
+        name: 'Your work, 3 due today, 4 unread. Show personal destinations',
+      }),
     ).toBeInTheDocument();
   });
 
@@ -706,10 +714,11 @@ describe('Sidebar rail — Tier 2 "This project" (grouped views)', () => {
   it('ends the rail at the WORKSPACE scope band — Team then Settings (ADR-0942)', () => {
     renderRail();
     const workspace = screen.getByRole('group', { name: 'Workspace views' });
-    expect(within(workspace).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Team',
-      'Settings',
-    ]);
+    expect(
+      within(workspace)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Team', 'Settings']);
     expect(within(workspace).getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       '/projects/p1/settings',
@@ -776,7 +785,11 @@ describe('Sidebar rail — Tier 2 "This project" (grouped views)', () => {
     // band survives on Team alone (a scope band renders with either member, ADR-0942 §2).
     expect(screen.getByRole('link', { name: 'Board' })).toBeInTheDocument();
     const workspace = screen.getByRole('group', { name: 'Workspace views' });
-    expect(within(workspace).getAllByRole('link').map((l) => l.textContent)).toEqual(['Team']);
+    expect(
+      within(workspace)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Team']);
   });
 
   it('drops the whole WORKSPACE band — rule and ground included — when neither member survives', () => {
@@ -841,7 +854,11 @@ describe('Sidebar rail — Tier 2 "This project" (grouped views)', () => {
     expect(screen.queryByRole('link', { name: 'Team' })).not.toBeInTheDocument();
     // The WORKSPACE band stays — Settings is still reachable for this user.
     const workspace = screen.getByRole('group', { name: 'Workspace views' });
-    expect(within(workspace).getAllByRole('link').map((l) => l.textContent)).toEqual(['Settings']);
+    expect(
+      within(workspace)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Settings']);
   });
 
   it('removes a personally-hidden view from the rail (ADR-0139)', () => {
@@ -1085,9 +1102,7 @@ describe('Sidebar rail — preserved behaviors', () => {
     // as a corner pill. "Is anything waiting for me" is one of the three
     // questions ADR-0979 §2 says the icon rail exists to answer, and it is the
     // one a screen-reader user would lose if the badge were merely visual.
-    expect(
-      screen.getByRole('link', { name: 'My Work, 3 due today' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'My Work, 3 due today' })).toBeInTheDocument();
   });
 
   it('renders a screen reader the SAME rows collapsed and expanded (ADR-0979 §5)', () => {
@@ -1183,7 +1198,9 @@ describe('Sidebar rail — preserved behaviors', () => {
     // contract, and it is the ONLY tier that goes away.
     useShellStore.setState({ sidebarCollapsed: true, sidebarUserControlled: true });
     renderRail();
-    expect(screen.queryByRole('button', { name: /Search tasks, people.*command palette/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Search tasks, people.*command palette/i }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -1502,12 +1519,12 @@ describe('Sidebar zero-project first run (#2034)', () => {
     act(() => {
       loadSampleMutate.mock.calls[0][1].onError(
         new AxiosError('throttled', 'ERR_BAD_REQUEST', undefined, undefined, {
-    status: 429,
-    statusText: 'Too Many Requests',
-    data: {},
-    headers: new AxiosHeaders({ 'retry-after': '17' }),
-    config: { headers: new AxiosHeaders() },
-  }),
+          status: 429,
+          statusText: 'Too Many Requests',
+          data: {},
+          headers: new AxiosHeaders({ 'retry-after': '17' }),
+          config: { headers: new AxiosHeaders() },
+        }),
       );
     });
     expect(toastError).toHaveBeenCalledWith(

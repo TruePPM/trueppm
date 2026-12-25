@@ -151,6 +151,15 @@ class UserProfile(models.Model):
         default=DateFormat.AUTO,
         help_text="Date-format style for all displayed dates. 'auto' follows browser locale.",
     )
+    # Getting-started checklist dismissal (#1413, design D6). Server-side rather
+    # than localStorage so a person who dismisses the shell checklist on one machine
+    # does not meet it again on the next. Orthogonal to workspace state on purpose
+    # (#3134 T7): deleting the last project unmounts the checklist, but nothing that
+    # changes underneath it ever resets this flag; only the user's own re-open does.
+    getting_started_dismissed = models.BooleanField(
+        default=False,
+        help_text="The user dismissed the shell's getting-started checklist.",
+    )
     # Credential cutoff (#4499). Not a preference: security state that lives here
     # because this is the one per-user row the JWT authenticator can load for free
     # (``select_related("profile")`` on the query it already runs). Set by

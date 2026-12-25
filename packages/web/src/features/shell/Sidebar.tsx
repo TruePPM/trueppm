@@ -59,6 +59,8 @@ import {
   AgentIcon,
 } from '@/components/Icons';
 import { NewProjectModal } from './NewProjectModal';
+import { GettingStartedChecklist } from './gettingStarted/GettingStartedChecklist';
+import { useGettingStartedHost } from './gettingStarted/useGettingStarted';
 import { createdProjectDestination } from './createdProjectDestination';
 import { NewProgramModal } from '@/features/programs/NewProgramModal';
 import { ImportProjectModal } from '@/components/import/ImportProjectModal';
@@ -449,6 +451,9 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
   // each other's negation once the drawer is in play — the drawer is collapsed
   // by neither measure — which is why both exist rather than one flag and a `!`.
   const showFull = !sidebarCollapsed || isDrawer;
+  // The desktop rail hosts the getting-started checklist even while collapsed:
+  // the account menu's re-open row expands it (#1413 D6).
+  useGettingStartedHost(!isDrawer);
   const collapsed = sidebarCollapsed && !isDrawer;
 
   // Tier-2's scroll container, held as a state node rather than a ref: the nav
@@ -704,6 +709,13 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
             />
           )}
           </div>
+
+          {/* Getting-started checklist (#1413 D1) — above the Jump tier, OUTSIDE the
+              <nav>. Desktop expanded rail only: the drawer is the phone venue (D7),
+              and the 64px rail ships against no designed state for it. Its mount
+              gate (admin, >= 1 project, not dismissed) lives in the component;
+              it never consults the pinned tier's empty state, nor that one it. */}
+          {showFull && !isDrawer && <GettingStartedChecklist />}
 
           {/* Tier 3 — Jump: ⌘K search + the Browse switcher (drawer inlines it).
             Desktop keeps `shrink-0` (fixed bottom bar); in the drawer it is in-flow

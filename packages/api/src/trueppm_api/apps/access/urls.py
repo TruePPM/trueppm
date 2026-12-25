@@ -14,7 +14,12 @@ from trueppm_api.apps.access.views import (
     UserDefinedMentionGroupViewSet,
     UserSearchView,
 )
-from trueppm_api.apps.profiles.views import LegacyMyPinnedView, MyPinnedView, MyProfileView
+from trueppm_api.apps.profiles.views import (
+    LegacyMyPinnedView,
+    MyGettingStartedView,
+    MyPinnedView,
+    MyProfileView,
+)
 
 _members = ProjectMembershipViewSet.as_view(
     {
@@ -108,6 +113,11 @@ urlpatterns = [
     ),
     path("auth/me/", MeView.as_view(), name="auth-me"),
     path("auth/me/profile/", MyProfileView.as_view(), name="auth-me-profile"),
+    path(
+        "auth/me/getting-started/",
+        MyGettingStartedView.as_view(),
+        name="auth-me-getting-started",
+    ),
     path("me/pinned/", MyPinnedView.as_view(), name="me-pinned"),
     # Deprecated alias (#4289); earliest removal 0.6.
     path("auth/me/pinned/", LegacyMyPinnedView.as_view(), name="auth-me-pinned"),

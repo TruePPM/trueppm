@@ -88,6 +88,20 @@ export function registerEmptyStateTitle(title: string): () => void {
   };
 }
 
+/**
+ * Speak a one-off shell message through the same single polite region.
+ *
+ * For a cross-column message whose source cannot announce it itself — a surface
+ * announcing its own removal (the getting-started checklist's dismissal, #3134
+ * `T8`) unmounts the node that would have carried it. Routing it here keeps the
+ * app at one polite region (ADR-0989) instead of minting a second that would race
+ * this one. Not for empty-state titles: those go through `registerEmptyStateTitle`
+ * so they coalesce and only announce on a transition into empty.
+ */
+export function announcePolite(text: string): void {
+  emit(text);
+}
+
 export function subscribeEmptyStateAnnouncement(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
