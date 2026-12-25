@@ -383,6 +383,75 @@ The decision above stands; the implementation differs from the text in these pla
   leaving `/onboarding` on a non-pending state or a 403, so a stale cache cannot bounce the
   user back (a redirect loop with `/`).
 
+### Template preview endpoint (amendment, 2026-12-24)
+
+Section 6 names the preview; this records its contract.
+
+`POST /project-templates/{id}/preview/` takes `{start, calendar?}` and returns the CPM
+dates of every row, the project finish, and P50 / P80 / P95. It is a compute, not a job:
+synchronous, no outbox, no stored run, no broadcast.
+
+- **One row builder.** `build_structure_rows` turns a document into unsaved tasks and
+  links. Apply saves them; the preview schedules them through the converters and the
+  write-back mapping the recalculation uses. An unsaved `Project` carries the start and
+  the calendar, so calendar inheritance and the data date resolve as they would for the
+  real one. It has no program, even for a program template: the web creates the project
+  outside any program, so it inherits the workspace calendar, not the program's. A
+  caller that creates inside a program with its own calendar must name that calendar to
+  preview its dates. Dates, float and criticality are equal, and a test holds them so
+  against the web's create and apply payloads.
+- **Percentiles agree up to sampling noise.** A run's seed covers its task ids, and a
+  real project's ids are new. The preview's ids are derived from the template and row, so
+  the same request repeats its answer. Making the two draws equal would mean reseeding
+  every existing project's forecast.
+- **No range, no percentile.** When every run would finish on one day, the percentiles
+  are null and `forecast_diagnostic.reason` carries the run endpoint's own code. The run
+  endpoint repeats the CPM finish as its P80 there; the preview leads with the P80, so
+  the same number would read as a confidence nobody computed.
+- **Who.** Anyone who can see the template. Applying takes Admin on the target project,
+  and any signed-in user may create a project and own it, so visibility is the gate.
+  Restricting project creation later must restrict this too.
+- **Bounds.** The CPM slot, then the simulation slot; the run count is the most the server
+  admits; 20 a minute per account. It stays in the request transaction, so a token's audit
+  row commits with it, at the price of a database connection held while it computes.
+- **Templates now carry three-point estimates.** Without them no template could ever
+  produce a P80. They are a property of the shape, as durations are (ADR-0789 section 1).
+  A range still waiting for approval in the source project is left behind, and applied
+  ranges arrive approved. The structure version stays 1: the keys are optional, and an
+  older document simply has none.
+- **`origin`** on the gallery row (`trueppm`, `workspace`, `program`) backs the picker's
+  source filter. `source_kind` cannot: a workspace admin may publish as `community`.
+
+The starters that ship with the product carry single durations, so on a fresh install the
+preview has CPM dates and a reason, not a P80, until they are given ranges.
+
+### The `first_project` stage (as built, 2026-12-24)
+
+- **Failed template apply.** Creating the project and applying the template are two
+  requests. If the apply is refused or fails, the web deletes the empty project it just
+  made (a soft delete) and keeps the typed answers. If that delete fails too, the message
+  names the project and the next attempt removes it. An apply that has not reported after
+  60 seconds is treated as still running: the project stays and setup moves on.
+- **Skip for now.** The stage can be skipped, like the invite stage, and nothing records it.
+- **Hand-off.** The project to open at the end lives in the page. After a reload on the
+  invite stage it is gone, and finishing goes to `/`.
+- **Live preview.** Mini-board cards show the server's critical flag and float. There is no
+  "on track" word, because the server gives no such verdict for one task.
+
+### The compact layout (as built, 2026-12-24)
+
+Section 7, for every width at which the rail is hidden (below `lg`).
+
+- **Strip.** One bar segment per stage, the stage's name and "Step N of 3". Sub-steps of
+  `first_project` do not move it, because the server does not hold them.
+- **Footer.** The content scrolls between the strip and the footer. A `sticky` footer would
+  cover the field a keyboard user has just reached (WCAG 2.4.11). Under 30rem of height,
+  the page scrolls as one instead.
+- **Preview step.** The preview stacks below the form, so its finish date is repeated above
+  the "Create project" button.
+- **Offline.** The page shows a line of its own rather than the shell's banner, whose
+  "edits sync when you reconnect" is about the outbox. No setup write enters the outbox.
+
 ### On Acceptance
 
 - [ ] `python3 scripts/adr-accepted-issue-sweep.py --adr 1543`, and record the count

@@ -206,7 +206,7 @@ test.describe('first-run onboarding rail', () => {
     expect(captures.onboardingPatches).toEqual([{ stage: 'first_project' }]);
     const rail = page.getByRole('complementary', { name: 'Setup progress' });
     await expect(rail.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '67');
-    await expect(page.getByText('Step 2 of 3', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByText('Step 2 of 3', { exact: true })).toBeVisible();
   });
 
   test('resumes on the stage the server stored, and Open my workspace completes setup', async ({

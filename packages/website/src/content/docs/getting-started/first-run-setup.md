@@ -33,10 +33,20 @@ app's front page.
 ## The setup rail
 
 Setup will fill the page. On a wide screen a dark rail on the left lists the
-three steps and marks the one you are on; on a narrow screen a progress bar
-takes its place. **Continue** moves on, **← Back** returns to an earlier step,
+three steps and marks the one you are on. **Continue** moves on, **← Back** returns to an earlier step,
 and the header has **Set up later** (see
 [Leaving and coming back](#leaving-and-coming-back)).
+
+### On a phone or a narrow window
+
+The rail will become a strip at the top with one bar per step and a **Step 2 of
+3** counter. The buttons will stay at the bottom of the screen while the step
+scrolls above them. Every step works the same way, including the template list
+and the schedule preview. While you set a start date, the finish date will show
+just above **Create project**, and the full schedule will be below the form.
+
+Setup needs a connection. If you go offline, it will say so, and what you typed
+will stay on the page while you keep it open.
 
 ## Step 1: your workspace
 
@@ -51,10 +61,36 @@ on the step with an error and can try again.
 
 ## Step 2: your first project
 
-**Start your first project** will be a placeholder in 0.5: the step will say it
-is coming soon, and **Continue** will move on to step 3. Create projects from
-the app once setup is done, or load a
-[sample project](/getting-started/sample-projects/) to explore first.
+**Start your first project** will offer four ways to begin. **Skip for now** will
+move on without any of them.
+
+- **Start from a template** (recommended). Pick a template, then set a name, a
+  start date and a working calendar. You will see the schedule before anything
+  is created: the planned finish, the critical path and each task's dates. The
+  dates come from the server and follow your start date and calendar.
+- **Explore with sample data.** Load one of the
+  [sample projects](/getting-started/sample-projects/). This adds demo people to
+  your workspace.
+- **Import a file.** Bring in an MS Project XML file or a TruePPM export.
+- **Start blank.** Name a project and add tasks yourself.
+
+The template list can be filtered by where a template comes from: TruePPM, your
+workspace, or a program.
+
+**Why there may be no P80.** A P80 is a finish date with a range behind it, so it
+needs best, likely and worst-case durations. The templates that come with TruePPM
+have one duration per task, so their preview will show a planned finish and say
+why there is no P80. A template published from a project with three-point
+estimates will show a P80 first, with the P50 and the planned finish beside it.
+
+If a template can't be applied, the empty project will be removed and your name,
+start date and calendar will stay on the page so you can try again.
+
+On a wide screen a **live preview** beside the form will show what you have typed
+over an empty board, then your project's real board once it exists. When you
+finish setup, TruePPM will open the project you made here. If you reload the page
+after making it, setup will end on the app's front page instead, and the project
+will be in your project list.
 
 ## Step 3: invite your team
 

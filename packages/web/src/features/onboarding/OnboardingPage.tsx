@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
@@ -16,8 +16,13 @@ import {
   newInviteRow,
   type InviteRowDraft,
 } from './InviteTeamStep';
+import { DisplayFormatSync } from '@/features/shell/DisplayFormatSync';
 import { useBulkInvite } from './useInviteTeam';
 import { useUpdateOnboarding, useWorkspaceOnboarding } from './useWorkspaceOnboarding';
+import { FirstProjectStage } from './FirstProjectStage';
+import { LivePreviewPane } from './LivePreviewPane';
+import { STAGE_BUTTON, STAGE_PRIMARY, StageFrame } from './StageFrame';
+import { newFirstProjectDraft, type CreatedStart, type FirstProjectDraft } from './firstProject';
 import { ONBOARDING_STAGES, nextStage, previousStage, stageIndex } from './onboardingStages';
 
 /**
@@ -26,12 +31,12 @@ import { ONBOARDING_STAGES, nextStage, previousStage, stageIndex } from './onboa
  * navigated would run after the `/auth/me/` refetch, land back on `/` after
  * `RootRedirect` had already moved on, and strand the admin there.
  *
- * Leave setup for `/` without a redirect loop. `/auth/me/` is cached for five
+ * Leave setup for `/`, or for the project it just made, without a redirect loop. `/auth/me/` is cached for five
  * minutes, so when setup was finished or dismissed elsewhere (or the admin lost
  * the role) the cached `onboarding_required: true` would bounce `/` straight
  * back here. Clear the flag in the cache first, then navigate.
  */
-function LeaveSetup() {
+function LeaveSetup({ to = '/' }: { to?: string }) {
   const queryClient = useQueryClient();
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -40,10 +45,8 @@ function LeaveSetup() {
     );
     setReady(true);
   }, [queryClient]);
-  return ready ? <Navigate to="/" replace /> : null;
+  return ready ? <Navigate to={to} replace /> : null;
 }
-
-const FOOTER_BUTTON = 'min-h-[44px] min-w-[44px] px-5 text-sm';
 
 /**
  * First-run onboarding: a full-page route outside the app shell. The server holds
@@ -59,6 +62,15 @@ export function OnboardingPage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [inviteRows, setInviteRows] = useState<InviteRowDraft[]>(() => [newInviteRow()]);
   const bulkInvite = useBulkInvite();
+  // Held here, not in the stage, so going Back or a failed create keeps what was typed.
+  const [firstProject, setFirstProject] = useState<FirstProjectDraft>(newFirstProjectDraft);
+  const patchFirstProject = useCallback(
+    (patch: Partial<FirstProjectDraft>) => setFirstProject((d) => ({ ...d, ...patch })),
+    [],
+  );
+  const [created, setCreated] = useState<CreatedStart | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const shownStage = onboarding.data?.stage;
 
   // Seed the draft ONCE from the saved values; a refetch must not clobber typing.
   useEffect(() => {
@@ -66,6 +78,12 @@ export function OnboardingPage() {
       setDraft({ name: settings.data.name, methodology: settings.data.methodology });
     }
   }, [draft, settings.data]);
+
+  // The button that led here is gone, so focus would fall to the page. The other two stages
+  // place it themselves: the name field, and the first-project heading.
+  useEffect(() => {
+    if (shownStage === 'invite') headingRef.current?.focus();
+  }, [shownStage]);
 
   if (onboarding.isError) {
     // 403 = not a workspace admin; the page is not theirs, so send them home.
@@ -79,7 +97,10 @@ export function OnboardingPage() {
   if (onboarding.isPending)
     return <LoadingSkeleton label="Loading setup…" variant="shell" rows={4} />;
   // Only a `pending` workspace is in setup; dismissed/completed go to the app.
-  if (onboarding.data.state !== 'pending') return <LeaveSetup />;
+  // Finishing hands over to the project this session made; dismissing does not.
+  if (onboarding.data.state !== 'pending') {
+    return <LeaveSetup to={onboarding.data.state === 'completed' ? created?.path : undefined} />;
+  }
 
   const stage = onboarding.data.stage;
   const index = stageIndex(stage);
@@ -156,88 +177,112 @@ export function OnboardingPage() {
     }
   }
 
+  async function onFirstProjectDone() {
+    setFailed(null);
+    try {
+      await moveTo('invite');
+    } catch {
+      setFailed('We couldn’t save that. Try again.');
+    }
+  }
+
+  const workspaceName = draft?.name ?? settings.data?.name ?? '';
+  const nearCriticalDays = settings.data?.nearCriticalThresholdDays ?? null;
+
   return (
-    <div className="flex min-h-screen flex-col bg-neutral-surface lg:flex-row">
+    // Below `lg` the page is one screen tall and its content scrolls between the progress strip
+    // and the footer. On a very short screen (landscape, high zoom) those two would leave no
+    // room to read, so there the whole page scrolls instead.
+    <div className="flex min-h-dvh flex-col bg-neutral-surface max-lg:[@media(min-height:30rem)]:h-dvh lg:flex-row">
+      {/* AppShell mounts this for every other route; this page is outside it. */}
+      <DisplayFormatSync />
       <CompactProgress stage={stage} />
       <SetupRail stage={stage} />
-      <main className="flex min-w-0 flex-1 flex-col px-6 py-8 lg:px-16">
-        <div className="flex justify-end">
-          <Button
-            variant="ghost"
-            className={FOOTER_BUTTON}
-            onClick={() => void onSetUpLater()}
-            disabled={busy}
-          >
-            Set up later
-          </Button>
-        </div>
-        <div className="mx-auto w-full max-w-xl flex-1 pt-6">
-          <h1 className="font-display text-2xl font-bold text-neutral-text-primary">
-            {meta?.title}
-          </h1>
-          <p className="mt-1 text-sm text-neutral-text-secondary">{meta?.sub}</p>
-          <div className="mt-8">
-            {stage === 'workspace' &&
-              (draft ? (
-                <WorkspaceProfileStep draft={draft} onChange={setDraft} />
-              ) : settings.isError ? (
-                <QueryErrorState
-                  variant="inline"
-                  message="Couldn't load your workspace."
-                  onRetry={() => void settings.refetch()}
-                />
-              ) : (
-                <LoadingSkeleton label="Loading workspace…" variant="shell" rows={2} />
-              ))}
-            {stage === 'invite' && <InviteTeamStep rows={inviteRows} onChange={setInviteRows} />}
-            {stage === 'first_project' && (
-              <div
-                data-testid="onboarding-stage-slot"
-                className="rounded-md border border-dashed border-neutral-border p-6 text-sm text-neutral-text-secondary"
-              >
-                This step is coming soon. Continue to finish setup.
-              </div>
-            )}
-          </div>
-          {failed && (
-            <p role="alert" className="mt-4 text-sm font-medium text-semantic-critical">
-              {failed}
-            </p>
-          )}
-        </div>
-        <footer className="mx-auto mt-8 flex w-full max-w-xl items-center justify-between gap-3 border-t border-neutral-border pt-4">
-          <Button
-            variant="secondary"
-            className={FOOTER_BUTTON}
-            onClick={() => void onBack()}
-            disabled={busy || back === null}
-          >
-            ← Back
-          </Button>
-          <span className="tppm-mono text-xs text-neutral-text-secondary">
-            Step {index + 1} of {ONBOARDING_STAGES.length}
-          </span>
-          <div className="flex items-center gap-2">
-            {stage === 'invite' && (
+      {stage === 'first_project' ? (
+        <FirstProjectStage
+          index={index}
+          draft={firstProject}
+          onDraft={patchFirstProject}
+          created={created}
+          onCreated={setCreated}
+          workspaceName={workspaceName}
+          methodology={settings.data?.methodology}
+          nearCriticalDays={nearCriticalDays}
+          saving={busy}
+          pageError={failed}
+          onBack={() => void onBack()}
+          onNext={() => void onFirstProjectDone()}
+          onSetUpLater={() => void onSetUpLater()}
+        />
+      ) : (
+        <StageFrame
+          title={meta?.title ?? ''}
+          sub={meta?.sub ?? ''}
+          headingRef={headingRef}
+          index={index}
+          busy={busy}
+          error={failed}
+          onSetUpLater={() => void onSetUpLater()}
+          onBack={back === null ? null : () => void onBack()}
+          aside={
+            <LivePreviewPane
+              workspaceName={workspaceName}
+              projectName={created ? (created.name ?? 'Imported project') : firstProject.name}
+              projectId={created?.projectId}
+              nearCriticalDays={nearCriticalDays}
+              live={created !== null}
+            />
+          }
+          actions={
+            <>
+              {stage === 'invite' && (
+                <Button
+                  variant="ghost"
+                  className={STAGE_BUTTON}
+                  onClick={() => void onSkip()}
+                  disabled={busy}
+                >
+                  Skip for now
+                </Button>
+              )}
               <Button
-                variant="ghost"
-                className={FOOTER_BUTTON}
-                onClick={() => void onSkip()}
-                disabled={busy}
+                className={STAGE_PRIMARY}
+                onClick={() => void onContinue()}
+                disabled={busy || !profileReady}
               >
-                Skip for now
+                {isLast ? 'Open my workspace' : 'Continue'}
               </Button>
-            )}
-            <Button
-              className={FOOTER_BUTTON}
-              onClick={() => void onContinue()}
-              disabled={busy || !profileReady}
-            >
-              {isLast ? 'Open my workspace' : 'Continue'}
-            </Button>
-          </div>
-        </footer>
-      </main>
+            </>
+          }
+        >
+          {stage === 'workspace' &&
+            (draft ? (
+              <WorkspaceProfileStep draft={draft} onChange={setDraft} />
+            ) : settings.isError ? (
+              <QueryErrorState
+                variant="inline"
+                message="Couldn't load your workspace."
+                onRetry={() => void settings.refetch()}
+              />
+            ) : (
+              <LoadingSkeleton label="Loading workspace…" variant="shell" rows={2} />
+            ))}
+          {stage === 'invite' && (
+            <>
+              {created && !created.settled && (
+                <p
+                  role="status"
+                  className="mb-6 rounded-card border border-neutral-border bg-neutral-surface-raised p-4 text-sm text-neutral-text-primary"
+                >
+                  {created.name} is created, and its tasks are still being added. You can carry on;
+                  the project shows how it went when you open it.
+                </p>
+              )}
+              <InviteTeamStep rows={inviteRows} onChange={setInviteRows} />
+            </>
+          )}
+        </StageFrame>
+      )}
     </div>
   );
 }

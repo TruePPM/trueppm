@@ -78,6 +78,10 @@
 # both paths. It is also the one POST an `mcp:read` token may send
 # (`token_read_only_post`).
 #
+# `project-templates/<pk>/preview/` is listed for the same reason: a POST that computes a
+# schedule and writes no domain row and no outbox entry. An `mcp:read` token may not send
+# it; a full-scope token may.
+#
 # Every successful token write on these routes appends one hash-chained AgentAction
 # row, in the same transaction as the write (#4193, the choke point in
 # apps/agents/middleware.py; one row per request, so a bulk write is one row). The
@@ -216,6 +220,7 @@ api/v1/programs/<uuid:program_pk>/mention-groups/<uuid:pk>/add-member/
 api/v1/programs/<uuid:program_pk>/mention-groups/<uuid:pk>/mute/
 api/v1/programs/<uuid:program_pk>/mention-groups/<uuid:pk>/remove-member/
 api/v1/programs/<uuid:program_pk>/mention-groups/<uuid:pk>/unmute/
+api/v1/project-templates/<uuid:pk>/preview/
 api/v1/projects/<pk>/board-config/
 api/v1/projects/<pk>/board-views/
 api/v1/projects/<pk>/board-views/<view_pk>/

@@ -59,6 +59,11 @@ export function carriesLine(counts?: TemplateCounts | null): string {
   return parts.length > 0 ? `carries ${parts.join(' · ')}` : '';
 }
 
+/** A server `carries` key as words, so no identifier reaches the card. */
+function carryWords(key: string): string {
+  return key === 'three_point_estimates' ? 'three-point estimates' : key.replace(/_/g, ' ');
+}
+
 /** Version and adoption, the PMO's house-standard signal. '' when neither applies. */
 export function usageLine(args: {
   version: number;
@@ -126,7 +131,7 @@ export function TemplateCardBody({
 }: TemplateCardFields) {
   return (
     <>
-      <span className="flex items-center gap-2">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-sm font-medium text-neutral-text-primary">{label}</span>
         {chip && (
           <span
@@ -164,8 +169,8 @@ export function TemplateCardBody({
         // anyone else's progress, so adopting one cannot import somebody else's
         // moment into your plan.
         <span className="text-xs text-neutral-text-secondary">
-          {carriesText || `Carries ${(carries ?? []).join(', ')}`} — never owners, dates, or
-          progress.
+          {carriesText || `Carries ${(carries ?? []).map(carryWords).join(', ')}`} — never owners,
+          dates, or progress.
         </span>
       )}
     </>

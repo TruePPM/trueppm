@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -68,7 +68,8 @@ describe('OnboardingPage', () => {
       'aria-valuenow',
       '67',
     );
-    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
+    // Once in the footer and once in the narrow-screen strip; CSS shows one of them.
+    expect(screen.getAllByText('Step 2 of 3')).toHaveLength(2);
     const items = screen.getAllByRole('listitem');
     expect(items.map((li) => li.getAttribute('data-state'))).toEqual([
       'done',
@@ -127,6 +128,25 @@ describe('OnboardingPage', () => {
       expect(patch).toHaveBeenCalledWith('/workspace/onboarding/', { state: 'completed' }),
     );
     await waitFor(() => expect(pathname).toBe('/'));
+  });
+
+  it('hands focus to the heading when the invite stage replaces the one before it', async () => {
+    const user = userEvent.setup();
+    setup('first_project');
+    await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
+    expect(await screen.findByRole('heading', { name: 'Invite your team' })).toHaveFocus();
+  });
+
+  it('says setup needs a connection while the browser is offline', async () => {
+    setup('workspace');
+    await screen.findByLabelText('Workspace name');
+    expect(screen.queryByText(/You’re offline/)).not.toBeInTheDocument();
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    expect(screen.getByText(/You’re offline. Setup needs a connection/)).toBeInTheDocument();
+    onLine.mockRestore();
+    act(() => void window.dispatchEvent(new Event('online')));
+    expect(screen.queryByText(/You’re offline/)).not.toBeInTheDocument();
   });
 
   it('Back moves the stage back; it is disabled on the first stage', async () => {

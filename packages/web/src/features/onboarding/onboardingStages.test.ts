@@ -28,7 +28,11 @@ describe('onboarding stage machine', () => {
   });
 
   it('offers the three methodologies the workspace setting accepts, and promises no vocabulary', () => {
-    expect(METHODOLOGY_OPTIONS.map((o) => o.value)).toEqual(['AGILE', 'WATERFALL', 'HYBRID']);
+    expect(METHODOLOGY_OPTIONS.map((o) => [o.value, o.label, o.caption])).toEqual([
+      ['AGILE', 'Agile', 'Sprints'],
+      ['WATERFALL', 'Waterfall', 'Phases · CPM'],
+      ['HYBRID', 'Hybrid', 'Both'],
+    ]);
     expect(METHODOLOGY_HINT).toMatch(/views new projects start with/);
     expect(METHODOLOGY_HINT).not.toMatch(/vocabulary/i);
   });

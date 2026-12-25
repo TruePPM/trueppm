@@ -1560,15 +1560,18 @@ MC_CELL_CAP: int | None = 2_500_000
 # each, this bounds how many stack. 2 x ~117 MB keeps a full-size burst far inside
 # the 2 GiB default worker limit. A request waits up to 10 s for a slot, then gets
 # 503 + Retry-After. Per process, so N workers admit N x this. None = unbounded.
-# Since #2273 this binds the threaded API's what-if path; a prefork Celery child
-# runs one POST /monte-carlo/ simulation at a time, so worker concurrency bounds those.
+# Since #2273 this binds the threaded API's what-if and template preview paths; a
+# prefork Celery child runs one POST /monte-carlo/ simulation at a time, so worker
+# concurrency bounds those. Unlike the what-if, the preview keeps its database
+# connection while it waits and computes.
 MC_MAX_CONCURRENT: int | None = 2
 
 # CPM passes one API process computes inside a request at once (#4657): schedule
-# derivation, driving chain and program schedule. The per-user throttles bound an
-# account; this bounds the process, which also serves WebSockets. A request waits
-# up to 5 s for a slot, then gets 503 + Retry-After. Per process, so N workers
-# admit N x this. None = unbounded.
+# derivation, driving chain, program schedule, template preview and draft commit.
+# The per-user throttles bound an account; this bounds the process, which also
+# serves WebSockets. A request waits up to 5 s for a slot, then gets 503 +
+# Retry-After. Per process, so N workers admit N x this. None = unbounded.
+# The template preview keeps its database connection while it waits and computes.
 CPM_ON_READ_MAX_CONCURRENT: int | None = 2
 
 # Wall-clock budget for one simulation, in seconds (#4496) — a worker run or a what-if. The
@@ -2073,6 +2076,12 @@ REST_FRAMEWORK = {
         # than the 10/min monte_carlo tier: a person clicking through the "why" of a
         # dozen values never trips it, a scripted loop is held to one pass a second.
         "cpm_on_read": env("TRUEPPM_THROTTLE_CPM_ON_READ_RATE", default=_STANDARD_RATE),
+        # Stateless template preview, POST /project-templates/<pk>/preview/. One
+        # CPM pass plus one simulation on the request thread, over at most
+        # MAX_TEMPLATE_NODES rows. Its own bucket, so trying start dates in setup does not
+        # spend the forecast budget; looser than "monte_carlo" because a person moves the
+        # start date or calendar several times a minute while choosing.
+        "template_preview": env("TRUEPPM_THROTTLE_TEMPLATE_PREVIEW_RATE", default=_MODERATE_RATE),
         # On-read merged program CPM (#2839), GET /programs/<pk>/schedule/. Same tier
         # as cpm_on_read: a 5,000-task merged pass measured ~470 ms, MORE than the
         # derivation's single-project pass, so it must not be laxer. 60/min holds a
@@ -2921,6 +2930,16 @@ SPECTACULAR_SETTINGS = {
         "HealthEnum": "trueppm_api.apps.projects.models.Health.choices",
         "HealthBandEnum": "trueppm_api.apps.projects.views.HEALTH_BAND_CHOICES",
         "TemplateSourceEnum": "trueppm_api.apps.projects.models.TemplateSource",
+        # Two fields named `origin` and two named `kind`: pinned so the older component
+        # of each pair keeps its published name.
+        "OriginEnum": ["paste"],
+        "TemplateOriginEnum": "trueppm_api.apps.projects.template_views.TEMPLATE_ORIGIN_CHOICES",
+        "ProjectTemplateOutlineItemKindEnum": (
+            "trueppm_api.apps.projects.template_views.OUTLINE_KIND_CHOICES"
+        ),
+        "ProjectTemplatePreviewCalendarSourceEnum": (
+            "trueppm_api.apps.projects.template_preview_views.PREVIEW_CALENDAR_SOURCES"
+        ),
         # ADR-0116: Workspace.iteration_label_override_policy adds an
         # INHERIT/SUGGEST/ENFORCE choice set. Pin it so drf-spectacular does not
         # rename existing stable enums (the same schema-drift regression class as

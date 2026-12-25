@@ -51,8 +51,9 @@ export interface SampleInfo {
  * Sharing the query means the two surfaces can never disagree about what is
  * bundled — and the picker's counts cost no extra request.
  */
-export function useSamples(): UseQueryResult<SampleInfo[], Error> {
+export function useSamples(options?: { enabled?: boolean }): UseQueryResult<SampleInfo[], Error> {
   return useQuery({
+    enabled: options?.enabled ?? true,
     queryKey: ['program-samples'],
     queryFn: async () => {
       const res = await apiClient.get<SampleInfo[]>('/programs/samples/');

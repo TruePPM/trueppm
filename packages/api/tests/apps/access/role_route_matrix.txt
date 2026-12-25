@@ -569,6 +569,7 @@
 --+++++  POST api/v1/programs/<uuid:program_pk>/mention-groups/<uuid:pk>/mute/::mute
 -----++  POST api/v1/programs/<uuid:program_pk>/mention-groups/<uuid:pk>/remove-member/::remove_member
 --+++++  POST api/v1/programs/<uuid:program_pk>/mention-groups/<uuid:pk>/unmute/::unmute
+-++++++  POST api/v1/project-templates/<uuid:pk>/preview/::post
 -------  POST api/v1/projects/<pk>/acceptance-results/::post
 ---++++  POST api/v1/projects/<pk>/board-views/::post
 -++++++  POST api/v1/projects/<pk>/commit/::post

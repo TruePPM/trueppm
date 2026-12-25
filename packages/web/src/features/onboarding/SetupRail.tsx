@@ -93,28 +93,36 @@ export function SetupRail({ stage }: { stage: OnboardingStage }) {
   );
 }
 
-/** Compact top strip for widths below `lg`, where the rail collapses (#1412 owns the dedicated design). */
+/** The rail's narrow-screen form: one bar segment per stage, with the stage named in words. */
 export function CompactProgress({ stage }: { stage: OnboardingStage }) {
-  const percent = progressPercent(stage);
   const current = stageIndex(stage);
   return (
-    <div className="lg:hidden bg-gantt-surface px-4 py-3 text-gantt-text-primary">
-      <div className="flex items-baseline justify-between text-xs">
-        <span>
-          {ONBOARDING_STAGES[current]?.label}
-          <span className="text-gantt-text-secondary">
-            {' '}
-            · Step {current + 1} of {ONBOARDING_STAGES.length}
-          </span>
+    <div
+      role="group"
+      aria-label="Setup progress"
+      className="shrink-0 bg-gantt-surface px-4 py-3 text-gantt-text-primary lg:hidden"
+    >
+      <div aria-hidden="true" className="flex gap-1.5">
+        {ONBOARDING_STAGES.map((s, i) => {
+          const state = stepState(i, current);
+          return (
+            <span
+              key={s.key}
+              data-state={state}
+              className={
+                'h-1.5 flex-1 rounded-full ' +
+                (state === 'upcoming' ? 'bg-gantt-text-secondary/30' : 'bg-gantt-semantic-on-track')
+              }
+            />
+          );
+        })}
+      </div>
+      <p className="mt-2 flex items-baseline justify-between gap-3 text-xs">
+        <span className="font-semibold">{ONBOARDING_STAGES[current]?.label}</span>
+        <span className="text-gantt-text-secondary">
+          Step {current + 1} of {ONBOARDING_STAGES.length}
         </span>
-        <span className="tppm-mono text-gantt-text-secondary">{percent}%</span>
-      </div>
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gantt-text-secondary/30">
-        <div
-          className="h-full rounded-full bg-gantt-semantic-on-track"
-          style={{ width: `${percent}%` }}
-        />
-      </div>
+      </p>
     </div>
   );
 }

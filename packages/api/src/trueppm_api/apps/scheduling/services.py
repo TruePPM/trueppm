@@ -993,6 +993,22 @@ def compute_velocity_suggestions(sprint_id: str | uuid.UUID) -> int:
     return touched
 
 
+def is_committed_row(task: Any) -> bool:
+    """Whether a loaded or unsaved ``Task`` belongs in the CPM network.
+
+    ``Task.committed``'s filter, for rows that are already in memory (a prefetch) or
+    were never saved (a template preview). Keep the two in step.
+    """
+    from trueppm_api.apps.projects.models import TaskStatus, TaskType
+
+    return not (
+        task.is_recurring
+        or task.type == TaskType.EPIC
+        or task.status == TaskStatus.BACKLOG
+        or task.is_deleted
+    )
+
+
 def _is_closed_milestone(t: Any) -> bool:
     """Whether the engine reads ``live_link_on`` on ``t`` (#5089).
 
