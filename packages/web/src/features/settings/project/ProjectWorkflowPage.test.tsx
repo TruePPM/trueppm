@@ -13,6 +13,9 @@ import type {
   UpdateCustomFieldPayload,
 } from '@/hooks/useProjectCustomFields';
 import type { BoardColumnDef } from '@/hooks/useBoardConfig';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useCurrentUserRole = vi.fn();
 const useProjectPhases = vi.fn();

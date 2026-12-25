@@ -41,6 +41,9 @@ import { useProject } from '@/hooks/useProject';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useShellStore } from '@/stores/shellStore';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mockUseProjectId = useProjectId as ReturnType<typeof vi.fn>;
 const mockUseProject = useProject as ReturnType<typeof vi.fn>;

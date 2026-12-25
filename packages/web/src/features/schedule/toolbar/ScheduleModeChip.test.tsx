@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { formatChord } from '@/lib/platform';
 import { ScheduleModeChip } from './ScheduleModeChip';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 afterEach(cleanup);
 
@@ -102,6 +103,7 @@ describe('ScheduleModeChip', () => {
     const item = screen.getByRole('menuitemcheckbox', { name: /Author mode/ });
     expect(item).toHaveAttribute('aria-checked', 'true');
     expect(item).toHaveAttribute('aria-keyshortcuts', 'Alt+A');
+    await expectNoAxeViolations();
     await user.click(item);
     expect(onToggleMode).toHaveBeenCalledTimes(1);
   });

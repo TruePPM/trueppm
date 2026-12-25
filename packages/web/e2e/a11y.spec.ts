@@ -13,9 +13,9 @@ import { A11Y_ROUTE_MANIFEST, isWaiver, type ScanEntry } from './fixtures/a11y-r
  * Accessibility gate (#1685, expanded #2202).
  *
  * Runs axe-core against TruePPM's core chrome and its major routes inside the
- * existing `web:e2e` job and fails on critical/serious WCAG 2.1 A/AA violations
- * (moderate per-scope where a scope is verified clean — see the ratchet note in
- * `fixtures/a11y.ts`). The gate started (#1685) as a two-state foothold — the
+ * existing `web:e2e` job and fails on critical/serious/moderate WCAG 2.1 A/AA
+ * violations (see the ratchet note in `fixtures/a11y.ts`). `--grep @a11y` runs
+ * this file's scans on their own. The gate started (#1685) as a two-state foothold — the
  * public login page plus the empty authenticated shell — and #2202 ratcheted it
  * up: one scan per major route (Overview, Schedule, Board, Settings), the
  * task-drawer-open and command-palette-open states, a dark-mode and a
@@ -1368,7 +1368,7 @@ test.describe('accessibility @a11y — route manifest coverage (#4396)', () => {
         page.getByRole('heading', { name: /Something went wrong|Couldn't finish loading/ }),
       ).toHaveCount(0);
 
-      await expectNoA11yViolations(page, testInfo);
+      await expectNoA11yViolations(page, testInfo, { gateModerate: true });
     });
   }
 });

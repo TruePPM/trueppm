@@ -19,6 +19,9 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router';
 import { SessionExpiredBanner, SessionExpiredReadOnlyBar } from './SessionExpiredBanner';
 import { READ_ONLY_VIEW_WINDOW_MS, registerSessionBridge, useAuthStore } from '@/stores/authStore';
 import { purgePwaUserData } from '@/lib/pwa/pwaStore';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 vi.mock('@/lib/pwa/pwaStore', () => ({ purgePwaUserData: vi.fn(() => Promise.resolve()) }));
 

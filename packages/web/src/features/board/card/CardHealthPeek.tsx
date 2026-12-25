@@ -56,6 +56,7 @@ function AgingChip({ view }: { view: BoardCardView }) {
   if (!view.isAging) return null;
   return (
     <div
+      role="group"
       className={['mt-1', CHIP, view.isPastTwiceSla ? TONE_RED : TONE_AMBER].join(' ')}
       title={`${view.daysAgo}d in column — SLA: ${view.slaDays}d`}
       aria-label={`${view.daysAgo} days in this column, exceeds ${view.slaDays}-day SLA`}
@@ -98,6 +99,7 @@ function SpiChip({ view }: { view: BoardCardView }) {
           the band, the tooltip explains what the ratio measures. */}
       <Tooltip content={ABBREVIATIONS.SPI}>
         <span
+          role="img"
           className={[
             CHIP,
             spiToneClass(view.spiBand),
@@ -119,6 +121,7 @@ function CpiChip({ view }: { view: BoardCardView }) {
     <div className="mt-1">
       <Tooltip content={ABBREVIATIONS.CPI}>
         <span
+          role="img"
           className={[
             CHIP,
             cpiToneClass(view.cpi),
@@ -141,6 +144,7 @@ function CostChip({ task, view }: { task: Task; view: BoardCardView }) {
   return (
     <div className="mt-1">
       <span
+        role="img"
         className={[
           CHIP,
           task.actualCost != null && task.actualCost > bac
@@ -170,6 +174,7 @@ function BaselineVariance({ task, varianceDays }: { task: Task; varianceDays: nu
   const sign = varianceDays > 0 ? '+' : '';
   return (
     <div
+      role="group"
       className="mt-1.5 pt-1 border-t border-neutral-border/30"
       aria-label={`Baseline variance: ${sign}${varianceDays}d`}
     >

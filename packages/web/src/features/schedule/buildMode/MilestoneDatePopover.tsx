@@ -144,6 +144,7 @@ export function MilestoneDatePopover({ open, parents, onSelect, onClose, style, 
         <div className="flex items-center gap-1 px-1">
           <input
             type="date"
+            aria-label="Custom milestone date"
             value={customDate}
             // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus

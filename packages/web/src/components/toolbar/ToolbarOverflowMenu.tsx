@@ -127,8 +127,9 @@ export interface ToolbarOverflowMenuProps {
    * live only on a row inside the popover, unreachable without opening it.
    */
   triggerAriaKeyShortcuts?: string;
-  /** Rendered under the last section — the way out of the menu (#3076). */
-  footer?: ReactNode;
+  /** Rendered under the last section — the way out of the menu (#3076). A row
+   *  like any other, so the arrow keys reach it (rule 112). */
+  footer?: ToolbarOverflowItem;
   /**
    * Exposes the trigger so a caller can move focus to it — used when the fit
    * ladder demotes the control the user was standing on (#3076).
@@ -171,7 +172,10 @@ export function ToolbarOverflowMenu({
   ).filter((s) => s.items.length > 0);
   // Headings only earn their space when they are distinguishing something.
   const showHeadings = renderSections.length > 1;
-  const flatItems: ToolbarOverflowItem[] = renderSections.flatMap((s) => s.items);
+  const flatItems: ToolbarOverflowItem[] = [
+    ...renderSections.flatMap((s) => s.items),
+    ...(footer ? [footer] : []),
+  ];
 
   // Rough content-height estimate for the hook's initial flip decision only —
   // the real clamp (rule 351) comes from the measured viewport gap, this just
@@ -361,7 +365,7 @@ export function ToolbarOverflowMenu({
             {footer && (
               <>
                 <div role="separator" className="my-1 border-t border-neutral-border" />
-                {footer}
+                {renderRow(footer)}
               </>
             )}
           </div>,

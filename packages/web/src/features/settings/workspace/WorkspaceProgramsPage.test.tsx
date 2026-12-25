@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WorkspaceProgramsPage } from './WorkspaceProgramsPage';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const usePrograms = vi.fn();
 const useCurrentUser = vi.fn();
@@ -94,8 +97,15 @@ describe('WorkspaceProgramsPage', () => {
     usePrograms.mockReturnValue({ data: [program()], isLoading: false, error: null });
     renderPage();
     const picker = screen.getByLabelText('Field to set');
-    const options = within(picker).getAllByRole('option').map((o) => o.textContent);
-    expect(options).toEqual(['Methodology', 'Iteration label', 'Slip propagation', 'Escalation days']);
+    const options = within(picker)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(options).toEqual([
+      'Methodology',
+      'Iteration label',
+      'Slip propagation',
+      'Escalation days',
+    ]);
   });
 
   it('drops methodology from the picker under a workspace inherit lock (web-rule 196)', () => {
@@ -103,7 +113,9 @@ describe('WorkspaceProgramsPage', () => {
     usePrograms.mockReturnValue({ data: [program()], isLoading: false, error: null });
     renderPage();
     const picker = screen.getByLabelText('Field to set');
-    const options = within(picker).getAllByRole('option').map((o) => o.textContent);
+    const options = within(picker)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
     expect(options).not.toContain('Methodology');
     expect(options).toEqual(['Iteration label', 'Slip propagation', 'Escalation days']);
     // Methodology is still shown as a read-only column header (not in the picker).

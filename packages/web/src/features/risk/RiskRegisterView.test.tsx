@@ -8,6 +8,9 @@ import {
   renderWithProvidersAndRouter as renderWithProviders,
 } from '@/test/utils';
 import type { Risk } from '@/api/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const FIXTURE_RISK: Risk = {
   id: 'risk-001',

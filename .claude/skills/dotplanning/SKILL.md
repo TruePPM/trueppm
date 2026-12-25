@@ -545,4 +545,4 @@ glab issue create --repo trueppm/trueppm \
 - Re-running mid-cycle and re-filing gaps already tracked.
 - Letting the delight section balloon into a feature-idea dump.
 - Filing an Enterprise-scoped gap into the OSS tracker.
-- Past/present-tense version claims for `$MILESTONE` in any doc-facing text — it is unshipped, so future-tense only (CLAUDE.md version-status rule).
+- Past/present-tense version claims for `$MILESTONE` in any doc-facing text — it is unshipped, so future-tense only (version-status rule, `.claude/rules/docs.md`).

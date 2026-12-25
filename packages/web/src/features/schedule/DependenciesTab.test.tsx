@@ -12,6 +12,9 @@ import type {
   UpdateDependencyPayload,
 } from '@/hooks/useDependencyMutations';
 import type { Task, TaskLink } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // Module mocks

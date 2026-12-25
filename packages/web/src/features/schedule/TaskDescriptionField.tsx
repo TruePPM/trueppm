@@ -152,6 +152,8 @@ export function TaskDescriptionField({
         onClick={enterEdit}
         onFocus={enterEdit}
         onKeyDown={(e) => {
+          // Enter on a link inside the rendered description follows the link.
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             enterEdit();

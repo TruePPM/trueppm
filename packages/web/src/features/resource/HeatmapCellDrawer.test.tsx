@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { HeatmapCellDrawer } from './HeatmapCellDrawer';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 interface DrawerTask {
   id: string;

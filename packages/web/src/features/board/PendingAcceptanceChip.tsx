@@ -81,6 +81,7 @@ export function PendingAcceptanceChip({ compact = false, className, explainer }:
   if (explainer === undefined) {
     return (
       <span
+        role="img"
         className={[CHIP_SURFACE, className ?? ''].join(' ')}
         title={
           // This shared chip also renders in cross-project "My Work" (features/me),

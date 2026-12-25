@@ -212,6 +212,7 @@ function Lane({ placed, scale }: { placed: Placed; scale: Scale }) {
     // Summary rollup: a thin bracket bar spanning its children, no % fill.
     return (
       <span
+        role="img"
         className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-sm bg-neutral-text-secondary"
         style={{ left: `${left}%`, width: `${width}%` }}
         aria-label={`${task.name} summary`}
@@ -221,6 +222,7 @@ function Lane({ placed, scale }: { placed: Placed; scale: Scale }) {
 
   return (
     <span
+      role="img"
       className={`absolute top-1/2 flex h-3 -translate-y-1/2 items-center overflow-hidden rounded-full ${
         task.is_critical ? 'bg-semantic-critical' : 'bg-brand-primary'
       }`}

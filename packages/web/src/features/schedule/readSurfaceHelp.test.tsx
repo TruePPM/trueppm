@@ -9,6 +9,9 @@ import { BaselineVarianceHelp } from './BaselineVarianceHelp';
 import { GuardrailBreachHelp } from './sections/GuardrailBreachHelp';
 import { UtilizationHelp } from '../resource/UtilizationHelp';
 import { VelocityHelp } from '../sprints/VelocityHelp';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 /**
  * #3714 — contextual help on the read surfaces. Each trigger must expose its

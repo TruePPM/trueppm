@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { ScopePendingReviewPanel } from './ScopePendingReviewPanel';
 import type { Task } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const { postMock, toastMock } = vi.hoisted(() => ({
   postMock: vi.fn().mockResolvedValue({ data: { pending_count: 0 } }),

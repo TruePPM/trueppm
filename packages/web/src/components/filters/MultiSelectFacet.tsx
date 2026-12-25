@@ -143,10 +143,7 @@ export function MultiSelectFacet({
     timer: null,
   });
 
-  const totalOptions = useMemo(
-    () => groups.reduce((n, g) => n + g.options.length, 0),
-    [groups],
-  );
+  const totalOptions = useMemo(() => groups.reduce((n, g) => n + g.options.length, 0), [groups]);
   const isEmpty = totalOptions === 0;
   const searchable = totalOptions > SEARCH_THRESHOLD;
 
@@ -335,7 +332,13 @@ export function MultiSelectFacet({
           />
         </div>
       )}
-      <div className="overflow-y-auto" style={{ maxHeight: LIST_MAX_HEIGHT }}>
+      {/* The rows are menuitemcheckboxes and the list itself is the menu: the
+          search field and footer around it may not sit inside one. */}
+      <div
+        className="overflow-y-auto"
+        style={{ maxHeight: LIST_MAX_HEIGHT }}
+        {...(flat.length > 0 && { role: 'menu', 'aria-label': menuLabel })}
+      >
         {flat.length === 0 && (
           <p className="px-3 py-2 text-xs text-neutral-text-secondary">{noMatchLabel}</p>
         )}
@@ -450,8 +453,6 @@ export function MultiSelectFacet({
       {open && (
         <div
           id={menuId}
-          role="menu" // dropdown-scroll-ok: wraps {body}, which already carries its own overflow-y-auto + maxHeight: LIST_MAX_HEIGHT guard
-          aria-label={menuLabel}
           className="absolute left-0 top-[calc(100%+4px)] z-20 w-[260px] rounded-card border
             border-neutral-border bg-neutral-surface py-1 shadow-pop"
         >
@@ -482,7 +483,14 @@ interface FacetOptionRowProps {
  * the roster sizes this control sees (tens of members, not thousands) the DOM
  * cost is nil and the focus contract is worth more.
  */
-function FacetOptionRow({ option, checked, tabIndex, onClick, onKeyDown, ref }: FacetOptionRowProps) {
+function FacetOptionRow({
+  option,
+  checked,
+  tabIndex,
+  onClick,
+  onKeyDown,
+  ref,
+}: FacetOptionRowProps) {
   return (
     <button
       ref={ref}

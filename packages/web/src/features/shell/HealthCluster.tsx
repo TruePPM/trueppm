@@ -441,6 +441,7 @@ function PointsRow({
 }): ReactNode {
   return (
     <div
+      role="group"
       className={ROW}
       aria-label={`${segment.completed} of ${segment.committed} ${
         segment.unit === 'pts' ? 'points' : 'items'
@@ -461,6 +462,7 @@ function PointsRow({
 function VelocityGatedRow({ iterationLower }: { iterationLower: string }): ReactNode {
   return (
     <div
+      role="group"
       className={ROW + ' text-neutral-text-secondary'}
       aria-label={`Team ${iterationLower}: ${signalPrivacySentence('velocity')}`}
     >

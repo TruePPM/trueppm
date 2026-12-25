@@ -57,6 +57,7 @@ export function ModeChip({ mode }: { mode: RowMode | undefined }) {
   const { label, description, colors } = modePresentation(mode);
   return (
     <span
+      role="img"
       data-testid="mode-chip"
       data-mode={mode.kind}
       title={description}

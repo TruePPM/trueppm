@@ -16,6 +16,9 @@ import { DeadLetterInspectorPage } from './DeadLetterInspectorPage';
 import { toast } from '@/components/Toast';
 import type { FailedTask, FailedTaskStatus } from '@/hooks/useFailedTasks';
 import type { PaginatedResponse } from '@/api/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useFailedTasks = vi.fn();
 const useFailedTask = vi.fn();
@@ -194,7 +197,9 @@ describe('DeadLetterInspectorPage', () => {
 
   it('hides both bulk actions under a Dismissed-only filter (rule 219 — no dead affordance)', async () => {
     const user = userEvent.setup();
-    useFailedTasks.mockReturnValue(listResult({ data: makeList([makeTask({ status: 'dismissed' })]) }));
+    useFailedTasks.mockReturnValue(
+      listResult({ data: makeList([makeTask({ status: 'dismissed' })]) }),
+    );
     renderPage();
 
     // Default filter: both bulk buttons present.
@@ -289,8 +294,8 @@ describe('DeadLetterInspectorPage', () => {
     const task = makeTask({ id: 'task-1', status: 'dead' });
     useFailedTasks.mockReturnValue(listResult({ data: makeList([task]) }));
     useFailedTask.mockReturnValue(detailResult({ data: task }));
-    requeueMutate.mockImplementation(
-      (_vars: unknown, opts: { onSuccess?: () => void }) => opts.onSuccess?.(),
+    requeueMutate.mockImplementation((_vars: unknown, opts: { onSuccess?: () => void }) =>
+      opts.onSuccess?.(),
     );
     renderPage('/settings/health/dead-letters?selected=task-1');
 
@@ -338,8 +343,8 @@ describe('DeadLetterInspectorPage', () => {
     const task = makeTask({ id: 'task-1', status: 'dead' });
     useFailedTasks.mockReturnValue(listResult({ data: makeList([task]) }));
     useFailedTask.mockReturnValue(detailResult({ data: task }));
-    dropMutate.mockImplementation(
-      (_vars: unknown, opts: { onSuccess?: () => void }) => opts.onSuccess?.(),
+    dropMutate.mockImplementation((_vars: unknown, opts: { onSuccess?: () => void }) =>
+      opts.onSuccess?.(),
     );
     renderPage('/settings/health/dead-letters?selected=task-1');
 
@@ -370,7 +375,9 @@ describe('DeadLetterInspectorPage', () => {
     const dialog = screen.getByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: 'Requeue' }));
 
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Action failed — please try again.');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Action failed — please try again.',
+    );
   });
 
   it('bulk-requeues the filter set and reports a capped, pluralized count', async () => {
@@ -405,9 +412,8 @@ describe('DeadLetterInspectorPage', () => {
   it('bulk-drops the filter set and reports a singular, uncapped count', async () => {
     const user = userEvent.setup();
     useFailedTasks.mockReturnValue(listResult({ data: makeList([makeTask({ status: 'dead' })]) }));
-    dropAllMutate.mockImplementation(
-      (_vars: unknown, opts: { onSuccess?: (r: unknown) => void }) =>
-        opts.onSuccess?.({ processed: 1, matched: 1, capped: false }),
+    dropAllMutate.mockImplementation((_vars: unknown, opts: { onSuccess?: (r: unknown) => void }) =>
+      opts.onSuccess?.({ processed: 1, matched: 1, capped: false }),
     );
     renderPage('/settings/health/dead-letters');
 

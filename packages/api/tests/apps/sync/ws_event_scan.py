@@ -38,7 +38,7 @@ import ast
 import pathlib
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 BROADCAST_HELPERS = frozenset({"broadcast_board_event", "abroadcast_board_event"})
 
@@ -310,6 +310,254 @@ def handler_registrations_in_source(ts_path: pathlib.Path) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# Payload keys — what the server emits vs what the handlers read (#3794).
+# ---------------------------------------------------------------------------
+
+_Function = ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _payload_arg(call: ast.Call) -> ast.expr | None:
+    """The node in a helper call's ``payload`` slot (3rd positional / kw)."""
+    if len(call.args) >= 3:
+        return call.args[2]
+    return next((kw.value for kw in call.keywords if kw.arg == "payload"), None)
+
+
+def _assigned_values(scope: ast.AST, name: str) -> list[ast.expr]:
+    """Every expression that can bind ``name`` inside ``scope``, nested functions included.
+
+    Covers assignments, a parameter default (``def _emit(pay=delta)``) and a loop
+    over a list the function builds (``for payload in changed``).
+    """
+    values: list[ast.expr] = []
+    for node in ast.walk(scope):
+        if isinstance(node, ast.Assign):
+            if any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+                values.append(node.value)
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == name
+            and node.value is not None
+        ):
+            values.append(node.value)
+        elif isinstance(node, _Function):
+            positional = node.args.posonlyargs + node.args.args
+            defaults = node.args.defaults
+            pairs = zip(positional[len(positional) - len(defaults) :], defaults, strict=True)
+            values.extend(d for a, d in pairs if a.arg == name)
+        elif (
+            isinstance(node, ast.For)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == name
+            and isinstance(node.iter, ast.Name)
+        ):
+            values.extend(
+                c.args[0]
+                for c in ast.walk(scope)
+                if isinstance(c, ast.Call)
+                and len(c.args) == 1
+                and isinstance(c.func, ast.Attribute)
+                and c.func.attr == "append"
+                and isinstance(c.func.value, ast.Name)
+                and c.func.value.id == node.iter.id
+            )
+    return values
+
+
+def _dict_keys(expr: ast.expr | None, scope: ast.AST, tree: ast.Module, seen: set[str]) -> set[str]:
+    """The literal keys ``expr`` can be shown to carry. Anything unreadable adds nothing.
+
+    Under-reporting is the safe direction: a key the scan cannot see reads as "not
+    emitted" and fails the gate, where a waiver has to say why. It never invents a
+    key, so it cannot turn a real rename into a pass.
+    """
+    if isinstance(expr, ast.Dict):
+        keys: set[str] = set()
+        for key, value in zip(expr.keys, expr.values, strict=True):
+            if key is None:  # ** spread
+                keys |= _dict_keys(value, scope, tree, seen)
+            elif (literal := str_const(key)) is not None:
+                keys.add(literal)
+        return keys
+    if isinstance(expr, ast.IfExp):
+        return _dict_keys(expr.body, scope, tree, seen) | _dict_keys(expr.orelse, scope, tree, seen)
+    if isinstance(expr, ast.Name) and expr.id not in seen:
+        seen = seen | {expr.id}
+        keys = set()
+        for value in _assigned_values(scope, expr.id):
+            keys |= _dict_keys(value, scope, tree, seen)
+        for node in ast.walk(scope):  # name["key"] = ...
+            if (
+                isinstance(node, ast.Subscript)
+                and isinstance(node.ctx, ast.Store)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == expr.id
+                and (literal := str_const(node.slice)) is not None
+            ):
+                keys.add(literal)
+        return keys
+    if isinstance(expr, ast.Call) and (name := callee_name(expr)) and name not in seen:
+        keys = set()
+        for fn in ast.walk(tree):  # a payload builder defined in the same module
+            if isinstance(fn, _Function) and fn.name == name:
+                for node in ast.walk(fn):
+                    if isinstance(node, ast.Return):
+                        keys |= _dict_keys(node.value, fn, tree, seen | {name})
+        return keys
+    return set()
+
+
+def _event_names(expr: ast.expr | None, scope: ast.AST) -> set[str]:
+    """Event names ``expr`` can evaluate to: a literal, a conditional, or a local variable."""
+    if (literal := str_const(expr)) is not None:
+        return {literal}
+    if isinstance(expr, ast.IfExp):
+        return _event_names(expr.body, scope) | _event_names(expr.orelse, scope)
+    if isinstance(expr, ast.Name):
+        return set().union(
+            *(_event_names(v, scope) for v in _assigned_values(scope, expr.id) if v is not expr)
+        )
+    return set()
+
+
+def _wrapper_payload_slots(tree: ast.Module) -> dict[str, tuple[str, int]]:
+    """Per wrapper name, the parameter it forwards into the ``payload`` slot and its index."""
+    slots: dict[str, tuple[str, int]] = {}
+    for fn in ast.walk(tree):
+        if not isinstance(fn, _Function):
+            continue
+        params = [a.arg for a in fn.args.posonlyargs] + [a.arg for a in fn.args.args]
+        offset = 1 if params and params[0] in {"self", "cls"} else 0
+        for sub in ast.walk(fn):
+            if isinstance(sub, ast.Call) and callee_name(sub) in BROADCAST_HELPERS:
+                payload = _payload_arg(sub)
+                if isinstance(payload, ast.Name) and payload.id in params:
+                    slots[fn.name] = (payload.id, params.index(payload.id) - offset)
+    return slots
+
+
+def emitted_payload_keys(api_src: pathlib.Path) -> dict[str, set[str]]:
+    """``{event_type: keys}`` — the union over every readable emit site of that event."""
+    emitted: dict[str, set[str]] = {}
+    for path in sorted(api_src.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+        wrappers = find_broadcast_wrappers(tree)
+        payload_slots = _wrapper_payload_slots(tree)
+        # Outermost enclosing function per call, so a deferred on_commit closure still
+        # sees the names its parent bound. ast.walk is breadth-first: first wins.
+        scopes: dict[ast.Call, ast.AST] = {}
+        for fn in ast.walk(tree):
+            if isinstance(fn, _Function):
+                for n in ast.walk(fn):
+                    if isinstance(n, ast.Call):
+                        scopes.setdefault(n, fn)
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call):
+                scopes.setdefault(n, tree)
+        for call, scope in scopes.items():
+            name = callee_name(call)
+            events: set[str] = set()
+            payload: ast.expr | None = None
+            if name in BROADCAST_HELPERS:
+                events = _event_names(event_type_arg(call), scope)
+                payload = _payload_arg(call)
+            elif name in wrappers:
+                events = wrapper_call_literals(call, wrappers[name])
+                if name in payload_slots:
+                    param, index = payload_slots[name]
+                    if 0 <= index < len(call.args):
+                        payload = call.args[index]
+                    else:
+                        payload = next((k.value for k in call.keywords if k.arg == param), None)
+            if not events:
+                continue
+            keys = _dict_keys(payload, scope, tree, set())
+            for event in events:
+                emitted.setdefault(event, set()).update(keys)
+    return emitted
+
+
+def _call_span(masked: str, open_paren: int) -> str:
+    """The text between ``on(``'s parentheses. Strings are masked, so counting is safe."""
+    depth = 0
+    for i in range(open_paren, len(masked)):
+        if masked[i] == "(":
+            depth += 1
+        elif masked[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return masked[open_paren + 1 : i]
+    raise ScanError("unbalanced parentheses in an on(...) call")
+
+
+# The handler argument: an inline arrow, capturing its first parameter (if any).
+_ARROW_RE = re.compile(
+    r"\s*,\s*(?:async\s+)?(?:\(\s*(?:([A-Za-z_$][\w$]*)\b[^()]*)?\)|([A-Za-z_$][\w$]*))\s*=>",
+    re.S,
+)
+
+
+def handler_payload_reads_in_source(ts_path: pathlib.Path) -> list[tuple[list[str], set[str]]]:
+    """``[(event_types, payload keys read), ...]``, one entry per ``on(...)`` call.
+
+    Only top-level keys are collected. Every use of the payload parameter has to be
+    one this can read (``p.key``, ``p?.key``, ``p['key']``, ``(p as {...}).key``).
+
+    Raises:
+        ScanError: a handler is not an inline arrow, or uses its payload in another
+            way (passed whole, destructured, spread, inside a template literal).
+            Reading that as "no keys" would pass the gate on an unchecked handler.
+    """
+    masked, literals = mask_ts_source(ts_path.read_text(encoding="utf-8"))
+    results: list[tuple[list[str], set[str]]] = []
+    for match in _ON_ARG_RE.finditer(masked):
+        line = masked.count("\n", 0, match.start()) + 1
+        events = [literals[int(i)] for i in _STRING_TOKEN_RE.findall(match.group(1))]
+        open_paren = masked.index("(", match.start())
+        span = _call_span(masked, open_paren)
+        rest = span[match.end(1) - open_paren - 1 :]
+        arrow = _ARROW_RE.match(rest)
+        if arrow is None:
+            raise ScanError(
+                f"{ts_path}:{line}: the on(...) handler is not an inline arrow function, "
+                "so the payload keys it reads cannot be checked."
+            )
+        param = arrow.group(1) or arrow.group(2)
+        if param is None:
+            results.append((events, set()))
+            continue
+        body = rest[arrow.end() :]
+        ident = rf"(?<![\w$.]){re.escape(param)}(?![\w$])"
+        # `payload:` as an object-literal key or type member is not a use.
+        use_re = re.compile(rf"{ident}(?!\s*:)")
+        read_re = re.compile(
+            rf"\(\s*{ident}\s+as\s+\{{[^{{}}]*\}}\s*\)\s*\??\.\s*(?P<cast>[\w$]+)"
+            rf"|{ident}\s*(?:\?\.|\.)\s*(?P<dot>[A-Za-z_$][\w$]*)"
+            rf"|{ident}\s*(?:\?\.)?\[\s*(?P<q>['\"])\x00(?P<idx>\d+)\x00(?P=q)\s*\]"
+        )
+        keys: set[str] = set()
+        for read in read_re.finditer(body):
+            if read.group("idx") is not None:
+                keys.add(literals[int(read.group("idx"))])
+            else:
+                keys.add(read.group("cast") or read.group("dot"))
+        leftover = use_re.search(read_re.sub(" ", body))
+        interpolated = any(
+            re.search(rf"\$\{{[^}}]*{ident}", literals[int(i)])
+            for i in _STRING_TOKEN_RE.findall(body)
+        )
+        if leftover or interpolated:
+            raise ScanError(
+                f"{ts_path}:{line}: the handler for {events} uses `{param}` in a way the "
+                "payload-key check cannot read. Access each key as "
+                f"`{param}.key` (or teach the parser the new form)."
+            )
+        results.append((events, keys))
+    return results
+
+
+# ---------------------------------------------------------------------------
 # The ledger and the conformance evaluation.
 # ---------------------------------------------------------------------------
 
@@ -337,6 +585,9 @@ class WaiverLedger:
     unemitted: Mapping[str, Waiver]
     unhandled_budget: int
     unemitted_budget: int
+    # ``"event_type.key"`` -> why the handler may read a key no emit site shows (#3794).
+    unsent: Mapping[str, Waiver] = field(default_factory=dict)
+    unsent_budget: int = 0
 
 
 @dataclass(frozen=True)
@@ -352,7 +603,11 @@ class Violation:
 def _check_ledger_shape(ledger: WaiverLedger) -> list[Violation]:
     """A waiver with no issue number is a bug waiting to be re-found."""
     violations: list[Violation] = []
-    for label, entries in (("unhandled", ledger.unhandled), ("unemitted", ledger.unemitted)):
+    for label, entries in (
+        ("unhandled", ledger.unhandled),
+        ("unemitted", ledger.unemitted),
+        ("unsent", ledger.unsent),
+    ):
         for event, waiver in sorted(entries.items()):
             if not waiver.reason.strip():
                 violations.append(
@@ -370,6 +625,7 @@ def _check_ledger_shape(ledger: WaiverLedger) -> list[Violation]:
     for label, entries, budget in (
         ("unhandled", ledger.unhandled, ledger.unhandled_budget),
         ("unemitted", ledger.unemitted, ledger.unemitted_budget),
+        ("unsent", ledger.unsent, ledger.unsent_budget),
     ):
         if len(entries) != budget:
             violations.append(
@@ -476,5 +732,40 @@ def evaluate(api_src: pathlib.Path, ts_path: pathlib.Path, ledger: WaiverLedger)
                 )
             )
 
+    violations.extend(_payload_key_violations(api_src, ts_path, ledger))
     violations.extend(_check_ledger_shape(ledger))
+    return violations
+
+
+def _payload_key_violations(
+    api_src: pathlib.Path, ts_path: pathlib.Path, ledger: WaiverLedger
+) -> list[Violation]:
+    """A handler must not read a key that no emit site of its event sends (#3794)."""
+    sent = emitted_payload_keys(api_src)
+    unsent: set[str] = set()
+    for events, keys in handler_payload_reads_in_source(ts_path):
+        # An event with no emitter at all is the handler-no-emitter rule's finding.
+        for event in events:
+            if event in sent:
+                unsent |= {f"{event}.{key}" for key in keys - sent[event]}
+
+    violations = [
+        Violation(
+            "payload-key-not-sent",
+            subject,
+            "is read by the on(...) handler but no broadcast site of that event is seen to "
+            "send it. A renamed server key lands here. Fix whichever side is wrong; if the "
+            "server does send it in a form the scan cannot read, add an UNSENT_WAIVERS entry.",
+        )
+        for subject in sorted(unsent - set(ledger.unsent))
+    ]
+    violations.extend(
+        Violation(
+            "stale-waiver",
+            subject,
+            "is waived as unsent but the handler no longer reads it, or the server now "
+            "sends it. Delete the entry and lower UNSENT_WAIVER_BUDGET by one.",
+        )
+        for subject in sorted(set(ledger.unsent) - unsent)
+    )
     return violations

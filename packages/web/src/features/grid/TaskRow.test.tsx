@@ -559,14 +559,15 @@ describe('TaskRow', () => {
     expect(screen.getByText('Leaf').className).not.toContain('font-semibold');
   });
 
-  it('folds the phase into the name cell accessible name only when a phase exists', () => {
+  it('folds the phase into the name cell screen-reader text only when a phase exists', () => {
     const task = makeTask({ id: 't1', wbs: '1.1', name: 'Build' });
     const { unmount } = render(<TaskRow {...baseProps} task={task} phase="Discovery" />);
-    expect(screen.getByLabelText('Build, Discovery')).toBeInTheDocument();
+    expect(screen.getByText(', Discovery')).toHaveClass('sr-only');
     unmount();
 
     render(<TaskRow {...baseProps} task={task} phase="—" />);
-    expect(screen.getByLabelText('Build')).toBeInTheDocument();
+    expect(screen.getByText('Build')).toBeInTheDocument();
+    expect(screen.queryByText(/^, /)).not.toBeInTheDocument();
   });
 
   it('renders the dates, duration and rounded progress cells', () => {

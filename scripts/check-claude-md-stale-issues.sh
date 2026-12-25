@@ -29,7 +29,8 @@
 # is still simplest (#3110)" and "citation still resolves (#3744)" are benign). The self-test replays the two #4404
 # sentences verbatim, so those exact shapes stay caught.
 #
-# Scope: the CLAUDE.md files only (root and packages/web). Wider prose (ADRs,
+# Scope: the agent instruction files only (root and packages/web CLAUDE.md, and
+# the .claude/rules/*.md sections moved out of the root file). Wider prose (ADRs,
 # website docs) legitimately narrates closed issues and is out of scope.
 # Sentence splitting is a heuristic on ". " boundaries, with "e.g. ", "i.e. "
 # and "vs. " protected so they do not cut a sentence in two. Any other ". "
@@ -152,6 +153,16 @@ CURLMOCK
     exit 1
   fi
   echo "SELF-TEST OK: unresolvable lookup fails closed."
+  # The no-argument file list must reach .claude/rules, or a moved section goes unscanned.
+  mkdir -p "$tmp/tree/scripts/lib" "$tmp/tree/.claude/rules"
+  cp "$SELF" "$tmp/tree/scripts/"
+  cp "$(dirname "$SELF")"/lib/*.sh "$tmp/tree/scripts/lib/"
+  cp "$tmp/stale.md" "$tmp/tree/.claude/rules/x.md"
+  if PATH="$tmp/bin:$PATH" CI_PROJECT_ID=999999 bash "$tmp/tree/scripts/$(basename "$SELF")" >/dev/null 2>&1; then
+    echo "SELF-TEST FAILED: a stale claim in .claude/rules/ was not scanned by default." >&2
+    exit 1
+  fi
+  echo "SELF-TEST OK: .claude/rules/*.md is scanned by default."
   if ! CMD_MOCK_MODE=fail CLAUDE_MD_STALE_ALLOW_UNRESOLVED=1 run "$tmp/stale.md" >/dev/null 2>&1; then
     echo "SELF-TEST FAILED: CLAUDE_MD_STALE_ALLOW_UNRESOLVED=1 did not opt out." >&2
     exit 1
@@ -191,7 +202,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if [ "$#" -gt 0 ]; then
   files=("$@")
 else
-  files=("$ROOT/CLAUDE.md" "$ROOT/packages/web/CLAUDE.md")
+  files=("$ROOT/CLAUDE.md" "$ROOT/packages/web/CLAUDE.md" "$ROOT"/.claude/rules/*.md)
 fi
 
 hits=""

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static half of the CLAUDE.md "grep packages/web/e2e/ before you commit a UI
+# Static half of the .claude/rules/e2e.md "grep packages/web/e2e/ before you commit a UI
 # change" recipe (#1450). `make pre-push` does not run Playwright, so a spec
 # asserting on a label this branch removed or reworded only fails in CI.
 #
@@ -13,7 +13,7 @@
 # PARTIAL implementation of #1450: it covers removed string literals and JSX
 # text only. It does NOT cover keybinds, ARIA role/accessible-name assertions
 # built from variables, regex locators, or section/item counts - the manual
-# grep recipe in CLAUDE.md is still required for those. Only e2e `*.ts` files
+# grep recipe in .claude/rules/e2e.md is still required for those. Only e2e `*.ts` files
 # are searched (no `.tsx` specs exist under packages/web/e2e; add a
 # --include='*.tsx' if one is ever introduced).
 #

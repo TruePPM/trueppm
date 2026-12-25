@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProvidersAndRouter } from '@/test/utils';
 import { ApiTokensManager, buildClaudeDesktopConfig } from './ApiTokensManager';
 import type { ApiToken, CreatedApiToken, ApiTokenCreateBody } from '@/hooks/useApiTokens';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useApiTokens = vi.fn();
 const createMutate = vi.fn();

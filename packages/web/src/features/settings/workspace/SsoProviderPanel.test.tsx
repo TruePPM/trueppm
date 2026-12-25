@@ -5,6 +5,9 @@ import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { AxiosError, type AxiosResponse } from 'axios';
 import { SsoProviderPanel } from './SsoProviderPanel';
 import type { SsoProvider, SsoTestResult } from '@/hooks/useSso';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 /** A realistic DRF 400 rejection (a real `apiClient` write rejects with an AxiosError). */
 function axios400(data: unknown): AxiosError {

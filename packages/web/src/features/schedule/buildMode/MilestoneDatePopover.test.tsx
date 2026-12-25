@@ -6,6 +6,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MilestoneDatePopover } from './MilestoneDatePopover';
 import type { ApiSprint } from '@/types';
 import type { IterationLabelForms } from '@/lib/iterationLabel';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // Module mocks — the popover reads the active sprint and the project's

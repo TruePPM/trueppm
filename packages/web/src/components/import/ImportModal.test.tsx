@@ -2,6 +2,9 @@ import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { ImportModal } from './ImportModal';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Controllable mutation state so the phase-swap focus tests can drive the
 // modal through picking → uploading → error/success without a network layer.

@@ -8,6 +8,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { QueueLayout, groupTasksForQueue, reorderGroupTasks } from './QueueLayout';
 import type { Task, TaskStatus } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -111,8 +114,18 @@ describe('groupTasksForQueue', () => {
     const groups = groupTasksForQueue(
       [
         makeTask({ id: 'unranked', status: 'BACKLOG', statusEnteredAt: '2026-05-01T00:00:00Z' }),
-        makeTask({ id: 'low', status: 'BACKLOG', priorityRank: 5, statusEnteredAt: '2026-04-01T00:00:00Z' }),
-        makeTask({ id: 'high', status: 'BACKLOG', priorityRank: 1, statusEnteredAt: '2026-01-01T00:00:00Z' }),
+        makeTask({
+          id: 'low',
+          status: 'BACKLOG',
+          priorityRank: 5,
+          statusEnteredAt: '2026-04-01T00:00:00Z',
+        }),
+        makeTask({
+          id: 'high',
+          status: 'BACKLOG',
+          priorityRank: 1,
+          statusEnteredAt: '2026-01-01T00:00:00Z',
+        }),
       ],
       NOW,
     );
@@ -182,9 +195,15 @@ describe('QueueLayout', () => {
 
   it('renders an empty-state line per group when that group has no tasks', () => {
     render(<QueueLayout {...BASE_PROPS} now={NOW} tasks={[makeTask({ status: 'NOT_STARTED' })]} />);
-    expect(screen.getByTestId('queue-group-empty-inFlight')).toHaveTextContent(/No work in flight/i);
-    expect(screen.getByTestId('queue-group-empty-backlog')).toHaveTextContent(/Nothing in the backlog/i);
-    expect(screen.getByTestId('queue-group-empty-recentlyDone')).toHaveTextContent(/No tasks completed/i);
+    expect(screen.getByTestId('queue-group-empty-inFlight')).toHaveTextContent(
+      /No work in flight/i,
+    );
+    expect(screen.getByTestId('queue-group-empty-backlog')).toHaveTextContent(
+      /Nothing in the backlog/i,
+    );
+    expect(screen.getByTestId('queue-group-empty-recentlyDone')).toHaveTextContent(
+      /No tasks completed/i,
+    );
   });
 
   // #2207: priority is a color-only cue (PriorityBars is aria-hidden), so the
@@ -194,10 +213,14 @@ describe('QueueLayout', () => {
       <QueueLayout
         {...BASE_PROPS}
         now={NOW}
-        tasks={[makeTask({ id: 'p', status: 'NOT_STARTED', name: 'Refresh logo', priorityRank: 5 })]}
+        tasks={[
+          makeTask({ id: 'p', status: 'NOT_STARTED', name: 'Refresh logo', priorityRank: 5 }),
+        ]}
       />,
     );
-    expect(screen.getByRole('button', { name: /Refresh logo,.*, priority 5$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Refresh logo,.*, priority 5$/ }),
+    ).toBeInTheDocument();
   });
 
   it('omits the priority suffix from the QueueRow name when unranked', () => {
@@ -235,11 +258,7 @@ describe('QueueLayout', () => {
 });
 
 describe('reorderGroupTasks', () => {
-  const tasks = [
-    makeTask({ id: 'a' }),
-    makeTask({ id: 'b' }),
-    makeTask({ id: 'c' }),
-  ];
+  const tasks = [makeTask({ id: 'a' }), makeTask({ id: 'b' }), makeTask({ id: 'c' })];
 
   it('promotes a row one slot (swaps with the previous)', () => {
     expect(reorderGroupTasks(tasks, 2, 1).map((t) => t.id)).toEqual(['a', 'c', 'b']);
@@ -506,8 +525,20 @@ describe('groupTasksForQueue sort tie-breakers', () => {
   it('breaks equal priorityRank AND equal statusEnteredAt by name in next-up', () => {
     const nextUp = groupTasksForQueue(
       [
-        makeTask({ id: 'b', name: 'Beta', status: 'NOT_STARTED', priorityRank: 1, statusEnteredAt: '2026-01-01T00:00:00Z' }),
-        makeTask({ id: 'a', name: 'Alpha', status: 'NOT_STARTED', priorityRank: 1, statusEnteredAt: '2026-01-01T00:00:00Z' }),
+        makeTask({
+          id: 'b',
+          name: 'Beta',
+          status: 'NOT_STARTED',
+          priorityRank: 1,
+          statusEnteredAt: '2026-01-01T00:00:00Z',
+        }),
+        makeTask({
+          id: 'a',
+          name: 'Alpha',
+          status: 'NOT_STARTED',
+          priorityRank: 1,
+          statusEnteredAt: '2026-01-01T00:00:00Z',
+        }),
       ],
       NOW,
     ).find((g) => g.key === 'nextUp');
@@ -517,8 +548,18 @@ describe('groupTasksForQueue sort tie-breakers', () => {
   it('breaks equal statusEnteredAt by name in the backlog group', () => {
     const backlog = groupTasksForQueue(
       [
-        makeTask({ id: 'z', name: 'Zebra', status: 'BACKLOG', statusEnteredAt: '2026-01-01T00:00:00Z' }),
-        makeTask({ id: 'a', name: 'Apple', status: 'BACKLOG', statusEnteredAt: '2026-01-01T00:00:00Z' }),
+        makeTask({
+          id: 'z',
+          name: 'Zebra',
+          status: 'BACKLOG',
+          statusEnteredAt: '2026-01-01T00:00:00Z',
+        }),
+        makeTask({
+          id: 'a',
+          name: 'Apple',
+          status: 'BACKLOG',
+          statusEnteredAt: '2026-01-01T00:00:00Z',
+        }),
       ],
       NOW,
     ).find((g) => g.key === 'backlog');
@@ -528,7 +569,12 @@ describe('groupTasksForQueue sort tie-breakers', () => {
   it('falls back to `finish` for recently-done when actualFinish is absent', () => {
     const recent = groupTasksForQueue(
       [
-        makeTask({ id: 'usesFinish', status: 'COMPLETE', actualFinish: undefined, finish: '2026-05-02' }),
+        makeTask({
+          id: 'usesFinish',
+          status: 'COMPLETE',
+          actualFinish: undefined,
+          finish: '2026-05-02',
+        }),
       ],
       NOW,
     ).find((g) => g.key === 'recentlyDone');
@@ -539,9 +585,24 @@ describe('groupTasksForQueue sort tie-breakers', () => {
   it('sorts recently-done by finish date descending, breaking ties by name', () => {
     const recent = groupTasksForQueue(
       [
-        makeTask({ id: 'early', name: 'B', status: 'COMPLETE', actualFinish: '2026-05-01T00:00:00Z' }),
-        makeTask({ id: 'late', name: 'A', status: 'COMPLETE', actualFinish: '2026-05-06T00:00:00Z' }),
-        makeTask({ id: 'tieA', name: 'A', status: 'COMPLETE', actualFinish: '2026-05-06T00:00:00Z' }),
+        makeTask({
+          id: 'early',
+          name: 'B',
+          status: 'COMPLETE',
+          actualFinish: '2026-05-01T00:00:00Z',
+        }),
+        makeTask({
+          id: 'late',
+          name: 'A',
+          status: 'COMPLETE',
+          actualFinish: '2026-05-06T00:00:00Z',
+        }),
+        makeTask({
+          id: 'tieA',
+          name: 'A',
+          status: 'COMPLETE',
+          actualFinish: '2026-05-06T00:00:00Z',
+        }),
       ],
       NOW,
     ).find((g) => g.key === 'recentlyDone');
@@ -790,7 +851,9 @@ describe('QueueRow overflow menu interaction edges', () => {
     await user.click(screen.getByRole('menuitem', { name: /Open details/ }));
     expect(onCardClick).toHaveBeenCalledTimes(1);
     expect(onCardClick.mock.calls[0][0]).toMatchObject({ id: 'a' });
-    expect(onCardClick.mock.calls[0][1]).toBe(screen.getByRole('button', { name: /^Refresh logo,/ }));
+    expect(onCardClick.mock.calls[0][1]).toBe(
+      screen.getByRole('button', { name: /^Refresh logo,/ }),
+    );
     // Selecting an item dismisses the menu.
     expect(screen.queryByRole('menu')).toBeNull();
   });

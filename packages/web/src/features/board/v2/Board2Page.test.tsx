@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import type { Task } from '@/types';
 import { Board2Page } from './Board2Page';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const h = vi.hoisted(() => ({
   tasks: [] as unknown[],

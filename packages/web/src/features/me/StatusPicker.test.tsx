@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { StatusPicker } from './StatusPicker';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('StatusPicker', () => {
   it('renders the four status options with the current one marked selected', () => {
@@ -16,7 +19,7 @@ describe('StatusPicker', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     const inProgress = screen.getByRole('option', { name: 'In progress' });
     expect(inProgress).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('button', { name: 'In progress' })).toBeDisabled();
+    expect(screen.getByRole('option', { name: 'In progress' })).toBeDisabled();
   });
 
   it('calls onSelect with the clicked status', () => {
@@ -29,7 +32,7 @@ describe('StatusPicker', () => {
         onClose={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Complete' }));
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('COMPLETE');
   });
 
@@ -89,7 +92,7 @@ describe('StatusPicker', () => {
     );
     // "In progress" is disabled (it's `current`), so the first enabled
     // option — "Not started" — is the trap's real first focusable.
-    const firstOption = screen.getByRole('button', { name: 'Not started' });
+    const firstOption = screen.getByRole('option', { name: 'Not started' });
     const cancel = screen.getByRole('button', { name: 'Cancel' });
     firstOption.focus();
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });

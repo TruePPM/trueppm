@@ -2,6 +2,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { AddProjectToProgramModal } from './AddProjectToProgramModal';
 import type { Methodology, Project } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useProjects = vi.fn();
 vi.mock('@/hooks/useProjects', () => ({

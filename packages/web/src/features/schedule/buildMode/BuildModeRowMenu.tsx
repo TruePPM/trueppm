@@ -192,7 +192,7 @@ export function BuildModeRowMenu({ anchor, items, onClose }: BuildModeRowMenuPro
       style={{ top, left, width: MENU_WIDTH, maxHeight }}
     >
       {items.map((item, idx) => (
-        <li key={item.key}>
+        <li key={item.key} role="none">
           {item.startsGroup && idx > 0 && (
             <div className="my-1 border-t border-neutral-border/40" aria-hidden="true" />
           )}

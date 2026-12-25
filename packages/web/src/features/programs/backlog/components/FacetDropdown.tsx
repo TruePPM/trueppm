@@ -87,8 +87,6 @@ export function FacetDropdown({
       {open && (
         <div
           id={menuId}
-          role="menu"
-          aria-label={`Filter by ${label.toLowerCase()}`}
           className="absolute left-0 top-[calc(100%+4px)] z-20 min-w-[200px] rounded-card border border-neutral-border bg-neutral-surface py-1"
         >
           {searchable && (
@@ -103,14 +101,21 @@ export function FacetDropdown({
               />
             </div>
           )}
-          <ul className="max-h-64 overflow-y-auto">
+          <ul
+            className="max-h-64 overflow-y-auto"
+            // The options alone are the menu: the search field may not sit inside one.
+            {...(visibleOptions.length > 0 && {
+              role: 'menu',
+              'aria-label': `Filter by ${label.toLowerCase()}`,
+            })}
+          >
             {visibleOptions.length === 0 && (
               <li className="px-3 py-1.5 text-xs text-neutral-text-secondary">No matches</li>
             )}
             {visibleOptions.map((option) => {
               const checked = selected.includes(option.value);
               return (
-                <li key={option.value}>
+                <li key={option.value} role="none">
                   <button
                     type="button"
                     role="menuitemcheckbox"

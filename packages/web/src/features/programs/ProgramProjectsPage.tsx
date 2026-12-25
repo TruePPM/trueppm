@@ -299,6 +299,7 @@ export function ProgramProjectsPage() {
                     (rule 39/145). Informational — the row name carries the link. */}
                 {(p.overdueCount ?? 0) > 0 && (
                   <span
+                    role="img"
                     className="tppm-mono shrink-0 rounded-chip border border-semantic-critical/40 px-1.5 py-0.5 text-xs text-semantic-critical"
                     aria-label={`${p.overdueCount} overdue task${p.overdueCount === 1 ? '' : 's'}`}
                   >
@@ -307,6 +308,7 @@ export function ProgramProjectsPage() {
                 )}
                 {(p.atRiskCount ?? 0) > 0 && (
                   <span
+                    role="img"
                     className="tppm-mono shrink-0 rounded-chip border border-semantic-at-risk/40 px-1.5 py-0.5 text-xs text-semantic-at-risk"
                     aria-label={`${p.atRiskCount} at-risk task${p.atRiskCount === 1 ? '' : 's'}`}
                   >

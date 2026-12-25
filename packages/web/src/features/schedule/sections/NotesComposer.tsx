@@ -78,6 +78,7 @@ export function NotesComposer({ projectId, taskId }: Props) {
 
   return (
     <div
+      role="group"
       className="flex flex-col gap-2 p-3 rounded-card border border-neutral-border bg-neutral-surface-raised"
       aria-label="Note composer"
     >

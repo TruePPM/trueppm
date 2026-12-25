@@ -204,15 +204,14 @@ export function UnscheduledTaskRow({
   const handleMenuKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       setMenuOpen(false);
+      buttonRef.current?.focus();
       return;
     }
-    // The container has always declared `role="menu"`; until #3064 it held only
-    // a form, so there was nothing for Arrow keys to move between and their
-    // absence cost nothing. Now that it has real menuitems, a menu that ignores
-    // Arrow keys is a role that lies about its own interaction model. Tab still
-    // works and still reaches the picker below — this adds movement, it does not
-    // trap it (APG: Escape closes, Tab leaves).
+    // Arrows move between the quick actions only from inside their `menu`. The
+    // popover also holds a date field, where ArrowUp/Down must keep changing the
+    // date. Tab is untouched.
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    if (!(e.target as Element).closest('[role="menu"]')) return;
     const items = Array.from(
       menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
     );
@@ -374,7 +373,7 @@ export function UnscheduledTaskRow({
           ref={buttonRef}
           type="button"
           aria-label={`Actions for ${task.name}`}
-          aria-haspopup={isBacklog ? 'dialog' : 'menu'}
+          aria-haspopup="dialog"
           aria-expanded={isBacklog ? undefined : menuOpen}
           className="w-6 h-6 flex items-center justify-center rounded-control text-neutral-text-secondary
             hover:text-neutral-text-primary hover:bg-neutral-surface-raised
@@ -389,16 +388,24 @@ export function UnscheduledTaskRow({
         menuOpen &&
         menuPos &&
         createPortal(
+          // Escape and Arrow keys for the whole popover are handled on its container.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
           <div
             ref={menuRef}
-            role="menu" // dropdown-scroll-ok: grandfathered hand-rolled spec (rule 260); content is 0-2 quick actions + a compact date form, provably bounded
+            // A dialog, not a menu: it holds a date form. The quick actions are the menu.
+            role="dialog"
+            aria-label={`Actions for ${task.name}`}
             tabIndex={-1}
             onKeyDown={handleMenuKeyDown}
             style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: 200 }}
             className="z-50 bg-neutral-surface border border-neutral-border rounded-card py-2"
           >
             {quickActions.length > 0 && (
-              <div className="px-1 pb-1 flex flex-col">
+              <div
+                role="menu" // dropdown-scroll-ok: 0-2 quick actions, provably bounded
+                aria-label="Quick dates"
+                className="px-1 pb-1 flex flex-col"
+              >
                 {quickActions.map((a) => (
                   <button
                     key={a.key}

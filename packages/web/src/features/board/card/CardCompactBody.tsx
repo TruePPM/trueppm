@@ -63,6 +63,7 @@ function CompactSignalBadge({
   }
   return (
     <span
+      role="img"
       className={`shrink-0 inline-flex items-center px-1 py-px rounded-chip text-xs border font-medium ${toneClass}`}
       title={cardSignal.srText}
       aria-label={cardSignal.srText}

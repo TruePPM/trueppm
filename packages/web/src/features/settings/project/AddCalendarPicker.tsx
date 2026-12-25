@@ -85,7 +85,16 @@ export function AddCalendarPicker({
 
   const count = selected.size;
   const list = (
-    <div className="max-h-[280px] overflow-auto p-1.5" role="listbox" aria-label="Calendar library" aria-multiselectable="true">
+    // The listbox role is applied only once there are options: an empty listbox,
+    // or one holding only a status line, is invalid.
+    <div
+      className="max-h-[280px] overflow-auto p-1.5"
+      {...(filtered.length > 0 && {
+        role: 'listbox',
+        'aria-label': 'Calendar library',
+        'aria-multiselectable': true,
+      })}
+    >
       {loading && (
         <p className="px-3 py-6 text-center text-[12px] text-neutral-text-secondary" aria-live="polite">
           Loading calendars…

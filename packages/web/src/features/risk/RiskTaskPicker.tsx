@@ -29,7 +29,12 @@ export interface RiskTaskPickerProps {
 
 const MAX_RESULTS = 12;
 
-export function RiskTaskPicker({ projectId, selectedIds, onChange, max = 10 }: RiskTaskPickerProps) {
+export function RiskTaskPicker({
+  projectId,
+  selectedIds,
+  onChange,
+  max = 10,
+}: RiskTaskPickerProps) {
   const { tasks, isLoading, error } = useScheduleTasks(projectId);
   const [search, setSearch] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
@@ -119,7 +124,9 @@ export function RiskTaskPicker({ projectId, selectedIds, onChange, max = 10 }: R
       </label>
       <p id="risk-task-help" className="text-xs text-neutral-text-secondary">
         {atLimit ? (
-          <span className="text-semantic-at-risk">Limit reached — remove a task to link another.</span>
+          <span className="text-semantic-at-risk">
+            Limit reached — remove a task to link another.
+          </span>
         ) : (
           `Attach up to ${max} tasks from this project.`
         )}
@@ -203,46 +210,51 @@ export function RiskTaskPicker({ projectId, selectedIds, onChange, max = 10 }: R
 
       {/* In-flow results list — pushes form content down rather than overlaying,
           so it never clips inside the mobile bottom sheet's scroll container. */}
-      {showList && (
+      {/* A listbox may own only options, so the empty message is not one. */}
+      {showList && results.length === 0 && (
+        <p
+          id={listboxId}
+          className="mt-1 border border-neutral-border rounded-control bg-neutral-surface py-3 px-3 text-[13px] text-neutral-text-secondary"
+        >
+          No matching tasks. Try a different search.
+        </p>
+      )}
+      {showList && results.length > 0 && (
         <ul
           id={listboxId}
           role="listbox"
           aria-label="Task results"
           className="mt-1 max-h-[200px] overflow-y-auto border border-neutral-border rounded-control bg-neutral-surface"
         >
-          {results.length === 0 ? (
-            <li className="py-3 px-3 text-[13px] text-neutral-text-secondary">
-              No matching tasks. Try a different search.
+          {results.map((t, i) => (
+            // The option is the row itself: a button inside it would be a nested
+            // control. The keyboard drives it from the search input.
+            <li
+              key={t.id}
+              id={`risk-task-opt-${i}`}
+              role="option"
+              aria-selected={i === activeIdx}
+              onMouseEnter={() => setActiveIdx(i)}
+              // onMouseDown (not onClick) so the pick fires before the input's
+              // blur tears the list down.
+              onMouseDown={(e) => {
+                e.preventDefault();
+                add(t.id);
+              }}
+              className={[
+                'flex w-full cursor-pointer items-center gap-2 min-h-11 md:h-9 px-3 rounded-control text-left text-[13px]',
+                i === activeIdx ? 'bg-neutral-row-hover' : '',
+              ].join(' ')}
+            >
+              <span className="tppm-mono text-xs text-neutral-text-disabled w-24 shrink-0 truncate">
+                {t.qualifiedId || t.shortId || t.wbs || '—'}
+              </span>
+              <span className="flex-1 min-w-0 truncate text-neutral-text-primary">{t.name}</span>
+              <span className="text-xs text-neutral-text-secondary shrink-0">
+                {formatTaskStatus(t.status)}
+              </span>
             </li>
-          ) : (
-            results.map((t, i) => (
-              <li key={t.id} id={`risk-task-opt-${i}`} role="option" aria-selected={i === activeIdx}>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onMouseEnter={() => setActiveIdx(i)}
-                  // onMouseDown (not onClick) so the pick fires before the input's
-                  // blur tears the list down.
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    add(t.id);
-                  }}
-                  className={[
-                    'w-full flex items-center gap-2 min-h-11 md:h-9 px-3 rounded-control text-left text-[13px]',
-                    i === activeIdx ? 'bg-neutral-row-hover' : '',
-                  ].join(' ')}
-                >
-                  <span className="tppm-mono text-xs text-neutral-text-disabled w-24 shrink-0 truncate">
-                    {t.qualifiedId || t.shortId || t.wbs || '—'}
-                  </span>
-                  <span className="flex-1 min-w-0 truncate text-neutral-text-primary">{t.name}</span>
-                  <span className="text-xs text-neutral-text-secondary shrink-0">
-                    {formatTaskStatus(t.status)}
-                  </span>
-                </button>
-              </li>
-            ))
-          )}
+          ))}
         </ul>
       )}
     </div>

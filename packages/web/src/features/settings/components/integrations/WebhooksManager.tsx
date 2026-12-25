@@ -64,6 +64,7 @@ export function WebhooksManager({ scope }: WebhooksManagerProps) {
           </h2>
           {webhooks && (
             <span
+              role="img"
               className="text-[12px] text-neutral-text-secondary tppm-mono"
               aria-label={`${webhooks.length} webhooks`}
             >
@@ -339,6 +340,7 @@ function httpHint(status: number): string {
 function StatusDot({ active }: { active: boolean }) {
   return (
     <span
+      role="img"
       aria-label={active ? 'Active' : 'Inactive'}
       className={`inline-block w-2 h-2 rounded-full shrink-0 ${
         active ? 'bg-semantic-on-track' : 'bg-neutral-text-disabled'

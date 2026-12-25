@@ -6,6 +6,9 @@ import { MethodologyFlipWarningDialog, type FlipImpact } from './MethodologyFlip
 import { iterationLabelForms } from '@/lib/iterationLabel';
 import { hiddenViewsForMethodology } from '@/features/shell/methodologyTabs';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 /**
  * The dialog's own spec (#3294). It had none: every assertion about its copy

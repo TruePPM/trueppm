@@ -4,6 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MissingCommittedStartChip } from './MissingCommittedStartChip';
 import type { Task } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mutate = vi.fn();
 vi.mock('@/hooks/useTaskMutations', () => ({

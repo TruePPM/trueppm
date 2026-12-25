@@ -5,6 +5,7 @@ import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { CommandPalette } from './CommandPalette';
 import type { CommandItem } from './commandItems';
 import { getFocusable } from '@/hooks/useFocusTrap';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 // Stub the live item builder (router + data hooks) with deterministic items.
 const runMyWork = vi.fn();
@@ -104,10 +105,11 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('renders grouped items when open', () => {
+  it('renders grouped items when open', async () => {
     open();
     render(<CommandPalette />);
     expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    await expectNoAxeViolations();
     // The visible header is hidden from AT; the group's aria-label names it (rule 171).
     expect(screen.getByText('Jump to')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByRole('group', { name: 'Jump to' })).toBeInTheDocument();

@@ -13,7 +13,8 @@
 # Scope: surfaces where the command is an INSTRUCTION TO RUN.
 #
 #   CONTRIBUTING.md, .claude/skills/, docs/design/,
-#   packages/website/src/content/docs/, packages/*/CLAUDE.md, CLAUDE.md
+#   packages/website/src/content/docs/, packages/*/CLAUDE.md, CLAUDE.md,
+#   .claude/rules/
 #
 # docs/adr/ is deliberately EXEMPT. An ADR is a point-in-time decision record, and
 # its "OSS or Enterprise: OSS (grep returns zero)" consequence lines are assertions
@@ -96,6 +97,10 @@ if [ "${1:-}" = "--self-test" ]; then
   printf '%s\n' "$st_bad" > "$d/.claude/skills/enterprise-check/SKILL.md"
   st_probe "agent skill instructing the naive grep" expect-fail "$d"
 
+  d="$st_tmp/rules"; mkdir -p "$d/.claude/rules"
+  printf '%s\n' "$st_bad" > "$d/.claude/rules/docs.md"
+  st_probe "path-scoped rule instructing the naive grep" expect-fail "$d"
+
   # 3. the `find packages -maxdepth 2 -name CLAUDE.md` branch, which contributes
   #    paths that appear in no literal list — neuter the find and this is the
   #    only case that notices.
@@ -170,6 +175,7 @@ SEARCH_PATHS=(
   CONTRIBUTING.md
   CLAUDE.md
   .claude/skills
+  .claude/rules
   docs/design
   packages/website/src/content/docs
 )

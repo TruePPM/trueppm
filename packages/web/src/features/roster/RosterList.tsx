@@ -118,6 +118,7 @@ export function RosterList({ items, selectedId, onSelect, filterQuery }: RosterL
                     is the misreading this row shipped. Both channels now say the same
                     thing (web rule 287). */}
                 <span
+                  role="img"
                   className="text-xs shrink-0 text-neutral-text-secondary"
                   aria-label={`${pct}% available — availability, not assigned load`}
                 >

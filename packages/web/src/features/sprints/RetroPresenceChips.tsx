@@ -66,6 +66,7 @@ export function RetroPresenceChips() {
 
   return (
     <div
+      role="group"
       className="relative flex items-center -space-x-1"
       aria-label={`In this retro: ${names}`}
     >

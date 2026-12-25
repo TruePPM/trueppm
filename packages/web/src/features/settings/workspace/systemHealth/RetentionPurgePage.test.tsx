@@ -26,6 +26,7 @@ import type {
   RetentionState,
   RetentionUpdatePayload,
 } from '@/hooks/useRetention';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 // ---------------------------------------------------------------------------
 // Mock the retention hooks. importActual keeps the real types/constants so the
@@ -298,6 +299,7 @@ describe('RetentionPurgePage', () => {
 
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toBeInTheDocument();
+    await expectNoAxeViolations();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(runMutate).not.toHaveBeenCalled();

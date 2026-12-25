@@ -4,6 +4,9 @@ import { renderWithProviders as render } from '@/test/utils';
 import { MemoryRouter } from 'react-router';
 import { StandupMode } from './StandupMode';
 import type { StandupBucket, StandupResponse } from './useStandup';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 interface QueryShape {
   data: StandupResponse | undefined;

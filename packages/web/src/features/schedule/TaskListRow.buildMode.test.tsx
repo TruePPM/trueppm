@@ -9,11 +9,7 @@ import { screen, render, fireEvent, act, cleanup } from '@testing-library/react'
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { TaskListRow } from './TaskListRow';
 import { BuildModeProvider } from './buildMode/BuildModeContext';
-import {
-  useScheduleFocus,
-  type BuildModeApi,
-  type UseScheduleFocusReturn,
-} from './buildMode';
+import { useScheduleFocus, type BuildModeApi, type UseScheduleFocusReturn } from './buildMode';
 import type { Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { MemoryRouter } from 'react-router';
@@ -30,6 +26,9 @@ import {
   resolveNudgeSize,
 } from './scheduleConstants';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { auditDialogsAfterEach, treegridHost } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Wrap the real useToggleComplete so a test can assert the write was (not) attempted.
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'p1' }));
@@ -52,18 +51,46 @@ vi.mock('@/hooks/useTaskMutations', async (importOriginal) => {
 });
 
 const widths: ColumnWidths['widths'] = {
-  wbs: 48, task: 220, links: 76, dur: 60, start: 80, finish: 80, progress: 50, owner: 72, totalFloat: 64, freeFloat: 64,
+  wbs: 48,
+  task: 220,
+  links: 76,
+  dur: 60,
+  start: 80,
+  finish: 80,
+  progress: 50,
+  owner: 72,
+  totalFloat: 64,
+  freeFloat: 64,
 };
 const visible: ColumnWidths['visible'] = {
-  wbs: true, task: true, links: true, dur: true, start: true, finish: true, progress: true, owner: true, totalFloat: true, freeFloat: true,
+  wbs: true,
+  task: true,
+  links: true,
+  dur: true,
+  start: true,
+  finish: true,
+  progress: true,
+  owner: true,
+  totalFloat: true,
+  freeFloat: true,
 };
 
 const baseTask: Task = {
-  id: 't-build-1', wbs: '1.2', name: 'Foundation',
-  start: '2026-04-05', finish: '2026-04-09',
-  duration: 5, progress: 0, parentId: 't-build-0',
-  isCritical: false, isComplete: false, isSummary: false, isMilestone: false,
-  status: 'NOT_STARTED', assignees: [], notes: '',
+  id: 't-build-1',
+  wbs: '1.2',
+  name: 'Foundation',
+  start: '2026-04-05',
+  finish: '2026-04-09',
+  duration: 5,
+  progress: 0,
+  parentId: 't-build-0',
+  isCritical: false,
+  isComplete: false,
+  isSummary: false,
+  isMilestone: false,
+  status: 'NOT_STARTED',
+  assignees: [],
+  notes: '',
 };
 
 interface Captured {
@@ -234,6 +261,7 @@ function renderHarness(
         <Harness {...opts} capture={capture} />
       </QueryClientProvider>
     </MemoryRouter>,
+    { container: treegridHost() },
   );
   return capture as { current: Captured };
 }
@@ -420,7 +448,8 @@ describe('TaskListRow — build-mode keyboard', () => {
         [focus],
       );
       capture.current = {
-        api, focus,
+        api,
+        focus,
         indent: stableSpies.indent,
         outdent: stableSpies.outdent,
         insertBelow: stableSpies.insertBelow,
@@ -438,8 +467,20 @@ describe('TaskListRow — build-mode keyboard', () => {
       const second: Task = { ...baseTask, id: 't-build-2', wbs: '1.3', name: 'Roof' };
       return (
         <BuildModeProvider api={api}>
-          <TaskListRow task={baseTask} level={2} widths={widths} visible={visible} nextTaskId="t-build-2" />
-          <TaskListRow task={second} level={2} widths={widths} visible={visible} prevTaskId="t-build-1" />
+          <TaskListRow
+            task={baseTask}
+            level={2}
+            widths={widths}
+            visible={visible}
+            nextTaskId="t-build-2"
+          />
+          <TaskListRow
+            task={second}
+            level={2}
+            widths={widths}
+            visible={visible}
+            prevTaskId="t-build-1"
+          />
         </BuildModeProvider>
       );
     }
@@ -449,6 +490,7 @@ describe('TaskListRow — build-mode keyboard', () => {
           <Wrapper />
         </QueryClientProvider>
       </MemoryRouter>,
+      { container: treegridHost() },
     );
     const c = capture as { current: Captured };
     act(() => c.current.focus.focusRow('t-build-1'));
@@ -482,7 +524,8 @@ describe('TaskListRow — build-mode keyboard', () => {
         [focus],
       );
       capture.current = {
-        api, focus,
+        api,
+        focus,
         indent: stableSpies.indent,
         outdent: stableSpies.outdent,
         insertBelow: stableSpies.insertBelow,
@@ -500,8 +543,20 @@ describe('TaskListRow — build-mode keyboard', () => {
       const first: Task = { ...baseTask, id: 't-build-0', wbs: '1.1', name: 'Site prep' };
       return (
         <BuildModeProvider api={api}>
-          <TaskListRow task={first} level={2} widths={widths} visible={visible} nextTaskId="t-build-1" />
-          <TaskListRow task={baseTask} level={2} widths={widths} visible={visible} prevTaskId="t-build-0" />
+          <TaskListRow
+            task={first}
+            level={2}
+            widths={widths}
+            visible={visible}
+            nextTaskId="t-build-1"
+          />
+          <TaskListRow
+            task={baseTask}
+            level={2}
+            widths={widths}
+            visible={visible}
+            prevTaskId="t-build-0"
+          />
         </BuildModeProvider>
       );
     }
@@ -511,6 +566,7 @@ describe('TaskListRow — build-mode keyboard', () => {
           <Wrapper />
         </QueryClientProvider>
       </MemoryRouter>,
+      { container: treegridHost() },
     );
     const c = capture as { current: Captured };
     act(() => c.current.focus.focusRow('t-build-1'));
@@ -655,7 +711,9 @@ describe('TaskListRow — build-mode context menu', () => {
     fireEvent.contextMenu(screen.getByRole('row'), { clientX: 50, clientY: 50 });
     // menuitemcheckbox, not menuitem: aria-pressed is not valid on a menuitem, so
     // aria-checked is the menu-scoped equivalent of the toggle state.
-    expect(screen.getByRole('menuitemcheckbox', { name: /Convert to milestone/ })).not.toBeChecked();
+    expect(
+      screen.getByRole('menuitemcheckbox', { name: /Convert to milestone/ }),
+    ).not.toBeChecked();
   });
 
   it('refuses on a summary row and states why', () => {
@@ -669,7 +727,9 @@ describe('TaskListRow — build-mode context menu', () => {
     expect(item).toBeDisabled();
     // The reason is on screen too, not only in the accessible name.
     expect(
-      screen.getByText('A phase cannot be a milestone — its dates roll up from the work inside it.'),
+      screen.getByText(
+        'A phase cannot be a milestone — its dates roll up from the work inside it.',
+      ),
     ).toBeInTheDocument();
     fireEvent.click(item);
     expect(c.current.convertToMilestone).not.toHaveBeenCalled();
@@ -747,6 +807,7 @@ describe('TaskListRow — pending-mutation guards (#806)', () => {
           <Wrapper ids={pendingIds} />
         </QueryClientProvider>
       </MemoryRouter>,
+      { container: treegridHost() },
     );
     return { capture: capture as { current: { focus: UseScheduleFocusReturn } }, ...utils };
   }
@@ -765,16 +826,21 @@ describe('TaskListRow — pending-mutation guards (#806)', () => {
     // Render without pending → open menu → re-render with pending → menu closes.
     const { rerender } = render(
       <MemoryRouter initialEntries={['/projects/p1/schedule']}>
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
           <PendingHarness pending={false} />
         </QueryClientProvider>
       </MemoryRouter>,
+      { container: treegridHost() },
     );
     fireEvent.contextMenu(screen.getByRole('row'), { clientX: 50, clientY: 50 });
     expect(screen.getByRole('menu', { name: 'Row actions' })).toBeInTheDocument();
     rerender(
       <MemoryRouter initialEntries={['/projects/p1/schedule']}>
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
           <PendingHarness pending={true} />
         </QueryClientProvider>
       </MemoryRouter>,
@@ -1121,7 +1187,6 @@ describe('TaskListRow — the nudges reserve their space at rest (#3026)', () =>
     expect(lane).not.toHaveAttribute('aria-hidden');
     expect(lane.contains(screen.getByRole('button', { name: /Indent Foundation/ }))).toBe(true);
   });
-
 });
 
 describe('TaskListRow — the ◆ milestone toggle is the cluster\u2019s third control (#3257)', () => {
@@ -1264,9 +1329,7 @@ describe('TaskListRow — insert lands where its position implies (#2957)', () =
 
   it('is absent without edit rights (rule 302)', () => {
     renderHarness({ task: { ...baseTask, canEdit: false } });
-    expect(
-      screen.queryByRole('button', { name: /Insert an item below/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Insert an item below/ })).not.toBeInTheDocument();
   });
 });
 

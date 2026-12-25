@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimesheetReportRow, TimesheetReportWeek } from '@/api/types';
 import { TimesheetApprovalQueue } from './TimesheetApprovalQueue';
 import { localTodayIso, mondayOf } from './weekModel';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('@/api/client', () => ({ apiClient: api }));
@@ -103,6 +104,7 @@ describe('TimesheetApprovalQueue', () => {
     fireEvent.click(await screen.findByTestId('queue-row-1'));
     fireEvent.click(await screen.findByRole('button', { name: 'Return with reason' }));
     const dialog = screen.getByRole('dialog');
+    await expectNoAxeViolations();
     const confirm = within(dialog).getByRole('button', { name: 'Return week' });
     expect(confirm).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: '   ' } });

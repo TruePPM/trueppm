@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { BuildModeCheatsheet } from './BuildModeCheatsheet';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('BuildModeCheatsheet — visibility', () => {
   it('renders nothing when closed', () => {

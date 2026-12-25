@@ -176,19 +176,19 @@ function DrawerBody({
                   Contributing tasks ({taskIds.length})
                 </h3>
                 {tasksLoading ? (
-                  <ul
+                  <div
                     role="status"
                     className="space-y-1.5"
                     aria-busy="true"
                     aria-label="Loading contributing tasks"
                   >
                     {taskIds.map((taskId) => (
-                      <li
+                      <div
                         key={taskId}
                         className="h-9 rounded bg-neutral-surface-raised motion-safe:animate-pulse"
                       />
                     ))}
-                  </ul>
+                  </div>
                 ) : (
                   <ul className="space-y-1.5">
                     {taskIds.map((taskId) => {

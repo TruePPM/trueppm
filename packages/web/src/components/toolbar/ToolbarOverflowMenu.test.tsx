@@ -1,16 +1,15 @@
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ToolbarOverflowMenu, type ToolbarOverflowItem } from './ToolbarOverflowMenu';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function actionItem(id: string, onSelect = vi.fn(), disabled = false): ToolbarOverflowItem {
   return { kind: 'action', id, label: `Action ${id}`, onSelect, disabled };
 }
 
-function checkboxItem(
-  id: string,
-  checked = false,
-  onChange = vi.fn(),
-): ToolbarOverflowItem {
+function checkboxItem(id: string, checked = false, onChange = vi.fn()): ToolbarOverflowItem {
   return { kind: 'checkbox', id, label: `Toggle ${id}`, checked, onChange };
 }
 
@@ -34,9 +33,7 @@ describe('<ToolbarOverflowMenu>', () => {
   });
 
   it('uses a custom aria-label when triggerAriaLabel is set', () => {
-    render(
-      <ToolbarOverflowMenu items={[actionItem('a')]} triggerAriaLabel="Schedule overflow" />,
-    );
+    render(<ToolbarOverflowMenu items={[actionItem('a')]} triggerAriaLabel="Schedule overflow" />);
     fireEvent.click(screen.getByRole('button', { name: 'Schedule overflow' }));
     expect(screen.getByRole('menu', { name: 'Schedule overflow' })).toBeInTheDocument();
   });
@@ -63,9 +60,7 @@ describe('<ToolbarOverflowMenu>', () => {
 
   it('ignores activation when an item is disabled', () => {
     const onSelect = vi.fn();
-    render(
-      <ToolbarOverflowMenu items={[actionItem('a', onSelect, true)]} />,
-    );
+    render(<ToolbarOverflowMenu items={[actionItem('a', onSelect, true)]} />);
     fireEvent.click(screen.getByRole('button', { name: 'More options' }));
     const item = screen.getByRole('menuitem', { name: 'Action a' });
     expect(item).toBeDisabled();
@@ -74,9 +69,7 @@ describe('<ToolbarOverflowMenu>', () => {
   });
 
   it('opens with ArrowDown and focuses the first item', () => {
-    render(
-      <ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />,
-    );
+    render(<ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />);
     const trigger = screen.getByRole('button', { name: 'More options' });
     act(() => {
       trigger.focus();
@@ -86,9 +79,7 @@ describe('<ToolbarOverflowMenu>', () => {
   });
 
   it('navigates items with ArrowDown / ArrowUp and wraps at the ends', () => {
-    render(
-      <ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />,
-    );
+    render(<ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />);
     const trigger = screen.getByRole('button', { name: 'More options' });
     fireEvent.click(trigger);
     const menu = screen.getByRole('menu');
@@ -103,9 +94,7 @@ describe('<ToolbarOverflowMenu>', () => {
   });
 
   it('jumps to first and last with Home and End', () => {
-    render(
-      <ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />,
-    );
+    render(<ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />);
     fireEvent.click(screen.getByRole('button', { name: 'More options' }));
     const menu = screen.getByRole('menu');
     fireEvent.keyDown(menu, { key: 'End' });
@@ -180,7 +169,14 @@ describe('<ToolbarOverflowMenu> — branch coverage (#2459)', () => {
   // rect wide enough that 'right' and 'left' resolve to different offsets.
   it('anchors the popover to the right edge of the trigger by default', () => {
     vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      x: 700, y: 100, top: 100, bottom: 128, left: 700, right: 800, width: 100, height: 28,
+      x: 700,
+      y: 100,
+      top: 100,
+      bottom: 128,
+      left: 700,
+      right: 800,
+      width: 100,
+      height: 28,
       toJSON: () => {},
     });
     render(<ToolbarOverflowMenu items={[actionItem('a')]} width={200} />);
@@ -192,7 +188,14 @@ describe('<ToolbarOverflowMenu> — branch coverage (#2459)', () => {
 
   it('anchors the popover to the left edge of the trigger when align="left"', () => {
     vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      x: 700, y: 100, top: 100, bottom: 128, left: 700, right: 800, width: 100, height: 28,
+      x: 700,
+      y: 100,
+      top: 100,
+      bottom: 128,
+      left: 700,
+      right: 800,
+      width: 100,
+      height: 28,
       toJSON: () => {},
     });
     render(<ToolbarOverflowMenu items={[actionItem('a')]} align="left" width={200} />);
@@ -208,7 +211,14 @@ describe('<ToolbarOverflowMenu> — branch coverage (#2459)', () => {
     // negative left offset — clipped by the viewport/clipping ancestor — since
     // the old `right-0` CSS anchor never accounted for available room.
     vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      x: 20, y: 100, top: 100, bottom: 128, left: 20, right: 90, width: 70, height: 28,
+      x: 20,
+      y: 100,
+      top: 100,
+      bottom: 128,
+      left: 20,
+      right: 90,
+      width: 70,
+      height: 28,
       toJSON: () => {},
     });
     render(<ToolbarOverflowMenu items={[actionItem('a')]} width={220} />);
@@ -259,9 +269,7 @@ describe('<ToolbarOverflowMenu> — branch coverage (#2459)', () => {
   });
 
   it('draws the check glyph only for a checked checkbox item', () => {
-    render(
-      <ToolbarOverflowMenu items={[checkboxItem('on', true), checkboxItem('off', false)]} />,
-    );
+    render(<ToolbarOverflowMenu items={[checkboxItem('on', true), checkboxItem('off', false)]} />);
     fireEvent.click(screen.getByRole('button', { name: 'More options' }));
     const checked = screen.getByRole('menuitemcheckbox', { name: /Toggle on/ });
     const unchecked = screen.getByRole('menuitemcheckbox', { name: /Toggle off/ });
@@ -282,7 +290,14 @@ describe('<ToolbarOverflowMenu> — branch coverage (#2459)', () => {
     render(
       <ToolbarOverflowMenu
         items={[
-          { kind: 'checkbox', id: 'b', label: 'Toggle b', checked: false, onChange, disabled: true },
+          {
+            kind: 'checkbox',
+            id: 'b',
+            label: 'Toggle b',
+            checked: false,
+            onChange,
+            disabled: true,
+          },
         ]}
       />,
     );
@@ -295,9 +310,7 @@ describe('<ToolbarOverflowMenu> — branch coverage (#2459)', () => {
   });
 
   it('keeps exactly one item in the tab order as the active index moves', () => {
-    render(
-      <ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />,
-    );
+    render(<ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />);
     fireEvent.click(screen.getByRole('button', { name: 'More options' }));
     const tabIndexes = () =>
       screen.getAllByRole('menuitem').map((el) => el.getAttribute('tabindex'));
@@ -308,9 +321,7 @@ describe('<ToolbarOverflowMenu> — branch coverage (#2459)', () => {
   });
 
   it('opens with ArrowUp on the trigger and focuses the last item', () => {
-    render(
-      <ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />,
-    );
+    render(<ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />);
     const trigger = screen.getByRole('button', { name: 'More options' });
     act(() => {
       trigger.focus();
@@ -408,9 +419,7 @@ describe('<ToolbarOverflowMenu> — branch coverage (#2459)', () => {
   });
 
   it('reopens at the first item after being navigated and closed', () => {
-    render(
-      <ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />,
-    );
+    render(<ToolbarOverflowMenu items={[actionItem('a'), actionItem('b'), actionItem('c')]} />);
     const trigger = screen.getByRole('button', { name: 'More options' });
     fireEvent.click(trigger);
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'End' });

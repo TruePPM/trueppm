@@ -67,6 +67,8 @@ export function BacklogListRow({
   const overflowTags = item.tags.length - visibleTags.length;
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    // Keys from a control nested inside belong to that control.
+    if (e.target !== e.currentTarget) return;
     // Alt+ArrowUp/Down is the keyboard-operable reorder alternative to native DnD
     // (WCAG 2.1.1). Alt keeps it clear of the row's own Enter/Space select and of
     // page/scroll arrow behavior.

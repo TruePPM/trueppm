@@ -15,6 +15,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { RosterPage } from './RosterPage';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 const { getMock, postMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
@@ -66,10 +67,11 @@ function openSheet() {
 describe('RosterPage — mobile add sheet dismissal (#2164)', () => {
   beforeEach(() => setViewport('sm'));
 
-  it('dismisses the sheet when Cancel is tapped', () => {
+  it('dismisses the sheet when Cancel is tapped', async () => {
     render(<RosterPage />, { wrapper });
     openSheet();
     expect(screen.getByRole('dialog', { name: 'Add team member' })).toBeInTheDocument();
+    await expectNoAxeViolations();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog', { name: 'Add team member' })).not.toBeInTheDocument();

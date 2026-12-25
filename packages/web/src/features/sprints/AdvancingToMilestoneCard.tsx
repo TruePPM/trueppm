@@ -266,6 +266,7 @@ function RollupBlock({
   );
   return (
     <div
+      role="group"
       className="flex flex-col gap-1"
       aria-label={`Milestone progress ${Math.round(percent)} percent`}
     >
@@ -335,6 +336,7 @@ function VarianceChip({ days, planLabel, onCriticalPath, totalFloatDays }: Varia
 
   return (
     <span
+      role="img"
       className={`tppm-mono inline-flex self-start items-center px-2 py-0.5 rounded border bg-transparent text-xs ${varianceToneChipClass(tone)}`}
       aria-label={ariaLabel}
     >
@@ -457,8 +459,11 @@ function DaysOutChip({ targetIso }: { targetIso: string }) {
   }
   return (
     <span
+      role="img"
       className={`tppm-mono inline-flex items-center px-2 py-0.5 rounded border bg-transparent text-xs ${className}`}
-      aria-label={`${days} days until milestone`}
+      aria-label={
+        days < 0 ? `${Math.abs(days)} days overdue for milestone` : `${days} days until milestone`
+      }
     >
       {label}
     </span>

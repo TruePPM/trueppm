@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/utils';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_OWNER, ROLE_VIEWER } from '@/lib/roles';
 import type { TaskBaselineResult, BaselineComparison } from '@/hooks/useTaskBaseline';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // Mocks — the tab composes three hooks (task baseline, current role, create
@@ -178,7 +181,9 @@ describe('BaselineTab — capture flow', () => {
   it('captures and toasts success when online, closing the dialog', async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-    createMut.mutate = vi.fn<CaptureMutate>((_body, opts) => opts.onSuccess({ name: 'Baseline 3' }));
+    createMut.mutate = vi.fn<CaptureMutate>((_body, opts) =>
+      opts.onSuccess({ name: 'Baseline 3' }),
+    );
     setQuery({ data: { has_baseline: false } });
     render();
     await user.click(screen.getByRole('button', { name: 'Capture baseline' }));
@@ -248,7 +253,9 @@ describe('BaselineTab — comparison table', () => {
   });
 
   it('renders a zero delta as a plain "0d" (an on-plan value, not a placeholder)', () => {
-    setQuery({ data: comparison({ duration_delta: 0, start_delta_days: 5, finish_delta_days: 5 }) });
+    setQuery({
+      data: comparison({ duration_delta: 0, start_delta_days: 5, finish_delta_days: 5 }),
+    });
     render();
     expect(screen.getByText('0d')).toBeInTheDocument();
   });

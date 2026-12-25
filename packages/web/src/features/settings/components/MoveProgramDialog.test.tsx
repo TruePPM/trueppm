@@ -4,6 +4,9 @@ import { type ComponentProps } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MoveProgramDialog } from './MoveProgramDialog';
 import { ROLE_ADMIN, ROLE_MEMBER } from '@/lib/roles';
+import { auditDialogsAfterEach, expectNoAxeViolations } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Mutable, hoisted programs result so individual tests can flip to loading /
 // empty (vi.mock is hoisted above the file, so it cannot close over a plain let).
@@ -113,7 +116,9 @@ describe('MoveProgramDialog', () => {
   });
 
   it('surfaces the server error verbatim', () => {
-    setup({ error: 'You need at least Program Manager role on ‘Apollo’ to add this project to it.' });
+    setup({
+      error: 'You need at least Program Manager role on ‘Apollo’ to add this project to it.',
+    });
     expect(screen.getByRole('alert')).toHaveTextContent(/Program Manager role on ‘Apollo’/);
   });
 
@@ -140,5 +145,17 @@ describe('MoveProgramDialog', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(within(dialog).getByText('Move to a program')).toBeInTheDocument();
+  });
+});
+
+describe('MoveProgramDialog — axe (#2211)', () => {
+  it.each([
+    ['with destinations', () => undefined],
+    ['while loading', () => (programsState.current = { data: undefined, isLoading: true })],
+    ['with no destination', () => (programsState.current = { data: [], isLoading: false })],
+  ])('has no violations %s', async (_state, arrange) => {
+    arrange();
+    setup();
+    await expectNoAxeViolations();
   });
 });

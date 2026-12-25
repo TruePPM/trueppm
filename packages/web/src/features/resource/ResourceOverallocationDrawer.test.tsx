@@ -8,6 +8,9 @@ import {
   ResourceOverallocationDrawer,
   type OverallocationTarget,
 } from './ResourceOverallocationDrawer';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Control the responsive shell. The #2148 fix renders exactly ONE shell per
 // breakpoint (rule 211) instead of CSS-hiding a second copy, so this mock lets us

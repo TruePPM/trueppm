@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DrivingChainNode, ScheduleDrivingChain } from '@/api/types';
 import { buildWhyCriticalView } from './whyCriticalModel';
 import { WhyCriticalNetworkDialog } from './WhyCriticalNetworkDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function node(p: Partial<DrivingChainNode> & { task_id: string; name: string }): DrivingChainNode {
   return {

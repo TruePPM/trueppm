@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { requestSlipReason } from '@/stores/slipReasonPromptStore';
 import { isSlipReasonRequired } from '@/api/conflict';
 import { SlipReasonDialog } from './SlipReasonDialog';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 describe('SlipReasonDialog (ADR-1485 D1)', () => {
   it('renders nothing until a reason is requested', () => {
@@ -17,6 +18,7 @@ describe('SlipReasonDialog (ADR-1485 D1)', () => {
       pending = requestSlipReason();
     });
     const submit = screen.getByRole('button', { name: 'Move it' });
+    await expectNoAxeViolations();
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: '  Vendor late  ' } });
     fireEvent.click(submit);

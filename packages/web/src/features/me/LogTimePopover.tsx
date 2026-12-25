@@ -157,6 +157,7 @@ export function LogTimePopover({ task, onClose }: Props) {
         >
           <span className="truncate">Log time · {displayId(task)}</span>
           <span
+            role="group"
             aria-live="polite"
             className="tppm-mono text-base font-bold normal-case tracking-normal
             text-neutral-text-primary"

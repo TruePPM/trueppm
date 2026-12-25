@@ -55,6 +55,7 @@ export function ResourceCell({
     <>
       {hours > 0 && (
         <div
+          role="group"
           className={`w-4 rounded-chip ${LOAD_BAR_CLASS[color]} opacity-90`}
           style={{ height: `${(barHeight / 120) * 24}px` }}
           aria-label={isOverallocated ? undefined : loadText}

@@ -4,6 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { ProgramArchivePage } from './ProgramArchivePage';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Transfer sponsorship and Split program are both wired (issue 967); the only
 // remaining disabled lifecycle placeholder is Export project (async bundle).

@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
 import { BoardFilterControl, BoardFilterChips } from './BoardFilterControl';
 import { EMPTY_FACETS, UNASSIGNED, type FacetFilters } from './boardFacets';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const ASSIGNEES = [
   { resourceId: 'r1', name: 'Alice' },

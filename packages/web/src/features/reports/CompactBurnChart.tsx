@@ -30,7 +30,11 @@ export function CompactBurnChart({
   } = compactBurnCaption({ sprint, metric, points, sprintHasNoRealData });
 
   return (
-    <div className="flex flex-col items-end gap-1" aria-label={`${iterationLabel} burndown`}>
+    <div
+      role="group"
+      className="flex flex-col items-end gap-1"
+      aria-label={`${iterationLabel} burndown`}
+    >
       <div className="w-[220px] h-[64px]">
         {isLoading ? (
           <div

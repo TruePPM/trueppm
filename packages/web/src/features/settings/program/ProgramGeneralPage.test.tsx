@@ -8,6 +8,9 @@ import { useSettingsSaveStore } from '../hooks/useSettingsSaveStore';
 import type { ProgramExportJob } from '../hooks/useProgramExport';
 import type { Program } from '@/api/types';
 import { ROLE_VIEWER } from '@/lib/roles';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useProgram = vi.fn();
 const mutateAsync = vi.fn();

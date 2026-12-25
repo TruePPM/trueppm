@@ -6,6 +6,9 @@ import {
   ScheduleToolbarV2,
   type ScheduleToolbarV2Props,
 } from './ScheduleToolbarV2';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 vi.mock('../ZoomControl', () => ({
   ZoomControl: ({ collapsed }: { collapsed?: boolean }) => (

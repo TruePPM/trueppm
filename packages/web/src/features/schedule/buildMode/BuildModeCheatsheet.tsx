@@ -239,7 +239,7 @@ export function BuildModeCheatsheet({ open, onClose }: BuildModeCheatsheetProps)
 
         <dl className="space-y-4">
           {SECTIONS.map((section) => (
-            <section key={section.title}>
+            <div key={section.title}>
               <dt className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary mb-2">
                 {section.title}
               </dt>
@@ -265,7 +265,7 @@ export function BuildModeCheatsheet({ open, onClose }: BuildModeCheatsheetProps)
                   ))}
                 </ul>
               </dd>
-            </section>
+            </div>
           ))}
         </dl>
 

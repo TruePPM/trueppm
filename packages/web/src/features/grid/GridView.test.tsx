@@ -175,6 +175,9 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
 }));
 
 import { BulkRestoreError, BulkRowRejectedError } from '@/hooks/useTaskMutations';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 const bulkDeleteMutate = vi.fn();
 const bulkRestoreMutate = vi.fn();
 vi.mock('@/hooks/useTaskMutations', () => ({
@@ -310,7 +313,9 @@ async function renderGridWithRouter(initialEntries: string[] = ['/']) {
   const { GridView } = await import('./GridView');
   const router = createMemoryRouter([{ path: '*', element: <GridView /> }], { initialEntries });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -998,7 +1003,9 @@ describe('GridView — bulk restore result toasts (#2078)', () => {
     const user = userEvent.setup();
     await renderGrid();
     await deleteThenUndo(user);
-    expect(await screen.findByText(/restored 1 of \d+ tasks — 1 couldn't be restored/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/restored 1 of \d+ tasks — 1 couldn't be restored/i),
+    ).toBeInTheDocument();
   });
 });
 
@@ -1058,7 +1065,14 @@ describe('GridView — label facet (#2383)', () => {
     projectMethodology = 'HYBRID';
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
     labelsMock = [
-      { id: 'l1', name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
+      {
+        id: 'l1',
+        name: 'Needs review',
+        color: 'teal',
+        position: 0,
+        serverVersion: 1,
+        taskCount: 0,
+      },
       { id: 'l2', name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
     ];
   });
@@ -1072,7 +1086,9 @@ describe('GridView — label facet (#2383)', () => {
     await renderGrid(['/projects/proj-1/grid?fl=l1']);
     expect(await screen.findByRole('button', { name: /Label: Needs review/ })).toBeInTheDocument();
     // The chip strip mounts for a label-only filter.
-    expect(screen.getByRole('button', { name: 'Remove filter: label Needs review' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove filter: label Needs review' }),
+    ).toBeInTheDocument();
   });
 
   it('is purely additive — an existing ?owner=&status= link is unaffected', async () => {
@@ -1111,7 +1127,14 @@ describe('GridView — Owner and Status facets (#2387)', () => {
     projectMethodology = 'HYBRID';
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
     labelsMock = [
-      { id: 'l1', name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
+      {
+        id: 'l1',
+        name: 'Needs review',
+        color: 'teal',
+        position: 0,
+        serverVersion: 1,
+        taskCount: 0,
+      },
       { id: 'l2', name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
     ];
     resourcePoolMock = [
@@ -1235,7 +1258,14 @@ describe('GridView — no project in scope', () => {
     projectAgileFeatures = false;
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
     labelsMock = [
-      { id: 'l1', name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
+      {
+        id: 'l1',
+        name: 'Needs review',
+        color: 'teal',
+        position: 0,
+        serverVersion: 1,
+        taskCount: 0,
+      },
     ];
     useTaskDrawerStore.setState({ task: null, projectId: null });
   });
@@ -1298,7 +1328,9 @@ describe('GridView — no project in scope', () => {
     await user.click(await screen.findByRole('button', { name: /^delete$/i }));
     // handleDeleteClick bails on the missing project, so the confirm strip that
     // would 404 on submit never replaces the toolbar.
-    expect(screen.queryByRole('alertdialog', { name: /confirm deletion/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -1465,21 +1497,27 @@ describe('GridView — confirm strip focus handoff (#3445, web rule 368)', () =>
     act(() => {
       vi.advanceTimersByTime(5_000);
     });
-    expect(screen.queryByRole('alertdialog', { name: /confirm deletion/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
+    ).not.toBeInTheDocument();
     expect(deleteButton()).toHaveFocus();
   });
 
   it('hands focus to the bulk Delete button when Cancel is clicked', async () => {
     await armTheStrip();
     fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
-    expect(screen.queryByRole('alertdialog', { name: /confirm deletion/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
+    ).not.toBeInTheDocument();
     expect(deleteButton()).toHaveFocus();
   });
 
   it('hands focus to the bulk Delete button when Escape closes the strip', async () => {
     const strip = await armTheStrip();
     fireEvent.keyDown(strip, { key: 'Escape' });
-    expect(screen.queryByRole('alertdialog', { name: /confirm deletion/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
+    ).not.toBeInTheDocument();
     expect(deleteButton()).toHaveFocus();
   });
 
@@ -1501,7 +1539,9 @@ describe('GridView — confirm strip focus handoff (#3445, web rule 368)', () =>
     act(() => {
       vi.advanceTimersByTime(6_000);
     });
-    expect(screen.queryByRole('alertdialog', { name: /confirm deletion/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('alertdialog', { name: /confirm deletion/i }),
+    ).not.toBeInTheDocument();
     expect(elsewhere).toHaveFocus();
     expect(deleteButton()).not.toHaveFocus();
   });
@@ -1634,7 +1674,14 @@ describe('GridView — facet panel dismissal', () => {
     projectMethodology = 'HYBRID';
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
     labelsMock = [
-      { id: 'l1', name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
+      {
+        id: 'l1',
+        name: 'Needs review',
+        color: 'teal',
+        position: 0,
+        serverVersion: 1,
+        taskCount: 0,
+      },
     ];
   });
 
@@ -1740,7 +1787,14 @@ describe('GridView — label chip and settings route', () => {
     projectMethodology = 'HYBRID';
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
     labelsMock = [
-      { id: 'l1', name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
+      {
+        id: 'l1',
+        name: 'Needs review',
+        color: 'teal',
+        position: 0,
+        serverVersion: 1,
+        taskCount: 0,
+      },
       { id: 'l2', name: 'Blocked', color: 'rose', position: 1, serverVersion: 1, taskCount: 0 },
     ];
   });
@@ -1756,13 +1810,17 @@ describe('GridView — label chip and settings route', () => {
     expect(
       screen.queryByRole('button', { name: 'Remove filter: label Needs review' }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Remove filter: label Blocked' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove filter: label Blocked' }),
+    ).toBeInTheDocument();
   });
 
   it('announces the plural label count once the selection settles', async () => {
     await renderGrid(['/projects/proj-1/grid?fl=l1,l2']);
     // Debounced (600ms) so a burst of toggles reads once, as a shape: "2 labels".
-    expect(await screen.findByText(/0 of 3 rows — 2 labels/, undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(
+      await screen.findByText(/0 of 3 rows — 2 labels/, undefined, { timeout: 3000 }),
+    ).toBeInTheDocument();
   });
 
   it('routes to label settings from the empty label panel', async () => {
@@ -1788,7 +1846,14 @@ describe('GridView — zero-result diagnosis drops (#2387)', () => {
     projectMethodology = 'HYBRID';
     scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
     labelsMock = [
-      { id: 'l1', name: 'Needs review', color: 'teal', position: 0, serverVersion: 1, taskCount: 0 },
+      {
+        id: 'l1',
+        name: 'Needs review',
+        color: 'teal',
+        position: 0,
+        serverVersion: 1,
+        taskCount: 0,
+      },
     ];
   });
 

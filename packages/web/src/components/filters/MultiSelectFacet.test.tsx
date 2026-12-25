@@ -13,6 +13,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MultiSelectFacet, SEARCH_THRESHOLD } from './MultiSelectFacet';
 import type { FacetOptionGroup } from './MultiSelectFacet';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 type FacetProps = ComponentProps<typeof MultiSelectFacet>;
 type HarnessProps = Partial<Omit<FacetProps, 'open' | 'onOpenChange' | 'selected' | 'onChange'>> & {
@@ -204,7 +207,7 @@ describe('MultiSelectFacet — keyboard exits', () => {
 
     // No option to land on — the field keeps focus and the panel stays open.
     expect(search).toHaveFocus();
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('ArrowUp from the first option returns to the search field', async () => {

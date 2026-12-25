@@ -277,6 +277,8 @@ function StoryRow({
         if (!dragging) onOpen(story);
       }}
       onKeyDown={(e) => {
+        // Only the row itself: Enter/Space on a nested button is that button's.
+        if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onOpen(story);

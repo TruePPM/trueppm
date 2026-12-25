@@ -523,7 +523,7 @@ $IS_PRERELEASE && echo "  (pre-release)"
 # features as available. check-version-status.sh then PASSES, because it
 # polices the reverse direction. Nothing downstream catches it.
 #
-# The rule (CLAUDE.md "Version-status tense", roadmap "## Shipped" header):
+# The rule (.claude/rules/docs.md "Version-status tense", roadmap "## Shipped" header):
 # 0.X is promoted when the release line reaches the maturity that version
 # promises — for 0.4, the first `beta` tag — and alpha prereleases on the way
 # to that milestone do not promote it. The guard enforces the alpha half of
@@ -968,7 +968,7 @@ bash scripts/rotate-scheduler-changelog.sh "$NEW_PEP440" "$CURRENT_PEP440" "$TOD
 # :::note[Ships in 0.X] / :::caution[Ships in 0.X] / "Coming in 0.X" callout
 # for that version documents something that is no longer true — the same
 # misinformation the version-status gate polices, in the other direction
-# (CLAUDE.md "Version-status tense": delete the callout once 0.X ships). 57
+# (.claude/rules/docs.md "Version-status tense": delete the callout once 0.X ships). 57
 # such callouts across 44 pages made that a release-day chore easy to skip
 # (#2694), so it runs here instead of by hand.
 #

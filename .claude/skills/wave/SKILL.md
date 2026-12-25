@@ -231,6 +231,12 @@ named. Include:
   implements a requirement that may already have been superseded, and
   `completeness-check` then reports the branch as missing it.
 - Its worktree path, and the instruction to `cd` there and `source .envrc` first.
+- The `.claude/rules/*.md` files whose `paths:` match the files it will touch, as paths
+  in its worktree, with the instruction to Read them before editing. A worktree is a
+  sibling of the directory this session started in, so Claude Code loads none of them
+  there on its own (`docs/harness/claude-rules-loading.md`). Nested `CLAUDE.md` files do
+  not load there either: name `packages/api/CLAUDE.md` for `packages/api/**`, and
+  `packages/web/CLAUDE.md` for `packages/web/**`, the same way.
 - The specific files or symbols to start from, if the issue names them.
 - The exact gates that apply to this diff (from the `CLAUDE.md` fast-path table),
   and which are `n/a`, so the agent does not run the whole battery.

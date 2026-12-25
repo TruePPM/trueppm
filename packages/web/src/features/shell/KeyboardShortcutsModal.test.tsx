@@ -1,6 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('KeyboardShortcutsModal', () => {
   it('focuses the close button on open', () => {

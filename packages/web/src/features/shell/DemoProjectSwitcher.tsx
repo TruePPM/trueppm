@@ -79,18 +79,14 @@ export function DemoProjectSwitcher() {
         },
       ]}
       footer={
-        isAdmin === true && project.program_detail ? (
-          <button
-            type="button"
-            onClick={() => void navigate(`/programs/${project.program_detail?.id ?? ''}`)}
-            className="w-full px-3 py-2 text-left text-xs text-neutral-text-secondary
-              hover:bg-neutral-surface-raised hover:text-neutral-text-primary
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset
-              focus-visible:ring-brand-primary"
-          >
-            Manage demo data
-          </button>
-        ) : undefined
+        isAdmin === true && project.program_detail
+          ? {
+              kind: 'action',
+              id: 'manage-demo-data',
+              label: 'Manage demo data',
+              onSelect: () => void navigate(`/programs/${project.program_detail?.id ?? ''}`),
+            }
+          : undefined
       }
     />
   );

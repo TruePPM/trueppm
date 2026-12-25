@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithRouter } from '@/test/utils';
 import { NotificationPanel } from './NotificationPanel';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useNotificationsMock = vi.hoisted(() => vi.fn());
 const useMarkAllReadMock = vi.hoisted(() => vi.fn());

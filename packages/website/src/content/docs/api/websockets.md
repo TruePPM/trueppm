@@ -455,6 +455,23 @@ no recalculation, and dispatches no `task.updated` webhook only when no stored f
 changes at all, derived fields included. Re-sending a value the task already holds
 can still change a derived field, and that write is announced as a change.
 
+### How strong the payload guarantee is
+
+WebSocket frames carry a weaker guarantee than REST responses. No schema describes
+their payloads, and neither the server nor the web client validates a frame at
+runtime, so parse payloads defensively: ignore keys you do not know and treat a
+missing key as "refetch".
+
+:::note[Ships in 0.5]
+From 0.5, the project's own build will fail when the bundled web client reads a
+payload key that no broadcast site of that event sends, which catches a server-side
+rename before release.
+:::
+
+That check does not protect an integrator's client. It also does not see a rename at
+only one of several sites that emit an event, nested keys such as the fields inside
+`task_dates_updated.tasks`, value types, or a key that only some code paths send.
+
 ## WebSocket ↔ webhook event taxonomy
 
 The *same* domain event uses two different naming conventions depending on the

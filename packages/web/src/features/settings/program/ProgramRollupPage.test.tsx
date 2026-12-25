@@ -11,6 +11,9 @@ import type {
   RollupKpi,
   UnavailableKpiReason,
 } from './useProgramRollupConfig';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 interface MutateHandlers {
   onSuccess?: () => void;
@@ -188,10 +191,14 @@ describe('ProgramRollupPage (settings)', () => {
     // No interactive switch — the on/off value + provenance is shown instead (ADR-0133).
     expect(screen.queryByRole('switch', { name: 'Schedule health' })).toBeNull();
     expect(
-      screen.getByLabelText('Schedule health: On, managed by the program manager or above. View only.'),
+      screen.getByLabelText(
+        'Schedule health: On, managed by the program manager or above. View only.',
+      ),
     ).toBeInTheDocument();
     expect(
-      screen.getByLabelText('At-risk tasks: Off, managed by the program manager or above. View only.'),
+      screen.getByLabelText(
+        'At-risk tasks: Off, managed by the program manager or above. View only.',
+      ),
     ).toBeInTheDocument();
     // Aggregation policy renders read-only too.
     expect(
@@ -213,7 +220,9 @@ describe('ProgramRollupPage (settings)', () => {
     });
     renderPage();
 
-    const pill = screen.getByTitle('This program is closed and cannot be modified. Reopen it first.');
+    const pill = screen.getByTitle(
+      'This program is closed and cannot be modified. Reopen it first.',
+    );
     expect(pill).toHaveTextContent(/Read-only — program closed/i);
     expect(screen.queryByRole('switch', { name: 'Schedule health' })).toBeNull();
     expect(
@@ -822,9 +831,7 @@ describe('ProgramRollupPage (settings)', () => {
       useProgramRollup.mockReturnValue({ data: undefined, isLoading: false, isError: true });
       renderPage();
       const preview = screen.getByRole('region', { name: 'Preview' });
-      expect(within(preview).getByRole('alert')).toHaveTextContent(
-        "Couldn't load the preview.",
-      );
+      expect(within(preview).getByRole('alert')).toHaveTextContent("Couldn't load the preview.");
     });
 
     it('renders the panel chrome and nothing else when the rollup resolves empty', () => {
