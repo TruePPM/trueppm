@@ -166,7 +166,7 @@ rm -f "$calls"
 
 # Wiring the stubs cannot see: the drill uses kill_primary, uncordons only after
 # the promotion poll, and uncordons on every exit after the diagnostics.
-line_of() { grep -nF -- "$1" "$DRILL" | head -n 1 | cut -d: -f1; }
+line_of() { grep -nF -- "$1" "$DRILL" | sed -n 1p | cut -d: -f1; }
 kill_line="$(line_of 'kill_primary "$VALKEY_NS" "$old_primary"')"
 promoted_line="$(line_of 'poll_until "$FAILOVER_WINDOW" "$POLL_INTERVAL" promoted')"
 uncordon_line="$(line_of 'uncordon_nodes || fail')"
@@ -174,7 +174,7 @@ rejoin_line="$(line_of 'kubectl rollout status "statefulset/${VALKEY_STS}"')"
 [ "${kill_line:-0}" -gt 0 ] && [ "$kill_line" -lt "${promoted_line:-0}" ] \
   && [ "$promoted_line" -lt "${uncordon_line:-0}" ] && [ "$uncordon_line" -lt "${rejoin_line:-0}" ]
 check "order: kill, promotion, uncordon, rejoin" 0 $?
-grep -A4 'dump_diagnostics$' "$DRILL" | grep -q 'uncordon_nodes || true'; check "on_exit uncordons after the diagnostics" 0 $?
+grep -q 'uncordon_nodes || true' <<<"$(grep -A4 'dump_diagnostics$' "$DRILL")"; check "on_exit uncordons after the diagnostics" 0 $?
 
 [ "$failures" -eq 0 ] && echo "all passed" && exit 0
 echo "$failures failed"; exit 1
