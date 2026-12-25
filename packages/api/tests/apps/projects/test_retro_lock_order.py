@@ -552,6 +552,33 @@ def test_negative_control_carryover_bare_for_update_deadlocks_with_cascade(
 
 
 @pytest.mark.django_db(transaction=True)
+def test_project_cascade_and_promote_do_not_deadlock(
+    scenario: tuple[Project, Sprint, Task, RetroActionItem, Any],
+) -> None:
+    """Promote holds the project row; the cascade holds the source sprint and waits for it.
+
+    Promote must not then ask for that sprint, which a bare lock on the item would do
+    through its join.
+    """
+    project, sprint, _task, _item, user = scenario
+    item = RetroActionItem.objects.create(retro=sprint.retro, text="fresh")
+    original = retro_services.lock_project_before_items
+
+    def holder(gate: Callable[[], None]) -> Task:
+        def gated_lock(project_id: Any) -> None:
+            original(project_id)
+            gate()
+
+        with patch.object(retro_services, "lock_project_before_items", gated_lock):
+            return retro_services.promote_retro_action_item(item, user)
+
+    results = _hold_and_contend(holder, _cascade(project))
+    assert results["contender_blocked"] is True
+    assert isinstance(results["holder"], Task), results
+    assert results["contender"] == "ok", results
+
+
+@pytest.mark.django_db(transaction=True)
 def test_negative_control_cascade_project_before_sprint_deadlocks(
     scenario: tuple[Project, Sprint, Task, RetroActionItem, Any],
 ) -> None:

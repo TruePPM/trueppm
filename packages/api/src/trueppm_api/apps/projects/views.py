@@ -8536,8 +8536,8 @@ class TaskViewSet(
 
         Body: exactly one anchor — ``{"before_id": "<uuid>"}``, ``{"after_id": "<uuid>"}``,
         or ``{"to_end": true}``. The sibling group is the project's *live* tasks in the
-        same status column; the new dense ``priority_rank`` is computed server-side under
-        ``SELECT ... FOR UPDATE`` so two concurrent drags cannot crisscross. Returns
+        same status column; the new dense ``priority_rank`` is computed server-side
+        with that group row-locked, so two concurrent drags cannot crisscross. Returns
         ``200 {"id", "priority_rank", "renormalized": [...]}``; ``400`` on a bad anchor.
         Replaces the old client-computed ``priority_rank`` PATCH for drag-reorder.
         """

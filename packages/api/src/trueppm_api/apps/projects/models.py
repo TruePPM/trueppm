@@ -2474,7 +2474,11 @@ def cascade_task_synced_children_restore(
             qs = qs.filter(source__is_deleted=False, target__is_deleted=False).exclude(
                 Exists(live_duplicate)
             )
-        pks = list(qs.select_for_update().values_list("pk", flat=True))
+        # ``no_key``: a relation's filter joins both endpoint tasks, so this locks them
+        # too. That is wanted, since an endpoint deleted before this commits would leave a
+        # live relation to a tombstone, but a plain FOR UPDATE on a task deadlocks with a
+        # child write's foreign-key check (see ``TaskQuerySet.select_for_update``).
+        pks = list(qs.select_for_update(no_key=True).values_list("pk", flat=True))
         if not pks:
             continue
         if seq is None:
@@ -2535,7 +2539,9 @@ def restore_task_synced_children_by_id(
             qs = qs.filter(source__is_deleted=False, target__is_deleted=False).exclude(
                 Exists(live_duplicate)
             )
-        live_pks = list(qs.select_for_update().values_list("pk", flat=True))
+        # ``no_key`` because a relation's endpoint tasks are joined, and locked, here:
+        # see ``cascade_task_synced_children_restore``.
+        live_pks = list(qs.select_for_update(no_key=True).values_list("pk", flat=True))
         if not live_pks:
             continue
         if seq is None:
@@ -2622,7 +2628,9 @@ def bulk_soft_delete_tasks(tasks: Iterable[Task]) -> int:
             Q(predecessor_id__in=victim_ids) | Q(successor_id__in=victim_ids),
             is_deleted=False,
         )
-        .select_for_update()
+        # ``of``: ``predecessor__project_id`` joins the predecessor task, which may be a
+        # surviving row outside ``victims`` that this delete has no reason to lock.
+        .select_for_update(of=("self",))
         .values_list("pk", "predecessor__project_id")
     )
     edge_ids_by_project: dict[Any, list[Any]] = {}
@@ -3590,9 +3598,19 @@ class TaskQuerySet(models.QuerySet["Task"]):
         and it commits as soon as the lock goes. A guard over a task's children has to
         lock the task on both sides, as the summary-link and link-cap guards do.
 
-        The default is here rather than at each call site so that a new task lock, or
-        one in code that extends this app, cannot reintroduce the cycle. Pass
-        ``no_key=False`` before hard-deleting tasks, where the full lock is the point.
+        The default is here rather than at each call site so that a lock taken through
+        ``Task.objects``, ``Task.committed`` or a relation to tasks has the right mode
+        without the caller choosing it. It does not reach two other ways to lock a task:
+
+        * ``Task._base_manager``, which does not use this class. Pass ``no_key=True``.
+        * A lock on another model whose queryset joins the task, through
+          ``select_related`` or a lookup such as ``task__status``. Without ``of=``
+          PostgreSQL locks every joined row, plain ``FOR UPDATE``. Pass
+          ``of=("self",)``, and lock the task through ``Task.objects`` if it must be
+          locked. ``tests/apps/projects/test_task_lock_joins.py`` refuses the bare form.
+
+        Pass ``no_key=False`` before hard-deleting tasks, where the full lock is the
+        point.
         """
         return super().select_for_update(
             nowait=nowait, skip_locked=skip_locked, of=of, no_key=no_key

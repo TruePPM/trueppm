@@ -124,6 +124,24 @@ def _announce_logged(entry: TimeEntry, project_id: Any) -> None:
     )
 
 
+def _lock_running_timer(user: _User) -> ActiveTimer | None:
+    """``user``'s running timer, row-locked, with its task loaded but not locked.
+
+    ``of=("self",)`` keeps the lock off the joined task. Finalizing a timer inserts a
+    ``TimeEntry``, which draws the project's sync cursor, and a joined ``FOR UPDATE`` on
+    the task held while waiting for that row deadlocks with another write to one of the
+    task's records (see ``TaskQuerySet.select_for_update``). Nothing here needs the task
+    locked: only its project id and project clock are read, and the entry is written on
+    the same terms as :func:`log_time`, which takes no task lock either.
+    """
+    return (
+        ActiveTimer.objects.select_for_update(of=("self",))
+        .select_related("task")
+        .filter(user=user)
+        .first()
+    )
+
+
 @transaction.atomic
 def start_timer(*, user: _User, task: Task, note: str = "") -> tuple[ActiveTimer, TimeEntry | None]:
     """Start a running timer for ``user``.
@@ -149,9 +167,7 @@ def start_timer(*, user: _User, task: Task, note: str = "") -> tuple[ActiveTimer
     new start on a project the caller can still write to.
     """
     finalized: TimeEntry | None = None
-    existing = (
-        ActiveTimer.objects.select_for_update().select_related("task").filter(user=user).first()
-    )
+    existing = _lock_running_timer(user)
     if existing is not None:
         existing_project_id = existing.task.project_id
         if (
@@ -213,7 +229,7 @@ def stop_timer(*, user: _User) -> TimeEntry | str | None:
     exception handler calls ``set_rollback()`` for any raised ``APIException`` — which
     would roll back the very delete meant to free the caller from this state.
     """
-    timer = ActiveTimer.objects.select_for_update().select_related("task").filter(user=user).first()
+    timer = _lock_running_timer(user)
     if timer is None:
         return None
     project_id = timer.task.project_id

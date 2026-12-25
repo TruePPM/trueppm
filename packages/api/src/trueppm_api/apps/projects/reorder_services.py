@@ -3,7 +3,7 @@
 Client-computed ``position`` / ``priority_rank`` values crisscross under
 contention: two simultaneous drags each compute their target from a now-stale
 neighbor set, so the loser lands in the wrong place. This service moves the
-computation server-side and serializes it on ``SELECT ... FOR UPDATE`` so
+computation server-side and serializes it on a row lock so
 concurrent reorders produce a deterministic final order.
 
 The public entry point :func:`reorder_by_anchor` takes a single item and an
@@ -43,7 +43,7 @@ def reorder_by_anchor(
     """Reposition ``item_id`` within its sibling ``queryset`` relative to an anchor.
 
     Exactly one of ``before_id``, ``after_id``, or ``to_end`` must be given. The
-    whole sibling group is locked ``FOR UPDATE`` (ordered by ``rank_field`` then
+    whole sibling group is row-locked (ordered by ``rank_field`` then
     ``id`` for a stable tie-break), so two concurrent reorders serialize on the
     lock and the second observes the first's writes — no crisscross.
 
