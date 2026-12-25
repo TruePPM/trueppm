@@ -182,7 +182,7 @@ test.describe('Task drawer Owner after a reassignment (#5354)', () => {
     const assignees = drawer.getByRole('region', { name: 'Assignees' });
     await assignees.getByRole('button', { name: /Add resource/i }).click();
     await drawer.getByRole('option', { name: 'Alex Rivera' }).click();
-    await expect(assignees.getByText('Alex Rivera')).toBeVisible();
+    await expect(assignees.getByText('Alex Rivera', { exact: true })).toBeVisible();
     await assignees.getByRole('button', { name: 'Remove Clara Mendes from task' }).click();
     await expect(assignees.getByText('Clara Mendes')).toHaveCount(0);
 
