@@ -26,6 +26,7 @@ import {
   SYNCED_DISPLAY_MS,
 } from '@/lib/pwa/outbox';
 import { drainOutbox, retryDelayMs } from '@/lib/pwa/outboxReplay';
+import { invalidateCost } from '../../lib/invalidateCost';
 
 export function OutboxReplayer() {
   const queryClient = useQueryClient();
@@ -85,6 +86,7 @@ export function OutboxReplayer() {
       if (result.synced > 0) {
         invalidateMyWork(queryClient);
         void queryClient.invalidateQueries({ queryKey: ['timesheet'] });
+        invalidateCost(queryClient);
         pruneTimers.push(
           setTimeout(() => void pruneSynced().catch(() => undefined), SYNCED_DISPLAY_MS),
         );

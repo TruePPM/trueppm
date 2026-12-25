@@ -82,6 +82,7 @@ const PROGRAM_DOCS: Record<string, string> = {
 const PROJECT_DOCS: Record<string, string> = {
   general: 'administration/project-settings/#general',
   access: 'features/settings/project-members/',
+  budget: 'features/cost-model/#set-a-budget',
   agents: 'administration/mcp-server/#team-level-opt-out',
   // The consolidated "How this team works" section (#2969) and, beneath it, the
   // three former sections it absorbed. The sub-entries are NOT nav rows any more —

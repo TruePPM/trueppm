@@ -13,6 +13,8 @@ import {
   HEALTH_LABEL,
   HEALTH_VARIANT,
   renderKpi,
+  CostAccessNote,
+  isCostRestricted,
   useProgramRollup,
   type KpiVariant,
 } from '@/features/programs/ProgramOverviewPage';
@@ -298,6 +300,9 @@ function RollupPreview({ programId, policyDirty }: { programId: string; policyDi
                   );
                 })}
               </dl>
+            )}
+            {rollup.project_count > 0 && isCostRestricted(rollup) && (
+              <CostAccessNote className="text-[12px] text-neutral-text-secondary mt-3" />
             )}
           </>
         )}

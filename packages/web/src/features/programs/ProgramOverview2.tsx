@@ -21,6 +21,8 @@ import { useProgramMembers } from './hooks/useProgramMembers';
 import { outOfDateForecastIds } from './outOfDateForecasts';
 import { axisPosition, buildAxis, type Axis } from './programAxis';
 import {
+  CostAccessNote,
+  isCostRestricted,
   HEALTH_LABEL,
   noValueReason,
   useProgramRollup,
@@ -578,6 +580,10 @@ export function ProgramOverview2({ programId }: { programId: string }) {
                 </span>
               )}
             </div>
+
+            {isCostRestricted(rollup) && (
+              <CostAccessNote className="max-w-prose text-xs text-p1-text-2" />
+            )}
 
             {rollup.summary && (
               <section

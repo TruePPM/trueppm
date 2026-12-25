@@ -217,6 +217,7 @@ describe('useActiveTimer', () => {
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['timesheet'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['me', 'work'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
   });
 
   it('second-start (finalized entry) invalidates the entry reads (issue 2152)', async () => {

@@ -177,7 +177,7 @@ On an empty week, **Fill from assignments** adds a row for every open task assig
 ## Approving your reports' timesheets
 
 :::note[Ships in 0.5]
-If a workspace admin has made you someone's manager, **People › Timesheets** is your approval queue. The tab order is Capacity, Directory, Timesheets; Capacity stays the landing tab.
+If a workspace admin has made you someone's manager, **People › Timesheets** is your approval queue. The tab order is Capacity, Directory, Rates, Timesheets, Grants; Capacity stays the landing tab. Rates is shown to workspace admins and [Rate editors](/features/cost-model/#rate-editors), and Grants to workspace admins.
 
 - **One week at a time.** Step between weeks with the stepper. Each of your direct reports is a 48px row showing the hours **logged**, the **non-project** hours, a **◆ Check** when any day is over 10 hours, and a state chip (Not submitted, Submitted, Approved, Returned). A draft week shows as Not submitted with no hours: it is the person's own until they submit it.
 - **Select a person** to see their seven day totals. A day over 10 hours has a ◆ and an outline. You see an entry's task, project and note only on projects you are also a member of.

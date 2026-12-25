@@ -11,6 +11,7 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { expectNoA11yViolationsBothThemes } from './fixtures/a11y';
+import { DEFAULT_USER } from './fixtures/api-mocks';
 
 const PID = 'e2e-overview-v2-00000000-0000-0000-0000-000000000098';
 
@@ -120,15 +121,69 @@ const CHAIN = {
 
 const BASELINE_ID = 'e2e-baseline-00000000-0000-0000-0000-000000005103';
 
+const NO_FIGURE = { available: false, reason: 'missing_rates' };
+const NO_RUN = { ...NO_FIGURE, as_of: null, n_simulations: null, stale: false };
+
+/** 9 of 12 people have no rate, so the server computes no figure. */
 const COST = {
   project_id: PID,
   currency: 'USD',
   as_of: '2026-11-20T09:12:00Z',
-  cost_variance: { available: false, reason: 'missing_rates' },
+  budget: '394000.00',
+  actual: '20100.00',
+  actual_cost: '27400.00',
+  expenses_to_date: '7300.00',
   cost_computable: false,
   missing_rate_count: 9,
   cost_people_count: 12,
+  logged_hours: '1240.00',
+  priced_hours: '310.00',
+  unpriced_hours: '930.00',
+  cost_variance: NO_FIGURE,
+  p50_cost: NO_RUN,
+  p80_cost: NO_RUN,
+  p80_cost_vs_budget: NO_FIGURE,
+  by_role: [
+    {
+      job_role: 'Engineer',
+      people_count: 12,
+      hours: '1240.00',
+      unpriced_hours: '930.00',
+      cost: '20100.00',
+    },
+  ],
   definitions: { cost_variance: 'Server cost variance sentence.' },
+};
+
+const RUN = { available: true, as_of: '2026-11-20T09:12:00Z', n_simulations: 5000, stale: true };
+
+/** Everyone rated. The amounts do not add up on purpose: a client sum would show. */
+const PRICED = {
+  ...COST,
+  cost_computable: true,
+  missing_rate_count: 0,
+  priced_hours: '1240.00',
+  unpriced_hours: '0.00',
+  actual: '96100.50',
+  actual_cost: '121000.75',
+  cost_variance: { available: true, value: '-1500.00' },
+  p50_cost: { ...RUN, value: '388000.00' },
+  p80_cost: { ...RUN, value: '412000.00' },
+  p80_cost_vs_budget: { available: true, value: '18250.00' },
+  by_role: [
+    {
+      job_role: 'Engineer',
+      people_count: 7,
+      hours: '900.50',
+      unpriced_hours: '0.00',
+      cost: '81000.00',
+    },
+    { job_role: '', people_count: 5, hours: '339.50', unpriced_hours: '0.00', cost: '15100.50' },
+  ],
+  definitions: {
+    cost_variance: 'Server cost variance sentence.',
+    p80_cost: 'Server P80 cost sentence.',
+  },
 };
 
 const VARIANCE = {
@@ -180,11 +235,21 @@ const MC = {
 
 type Forecast = 'ready' | 'none' | 'error' | 'stale';
 
-async function open(page: Page, forecast: Forecast, { baseline = true } = {}) {
+async function open(
+  page: Page,
+  forecast: Forecast,
+  {
+    baseline = true,
+    cost = COST,
+    role = 300,
+  }: { baseline?: boolean; cost?: object; role?: number } = {},
+) {
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {
     tasks: [{ id: 't9', project: PID, name: 'Pour foundation' }],
+    // A workspace admin: only someone who can set rates gets the "Set rates in People" link.
+    user: { ...DEFAULT_USER, workspace_role: 300 },
   });
   const json = (body: unknown, status = 200) => ({
     status,
@@ -208,10 +273,13 @@ async function open(page: Page, forecast: Forecast, { baseline = true } = {}) {
     ),
   );
   await page.route(`**/api/v1/projects/${PID}/members/**`, (r) =>
-    r.fulfill(json([{ id: 'self', role: 300 }])),
+    r.fulfill(json([{ id: 'self', role }])),
   );
   await page.route(`**/api/v1/projects/${PID}/overview/`, (r) => r.fulfill(json(OVERVIEW)));
-  await page.route(`**/api/v1/projects/${PID}/cost/`, (r) => r.fulfill(json(COST)));
+  await page.route(`**/api/v1/projects/${PID}/expenses/`, (r) =>
+    r.fulfill(json({ count: 0, next: null, previous: null, results: [] })),
+  );
+  await page.route(`**/api/v1/projects/${PID}/cost/`, (r) => r.fulfill(json(cost)));
   await page.route(`**/api/v1/projects/${PID}/baselines/`, (r) =>
     r.fulfill(
       json({
@@ -348,10 +416,52 @@ test.describe('shell v2 project overview', () => {
     await expect(page.getByTestId('not-computable')).toContainText(
       'no cost rates are set for 9 of 12 people',
     );
+    await expect(page.getByRole('link', { name: 'Set rates in People' })).toHaveAttribute(
+      'href',
+      '/people?view=rates',
+    );
     await expect(page.getByRole('link', { name: 'Why this date?' })).toBeVisible();
     const drift = page.getByRole('region', { name: 'Baseline drift' });
     await expect(drift).toContainText('4 tasks moved');
     await expect(drift).toContainText('5 working days later than the baseline');
+  });
+
+  test('P80 cost sits beside the P80 date, with cost to date below (#4810)', async ({
+    page,
+  }, testInfo) => {
+    await open(page, 'ready', { cost: PRICED });
+    const cost = page.getByTestId('overview2-cost-figure');
+    await expect(cost).toContainText('$412,000');
+    await expect(page.getByTestId('overview2-budget-chip')).toContainText('+$18,250 past budget');
+    await expect(page.getByTestId('overview2-cost-stale')).toContainText('Out of date');
+    const [costBox, dateBox] = [
+      await cost.boundingBox(),
+      await page.getByTestId('overview2-lead-figure').boundingBox(),
+    ];
+    expect(costBox?.height).toBe(dateBox?.height);
+    expect(Math.abs((costBox?.y ?? 0) - (dateBox?.y ?? 99))).toBeLessThanOrEqual(1);
+    expect(costBox?.x ?? 0).toBeGreaterThan((dateBox?.x ?? 0) + (dateBox?.width ?? 0));
+    const table = page.getByRole('table', { name: 'Labor cost to date by role' });
+    await expect(table.getByRole('row').nth(1)).toContainText('$81,000.00');
+    await expect(page.getByTestId('overview2-cost-totals')).toContainText('$121,000.75');
+    await expect(page.getByTestId('overview2-priced-hours')).toContainText(
+      '1,240 of 1,240 logged hours have a rate.',
+    );
+    await expect(page.getByTestId('not-computable')).toHaveCount(0);
+    await expectNoA11yViolationsBothThemes(page, testInfo);
+  });
+
+  test('below project Admin no cost is asked for and none is shown (#4810)', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/cost/')) asked.push(r.url());
+    });
+    await open(page, 'ready', { cost: PRICED, role: 200 });
+    await expect(page.getByTestId('overview2-tiles')).toBeVisible();
+    await expect(page.getByTestId('overview2-changes')).toContainText('Beta release');
+    await expect(page.getByTestId('overview2')).not.toContainText('$');
+    await expect(page.getByTestId('overview2-cost-to-date')).toHaveCount(0);
+    expect(asked).toEqual([]);
   });
 
   test('no active baseline: the drift panel points to the Schedule (#2704)', async ({ page }) => {
@@ -418,7 +528,12 @@ test.describe('shell v2 project overview', () => {
       // The S-curve is drawn at the phone size, not the 640-wide desktop viewBox scaled down.
       await expect(svg).toHaveAttribute('viewBox', /^0 0 340 220$/);
       await expect(page.getByTestId('overview2-tile')).toHaveCount(4);
-      await expect(page.getByTestId('not-computable')).toContainText('Cost variance');
+      await expect(page.getByTestId('not-computable')).toContainText('9 of 12 people');
+      const line = await page.getByTestId('not-computable').boundingBox();
+      const date = await page.getByTestId('overview2-lead-figure').boundingBox();
+      const peers = await page.getByTestId('overview2-peers').boundingBox();
+      expect(line?.y ?? 0).toBeGreaterThan(date?.y ?? 0);
+      expect(line?.y ?? 0).toBeLessThan(peers?.y ?? 0);
       const why = await page.getByRole('link', { name: /Why this date\?/ }).boundingBox();
       expect(why?.height ?? 0).toBeGreaterThanOrEqual(44);
       const overflow = await page.evaluate(
@@ -441,6 +556,22 @@ test.describe('shell v2 project overview', () => {
           ),
         ).toBeLessThanOrEqual(0);
       }
+    });
+
+    test('P80 cost stacks under the date and fits a 360px phone (#4810)', async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width: 360, height: 844 });
+      await open(page, 'ready', { cost: PRICED });
+      const cost = await page.getByTestId('overview2-cost-figure').boundingBox();
+      const peers = await page.getByTestId('overview2-peers').boundingBox();
+      expect(cost?.y ?? 0).toBeGreaterThan(peers?.y ?? 0);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+      await expectNoA11yViolationsBothThemes(page, testInfo);
     });
   });
 });
@@ -472,7 +603,7 @@ test.describe('shell v2 project overview screenshots (#5148)', () => {
     test.describe(`${theme} theme`, () => {
       test.describe('desktop', () => {
         // Tall enough that the page content never needs to scroll inside the shell.
-        test.use({ viewport: { width: 1440, height: 1500 } });
+        test.use({ viewport: { width: 1440, height: 1800 } });
         test('overview content', async ({ page }) => {
           await openForShot(page, theme);
           await expect(page.getByTestId('overview2')).toHaveScreenshot(

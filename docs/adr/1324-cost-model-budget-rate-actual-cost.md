@@ -234,7 +234,10 @@ returns:
 - `missing_rate_resources[]` (`{resource_id|null, user_id|null, name}`; names only, no
   rates)
 - `logged_hours`, `priced_hours`, `unpriced_hours`
-- `lines[]` (`{resource_id, name, hours, rate, cost}` per person who logged time)
+- `lines[]` (`{resource_id, name, job_role, hours, rate, cost}` per person who logged time)
+- `by_role[]` (`{job_role, people_count, hours, unpriced_hours, cost}`) and
+  `p80_cost_vs_budget` (`{available, value | reason}`), added 2026-12-24 (#4810) so no
+  client sums lines or subtracts a budget
 - `definitions`: a map of field → one-sentence formula, so an agent can say *why* (ai-review)
 
 Money is serialized as **decimal strings** and ratios as numbers, the DRF
@@ -412,6 +415,14 @@ The typical-variance EAC was chosen because it needs no input beyond BAC, EV and
 
 Undefined denominators return no value with a reason (`no_actual_cost`, `no_earned_value`, `budget_exhausted`), never 0 or infinity. Rate-change history is not recorded because rates have no history (this ADR, §2), a deliberate limit. A `provenance` block (#4848) names the inputs and marks each figure computed or restricted. The program rollup cost KPIs do not carry it: they already report `available`/`reason` and the missing-budget and missing-rate counts per KPI, and their inputs are the per-project figures.
 
+### Addendum: the Rates screen (#4810, 2026-12-24)
+
+- **People tab order.** One order: **Capacity, Directory, Rates, Timesheets, Grants**. Pass 3 drew Directory first and #4761 made Capacity the landing tab. Capacity stays first because it is the landing tab, and a landing tab in second place reads as a mistake. The rest keep the Pass 3 order. Grants is last: it is an occasional admin task. Rates shows only to a workspace Admin or a Rate editor, and Grants only to a workspace Admin; a direct link by anyone else says who can help.
+- **The #4810 body is wider than §4.** It says "workspace admins and project PMs". §4 wins: a project Admin sees rates only on their project's cost summary, for people who logged time there, and gets no Rates tab.
+- **The preview is what the server applies.** The Pass 5 phone frame says a rate applies "from the date you set, and earlier costs don't change", shows a "from" date on each row, and draws an error for a locked timesheet period. None of that exists: a rate has no date and re-costs every past hour (§1), so no period can refuse it. The screen states the re-cost and shows whatever refusal the server returns.
+- **Coverage.** `GET /resources/rate-coverage/` (workspace Admin or Rate editor) returns workspace-wide logged, priced and unpriced hours and the missing-rate count. Hours and counts only: no project, person or amount.
+- **Monte Carlo and expenses (#4905).** `p50_cost` and `p80_cost` start from `actual_cost` (labor plus expenses to date), not labor alone. Expenses are a fixed addition to every run. Expenses dated after today are left out, so the definition "actual to date + remaining assigned hours x rate" stays true.
+
 ### Addendum: the weekly digest's cost line (#4850)
 
 **Problem.** The program-health digest (ADR-0663) carried no cost, so a sponsor learned a program was over budget only if a PM told them. #4850 asked for "variance and utilization, RAG-banded" under "a viewer-less rule that never exposes budget ratios". Those two asks contradict each other: utilization is AC / BAC, a budget ratio by definition, and any band over it states an inequality about the budget. So "never exposes the ratio" cannot mean "nothing budget-derived ever reaches a digest"; a cost line with no budget-derived content is no cost line. The premise that the digest is viewer-less is also only half true. `compute_program_rollup` is called with no `cost_viewer`, but every digest is built for one known recipient.
@@ -433,3 +444,14 @@ Undefined denominators return no value with a reason (`no_actual_cost`, `no_earn
 **Performance.** Per listed-candidate program, `program_cost_health` adds nothing when cost is not configured or the recipient is below program Admin. Otherwise it adds two queries plus `project_cost_facts`' fixed six. The per-user cap of 25 programs (ADR-0663) bounds the total.
 
 **AI parity.** The band is not a new server field. It is a pure function of the two rollup cost KPIs, which `get_program_health` already returns to an entitled caller, and its rule is stated here and on the cost model docs page.
+
+### Addendum: the program cost gate is deliberate (#4851, 2026-12-24)
+
+**Question.** A PMO director or sponsor rarely holds project Admin on every project, so the rollup cost KPIs are the figures they are least likely to see. Should a program-scoped cost-viewer grant see totals without per-person lines or rates? The finding came from a simulated persona panel, not from a user report.
+
+**Decision: no. Keep §4 unchanged** (program Admin+ and project Admin+ on every contributing project). No new role, grant or permission. A rollup total over budgets the reader cannot see still reveals their ratios (§3), and a totals-only grant would be a second path to cost data that every leak path in §7 would have to honor.
+
+**Consequence.** Some program sponsors will see cost as restricted. The program overview (both shells) and the rollup settings preview therefore say why and who can grant access: the Project Admin of each project (only that role changes a project's members) and, for the program role, a Program Admin. The text is identical for every restricted caller, names no project and carries no amount. The weekly digest line is unchanged (closed vocabulary, above).
+
+**Revisit** if real users report that the people who need program cost cannot reasonably be made Project Manager on each project.
+

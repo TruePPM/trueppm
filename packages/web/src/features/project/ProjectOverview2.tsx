@@ -4,7 +4,6 @@ import { apiClient } from '@/api/client';
 import { useQuery } from '@tanstack/react-query';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
-import { NotComputable } from '@/components/page2/NotComputable';
 import { PageFrame } from '@/components/page2/PageFrame';
 import { PageTitle, SectionHeading } from '@/components/page2/PageTitle';
 import { StatusChip, type StatusTone } from '@/components/page2/StatusChip';
@@ -23,10 +22,16 @@ import {
 import type { SnapshotRow } from '@/components/page2/SnapshotPanel';
 import { StatusUpdatesSection } from '@/features/project/statusUpdates/StatusUpdatesSection';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { CostGapLine, leadCostGap, type CostGapReason } from '@/features/project/cost/CostGapLine';
+import { CostLead } from '@/features/project/cost/CostLead';
+import { CostToDate } from '@/features/project/cost/CostToDate';
+import { ExpensesPanel } from '@/features/project/cost/ExpensesPanel';
+import { useProjectCost, type ProjectCost } from '@/features/project/cost/useProjectCost';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useProject } from '@/hooks/useProject';
 import { useMonteCarloHistory } from '@/hooks/useMonteCarloHistory';
+import { formatMoney } from '@/lib/formatMoney';
 import { ROLE_ADMIN } from '@/lib/roles';
 import { useMonteCarloResult } from '@/hooks/useMonteCarloResult';
 import { useShellStats } from '@/hooks/useShellStats';
@@ -250,7 +255,16 @@ function DriverChain({ projectId, taskId }: { projectId: string; taskId: string 
   );
 }
 
-function LeadCard({ projectId, mc }: { projectId: string; mc: MonteCarloResult }) {
+function LeadCard({
+  projectId,
+  mc,
+  cost,
+}: {
+  projectId: string;
+  mc: MonteCarloResult;
+  /** Absent below project Admin, and while the cost read is in flight or failed. */
+  cost?: ProjectCost;
+}) {
   const [chainOpen, setChainOpen] = useState(false);
   const { formatInstantTime: clock, formatInstantDate: day } = useUserDateFormat();
   const chip = commitmentChip(mc.p80DeltaVsCommitmentDays);
@@ -279,13 +293,9 @@ function LeadCard({ projectId, mc }: { projectId: string; mc: MonteCarloResult }
     mc.lastRunAt ? clock(mc.lastRunAt) : null,
     caveats,
   );
-  return (
-    <section
-      aria-labelledby="ov2-lead-h"
-      className={CARD}
-      data-testid="overview2-lead"
-      data-layout={phone ? 'phone' : 'wide'}
-    >
+  const costGap = cost ? leadCostGap(cost) : null;
+  const dateHalf = (
+    <div className="min-w-0">
       <h2 id="ov2-lead-h" className="text-xs text-p1-text-2">
         <DefinitionTip term="Forecast finish · P80" definition={mc.definitions?.p80} />
       </h2>
@@ -307,6 +317,16 @@ function LeadCard({ projectId, mc }: { projectId: string; mc: MonteCarloResult }
           {caveats.map((c) => `◆ ${c}`).join(' · ')}
         </p>
       )}
+      {cost && costGap && (
+        <div className="mt-3">
+          <CostGapLine
+            projectId={projectId}
+            label={costGap === 'missing_rates' ? 'Cost' : 'P80 cost'}
+            reason={costGap}
+            cost={cost}
+          />
+        </div>
+      )}
       <div
         className={phone ? 'mt-3 grid grid-cols-3 gap-x-2' : 'mt-3 flex flex-wrap gap-x-6 gap-y-2'}
         data-testid="overview2-peers"
@@ -320,6 +340,23 @@ function LeadCard({ projectId, mc }: { projectId: string; mc: MonteCarloResult }
         />
         <Peer label="CPM" date={mc.cpmFinish} phone={phone} />
       </div>
+    </div>
+  );
+  return (
+    <section
+      aria-labelledby="ov2-lead-h"
+      className={CARD}
+      data-testid="overview2-lead"
+      data-layout={phone ? 'phone' : 'wide'}
+    >
+      {cost && !costGap ? (
+        <div className={phone ? undefined : 'grid grid-cols-2 gap-x-6'}>
+          {dateHalf}
+          <CostLead cost={cost} phone={phone} />
+        </div>
+      ) : (
+        dateHalf
+      )}
       <div className="mt-4">
         <SCurveChart
           {...forecastToSCurveProps(mc)}
@@ -508,63 +545,28 @@ function ChangesSince({
   );
 }
 
-/** The slice of `GET /projects/:id/cost/` this page reads (Admin and above only). */
-export interface Overview2Cost {
-  currency: string;
-  as_of: string;
-  cost_variance: { available: boolean; value?: string; reason?: string };
-  missing_rate_count: number;
-  cost_people_count: number;
-  definitions?: MetricDefinitions;
-}
-
-/** The one input the server's reason names as missing, in the page's words. */
-export function costMissingText(cost: Overview2Cost): string {
-  const total = cost.cost_people_count;
-  switch (cost.cost_variance.reason) {
-    case 'missing_rates':
-      return `no cost rates are set for ${cost.missing_rate_count} of ${total} ${
-        total === 1 ? 'person' : 'people'
-      }`;
-    case 'no_budget':
-      return 'no budget is set';
-    case 'no_planned_duration':
-      return 'no task has a planned duration';
-    default:
-      return 'cost data is incomplete';
-  }
-}
-
-function formatVariance(value: string, currency: string): string {
-  const amount = Math.abs(Number(value));
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
-  } catch {
-    return `${amount} ${currency}`;
-  }
-}
+const VARIANCE_GAPS: ReadonlySet<string> = new Set([
+  'missing_rates',
+  'no_budget',
+  'no_planned_duration',
+]);
 
 /**
- * Cost variance, from the project cost read (#5103). Mounted only for Admin and
+ * Cost variance, from the project cost read (#5103). Rendered only for Admin and
  * above, the endpoint's own gate: anyone else gets no line at all rather than a
- * claim about rates they cannot see.
+ * claim about rates they cannot see. `ratesStated` is true when the lead card is on
+ * screen: it already says rates are missing, and nothing here computes until they are
+ * set, so the page states one gap and one fix.
  */
-function CostVariance({ projectId }: { projectId: string }) {
-  const q = useQuery<Overview2Cost>({
-    queryKey: ['project-cost', projectId],
-    queryFn: async () => (await apiClient.get<Overview2Cost>(`/projects/${projectId}/cost/`)).data,
-  });
-  if (q.isError) {
-    return (
-      <QueryErrorState
-        variant="inline"
-        message="Cost didn’t load"
-        onRetry={() => void q.refetch()}
-      />
-    );
-  }
-  const cost = q.data;
-  if (!cost) return null;
+function CostVariance({
+  projectId,
+  cost,
+  ratesStated,
+}: {
+  projectId: string;
+  cost: ProjectCost;
+  ratesStated: boolean;
+}) {
   const cv = cost.cost_variance;
   if (cv.available && cv.value != null) {
     const n = Number(cv.value);
@@ -572,32 +574,17 @@ function CostVariance({ projectId }: { projectId: string }) {
       <div data-testid="overview2-cost-variance">
         <Tile
           term="Cost variance"
-          definition={cost.definitions?.cost_variance}
+          definition={cost.definitions.cost_variance}
           asOf={cost.as_of}
-          value={formatVariance(cv.value, cost.currency)}
+          value={formatMoney(cv.value.replace('-', ''), cost.currency)}
           sub={n < 0 ? 'over budget' : n > 0 ? 'under budget' : 'on budget'}
         />
       </div>
     );
   }
-  return (
-    <NotComputable
-      label="Cost variance"
-      missing={costMissingText(cost)}
-      fix={
-        cv.reason === 'missing_rates' ? (
-          // TODO(#4810): the People rates editor is not built yet.
-          <Link className="text-p1-brand underline" to={`/projects/${projectId}/resources`}>
-            Set rates in People
-          </Link>
-        ) : cv.reason === 'no_planned_duration' ? (
-          <Link className="text-p1-brand underline" to={`/projects/${projectId}/schedule`}>
-            Add durations in Schedule
-          </Link>
-        ) : null
-      }
-    />
-  );
+  if (!cost.cost_computable && ratesStated) return null;
+  const reason = VARIANCE_GAPS.has(cv.reason ?? '') ? (cv.reason as CostGapReason) : 'unknown';
+  return <CostGapLine projectId={projectId} label="Cost variance" reason={reason} cost={cost} />;
 }
 
 export function ProjectOverview2({ projectId }: { projectId: string }) {
@@ -607,6 +594,10 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
   const canRun = useCanRunMonteCarlo(projectId);
   const { user } = useCurrentUser();
   const { role } = useCurrentUserRole(projectId);
+  const seesCost = role != null && role >= ROLE_ADMIN;
+  const costQuery = useProjectCost(seesCost ? projectId : null);
+  // A role that drops while the page is open must not leave a cached figure on screen.
+  const cost = seesCost ? costQuery.data : undefined;
   const shellStats = useShellStats().data;
   const projectQuery = useProject(projectId);
   const archived = projectQuery.data?.is_archived === true;
@@ -688,7 +679,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
             />
           </div>
         ) : mc?.p80 ? (
-          <LeadCard projectId={projectId} mc={mc} />
+          <LeadCard projectId={projectId} mc={mc} cost={cost} />
         ) : (
           <div className={CARD} data-testid="overview2-empty">
             <p className={`${TYPE.section} text-p1-text-1`}>No forecast yet</p>
@@ -714,6 +705,14 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
           <AddedTimeCard presentation={addedTimePresentation(o)} base={base} canRun={canRun} />
         )}
 
+        {seesCost && costQuery.isError && (
+          <QueryErrorState
+            variant="inline"
+            message="Cost didn’t load"
+            onRetry={() => void costQuery.refetch()}
+          />
+        )}
+
         {overview.isError ? (
           <QueryErrorState
             variant="inline"
@@ -724,7 +723,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
           o && (
             <>
               {tiles}
-              {role != null && role >= ROLE_ADMIN && <CostVariance projectId={projectId} />}
+              {cost && <CostVariance projectId={projectId} cost={cost} ratesStated={!!mc?.p80} />}
               {o.next_milestone && (
                 <section aria-labelledby="ov2-ms-h" className="flex flex-col gap-2">
                   <SectionHeading id="ov2-ms-h">Milestones</SectionHeading>
@@ -772,6 +771,13 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
               )}
             </>
           )
+        )}
+
+        {cost && (
+          <>
+            <CostToDate cost={cost} />
+            <ExpensesPanel projectId={projectId} currency={cost.currency} readOnly={archived} />
+          </>
         )}
 
         {showBaselineDrift && <BaselineDriftSummary projectId={projectId} shellV2 />}

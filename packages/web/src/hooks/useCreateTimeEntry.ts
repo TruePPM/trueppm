@@ -25,6 +25,7 @@ import {
 } from '@/lib/pwa/outbox';
 import { browserOffline, queueLogTimeOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
 import { OutboxUndoUnavailableError, undoQueuedTimeEntry } from '@/lib/pwa/outboxReplay';
+import { invalidateCost } from '../lib/invalidateCost';
 
 /** A finalized `TimeEntry` as returned by `POST /tasks/{id}/time-entries/`. */
 export interface LoggedTimeEntry {
@@ -79,6 +80,8 @@ export function useCreateTimeEntry({ toastErrors = true }: { toastErrors?: boole
     // Work infinite query (`['me','work']`) reflect the new/removed entry.
     void qc.invalidateQueries({ queryKey: ['timesheet'] });
     void qc.invalidateQueries({ queryKey: ['me', 'work'] });
+    // Actual cost is computed from time entries, so an open cost summary is stale.
+    invalidateCost(qc);
   };
 
   const undo = useMutation({

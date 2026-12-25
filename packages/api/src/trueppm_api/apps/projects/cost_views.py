@@ -46,7 +46,7 @@ class CostKpiSerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "cost_variance: a decimal string in the workspace currency. "
             "budget_utilization, cpi, tcpi: a number (ratio). "
-            "eac, etc, vac: a decimal string in the workspace currency."
+            "eac, etc, vac, p80_cost_vs_budget: a decimal string in the workspace currency."
         ),
     )
     reason = serializers.ChoiceField(
@@ -58,6 +58,7 @@ class CostKpiSerializer(serializers.Serializer[dict[str, Any]]):
             "no_actual_cost",
             "no_earned_value",
             "budget_exhausted",
+            "no_simulation",
         ],
         read_only=True,
         required=False,
@@ -66,7 +67,8 @@ class CostKpiSerializer(serializers.Serializer[dict[str, Any]]):
             "(cost_variance and the forecasts: the leaf work tasks plan 0 days, so earned "
             "value has no weighting basis, ADR-1447), cost_restricted, "
             "no_actual_cost (AC is 0, CPI undefined), no_earned_value (EV is 0, EAC "
-            "would be infinite) or budget_exhausted (AC has reached BAC, TCPI undefined)."
+            "would be infinite), budget_exhausted (AC has reached BAC, TCPI undefined) or "
+            "no_simulation (p80_cost_vs_budget: no recorded Monte Carlo run carries a cost)."
         ),
     )
 
@@ -107,7 +109,10 @@ class McCostEntrySerializer(serializers.Serializer[dict[str, Any]]):
         decimal_places=2,
         read_only=True,
         allow_null=True,
-        help_text="The actual cost that run started from. Null with no_simulation.",
+        help_text=(
+            "The actual cost (labor plus expenses to date) that run started from. Null "
+            "with no_simulation."
+        ),
     )
     stale = serializers.BooleanField(
         read_only=True,
@@ -132,11 +137,24 @@ class CostLineSerializer(serializers.Serializer[dict[str, Any]]):
 
     resource_id = serializers.UUIDField(read_only=True, allow_null=True)
     name = serializers.CharField(read_only=True)
+    job_role = serializers.CharField(
+        read_only=True, help_text="The resource's job role. Empty when unset or no resource."
+    )
     hours = _money()
     rate = serializers.DecimalField(
         max_digits=12, decimal_places=2, read_only=True, allow_null=True
     )
     cost = _money(allow_null=True)
+
+
+class CostRoleSerializer(serializers.Serializer[dict[str, Any]]):
+    """Labor cost to date for one job role. ``cost`` covers priced hours only."""
+
+    job_role = serializers.CharField(read_only=True)
+    people_count = serializers.IntegerField(read_only=True)
+    hours = _money()
+    unpriced_hours = _money()
+    cost = _money()
 
 
 class CostFigureProvenanceSerializer(serializers.Serializer[dict[str, Any]]):
@@ -202,6 +220,7 @@ class ProjectCostSerializer(serializers.Serializer[dict[str, Any]]):
     provenance = CostProvenanceSerializer(read_only=True)
     p50_cost = McCostEntrySerializer(read_only=True)
     p80_cost = McCostEntrySerializer(read_only=True)
+    p80_cost_vs_budget = CostKpiSerializer(read_only=True)
     cost_computable = serializers.BooleanField(read_only=True)
     missing_rate_count = serializers.IntegerField(read_only=True)
     cost_people_count = serializers.IntegerField(
@@ -213,6 +232,7 @@ class ProjectCostSerializer(serializers.Serializer[dict[str, Any]]):
     priced_hours = _money()
     unpriced_hours = _money()
     lines = CostLineSerializer(many=True, read_only=True)
+    by_role = CostRoleSerializer(many=True, read_only=True)
     expenses_to_date = _money()
     expenses_at_completion = _money()
     actual_cost = _money()

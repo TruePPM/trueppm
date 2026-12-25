@@ -26,6 +26,7 @@ import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast';
 import { formatLoggedMinutes } from '@/lib/formatElapsed';
 import { isRetryableConflict } from '@/lib/retryableConflict';
+import { invalidateCost } from '../lib/invalidateCost';
 
 /** Query key for the caller's active timer (server singleton). */
 export const ACTIVE_TIMER_KEY = ['activeTimer'] as const;
@@ -156,6 +157,8 @@ export function useActiveTimer() {
   const invalidateReads = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['timesheet'] });
     void qc.invalidateQueries({ queryKey: ['me', 'work'] });
+    // Actual cost is computed from time entries, so an open cost summary is stale.
+    invalidateCost(qc);
   }, [qc]);
 
   const { data: timer = null, isLoading } = useQuery({
@@ -212,7 +215,10 @@ export function useActiveTimer() {
       if (data.finalized_entry && prior) {
         // Second-start atomically logged the prior timer — refresh the entry reads.
         invalidateReads();
-        logToast(data.finalized_entry, `${prior.task_qualified_id || prior.task_short_id} · ${prior.task_name}`);
+        logToast(
+          data.finalized_entry,
+          `${prior.task_qualified_id || prior.task_short_id} · ${prior.task_name}`,
+        );
       }
     },
     onError: (error) => {
@@ -239,7 +245,10 @@ export function useActiveTimer() {
     onSuccess: (entry, _vars, ctx) => {
       invalidateReads();
       if (ctx?.prior) {
-        logToast(entry, `${ctx.prior.task_qualified_id || ctx.prior.task_short_id} · ${ctx.prior.task_name}`);
+        logToast(
+          entry,
+          `${ctx.prior.task_qualified_id || ctx.prior.task_short_id} · ${ctx.prior.task_name}`,
+        );
       }
     },
     onError: (error, _vars, ctx) => {

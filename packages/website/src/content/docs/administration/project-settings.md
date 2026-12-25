@@ -174,6 +174,16 @@ added without one chosen, overridable per person at any time — and the project
 **mention groups**, custom `@groups` that notify a curated set of project members from a
 comment. See [Project members](/features/settings/project-members/).
 
+## Budget
+
+:::note[Ships in 0.5]
+The Budget section ships in 0.5. The current release has no budget on a project.
+:::
+
+One number for the whole project, with actual cost, the workspace currency and who can see
+cost beside it. Project Managers and the Owner only. See
+[Set a budget](/features/cost-model/#set-a-budget).
+
 ## How this team works
 
 **Methodology**, **Workflow & fields** and **Sprint guardrails** are one section in

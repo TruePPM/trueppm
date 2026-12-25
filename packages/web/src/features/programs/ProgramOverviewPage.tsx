@@ -681,6 +681,37 @@ function HealthHero({ rollup }: { rollup: ProgramRollup }) {
 }
 
 // ---------------------------------------------------------------------------
+// Restricted cost
+// ---------------------------------------------------------------------------
+
+/** True when the server withheld a cost figure, or cost weighting, from this caller. */
+export function isCostRestricted(
+  rollup: Pick<ProgramRollup, 'kpis' | 'policy_unavailable_reason'>,
+): boolean {
+  return (
+    rollup.policy_unavailable_reason === 'cost_restricted' ||
+    Object.values(rollup.kpis ?? {}).some((k) => !k.available && k.reason === 'cost_restricted')
+  );
+}
+
+/**
+ * Why cost is restricted and who can grant access (ADR-1324 §4). The text is the
+ * same for every restricted caller: it never says which role or project is missing,
+ * and carries no figure. Only a Project Admin can change a project's members.
+ */
+export function CostAccessNote({ className }: { className: string }) {
+  return (
+    <p className={className} data-testid="program-cost-access">
+      Program cost is shown only to a Program Manager or Program Admin who is also a Project Manager
+      or Project Admin on every project in this program, because a rolled-up figure reveals how the
+      project budgets compare. To get access, ask the Project Admin of each project to make you a
+      Project Manager on it. If you are not yet a Program Manager, ask a Program Admin for that
+      role.
+    </p>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Computed facts (no-KPI state, #4506 / #4855)
 // ---------------------------------------------------------------------------
 
@@ -896,6 +927,10 @@ function ProgramOverviewV1({ programId }: { programId: string | undefined }) {
                 })}
               </div>
             </section>
+          )}
+
+          {rollup.project_count > 0 && isCostRestricted(rollup) && (
+            <CostAccessNote className="text-xs text-neutral-text-secondary max-w-prose" />
           )}
 
           {rollup.project_count > 0 && kpiEntries.length > 0 && (

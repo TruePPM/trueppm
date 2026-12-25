@@ -131,6 +131,15 @@ describe('useUpdateProject', () => {
     expect(patchMock).not.toHaveBeenCalled();
   });
 
+  it('refetches project cost and the program rollup after a budget edit', async () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useUpdateProject('proj-1'), { wrapper: makeWrapper(qc) });
+    result.current.mutate({ budget: '1000.00' });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-cost', 'proj-1'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
+  });
+
   it('invalidates the project detail cache on success', async () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     const { result } = renderHook(() => useUpdateProject('proj-1'), { wrapper: makeWrapper(qc) });

@@ -18,7 +18,7 @@ TruePPM computes cost from data you already keep:
 
 Nothing is entered twice. A contributor logs time the way they always have, and the cost follows from it.
 
-When 0.5 lands, the budget, rates and currency are set through the API, as shown below, and the program overview shows the rolled-up cost KPIs. Screens for editing rates and budgets come with a later cost UI.
+When 0.5 lands, rates are set in **People › Rates** (with the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on) or through the API. The budget is set in [Project settings › Budget](#set-a-budget) and the currency through the API. The [project Overview](/features/project-overview/#p80-cost-beside-the-p80-date) shows the P80 cost beside the P80 date, and the program overview shows the rolled-up cost KPIs.
 
 ## The three inputs
 
@@ -30,6 +30,17 @@ When 0.5 lands, the budget, rates and currency are set through the API, as shown
 | **Currency** | Workspace settings | Workspace Admin or Owner | Everyone |
 
 A rate is a stand-in for what a person costs the organization, so it is **never** shown to a Member or a Viewer. That holds everywhere a rate or a cost figure could travel: the resource catalog, the project roster, the project's activity history, exports, share links, agent (MCP) reads, and the program rollup. In the program rollup, the cost KPIs show a number only to someone who is Program Manager or Owner on the program **and** Project Manager or Owner on every project in it. Everyone else sees **Restricted to managers of every project**.
+
+### Set a budget
+
+Open the project's **Settings › Budget**. The page is in both the current shell and the shell v2 preview.
+
+1. Type the total planned cost in **Budget**, without commas. Leave it empty for no budget. It is one number for the whole project: it is not split by month or by task.
+2. Press **Save changes**.
+
+Next to it the page shows three things you cannot change there: **Actual cost** (labor plus expenses to date, or the reason it cannot be computed), the workspace **Currency**, and **Who sees cost** (Project Managers and the Owner of the project). A workspace admin with no role on the project sees none of these amounts, only who to ask.
+
+Share links never carry a budget or a cost.
 
 ### One rate per resource, no history
 
@@ -126,10 +137,21 @@ A cost figure that is missing an input says which input is missing instead of sh
 
 | What you see | Why | What to do |
 |---|---|---|
-| **N projects have no budget** | A project, or one of the program's projects, has no budget, or a budget of 0 | A Project Manager sets `budget` on the project with `PATCH /api/v1/projects/{id}/` |
-| **N people have no rate** | Someone who logged time on the project, or who is assigned to one of its tasks, has no rate. Their hours cannot be priced | A workspace admin sets each person's rate with `POST /api/v1/resources/{id}/rate/`. This works for a deactivated resource too. If the person has **no resource at all** (their entry in the breakdown has no `resource_id`), first create one with their email address (`POST /api/v1/resources/`), then rate it. TruePPM matches a resource with no linked account to the person by email |
+| **N projects have no budget** | A project, or one of the program's projects, has no budget, or a budget of 0 | A Project Manager sets it in [Project settings › Budget](#set-a-budget), or with `PATCH /api/v1/projects/{id}/` (`budget`) |
+| **N people have no rate** | Someone who logged time on the project, or who is assigned to one of its tasks, has no rate. Their hours cannot be priced | A workspace admin or a [Rate editor](#rate-editors) sets each person's rate in [People › Rates](#people--rates), or with `POST /api/v1/resources/{id}/rate/`. A workspace admin can rate a deactivated resource too. If the person has **no resource at all** (their entry in the breakdown has no `resource_id`), first create one with their email address (`POST /api/v1/resources/`), then rate it. TruePPM matches a resource with no linked account to the person by email |
 | **No task durations** (`no_planned_duration`) | The project has no leaf tasks, or only milestones and other zero-duration tasks, so earned value has nothing to weight by. Cost variance and the forecasts are unavailable; budget utilization still computes. In the program rollup, cost variance leaves the project out of its total and counts it as not yet scheduled | Add the project's tasks with their durations |
-| **Restricted to managers of every project** | You are not Program Manager or above on the program, or not Project Manager or above on every project in it | Nothing; cost is restricted |
+| **Restricted to managers of every project** | You are not Program Manager or above on the program, or not Project Manager or above on every project in it | See [Who sees program cost](#who-sees-program-cost) |
+
+## Who sees program cost
+
+The program rollup shows cost only to someone who is **Program Manager** or **Program Admin** on the program **and** **Project Manager** or **Project Admin** on every project in it. This is deliberate: a budget-weighted total reveals how the project budgets compare, so there is no separate role that sees program totals without project access.
+
+When cost is restricted, the program overview says why and how to get access:
+
+- Ask the **Project Admin** of each project in the program to make you a **Project Manager** on it.
+- If you are not yet a Program Manager, ask a **Program Admin** for that role.
+
+A Project Manager on a project also sees that project's rates per person in its cost breakdown, so the grant is more than the totals. The restricted message never names which project is missing and shows no amount.
 
 Actual cost is still shown while rates are missing, but it covers only the priced hours. The cost breakdown lists the unpriced hours and names the people who have no rate.
 
@@ -144,7 +166,9 @@ Project Managers can read a project's cost at `GET /api/v1/projects/{id}/cost/`.
 - `cost_computable`, which is false when anyone in scope has no rate, `missing_rate_count`, and `cost_people_count` (how many people are in scope, so you can say "9 of 12 have no rate")
 - the people with no rate
 - logged, priced and unpriced hours
-- one line per person: hours, rate and cost
+- one line per person: job role, hours, rate and cost
+- `by_role`: the same labor cost grouped by job role, with people, hours, unpriced hours and cost
+- `p80_cost_vs_budget`: P80 cost − budget, where a positive value is past budget, or a reason (`no_budget`, `missing_rates` or `no_simulation`)
 - `expenses_to_date`, `expenses_at_completion` and `actual_cost` (see [Expenses](#expenses)); add `?explain=1` to also get `expense_occurrences`, the dated amounts behind the two expense totals
 - a one-sentence definition of every figure
 
@@ -155,11 +179,12 @@ Amounts are decimal strings in the workspace currency.
 A [Monte Carlo](/features/monte-carlo/) run also prices every simulated schedule, so the P80 cost sits beside the P80 date and both come from the same runs. The cost breakdown reports them as `p50_cost` and `p80_cost`:
 
 - **P80 cost**: 80% of the simulated schedules finish at or below this cost: actual to date + remaining assigned hours x each person's current rate. P50 is the same at 50%.
+- **Actual to date** is `actual_cost`: labor plus the [expenses](#expenses) dated today or earlier. Expenses are a fixed addition to every run and are not simulated. An expense dated after today is not in P50 or P80 cost until its date; `expenses_at_completion` shows the full amount.
 - A task's remaining hours in a run are its remaining working days in that run x 8 hours, or the project calendar's hours per day, x the assignment's units. Completed tasks are not priced again; their cost is already in the actual.
 - A story forecast from velocity is priced by the share of sprint capacity it claims in that run, not by how long it waits for the team: three 20-point stories on a 20-point team finish one, two and three sprints out, but each is priced as one sprint of work. A partly done story is priced on its remaining points only. When velocity varies from sprint to sprint, the order stories are served in decides which sprints each one claims, so stories with different rates can total a different cost under a different order, although the claimed days in each run add up the same. Pricing also ignores the planned-duration floor the dates take: a lone 20-point story on a 20-point team can be scheduled as 30 days and priced as 10.
 - Each figure carries `as_of`, when that run was recorded, and `n_simulations`, how many schedules it is taken over. Rates have no history, so a rate change shows up from the next run.
 - A run records a cost only when a Scheduler or above starts it, as with [forecast history](/features/monte-carlo/#forecast-history). A Member's run records none. Until a run records one, each figure says `no_simulation`.
-- Each figure also carries `actual_to_date`, the actual cost that run started from, and `stale`, which is true when today's actual cost differs or a newer run recorded no cost. The percentiles are never adjusted after the run, so a stale P80 cost can be lower than today's actual. Run the simulation again to refresh it. `stale` compares actual cost only: a change to assignments, units or estimates does not set it.
+- Each figure also carries `actual_to_date`, the actual cost that run started from, and `stale`, which is true when today's `actual_cost` differs or a newer run recorded no cost. The percentiles are never adjusted after the run, so a stale P80 cost can be lower than today's actual. Run the simulation again to refresh it. `stale` compares actual cost only: a change to assignments, units or estimates does not set it.
 - A run whose cost inputs are invalid (for example negative units written directly to the database) still returns its dates but records no cost, so the figures stay those of the last run that did, with its `as_of`, and are marked `stale`.
 - When anyone in scope had no rate at the run, or has none now, each figure says `missing_rates` and gives no number. Pricing everyone else would understate every percentile. The date percentiles are not affected.
 - Non-human resources are not priced in 0.5.
@@ -168,12 +193,32 @@ The Monte Carlo forecast response itself does not include cost, because any proj
 
 ## Changing a rate
 
+### People › Rates
+
+With the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on, workspace admins and [Rate editors](#rate-editors) get a **Rates** tab in **People**. It lists everyone in the resource catalog with their one current rate.
+
+1. Select a rate, or **Add rate** for someone who has none.
+2. Type the hourly amount. Before you can save, the page says what the change does, for example: "Saving costs all 312 of Diego's logged hours at $118.00/h, past and future. Adds $36,816.00 to cost to date. 8 in the catalog will still have no rate." The amounts come from the server, from the same calculation that saves the rate.
+3. Select **Save rate**. To remove a rate, clear the box and save.
+
+A rate has no start date. A new rate re-prices hours already logged, in any period.
+
+- **Missing rate · N** shows only the people with no rate.
+- **Priced hours** says how many of the workspace's logged project hours have a rate. The rest are in no cost figure.
+- **Show deactivated** (workspace admins only) adds deactivated people, whose past hours still need a rate.
+
+On a phone, selecting a rate opens it in a sheet. Granting Rate editor is done on a desktop; the phone offers a link to copy.
+
+If you are neither a workspace admin nor a Rate editor, the tab is not shown. A Project Manager sees the rates of people who logged time on their project in [that project's cost breakdown](#the-project-cost-breakdown), and nowhere else.
+
+### Through the API
+
 Workspace admins set rates with `POST /api/v1/resources/{id}/rate/`, with a body of `{"cost_rate": "85.00", "dry_run": true}`. The same endpoint handles the preview and the save:
 
 - with `dry_run: true` (the default), it returns what every affected project's actual cost **would** become, without saving anything;
 - with `dry_run: false`, it saves the rate and returns the same shape, recomputed from the saved data.
 
-The preview and the save use the same computation, so the numbers you approve are the numbers you get. Both return the resource's `total_hours` and `total_delta`. A workspace admin also gets a `projects` list, where each affected project shows its name, hours, actual cost before and after, the change, and whether its cost is computable before and after. A [Rate editor](#rate-editors) gets no `projects` list. Set `cost_rate` to `null` to clear a rate.
+The preview and the save use the same computation, so the numbers you approve are the numbers you get. Both return the resource's `total_hours` and `total_delta`, and `missing_rate_count_after`, the number of active resources with no rate once the change is saved. A workspace admin also gets a `projects` list, where each affected project shows its name, hours, actual cost before and after, the change, and whether its cost is computable before and after. A [Rate editor](#rate-editors) gets no `projects` list. Set `cost_rate` to `null` to clear a rate.
 
 Saving records a **Resource rate changed** entry in the workspace audit log, with the old and new rate. Saving the rate a resource already has records nothing.
 
@@ -181,7 +226,7 @@ A rate can only be changed from a signed-in session, not with an API token, beca
 
 ### Rate editors
 
-A workspace admin can let someone set rates without making them a workspace admin, for example the resource manager who knows what each person costs. That person becomes a **Rate editor**:
+A workspace admin can let someone set rates without making them a workspace admin, for example the resource manager who knows what each person costs. That person becomes a **Rate editor**. A workspace admin gives and takes away the grant in **People › Grants** on a desktop (shell v2 preview), or through the API:
 
 - `POST /api/v1/grants/rate-editor/` with `{"user": <user id>}` gives the grant. `GET` lists grants, and `DELETE /api/v1/grants/rate-editor/{id}/` takes one away.
 - Only a workspace admin, from a signed-in session, can give or take away the grant. Each change records **Rate editor granted** or **Rate editor revoked** in the workspace audit log.
@@ -189,6 +234,8 @@ A workspace admin can let someone set rates without making them a workspace admi
 - Deactivating or removing the member, changing their status to guest, or deactivating their account takes the grant away and records **Rate editor revoked**. Making them active again does not bring it back; a workspace admin has to give it again.
 - A Rate editor can preview and save rates with `POST /api/v1/resources/{id}/rate/` and sees `cost_rate` in the resource catalog. Their rate changes are recorded under their name.
 - A Rate editor's preview and save return the old and new rate, `total_hours` (this resource's logged hours across projects) and `total_delta` (the change in the cost of those hours). They have no `projects` list, so they name no project and give no project's labor cost. If the resource has logged time on one project only, the totals are that resource's figures on that project.
+- `GET /api/v1/resources/rate-coverage/` gives workspace admins and Rate editors the workspace's logged, priced and unpriced project hours and the number of active resources with no rate. It names no project or person and carries no amount.
+- A Rate editor's own grant (who gave it, and when) is `rate_editor_grant` on `GET /api/v1/auth/me/`. It is null for everyone else and for an API token.
 - The grant gives nothing else: no budgets, no expenses, no project cost breakdown, and no project admin rights. It also does not work through an API token or the MCP server.
 - In this release a grant covers every resource in the workspace. Limiting a grant to some resources comes with capacity pools.
 
@@ -211,7 +258,19 @@ Each date an expense is spent is computed when cost is read and never stored, so
 - `expenses_to_date`: everything spent on or before today. This is part of actual cost.
 - `expenses_at_completion`: everything, including future dates.
 
-Project Managers and Owners manage expenses at `/api/v1/projects/{id}/expenses/` (`GET`, `POST`) and `/api/v1/projects/{id}/expenses/{expense_id}/` (`GET`, `PATCH`, `DELETE`). Deleting an expense stops it counting; it is not shown again. Writing an expense needs a signed-in session: an API or agent token cannot. Members and Viewers can list expenses but get no `amount` or `note`.
+### Recording an expense
+
+Project Managers and Owners record expenses on the [project Overview](/features/project-overview/), under **Expenses**, with the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on.
+
+1. Press **Add expense**.
+2. Pick a category, and whether it is spent **One time** or is **Recurring**.
+3. Type the amount without commas. For a recurring expense this is the amount each time.
+4. Pick the date, or for a recurring expense how often it repeats and its first and last dates.
+5. Optionally link a task and add a note, then press **Save expense**.
+
+Each row has **Edit** and **Delete**. Deleting asks first, because the expense stops counting for past dates too and there is no undo. Closing the form with changes in it also asks first. On an archived project the list is read-only.
+
+Through the API, Project Managers and Owners manage expenses at `/api/v1/projects/{id}/expenses/` (`GET`, `POST`) and `/api/v1/projects/{id}/expenses/{expense_id}/` (`GET`, `PATCH`, `DELETE`). Deleting an expense stops it counting; it is not shown again. Writing an expense needs a signed-in session: an API or agent token cannot. Members and Viewers can list expenses but get no `amount` or `note`.
 
 ## Reading cost from an MCP client
 

@@ -79,6 +79,15 @@ describe('useCreateTimeEntry', () => {
     );
   });
 
+  it('invalidates the project cost summary, which is computed from time entries', async () => {
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    postMock.mockResolvedValue({ data: { id: 'e1', minutes: 30 } });
+    const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });
+    result.current.mutate({ taskId: 't1', taskLabel: 'Task', minutes: 30, entryDate: '2026-07-01' });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
+  });
+
   it('omits an empty note from the request body', async () => {
     postMock.mockResolvedValue({ data: ENTRY });
     const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });

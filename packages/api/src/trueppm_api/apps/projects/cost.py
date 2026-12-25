@@ -161,7 +161,10 @@ COST_DEFINITIONS: dict[str, str] = {
     "p50_cost": (
         "50% of the simulated schedules in the latest recorded Monte Carlo run finish at "
         "or below this cost: actual to date + remaining assigned hours x each person's "
-        "current rate. Priced from the same runs as the P50 date. as_of is when that run "
+        "current rate. Actual to date is actual_cost: labor plus expenses dated today or "
+        "earlier. Expenses are a fixed addition and are not simulated, and expenses dated "
+        "after today are not included. Priced from the same runs as the P50 date. "
+        "as_of is when that run "
         "was recorded; rates have no history, so a rate change applies from the next run. "
         "actual_to_date is the actual cost that run started from; stale is true when "
         "today's actual differs, or when a newer run recorded no cost. The percentile is "
@@ -171,12 +174,26 @@ COST_DEFINITIONS: dict[str, str] = {
     "p80_cost": (
         "80% of the simulated schedules in the latest recorded Monte Carlo run finish at "
         "or below this cost: actual to date + remaining assigned hours x each person's "
-        "current rate. Priced from the same runs as the P80 date; n_simulations says how "
+        "current rate. Actual to date is actual_cost: labor plus expenses dated today or "
+        "earlier. Expenses are a fixed addition and are not simulated, and expenses dated "
+        "after today are not included. Priced from the same runs as the P80 date; "
+        "n_simulations says how "
         "many schedules. actual_to_date is the actual cost that run started from; stale "
         "is true when today's actual differs or a newer run recorded no cost, and the "
         "percentile is not adjusted. "
         "Unavailable (missing_rates) when anyone in scope had no rate at the run or has "
         "none now."
+    ),
+    "p80_cost_vs_budget": (
+        "p80_cost - budget. Positive means the P80 cost is past the budget. It has no value "
+        "when p80_cost has none or when no budget is set. When p80_cost.stale is true this "
+        "difference is out of date too: say so when quoting it."
+    ),
+    "by_role": (
+        "Labor cost to date grouped by the job role on each person's resource: people, "
+        "hours and cost. cost covers priced hours only, and unpriced_hours says how many "
+        "hours have no rate. The costs add up to actual. An empty job_role is people "
+        "with no role set or no resource."
     ),
 }
 
@@ -195,6 +212,7 @@ class CostLine:
     name: str
     minutes: int
     rate: Decimal | None
+    job_role: str = ""
 
     @property
     def hours(self) -> Decimal:
@@ -450,13 +468,14 @@ class _CostInputs:
     unlinked_names: dict[Any, str] = field(default_factory=dict)
 
 
-def _load_inputs(pids: list[Any]) -> _CostInputs:
+def _load_inputs(pids: list[Any], *, percent: bool = True) -> _CostInputs:
+    """Read the grouped rows. ``percent=False`` skips the per-task progress aggregate."""
     from trueppm_api.apps.projects.models import Project
     from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
     from trueppm_api.apps.timetracking.models import COSTED_CATEGORIES, TimeEntry
 
     budgets = dict(Project.objects.filter(id__in=pids).values_list("id", "budget"))
-    pct = project_percent_complete(pids)
+    pct = project_percent_complete(pids) if percent else {}
     # Logged minutes per (project, user) — the aggregate is in SQL.
     time_rows: list[dict[str, Any]] = [
         dict(r)
@@ -483,7 +502,7 @@ def _load_inputs(pids: list[Any]) -> _CostInputs:
         r["id"]: dict(r)
         for r in Resource.objects.filter(Q(user_id__in=user_ids) | Q(id__in=assigned_rids))
         .order_by()
-        .values("id", "user_id", "name", "cost_rate", "is_deleted")
+        .values("id", "user_id", "name", "cost_rate", "is_deleted", "job_role")
     }
     inputs = _CostInputs(budgets, pct, time_rows, assigned_rows, resources, set())
     for r in resources.values():
@@ -563,7 +582,7 @@ def _link_by_email(inputs: _CostInputs, unlinked: set[Any]) -> None:
         Resource.objects.annotate(_email=Lower("email"))
         .filter(user__isnull=True, _email__in=list(email_to_uid))
         .order_by()
-        .values("id", "user_id", "name", "cost_rate", "is_deleted", "_email")
+        .values("id", "user_id", "name", "cost_rate", "is_deleted", "job_role", "_email")
     ):
         r: dict[str, Any] = dict(row)
         uid = email_to_uid[str(r.pop("_email"))]
@@ -615,7 +634,9 @@ class _Pricer:
             self.mark_missing(cost, None, uid, name)
             return
         rate = self.rate_of(chosen["id"])
-        cost.lines.append(CostLine(chosen["id"], uid, chosen["name"], minutes, rate))
+        cost.lines.append(
+            CostLine(chosen["id"], uid, chosen["name"], minutes, rate, chosen["job_role"].strip())
+        )
         if rate is None:
             self.mark_missing(cost, chosen["id"], uid, chosen["name"])
 
@@ -691,6 +712,64 @@ def project_cost_facts(
     return out
 
 
+def labor_hours_coverage() -> dict[str, Decimal]:
+    """Logged, priced and unpriced hours over every live project.
+
+    The Rates screen's answer to "how much of our logged time has a rate". Uses the same
+    rows and the same person-to-resource resolution as :func:`project_cost_facts`, so the
+    totals are the sum of what each project's cost summary reports. Hours only: no
+    project, person or amount leaves this function.
+    """
+    from trueppm_api.apps.projects.models import Project
+
+    pids = list(Project.objects.filter(is_deleted=False).values_list("id", flat=True))
+    inputs = _load_inputs(pids, percent=False)
+    pricer = _Pricer(inputs, {})
+    logged = priced = 0
+    for row in inputs.time_rows:
+        minutes = int(row["m"] or 0)
+        logged += minutes
+        chosen = pricer.resolve(row["user_id"], row["task__project_id"])
+        if chosen is not None and chosen["cost_rate"] is not None:
+            priced += minutes
+    return {
+        "logged_hours": _hours(logged),
+        "priced_hours": _hours(priced),
+        "unpriced_hours": _hours(logged - priced),
+    }
+
+
+def cost_by_role(cost: ProjectCost) -> list[dict[str, Any]]:
+    """Labor cost to date per job role, so no client has to sum per-person lines.
+
+    ``cost`` sums the lines' rounded costs, so the groups add up to ``actual`` exactly.
+    ``people_count`` counts accounts, because one person can log under two resources.
+    """
+    groups: dict[str, list[CostLine]] = {}
+    for line in cost.lines:
+        groups.setdefault(line.job_role, []).append(line)
+    return [
+        {
+            "job_role": role,
+            "people_count": len({ln.user_id for ln in lines}),
+            "hours": _hours(sum(ln.minutes for ln in lines)),
+            "unpriced_hours": _hours(sum(ln.minutes for ln in lines if ln.rate is None)),
+            "cost": sum((ln.cost for ln in lines if ln.cost is not None), Decimal("0.00")),
+        }
+        # Roles by name, with the unnamed group last.
+        for role, lines in sorted(groups.items(), key=lambda kv: (kv[0] == "", kv[0].lower()))
+    ]
+
+
+def p80_vs_budget_entry(cost: ProjectCost, p80: dict[str, Any]) -> dict[str, Any]:
+    """``p80_cost - budget`` as a KPI entry; positive is past budget."""
+    if not cost.has_budget or cost.budget is None:
+        return kpi_entry(None, REASON_NO_BUDGET)
+    if not p80["available"]:
+        return kpi_entry(None, p80["reason"])
+    return kpi_entry(str(money(Decimal(p80["value"]) - cost.budget)), None)
+
+
 def _add_expenses(out: dict[Any, ProjectCost]) -> None:
     """Fill each project's expense totals (ADR-1462). One query for all projects."""
     from trueppm_api.apps.projects.expenses import project_expense_totals
@@ -707,7 +786,8 @@ def mc_cost_inputs(
 ) -> tuple[Any, ProjectCost]:
     """The engine's ``CostModel`` for one Monte Carlo run, and the cost facts behind it.
 
-    Loads inputs only: ``actual_to_date`` is this module's AC, and each person
+    Loads inputs only: ``actual_to_date`` is this module's AC (labor plus expenses to
+    date, so recorded expenses are a fixed addition no run varies), and each person
     assigned to a simulated task (``task_ids``, the leaf network) carries their
     resource's current rate and the assignment's units. Non-human resources are left
     out, as in ``missing_rate_count`` (non-labor cost is #2557). The per-run
@@ -725,7 +805,7 @@ def mc_cost_inputs(
         .values_list("task_id", "resource_id", "units", "resource__cost_rate")
     )
     model = CostModel(
-        actual_to_date=float(cost.actual),
+        actual_to_date=float(cost.actual_cost),
         hours_per_day=hours_per_day,
         assignments=[
             CostAssignment(
@@ -822,7 +902,7 @@ def mc_cost_entries(cost: ProjectCost) -> dict[str, dict[str, Any]]:
             as_of=run.taken_at,
             n_simulations=run.n_simulations,
             actual_to_date=run_actual,
-            stale=bool(run.superseded) or Decimal(run_actual) != cost.actual,
+            stale=bool(run.superseded) or Decimal(run_actual) != cost.actual_cost,
         )
         for q in (50, 80)
     }
@@ -935,6 +1015,7 @@ def project_cost_payload(
 def _project_cost_payload(cost: ProjectCost, currency: str) -> dict[str, Any]:
     reason = cost.unavailable_reason()
     cv = cost.cost_variance
+    percentiles = mc_cost_entries(cost)
     return {
         "project_id": str(cost.project_id),
         "currency": currency,
@@ -951,7 +1032,8 @@ def _project_cost_payload(cost: ProjectCost, currency: str) -> dict[str, Any]:
         "vac": _forecast_entry(*_money_result(cost.vac_result())),
         "tcpi": _forecast_entry(*cost.tcpi_result()),
         "provenance": cost_provenance(cost),
-        **mc_cost_entries(cost),
+        **percentiles,
+        "p80_cost_vs_budget": p80_vs_budget_entry(cost, percentiles["p80_cost"]),
         "cost_computable": cost.cost_computable,
         "missing_rate_count": cost.missing_rate_count,
         "cost_people_count": len(cost.people),
@@ -970,12 +1052,14 @@ def _project_cost_payload(cost: ProjectCost, currency: str) -> dict[str, Any]:
             {
                 "resource_id": str(ln.resource_id) if ln.resource_id is not None else None,
                 "name": ln.name,
+                "job_role": ln.job_role,
                 "hours": ln.hours,
                 "rate": ln.rate,
                 "cost": ln.cost,
             }
             for ln in cost.lines
         ],
+        "by_role": cost_by_role(cost),
         "definitions": COST_DEFINITIONS,
     }
 

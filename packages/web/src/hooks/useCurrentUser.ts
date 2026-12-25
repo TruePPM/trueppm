@@ -125,6 +125,20 @@ export interface CurrentUser {
    * web surface currently reads it.
    */
   token: TokenPosture | null;
+  /**
+   * The caller's own Rate editor grant (ADR-1462), or `null`. The grant list is
+   * admin-only, so this is how a holder's client learns to show the Rates tab and who
+   * gave the grant. Optional so older mocks type-check; read an absence as `null`.
+   */
+  rate_editor_grant?: MyRateEditorGrant | null;
+}
+
+/** Nested shape of `CurrentUser.rate_editor_grant`. */
+export interface MyRateEditorGrant {
+  scope_all: boolean;
+  /** Null when the granting admin's account was deleted. */
+  granted_by_name: string | null;
+  granted_at: string;
 }
 
 /** Nested shape of `CurrentUser.token` — see its doc comment (#2938). */

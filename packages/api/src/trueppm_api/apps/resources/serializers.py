@@ -769,3 +769,20 @@ class ResourceRateResponseSerializer(serializers.Serializer[dict[str, Any]]):
     )
     total_hours = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
     total_delta = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    missing_rate_count_after = serializers.IntegerField(
+        read_only=True,
+        help_text="Active catalog resources with no rate once this change is saved.",
+    )
+
+
+class RateCoverageSerializer(serializers.Serializer[dict[str, Any]]):
+    """Response for ``GET /resources/rate-coverage/``: how much logged time has a rate."""
+
+    currency = serializers.CharField(read_only=True)
+    as_of = serializers.DateTimeField(read_only=True)
+    resource_count = serializers.IntegerField(read_only=True)
+    missing_rate_count = serializers.IntegerField(read_only=True)
+    logged_hours = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    priced_hours = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    unpriced_hours = serializers.DecimalField(max_digits=18, decimal_places=2, read_only=True)
+    definitions = serializers.DictField(child=serializers.CharField(), read_only=True)

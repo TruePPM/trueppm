@@ -4,7 +4,7 @@
 
 Accepted (2026-12-03)
 
-> **Implementation status (2026-12-03):** the API part of #4905 and #4849 is implemented; both issues stay open.
+> **Implementation status (2026-12-03):** the API part of #4905 and #4849 is implemented. The web UI for expenses followed on 2026-12-24 (last item).
 > - `Expense` (`projects.0195`), with `projects/expenses.py` computing occurrences and
 >   `projects/expense_views.py` serving `/projects/{id}/expenses/`. Writes live in the
 >   viewset (`perform_create` / soft-delete `perform_destroy`), not a separate
@@ -21,8 +21,15 @@ Accepted (2026-12-03)
 >   (ADR-1461) do not exist yet, so every grant is `scope_all`; the `pools` M2M lands
 >   with ADR-1461.
 > - Not yet built: `expense.*` and grant webhook events, refused-token `AgentAction`
->   rows beyond the existing `IsNotTokenAuthenticated` refusal marker, and the web UI
->   for expenses and the grant.
+>   rows beyond the existing `IsNotTokenAuthenticated` refusal marker. Tracked by #5511.
+> - 2026-12-24: the grant's web UI is People › Grants (desktop only) and People › Rates.
+>   `/auth/me/` carries the caller's own grant as `rate_editor_grant`, null for a token,
+>   because a holder cannot read the admin-only grant list. A holder also reads
+>   `GET /resources/rate-coverage/`: workspace-wide hours and counts, with no project,
+>   person or amount (ADR-1324, Rates screen addendum).
+> - 2026-12-24: the web UI for expenses is a list on the shell v2 project Overview, under
+>   the labor cost it is added to, for project Admin and above. Below that the Overview
+>   asks for no expenses, although the endpoint would answer with the amounts left out.
 
 ## Context
 
@@ -61,7 +68,7 @@ Pass 4 (canvas section 3) shows expenses beside labor, and a grant in Roles & gr
    - **A user hard delete is the exception to the audit row.** Hard-deleting the account cascades the grant away without a `rate_editor_revoked` row.
    - **The read check ignores the grant** while the workspace membership is Guest or deactivated, so a write that bypasses the services, or a grant racing the move to Guest, widens nothing.
    - **No guests.** Granting a workspace Guest is refused with `400`.
-5. **The grant widens ADR-1324's rate gate, and widens nothing else.** A grantee reads and writes `cost_rate` only for resources in their pools, through the **same** `POST /resources/{id}/rate/` endpoint, with the same preview-then-save, the same `IsNotTokenAuthenticated`, and the same audit event. Agent tokens still can't write rates.
+5. **The grant widens ADR-1324's rate gate, and widens nothing else.** A grantee reads and writes `cost_rate` only for resources in their pools, through the **same** `POST /resources/{id}/rate/` endpoint, with the same preview-then-save, the same `IsNotTokenAuthenticated`, and the same audit event. Agent tokens still can't write rates. The holder also reads `GET /resources/rate-coverage/` (hours and counts only; see the 2026-12-24 note above).
    - The grantee does **not** gain budget, expense or project-admin visibility.
    - Every other rate path stays as it is: serializer omission, WS broadcast, exports, MCP and errors.
    - Add a test that asserts the rate is absent on each path for a non-grantee.

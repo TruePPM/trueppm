@@ -131,6 +131,26 @@ describe('useCreateTimeEntry', () => {
   });
 });
 
+describe('project cost refresh', () => {
+  it('create and delete both invalidate the project cost summary', async () => {
+    const { qc, wrapper } = makeWrapper();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    postMock.mockResolvedValue({ data: { id: 'server-1', minutes: 30, entry_date: TODAY } });
+    const create = renderHook(() => useCreateTimeEntry(), { wrapper });
+    create.result.current.mutate(CREATE_VARS);
+    await waitFor(() => expect(create.result.current.isSuccess).toBe(true));
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
+
+    spy.mockClear();
+    const del = renderHook(() => useDeleteTimeEntry(), { wrapper });
+    del.result.current.mutate({ entryId: 'server-1', entryDate: TODAY });
+    await waitFor(() => expect(del.result.current.isSuccess).toBe(true));
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
+  });
+});
+
 describe('useDeleteTimeEntry', () => {
   it('optimistically removes the entry and recomputes totals', async () => {
     const { qc, wrapper } = makeWrapper();

@@ -68,6 +68,14 @@ function update(
 /** The `size` of every PDF request the page made, in order (#4805). */
 let pdfRequests: string[] = [];
 
+const NO_RUN = {
+  available: false,
+  reason: 'no_simulation',
+  as_of: null,
+  n_simulations: null,
+  stale: false,
+};
+
 async function open(page: Page, opts: { initial: unknown[]; postStatus?: number }) {
   const store = [...opts.initial];
   pdfRequests = [];
@@ -114,14 +122,29 @@ async function open(page: Page, opts: { initial: unknown[]; postStatus?: number 
   await page.route(`**/api/v1/projects/${PID}/monte-carlo/latest/`, (r) =>
     r.fulfill(json({ detail: 'No simulation result available.' }, 404)),
   );
+  await page.route(`**/api/v1/projects/${PID}/expenses/`, (r) =>
+    r.fulfill(json({ count: 0, next: null, previous: null, results: [] })),
+  );
   await page.route(`**/api/v1/projects/${PID}/cost/`, (r) =>
     r.fulfill(
       json({
         currency: 'USD',
         as_of: '2026-11-20T09:12:00Z',
-        cost_variance: { available: false, reason: 'no_budget' },
+        budget: null,
+        actual: '0.00',
+        actual_cost: '0.00',
+        expenses_to_date: '0.00',
+        cost_computable: true,
         missing_rate_count: 0,
         cost_people_count: 0,
+        logged_hours: '0.00',
+        priced_hours: '0.00',
+        unpriced_hours: '0.00',
+        cost_variance: { available: false, reason: 'no_budget' },
+        p50_cost: { ...NO_RUN },
+        p80_cost: { ...NO_RUN },
+        p80_cost_vs_budget: { available: false, reason: 'no_budget' },
+        by_role: [],
         definitions: {},
       }),
     ),

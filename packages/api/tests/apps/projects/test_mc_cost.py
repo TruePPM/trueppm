@@ -14,8 +14,8 @@ import pytest
 
 from tests.apps.projects import cost_helpers as h
 from trueppm_api.apps.access.models import Role
-from trueppm_api.apps.projects.models import Task
-from trueppm_api.apps.resources.models import TaskResource
+from trueppm_api.apps.projects.models import Expense, Task
+from trueppm_api.apps.resources.models import Resource, TaskResource
 from trueppm_api.apps.scheduling.models import MonteCarloRun
 
 User = h.User
@@ -233,3 +233,82 @@ def test_a_refused_schedule_is_simulated_once(
     )
     assert r.status_code == 400, r.data
     assert len(calls) == 1 and calls[0] is not None  # the priced, valid cost model
+
+
+def test_expenses_to_date_are_a_fixed_addition_to_the_percentiles(
+    scenario: dict[str, Any],
+) -> None:
+    """Spent money is in P80 cost; an expense dated in the future is not."""
+    for amount, day in (("300.00", "2020-01-01"), ("999.00", "2999-01-01")):
+        Expense.objects.create(
+            project=scenario["p"], category="rental", kind="one_time", amount=amount, date=day
+        )
+    c = h.client(scenario["pm"])
+    _simulate(c, scenario["p"])
+    data = _cost(c, scenario["p"])
+    for key in ("p50_cost", "p80_cost"):
+        assert data[key]["value"] == "5000.00"  # 4,700 labor + 300 spent
+        assert data[key]["actual_to_date"] == data["actual_cost"] == "400.00"
+        assert data[key]["stale"] is False
+        assert "Expenses are a fixed addition" in data["definitions"][key]
+    # Recording another past expense moves actual cost, so the run is now stale.
+    Expense.objects.create(
+        project=scenario["p"], category="rental", kind="one_time", amount="1.00", date="2020-01-02"
+    )
+    assert _cost(c, scenario["p"])["p80_cost"]["stale"] is True
+
+
+def test_p80_cost_vs_budget_is_served_with_a_reason_when_it_has_no_value(
+    scenario: dict[str, Any],
+) -> None:
+    c, p = h.client(scenario["pm"]), scenario["p"]
+    assert _cost(c, p)["p80_cost_vs_budget"] == {
+        "available": False,
+        "value": None,
+        "reason": "no_simulation",
+    }
+    _simulate(c, p)
+    assert _cost(c, p)["p80_cost_vs_budget"] == {"available": True, "value": "-5300.00"}
+    p.budget = Decimal("4000.00")
+    p.save()
+    assert _cost(c, p)["p80_cost_vs_budget"] == {"available": True, "value": "700.00"}
+    p.budget = None
+    p.save()
+    assert _cost(c, p)["p80_cost_vs_budget"] == {
+        "available": False,
+        "value": None,
+        "reason": "no_budget",
+    }
+
+
+def test_cost_by_role_adds_up_to_actual(scenario: dict[str, Any]) -> None:
+    p, a = scenario["p"], scenario["a"]
+    Resource.objects.filter(name="Alice").update(job_role="Backend")
+    dan, eve = h.user("dan"), h.user("eve")
+    h.resource("Dan", dan, None)
+    Resource.objects.filter(name="Dan").update(job_role="Backend")
+    h.log(a, dan, 30)
+    h.log(a, eve, 15)  # no resource
+    data = _cost(h.client(scenario["pm"]), p)
+    assert data["by_role"] == [
+        {
+            "job_role": "Backend",
+            "people_count": 2,
+            "hours": "1.50",
+            "unpriced_hours": "0.50",
+            "cost": "100.00",
+        },
+        {
+            "job_role": "",
+            "people_count": 1,
+            "hours": "0.25",
+            "unpriced_hours": "0.25",
+            "cost": "0.00",
+        },
+    ]
+    assert data["actual"] == "100.00"
+    assert {ln["name"]: ln["job_role"] for ln in data["lines"]} == {
+        "Alice": "Backend",
+        "Dan": "Backend",
+        "eve": "",
+    }

@@ -35,6 +35,7 @@ import {
 } from '@/lib/pwa/outbox';
 import { browserOffline, queueLogTimeOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
 import { OutboxUndoUnavailableError, undoQueuedTimeEntry } from '@/lib/pwa/outboxReplay';
+import { invalidateCost } from '../lib/invalidateCost';
 
 /**
  * Browser-local today as an ISO `YYYY-MM-DD` (the grid's optimistic-total boundary and the
@@ -198,6 +199,8 @@ export function useCreateTimeEntry() {
     },
     onSettled: (_data, _err, _vars, ctx) => {
       if (ctx) void queryClient.invalidateQueries({ queryKey: weekTimesheetKey(ctx.mondayIso) });
+      // Actual cost is computed from time entries, so an open cost summary is stale.
+      invalidateCost(queryClient);
     },
   });
 }
@@ -264,6 +267,8 @@ export function useDeleteTimeEntry() {
     },
     onSettled: (_data, _err, _vars, ctx) => {
       if (ctx) void queryClient.invalidateQueries({ queryKey: weekTimesheetKey(ctx.mondayIso) });
+      // Actual cost is computed from time entries, so an open cost summary is stale.
+      invalidateCost(queryClient);
     },
   });
 }

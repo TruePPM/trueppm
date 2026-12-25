@@ -12,6 +12,7 @@ import type {
   ProjectVisibility,
 } from '@/api/types';
 import type { BoardCadence, Methodology } from '@/types';
+import { invalidateCost } from '../lib/invalidateCost';
 
 interface ApiProject {
   id: string;
@@ -165,6 +166,9 @@ export interface UpdateProjectPayload {
    *  inherits the program/workspace value. Admin+-only server-side. */
   public_sharing?: boolean | null;
   allow_guests?: boolean | null;
+  /** Budget at completion, a decimal string in the workspace currency (ADR-1324).
+   *  `null` clears it. Project Admin and Owner only server-side. */
+  budget?: string | null;
   /** Forecast-history overrides (ADR-0144, issue 1232). `null` clears the override so
    *  the project inherits the program/workspace value. Admin+-only server-side. */
   mc_history_enabled?: boolean | null;
@@ -261,6 +265,8 @@ export function useUpdateProject(projectId: string | null | undefined) {
         // person who just saved, whose own top bar would otherwise keep the old
         // word for the 30s `staleTime` and then only if something refetched.
         void queryClient.invalidateQueries({ queryKey: ['shellStats', projectId] });
+        // `budget` is an input to figures served by the cost endpoint, not this one.
+        invalidateCost(queryClient, projectId);
       }
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
     },

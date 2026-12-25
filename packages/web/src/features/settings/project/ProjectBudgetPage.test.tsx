@@ -1,0 +1,172 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setFeatureFlag } from '@/lib/featureFlags';
+import { useSettingsSaveStore } from '../hooks/useSettingsSaveStore';
+import { ProjectBudgetPage } from './ProjectBudgetPage';
+
+const h = vi.hoisted(() => ({
+  role: 300 as number | null,
+  cost: {} as Record<string, unknown>,
+  urls: [] as string[],
+  patches: [] as unknown[],
+  getError: null as Error | null,
+  roleError: false,
+  retryRole: vi.fn(),
+}));
+
+vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'p1' }));
+vi.mock('@/hooks/useCurrentUserRole', () => ({
+  useCurrentUserRole: () => ({
+    role: h.role,
+    isLoading: false,
+    isError: h.roleError,
+    refetch: h.retryRole,
+  }),
+}));
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ user: { workspace_role: 300 }, isLoading: false }),
+}));
+vi.mock('@/api/client', () => ({
+  apiClient: {
+    get: (url: string) => {
+      h.urls.push(url);
+      return h.getError ? Promise.reject(h.getError) : Promise.resolve({ data: { ...h.cost } });
+    },
+    patch: (_url: string, body: { budget: string | null }) => {
+      h.patches.push(body);
+      h.cost = { ...h.cost, budget: body.budget === null ? null : `${body.budget}.00` };
+      return Promise.resolve({ data: {} });
+    },
+  },
+}));
+
+const COST = {
+  currency: 'EUR',
+  budget: '250000.00',
+  actual_cost: '121000.75',
+  cost_computable: true,
+  missing_rate_count: 0,
+  cost_people_count: 3,
+};
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ProjectBudgetPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const section = () => Object.values(useSettingsSaveStore.getState().sections)[0];
+
+beforeEach(() => {
+  localStorage.clear();
+  h.role = 300;
+  h.cost = COST;
+  h.urls = [];
+  h.patches = [];
+  h.getError = null;
+  h.roleError = false;
+  h.retryRole.mockReset();
+});
+
+describe('ProjectBudgetPage', () => {
+  it('claims the Overview comparison only for the shell that draws it', async () => {
+    const { unmount } = renderPage();
+    expect(await screen.findByText(/With the shell v2 preview on, the Overview/)).toBeVisible();
+    unmount();
+    setFeatureFlag('shell_v2', true);
+    renderPage();
+    expect(await screen.findByText(/project\. The Overview compares it/)).toBeVisible();
+  });
+
+  it('shows the budget, actual cost, currency and who sees cost', async () => {
+    renderPage();
+    expect(await screen.findByLabelText('Budget in EUR')).toHaveValue('250000');
+    expect(screen.getByTestId('budget-actual')).toHaveTextContent('€121,000.75');
+    expect(screen.getByTestId('budget-currency')).toHaveTextContent('EUR');
+    expect(
+      screen.getByText(/Project Managers and Project Admins\. Nobody else/),
+    ).toBeInTheDocument();
+    // One editable field: actual cost and the currency are read-only.
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(section().dirty).toBe(false);
+  });
+
+  it('saves only the budget and settles on what the server stored', async () => {
+    renderPage();
+    const input = await screen.findByLabelText('Budget in EUR');
+    await userEvent.clear(input);
+    await userEvent.type(input, '300000');
+    expect(section().dirty).toBe(true);
+    await act(async () => section().onSave());
+    expect(h.patches).toEqual([{ budget: '300000' }]);
+    expect(input).toHaveValue('300000');
+    await waitFor(() => expect(section().dirty).toBe(false));
+  });
+
+  it('clears the budget when the box is emptied', async () => {
+    renderPage();
+    await userEvent.clear(await screen.findByLabelText('Budget in EUR'));
+    await act(async () => section().onSave());
+    expect(h.patches).toEqual([{ budget: null }]);
+  });
+
+  it('refuses a malformed amount without calling the server, and reset clears it', async () => {
+    renderPage();
+    const input = await screen.findByLabelText('Budget in EUR');
+    await userEvent.clear(input);
+    await userEvent.type(input, '1,5');
+    await act(async () => {
+      await expect(section().onSave()).rejects.toThrow('without commas');
+    });
+    expect(h.patches).toEqual([]);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter an amount without commas');
+    act(() => section().onReset());
+    expect(input).toHaveValue('250000');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('names the missing rates instead of an actual cost', async () => {
+    h.cost = { ...COST, cost_computable: false, missing_rate_count: 2 };
+    renderPage();
+    expect(await screen.findByTestId('not-computable')).toHaveTextContent(
+      'no cost rates are set for 2 of 3 people',
+    );
+    expect(screen.queryByTestId('budget-actual')).not.toBeInTheDocument();
+  });
+
+  it.each([null, 200])('asks for nothing and says who to ask at project role %s', (role) => {
+    h.role = role;
+    renderPage();
+    expect(screen.getByText(/Only this project’s Project Managers/)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(h.urls).toEqual([]);
+  });
+
+  it('offers a retry, not a refusal, when the role read fails', async () => {
+    h.role = null;
+    h.roleError = true;
+    renderPage();
+    expect(screen.queryByText(/Only this project’s Project Managers/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(h.retryRole).toHaveBeenCalledOnce();
+    expect(h.urls).toEqual([]);
+  });
+
+  it('offers a retry when the read fails', async () => {
+    h.getError = new Error('boom');
+    renderPage();
+    expect(await screen.findByText('Budget didn’t load')).toBeInTheDocument();
+    h.getError = null;
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByLabelText('Budget in EUR')).toBeInTheDocument();
+  });
+});

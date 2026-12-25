@@ -187,7 +187,9 @@ test.describe('shell v2 program overview', () => {
     await expect(rows.nth(1).getByTestId('program-row-at-risk')).toHaveCount(0);
     await expect(rows.nth(1)).not.toContainText('at risk');
     await expect(rows.nth(2).getByTestId('program-row-at-risk')).toHaveCount(0);
-    await expect(rows.nth(2).getByRole('img', { name: 'At-risk count not available' })).toBeVisible();
+    await expect(
+      rows.nth(2).getByRole('img', { name: 'At-risk count not available' }),
+    ).toBeVisible();
     await expect(rows.nth(1)).toContainText('3d ahead of commitment');
     await expect(rows.nth(2)).toContainText('No status update posted yet.');
     await expect(page.getByTestId('program-row-band')).toHaveCount(2);
@@ -195,6 +197,14 @@ test.describe('shell v2 program overview', () => {
     await expect(page.getByTestId('program-overview2-stale-forecasts')).toHaveCount(0);
     await expect(page.getByText(/Enterprise/)).toHaveCount(0);
     await expectNoA11yViolationsBothThemes(page, testInfo);
+  });
+
+  test('restricted cost says why and who can grant access', async ({ page }) => {
+    // The server's restricted entry carries only `available` and `reason`.
+    await open(page, rollup(ROWS, [], { available: false, reason: 'cost_restricted' }));
+    const note = page.getByTestId('program-cost-access');
+    await expect(note).toContainText('ask the Project Admin of each project');
+    await expect(page.getByText('Program budget burn')).toHaveCount(0);
   });
 
   test('supporting tiles are the server counts; over-allocated is the scoped people-load figure', async ({

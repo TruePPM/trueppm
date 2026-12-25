@@ -625,11 +625,11 @@ class ExternalStakeholder(models.Model):
 class RateEditorGrant(models.Model):
     """Lets one user preview and set resource rates without workspace Admin (ADR-1462).
 
-    A grant, not a sixth role: the five-role matrix is unchanged, and the grant widens
-    exactly one gate, ``POST /resources/{id}/rate/`` and the ``cost_rate`` field on the
-    resource catalog. It gives no budget, expense or project-admin visibility. One
-    grant per user. OSS ships only this one fixed grant (user-defined grants are
-    Enterprise).
+    A grant, not a sixth role: the five-role matrix is unchanged, and the grant opens
+    only ``POST /resources/{id}/rate/``, ``GET /resources/rate-coverage/`` and the
+    ``cost_rate`` field on the resource catalog. It gives no budget, expense or
+    project-admin visibility. One grant per user. OSS ships only this one fixed grant
+    (user-defined grants are Enterprise).
 
     Scope: ADR-1462 scopes a grant to ``scope_all`` or to capacity pools.
     Capacity pools do not exist yet, so every grant is ``scope_all`` until they do.
