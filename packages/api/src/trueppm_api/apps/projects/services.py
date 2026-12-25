@@ -4262,7 +4262,7 @@ def accept_scope_change(
         _stamp_decision(locked, by, reason)
         locked.save(update_fields=["status", "decided_by", "decided_at", "decision_reason"])
         task.sprint_pending = False
-        task._change_reason = "scope accepted into sprint"  # type: ignore[attr-defined]
+        task._change_reason = "scope accepted into sprint"
         task.save(update_fields=["sprint_pending"])
 
         sprint = locked.sprint
@@ -4344,7 +4344,7 @@ def reject_scope_change(
         locked.save(update_fields=["status", "decided_by", "decided_at", "decision_reason"])
         task.sprint = None
         task.sprint_pending = False
-        task._change_reason = "scope rejected — removed from sprint"  # type: ignore[attr-defined]
+        task._change_reason = "scope rejected — removed from sprint"
         task.save(update_fields=["sprint", "sprint_pending"])
         # The sprint start was this task's date floor (ADR-0168); without a recompute
         # it stays scheduled at the start of a sprint it is no longer in.
