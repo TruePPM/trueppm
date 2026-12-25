@@ -43,14 +43,15 @@ export function itemTypeShowsPoints(type: BacklogItemType): boolean {
 }
 
 /**
- * Where a PULLED item landed. `taskId`/`at` come from the item itself; the
+ * Where a PULLED item landed. `at` is always set; `taskId`, `projectId` and
+ * `projectName` are absent when the caller has no access to that project. The
  * serializer also exposes `pulled_task_project_id`/`pulled_task_project_name`
  * (#1994), so `projectId`/`projectName` survive a reload and back the "Go to
  * task" wayfinding deep-link. They stay optional because they are `null` for a
  * not-yet-pulled item (mapped to `undefined` at the boundary).
  */
 export interface BacklogPullLink {
-  taskId: string;
+  taskId?: string;
   /** ISO timestamp of the pull. */
   at: string;
   projectId?: string;

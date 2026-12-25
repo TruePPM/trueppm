@@ -4651,16 +4651,32 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
     ``None`` for a not-yet-pulled item (DRF short-circuits the source traversal
     when ``pulled_task`` is ``None``); ``get_queryset`` select_relates
     ``pulled_task__project`` so they cost no extra query.
+
+    ``pulled_task`` and the ``pulled_task_*`` fields are all ``None`` when the
+    caller cannot read the project the item landed in (``status`` and
+    ``pulled_at`` still say it was pulled). Fails closed without a request.
     """
 
     # allow_null so a not-yet-pulled item (pulled_task is None) serializes these
     # as ``null`` rather than DRF dropping the keys via SkipField — the web client
     # expects both keys present on every row (null until pulled).
     pulled_task_project_id = serializers.UUIDField(
-        source="pulled_task.project_id", read_only=True, allow_null=True
+        source="pulled_task.project_id",
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "The project the item was pulled into; null before a pull, "
+            "or when you have no access to that project."
+        ),
     )
     pulled_task_project_name = serializers.CharField(
-        source="pulled_task.project.name", read_only=True, allow_null=True
+        source="pulled_task.project.name",
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "Name of the project the item was pulled into; null before a pull, "
+            "or when you have no access to that project."
+        ),
     )
     pulled_task_qualified_id = serializers.SerializerMethodField(
         help_text=(
@@ -4671,6 +4687,11 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_pulled_task_qualified_id(self, obj: BacklogItem) -> str | None:
+        task = self._readable_pulled_task(obj)
+        return None if task is None else format_qualified_task_ref(task)
+
+    def _readable_pulled_task(self, obj: BacklogItem) -> Task | None:
+        """The pulled task, or None when the caller cannot read its project."""
         task = obj.pulled_task
         if task is None:
             return None
@@ -4681,7 +4702,14 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
         }
         if task.project_id not in _page_readable_project_ids(self, landed):
             return None
-        return format_qualified_task_ref(task)
+        return task
+
+    def to_representation(self, instance: BacklogItem) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        if self._readable_pulled_task(instance) is None:
+            for field in ("pulled_task", "pulled_task_project_id", "pulled_task_project_name"):
+                data[field] = None
+        return data
 
     class Meta:
         model = BacklogItem
@@ -4719,6 +4747,14 @@ class BacklogItemSerializer(serializers.ModelSerializer[BacklogItem]):
             "created_at",
             "updated_at",
         ]
+        extra_kwargs = {
+            "pulled_task": {
+                "help_text": (
+                    "The task the item was pulled into; null before a pull, or when "
+                    "you have no access to that task's project."
+                )
+            }
+        }
 
     def validate_title(self, value: str) -> str:
         normalized = value.strip()
@@ -12327,13 +12363,16 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
                 "name": serializers.CharField(),
                 "wbs_path": serializers.CharField(allow_null=True),
                 "finish": serializers.DateField(allow_null=True),
-                "predecessor_ids": serializers.ListField(child=serializers.UUIDField()),
-                "predecessor_qualified_ids": serializers.ListField(
-                    child=serializers.CharField(allow_null=True),
+                "predecessor_ids": serializers.ListField(
+                    child=serializers.UUIDField(),
                     help_text=(
-                        "In `predecessor_ids` order; null for a predecessor in a project "
-                        "you cannot read."
+                        "The milestone's predecessor tasks. A predecessor in a project "
+                        "you have no access to is not listed."
                     ),
+                ),
+                "predecessor_qualified_ids": serializers.ListField(
+                    child=serializers.CharField(),
+                    help_text="Citable references, in `predecessor_ids` order.",
                 ),
                 "rollup": MilestoneRollupPayloadSerializer(allow_null=True),
                 "targeting_sprint_count": serializers.IntegerField(
@@ -12396,9 +12435,8 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
                     successor_id=milestone.pk, predecessor__is_deleted=False
                 ).select_related("predecessor__project")
             ]
-        predecessor_ids = [str(pid) for pid, _, _ in predecessors]
-        # A predecessor may sit in another project of the program (ADR-0120), whose
-        # key this caller may not be allowed to see.
+        # A predecessor may sit in another project of the program (ADR-0120). Only
+        # those the caller can read are listed, in both arrays.
         foreign = {
             d.predecessor.project_id
             for row in _page_rows(self, obj)
@@ -12407,6 +12445,9 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             if d.predecessor.project_id != row.project_id
         } | {p.pk for _, _, p in predecessors if p.pk != obj.project_id}
         readable = _page_readable_project_ids(self, foreign)
+        predecessors = [
+            row for row in predecessors if row[2].pk == obj.project_id or row[2].pk in readable
+        ]
         return {
             "id": str(milestone.pk),
             "qualified_id": format_qualified_ref(
@@ -12416,11 +12457,9 @@ class SprintSerializer(serializers.ModelSerializer[Sprint]):
             "name": milestone.name,
             "wbs_path": str(wbs) if wbs else None,
             "finish": milestone.early_finish.isoformat() if milestone.early_finish else None,
-            "predecessor_ids": predecessor_ids,
+            "predecessor_ids": [str(pid) for pid, _, _ in predecessors],
             "predecessor_qualified_ids": [
                 format_qualified_ref(p.code, format_short_id_display(short_id, "T"))
-                if p.pk == obj.project_id or p.pk in readable
-                else None
                 for _, short_id, p in predecessors
             ],
             "rollup": feed.rollup,

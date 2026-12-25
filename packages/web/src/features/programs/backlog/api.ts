@@ -59,16 +59,19 @@ export function fromApiItem(raw: ApiBacklogItem): BacklogItem {
     serverVersion: raw.server_version,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
-    pulledTo: raw.pulled_task
-      ? {
-          taskId: raw.pulled_task,
-          at: raw.pulled_at ?? raw.updated_at,
-          // Reconstructed from the server on every read (#1994), so the
-          // destination + deep-link no longer vanish after a refetch.
-          projectId: raw.pulled_task_project_id ?? undefined,
-          projectName: raw.pulled_task_project_name ?? undefined,
-        }
-      : undefined,
+    // The status says an item was pulled; the task fields are null when the
+    // caller has no access to the project it landed in.
+    pulledTo:
+      raw.pulled_task || raw.status === 'pulled'
+        ? {
+            taskId: raw.pulled_task ?? undefined,
+            at: raw.pulled_at ?? raw.updated_at,
+            // Reconstructed from the server on every read (#1994), so the
+            // destination + deep-link no longer vanish after a refetch.
+            projectId: raw.pulled_task_project_id ?? undefined,
+            projectName: raw.pulled_task_project_name ?? undefined,
+          }
+        : undefined,
   };
 }
 

@@ -255,7 +255,10 @@ over-allocated days of `get_resource_utilization` (`task_qualified_ids`);
 (`task_qualified_id`); `get_changeset` (`task_qualified_ids`); `list_phases`; the
 target milestone and its predecessors in `list_sprints`, `get_sprint` and
 `get_sprint_burndown`; and `list_program_backlog` (`pulled_task_qualified_id`). A
-reference in a project your token's owner cannot read will be `null`.
+reference in a project your token's owner cannot read will be `null`; on a sprint's
+target milestone, such a predecessor will not be listed at all. On a program backlog
+item, `pulled_task`, `pulled_task_project_id` and `pulled_task_project_name` will be
+`null` too.
 
 ## Example prompts
 

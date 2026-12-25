@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import secrets
 from typing import Any
 
 import pytest
@@ -10,7 +11,10 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
     BacklogItem,
     Calendar,
     ChangesetEntry,
@@ -25,7 +29,7 @@ from trueppm_api.apps.projects.models import (
     format_qualified_task_ref,
 )
 from trueppm_api.apps.projects.program_rollup import next_program_milestone
-from trueppm_api.apps.projects.serializers import CarryOverWarningSerializer
+from trueppm_api.apps.projects.serializers import CarryOverWarningSerializer, SprintSerializer
 from trueppm_api.apps.projects.services import _carry_warnings
 from trueppm_api.apps.resources.models import Resource, TaskResource
 from trueppm_api.apps.scheduling.views import _qualify_run_sensitivity
@@ -177,7 +181,7 @@ def test_risk_lists_qualified_ids_in_task_order(client: APIClient, project: Proj
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("member_of_other", [True, False])
-def test_sprint_milestone_names_a_foreign_predecessor_only_to_its_readers(
+def test_sprint_milestone_lists_a_foreign_predecessor_only_to_its_readers(
     client: APIClient, project: Project, member_of_other: bool
 ) -> None:
     other = _other_project("Zeus", "ZEUS")
@@ -199,36 +203,117 @@ def test_sprint_milestone_names_a_foreign_predecessor_only_to_its_readers(
         card = body["target_milestone_detail"]
         assert card["qualified_id"] == format_qualified_task_ref(milestone)
         refs = dict(zip(card["predecessor_ids"], card["predecessor_qualified_ids"], strict=True))
-        assert refs[str(local.pk)] == format_qualified_task_ref(local)
-        expected = format_qualified_task_ref(foreign) if member_of_other else None
-        assert refs[str(foreign.pk)] == expected
-        assert ("ZEUS" in str(card)) is member_of_other
+        expected = {str(local.pk): format_qualified_task_ref(local)}
+        if member_of_other:
+            expected[str(foreign.pk)] = format_qualified_task_ref(foreign)
+        assert refs == expected
+        assert (str(foreign.pk) in str(card)) is member_of_other
 
 
 @pytest.mark.django_db
-def test_backlog_pulled_task_ref_is_withheld_from_non_readers_without_per_row_queries(
-    django_assert_max_num_queries: Any,
+def test_sprint_milestone_without_a_request_lists_own_project_predecessors_only(
+    project: Project,
 ) -> None:
+    other = _other_project("Zeus", "ZEUS")
+    milestone = _task(project, "Gate", "1", is_milestone=True, duration=0)
+    local = _task(project, "Local", "2")
+    Dependency.objects.create(predecessor=local, successor=milestone)
+    Dependency.objects.create(predecessor=_task(other, "Foreign", "1"), successor=milestone)
+    sprint = _sprint_on(project, milestone)
+
+    card = SprintSerializer().get_target_milestone_detail(sprint)
+
+    assert card is not None
+    assert card["predecessor_ids"] == [str(local.pk)]
+    assert card["predecessor_qualified_ids"] == [format_qualified_task_ref(local)]
+
+
+_LANDING_FIELDS = (
+    "pulled_task",
+    "pulled_task_project_id",
+    "pulled_task_project_name",
+    "pulled_task_qualified_id",
+)
+
+
+def _landing(task: Task) -> dict[str, str]:
+    return dict(
+        zip(
+            _LANDING_FIELDS,
+            (
+                str(task.pk),
+                str(task.project_id),
+                task.project.name,
+                format_qualified_task_ref(task),
+            ),
+            strict=True,
+        )
+    )
+
+
+def _pulled_backlog() -> tuple[Any, Program, Task, Task]:
+    """A program PM with one pulled item in their project and one outside it."""
     program = Program.objects.create(name="Olympus", code="OLY")
     mine = _other_project("Mine", "MINE", program)
     theirs = _other_project("Theirs", "THRS", program)
     user = User.objects.create_user(username="qid_pm", password="pw")
     ProgramMembership.objects.create(program=program, user=user, role=Role.ADMIN)
     ProjectMembership.objects.create(project=mine, user=user, role=Role.ADMIN)
-    pulled = _task(mine, "Pulled here", "1")
-    hidden = _task(theirs, "Pulled there", "1")
-    for title, task in (("a", pulled), ("b", hidden), ("c", None)):
-        BacklogItem.objects.create(program=program, title=title, pulled_task=task)
+    here = _task(mine, "Pulled here", "1")
+    there = _task(theirs, "Pulled there", "1")
+    for title, task in (("a", here), ("b", there), ("c", None)):
+        BacklogItem.objects.create(
+            program=program, title=title, pulled_task=task, status="pulled" if task else "proposed"
+        )
+    return user, program, here, there
+
+
+@pytest.mark.django_db
+def test_backlog_landing_fields_are_null_for_non_readers_without_per_row_queries(
+    django_assert_max_num_queries: Any,
+) -> None:
+    user, program, here, there = _pulled_backlog()
     api = APIClient()
     api.force_authenticate(user=user)
-    url = f"/api/v1/programs/{program.pk}/backlog-items/"
+    url = f"/api/v1/programs/{program.pk}/backlog-items/?status="
 
     with django_assert_max_num_queries(12):
         body = api.get(url).json()
 
-    refs = {r["title"]: r["pulled_task_qualified_id"] for r in body["results"]}
-    assert refs == {"a": format_qualified_task_ref(pulled), "b": None, "c": None}
-    assert "THRS" not in str(body)
+    rows = {r["title"]: {f: r[f] for f in _LANDING_FIELDS} for r in body["results"]}
+    empty = dict.fromkeys(_LANDING_FIELDS)
+    assert rows == {"a": _landing(here), "b": empty, "c": empty}
+    assert {r["title"]: r["status"] for r in body["results"]}["b"] == "pulled"
+
+    ProjectMembership.objects.create(project=there.project, user=user, role=Role.VIEWER)
+    member = {r["title"]: r for r in api.get(url).json()["results"]}
+    assert {f: member["b"][f] for f in _LANDING_FIELDS} == _landing(there)
+
+
+@pytest.mark.django_db
+def test_backlog_landing_fields_are_null_for_a_token_opted_out_of_the_project() -> None:
+    user, program, here, there = _pulled_backlog()
+    ProjectMembership.objects.create(project=there.project, user=user, role=Role.VIEWER)
+    there.project.mcp_enabled = False
+    there.project.save(update_fields=["mcp_enabled"])
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ApiToken.objects.create(
+        owner=user,
+        name="agent",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        created_by=user,
+        scopes=[SCOPE_MCP_READ],
+    )
+    api = APIClient()
+    api.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+
+    response = api.get(f"/api/v1/programs/{program.pk}/backlog-items/?status=")
+
+    assert response.status_code == 200, response.json()
+    rows = {r["title"]: {f: r[f] for f in _LANDING_FIELDS} for r in response.json()["results"]}
+    assert rows["a"] == _landing(here)
+    assert rows["b"] == dict.fromkeys(_LANDING_FIELDS)
 
 
 @pytest.mark.django_db

@@ -379,6 +379,20 @@ test.describe('Program backlog', () => {
     await expect(priorityValue).toHaveText('—');
   });
 
+  test('a pulled item in a project you have no access to shows no task link', async ({ page }) => {
+    const item = {
+      ...apiItem(8, 'Pad water-deluge study', 'spike', 'pulled'),
+      pulled_task: null,
+      pulled_task_project_id: null,
+      pulled_task_project_name: null,
+    };
+    await setup(page, [item]);
+    await page.goto(`/programs/${PROGRAM_ID}/backlog?item=${item.id}`);
+
+    await expect(page.getByText("The linked task isn't available to you.")).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open', exact: true })).toHaveCount(0);
+  });
+
   test('no-results state offers recovery', async ({ page }) => {
     await setup(page);
 

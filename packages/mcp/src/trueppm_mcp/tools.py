@@ -2286,6 +2286,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         more items exist than returned).
 
         Cite a pulled item's task by ``pulled_task_qualified_id`` (``PLAT-T-10``).
+        It and the other ``pulled_task*`` fields are null when you have no access to
+        the project the item was pulled into; ``status`` still reads ``pulled``.
 
         Args:
             program_id: The program's UUID.

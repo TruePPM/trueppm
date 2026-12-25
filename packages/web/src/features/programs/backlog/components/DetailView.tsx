@@ -384,18 +384,22 @@ export function DetailView({
                     {item.title}
                   </div>
                   <div className="text-xs text-neutral-text-secondary">
-                    Backlog{item.pulledTo.projectName ? ` · ${item.pulledTo.projectName}` : ''}
+                    {item.pulledTo.taskId
+                      ? `Backlog${item.pulledTo.projectName ? ` · ${item.pulledTo.projectName}` : ''}`
+                      : "The linked task isn't available to you."}
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onOpenLinkedTask}
-                className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-primary ${FOCUS_RING}`}
-              >
-                Open
-                <ExternalLinkIcon aria-hidden="true" className="h-3.5 w-3.5" />
-              </button>
+              {item.pulledTo.taskId && (
+                <button
+                  type="button"
+                  onClick={onOpenLinkedTask}
+                  className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-primary ${FOCUS_RING}`}
+                >
+                  Open
+                  <ExternalLinkIcon aria-hidden="true" className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </div>
         )}
