@@ -3,7 +3,7 @@
 
 Usage::
 
-    python scripts/run_mutation.py --budget 3300   # cwd: packages/api
+    python scripts/run_mutation.py --budget 3000   # cwd: packages/api
     python scripts/run_mutation.py --self-test
 
 Exit 0: ``mutmut run`` finished, so ``check_mutation_score.py`` can judge it.
@@ -18,7 +18,8 @@ without a fixed test name Django prefixes the already prefixed name each time:
 ``test_x``, ``test_test_x``, and so on, each migrated from nothing. The last one
 falls to the first mutants that touch the database. Each was killed at its timeout
 while migrating and counted as a detected mutant, until a migration got through: 4
-or 5 mutants in the passing jobs, 35 and 94 in the two that reached the job limit.
+or 5 mutants in the runs that finished, 35 and 94 in one that reached the job limit
+and one canceled just short of it.
 ``TRUEPPM_TEST_DB`` fixes the name (``settings/dev.py``).
 
 The named database is kept between runs and migrated forward, as ``--reuse-db``

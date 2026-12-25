@@ -102,7 +102,7 @@ DEFAULT_STATS_PATH = Path("mutants") / "mutmut-cicd-stats.json"
 
 # A timeout counts as a kill, so a stall raises the score. Two mutants really loop
 # (both in ``peak_concurrent_units``) and time out on every run; the rest is
-# headroom for new ones. The four passing job logs read for #5533 had 6, 6, 7 and
+# headroom for new ones. The four finished job logs read for #5533 had 6, 6, 7 and
 # 7 timeouts, because four or five mutants were killed while migrating a database
 # (see run_mutation.py), so 5 also catches that defect if it comes back. This is a
 # count, so it has to rise when the module gains a mutant that loops; the failure
