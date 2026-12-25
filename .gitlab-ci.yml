@@ -1044,6 +1044,8 @@ lint:repo-static:
     - bash scripts/ci/step.sh ci:upload-generic-package python3 -m unittest scripts/tests/test_upload_generic_package.py
     - bash scripts/ci/step.sh scheduler:mutation-selftest python3 packages/scheduler/scripts/check_mutation_score.py --self-test
     - bash scripts/ci/step.sh scheduler:mutation-selftest python3 packages/scheduler/scripts/mutation_shards.py --self-test --ci-file .gitlab-ci.yml
+    - bash scripts/ci/step.sh api:mutation-selftest python3 packages/api/scripts/check_mutation_score.py --self-test
+    - bash scripts/ci/step.sh api:mutation-selftest python3 packages/api/scripts/run_mutation.py --self-test
     - bash scripts/ci/step.sh release:github bash scripts/classify-release-tag.sh --self-test
     - bash scripts/ci/step.sh release:github bash scripts/check-image-platforms.sh --self-test
     - bash scripts/ci/step.sh release:github sh scripts/github-release-notes.sh --self-test
@@ -3697,9 +3699,8 @@ scheduler:fuzz-deep:
     when: always
 
 # The same job, for the shards with the least room in their 45m budget. They run on
-# `fast`, because the `dell-small` runners are older and slower. One runner carries
-# that tag (see the note at security:semgrep), so these queue there; add the tag to
-# another fast runner to spread them.
+# `fast`, because the `dell-small` runners are older and slower. Two
+# runners carry that tag (see the note at security:semgrep), so these can queue.
 scheduler:fuzz-deep:fast:
   extends: scheduler:fuzz-deep
   tags:
@@ -3927,8 +3928,8 @@ api:mutation:
   extends: .api
   stage: test
   # Runner pin: about 20 to 35 min of single-process CPU work, on a budget. The
-  # `dell-small` runners are older and slower. One runner carries `fast` (see the
-  # note at security:semgrep), so this waits if that runner is busy or offline.
+  # `dell-small` runners are older and slower. Two runners carry `fast` (see the
+  # note at security:semgrep), so this waits if both are busy or offline.
   tags:
     - fast
   needs:
@@ -3979,6 +3980,11 @@ api:mutation:
     # Not `|| true`: survivors do not make this fail. Exit 2 means the run cannot
     # be scored, and the message above it says why.
     - python scripts/run_mutation.py --budget 3000
+    # A test that cannot reach the database fails, and a failed test reads as a killed
+    # mutant, so a database that died part way would raise the score. This catches one
+    # that is still down, not a short outage.
+    - |
+      pg_isready --dbname "$DATABASE_URL" || { echo "NOT MEASURED: the database is gone, so tests failed for that reason and not because of a mutant. Rerun the job."; exit 2; }
     - mutmut results || true
     - mutmut export-cicd-stats
     - python scripts/check_mutation_score.py mutants/mutmut-cicd-stats.json
@@ -4237,7 +4243,7 @@ perf:load:
   # project/group (#2280), so there is no way to gate on a per-schedule flag —
   # piggybacking on the nightly is the working equivalent of api:fuzz's cadence.
   stage: test
-  # Runner pin, so one night compares with the next. One runner carries `fast` (see
+  # Runner pin, so one night compares with the next. Two runners carry `fast` (see
   # the note at security:semgrep). The budgets in load.js were set on mixed runners.
   tags:
     - fast
@@ -6370,11 +6376,12 @@ security:semgrep:
   #
   # Runner pin (#3671). Duration swung 57s-218s across 10 sampled main pipelines,
   # tracking which runner the job landed on: nuc-runner-2 (no tags, noisy) vs
-  # gitlab-runner-3-new (128-131s, tight). `fast` is carried only by
-  # gitlab-runner-3-new (checked with `glab api runners/<id>`, 2026-12-20), so this
-  # pins ONE ~2 min job to it. The only others are nightly: api:mutation, perf:load
-  # and scheduler:fuzz-deep:fast. Do not copy this to many jobs: a single-runner tag
-  # makes them queue for it. If that runner goes offline this job stays pending, which is
+  # gitlab-runner-3-new (128-131s, tight). `fast` was carried only by
+  # gitlab-runner-3-new when this pin was made; since 2026-12-25 nuc-runner-2 has it
+  # too (`glab api runners/<id>`), so this may land on either. The other pinned jobs
+  # are perf:load and scheduler:fuzz-deep:fast, both nightly, and api:mutation, which
+  # is nightly and also runs on an MR that changes its setup. Do not copy this to many
+  # jobs: they queue for two runners. If both go offline this job stays pending, which is
   # the failure to look for first. Other CPU-bound jobs (web:test shards, api:fuzz)
   # are deliberately not pinned here.
   stage: security

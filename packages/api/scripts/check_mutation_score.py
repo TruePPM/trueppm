@@ -83,9 +83,9 @@ WHY --self-test EXISTS
 
 It runs this script — the real one, as a subprocess, so what it observes is the
 exit code the CI job would see — against fixture stats files and asserts it still
-both accepts and *rejects*. ``tests/test_mutation_score.py`` covers the same
-ground, but it runs in a different job and therefore a different image, which is
-precisely what made the #3172 test suite evidence about nothing (#3194/#3195).
+both accepts and *rejects*. It runs in ``api:mutation`` itself, on the image that
+scores, and in ``lint:repo-static``, which blocks a merge. The scheduler package has a
+pytest file for its own copy (``tests/test_mutation_score.py``); this copy has none.
 """
 
 from __future__ import annotations
@@ -104,7 +104,8 @@ DEFAULT_STATS_PATH = Path("mutants") / "mutmut-cicd-stats.json"
 # (both in ``peak_concurrent_units``) and time out on every run; the rest is
 # headroom for new ones. The four finished job logs read for #5533 had 6, 6, 7 and
 # 7 timeouts, because four or five mutants were killed while migrating a database
-# (see run_mutation.py), so 5 also catches that defect if it comes back. This is a
+# (see run_mutation.py), so 5 also catches that defect at the size CI saw. A faster
+# host can stay under it: a local run without the fix had 2 such kills. This is a
 # count, so it has to rise when the module gains a mutant that loops; the failure
 # message says how to tell that from a stall.
 DEFAULT_MAX_TIMEOUTS = 5

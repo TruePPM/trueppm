@@ -287,6 +287,18 @@ def test_the_whatif_cache_key_reads_start_to_finish_links_into_the_other_end(
     assert len({before, linked, dropped}) == 3
 
 
+def test_the_whatif_cache_key_reads_beneath_a_summary_predecessor(held: World) -> None:
+    """The link fans out to the summary's leaves, so what decides theirs decides it."""
+    summary = Task.objects.create(project=held.a, name="Phase", duration=1, wbs_path="7")
+    Task.objects.filter(pk=held.a1.pk).update(wbs_path="7.1")
+    Dependency.objects.filter(pk=held.link.pk).update(predecessor=summary)
+    before = cache_version(held.b)
+    _start_to_finish_into(held, held.a1, "scheduled")
+    linked = cache_version(held.b)
+    Task.objects.filter(pk=held.a1.pk).update(actual_finish=A1_FINISH)
+    assert len({before, linked, cache_version(held.b)}) == 3
+
+
 def test_the_whatif_cache_key_reads_the_earliest_member_start(held: World) -> None:
     """It decides where a held milestone sits, and any member of the program can set it."""
     other = held.project("Facilities", "FAC")
