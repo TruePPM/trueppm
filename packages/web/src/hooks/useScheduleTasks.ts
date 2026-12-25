@@ -25,6 +25,7 @@ import type {
 } from '@/api/types';
 import type { ExternalLinkStatus } from '@/lib/linkStatus';
 import type { CapacitySource } from '@/features/resource/resourceUtils';
+import { isDoneTask } from '@/lib/task';
 import { computeWbsCodes } from '@/utils/computeWbsCodes';
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency';
 import { fallbackPollInterval, useWsConnectionStore } from '@/stores/wsConnectionStore';
@@ -368,6 +369,8 @@ export function deriveBarGeometry(opts: {
   scheduledStart?: string | null;
   duration: number;
   isSummary: boolean;
+  /** Complete as the engine reads it: 100%, or a recorded finish. */
+  isDone?: boolean;
 }): { start: string; finish: string } {
   const {
     plannedStart: p,
@@ -376,6 +379,7 @@ export function deriveBarGeometry(opts: {
     scheduledStart,
     duration,
     isSummary,
+    isDone,
   } = opts;
   // ADR-0752: the bar's geometry — and the grid Start column that draws from
   // the same value — must be the task's SPAN, not early_start's remaining-work
@@ -405,7 +409,14 @@ export function deriveBarGeometry(opts: {
   //   • Right after a drag (planned_start updated, CPM pending): planned_start wins ✓
   //   • After CPM with a new dependency pushing the task later: scheduled_start wins ✓
   //   • No SNET constraint (planned_start = null): scheduled_start is used directly ✓
-  const start = p && ss ? (p >= ss ? p : ss) : (p ?? ss ?? '');
+  //   • Done work whose planned_start is past its finish: the span wins ✓
+  // The last is not a drag in flight. The engine pins completed work (to its actual
+  // dates, or by the data date when it has none) and never waits for its
+  // planned_start, so the floor would draw a bar that ends before it begins. An open
+  // task keeps the floor: its finish moves with the next CPM run.
+  const pastFinish = isDone === true && p !== null && ss !== null && ef !== null && p > ef;
+  const floor = pastFinish ? null : p;
+  const start = floor && ss ? (floor >= ss ? floor : ss) : (floor ?? ss ?? '');
 
   // Summary tasks: start/finish always come from the CPM rollup (early_start /
   // early_finish). Without CPM there's no meaningful finish — the stored
@@ -447,15 +458,18 @@ export function deriveBarGeometry(opts: {
  * answered yet, so the SNET sits past the span — the milestone is held by that
  * floor, and a floor holds it at the START of the day. Without this the
  * diamond would jump to the end of the dropped day between drop and recompute.
+ *
+ * `start` is the bar's own start from {@link deriveBarGeometry}, so a floor that
+ * did not place the bar (a closed milestone's) does not move its edge either.
  */
 export function resolveMilestoneAtDayEnd(opts: {
   flag: boolean | undefined;
-  plannedStart: string | null;
+  start: string;
   spanStart: string | null | undefined;
 }): boolean {
-  const { flag, plannedStart, spanStart } = opts;
+  const { flag, start, spanStart } = opts;
   if (!flag) return false;
-  return !(plannedStart && spanStart && plannedStart > spanStart);
+  return !(spanStart && start > spanStart);
 }
 
 export function mapTask(t: ApiTask): Task {
@@ -466,6 +480,7 @@ export function mapTask(t: ApiTask): Task {
     scheduledStart: t.scheduled_start,
     duration: t.duration,
     isSummary: t.is_summary,
+    isDone: t.percent_complete >= 100 || t.actual_finish != null,
   });
 
   return {
@@ -485,7 +500,7 @@ export function mapTask(t: ApiTask): Task {
     isMilestone: t.is_milestone,
     milestoneAtDayEnd: resolveMilestoneAtDayEnd({
       flag: t.is_milestone && t.milestone_at_day_end,
-      plannedStart: t.planned_start,
+      start,
       spanStart: t.scheduled_start ?? t.early_start,
     }),
     isPhase: t.is_phase,
@@ -693,10 +708,11 @@ export function applyTaskDatesDelta(existing: Task, delta: TaskDatesDelta): Task
     scheduledStart: delta.scheduled_start,
     duration: delta.duration,
     isSummary: existing.isSummary,
+    isDone: isDoneTask(existing),
   });
   const milestoneAtDayEnd = resolveMilestoneAtDayEnd({
     flag: existing.isMilestone && delta.milestone_at_day_end,
-    plannedStart: delta.planned_start,
+    start,
     spanStart: delta.scheduled_start ?? delta.early_start,
   });
   return {

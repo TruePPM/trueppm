@@ -19,6 +19,7 @@ import {
   scheduleDatesFromUpdatePayload,
 } from '@/features/schedule/reconcile/fromMutation';
 import { captureDemoOverlayEntry, type DemoOverlayEntry } from '@/stores/demoOverlayStore';
+import { isDoneTask } from '@/lib/task';
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency';
 import type { Task, TaskType, GovernanceClass, DeliveryMode } from '@/types';
 
@@ -475,7 +476,8 @@ const DEGRADED_WS_REFETCH_MS = 3000;
  * success while the WebSocket is live: the CPM-computed dates for dependents arrive as
  * pushed events (or the 30 s fallback poll of `useScheduleTasks` when the socket is not
  * live). With the socket down that is a long window of stale dependent bars, so a
- * non-live socket schedules ONE delayed refetch (#2062).
+ * non-live socket schedules ONE delayed refetch (#2062). So does an edit of done work,
+ * which the server can leave where it was and then push nothing for.
  */
 export function useRescheduleTask() {
   const queryClient = useQueryClient();
@@ -597,7 +599,12 @@ export function useRescheduleTask() {
       // key with no optimistic state, so refreshing the dragged task's Activity
       // feed here is safe (#1867).
       void queryClient.invalidateQueries({ queryKey: ['task-history', projectId, id] });
-      if (useWsConnectionStore.getState().state !== 'live') {
+      // Done work can keep its dates whatever it is dragged or resized to, so the run
+      // may move nothing and push no event that would replace the optimistic bar. It
+      // refetches with the socket live too.
+      const row = queryClient.getQueryData<Task[]>(['tasks', projectId])?.find((t) => t.id === id);
+      const mayStayPut = row !== undefined && isDoneTask(row);
+      if (mayStayPut || useWsConnectionStore.getState().state !== 'live') {
         setTimeout(() => {
           void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
         }, DEGRADED_WS_REFETCH_MS);

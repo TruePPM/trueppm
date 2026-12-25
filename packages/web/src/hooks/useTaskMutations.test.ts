@@ -170,6 +170,25 @@ describe('useRescheduleTask', () => {
       expect(tasksCalls()).toHaveLength(1);
     });
 
+    it.each([
+      ['100%', { isComplete: true }],
+      ['a recorded finish', { actualFinish: '2026-01-08' }],
+    ])('refetches done work (%s) with the socket live', async (_label, done) => {
+      // The server can keep it where it was, and then no pushed event replaces the
+      // optimistic bar.
+      useWsConnectionStore.getState().markLive();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      qc.setQueryData<Task[]>(['tasks', 'proj1'], [{ ...baseTask, ...done }]);
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      const { result } = renderHook(() => useRescheduleTask(), { wrapper: makeWrapper(qc) });
+      result.current.mutate(payload);
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(
+        spy.mock.calls.filter((c) => JSON.stringify(c[0]?.queryKey) === '["tasks","proj1"]'),
+      ).toHaveLength(1);
+    });
+
     it('does not refetch when the socket is live', async () => {
       useWsConnectionStore.getState().markLive();
       vi.useFakeTimers({ shouldAdvanceTime: true });

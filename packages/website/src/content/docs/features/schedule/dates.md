@@ -365,7 +365,11 @@ marked 100% with no recorded actuals is out of network logic too — the work is
 done, so a predecessor slipping never moves it — but with no actuals to anchor
 on it sits at the project start, or at its **start no earlier than** date when
 that is later, held back so it never finishes after the data date. So it drags
-normally: the drop becomes that committed start. It
+normally: the drop becomes that committed start. A drop past the day the task
+finished is saved too, but it does not move the bar: finished work can't be
+waiting to start, so the task keeps its dates, and the start no earlier than date
+applies only if the data date later moves past it. In 0.4 that drop draws a bar
+that starts after it finishes; the fix ships in 0.5. It
 is the actuals, not the checkbox, that freeze the dates. To
 move a pinned task, change its actual dates in the task drawer's **Actual
 dates** section — see [Recording and correcting actual

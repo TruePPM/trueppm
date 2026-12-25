@@ -124,7 +124,9 @@ export interface Task {
   id: string;
   wbs: string;
   name: string;
-  /** ISO date string — `max(planned_start, scheduled_start)` (ADR-0752). CPM
+  /** ISO date string — `max(planned_start, scheduled_start)` (ADR-0752), or
+   * `scheduled_start` alone for done work whose `planned_start` is past its
+   * finish. CPM
    * fills in `scheduled_start` (the task's SPAN start) for every task, so
    * this is rarely empty in production — it's "where the bar paints", not
    * "what the PM committed to". Use `plannedStart` to check whether the PM

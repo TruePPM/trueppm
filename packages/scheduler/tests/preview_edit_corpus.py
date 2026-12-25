@@ -191,11 +191,19 @@ def _run(project: Project) -> dict[str, Task]:
     return {task.id: task for task in schedule(fresh).tasks}
 
 
+def _is_done(task: Task) -> bool:
+    return task.percent_complete >= 100 or task.actual_finish is not None
+
+
 def _bar(task: Task, stored_planned_start: date | None) -> list[Any]:
     """Where the saved bar paints: ``max(planned_start, scheduled_start)`` to the
-    early finish (ADR-0752), and the edge of its day a milestone sits on."""
-    assert task.scheduled_start is not None
+    early finish (ADR-0752), and the edge of its day a milestone sits on. Done work
+    whose ``planned_start`` is past its finish paints its own span: it never waits for
+    that date. The web's ``deriveBarGeometry`` is the rule this mirrors."""
+    assert task.scheduled_start is not None and task.early_finish is not None
     start = max(stored_planned_start or task.scheduled_start, task.scheduled_start)
+    if _is_done(task) and start > task.early_finish:
+        start = task.scheduled_start
     return [_iso(start), _iso(task.early_finish), task.milestone_at_day_end]
 
 
@@ -216,20 +224,22 @@ def _case(rng: _Rng, kind: str) -> dict[str, Any] | None:
     try:
         before = _run(project)
         if kind == "drag":
-            painted = date.fromisoformat(_bar(before[target.id], stored[target.id])[0])
-            drop = painted + timedelta(days=rng.between(-14, 14))
+            # Around the later of its planned start and its span, so done work whose
+            # planned start is past its finish is dropped past it again.
+            span_start = before[target.id].scheduled_start
+            assert span_start is not None
+            held = max(stored[target.id] or span_start, span_start)
+            drop = held + timedelta(days=rng.between(-14, 14))
             # The page asks before it saves a date ahead of the project start, and a
-            # drop on the task's own day is not an edit.
-            if drop < PROJECT_START or drop == painted:
+            # drop on the date the task already has is not an edit.
+            if drop < PROJECT_START or drop == held:
                 return None
             edit: dict[str, Any] = {"drop": _iso(drop)}
             stored[target.id] = _next_working_day(drop, project.calendar)
-            # Done work dropped past its finish is stored with an inverted span, a
-            # known server defect the web test lists. A few are enough.
+            # Done work dropped past its finish mostly stays put. A few are enough.
             finish = before[target.id].early_finish
             assert finish is not None
-            done = target.percent_complete >= 100 or target.actual_finish is not None
-            if done and stored[target.id] > finish and not rng.chance(0.2):
+            if _is_done(target) and stored[target.id] > finish and not rng.chance(0.2):
                 return None
             change: dict[str, Any] = {"planned_start": stored[target.id]}
         else:
