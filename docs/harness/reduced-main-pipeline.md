@@ -27,8 +27,10 @@ fields. All three were off when #5086 was filed and were
 confirmed on, on 2026-12-21. Under `merge`, `main:merge-provenance` reds `main` on
 every stale merge (about a third of them before the change), so keeping the
 settings on is also what keeps that job green. ADR-1600 lists two further
-preconditions: the R2 experiment (not yet run) and one week on the new merge
-method with the full main suite still on (2026-12-14 to 2026-12-21, no stale merge).
+items: one week on the new merge method with the full main suite still on
+(2026-12-14 to 2026-12-21, no stale merge), and the R2 experiment, which the project
+owner waived on 2026-12-25. Whether GitLab blocks a head with no full MR pipeline is
+therefore unknown; `main:merge-provenance` detects such a merge after it lands.
 
 **Why that is enough.** With semi-linear history GitLab refuses the merge until
 the source branch contains the tip of `main`. With no conflicts, the merge

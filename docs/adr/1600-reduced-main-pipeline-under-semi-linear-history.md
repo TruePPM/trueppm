@@ -12,7 +12,7 @@ Accepted when the project owner turns on the preconditions below and merges that
 > (`scripts/check-main-merge-skip.py`), the nightly-fed flaky ledger and Renovate's
 > `rebaseWhen: conflicted`. **The three merge settings are live** (checked
 > on 2026-12-21: `rebase_merge`, `true`, `false`); they were off on 2026-12-14. The R2
-> experiment has not been run. The settings must stay on: under `merge`,
+> experiment was waived by the project owner on 2026-12-25 and has not been run. The settings must stay on: under `merge`,
 > `main:merge-provenance` would red `main` on every stale merge, and the skipped suites
 > would not run on the tree that landed.
 
@@ -112,15 +112,15 @@ they land.
 
 ## Preconditions
 
-All four must hold before the MR merges, checked with
-`glab api projects/trueppm%2Ftrueppm` (Owner token):
+The three settings must hold before the MR merges, checked with
+`glab api projects/trueppm%2Ftrueppm` (Owner token). The fourth row was waived:
 
 | Setting (Settings > Merge requests) | Field | Required | 2026-12-14 | 2026-12-21 |
 |---|---|---|---|---|
 | Merge method: Merge commit with semi-linear history | `merge_method` | `rebase_merge` | `merge` | `rebase_merge` |
 | Pipelines must succeed | `only_allow_merge_if_pipeline_succeeds` | `true` | `false` | `true` |
 | Skipped pipelines are considered successful | `allow_merge_on_skipped_pipeline` | `false` | `null` | `false` |
-| R2 experiment run and recorded below | — | done | not yet run | not yet run |
+| R2 experiment run and recorded below | — | waived 2026-12-25 | not yet run | not yet run |
 
 The review also asks for one week with the full main suite still on after the merge method
 flips, measuring MR pipelines per merged MR, the stale-merge rate (expected 0%), main queue
@@ -128,11 +128,16 @@ waits and the R4 numbers. That week ran from
 2026-12-14 (last stale merge 20:30 EST) to 2026-12-21: 75 merges, 0 stale, and every landed
 tree was identical to `HEAD^2`. R4 is below. Main queue waits were not measured.
 
-## R2: can "Pipelines must succeed" be bypassed? (NOT YET RUN)
+## R2: can "Pipelines must succeed" be bypassed? (WAIVED, NOT RUN)
+
+The project owner waived this experiment on 2026-12-25. Both answers below are therefore
+**unknown**: a bypass is assumed possible, and the scheme relies on `main:merge-provenance`
+check 5 to detect one after it lands, not on GitLab to prevent it. The steps are kept so
+that anyone can run it later.
 
 GitLab judges "Pipelines must succeed" against the MR's head pipeline for `diff_head_sha`.
 Two ways a head could pass that check without the MR suite having run on it are untested
-here. Run on one throwaway MR after the preconditions are on:
+here. To test them, use one throwaway MR while the preconditions are on:
 
 1. Open a throwaway MR from a branch that is one commit behind `main`, and let its MR
    pipeline go green.
