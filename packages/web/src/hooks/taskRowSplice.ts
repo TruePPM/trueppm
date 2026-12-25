@@ -133,7 +133,7 @@ export function isSpliceableChange(changedFields: unknown): boolean {
   return changedFields.every((f) => typeof f === 'string' && SPLICEABLE_FIELDS.has(f));
 }
 
-/** Mirrors the statuses the server's overload annotation leaves out (`_open_q`). */
+/** Mirrors the statuses the server's overload annotation leaves out (`_open_load_q`). */
 function isOpenStatus(status: Task['status'] | undefined): boolean {
   return status !== 'BACKLOG' && status !== 'COMPLETE';
 }

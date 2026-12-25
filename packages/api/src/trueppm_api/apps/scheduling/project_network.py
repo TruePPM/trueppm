@@ -926,8 +926,15 @@ def _load_external_links(
     for pred in {d.predecessor_id: d.predecessor for d in links}.values():
         if pred.wbs_path:
             match |= Q(project_id=pred.project_id, wbs_path__descendant=str(pred.wbs_path))
+    # Only a link the program pass schedules counts: one from a backlog task, or from a
+    # draft, trashed or other-program project, does not take a milestone off the project
+    # start there, so it must not here.
     sf_in = Dependency.live.filter(
-        successor_id=OuterRef("pk"), dep_type="SF", pending_acceptance=False
+        successor_id=OuterRef("pk"),
+        dep_type="SF",
+        pending_acceptance=False,
+        predecessor__in=Task.committed.all(),
+        predecessor__project__in=_program_members(project.program_id),
     )
     held_by = (
         Task.committed.filter(match)

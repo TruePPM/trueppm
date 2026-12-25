@@ -3626,9 +3626,13 @@ scheduler:fuzz-deep:
   # printed nothing. Exit 124 (or 137 if --kill-after had to fire) is mapped to a
   # FAILURE with a message naming the cause, never to success, and the example
   # budget is unchanged. When it fires, split the shard again.
+  #
+  # The matrix here holds the shards any runner finishes in time. The rest are in
+  # `scheduler:fuzz-deep:fast` below. Every name in the `case` belongs in exactly
+  # one of the two.
   parallel:
     matrix:
-      - FUZZ_SHARD: [contract, contract-2, contract-3, contract-semantic, contract-semantic-2, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
+      - FUZZ_SHARD: [milestone, oracle, oracle-sparse, oracle-3, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
   timeout: 50m
   # Persist Hypothesis's example database across scheduled runs, so a property
   # that failed replays the failing example first on the next run instead of
@@ -3691,6 +3695,18 @@ scheduler:fuzz-deep:
       - packages/scheduler/.hypothesis/
     expire_in: 30 days
     when: always
+
+# The same job, for the shards with the least room in their 45m budget. They run on
+# `fast`, because the `dell-small` runners are older and slower. One runner carries
+# that tag (see the note at security:semgrep), so these queue there; add the tag to
+# another fast runner to spread them.
+scheduler:fuzz-deep:fast:
+  extends: scheduler:fuzz-deep
+  tags:
+    - fast
+  parallel:
+    matrix:
+      - FUZZ_SHARD: [contract, contract-2, contract-3, contract-semantic, contract-semantic-2, oracle-2, invariants]
 
 scheduler:mutation:shard:
   # Mutation testing of the scheduler (#2282): coverage proves a line ran under
@@ -4221,6 +4237,10 @@ perf:load:
   # project/group (#2280), so there is no way to gate on a per-schedule flag —
   # piggybacking on the nightly is the working equivalent of api:fuzz's cadence.
   stage: test
+  # Runner pin, so one night compares with the next. One runner carries `fast` (see
+  # the note at security:semgrep). The budgets in load.js were set on mixed runners.
+  tags:
+    - fast
   allow_failure: true
   image: $CI_REGISTRY_IMAGE/ci-integration:$PLAYWRIGHT_BASE_TAG
   needs:
@@ -6352,8 +6372,9 @@ security:semgrep:
   # tracking which runner the job landed on: nuc-runner-2 (no tags, noisy) vs
   # gitlab-runner-3-new (128-131s, tight). `fast` is carried only by
   # gitlab-runner-3-new (checked with `glab api runners/<id>`, 2026-12-20), so this
-  # pins ONE ~2 min job to it. Do not copy this to many jobs: a single-runner tag
-  # serializes them. If that runner goes offline this job stays pending, which is
+  # pins ONE ~2 min job to it. The only others are nightly: api:mutation, perf:load
+  # and scheduler:fuzz-deep:fast. Do not copy this to many jobs: a single-runner tag
+  # makes them queue for it. If that runner goes offline this job stays pending, which is
   # the failure to look for first. Other CPU-bound jobs (web:test shards, api:fuzz)
   # are deliberately not pinned here.
   stage: security

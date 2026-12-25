@@ -34,7 +34,9 @@ Under load, every request waits its turn in one `uvicorn` process, so a cheap re
 is recorded with the wait included. Measured on one machine on 2026-12-25, a project
 list with a median of 35 ms alone had a p95 of 1,639 ms under load. In December
 2026 `project_list` breached its budget two nights running. The endpoint had not
-changed: same 12 queries, same latency when measured alone. What had changed was the
+changed. Measured alone on one machine, before and after the commits in question:
+12 queries both times, 24.6 ms then 24.5 ms. `program_list` was the same: 5 queries,
+14.1 ms both times. What had changed was the
 **task** list in the same mix, which took 1.7x as long per request and so lengthened
 the queue. How much of the breach was that and how much was the runner is not known,
 which is the problem with the measurement.
@@ -176,6 +178,12 @@ rows move by up to 1.6x with no code change, so theirs catch only a larger one: 
 regression behind #5536 made `task_list` 1.7x slower and read 28 to 32 here, which is
 **inside** the budget. Its guard is a test that pins the length of the SQL statement,
 `test_task_list_builds_the_baseline_verdict_only_when_it_can_apply`.
+
+Part of that cost is still there for some readers. The capacity fixture has nobody below
+full time, so this harness never pays it. A Scheduler or above on a project where a
+part-timer has open work, and that part-timer, still get the longer statement: about
+40,200 characters against 28,700. It added about 20 ms to building the statement, and
+30 to 100 ms to a 200-row request in noisy local timings.
 
 **Under load.** `task_list` and `task_list_deep` were baselined in **#2826** from 15
 nightlies against the 1,000-task fixture (2026-09-04 → 2026-09-15). The two list

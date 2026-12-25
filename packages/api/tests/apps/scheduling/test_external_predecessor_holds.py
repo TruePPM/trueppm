@@ -275,6 +275,18 @@ def test_the_whatif_cache_key_reads_the_other_end_of_the_link(held: World) -> No
     assert len({before, moved, cache_version(held.b)}) == 3
 
 
+def test_the_whatif_cache_key_reads_start_to_finish_links_into_the_other_end(
+    held: World,
+) -> None:
+    """One frees a closed milestone from the project start without touching its row."""
+    before = cache_version(held.b)
+    link = _start_to_finish_into(held, held.a1, "scheduled")
+    linked = cache_version(held.b)
+    Task.objects.filter(pk=link.predecessor_id).update(status=TaskStatus.BACKLOG)
+    dropped = cache_version(held.b)
+    assert len({before, linked, dropped}) == 3
+
+
 def test_the_whatif_cache_key_reads_the_earliest_member_start(held: World) -> None:
     """It decides where a held milestone sits, and any member of the program can set it."""
     other = held.project("Facilities", "FAC")
@@ -879,6 +891,39 @@ def test_a_held_milestone_in_the_other_project_hands_on_its_edge_open_and_closed
     _close_on_its_shown_day(world, held)
     assert _shown(world) == before
     _compare_with_the_program_pass(world, 1)
+
+
+def _start_to_finish_into(world: World, held: Task, source: str) -> Dependency:
+    """A start-to-finish link into ``held``, from a task the program pass may leave out."""
+    project = world.a
+    if source not in ("scheduled", "backlog"):
+        project = world.project("Facilities", "FAC")
+    pred = Task.objects.create(project=project, name="Dropped", duration=1, wbs_path="9")
+    changes: dict[str, dict[str, Any]] = {
+        "draft": {"lifecycle": ProjectLifecycle.DRAFT},
+        "trashed": {"is_deleted": True},
+        "other-program": {"program": Program.objects.create(name="Elsewhere")},
+    }
+    if source == "backlog":
+        Task.objects.filter(pk=pred.pk).update(status=TaskStatus.BACKLOG)
+    elif source in changes:
+        Project.objects.filter(pk=project.pk).update(**changes[source])
+    return world.connect(pred, held, dep_type="SF", lag=-10)
+
+
+@pytest.mark.parametrize("source", ["backlog", "draft", "trashed", "other-program", "scheduled"])
+@pytest.mark.parametrize("dep_type", ["FS", "SS"])
+@pytest.mark.parametrize("start", HELD_STARTS, ids=["wednesday", "monday"])
+def test_only_a_scheduled_start_to_finish_link_frees_a_closed_milestone(
+    source: str, dep_type: str, start: date
+) -> None:
+    """The program pass drops a link from a task it does not schedule, so the project
+    start still holds the milestone and it still hands on the edge from before that."""
+    world, held = _gate_behind_a_milestone_the_start_holds(dep_type, -2, start, gate_in_a=True)
+    _start_to_finish_into(world, held, source)
+    world.recalculate()
+    _close_on_its_shown_day(world, held)
+    _compare_with_the_program_pass(world, 0)
 
 
 @pytest.mark.parametrize("lag", [-2, -1, 0])

@@ -639,7 +639,8 @@ def cache_version(project: Any) -> str:
         f"(SELECT {digest.format(row=_RESOURCE_ROW, a='')} FROM {t['resource']}), "
         f"(SELECT {digest.format(row=_ROSTER_ROW, a='')} FROM {t['roster']} "
         "WHERE project_id = %(p)s), "
-        f"(SELECT md5(coalesce(string_agg(({_EXTERNAL_LINK_ROW})::text, ',' ORDER BY d.id), '')) "
+        f"(SELECT md5(coalesce(string_agg(({_EXTERNAL_LINK_ROW.format(**t)})::text, ',' "
+        "ORDER BY d.id), '')) "
         f"FROM {t['dep']} d JOIN {t['task']} x ON x.id = d.successor_id "
         f"JOIN {t['task']} y ON y.id = d.predecessor_id "
         f"JOIN {t['project']} yp ON yp.id = y.project_id "
@@ -657,12 +658,20 @@ def cache_version(project: Any) -> str:
 
 
 # Everything about a link from another project that decides what it imposes here: the
-# link, the predecessor's stored dates and progress, and whether its project still counts.
+# link, the predecessor's stored dates and progress, whether its project still counts, and
+# the start-to-finish links into it: one that is scheduled takes a closed milestone off the
+# project start (``project_network``). Those are digested with what decides whether they are
+# scheduled rather than filtered on it, so a change to that rule cannot leave the key stale.
 _EXTERNAL_LINK_ROW = (
     "ROW(d.id, d.dep_type, d.lag, d.pending_acceptance, d.is_deleted, y.is_deleted, y.status, "
     "y.early_start, y.early_finish, y.scheduled_start, y.percent_complete, y.actual_start, "
     "y.actual_finish, y.milestone_at_day_end, y.milestone_link_on, "
-    "y.milestone_link_at_day_end, yp.program_id, yp.is_deleted, yp.lifecycle)"
+    "y.milestone_link_at_day_end, yp.program_id, yp.is_deleted, yp.lifecycle, "
+    "(SELECT string_agg(ROW(sf.id, sf.is_deleted, sf.pending_acceptance, z.status, z.type, "
+    "z.is_recurring, z.is_deleted, zp.program_id, zp.is_deleted, zp.lifecycle)::text, ',' "
+    "ORDER BY sf.id) FROM {dep} sf JOIN {task} z ON z.id = sf.predecessor_id "
+    "JOIN {project} zp ON zp.id = z.project_id "
+    "WHERE sf.successor_id = y.id AND sf.dep_type = 'SF'))"
 )
 _BOOKING_ROW = "b.id::text || ':' || b.resource_id::text || ':' || b.units::text"
 # ``calendar_id`` is nullable; a NULL would null the whole concatenation and
