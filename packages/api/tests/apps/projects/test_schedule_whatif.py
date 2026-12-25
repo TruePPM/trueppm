@@ -994,6 +994,24 @@ class TestPeopleLoadScopeForAgents:
         # A full-access personal token is the person's own credential, not an agent.
         assert self._verdict(_bearer(viewer, "api:full"), home, moved) == human
 
+    def test_closing_a_project_outside_the_capacity_scope_is_not_served_from_cache(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        """Its team hides ``capacity`` from the caller, so the load scope is the same
+        before and after closing it; only the narrowed flag tells the two apart."""
+        home = _project(cal, viewer)
+        other = _project(cal, viewer, role=Role.ADMIN)
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+        moved = _task(home, MONDAY, MONDAY + timedelta(days=4))
+        TaskResource.objects.create(task=moved, resource=alice, units="1.0")
+        agent = _bearer(viewer)
+
+        assert "people_load_unchecked" not in self._verdict(agent, home, moved)[2]
+        Project.objects.filter(pk=other.pk).update(mcp_enabled=False)
+        assert "people_load_unchecked" in self._verdict(agent, home, moved)[2]
+        full = _bearer(viewer, "api:full")
+        assert "people_load_unchecked" not in self._verdict(full, home, moved)[2]
+
     def test_an_open_project_still_counts_for_an_agent(self, viewer: Any, cal: Calendar) -> None:
         home, _other, moved = self._world(viewer, cal)
 
