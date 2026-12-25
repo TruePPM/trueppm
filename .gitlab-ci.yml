@@ -3614,9 +3614,11 @@ scheduler:fuzz-deep:
   # Two shards would have left ~31 min in one of them. `contract-semantic` went
   # over in the same pipeline because each acceptance-rate floor re-ran a whole
   # property at the deep count; the floors now draw a fixed sample (see the end of
-  # test_contract_fuzz.py), leaving ~30 min of properties (job 19314402926).
-  # No property lost search depth. `contract-2` and `contract-3` have no key of
-  # their own yet and seed from the `-contract` fallback below.
+  # test_contract_fuzz.py). That left ~30 min of properties (job 19314402926), too
+  # little room when a run is 1.5x to 2x slower, so it is split on `monte_carlo`
+  # as well: ~13 min there, and ~17 min in `contract-semantic-2`, the negation.
+  # No property lost search depth. The new shards have no key of their own yet and
+  # seed from the `-contract` fallback below.
   #
   # A timeout now REPORTS (#5258). pytest runs under `timeout --signal=INT`,
   # 5 minutes inside the job's 50m limit: SIGINT makes pytest stop, print its
@@ -3626,7 +3628,7 @@ scheduler:fuzz-deep:
   # budget is unchanged. When it fires, split the shard again.
   parallel:
     matrix:
-      - FUZZ_SHARD: [contract, contract-2, contract-3, contract-semantic, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
+      - FUZZ_SHARD: [contract, contract-2, contract-3, contract-semantic, contract-semantic-2, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
   timeout: 50m
   # Persist Hypothesis's example database across scheduled runs, so a property
   # that failed replays the failing example first on the next run instead of
@@ -3634,7 +3636,8 @@ scheduler:fuzz-deep:
   # `deep` profile has to name the database (tests/conftest.py): under CI
   # Hypothesis defaults it to None, and nothing was written (#5537).
   # Separate cache key from the pip cache (a list cache replaces the template
-  # map, so re-state the pip cache via the anchor). One key per shard, because parallel jobs pushing a shared key overwrite each other's
+  # map, so re-state the pip cache via the anchor). One key per shard, because
+  # parallel jobs pushing a shared key overwrite each other's
   # database; the fallback seeds each shard from the pre-#4222 combined corpus.
   # `when: always` keeps the failing examples a red run found, which Hypothesis
   # replays first on the next run.
@@ -3664,7 +3667,8 @@ scheduler:fuzz-deep:
         contract)          set -- tests/test_contract_fuzz.py -k "conforms and (expand_summary or find_cycle)" ;;
         contract-2)        set -- tests/test_contract_fuzz.py -k "conforms and (direct_object_api or from_json)" ;;
         contract-3)        set -- tests/test_contract_fuzz.py -k "conforms and not (expand_summary or find_cycle or direct_object_api or from_json)" ;;
-        contract-semantic) set -- tests/test_contract_fuzz.py -k "not conforms" ;;
+        contract-semantic) set -- tests/test_contract_fuzz.py -k "not conforms and monte_carlo" ;;
+        contract-semantic-2) set -- tests/test_contract_fuzz.py -k "not conforms and not monte_carlo" ;;
         milestone)         set -- tests/test_milestone_instant.py ;;
         oracle)            set -- tests/test_cpm_oracle.py -k "engine_matches_reference and not large_sparse_network" ;;
         oracle-sparse)     set -- tests/test_cpm_oracle.py -k "engine_matches_reference and large_sparse_network" ;;

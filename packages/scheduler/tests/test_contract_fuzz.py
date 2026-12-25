@@ -1740,9 +1740,9 @@ def test_targets_invariant_over_the_conformance_corpus(fixture: Path) -> None:
 # floor runs its property itself and reads that run's tally: ``_REACH`` is per process,
 # so under ``pytest -n`` a floor that relied on another test having run here skipped.
 #
-# A floor is an acceptance rate, not a search, so it draws a fixed, seeded sample: run
-# again at the deep count these cost about 22 minutes of the shard's 45 and found
-# nothing the property itself does not. The sample skips the property's ``@example``
+# A floor is an acceptance rate, not a search, so it draws a fixed, seeded sample. At the
+# deep count each was a second random search of the same property, which the shard has no
+# time for; the property keeps its own full count. The sample skips the ``@example``
 # cases, so a pinned success cannot hold up a generator that no longer reaches the engine.
 
 
