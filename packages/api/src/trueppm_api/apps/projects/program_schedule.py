@@ -404,11 +404,12 @@ def gather_program_schedule(
 
     from trueppm_api.apps.projects.models import Dependency, EstimationMode
     from trueppm_api.apps.scheduling.calendars import compose_project_calendar
-    from trueppm_api.apps.scheduling.services import build_children_map
+    from trueppm_api.apps.scheduling.services import build_children_map, recalc_tasks_prefetch
 
     member_projects = list(
+        # Narrowed task load, as in the single-project pass (#3831).
         member_projects_queryset(program, exclude_project_ids).prefetch_related(
-            "tasks", "tasks__sprint"
+            recalc_tasks_prefetch(), "tasks__sprint"
         )
     )
     project_by_id = {p.id: p for p in member_projects}

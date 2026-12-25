@@ -17,14 +17,20 @@ from datetime import date
 from typing import Any
 
 import pytest
+from django.contrib.auth import get_user_model
+from django.utils import timezone
 
+from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.notifications.models import Notification
 from trueppm_api.apps.projects.models import (
     Calendar,
     Dependency,
+    Program,
     Project,
     Task,
     bulk_create_tasks,
 )
+from trueppm_api.apps.resources.models import Resource, TaskResource
 from trueppm_api.apps.scheduling import tasks as sched_tasks
 
 MONDAY = date(2026, 1, 5)
@@ -32,12 +38,17 @@ MONDAY = date(2026, 1, 5)
 _N_TASKS = 2000
 """Big enough that the write-back runs four full batches, small enough to stay fast."""
 
-_PEAK_KIB_PER_TASK = 18
-"""Traced peak of a first-ever pass, per task. Measured at 2,000 tasks: 21.1 KiB
-before #3831 (Django building every batch's ``CASE WHEN`` tree up front), 14.1 KiB
-after. The bound sits between them, about 25% above the fixed figure, so unrelated
-growth has room and the old shape still fails. Per-task cost falls as the project
-grows (fixed overhead amortizes): 11.0 KiB at 4,000 and 9.3 KiB at 8,000."""
+_PEAK_KIB_PER_TASK = 17
+"""Traced peak of a first-ever pass, per task, at 2,000 tasks. Measured: 21.1 KiB
+before the write-back was batched (Django building every batch's ``CASE WHEN`` tree up
+front; recorded then, not re-measured since), 15.1 to 15.9 KiB after batching with the
+whole task row loaded (four runs), 13.3 KiB after narrowing the task load to the
+columns the recalculation reads (four runs, 13.26 to 13.29). The bound sits about 25%
+above the current figure, so unrelated growth has room and the unbatched shape still
+fails. It does **not** catch a loader going back to the whole row (15.9 is under it);
+the loader tests do. Per-task cost falls as the project grows (fixed overhead
+amortizes): at 8,000 tasks it is 7.25 KiB narrowed against 9.13 to 9.17 KiB with the whole row
+loaded (three runs each, same harness)."""
 
 
 class _RecordingManager:
@@ -114,6 +125,212 @@ def _traced_peak_bytes(project_id: str) -> int:
     finally:
         tracemalloc.stop()
     return peak - base
+
+
+@pytest.fixture
+def _no_deferred_task_reads(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Fail on any lazy load of a column the recalculation leaves out of its load.
+
+    A deferred column read through a model instance is one query per task, so a
+    recalculation that starts reading one of ``RECALC_DEFERRED_TASK_FIELDS`` turns a
+    memory saving into an N+1 (#3831). Reads are recorded and raised.
+    """
+    from django.db.models import Model
+
+    from trueppm_api.apps.scheduling.services import RECALC_DEFERRED_TASK_FIELDS
+
+    deferred: set[str] = set()
+    for name in RECALC_DEFERRED_TASK_FIELDS:
+        model_field = Task._meta.get_field(name)
+        deferred |= {model_field.name, getattr(model_field, "attname", name)}
+    reads: list[list[str]] = []
+    original = Model.refresh_from_db
+
+    def guarded(self: Model, using: Any = None, fields: Any = None, **kwargs: Any) -> None:
+        if isinstance(self, Task) and fields and deferred & set(fields):
+            reads.append(list(fields))
+            raise AssertionError(f"recalculation read a deferred Task column: {fields}")
+        original(self, using=using, fields=fields, **kwargs)
+
+    monkeypatch.setattr(Model, "refresh_from_db", guarded)
+    return reads
+
+
+def _deferred_attnames() -> set[str]:
+    """The listed columns as a loaded instance names them in ``get_deferred_fields()``."""
+    from trueppm_api.apps.scheduling.services import RECALC_DEFERRED_TASK_FIELDS
+
+    return {
+        getattr(Task._meta.get_field(name), "attname", name) for name in RECALC_DEFERRED_TASK_FIELDS
+    }
+
+
+def _add_summary_and_milestone(project: Project) -> list[Task]:
+    """Give the project a summary phase over five tasks and a closing milestone.
+
+    Returns the leaf rows in WBS order, the last of which is the milestone.
+    """
+    rows = list(Task.objects.filter(project=project).order_by("wbs_path"))
+    Task.objects.create(
+        project=project, name="Phase", short_id="000000FF", wbs_path="99", duration=1
+    )
+    for i, row in enumerate(rows[:5], start=1):
+        Task.objects.filter(pk=row.pk).update(wbs_path=f"99.{i}")
+    rows[-1].duration = 0
+    rows[-1].is_milestone = True
+    rows[-1].save()
+    return rows
+
+
+def _assign_person(project: Project, task: Task, name: str) -> Any:
+    """Assign ``task`` to a new project member through a resource, the path that
+    notices read (a bare ``Task.assignee`` receives none)."""
+    user = get_user_model().objects.create_user(username=name, password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+    resource = Resource.objects.create(name=name, user=user)
+    TaskResource.objects.create(task=task, resource=resource, units="1.0")
+    return user
+
+
+def test_every_deferred_recalc_column_is_a_task_field() -> None:
+    """A renamed or removed column must leave the list, or ``defer()`` raises at load."""
+    from trueppm_api.apps.scheduling.services import RECALC_DEFERRED_TASK_FIELDS
+
+    for name in RECALC_DEFERRED_TASK_FIELDS:
+        model_field = Task._meta.get_field(name)
+        assert model_field.concrete, name
+        assert name != "id", "the primary key can never be deferred"
+
+
+@pytest.mark.django_db
+def test_single_project_loader_defers_the_listed_columns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tasks ``_run_schedule`` loads arrive without the columns it never reads.
+
+    The tasks are taken where the loader hands them to the engine feed, so a loader
+    that goes back to a plain ``tasks`` prefetch fails here, which neither the
+    column-read guard nor the memory bound would notice.
+    """
+    from trueppm_api.apps.scheduling import services
+
+    loaded: list[Task] = []
+    real = services.build_sched_tasks
+
+    def spy(db_tasks: list[Any], **kwargs: Any) -> list[Any]:
+        loaded.extend(db_tasks)
+        return real(db_tasks, **kwargs)
+
+    monkeypatch.setattr(services, "build_sched_tasks", spy)
+    project = _flat_chain_project(20)
+
+    sched_tasks._run_schedule(str(project.pk))
+
+    assert len(loaded) == 20
+    for task in loaded:
+        assert _deferred_attnames() <= task.get_deferred_fields(), task.name
+
+
+@pytest.mark.django_db
+def test_program_loader_defers_the_listed_columns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tasks the program pass loads for every member arrive narrowed as well."""
+    from trueppm_api.apps.projects import program_schedule
+
+    graphs: list[Any] = []
+    real = program_schedule.gather_program_schedule
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        graph = real(*args, **kwargs)
+        graphs.append(graph)
+        return graph
+
+    monkeypatch.setattr(program_schedule, "gather_program_schedule", spy)
+    program, _, _ = _linked_program(20)
+
+    sched_tasks._run_program_schedule(str(program.pk))
+
+    (graph,) = graphs
+    assert len(graph.db_task_by_id) == 40
+    for task in graph.db_task_by_id.values():
+        assert _deferred_attnames() <= task.get_deferred_fields(), task.name
+
+
+@pytest.mark.django_db
+def test_recalc_reads_no_deferred_task_column(_no_deferred_task_reads: list[list[str]]) -> None:
+    """Both a first pass and a re-dating pass (notices, shift events, delta) stay
+    inside the narrowed load, on a project with a summary and a milestone.
+
+    Two people are assigned along the chain, so the re-dating pass writes slip and
+    became-critical notices: the notice code is a reader of loaded tasks too.
+    """
+    project = _flat_chain_project(40)
+    rows = _add_summary_and_milestone(project)
+    person = _assign_person(project, rows[8], "chain_a")
+    _assign_person(project, rows[20], "chain_b")
+
+    sched_tasks._run_schedule(str(project.pk))
+    Task.objects.filter(pk=rows[0].pk).update(duration=9)
+    sched_tasks._run_schedule(str(project.pk))
+
+    assert _no_deferred_task_reads == []
+    assert Task.objects.filter(project=project, early_start__isnull=True).count() == 0
+    assert Notification.objects.filter(recipient=person).exists(), (
+        "fixture premise: the re-dating pass writes a notice"
+    )
+
+
+def _linked_program(n: int) -> tuple[Program, Project, Project]:
+    """Two projects of ``n`` tasks in one program, joined by an accepted link.
+
+    The link is what makes the program pass the writer of both projects' dates.
+    """
+    program = Program.objects.create(name="Memory program")
+    first = _flat_chain_project(n)
+    second = _flat_chain_project(n)
+    Project.objects.filter(pk__in=[first.pk, second.pk]).update(program=program)
+    tail = Task.objects.get(project=first, short_id=f"{n:08X}")
+    head = Task.objects.get(project=second, short_id=f"{1:08X}")
+    Dependency.objects.create(
+        predecessor=tail,
+        successor=head,
+        dep_type="FS",
+        lag=0,
+        pending_acceptance=False,
+        accepted_at=timezone.now(),
+    )
+    return program, first, second
+
+
+@pytest.mark.django_db
+def test_program_recalc_reads_no_deferred_task_column(
+    _no_deferred_task_reads: list[list[str]],
+) -> None:
+    """The program pass, its write-back and the on-read program view stay inside the
+    narrowed load: a first pass, a re-dating pass that writes notices and shift
+    events, and the two other callers of ``gather_program_schedule`` (the on-read
+    program view and the commit moment's merged-date overlay)."""
+    from trueppm_api.apps.projects.commit_moment import _use_merged_dates
+    from trueppm_api.apps.projects.program_schedule import compute_program_schedule_core
+
+    program, first, second = _linked_program(40)
+    first_rows = _add_summary_and_milestone(first)
+    second_rows = _add_summary_and_milestone(second)
+    person = _assign_person(second, second_rows[8], "program_a")
+    _assign_person(first, first_rows[20], "program_b")
+
+    sched_tasks._run_program_schedule(str(program.pk))
+    Task.objects.filter(pk=first_rows[0].pk).update(duration=9)
+    sched_tasks._run_program_schedule(str(program.pk))
+    core = compute_program_schedule_core(program)
+    overlay: list[dict[str, Any]] = [{"id": str(row.pk)} for row in first_rows]
+    _use_merged_dates(overlay, program.pk)
+
+    assert _no_deferred_task_reads == []
+    assert len(core["tasks"]) > 0
+    assert all("early_start" in row for row in overlay), "fixture premise: the overlay ran"
+    scheduled = Task.objects.filter(project__program=program, early_start__isnull=True)
+    assert scheduled.count() == 0
+    assert Notification.objects.filter(recipient=person).exists(), (
+        "fixture premise: the re-dating pass writes a notice"
+    )
 
 
 @pytest.mark.django_db
