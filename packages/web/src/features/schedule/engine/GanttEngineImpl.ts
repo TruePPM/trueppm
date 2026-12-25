@@ -216,6 +216,7 @@ export class GanttEngineImpl implements GanttEngine {
    * it. Defaults to `true` so an unset caller keeps the pre-#3053 behavior.
    */
   private _linkAuthoring = true;
+  private _barEditing = true;
   /** True on a fine pointer (mouse/pen). Gates drag-to-link arming (rule 84/#1666). */
   private _pointerFine =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -935,6 +936,17 @@ export class GanttEngineImpl implements GanttEngine {
     // repaint or the dot survives until the next hover move.
     this._fullRepaintPending = true;
     this._requestRepaint();
+  }
+
+  // ---------------------------------------------------------------------------
+  // GanttEngine — Bar move/resize availability
+  // ---------------------------------------------------------------------------
+
+  setBarEditing(enabled: boolean): void {
+    if (this._barEditing === enabled) return;
+    this._barEditing = enabled;
+    if (!enabled) this.cancelDrag();
+    this._updateCursor(this._hoverZone);
   }
 
   // ---------------------------------------------------------------------------
@@ -1854,7 +1866,8 @@ export class GanttEngineImpl implements GanttEngine {
     }
 
     // A bar hit falls through to the drag path, so dragging a bar still moves it.
-    if (isTouch && !zone) {
+    // With bar editing off it pans like empty canvas, except on a link dot.
+    if (isTouch && (!zone || (!this._barEditing && zone.type !== 'link-dot'))) {
       this._tryBeginTouchPan(e);
       return;
     }
@@ -1946,6 +1959,7 @@ export class GanttEngineImpl implements GanttEngine {
 
   private _beginBarDrag(e: PointerEvent, zone: HitZone, x: number, y: number): void {
     e.preventDefault();
+    if (!this._barEditing) return;
     const dragType = zone.type === 'resize' ? 'resize' : 'move';
     this._dragFSM.onPointerDown(zone.taskId, x, y, e.pointerId, dragType);
     // Record how far inside the bar the user clicked so the bar follows the
@@ -2418,10 +2432,10 @@ export class GanttEngineImpl implements GanttEngine {
     }
     switch (zone.type) {
       case 'bar':
-        this._ixCanvas.style.cursor = 'grab';
+        this._ixCanvas.style.cursor = this._barEditing ? 'grab' : 'default';
         break;
       case 'resize':
-        this._ixCanvas.style.cursor = 'col-resize';
+        this._ixCanvas.style.cursor = this._barEditing ? 'col-resize' : 'default';
         break;
       case 'link-dot':
         // The crosshair is a promise the gesture will do something (#3053).

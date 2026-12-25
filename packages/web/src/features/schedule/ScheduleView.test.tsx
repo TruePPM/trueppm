@@ -257,6 +257,7 @@ const fakeEngine = {
   // #3053: the view tells the engine whether the reader may author dependency
   // edges, so a refused reader never gets the handle, the crosshair, or the arm.
   setLinkAuthoring: vi.fn(),
+  setBarEditing: vi.fn(),
   scales: null,
   scrollLeft: 0,
 };
@@ -2802,6 +2803,16 @@ describe('ScheduleView — canvas engine events', () => {
     mockRole = ROLE_MEMBER;
     renderSchedule();
     await waitFor(() => expect(fakeEngine.setLinkAuthoring).toHaveBeenCalledWith(false));
+  });
+
+  it.each([
+    ['lg', true],
+    ['md', false],
+    ['sm', false],
+  ] as const)('at %s, tells the engine bar editing is %s (#5496)', async (width, enabled) => {
+    mockBreakpoint = width;
+    renderSchedule();
+    await waitFor(() => expect(fakeEngine.setBarEditing).toHaveBeenLastCalledWith(enabled));
   });
 
   it('tells the engine to offer the handle to a Scheduler', async () => {

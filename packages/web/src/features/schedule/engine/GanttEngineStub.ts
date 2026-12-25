@@ -17,12 +17,7 @@
 import type { Task, TaskLink } from '@/types';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
-import type {
-  FilterHighlight,
-  GanttEngine,
-  GanttEngineEventMap,
-  HoverChain,
-} from './GanttEngine';
+import type { FilterHighlight, GanttEngine, GanttEngineEventMap, HoverChain } from './GanttEngine';
 import type { FiscalConfig, GanttScaleData, WorkingTimeConfig, ZoomLevel } from './GanttScaleData';
 import type { BaselineDates, ChartRenderOptions } from './GanttRenderer';
 
@@ -107,6 +102,7 @@ export class GanttEngineStub implements GanttEngine {
   // ── Drag-to-link authority (#3053) ────────────────────────────────────────
 
   setLinkAuthoring(_enabled: boolean): void {}
+  setBarEditing(_enabled: boolean): void {}
 
   // ── Imperative drag control ───────────────────────────────────────────────
 

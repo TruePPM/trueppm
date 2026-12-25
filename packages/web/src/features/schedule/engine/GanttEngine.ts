@@ -472,6 +472,13 @@ export interface GanttEngine {
    */
   setLinkAuthoring(enabled: boolean): void;
 
+  /**
+   * Whether a pointer may move or resize a bar. Off, the bar stays put, no grab
+   * cursor is shown, and a touch on a bar pans. Turning it off cancels a drag in
+   * flight.
+   */
+  setBarEditing(enabled: boolean): void;
+
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
   /**

@@ -18,6 +18,7 @@
  * precedent: "Deeper structural / mutation flows … are exercised at the
  * vitest layer where they can be asserted without canvas/network coupling."
  */
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
@@ -113,7 +114,9 @@ test.describe('Schedule pull-to-commit popover (#492)', () => {
     expect(box!.width).toBeGreaterThan(0);
   });
 
-  test('no patch fires on a click-without-drag over the canvas (4 px FSM threshold)', async ({ page }) => {
+  test('no patch fires on a click-without-drag over the canvas (4 px FSM threshold)', async ({
+    page,
+  }) => {
     const patchCalls: string[] = [];
     await page.route(/\/api\/v1\/tasks\/[^/]+\/$/, async (route) => {
       if (route.request().method() === 'PATCH') {
@@ -133,5 +136,77 @@ test.describe('Schedule pull-to-commit popover (#492)', () => {
     await page.mouse.click(box!.x + 10, box!.y + 28 + 18 + 14);
     await expect(page.getByRole('dialog', { name: 'Reschedule task?' })).toHaveCount(0);
     expect(patchCalls).toHaveLength(0);
+  });
+});
+
+// Below `lg` a bar cannot be dragged or resized; a confirm already open when the
+// window narrows stays on screen (#5496).
+test.describe('Schedule bar drag below lg (#5496)', () => {
+  const dialog = (page: Page) => page.locator('[aria-labelledby="schedule-commit-title"]');
+
+  async function barBox(page: Page) {
+    const cell = page.locator(
+      '[role="listbox"][aria-label="Schedule chart"] [role="option"][aria-label^="Foundation,"]',
+    );
+    await expect(cell).toBeVisible();
+    const box = await cell.boundingBox();
+    if (!box) throw new Error('no bounding box for the Foundation bar');
+    return box;
+  }
+
+  /** Press on the bar, drag right, release; returns the cursor seen mid-drag. */
+  async function drag(page: Page, x: number, y: number) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y, { steps: 6 });
+    const cursor = await page
+      .locator('canvas[data-layer="interaction"]')
+      .evaluate((c) => (c as HTMLElement).style.cursor);
+    await page.mouse.up();
+    return cursor;
+  }
+
+  test.beforeEach(async ({ page }) => {
+    // Just before the bar (moved to January below), so it is on screen at 900 px.
+    await page.clock.setFixedTime(new Date('2026-01-15T12:00:00Z'));
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: [{ ...FIXTURE_PROJECTS[0], start_date: '2026-01-19' }],
+      projectId: FIXTURE_PROJECT_ID,
+      tasks: [
+        {
+          ...FIXTURE_TASKS[0],
+          early_start: '2026-01-19',
+          early_finish: '2026-01-23',
+          planned_start: '2026-01-19',
+        },
+      ],
+    });
+  });
+
+  test('neither move nor resize starts below lg', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 1100 });
+    await page.goto(BASE_URL);
+    const bar = await barBox(page);
+    const y = bar.y + bar.height / 2;
+
+    for (const x of [bar.x + bar.width / 2, bar.x + bar.width - 2]) {
+      expect(await drag(page, x, y)).toBe('default');
+      await expect(dialog(page)).toHaveCount(0);
+    }
+  });
+
+  test('a confirm opened at lg stays on screen when the window narrows', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(BASE_URL);
+    const bar = await barBox(page);
+
+    await drag(page, bar.x + bar.width - 2, bar.y + bar.height / 2);
+    await expect(dialog(page)).toBeVisible();
+
+    await page.setViewportSize({ width: 900, height: 1100 });
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page)).toBeInViewport({ ratio: 1 });
   });
 });

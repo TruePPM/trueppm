@@ -73,6 +73,10 @@ Adopt **Option C — pull-to-commit** for both `drag-task-end` and
 7. **Desktop-only**: the popover follows ADR-0064 — rendered with
    `hidden lg:block`, same convention as the Schedule legend and the
    right-click menu from !282. Touch tap-to-pin is out of scope (#481).
+   *Amended (#5496):* desktop-only is enforced on the gesture, not by hiding the
+   popover. Below `lg` a bar cannot be dragged or resized, and the popover
+   carries no `hidden lg:block`: hiding only the confirm left a drag with no way
+   to save it, and would strand one already open when the window narrows.
 
 The change is localized in `packages/web`. No API changes, no Django
 migration, no scheduler-engine changes. The existing `TaskViewSet.partial_update`

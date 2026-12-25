@@ -1895,6 +1895,31 @@ describe('GanttEngineImpl — drag-to-link gesture (#1666)', () => {
   // drop was dropped in the React commit handler — which left the handle painted
   // and the crosshair offered for a drag that did nothing.
 
+  // Bar move/resize is off below `lg`, where ScheduleView withholds it (#5496).
+  it('neither moves nor resizes a bar, and offers no grab cursor, once bar editing is off', () => {
+    const { engine } = setup();
+    twoTasks(engine);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const { aRight } = barGeom(engine);
+    engine.setBarEditing(false);
+
+    for (const clientX of [aRight - 20, aRight - 2]) {
+      internals._onPointerMove(ptr({ clientX, clientY: 40 }));
+      expect(internals._ixCanvas.style.cursor).toBe('default');
+      internals._onPointerDown(ptr({ clientX, clientY: 40 }));
+      expect(internals._dragFSM.state).toBe('IDLE');
+    }
+
+    // Control: the same coordinate does start a drag when editing is on, and
+    // withdrawing it mid-gesture cancels.
+    engine.setBarEditing(true);
+    internals._onPointerDown(ptr({ clientX: aRight - 20, clientY: 40 }));
+    expect(internals._dragFSM.state).not.toBe('IDLE');
+    engine.setBarEditing(false);
+    expect(internals._dragFSM.state).toBe('IDLE');
+  });
+
   it('does not arm, and offers no crosshair, once link authoring is withheld', () => {
     const { engine } = setup();
     twoTasks(engine);
