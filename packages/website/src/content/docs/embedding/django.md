@@ -161,7 +161,7 @@ def apply_schedule_result(django_project: Project, result: ScheduleResult) -> No
         django_project.save(update_fields=["project_finish"])
 ```
 
-Three of the persisted outputs are not decoration:
+Five of the persisted outputs are not decoration:
 
 - `scheduled_start` is the task's whole span. For an in-progress task,
   `early_start` is only the remaining-work window, so draw bars from

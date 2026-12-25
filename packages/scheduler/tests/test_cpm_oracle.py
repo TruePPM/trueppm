@@ -170,6 +170,7 @@ from trueppm_scheduler import (
     monte_carlo,
     schedule,
 )
+from trueppm_scheduler.derive import derive_value
 
 
 def _find_packages_dir() -> Path:
@@ -3669,32 +3670,58 @@ def test_recording_a_start_day_milestone_keeps_the_edge_it_links_from() -> None:
     assert edges >= 40, edges  # the shapes do reach the edge this guards
 
 
+def _live_started_and_closed(project: RefProject) -> tuple[RefProject, RefProject, RefProject]:
+    """``project`` as it is, with ``M`` started, and with ``M`` closed on its shown day."""
+    live = python_run(project).tasks["M"]
+    shown = live.early_start
+    started = replace(
+        project, progress={**project.progress, "M": RefProgress(0.0, actual_start=shown)}
+    )
+    closed = _with_link_hand_back(
+        project,
+        replace(
+            project,
+            progress={**project.progress, "M": RefProgress(100.0, shown, shown)},
+            live_day_end_on={"M": shown} if live.milestone_at_day_end else {},
+        ),
+    )
+    return project, started, closed
+
+
 def test_monte_carlo_reads_the_start_day_edge_as_the_deterministic_pass_does() -> None:
     """The vectorised pass places live milestones on its own, so it is held to the same
     edge: with nothing uncertain every task finishes where ``schedule`` puts it, live,
     started and closed with the hand-backs."""
     for project in _start_day_link_edge_shapes():
-        shown = python_run(project).tasks["M"].early_start
-        started = replace(
-            project, progress={**project.progress, "M": RefProgress(0.0, actual_start=shown)}
-        )
-        closed = _with_link_hand_back(
-            project,
-            replace(
-                project,
-                progress={**project.progress, "M": RefProgress(100.0, shown, shown)},
-                live_day_end_on=(
-                    {"M": shown} if python_run(project).tasks["M"].milestone_at_day_end else {}
-                ),
-            ),
-        )
-        for variant in (project, started, closed):
+        for variant in _live_started_and_closed(project):
             engine_project = to_engine_project(variant)
             want = {t.id: t.early_finish for t in schedule(engine_project).tasks}
             forecast = monte_carlo(engine_project, runs=2, seed=1, targets=["M", "N"])
             assert forecast.targets is not None
             for tid, target in forecast.targets.items():
                 assert target.p50 == want[tid], (tid, variant)
+
+
+def test_a_recorded_start_day_milestone_explains_the_dates_it_is_given() -> None:
+    """``derive_value`` rebuilds each value from the links, so it has to read the same edge
+    ``schedule`` placed ``M`` and ``N`` on, live, started and closed with the hand-backs."""
+    quantities = ("early_start", "early_finish", "late_start", "late_finish", "total_float")
+    for project in _start_day_link_edge_shapes():
+        for variant in _live_started_and_closed(project):
+            engine_project = to_engine_project(variant)
+            result = schedule(engine_project)
+            by_id = {t.id: t for t in result.tasks}
+            for tid in ("M", "N"):
+                for quantity in quantities:
+                    want = getattr(by_id[tid], quantity)
+                    got = derive_value(engine_project, tid, quantity, result=result)
+                    assert got.value == (
+                        want.days if isinstance(want, timedelta) else want.isoformat()
+                    ), (tid, quantity, variant)
+                    assert got.binding is not None, (tid, quantity, variant)
+                    if quantity.startswith("early"):
+                        # The value is copied from the schedule. This is the rebuilt one.
+                        assert got.binding.imposed_date == want, (tid, quantity, variant)
 
 
 def test_the_link_midnight_does_not_imply_its_edge() -> None:

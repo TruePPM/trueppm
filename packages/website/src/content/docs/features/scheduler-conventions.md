@@ -71,8 +71,11 @@ when the data date is that day or a non-working day just before it. A lagged suc
 move up to two working days later, and the project finish with it. For a
 milestone closed while one of its predecessors is still open, the fix will depend
 on the link-instant hand-back: a caller that hands the previous run's
-`milestone_link_on` back as `live_link_on` (#5089, #4740, as the TruePPM API
-will) will keep the milestone's live link, so nothing moves; an embedder that
+`milestone_link_on` back as `live_link_on` and `milestone_link_at_day_end` back as
+`live_link_at_day_end` (#5089, #4740, #5535, as the TruePPM API will) will keep the
+milestone's live link, so nothing moves. With the first alone, closing a milestone
+that only the project start holds can still move a milestone linked right after it, from
+the end of one working day to the start of the next. An embedder that
 hands nothing back will keep the old behavior, and a lagged successor can still
 move. This callout covers only the
 #4690 rule, its #4883 correction and its #5094 extension; other rows name the issue behind any change
