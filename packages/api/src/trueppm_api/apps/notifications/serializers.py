@@ -761,9 +761,10 @@ class ProjectNotificationPreferenceSerializer(
         """Upgrade the stored matrix to the current shape on read.
 
         The stored payload's version is the model's ``schema_version`` column
-        (rows predating the convention carry the migration default of 1 and
-        are already at the current 9-event shape, so the chain is a no-op for
-        them). Passing it explicitly keeps the column as the single source of
+        (rows predating the convention carry the migration default of 1; the
+        v1 -> v2 step resets a ``task_assigned`` row still holding the #2904
+        all-off seed, or with in-app off and another channel on, #3016).
+        Passing it explicitly keeps the column as the single source of
         truth for "which shape is this" rather than sniffing the payload.
         """
         data = super().to_representation(instance)
@@ -796,7 +797,7 @@ class ProjectNotificationPreferenceSerializer(
 #: The booleans themselves are deliberately NOT pinned to today's classification.
 #: Which rows are wired is runtime state that moves as dispatchers land
 #: (TODO(#3016)); baking ``comment_mention: true`` into the schema would turn the
-#: contract into a lie on the day the second dispatcher ships.
+#: contract into a lie on the day the next dispatcher ships.
 #:
 #: ``propertyNames`` is JSON Schema and not OpenAPI 3.0 — see
 #: :data:`_PROJECT_NOTIFICATION_MATRIX_SCHEMA` for why this project cannot use it.

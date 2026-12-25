@@ -52,5 +52,58 @@ def _project_notification_matrix_v0_to_v1(payload: Mapping[str, Any]) -> dict[st
     return upgraded
 
 
-register_surface(SURFACE_PROJECT_NOTIFICATION_MATRIX, current_version=1)
+#: The ``task_assigned`` row as #3016 defaults it — a frozen snapshot, deliberately not
+#: read from ``PROJECT_NOTIFICATION_DEFAULT_MATRIX``: a transform must keep producing
+#: what it produced when it shipped, whatever the live default later becomes.
+_V2_TASK_ASSIGNED_ROW: dict[str, bool] = {
+    "in_app": True,
+    "email": True,
+    "slack": False,
+    "mobile_push": False,
+}
+
+
+def _project_notification_matrix_v1_to_v2(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Read a 0.4 ``task_assigned`` row as the member would have meant it (#3016).
+
+    Between #2904 and #3016 every new row materialized ``task_assigned`` OFF on every
+    channel while nothing read it, and the settings page said toggling it did
+    nothing. #3016 made the matrix a suppress-only gate on the ``task.assigned``
+    fan-out, and the fan-out writes no inbox row, and so no email, for a recipient
+    whose in-app cell is off. Two shapes of v1 row would therefore stop assignment
+    notices a member receives today:
+
+    * Off on every channel. It cannot be told apart from the seed, so it takes the
+      full #3016 default.
+    * In-app off with another channel on, typically Email: the seed, then the member
+      switched on one channel. Nothing read that cell, so they never saw it matter.
+      The channels they chose stay as they left them, and in-app is switched on,
+      because leaving it off would drop the inbox row and the email with it.
+
+    A row with in-app on is a choice that was made and is kept. Everything else passes
+    through unchanged.
+
+    The cost is a real choice lost: before #2904 the row defaulted ON and the page
+    did not say it had no effect, so a member who turned in-app off then meant it.
+    Nothing stored separates that row from the seed. Restoring notices to a few who
+    opted out is visible and takes one click to undo; silencing everyone seeded OFF
+    would be invisible, so the upgrade favors the first error.
+
+    A row written after #3016 is stamped version 2 by the PATCH handler, so a
+    deliberate in-app off made once the toggle has an effect is never reset.
+    """
+    upgraded: dict[str, Any] = {
+        evt: dict(chans) if isinstance(chans, dict) else chans for evt, chans in payload.items()
+    }
+    row = upgraded.get("task_assigned")
+    if isinstance(row, dict) and row:
+        if not any(value is True for value in row.values()):
+            upgraded["task_assigned"] = {**row, **_V2_TASK_ASSIGNED_ROW}
+        elif row.get("in_app") is not True:
+            upgraded["task_assigned"] = {**row, "in_app": True}
+    return upgraded
+
+
+register_surface(SURFACE_PROJECT_NOTIFICATION_MATRIX, current_version=2)
 register_migration(SURFACE_PROJECT_NOTIFICATION_MATRIX, 0, _project_notification_matrix_v0_to_v1)
+register_migration(SURFACE_PROJECT_NOTIFICATION_MATRIX, 1, _project_notification_matrix_v1_to_v2)

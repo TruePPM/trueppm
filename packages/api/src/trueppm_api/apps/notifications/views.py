@@ -35,6 +35,7 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.models import Project
+from trueppm_api.apps.projects.schema_migrations import migrate_payload
 from trueppm_api.apps.workspace.permissions import IsWorkspaceAdminStrict
 from trueppm_api.core.dateparse import parse_datetime
 from trueppm_api.core.openapi import UNDECLARE_FILTER_PARAMS
@@ -58,6 +59,7 @@ from .models import (
     project_notification_channel_delivery,
     project_notification_event_delivery,
 )
+from .schema_migrations import SURFACE_PROJECT_NOTIFICATION_MATRIX
 from .serializers import (
     NotificationPreferenceSerializer,
     NotificationSerializer,
@@ -629,9 +631,6 @@ class ProjectNotificationPreferenceView(IdempotencyMixin, APIView):
     def get(self, request: Request, pk: str) -> Response:
         project = self._get_project(request, pk)
         pref = self._get_or_create_pref(project, request.user)
-        # Overlay defaults so a newly added event type renders even when the
-        # stored matrix predates it.
-        merged = _merge_matrix(pref.matrix or {}, {})
         # The document serializer, not the plain one: it carries `event_delivery` and
         # `channel_delivery`, which are not model fields, and reading them from the
         # same class the schema publishes is what keeps the two from drifting (#3396,
@@ -640,18 +639,23 @@ class ProjectNotificationPreferenceView(IdempotencyMixin, APIView):
         # self-consistent lie rather than a fix.
         #
         # `event_delivery` says which rows are actually wired to a dispatcher (#2904).
-        # Eight of the nine are not: the matrix rendered them, they defaulted ON
-        # across in-app, email and Slack, and toggling one had no effect in either
-        # direction. Reporting it as a server fact lets a client label those rows
-        # instead of implying a delivery that never happens — the alternative is
-        # every client hard-coding the same list and drifting from it (TODO(#3016)).
+        # Eight of the nine were not before #3016, and seven still are not: the
+        # matrix rendered them, they defaulted ON across in-app, email and Slack,
+        # and toggling one had no effect in either direction. Reporting it as a
+        # server fact lets a client label those rows instead of implying a
+        # delivery that never happens — the alternative is every client
+        # hard-coding the same list and drifting from it (TODO(#3016)).
         #
         # `channel_delivery` is the same fact one axis over (#3378): two of the four
         # columns have no delivery path at all. The web client was hard-coding
         # exactly that list, with a comment saying it should not survive — which is
         # the drift this endpoint exists to prevent.
         payload = ProjectNotificationPreferenceDocumentSerializer(pref).data
-        payload["matrix"] = merged
+        # Overlay defaults so a newly added event type renders even when the stored
+        # matrix predates it. Built from the serializer's matrix, which is already
+        # upgraded through the forward-migration chain, so the page shows the grid
+        # the dispatcher gates on (#3016) rather than the raw stored payload.
+        payload["matrix"] = _merge_matrix(payload.get("matrix") or {}, {})
         return Response(payload, status=status.HTTP_200_OK)
 
     # Declared, or the operation publishes no ``requestBody`` and a generated client
@@ -672,9 +676,21 @@ class ProjectNotificationPreferenceView(IdempotencyMixin, APIView):
 
         validated = serializer.validated_data
         if "matrix" in validated:
+            # Upgrade the stored grid to the current shape before merging, and stamp
+            # the version, so the cells this request did not touch are the ones the
+            # page showed (GET upgrades on read) and a later forward migration does
+            # not rewrite a choice made against the current shape (#3016: v1 -> v2
+            # resets an all-off or in-app-off task_assigned row, which must only ever
+            # hit the #2904 seed, never a deliberate post-#3016 opt-out).
+            stored, version = migrate_payload(
+                SURFACE_PROJECT_NOTIFICATION_MATRIX,
+                pref.matrix if isinstance(pref.matrix, dict) else {},
+                from_version=pref.schema_version,
+            )
+            stored.pop("schema_version", None)
             # Merge so a partial cell update doesn't drop the rest of the grid.
-            merged = _merge_matrix(pref.matrix or {}, validated["matrix"])
-            pref.matrix = merged
+            pref.matrix = _merge_matrix(stored, validated["matrix"])
+            pref.schema_version = version
 
         for field in ("paused", "quiet_hours_enabled", "quiet_hours_from", "quiet_hours_until"):
             if field in validated:
@@ -687,7 +703,10 @@ class ProjectNotificationPreferenceView(IdempotencyMixin, APIView):
         # assemble differently but must publish the same document, which is what the
         # response-conformance tests assert against the one declared component.
         payload = serializer.data
-        payload["matrix"] = _merge_matrix(pref.matrix or {}, {})
+        # From the serializer, like GET, and not ``pref.matrix``: a request that does not
+        # touch the matrix leaves an older row stored as it was, and echoing the raw
+        # cells would show a grid that neither GET nor the dispatcher uses.
+        payload["matrix"] = _merge_matrix(payload.get("matrix") or {}, {})
         # Same shape as GET. The web hook maps the PATCH response through the same
         # deserializer and writes it to the query cache, so omitting either here would
         # drop the "not delivered yet" labels the moment a user toggled anything.

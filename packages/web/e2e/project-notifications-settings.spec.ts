@@ -51,7 +51,7 @@ const FIXTURE_PREFERENCES = {
   matrix: {
     task_assigned: { in_app: true, email: true, slack: true, mobile_push: true },
     task_overdue: { in_app: true, email: true, slack: true, mobile_push: true },
-    // The one dispatched row, seeded as #3378 defaults it: the two undeliverable
+    // A dispatched row, seeded as #3378 defaults it: the two undeliverable
     // columns are OFF even here.
     comment_mention: { in_app: true, email: true, slack: false, mobile_push: false },
     status_change: { in_app: true, email: false, slack: false, mobile_push: false },
@@ -62,10 +62,10 @@ const FIXTURE_PREFERENCES = {
     sprint_end: { in_app: true, email: true, slack: true, mobile_push: false },
   },
   // #2904 — the server reports which rows a dispatcher is actually wired for.
-  // Only comment_mention is; the matrix above is a user's STORED preferences, which
+  // comment_mention and task_assigned are; the matrix above is a user's STORED preferences, which
   // may legitimately still hold ON values written before the defaults changed.
   event_delivery: {
-    task_assigned: false,
+    task_assigned: true,
     task_overdue: false,
     comment_mention: true,
     status_change: false,
@@ -225,11 +225,11 @@ test.describe('Project Settings → Notifications (#522)', () => {
       section.getByRole('heading', { name: 'Notifications', exact: true }),
     ).toBeVisible();
 
-    // Eight of the nine rows are dispatched by nothing. Located by title rather
+    // Seven of the nine rows are dispatched by nothing. Located by title rather
     // than text because the explanatory banner repeats the badge wording.
-    await expect(section.getByTitle(/not dispatched yet/i)).toHaveCount(8);
+    await expect(section.getByTitle(/not dispatched yet/i)).toHaveCount(7);
 
-    // The one wired row carries no label.
+    // The two wired rows carry no label; the mention row stands for both here.
     await expect(
       section.getByRole('switch', { name: /mention \(@\) in a comment via email/i }),
     ).toBeVisible();

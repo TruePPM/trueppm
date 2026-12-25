@@ -673,10 +673,12 @@ UNMUTABLE_IN_APP_EVENTS: frozenset[str] = frozenset(
 class ProjectNotificationEventType(models.TextChoices):
     """Project-scoped notification events surfaced on Project > Notifications.
 
-    Disjoint from `NotificationEventType` (which today only covers @mention
-    fan-out for the inbox surface). The project page covers the broader set
-    of routing decisions a PM makes per-project — task assignment, slips,
-    risk creation, sprint lifecycle, etc.
+    A separate vocabulary from `NotificationEventType`, which is account-wide and
+    decides whether a person wants an event at all. This one names the rows of the
+    per-project matrix — task assignment, slips, risk creation, sprint lifecycle,
+    etc. Where the two describe the same event, the link is declared in
+    ``notifications.services.PROJECT_MATRIX_ROW_FOR_EVENT``, never inferred from
+    the spelling.
     """
 
     TASK_ASSIGNED = "task_assigned", "Task assigned to me"
@@ -690,16 +692,22 @@ class ProjectNotificationEventType(models.TextChoices):
     SPRINT_END = "sprint_end", "Sprint closed"
 
 
-#: Project-scoped events that a delivery path actually consults (#2904).
-#: ``COMMENT_MENTION`` is the only one: ``notifications/services.py`` gates the
-#: mention fan-out on it. Everything else in the enum is declared below.
+#: Project-scoped events that a delivery path actually consults (#2904, #3016).
+#: ``COMMENT_MENTION`` gates the mention fan-out; ``TASK_ASSIGNED`` gates the
+#: ``task.assigned`` event fan-out through
+#: ``notifications.services.PROJECT_MATRIX_ROW_FOR_EVENT`` (the project matrix is a
+#: suppress-only second gate on the account-wide preference — see that map).
+#: Everything else in the enum is declared below.
 PROJECT_NOTIFICATION_DISPATCHED_EVENTS: frozenset[str] = frozenset(
-    {ProjectNotificationEventType.COMMENT_MENTION.value}
+    {
+        ProjectNotificationEventType.COMMENT_MENTION.value,
+        ProjectNotificationEventType.TASK_ASSIGNED.value,
+    }
 )
 
 #: Members that exist in the matrix but that **nothing dispatches** — the settings
 #: page renders them, and toggling one has no effect in either direction
-#: (TODO(#3016) wire the dispatchers).
+#: (TODO(#3016) wire the remaining dispatchers).
 #:
 #: They are kept rather than deleted because they are a stated product intent, and
 #: the API reports them in ``event_delivery`` as ``false`` so a client can say so
@@ -713,7 +721,6 @@ PROJECT_NOTIFICATION_DISPATCHED_EVENTS: frozenset[str] = frozenset(
 #: a member cannot be added without someone deciding which side it is on.
 PROJECT_NOTIFICATION_UNDISPATCHED_EVENTS: frozenset[str] = frozenset(
     {
-        ProjectNotificationEventType.TASK_ASSIGNED.value,
         ProjectNotificationEventType.TASK_OVERDUE.value,
         ProjectNotificationEventType.STATUS_CHANGE.value,
         ProjectNotificationEventType.BUDGET_ALERT.value,
@@ -803,7 +810,7 @@ def _all_off() -> dict[str, bool]:
 
 
 PROJECT_NOTIFICATION_DEFAULT_MATRIX: dict[str, dict[str, bool]] = {
-    # Only COMMENT_MENTION has a dispatch path, so it is the only row that may
+    # Only a dispatched event (PROJECT_NOTIFICATION_DISPATCHED_EVENTS) may
     # default ON — a default of True is a claim that something will be delivered.
     # Slack and mobile push stay OFF even here: the event IS dispatched, but those
     # two columns are in PROJECT_NOTIFICATION_UNDELIVERABLE_CHANNELS, so ON would be
@@ -822,11 +829,21 @@ PROJECT_NOTIFICATION_DEFAULT_MATRIX: dict[str, dict[str, bool]] = {
         _C.SLACK: False,
         _C.MOBILE_PUSH: False,
     },
+    # TASK_ASSIGNED is dispatched (#3016) as a suppress-only project gate layered on
+    # the account-wide ``task.assigned`` preference, so ON here means "this project
+    # does not suppress it": in-app follows the account toggle (default ON) and email
+    # still needs the account-level email opt-in (default OFF). Slack and push stay
+    # OFF for the same undeliverable-channel reason as the row above.
+    _T.TASK_ASSIGNED: {
+        _C.IN_APP: True,
+        _C.EMAIL: True,
+        _C.SLACK: False,
+        _C.MOBILE_PUSH: False,
+    },
     # TODO(#3016): every row below is dispatched by nothing. They default OFF on
     # every channel so the settings matrix does not promise a delivery that never
     # comes; the API reports them in event_delivery as false so a client can label
     # them. Flip a row back to True in the same change that wires its dispatcher.
-    _T.TASK_ASSIGNED: _all_off(),
     _T.TASK_OVERDUE: _all_off(),
     _T.STATUS_CHANGE: _all_off(),
     _T.BUDGET_ALERT: _all_off(),
@@ -952,11 +969,12 @@ class ProjectNotificationPreference(models.Model):
         help_text="Matrix shape version; upgraded on read via the migration registry (ADR-0086).",
     )
 
-    # Per-user-per-project kill-switch (#589). When True, all notification
-    # dispatch for this user on this project is suppressed regardless of the
-    # matrix — an opt-out path for members who haven't dialed in their
-    # routing yet. The matrix remains preserved so unpausing restores prior
-    # preferences exactly.
+    # Per-user-per-project kill-switch. When True, the events the project matrix
+    # routes (comment mentions and task assignments) are suppressed for this user
+    # on this project regardless of the matrix cells — an opt-out path for members
+    # who haven't dialed in their routing yet. Events the matrix does not route
+    # never consult it, so pause does not silence them. The matrix remains
+    # preserved so unpausing restores prior preferences exactly.
     paused = models.BooleanField(default=False)
 
     quiet_hours_enabled = models.BooleanField(default=True)
