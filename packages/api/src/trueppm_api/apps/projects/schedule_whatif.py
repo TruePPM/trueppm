@@ -109,8 +109,8 @@ def _proposed_duration(task: Any, move: Move, count: Any) -> int | None:
     return None if proposed == int(task.duration or 0) else proposed
 
 
-def _load_scope(request: Any, project: Any) -> tuple[str, list[str]]:
-    """``(visibility, project_ids)`` for the people-load figure.
+def _load_scope(request: Any, project: Any) -> tuple[str, list[str], bool]:
+    """``(visibility, project_ids, agent_narrowed)`` for the people-load figure.
 
     ``full``: the caller holds Scheduler or above on this project and its team shares
     the ADR-0104 ``capacity`` signal with them, so the scope is every project they may
@@ -121,9 +121,13 @@ def _load_scope(request: Any, project: Any) -> tuple[str, list[str]]:
     For an agent token the scope also leaves out every project closed to agent reads
     (ADR-0678): the view's own guard sees only the project in the URL, and this scope
     spans all of the caller's projects. Such a project is dropped, not counted and
-    withheld as the allocation check does, because this response has no field that
-    could say a figure includes load the caller may not read.
+    withheld as the allocation check does. ``agent_narrowed`` says that at least one
+    of the caller's own schedulable projects was dropped that way, so ``classify``
+    can report the load as not fully checked. It is not set merely because some
+    project the caller has no part in is closed.
     """
+    from django.db.models import BooleanField, ExpressionWrapper, Q
+
     from trueppm_api.apps.access.models import ProjectMembership, Role
 
     from .lifecycle import exclude_draft_projects
@@ -136,19 +140,29 @@ def _load_scope(request: Any, project: Any) -> tuple[str, list[str]]:
         project__is_deleted=False,
         role__gte=Role.SCHEDULER,
     )
+    own = exclude_draft_projects(memberships)
     agent_readable = mcp_visible_project_ids(request)
-    if agent_readable is not None:
-        memberships = memberships.filter(project_id__in=agent_readable)
+    agent_narrowed = False
+    if agent_readable is None:
+        schedulable = [str(p) for p in own.values_list("project_id", flat=True)]
+    else:
         # Tells the audit row this read was narrowed (ADR-0678 T8).
         request._mcp_scope_filtered = True
-    schedulable = [
-        str(p) for p in exclude_draft_projects(memberships).values_list("project_id", flat=True)
-    ]
+        # One query gives both the set before the filter and the set after it.
+        rows = list(
+            own.annotate(
+                agent_open=ExpressionWrapper(
+                    Q(project_id__in=agent_readable), output_field=BooleanField()
+                )
+            ).values_list("project_id", "agent_open")
+        )
+        schedulable = [str(p) for p, is_open in rows if is_open]
+        agent_narrowed = len(schedulable) < len(rows)
     readable = can_read_signal_for_projects(request, schedulable, "capacity")
     scoped = sorted(p for p in schedulable if readable.get(p))
     if str(project.pk) in scoped:
-        return "full", scoped
-    return "count_only", [str(project.pk)]
+        return "full", scoped, agent_narrowed
+    return "count_only", [str(project.pk)], agent_narrowed
 
 
 def _accept_authority(request: Any, project: Any) -> bool:
@@ -185,6 +199,9 @@ class CallerAccess:
     #: (ADR-1686 decision 11). ``over_allocated_count``, ``review_reasons`` and
     #: ``commit_mode`` all follow from it, and any project role may ask.
     baselines: BaselineAccess
+    #: An agent token had one of the caller's own schedulable projects left out of
+    #: ``scope``; ``review_reasons`` and ``commit_mode`` follow from it.
+    agent_narrowed: bool
 
     def digest(self) -> str:
         granted = self.baselines.project_ids
@@ -195,6 +212,7 @@ class CallerAccess:
                 self.accept_authority,
                 None if granted is None else sorted(granted),
                 str(self.baselines.user_id),
+                self.agent_narrowed,
             ]
         )
         return hashlib.sha256(raw.encode()).hexdigest()[:16]
@@ -204,12 +222,13 @@ def caller_access(request: Any, project: Any) -> CallerAccess:
     """The caller's people-load visibility and scope, accept authority and baselines."""
     from trueppm_api.apps.resources.capacity import baseline_access
 
-    visibility, scope = _load_scope(request, project)
+    visibility, scope, agent_narrowed = _load_scope(request, project)
     return CallerAccess(
         visibility,
         tuple(scope),
         _accept_authority(request, project),
         baseline_access(request, scope),
+        agent_narrowed,
     )
 
 
@@ -245,6 +264,7 @@ def people_load(
         "items": [],
         "_people_checked": bool(resource_ids),
         "_horizon_truncated": False,
+        "_agent_narrowed": access.agent_narrowed,
     }
     if not resource_ids:
         return empty
@@ -523,10 +543,14 @@ def classify(
         reasons.append(OVER_ALLOCATION)
     if commitment["slips"]:
         reasons.append(COMMITMENT_SLIP)
-    if load["_people_checked"] and (load["visibility"] != "full" or load.get("_horizon_truncated")):
+    if load["_people_checked"] and (
+        load["visibility"] != "full"
+        or load.get("_horizon_truncated")
+        or load.get("_agent_narrowed")
+    ):
         # Count-only covers this project's bookings alone, so a person's load
-        # elsewhere was not checked; and weeks past the 26-week horizon were not
-        # read at all.
+        # elsewhere was not checked; weeks past the 26-week horizon were not read
+        # at all; and an agent token does not read projects closed to agents.
         reasons.append(PEOPLE_LOAD_UNCHECKED)
     return ("review" if reasons else "apply"), reasons
 

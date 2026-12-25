@@ -125872,11 +125872,11 @@
                                 "$ref": "#/components/schemas/PeopleLoadVisibilityEnum"
                             }
                         ],
-                        "description": "`full` for a Scheduler or above whose team shares the `capacity` signal with them (scope: every project they may read load on). `count_only` otherwise: the count covers this project's bookings and `items` is empty.\n\n* `full` - full\n* `count_only` - count_only"
+                        "description": "`full` for a Scheduler or above whose team shares the `capacity` signal with them (scope: every project they may read load on). `count_only` otherwise: the count covers this project's bookings and `items` is empty. For an agent token, load on projects closed to agent reads is not counted, and the move then comes back as `review` with `people_load_unchecked`.\n\n* `full` - full\n* `count_only` - count_only"
                     },
                     "over_allocated_count": {
                         "type": "integer",
-                        "description": "Moved tasks' people over 100% in at least one affected week."
+                        "description": "Moved tasks' people over 100% in at least one affected week. For an agent token, load on projects closed to agent reads is not counted, and the move then comes back as `review` with `people_load_unchecked`."
                     },
                     "items": {
                         "type": "array",
@@ -125989,7 +125989,7 @@
                         "items": {
                             "$ref": "#/components/schemas/ReviewReasonsEnum"
                         },
-                        "description": "Why the drop needs review; empty means it applies on release. `people_load_unchecked`: some load was not checked, because the caller sees a count over this project's bookings only, or because the moves reach past the 26-week people-load horizon."
+                        "description": "Why the drop needs review; empty means it applies on release. `people_load_unchecked`: some load was not checked, because the caller sees a count over this project's bookings only, or because the moves reach past the 26-week people-load horizon. For an agent token, load on projects closed to agent reads is not counted, and the move then comes back as `review` with `people_load_unchecked`."
                     },
                     "people_load": {
                         "$ref": "#/components/schemas/WhatIfPeopleLoad"

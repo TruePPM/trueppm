@@ -966,7 +966,9 @@ class TestPeopleLoadScopeForAgents:
         verdict = resp.json()["verdict"]
         load = verdict["people_load"]
         week = {i["week"]: i["load_pct"] for i in load["items"]}[NEXT_MONDAY.isoformat()]
-        return week, load["over_allocated_count"], verdict["review_reasons"]
+        reasons = verdict["review_reasons"]
+        assert verdict["commit_mode"] == ("review" if reasons else "apply")
+        return week, load["over_allocated_count"], reasons
 
     @pytest.mark.parametrize("denied_at", ["project", "program"])
     def test_a_project_closed_to_agents_is_not_counted_for_an_agent(
@@ -987,6 +989,8 @@ class TestPeopleLoadScopeForAgents:
         assert "over_allocation" in human[2]
         assert agent[:2] == (100, 0)
         assert "over_allocation" not in agent[2]
+        assert "people_load_unchecked" not in human[2]
+        assert agent[2] == ["people_load_unchecked"]
         # A full-access personal token is the person's own credential, not an agent.
         assert self._verdict(_bearer(viewer, "api:full"), home, moved) == human
 
@@ -994,6 +998,34 @@ class TestPeopleLoadScopeForAgents:
         home, _other, moved = self._world(viewer, cal)
 
         assert self._verdict(_bearer(viewer), home, moved)[:2] == (200, 1)
+
+    def test_a_closed_project_of_someone_else_does_not_flag_the_load(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        from trueppm_api.apps.agents.models import AgentAction
+
+        home, _other, moved = self._world(viewer, cal)
+        stranger = _project(cal, None)
+        Project.objects.filter(pk=stranger.pk).update(mcp_enabled=False)
+
+        week, over, reasons = self._verdict(_bearer(viewer), home, moved)
+
+        assert (week, over) == (200, 1)
+        assert "people_load_unchecked" not in reasons
+        # The read is still recorded as consent-scoped.
+        assert "consent-scoped" in AgentAction.objects.get().summary
+
+    def test_the_audit_row_says_the_read_was_consent_scoped(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        from trueppm_api.apps.agents.models import AgentAction
+
+        home, other, moved = self._world(viewer, cal)
+        Project.objects.filter(pk=other.pk).update(mcp_enabled=False)
+
+        self._verdict(_bearer(viewer), home, moved)
+
+        assert "consent-scoped" in AgentAction.objects.get().summary
 
     @pytest.mark.parametrize("denied_at", ["project", "workspace"])
     def test_an_agent_is_refused_when_the_asked_project_is_closed(
