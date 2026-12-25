@@ -230,7 +230,7 @@ The recommendation is exactly one of these four, with the condition that selects
 - **Keep-but-narrow-the-claim** — the code is fine, the documentation is not. The most
   common right answer for an Oversold surface, and the cheapest. Ships with: the docs diff
   that makes the claim true, and a `documentedFor` / `Ships in 0.X` callout if the fuller
-  version is genuinely planned (see the version-status rules in `CLAUDE.md`).
+  version is genuinely planned (see the version-status rules in `.claude/rules/docs.md`).
 - **Demote to experimental** — keep the code, remove the advertising. Ships with: docs
   moved behind an explicit experimental label, and removal from any getting-started or
   evaluation path.

@@ -1245,7 +1245,7 @@ lint:claude-md-stale-issues:
   # Diff mode (#4925): blocks only for a sentence the change adds, or one citing
   # an issue the change closes; untouched sentences whose issue closed
   # elsewhere go to tracker:drift-report.
-  # A CLAUDE.md sentence that cites a CLOSED issue and asserts a live defect (open,
+  # A CLAUDE.md or .claude/rules sentence that cites a CLOSED issue and asserts a live defect (open,
   # today, currently, "still unbound", "checks nothing", ...) fails (#4404): CLAUDE.md is read every turn, so a stale "this is an open
   # hole" is believed on every turn. Same unauthenticated, batched, retrying
   # tracker read as lint:todo-grep (scripts/lib/gitlab-issues.sh, #4452); fails

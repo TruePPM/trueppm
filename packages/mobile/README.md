@@ -60,7 +60,7 @@ restores it together with the native projects that make it runnable.**
 `src`, so a restored `e2e/` tree matches *neither* — which is how six files rotted
 here unobserved. `packages/web` had the identical hole and closed it with an
 `e2e/**/*.ts` eslint block checked against a `tsconfig.e2e.json` (see the root
-CLAUDE.md — `@typescript-eslint/no-floating-promises` on un-awaited Playwright
+.claude/rules/e2e.md — `@typescript-eslint/no-floating-promises` on un-awaited Playwright
 calls is the rule that earns it). Restoring `e2e/` here without doing the same
 just resets the clock. No eslint block is added now, deliberately: a config
 matching zero files is dead config, and it belongs in the MR that brings the tree

@@ -183,9 +183,9 @@ For each "always use the X agent" rule in `~/.claude/CLAUDE.md`, look for eviden
 
 ### 1f. Documentation drift
 
-Diff `~/.claude/CLAUDE.md` and `CLAUDE.md` against actual recent practice surfaced in 1c–1e. Flag any mandate that practice has clearly abandoned.
+Diff `~/.claude/CLAUDE.md`, `CLAUDE.md` and `.claude/rules/*.md` against actual recent practice surfaced in 1c–1e. Flag any mandate that practice has clearly abandoned.
 
-The harness's own text degrades too. Before using it, verify every issue-number claim in `CLAUDE.md` against the tracker's current state, and every root cause recalled from memory against the job logs. A claim you could not verify is reported as unverified, not as fact.
+The harness's own text degrades too. Before using it, verify every issue-number claim in `CLAUDE.md` and `.claude/rules/*.md` against the tracker's current state, and every root cause recalled from memory against the job logs. A claim you could not verify is reported as unverified, not as fact.
 
 ### 1g. Gate yield — find-rate, not just skip-rate
 
@@ -201,10 +201,12 @@ findings` bullet per gate run; the regex below still accepts an unbulleted line,
 ```bash
 glab mr list -R trueppm/trueppm -M -P 50 -F json 2>/dev/null \
   | python3 -c "
-import json, re, sys
+import json, os, re, sys
 from collections import defaultdict
+audit = '.claude/audit-yield.md'  # /pre-release Step 3.5, same line format
+runs = json.load(sys.stdin) + ([{'description': open(audit).read()}] if os.path.exists(audit) else [])
 stats = defaultdict(lambda: {'ran': 0, 'found': 0, 'findings': 0, 'na': 0, 'skipped': 0, 'inc': 0})
-for mr in json.load(sys.stdin):
+for mr in runs:
     for name, outcome in re.findall(r'^\s*(?:[-*]\s*)?gate:\s*([a-zA-Z0-9_/-]+)\s+[—-]\s*(.+)$',
                                     mr.get('description') or '', re.M):
         o = outcome.strip().lower()
@@ -226,6 +228,10 @@ for name, s in sorted(stats.items(), key=lambda kv: -kv[1]['ran']):
 
 An `incomplete` line (a gate stopped at its budget) is not a run: it counts under `inc` and
 never as a zero-finding run.
+
+Rows named `audit/<agent>` are `/pre-release` agents, read from `.claude/audit-yield.md`. The
+thresholds below do not apply to them; report them against the prune rule in
+`.claude/skills/pre-release/SKILL.md` § Step 3.5 (four complete runs, maintainer decides).
 
 Read it against these thresholds, applied only to gates with **≥ 10 runs** (below that
 the sample says nothing and the correct finding is "not enough data yet"):

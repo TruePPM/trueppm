@@ -10,6 +10,10 @@ Self-hosted open-core Project, Program, and Portfolio Management (P3M) platform.
 - **License**: Community edition is Apache 2.0. Enterprise features are proprietary.
 - **Repos**: `trueppm/trueppm-suite` (OSS), `trueppm/trueppm-enterprise` (proprietary)
 
+## Path-scoped rules (`.claude/rules/`)
+
+Rules that apply to one tree live in `.claude/rules/*.md` and are loaded by Claude Code only when a matching file is read, written or edited **under the directory the session started in**. A session or subagent started in the main checkout and working in a sibling worktree (`../trueppm-wt/...`, every `/wave` implementer) gets **none** of them automatically, and nor does `grep` or `sed -i` on a matching file. So each pointer below is an instruction: **Read the named file from your own worktree before you touch that tree.** Nested `CLAUDE.md` files do not load there either: also Read `packages/web/CLAUDE.md` for `packages/web/**`, and `packages/api/CLAUDE.md` for `packages/api/**`. Evidence: `docs/harness/claude-rules-loading.md`.
+
 ## Architecture
 
 ### Monorepo Structure
@@ -82,7 +86,7 @@ trueppm-suite/
 - Styling: Tailwind CSS with Design System v1.0 tokens
 - No `any` types. Use `unknown` and narrow.
 - Shared types: `packages/web/src/api/types.ts` is **hand-maintained**, not generated (#2609). The `generate:types` script exists but emits a different (paths/components) shape that breaks the build — do not run it blindly. When the API schema changes, update the affected interfaces by hand and check them against `docs/api/openapi.json`. **`types.ts` has a narrow drift gate (#2633)**: `scripts/check-web-types-drift.py` (`lint:web-types-drift`, `make web-types-drift-check`) fails when a field that both an interface and its mapped component schema declare disagrees on primitive kind (number/string/boolean/array/object). It reads `src/api/types.ts`, `src/types/index.ts`, every non-test `use*.ts[x]` hook file and `features/project/overviewMetrics.ts` (#4484), but in those only an interface whose name maps to a component (or an `ALIASES` entry) is compared: ~410 hook-local interfaces with no schema-name match are not compared or listed, and non-hook feature files and `lib/` are not read at all (9 schema-named interfaces in 5 files sit outside it). It does not check missing/extra fields, nullability, enums or formats, so a green run is not "types.ts matches the server" — see the file's own header. User ids are integer PKs everywhere except `/auth/me/`'s `id` and the comment/mention author payloads, which carry the same PK as a decimal string: compare across them with `isSameUser` (`src/lib/userId.ts`), never `===`
-- **The e2e mock layer IS gated, and that is a different artifact from `types.ts` — do not read one as covering the other (#3440).** Every response a Playwright mock fulfills is validated at test time against the response schema `docs/api/openapi.json` declares for that method, path and status; a mismatch throws inside the route handler and fails that spec by name. It is wired in by one line — `installSchemaGuard(page)` at the top of `setupCatchAll` — which is what makes it reach the ~290 specs whose payloads are inlined in the spec body, and `lint:e2e-schema-guard` (also `e2e-schema-guard-check` in `make pre-push`) is what stops that line from being quietly deleted. Four rules fail a spec: an unknown property, a wrong type, an impossible enum, and a null on a non-nullable field. **`missing-required` is measured and deliberately NOT enforced** — a fixture that sends `{id, name}` for a Project is an intentional minimal stand-in. Before "fixing" a failure, decide which artifact is wrong: the schema can be the defective side. The five bare-array endpoints whose schema wrongly declared pagination were fixed in #3649, but the same shape can recur, and correcting a mock to match a wrong schema makes the mock wrong. Operations still unbound live in `e2e/fixtures/schema-guard-waivers.ts` with a reason and an issue each, ratcheted so the list can only shrink; **the guard checks nothing on an operation whose 2xx body is declared free-form `{type: object}`** — that is a hole in the schema, not coverage. #3652 bound 43 of the original 46; of the remaining 3, #3706 declared the two seed export GETs (program and project) as `SeedDocument`, and #3855 declared `DELETE /project-resources/{id}/` (`ProjectResourceDeleteResponse` / `ProjectResourceDeleteConflict`), so the waiver list no longer carries it
+- Read [`.claude/rules/e2e.md`](.claude/rules/e2e.md) before writing a Playwright mock or spec, or changing an API response shape that one fulfills. The e2e mocks are validated against `docs/api/openapi.json` at test time: decide whether the mock or the schema is wrong before editing either.
 
 ### Git
 - Branch naming: `feat/`, `fix/`, `docs/`, `chore/` prefix + short description (e.g. `feat/cpm-engine`, `fix/sync-conflict`)
@@ -134,19 +138,10 @@ cd packages/web && npm test         # web (vitest)
 - **Never merge an MR with a failing pipeline** — GitLab enforces `only_allow_merge_if_pipeline_succeeds = true`; do not attempt to work around it. Fix the root cause on the branch and let CI re-run.
 - **Always run `make pre-push` before `git push`** — this runs the fast CI gates locally (lint with `ruff format --check`, typecheck, `makemigrations --check`, openapi schema drift, and the RBAC role-route-matrix oracle via `make role-route-matrix-check` — change-gated to route-surface files (`urls.py`, `*views*.py`, `permissions*.py`, `*viewsets*`, `packages/api/tests/apps/access/`, `packages/api/pyproject.toml`), ~90 s when it runs, and it runs rather than skips when `origin/main` cannot be resolved (it never skips on an unknown base), needs a reachable Postgres: it fails with the fix if `DATABASE_URL` is unreachable, and uses the worktree's `TRUEPPM_TEST_DB` so source `.envrc` first; #3666). Pre-commit installs a pre-push hook that runs this automatically; if you have not run `make setup`, run `make pre-push` manually. Pushing without it leaks lint/migration/schema failures into CI and burns review cycles. Diff-coverage is deliberately **not** part of `make pre-push` (it was too slow at ~7 minutes per push); CI still enforces the coverage gate, and you can run `make coverage-diff` locally on demand if you want to check before pushing.
 - **Run new or modified Playwright specs locally before pushing** — `cd packages/web && npx playwright test e2e/<spec>.spec.ts`. E2E specs cannot be type-checked into correctness: wrong locator roles (`role="switch"` vs `"checkbox"`), strict-mode text collisions, and stateless mocks all pass `tsc` silently and only surface at CI runtime. Running locally catches these in seconds. If the full suite is too slow, run only the affected spec file.
-- **`packages/web/e2e/` is linted and type-checked — a dropped `await` on a Playwright call now fails `web:lint`.** The Playwright tree used to match no eslint config and no tsconfig at all, so ~230 specs were checked by nothing. It is now covered by an `e2e/**/*.ts` block in `packages/web/eslint.config.js` (against `tsconfig.e2e.json`, the same project the typecheck gate uses). The rule that matters most is **`@typescript-eslint/no-floating-promises`**: almost every Playwright call returns a promise, so `route.fulfill(...)` without `await` is not a type error — it is a race that surfaces later as an unreproducible flake. If lint reports it, add the `await` and make the enclosing handler `async`; do not silence it. Three rules are deliberately **off** for this tree only (`no-unsafe-assignment` / `-member-access` / `-argument`) because the `any` they see comes from `Request.postDataJSON()` and `JSON.parse()` on a payload the spec itself built — the config comments explain the trade-off.
+- Read [`.claude/rules/e2e.md`](.claude/rules/e2e.md) before touching `packages/web/e2e/` or any user-visible UI surface in `packages/web/src/`. Grep `packages/web/e2e/` for the old text, role or key BEFORE you commit a UI change, mock every endpoint a page reads with its real shape (never lean on the catch-all), and `await` every Playwright call.
 - **Static-analysis parity — CodeQL "Code Quality" mirror-scans `main` post-hoc; keep the local gates ahead of it.** GitHub's `security-and-quality` CodeQL suite runs on the GitHub mirror only (it is **not** part of the GitLab pre-merge gate), so its maintainability findings surface *after* merge on `main`. Two rules keep it green at the source; do not remove them: (1) **TS dead initializers** — `let x = init` where `init` is overwritten before any read — are caught by core **`no-useless-assignment`** in `packages/web/eslint.config.js` (`no-unused-vars` misses them because the var *is* read later); (2) Python has **no clean local analog** — ruff/pyflakes' `F841` is function-local and both it and `RUF059` honor the `_`-prefixed/`dummy-variable` throwaway convention that CodeQL ignores, and neither flags unused *module-level* names. So for the Python classes (unused module globals, `_`-prefixed unused test locals, imports used only inside `cast("Name", …)` string annotations) **CodeQL stays the authority — remediate reactively**: delete genuinely dead code, add `__all__` to intentional re-export shims, move type-only imports under `if TYPE_CHECKING:`, and dismiss verified false positives in the Code Quality UI. **Most CodeQL "unused" hits on this codebase are false positives** (cross-module use, `choices=` constants, `cast("…")` forward-refs under `from __future__ import annotations`, and idempotency guards read via an `if _flag: return` at the top of the function) — always grep the whole tree and confirm a symbol is truly unreferenced before deleting it (#2067).
 - **`# codeql[rule-id]` / `// codeql[rule-id]` comments suppress nothing — they are greppable human notes.** Roughly thirty of them sit in the tree, and the findings they annotate are all still listed as open on `/security/quality`. GitHub code scanning does not honor inline CodeQL suppression comments, and our CodeQL runs under **default setup** (analysis key `dynamic/github-code-scanning/codeql`; there is no `.github/workflows/codeql.yml`), so there is no `query-filters` config lever either. Keep writing the comments if they help the next reader — but **the only mechanism that actually clears a false positive is Dismiss in the Code Quality UI**, and a dismissal has to be redone if a re-scan reopens the alert. Do not "fix" real code to appease a rule you have already verified is wrong. If a rule becomes a recurring tax, the escalation is migrating to CodeQL **advanced setup** with a `codeql-config.yml` `query-filters` block that excludes it (#2475).
-- **`astro build` exits 0 with a page's entire body missing — never treat a green `website:build` as proof the docs rendered.** Starlight's content loader catches a per-page render error, logs `[ERROR] Failed to parse Markdown file …`, drops that page's **whole body**, emits the `index.html` anyway, and the build still succeeds. Three pages shipped as bare navigation chrome (99 characters of body, one `<h2>` instead of eleven) for 19 days on green pipelines (#2797). The trigger was Playwright version drift: `rehype-mermaid` renders ```` ```mermaid ```` fences to inline SVG at build time by driving a headless browser (ADR-0198), the CI image bakes browsers into a **version-stamped path**, and an npm package only ever looks in the path matching **its own** revision — so any mismatch is a hard `Executable doesn't exist`, not a soft degrade. An unrelated astro upgrade regenerated `packages/website/package-lock.json` and floated a `^1.58.2` caret to 1.61.1 under a `v1.58.2-noble` image. Two consequences: (1) **the Playwright version is pinned in four places with no automatic relationship** — `PLAYWRIGHT_BASE_TAG` in `.gitlab-ci.yml`, the `ARG PLAYWRIGHT_BASE` default in `.gitlab/ci-images/integration.Dockerfile`, `@playwright/test` in `packages/web/package.json`, and `playwright` in `packages/website/package.json` — all **exact pins, no carets**, bumped together and regenerated with `npm install --package-lock-only`; `scripts/check-playwright-pins.sh` (job `web:playwright-pins`, also in `make pre-push`) enforces it. (2) **A local `npm run build` does not reproduce this** — a stale `node_modules` still holds the old version and renders fine, because only CI's `npm ci` honors the drifted lockfile; and Astro's content cache means even a deliberate local repro needs `rm -rf .astro node_modules/.astro` or the fences are never re-rendered. `scripts/check-mermaid-rendered.sh` is what makes the failure loud: it asserts every fence reaches `dist/` as a rendered `<svg>` and that the build log carries no `[ERROR]` lines, and it runs in both `website:build` and `pages`.
-- **A catch-all `**/api/v1/**` mock does NOT cover the page — mock every endpoint a data-driven page reads, with its real response shape.** Specs use a catch-all `200 {count:0,next,previous,results:[]}` route as a 401-guard safety net (an unmocked request would 401 and trip the session-expired modal). But that net returns a *list* shape for **every** unmocked endpoint, including object-shaped ones (`/programs/:id/rollup/`, `/projects/:id/overview/`, …). A component that does `Object.entries(rollup.kpis)` on that truthy-but-malformed `{count:0,…}` throws, and the **root error boundary replaces the entire app** — which surfaces downstream as a *flaky detached-element / timeout* on some unrelated click, not an obvious "missing mock". When a spec navigates to a page, list the endpoints that page's hooks read and mock each with its real shape; never lean on the catch-all for an object endpoint. Before interacting with chrome on a data-driven route, gate on a "page rendered" signal (a heading/content node that only appears after those reads resolve), not just the control's own `toBeVisible()`. This was the `context-create.spec.ts` flake (#1190): the spec mocked `/programs/:id/` but not `/programs/:id/rollup/`, so `ProgramOverviewPage` crashed intermittently and tore the context-bar button out mid-click.
-- **If a spec asserts DOM state AFTER a write, the read endpoint it refetches must echo that write — use `setupTaskStore`, never the stateless default list mock.** `useUpdateTask` patches the cache optimistically in `onMutate` and then **invalidates `['tasks', projectId]` in `onSuccess`**; `setupApiMocks`' `**/api/v1/tasks/**` route is stateless and re-serves the original `opts.tasks`. So the refetch the app's own success handler fires **erases the committed value**, which therefore exists only in the few tens of milliseconds between the optimistic render and the refetch landing (`useScheduleTasks`' 2 s `refetchInterval` closes the same window again). Under CI contention Playwright's poll misses it, and the spec fails nondeterministically on a loaded runner only — green on the branch, red on main. This was `schedule-owner-token.spec.ts` (#2752): 3/15 failures at `--repeat-each=15 --workers=10`, 0/15 at `--workers=2`, 75/75 once the list mock became stateful. **Raising the timeout or `retries` fixes nothing** — after the refetch the state is gone permanently, so a 5 s and a 60 s `toBeVisible` fail identically; it is a window-of-existence problem, not a duration problem. Reproduce this class with `--repeat-each=N --workers=<2–3× cores>`; a default local run will not show it. `setupTaskStore` (`packages/web/e2e/fixtures/task-store.ts`) is the fixture — a live row array the PATCH handler mutates and the GETs serve; pass `applyPatch` when a write field is write-only and reads back under another name (`owners` → `assignments`).
-- **Grep `packages/web/e2e/` BEFORE you commit any UI surface change** — the `web:e2e` job is the single most common CI failure because Playwright specs assert on text, menu items, sections, ARIA roles, and keyboard bindings that live in a separate tree from the source. Vitest specs are co-located with components and obvious to update; E2E specs are not. The pattern that fails CI: you modify a menu / cheatsheet / shortcut and update the vitest spec, but never look at `packages/web/e2e/`. Before every commit that touches a user-visible surface, run:
-  - `grep -rn "<old text or label>" packages/web/e2e/` — every UI string assertion that needs to move
-  - `grep -rn "<menu name / dialog name / aria-label>" packages/web/e2e/` — assertions that locate by role + accessible name
-  - `grep -rn "press.*'<old key>'\|press('<old key>')" packages/web/e2e/` — keyboard rebinds
-  - For added/removed list items, section counts, menu options: search for the count or sibling-section names in spec assertions (e.g. "all five sections" → fails when you add a sixth)
-
-  Update every matching spec in the **same commit** as the source change and run the affected specs locally: `cd packages/web && npx playwright test e2e/<spec>.spec.ts`. This rule is in addition to the "new or modified specs" rule above — that one targets specs you authored; this one targets specs you indirectly broke.
+- Read [`.claude/rules/docs.md`](.claude/rules/docs.md) before editing anything under `packages/website/` or a Playwright version pin. `astro build` exits 0 with a page body missing; the four Playwright pins move together.
 - **Use `scripts/wt new <issue>` for any new-issue work** when another branch is in flight (uncommitted changes, unpushed commits, or any parallel agent session). The script creates a per-issue git worktree at `../trueppm-wt/<branch-leaf>/` with symlinked `packages/api/.venv` and `packages/web/node_modules` and an `.envrc` that exports `COMPOSE_PROJECT_NAME=trueppm-dev` (the `name:` pin in `docker-compose.yml`; prod pins `trueppm`, demo `trueppm-demo` — #3928) so `make pre-push` finds the shared Docker stack. The env var **overrides** a compose `name:` pin, so it must match the dev pin exactly. This is the default workflow for multi-issue and multi-agent work because it prevents the branch-flip problem (one agent's `git checkout` swapping the working tree under another agent). For single-focus sessions on a clean main, `git checkout -b` is still fine — the pre-push collision gate (below) backstops it, so a raw-git branch that unknowingly duplicates an in-flight issue is caught at push time before it can open a second MR. WIP cap is 10 active worktrees; clean up with `scripts/wt remove <issue>`. `packages/api/.venv` is the main checkout's venv, so never run `uv sync`/`pip install` from a worktree; `scripts/wt doctor` flags a damaged one (see "Never install dependencies through the symlinks" in `docs/getting-started/parallel-worktrees.md`). Full reference: `docs/getting-started/parallel-worktrees.md`.
   - **Parallel agents may self-serve `wt new`/`wt remove` — the workflow is safe by construction, not by coordination.** Three structural guards make a parallel `wt prune` (or another session's churn) unable to reap your worktree out from under you: (1) `wt new` creates branches with `--no-track` so a fresh, unpushed worktree is never confused with a merged-and-deleted branch (the old false-prune bug); (2) each worktree carries a `.wt-owner` marker and `wt prune` honors a **freshness grace window** (`TRUEPPM_WT_GRACE_MIN`, default 30 min) — younger worktrees are skipped unless `--force`; (3) each worktree's `.envrc` exports a unique `TRUEPPM_TEST_DB=test_trueppm_wt_<slug>`, so parallel `pytest` runs get isolated Postgres test DBs and **no external flock mutex is needed** (honored by `packages/api/src/trueppm_api/settings/dev.py`; source `.envrc` before running pytest so it takes effect). **(4) `git stash` is NOT worktree-scoped — use `scripts/wt stash`.** `refs/stash` lives in the git *common* dir, so every worktree shares one stack: A pushes, B pushes, A pops, and A gets **B's** work — and because `pop` drops what it applies cleanly, B's uncommitted work is gone from the stash and sitting in A's tree, with nothing in either session's output naming it. (A *conflicting* apply keeps the entry; that is the lucky branch of the same bug.) There is no `pre-stash` hook, so nothing can catch it where it happens. `wt stash` / `stash pop|list|apply|drop|show` keep entries under `refs/wt-stash/<worktree>` and never touch `refs/stash`; `wt doctor` warns when `refs/stash` is non-empty while several worktrees are active. Untracked files are not captured (`git stash create` cannot), and `wt stash` says so rather than letting you assume otherwise. For a one-file detour, `cp` aside and back is still simplest (#3110). The `status::wip` GitLab label is a **checked** claim signal, not decoration: `wt new`/`wt claim` set it and refuse an already-claimed issue. Because that in-`wt` guard is bypassed entirely by a plain `git checkout -b feat/<issue>-…`, the **`pre-push-collision-check`** gate (`scripts/check-issue-collision.sh`, wired into `make pre-push` so it runs before the code gates on every push regardless of how the branch was created) re-enforces the claim at the one universal chokepoint: it **blocks the push** when the branch's issue number already has an **open MR from another branch** (the strong, authoritative duplicate signal — override with `TRUEPPM_ALLOW_DUP_MR=1` for legitimate stacked / multi-MR-per-issue work) and **warns** when the issue carries `status::wip` claimed by another worktree that has not opened an MR yet. This is the guard that would have caught the #1985 duplicate (!1352/!1353): the second session's `git checkout -b` bypassed the `wt` lock, and nothing re-checked before it opened a second MR. `wt list` shows issue · age · pushed? per worktree so you can see whose is whose.
 - **A `PreToolUse` Bash hook denies what this file forbids agents — force-push (`--force-with-lease` is allowed), `--no-verify`, bare `git stash`, `glab mr merge` (#4868).** `.claude/hooks/pre-bash-deny.sh` tokenizes the command, so `git push origin +main`, `git -C . push -uf` and `glab api -X PUT .../merge` are caught where `permissions.deny` prefix rules are not. **It does NOT enforce the no-push-to-`main` rule**: a plain `git push origin main` / `HEAD:main` (the `/release` commit) is deliberately allowed, so `/release` needs no opt-out, and GitLab branch protection plus the pre-push gate are what stop an unauthorized push. The user-only skills `/mass_merge` and `/release` unlock their few denied commands (`glab mr merge`, `git push --no-verify`, `git reset --hard origin/main`) in the main session through a session-scoped marker that a `UserPromptExpansion` hook writes when the user types the command; that is a guard against mistakes, not proof of a human (the docs do not say whether `/loop` or cross-session slash commands also fire that event) and not a boundary — the sandbox is. If it blocks you, use the sanctioned spelling (`scripts/wt stash`) or ask the user to run it with `! <command>`; never route around it. Reference and decisions: `docs/harness/pre-bash-deny.md`; cases: `scripts/tests/pre-bash-deny.test.sh`.
@@ -237,188 +232,11 @@ hold exactly one of these and the tracker enforces it:
 
 ## Migration discipline
 
-Django migrations are cheap to create and cheap to throw away while we are pre-1.0
-alpha. The goal is **not** to minimize migration count day-to-day — fighting the
-count leads to hand-edited migrations, which are far more dangerous than many clean
-ones. The goal is that each migration stays clean and the overall history stays
-short enough to be signal. Eight rules:
-
-1. **Batch model edits, then run `makemigrations` once per feature.** The biggest
-   source of sprawl is re-running `makemigrations` while iterating on a model in a
-   single branch (add field → migrate → rename → migrate → add index → migrate =
-   three migrations for one change). Finish the model design first, then generate
-   one migration. If a branch still ends up with several WIP migrations, squash them
-   to one before the MR: `python manage.py squashmigrations --no-optimize <app> <start> <end>`
-   — see rule 6 for why `--no-optimize` is never optional.
-2. **Prefer `Meta.indexes` / `Meta.constraints` over `RunSQL`.** Anything declared
-   in model `Meta` is regenerated automatically by `makemigrations` and therefore
-   survives a squash; raw `RunSQL` lives outside model state and is silently dropped
-   when migrations are regenerated. Reach for raw SQL only for what the ORM genuinely
-   cannot express (PostgreSQL extensions, ltree GiST indexes, `CREATE INDEX
-   CONCURRENTLY`) — and see the non-regenerable-ops list below.
-3. **Never import a migration module in a test.** `importlib.import_module(
-   "...migrations.0019_backfill_...")` couples the suite to migration *file names*,
-   which a squash deletes (this broke five test files in #1286). Assert the *outcome*
-   on the model/serializer instead; if a data backfill needs a unit test, test the
-   underlying function it calls, not the migration wrapper.
-   A migration also never imports live `apps.<app>.services`, `apps.<app>.bundled_templates` or `apps.<app>.sequence` (the sync allocator): copy the callee into the app's `backfill` module (a frozen snapshot, deliberately not kept in sync). `make migration-imports-check` / `api:migration-imports` enforces exactly those three module names; a callee living elsewhere (e.g. `scheduling.views`) is not caught, so freeze it too.
-4. **Keep the `api:migration-check` CI gate (`makemigrations --check --dry-run`).**
-   It proves the committed migrations fully describe the models — catching a
-   hand-edited migration that diverged, a forgotten regenerate after a model change,
-   and an unfaithful squash.
-5. **Regenerate with the full recipe.** `makemigrations` output is not ruff-clean
-   (import order + long `help_text` / `choices` lines). Always follow with
-   `ruff check --fix <migrations> && ruff format <migrations>`. `E501` is ignored for
-   `*/migrations/*.py` in `pyproject.toml` because a generated long string literal
-   cannot be wrapped without hand-editing generated code, which defeats clean
-   regeneration.
-6. **Squash to a fresh baseline at each minor-version release with `replaces=`.**
-   Migrations *should* accumulate between releases — that is their job. At each
-   `0.x → 0.(x+1)` boundary, collapse each app's history with Django's
-   `squashmigrations --no-optimize`, which generates a `0001_squashed_…` migration
-   carrying a `replaces=` list, and put "squash migrations" on the release checklist
-   next to changelog assembly. **Always pass `--no-optimize`** — without it the
-   optimizer silently drops any `elidable=True` `RunPython`/`RunSQL` operation from
-   the migrations being replaced, which is how the 0.4 squashes of access,
-   notifications, projects, teams, and webhooks lost real data steps (#4320).
-   `packages/api/tests/test_squash_data_op_parity.py` is the automated backstop: it
-   walks the migration graph and fails if a squash ever drops a data op again, so a
-   skipped `--no-optimize` is caught even if this step is forgotten. This is the
-   **non-destructive** approach adopted in #1286: the
-   original migrations stay on disk and remain applyable, so fresh installs use the
-   collapsed migration while existing local/dev/deployed databases upgrade as a
-   **no-op** — no drop, no recreate, no data-migration step. Do **not** hand-write a
-   regenerated `0001_initial` to replace the history; that path cannot reproduce the
-   non-regenerable operations below and would force every existing database to be
-   dropped.
-7. **Repair the data before you add a constraint to a populated table.**
-   `AddConstraint` (and `AlterField(unique=True)` and a non-empty `AlterUniqueTogether`, which emit the same validating DDL, #4109) builds and *validates* its index against every existing row, and
-   migrations run on container start — so one violating row is an upgrade
-   crash-loop, not a failed deploy you can roll back at leisure (#3068). Precede it
-   with a `RunPython` repair, as `projects.0121` and `projects.0148` do. Where
-   existing rows provably cannot violate the constraint, say why in a
-   `# safe-constraint: <reason>` comment on the operation. `make pre-push` and the
-   `api:migration-constraint-safety` check (in the `api:static` CI job) enforce one or the other, and recognize
-   four shapes without a comment: the model is created in the same migration (empty
-   table), the migration declares `replaces=` and every migration it replaces is in `scripts/released-migrations.txt` (regenerated with `--update-released`; a squash of unshipped migrations is scanned like any other), the same migration runs
-   `AlterUniqueTogether` for that model (a `unique_together` conversion is already
-   enforced), or a `RunPython` precedes the constraint. `AddField(unique=True)` is
-   not scanned: a new column has no pre-existing duplicate values unless a default is
-   supplied — a default-valued unique `AddField` on a populated table must carry a
-   repair or be rejected in review.
-   On a table too large to validate under lock, add a `CheckConstraint` as `NOT VALID` then `VALIDATE CONSTRAINT` in a separate step, and batch any bulk `UPDATE`. Editing an already-applied migration does nothing for existing installs, so this applies to new migrations only.
-
-   Be honest about what that buys: an opt-out comment is a rubber stamp, exactly like
-   `--update-baseline` on the docs gate, and it cannot stop a wrong answer. What it
-   removes is the **silence** — before it, `api:migration-check` went green on the
-   #3068 migration and that green read as evidence about the migration when it was
-   evidence about something else entirely. `makemigrations --check` never opens a
-   database, so the class had no gate at all.
-8. **"Single-replica install" stops being an available migration-safety argument once
-   a shipped values file ships multiple replicas.** A single-release destructive
-   change (a `RemoveField` with no `null=True`-then-remove deprecation window, in
-   particular) is only rollout-safe if no old pod can serve requests against the new
-   schema — and that argument only holds while every reference install genuinely runs
-   one API replica. `packages/helm/values-prod.yaml` sets `replicaCount: 2`, and the
-   API Deployment carries no explicit `strategy:` block, so Kubernetes' default
-   RollingUpdate surges a pod at any replica count >= 1: the population "single-replica
-   install" describes does not include the chart's own production reference values
-   (#3782). Before writing that argument into a migration docstring, check
-   `packages/helm/values-prod.yaml`'s current `replicaCount` and the affected
-   Deployment's `strategy:` block — do not assert "every self-hosted deployment we know
-   of" from memory. Treat a single-release destructive `RemoveField` as HA-unsafe
-   unless one of: (a) a `null=True`-then-remove two-release deprecation window; (b) the
-   *old* code's read path already tolerates the missing column — a shim only helps if
-   it ships in the same release as, or earlier than, the drop, since it cannot
-   retroactively patch a pod already running the old image; or (c) the transient
-   window is explicitly accepted and disclosed in that release's upgrade notes
-   (`packages/website/src/content/docs/getting-started/upgrade.md`).
-
-**Why `replaces=` and not a regenerated `0001_initial`.** `makemigrations` cannot
-reproduce operations that live outside model state, so a hand-regenerated initial
-migration would silently lose them — which is exactly why the squash keeps the
-originals via `replaces=` instead of starting from scratch. The operations that
-cannot be regenerated, and therefore depend on the originals being retained:
-- `CREATE EXTENSION ltree` and `CREATE EXTENSION pg_trgm` — `RunSQL`, must run
-  *before* any `CreateModel` that uses an ltree field or `gin_trgm_ops`;
-- `CREATE EXTENSION btree_gist` — `RunSQL`, must run *before* the
-  `(project, wbs_path)` `ExclusionConstraint` on `projects_task`, which needs GiST
-  support for `=` on the UUID `project` column (`wbs_path`'s own ltree GiST opclass
-  already has it);
-- the GiST index on `projects_task.wbs_path` — `RunSQL` (powers ltree subtree /
-  ancestor queries);
-- the composite `(project_id, history_date)` index on `projects_historicaltask` —
-  a raw `CREATE INDEX` operation;
-- the IMMUTABLE `wbs_sort_key(ltree)` SQL function (`projects.0171`) — `RunSQL`;
-  it must exist before `task_proj_wbs_sort_idx` is built and before any query on
-  `Task`'s default ordering, so a regenerated `0001_initial` would break every task
-  query. Keep it via `replaces=`;
-- the functional index on `UPPER(auth_user.email::text)` (`profiles.0009`) — a raw
-  `CREATE INDEX` operation. `auth.User` is a `django.contrib` model we do not own,
-  so `Meta.indexes` is unavailable and the index exists **DB-side only**, with no
-  `state_operations`. It backs the `email__iexact` lookups on the login fallback,
-  password reset, OIDC account linking, workspace invites and inbound Jira
-  assignee mapping; Django compiles `iexact` to `UPPER(email::text) = UPPER(%s)`,
-  so a plain btree on the column would not be used and cannot substitute for it.
-  `revoke_api_tokens` is the one call site it does **not** help — it matches
-  `username` OR `email` in a single query, and an OR can only use indexes when
-  both sides have one.
-
-Trigram **GIN** indexes are declared in model `Meta` and regenerate automatically;
-only the raw `RunSQL` and extension operations rely on the originals being kept.
-
-**A `replaces=` squash does not reset databases.** Because the original migrations
-remain applyable, a database whose tables already exist simply records the squashed
-migration as applied (Django sees its `replaces=` set is fully applied) and carries
-on — there is no `DROP DATABASE`, no recreate, and no data loss. The earlier
-destructive delete-and-regenerate approach, which *would* have required every
-operator and developer to drop their local DB, was evaluated and **rejected** in
-#1286 in favor of `replaces=`.
+Read [`.claude/rules/migrations.md`](.claude/rules/migrations.md) before changing a `models.py` or writing a migration (rules 1-8, numbering unchanged). Never import a migration module in a test (rule 3); squash only with `--no-optimize` and `replaces=` (rule 6); repair data before adding a constraint to a populated table (rule 7).
 
 ## Upgrade compatibility
 
-**Once TruePPM reaches GA (1.0), every supported upgrade path — one minor version at
-a time (1.2→1.3, 1.3→1.4, …) — must complete without blank-screening a client that is
-still holding the previous minor's web assets.** This is a hard release-gate
-requirement at GA, not a best-effort. Set 2026-10-10 against #4341's web
-rolling-update version-skew investigation.
-
-- **Scope is sequential only.** The guarantee covers X.Y → X.(Y+1). It does **not**
-  cover skipping a minor in one step (X.Y → X.(Y+2) or further) — that is not a
-  supported upgrade path. Document this explicitly in
-  `packages/website/src/content/docs/getting-started/upgrade.md` once GA planning starts, the same way Kubernetes
-  documents its own version-skew policy rather than leaving it implied.
-- **Pre-GA (current state: alpha/beta) this is not a hard requirement.** ADR-1249
-  (the web image retains the immediately previous published release's hashed assets)
-  ships the mechanism now because it is good practice and cheap, but a
-  beta.6→beta.8 jump that skips beta.7 is not held to this bar before 1.0.
-- **Mechanism**: ADR-1249. The web image publish step resolves the previous image to
-  bake assets from as the latest tag in the current `major.minor` line if one exists,
-  else the latest published tag of the immediately previous line — the fallback is
-  what makes a minor-to-minor jump covered, not just a beta/rc bump within one line.
-- **Withdrawn releases do not count.** `scripts/resolve-prev-web-image.sh` drops
-  `SKIP_PREV_WEB_VERSIONS` (default `0.4.0-beta.7`) before picking. The Helm
-  drill's analogous `SKIP_PREV_CHART_VERSIONS` was removed in #4347 once
-  0.4.0-beta.8 published and SemVer precedence alone kept beta.8 ahead of the
-  withdrawn beta.7 on every call site that resolver has — it has no
-  self-exclusion mode, so there was never a path back to beta.7 once a newer
-  version existed. `SKIP_PREV_WEB_VERSIONS` did **not** go with it: this
-  resolver's `--below` mode is used by the release tag's own publish job
-  (`web:publish` / `web:publish:arm64`) specifically to exclude *itself* from
-  the candidate set on a re-run, and retrying that job against the
-  `v0.4.0-beta.8` tag after its image is already published would otherwise
-  fall through to beta.7 — the next-highest published version — with no
-  release-shaped condition that retires the risk. See
-  `scripts/resolve-prev-web-image.sh`'s header comment for the full
-  reasoning. The two scripts are therefore no longer required to change in
-  lockstep.
-- **Partly enforced.** The resolver's previous-line fallback is unit-tested
-  (`scripts/tests/resolve-prev-web-image.test.sh`), `ci:build-deploy-images` builds
-  every MR's web image with the prior release's assets and requires them served,
-  and the Helm demo-upgrade drill asserts HEAD serves the pre-upgrade release's
-  assets. No drill yet runs a real minor-to-minor upgrade (the demo-upgrade drill
-  is same-line). Before the first GA release, add one, and make verifying this
-  guarantee part of `/pre-release full` for every GA and later minor release.
+Read [`.claude/rules/upgrade.md`](.claude/rules/upgrade.md) before touching release publishing, the web image, the Helm chart or upgrade docs. From GA, each one-minor upgrade must not blank-screen a client still holding the previous minor's web assets (ADR-1249).
 
 ## Documentation Discipline
 
@@ -446,44 +264,7 @@ rolling-update version-skew investigation.
 
 ### OpenAPI schema regeneration
 
-**Always merge `origin/main` before regenerating `docs/api/openapi.json`.**
-
-`scripts/export-openapi.sh --check` (the `api:schema-drift` gate) does two things:
-it verifies self-consistency (the committed schema matches the branch's code), and
-on any non-default branch it runs `scripts/check-schema-regression.py` against
-`origin/main`'s committed schema, failing if a path or schema component present on
-main is missing. A deliberate removal is declared in
-`scripts/schema-removal-allowlist.txt`. So a branch behind main that drops
-endpoints does fail the gate; do not under-trust it.
-
-What it still cannot see: it compares against main, not the last release tag; it
-checks only the *presence* of paths and schema components, not field types or
-formats, or enum values; and it skips itself on `main`. Merging `origin/main`
-first still matters because regenerating from a stale tree produces a schema
-missing everything added to main since the branch was cut. The guard then forces
-you to notice, but a clean merge-then-regenerate avoids the failure and keeps
-your diff to your own changes.
-
-Correct sequence:
-```bash
-git merge origin/main        # bring the branch up to date first
-scripts/export-openapi.sh    # regenerate from the fully-merged codebase
-git add docs/api/openapi.json && git commit
-```
-
-A `pre-commit` hook (`openapi-schema`) regenerates `docs/api/openapi.json`
-automatically and re-stages it whenever a commit touches `packages/api/src/`, so a
-forgotten regenerate after a serializer or `@action` change can't slip past local
-review and surface only at merge (#642).
-
-**Worktree gotcha (shared venv).** `scripts/wt new` symlinks `packages/api/.venv`
-back to the main checkout, and the venv's editable install resolves `trueppm_api`
-from whichever tree first ran `pip install -e` — the main checkout, not the
-worktree. A naive `spectacular` run from a worktree therefore regenerates *main's*
-schema into the worktree. `scripts/export-openapi.sh` guards against this by forcing
-`PYTHONPATH` to its own checkout's `packages/api/src`, so both the manual command
-and the pre-commit hook generate from the code you're actually committing. You no
-longer need to set `PYTHONPATH` by hand when running it from a worktree.
+Read [`.claude/rules/openapi.md`](.claude/rules/openapi.md) before regenerating `docs/api/openapi.json`. **Always `git merge origin/main` before `scripts/export-openapi.sh`.**
 
 ### Before marking any feature complete
 
@@ -499,39 +280,9 @@ longer need to set `PYTHONPATH` by hand when running it from a worktree.
 
 ### Every MR that adds user-visible behavior must include a docs diff in the same MR — not a follow-up issue.
 
-### Version-status tense — past/present-tense version claims must reference shipped versions only
+### Version-status tense
 
-When writing or editing any file under `packages/website/src/content/docs/` (and `README.md`), a phrase that anchors behavior to a TruePPM version — "shipped in 0.X", "added in 0.X", "In 0.X the Y", "0.X introduced Z" — may use past or present tense **only if 0.X is at or below the latest shipped tag**. For unshipped versions (anything still under "Underway" or "Planned" on the roadmap page), use **future tense**: "ships in 0.X", "lands in 0.X", "planned for 0.X", "coming in 0.X".
-
-- **Single source of truth**: `packages/website/src/content/docs/overview/roadmap.md`. Every other doc derives its tense from what that page says. If the roadmap says "Underway", every other reference must be future-tense.
-- **When `0.X` moves into `## Shipped` (#2824).** `0.X` is promoted when the release **line reaches the maturity that version promises** — for 0.4, the first `beta` tag. **Alpha prereleases on the way to that milestone do not promote it.** This edit is not cosmetic and not a bookkeeping step that follows a tag: it is the *trigger* for `scripts/release.sh` to run `scripts/remove-ships-in-callouts.sh --apply`, which **deletes every `Ships in 0.X` / `Coming in 0.X` callout in the docs tree** — 131 blocks across 78 pages for 0.4, measured 2026-08-30. Promote early and the next release cut silently publishes unshipped features as available, and `check-version-status.sh` *passes*, because it polices the reverse direction (a stale banner on a shipped version). Nothing else in the pipeline sees it. The 0.1/0.2/0.3 precedent teaches the wrong habit here: each tagged `X.Y.0-alpha.1` when its feature set was already complete, so promoting at the alpha was correct all three times. `scripts/check-early-promotion.sh` now refuses an **alpha** cut against an already-promoted version whose callouts are still live (override: `--allow-early-promotion` / `RELEASE_ALLOW_EARLY_PROMOTION=1`, for a version whose promised maturity genuinely is alpha). Beta/rc/stable cuts are deliberately **not** gated — at a legitimate first-beta cut the roadmap *is* promoted and the callouts *are* still present, so gating that state would demand the override on the one cut that matters and turn it into muscle memory.
-- **`documentedFor` is removed when 0.X ships.** The key means "this page documents behavior not yet in the latest tag"; once 0.X is under `## Shipped` it is stale metadata, so the post-ship sweep (`.claude/skills/release/SKILL.md`, step 4) strips `documentedFor: "0.X"` from every page and re-baselines with `bash scripts/check-version-status.sh --update-baseline`; those pages then fall into the declaration-coverage hash baseline. Keys for versions still Underway or Planned stay.
-- **Exceptions**: ADRs under `docs/adr/` are design-decision artifacts — forward-tense statements like "0.X will ship Y" are correct, do not rewrite them. The roadmap page itself is exempt; it is the source.
-- **Before publishing**: when you touch a file that mentions a version, grep `packages/website/src/content/docs/` for the same version string and verify every occurrence aligns with the roadmap's Shipped / Underway / Planned classification. The bug class this prevents is the 2026-05-28 "0.2 shipped" regression (issue #807) — banners and feature pages drifted into past-tense for a version that hadn't tagged because no single source of truth bound them together.
-- **The gate reads both directions of tense, but only partly.** `scripts/check-version-status.sh` also fails future-tense prose about a version the roadmap lists as Shipped — the literal patterns of #4058 ("lands with the 0.4 beta", "0.4 will add") and, since #4727, any single sentence that names a shipped version and carries `will` ("From 0.4, a run will be recorded"). It cannot see a `will` sentence that names no version ("The history will be available at:"); that is a review job, and `--self-test` pins it as a known blind spot. Pages that predate the sentence rule are listed with a per-file count in `packages/website/docs-forward-tense-waivers.txt`, a ceiling that can only shrink — fix the sentence, then lower the number. Opt out per line with `tense-ok`.
-
-This rule applies to every doc edit — there is no "fast path" carve-out. A wrong tense on a version banner is a user-facing accuracy bug, not a stylistic preference.
-
-**A version-anchored phrase is not the only way to mislead — declare the version instead.** The tense rule above only reaches text that names a version. A page can describe an entirely unreleased feature in plain present tense ("Click **Share** to generate a public link"), never mention a version, and read to a self-hoster on the latest release as a description of their install. `scripts/check-version-status.sh` is structurally blind to that, which is how four pages sailed past it on a green pipeline (#2608). So:
-
-- When a page documents behavior that is **not in the latest tag**, set `documentedFor: "0.X"` in its front matter and add a `:::note[Ships in 0.X]` callout saying what the current release does instead. The gate pairs the two against the roadmap and fails if either is missing or if they disagree.
-- **When 0.X ships, delete the callout.** The gate then fails in the other direction — a "Ships in 0.4" banner on a page whose `documentedFor` has moved into "## Shipped" is the same misinformation reversed, and it is the failure mode a release actually produces.
-- Scope the callout honestly: if only part of the page is unreleased, say which part (see `administration/security.md`, which lists its three unshipped items, and `administration/program-settings.md`, which nests a narrower callout inside a section-level one).
-- The key does **not** catch a page that documents an unreleased feature and declares nothing. It converts "did the author choose the right tense", which nothing can check, into "the author named a version once, and the banner is guaranteed to match it".
-
-**Declaring nothing is no longer silent — the declaration-coverage ratchet (#2846).** That last bullet was the residual hole, and it recurred: #807, then #2608 (four pages, 2026-07-30), then #2846 on `features/board.md` and `features/interface.md` seventeen days later. Each time the pages got fixed and the detector did not. So every page under `features/`, `administration/`, `getting-started/`, `guides/`, and — since #2893 — `overview/`, and — since #4074 — `architecture/` plus the docs homepage `index.mdx` must now **either** declare `documentedFor`, **or** have its exact contents hash-recorded in `packages/website/docs-declaration-baseline.txt`. The one exemption is `overview/roadmap.md`: it is the source of truth rather than a page derived from one, it describes Underway and Planned versions in every section by design, and a hash entry would only mean re-baselining on every roadmap edit. Everything else in `overview/` is in — that tree was excluded on "it explains design, not features" reasoning, which was wrong: it holds the gate's own oracle, and pages beside it make concrete product claims a self-hoster reads as a description of their install. Editing a non-declaring page breaks its hash and fails `docs:version-accuracy` until you do one of two things:
-
-- the edit documents behavior **not in the latest tag** → add `documentedFor: "0.X"` plus a `:::note[Ships in 0.X]` callout, which also removes the page from the baseline for good; or
-- the edit documents only shipped behavior → `bash scripts/check-version-status.sh --update-baseline`, whose one-line diff is you saying so on the record.
-
-Be honest about what this is: it cannot stop a wrong answer — `--update-baseline` is one command and a rubber stamp gets today's outcome. What it removes is the **silence**; before it, adding four paragraphs of unreleased behavior to `board.md` produced no signal anywhere in the pipeline. The seeded baseline is a **grandfathered snapshot, not a review** — nobody has verified those pages, and it must not be cited as if somebody had. It arms on the next edit to each of them.
-
-**The nav has to say it too — a declaration a reader meets only after clicking is half a signal (#2908).** `documentedFor` + the `Ships in 0.X` callout both live *on the page*. Getting Started is the top of the adoption funnel and six of its eight pages declare 0.4, so an evaluator clicking "Evaluation guide" from a sidebar that says nothing lands on a banner telling them the page is not for their install. Every `getting-started/` page declaring an unshipped version therefore carries `badge: { text: "0.X", variant: "caution" }` on its `packages/website/astro.config.mjs` sidebar entry, and `scripts/check-version-status.sh` pairs the two.
-
-- The pairing runs **both** ways, like the callout check: a missing badge fails, and so does a badge whose version has shipped or whose page declares nothing. **When 0.X ships, the badge comes off with the callout** — the gate reds until it does.
-- Scoped to `getting-started/` on purpose. Sixty more pages under `features/` and `administration/` declare 0.4, and badging all 66 is a navigation-density call, not a correctness one. The reverse check runs over every entry regardless, so widening `BADGE_DIRS` can only add work — it can never un-catch a stale badge. The deferral is tracked in #3032, not left implied by the variable's value.
-
-**Do not advertise an API surface a client cannot reach.** Five `program_*` WebSocket events sat in the published taxonomy for months while no `group_add` in the codebase could join a program's channel group — an integrator building against them gets a `4003` and cannot debug their way out. `scripts/check-ws-event-reachability.sh` (CI job `docs:ws-event-reachability`) classifies each event by the **type of the id its `broadcast_board_event()` call site fans out on**, not by its name, and requires an unreachable one to carry a `not deliverable` marker on every taxonomy bullet and table row. It **inverts** when `routing.py` grows the route that makes the event deliverable (#836, 0.8) — the markers then become the reversed claim and must come off. It also asserts every event named in the taxonomy table exists in `FROZEN_WS_EVENT_TYPES`.
+Read [`.claude/rules/docs.md`](.claude/rules/docs.md) before editing `packages/website/` or `README.md`, or before changing `routing.py` or the WebSocket event taxonomy (never advertise an event no client can reach). Behavior not in the latest tag is written in future tense and declares `documentedFor: "0.X"` with a `Ships in 0.X` callout; never promote a version to `## Shipped` on an alpha.
 
 ### Mandatory skills for docs work
 - **`docs-writer`** for any change touching `packages/website/src/content/docs/features/`, `packages/website/src/content/docs/getting-started/`, `packages/website/src/content/docs/architecture/`, or `packages/website/src/content/docs/administration/` — the **published, gated** tree. `docs/` holds ADRs, specs and design records; it is not a second copy of the product docs, and `docs:tree-split` fails if it becomes one (#2928)

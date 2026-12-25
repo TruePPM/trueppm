@@ -30,7 +30,7 @@
 #   REACHES THE MATURITY THAT VERSION PROMISES — for 0.4, the first `beta`
 #   tag. Alpha prereleases on the way to that milestone do NOT promote it.
 #
-# (Stated in CLAUDE.md "Version-status tense" and in the roadmap's "## Shipped"
+# (Stated in .claude/rules/docs.md "Version-status tense" and in the roadmap's "## Shipped"
 # section header, so the promotion has one source of truth rather than three.)
 #
 # ── Why this blocks `alpha` specifically, not every prerelease ────────────
@@ -231,7 +231,7 @@ across ${files} page(s) for version ${mm}.
   ${mm} is listed under '## Shipped' in
     ${roadmap}
   but the tag being cut is an ALPHA — a rung BELOW the maturity that version
-  promises. Per CLAUDE.md "Version-status tense" and the roadmap's '## Shipped'
+  promises. Per .claude/rules/docs.md "Version-status tense" and the roadmap's '## Shipped'
   section header:
 
     0.X moves into '## Shipped' when the release line reaches the maturity
