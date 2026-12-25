@@ -9,10 +9,10 @@ Two Hypothesis profiles back the two-tier contract-fuzzing strategy (#1456):
   on a *different* input than the one the previous pipeline saw.
 
 * ``deep`` — stochastic and exhaustive, for the scheduled ``scheduler:fuzz-deep``
-  job only (never on MR pipelines). Cranks ``max_examples`` and lets Hypothesis
-  vary the stream and persist its example database as a corpus, so the search
-  keeps probing new inputs over time. A finding here is triaged into a
-  deterministic regression case in ``test_redteam_hardening.py``.
+  job only (never on MR pipelines). Cranks ``max_examples``, lets Hypothesis vary
+  the stream, and saves each failing example so the next run replays it first. A
+  finding here is triaged into a deterministic regression case in
+  ``test_redteam_hardening.py``.
 
 A per-test count overrides the profile, so write it as ``examples(n)`` or
 ``fixed_sample(n)`` (``hypothesis_budget.py``); collection rejects anything else.
@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 from hypothesis import HealthCheck, settings
+from hypothesis.database import DirectoryBasedExampleDatabase
 
 from tests.hypothesis_budget import hard_coded_budgets
 
@@ -47,6 +48,11 @@ settings.register_profile(
     "deep",
     max_examples=int(os.environ.get("FUZZ_MAX_EXAMPLES", "50000")),
     derandomize=False,
+    # Named, not inherited: under ``CI`` Hypothesis defaults ``database`` to None, so a
+    # nightly failure was never saved and never replayed. Relative to the working
+    # directory, as Hypothesis's own default is: the job runs in packages/scheduler and
+    # caches .hypothesis/ there.
+    database=DirectoryBasedExampleDatabase(".hypothesis/examples"),
     **_COMMON,
 )
 

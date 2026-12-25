@@ -243,11 +243,8 @@ function validateOneOfAnyOf(
     });
     // "Matches none" alone hides which property of a long mocked row is wrong, so the
     // nearest variant's own findings follow it, with their paths.
-    out.push(
-      ...probes
-        .map(enforcedViolations)
-        .reduce((best, probe) => (probe.length < best.length ? probe : best)),
-    );
+    const [first, ...rest] = probes.map(enforcedViolations);
+    out.push(...rest.reduce((best, probe) => (probe.length < best.length ? probe : best), first));
   }
   return true;
 }

@@ -3517,8 +3517,8 @@ scheduler:fuzz-deep:
   # Tier B of the contract-fuzzing strategy (#1456). The deterministic Tier A
   # gate runs inside scheduler:test on every MR (the `gate` Hypothesis profile);
   # this job runs the same properties under the `deep` profile — stochastic, with
-  # a large example budget and a persisted corpus — and ONLY on scheduled
-  # pipelines, so it never blocks an MR. A failure here is a real contract
+  # a large example budget and failing examples saved for replay — and ONLY on
+  # scheduled pipelines, so it never blocks an MR. A failure here is a real contract
   # finding: triage it into a deterministic case in test_redteam_hardening.py.
   extends: .scheduler
   stage: test
@@ -3603,6 +3603,21 @@ scheduler:fuzz-deep:
   # `examples()` they now run 25x the gate counts, about 20 min (~30 on the slower
   # runner), most of it the arithmetic-versus-walk property. Its corpus starts cold.
   #
+  # `contract` was split three ways (#5537), still by property name: its five
+  # properties passed 45m with test_derive_value_with_result_conforms unfinished.
+  # Read off --durations (job 19314402925, the slower runner): expand_summary
+  # 1087s, direct_object_api 773s, from_json 479s, find_cycle 144s; derive_value
+  # did not finish there. `contract` takes `expand_summary or find_cycle`
+  # (~21 min), `contract-2` takes `direct_object_api or from_json` (~21 min) and
+  # `contract-3` takes the exact negation of both (derive_value, ~10 min on a
+  # faster runner), so a new `*_conforms` property lands in exactly one shard.
+  # Two shards would have left ~31 min in one of them. `contract-semantic` went
+  # over in the same pipeline because each acceptance-rate floor re-ran a whole
+  # property at the deep count; the floors now draw a fixed sample (see the end of
+  # test_contract_fuzz.py), leaving ~30 min of properties (job 19314402926).
+  # No property lost search depth. `contract-2` and `contract-3` have no key of
+  # their own yet and seed from the `-contract` fallback below.
+  #
   # A timeout now REPORTS (#5258). pytest runs under `timeout --signal=INT`,
   # 5 minutes inside the job's 50m limit: SIGINT makes pytest stop, print its
   # failure summary and write the Hypothesis database, where the job-level kill
@@ -3611,13 +3626,15 @@ scheduler:fuzz-deep:
   # budget is unchanged. When it fires, split the shard again.
   parallel:
     matrix:
-      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
+      - FUZZ_SHARD: [contract, contract-2, contract-3, contract-semantic, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
   timeout: 50m
-  # Persist Hypothesis's example database across scheduled runs so the search
-  # accumulates a shrinking corpus of interesting inputs rather than starting
-  # cold each night. Separate cache key from the pip cache (a list cache replaces
-  # the template map, so re-state the pip cache via the anchor). One key per
-  # shard, because parallel jobs pushing a shared key overwrite each other's
+  # Persist Hypothesis's example database across scheduled runs, so a property
+  # that failed replays the failing example first on the next run instead of
+  # waiting to draw it again. Only failures are kept, not passing inputs. The
+  # `deep` profile has to name the database (tests/conftest.py): under CI
+  # Hypothesis defaults it to None, and nothing was written (#5537).
+  # Separate cache key from the pip cache (a list cache replaces the template
+  # map, so re-state the pip cache via the anchor). One key per shard, because parallel jobs pushing a shared key overwrite each other's
   # database; the fallback seeds each shard from the pre-#4222 combined corpus.
   # `when: always` keeps the failing examples a red run found, which Hypothesis
   # replays first on the next run.
@@ -3644,7 +3661,9 @@ scheduler:fuzz-deep:
     - cd packages/scheduler
     - |
       case "$FUZZ_SHARD" in
-        contract)          set -- tests/test_contract_fuzz.py -k conforms ;;
+        contract)          set -- tests/test_contract_fuzz.py -k "conforms and (expand_summary or find_cycle)" ;;
+        contract-2)        set -- tests/test_contract_fuzz.py -k "conforms and (direct_object_api or from_json)" ;;
+        contract-3)        set -- tests/test_contract_fuzz.py -k "conforms and not (expand_summary or find_cycle or direct_object_api or from_json)" ;;
         contract-semantic) set -- tests/test_contract_fuzz.py -k "not conforms" ;;
         milestone)         set -- tests/test_milestone_instant.py ;;
         oracle)            set -- tests/test_cpm_oracle.py -k "engine_matches_reference and not large_sparse_network" ;;
