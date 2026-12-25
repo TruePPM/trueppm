@@ -283,6 +283,16 @@ describe('<RiskForm> edit mode', () => {
       expect.objectContaining({ projectId: 'p1', id: 'risk-42' }),
     );
   });
+
+  // The form has no owner control, so a PATCH must not mention the owner (#5495).
+  it('does not send owner when editing an owned risk', () => {
+    renderForm(makeRisk({ owner: 7 }));
+    fireEvent.change(screen.getByLabelText(/title/i), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const [vars] = updateMutate.mock.calls[0];
+    expect(vars.data.title).toBe('Renamed');
+    expect(vars.data).not.toHaveProperty('owner');
+  });
 });
 
 describe('<RiskForm> pending + error states', () => {
