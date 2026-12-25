@@ -8,8 +8,10 @@
  * durable audit log — durable audit lives on the enterprise overlay.
  */
 
+import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 
 // ---------------------------------------------------------------------------
 // API response shapes (hand-declared; do NOT edit src/api/types.ts).
@@ -107,6 +109,11 @@ export function useImportRequestOutcome(
     },
   });
   const status = query.data?.status;
+  // The worker writes the tasks and dependencies after the 202, so this is the first
+  // moment the getting-started checklist's schedule facts can have moved.
+  useEffect(() => {
+    if (status === 'done') invalidateGettingStarted(queryClient);
+  }, [status, queryClient]);
   // `gaveUp`: the poll ceiling was reached with no terminal row. Read from the
   // query state because the result object does not expose the update count.
   const state = queryClient.getQueryState(queryKey);

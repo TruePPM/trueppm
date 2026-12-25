@@ -1,6 +1,7 @@
 import type { ExternalTaskCard } from '@/api/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { LinkType } from '@/types';
 import type { PaginatedResponse } from '@/api/types';
 
@@ -104,7 +105,10 @@ export function useResolvePendingDependency(projectId: string | null) {
       const res = await apiClient.post<ApiPendingDependency>(`/dependencies/${id}/${action}/`);
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (_row, { action }) => {
+      // A rejection soft-deletes the edge, which can be the project's only one. An
+      // accept binds a row that already existed, so it moves no checklist fact.
+      if (action === 'reject') invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({
         queryKey: ['pending-incoming-deps', projectId ?? undefined],
       });

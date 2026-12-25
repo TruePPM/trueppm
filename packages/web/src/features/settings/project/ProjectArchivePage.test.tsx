@@ -344,7 +344,10 @@ describe('ProjectArchivePage move to Trash', () => {
 
     await waitFor(() => expect(h.apiPost).toHaveBeenCalledWith('/projects/p-1/restore/'));
     await waitFor(() => expect(h.toast.success).toHaveBeenCalledWith('"Atlas Migration" restored'));
-    expect(h.invalidateQueries).toHaveBeenCalledTimes(3);
+    // The project list, Trash and the project itself, plus the getting-started
+    // checklist: a restored project is a project the caller is a member of again.
+    expect(h.invalidateQueries).toHaveBeenCalledTimes(4);
+    expect(h.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['getting-started'] });
     expect(h.navigate).toHaveBeenCalledWith('/projects/p-1');
   });
 

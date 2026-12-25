@@ -27,6 +27,7 @@ function statusColumns<T extends { status: TaskStatus }>(tracks: T[]): T[] {
   });
 }
 import { BoardPhaseLanes, type LaneShape } from './BoardPhaseLanes';
+import type { EmptyReason, IterationScope } from './emptyReason';
 
 interface BoardBodyProps {
   projectId: string;
@@ -45,6 +46,8 @@ interface BoardBodyProps {
 
   // Queue layout
   queueTasks: Task[];
+  /** The project's tasks before any lens; tells a filtered queue from an empty one. */
+  allTasks: Task[];
   phaseNameFor: (parentId: string | null) => string;
   phaseColorFor: (parentId: string | null) => string;
   canReorder: boolean;
@@ -106,8 +109,14 @@ interface BoardBodyProps {
   // Lanes
   lanes: LaneShape[];
   renderLane: (lane: LaneShape) => ReactNode;
-  mineActive: boolean;
+  /** Why the board shows no card; read only when it shows none. */
+  boardReason: EmptyReason;
+  /** The same for each phone column, over that status's tasks. */
+  columnReasons: Partial<Record<TaskStatus, EmptyReason>>;
+  /** The selected iteration, or null when the board shows the whole project. */
+  iteration: IterationScope | null;
   onShowAllTasks: () => void;
+  onShowAllMine: () => void;
   /**
    * The desktop "No lanes yet" empty-board CTA.
    *
@@ -119,6 +128,11 @@ interface BoardBodyProps {
    * passes through here at all.
    */
   onAddTaskEmptyBoard: () => void;
+  /** A lens other than "My tasks" is on; the queue names its own reason from it. */
+  lensActive: boolean;
+  onClearFilters: () => void;
+  /** Absent when the project has no rows at all. */
+  onOpenSchedule?: () => void;
 }
 
 /**
@@ -138,6 +152,7 @@ export function BoardBody(props: BoardBodyProps) {
     methodology,
     boardCadence,
     queueTasks,
+    allTasks,
     phaseNameFor,
     phaseColorFor,
     canReorder,
@@ -186,9 +201,15 @@ export function BoardBody(props: BoardBodyProps) {
     onResizeColumn,
     lanes,
     renderLane,
-    mineActive,
+    boardReason,
+    columnReasons,
+    iteration,
     onShowAllTasks,
+    onShowAllMine,
     onAddTaskEmptyBoard,
+    lensActive,
+    onClearFilters,
+    onOpenSchedule,
   } = props;
   return (
     <>
@@ -199,6 +220,10 @@ export function BoardBody(props: BoardBodyProps) {
       {!facetZeroMatch && effectiveLayout === 'queue' && (
         <QueueLayout
           tasks={queueTasks}
+          allTasks={allTasks}
+          lensActive={lensActive}
+          onClearFilters={onClearFilters}
+          onShowAllTasks={onShowAllTasks}
           phaseNameFor={phaseNameFor}
           phaseColorFor={phaseColorFor}
           focusedCardId={focusedCardId}
@@ -255,6 +280,12 @@ export function BoardBody(props: BoardBodyProps) {
           // entry per status here rather than paging through lanes.
           columns={statusColumns(COLUMNS)}
           tasksByStatus={mobileTasksByStatus}
+          boardReason={boardReason}
+          columnReasons={columnReasons}
+          iteration={iteration}
+          onClearFilters={onClearFilters}
+          onShowAllTasks={onShowAllTasks}
+          onShowAllMine={onShowAllMine}
           density={density}
           onMenuMove={onMenuMove}
           focusedCardId={focusedCardId}
@@ -312,9 +343,13 @@ export function BoardBody(props: BoardBodyProps) {
           onResizeColumn={onResizeColumn}
           lanes={lanes}
           renderLane={renderLane}
-          mineActive={mineActive}
+          boardReason={boardReason}
+          iteration={iteration}
           onShowAllTasks={onShowAllTasks}
+          onShowAllMine={onShowAllMine}
           onAddTaskEmptyBoard={onAddTaskEmptyBoard}
+          onClearFilters={onClearFilters}
+          onOpenSchedule={onOpenSchedule}
         />
       )}
     </>
@@ -328,11 +363,14 @@ type BoardDesktopGridProps = Omit<
   | 'isMobile'
   | 'onSwitchToQueue'
   | 'queueTasks'
+  | 'allTasks'
+  | 'lensActive'
   | 'phaseNameFor'
   | 'canReorder'
   | 'onReorderGroup'
   | 'mobileTasksByStatus'
   | 'onActiveStatusChange'
+  | 'columnReasons'
   | 'density'
   | 'onMenuMove'
   | 'onShowDeps'
@@ -391,9 +429,13 @@ function BoardDesktopGrid({
   onResizeColumn,
   lanes,
   renderLane,
-  mineActive,
+  boardReason,
+  iteration,
   onShowAllTasks,
+  onShowAllMine,
   onAddTaskEmptyBoard,
+  onClearFilters,
+  onOpenSchedule,
 }: BoardDesktopGridProps) {
   return (
     <div className="flex-1 flex flex-row min-h-0">
@@ -477,13 +519,17 @@ function BoardDesktopGrid({
           <BoardPhaseLanes
             lanes={lanes}
             renderLane={renderLane}
-            mineActive={mineActive}
+            reason={boardReason}
+            iteration={iteration}
             onShowAllTasks={onShowAllTasks}
+            onShowAllMine={onShowAllMine}
             // Same gate the lane "+", the rail capture and the mobile FAB all
             // carry: a Viewer on an empty board was still offered "+ Add task"
             // (#2952, web rule 302).
             canCreate={Boolean(projectId) && !readOnly}
             onAddTask={onAddTaskEmptyBoard}
+            onClearFilters={onClearFilters}
+            onOpenSchedule={onOpenSchedule}
           />
         </div>
         {/* Bottom edge-fade — the "more below" cue for vertical overflow

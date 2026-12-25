@@ -235,7 +235,7 @@ test.describe('Board BACKLOG rail (ADR-0057, epic #361 child A)', () => {
 
     // Empty-state copy must NOT render — the synthetic lane keeps the grid alive.
     // (#1934: the board's zero-task state is now the warm shared EmptyState.)
-    await expect(page.getByText(/Add your first task to get started/)).toHaveCount(0);
+    await expect(page.getByText(/No tasks yet on this board/)).toHaveCount(0);
 
     // The project-node lane appears with the four status columns to drop onto.
     // It carries the project's own name now, not a synthetic label (#2947), so

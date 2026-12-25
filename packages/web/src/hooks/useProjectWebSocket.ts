@@ -128,6 +128,7 @@ import { toast } from '@/components/Toast/toast';
 import type { Task, TaskLink } from '@/types';
 import type { CpmError } from '@/stores/schedulerStore';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { isSameUser } from '@/lib/userId';
 import {
   addHandler,
@@ -450,9 +451,16 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
     const taskRunId = payload.task_run_id as string;
     const resultSummary = (payload.result_summary as Record<string, unknown> | null) ?? null;
     // Capture the run's identity before completeRun mutates the store.
-    const wasScheduling =
-      useTaskRunStore.getState().runs[taskRunId]?.taskName === 'scheduling.recalculate';
+    const completedName = useTaskRunStore.getState().runs[taskRunId]?.taskName;
+    const wasScheduling = completedName === 'scheduling.recalculate';
     completeRun(taskRunId, resultSummary);
+    // An async import writes its rows only now, after the 202 the client already
+    // handled, so this is when the getting-started checklist's facts can have moved.
+    // A run this socket never saw start has no name (it connected mid-import, e.g.
+    // after navigating to a project made from a file), so treat it as possibly one.
+    if (completedName === undefined || completedName.startsWith('import.')) {
+      invalidateGettingStarted(queryClient);
+    }
     // task_run_completed from the scheduler carries result_summary with project_finish.
     // cpm_complete is still also broadcast for compatibility; this handles the task_run path.
     if (wasScheduling) {

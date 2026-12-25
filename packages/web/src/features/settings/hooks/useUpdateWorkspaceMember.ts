@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 
 interface UpdateMemberPayload {
   userId: string;
@@ -45,8 +46,11 @@ export function useUpdateWorkspaceMember() {
       const res = await apiClient.patch(`/workspace/members/${userId}/`, body);
       return res.data as unknown;
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['workspace-members'] });
+      // Only a status change (deactivate/reactivate) moves the "teammate" fact; a role or
+      // availability edit cannot.
+      if (variables.status !== undefined) invalidateGettingStarted(queryClient);
       for (const root of CAPACITY_QUERY_ROOTS) {
         void queryClient.invalidateQueries({ queryKey: [root] });
       }
@@ -67,6 +71,7 @@ export function useRemoveWorkspaceMember() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspace-members'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }

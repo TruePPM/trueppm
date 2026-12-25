@@ -14,6 +14,7 @@ import {
 import { NavLink, useNavigate, type NavigateFunction } from 'react-router';
 
 import { useShellStore, selectSidebarWidth } from '@/stores/shellStore';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useProjects } from '@/hooks/useProjects';
 import { usePrograms } from '@/hooks/usePrograms';
 import { useLoadSampleProgram } from '@/hooks/useProgramSeedIo';
@@ -33,6 +34,7 @@ import { useProgramRef } from '@/hooks/useProgramRef';
 import { usePinned } from '@/hooks/usePins';
 import { useHasScrollAbove } from '@/hooks/useHasScrollAbove';
 import { useHasScrollBelow } from '@/hooks/useHasScrollBelow';
+import { useScrollRegionNeedsTabStop } from '@/hooks/useScrollRegionNeedsTabStop';
 import type { PinnedItem } from '@/api/types';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { toast } from '@/components/Toast';
@@ -59,6 +61,8 @@ import {
   AgentIcon,
 } from '@/components/Icons';
 import { NewProjectModal } from './NewProjectModal';
+import { GettingStartedChecklist } from './gettingStarted/GettingStartedChecklist';
+import { useGettingStartedHost } from './gettingStarted/useGettingStarted';
 import { createdProjectDestination } from './createdProjectDestination';
 import { NewProgramModal } from '@/features/programs/NewProgramModal';
 import { ImportProjectModal } from '@/components/import/ImportProjectModal';
@@ -449,6 +453,11 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
   // each other's negation once the drawer is in play — the drawer is collapsed
   // by neither measure — which is why both exist rather than one flag and a `!`.
   const showFull = !sidebarCollapsed || isDrawer;
+  // The desktop rail hosts the getting-started checklist even while collapsed:
+  // the account menu's re-open row expands it (#1413 D6). Below `md` this rail
+  // stays mounted but CSS-hidden, so the breakpoint has to be asked directly.
+  const hostsChecklist = useBreakpoint() !== 'sm' && !isDrawer;
+  useGettingStartedHost(hostsChecklist);
   const collapsed = sidebarCollapsed && !isDrawer;
 
   // Tier-2's scroll container, held as a state node rather than a ref: the nav
@@ -458,6 +467,10 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
   const [tierScroller, setTierScroller] = useState<HTMLElement | null>(null);
   const tierHasAbove = useHasScrollAbove(tierScroller);
   const tierHasBelow = useHasScrollBelow(tierScroller);
+  // With nothing pinned the region holds only a hint, and on a short window the
+  // checklist panel squeezes it below that hint's height: it scrolls and offers a
+  // keyboard nothing to focus (WCAG 2.1.1). It becomes a stop only in that state.
+  const tierNeedsTabStop = useScrollRegionNeedsTabStop(tierScroller);
 
   // The personal tier folds to one row on an in-context route (#3473). On
   // `/projects/:id/*` and `/programs/:id/*` Tier 2 is the ONLY nav home for those
@@ -637,7 +650,16 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
           <nav
             aria-label="Workspace navigation"
             ref={isDrawer ? undefined : setTierScroller}
-            className={rail.tierNavClass}
+            // A scroll region with nothing focusable inside is the one place a
+            // landmark takes a tab stop (WCAG 2.1.1); the hook gates it to that state.
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={tierNeedsTabStop ? 0 : undefined}
+            className={[
+              rail.tierNavClass,
+              tierNeedsTabStop
+                ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary'
+                : '',
+            ].join(' ')}
           >
             {(projectId && !projectUnavailable ? (
               <ProjectViewsTier
@@ -704,6 +726,16 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
             />
           )}
           </div>
+
+          {/* Getting-started checklist (#1413 D1) — above the Jump tier, OUTSIDE the
+              <nav>. Desktop expanded rail only: below `md` the
+              checklist is a summary row on My Work (D7), never in the drawer. The
+              collapsed rail is icon-only at 64px (ADR-0979) and no checklist state
+              was designed for it, so nothing renders there; the account menu's
+              re-open row expands the rail first. Its mount
+              gate (admin, >= 1 project, not dismissed) lives in the component;
+              it never consults the pinned tier's empty state, nor that one it. */}
+          {showFull && hostsChecklist && <GettingStartedChecklist />}
 
           {/* Tier 3 — Jump: ⌘K search + the Browse switcher (drawer inlines it).
             Desktop keeps `shrink-0` (fixed bottom bar); in the drawer it is in-flow

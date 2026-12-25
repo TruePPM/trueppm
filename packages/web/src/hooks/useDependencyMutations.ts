@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { LinkType } from '@/types';
 
 interface ApiDependency {
@@ -35,6 +36,7 @@ export function useCreateDependency(projectId: string | null) {
       return res.data;
     },
     onSuccess: () => {
+      invalidateGettingStarted(queryClient);
       // Invalidate both keys: the dependency edge changed, and the CPM cascade
       // will shift early/late dates on the successor and its downstream tasks.
       // Relying solely on the cpm_complete WS event leaves the originating
@@ -94,6 +96,7 @@ export function useDeleteDependency(projectId: string | null) {
       await apiClient.delete(`/dependencies/${depId}/`);
     },
     onSuccess: () => {
+      invalidateGettingStarted(queryClient);
       // See useCreateDependency: dep deletion cascades through CPM, so the
       // tasks query must be invalidated alongside dependencies (#314).
       void queryClient.invalidateQueries({

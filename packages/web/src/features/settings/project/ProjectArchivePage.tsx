@@ -9,6 +9,7 @@ import {
 } from '../exportEncryption';
 import { useNavigate } from 'react-router';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { queryClient } from '@/lib/queryClient';
 import { toast } from '@/components/Toast';
 import { useFeatureFlag } from '@/lib/featureFlags';
@@ -53,6 +54,7 @@ function restoreProject(
     .post(`/projects/${id}/restore/`)
     .then(() => {
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['projects-trash'] });
       void queryClient.invalidateQueries({ queryKey: ['project', id] });
       toast.success(`"${name}" restored`);

@@ -7,6 +7,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { Program } from '@/api/types';
 
 /**
@@ -302,6 +303,7 @@ export function useProgramImportStatus(
     if (status !== 'success') return;
     void queryClient.invalidateQueries({ queryKey: ['programs'] });
     void queryClient.invalidateQueries({ queryKey: ['projects'] });
+    invalidateGettingStarted(queryClient);
   }, [status, queryClient]);
 
   return query;
@@ -363,6 +365,7 @@ export function useLoadSampleProgram(): UseMutationResult<
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['programs'] });
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -384,6 +387,7 @@ export function useRemoveSampleProgram(): UseMutationResult<void, Error, string>
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['programs'] });
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }

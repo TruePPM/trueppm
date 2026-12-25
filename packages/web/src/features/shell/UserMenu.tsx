@@ -18,6 +18,7 @@ import { getFocusable, useFocusTrap } from '@/hooks/useFocusTrap';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { RoleContextMenuRow } from '@/features/shell/RoleContextMenuRow';
 import { useShortcutsModalStore } from '@/stores/shortcutsModalStore';
+import { GettingStartedMenuRow } from '@/features/shell/gettingStarted/GettingStartedMenuRow';
 
 // ---------------------------------------------------------------------------
 // Menu content — shared between desktop dropdown and mobile bottom sheet
@@ -211,6 +212,12 @@ function MenuContent({
         </NavLink>
       </div>
 
+      {/* Getting started re-open (#1413 D6) — directly above Keyboard shortcuts,
+          the same "using the app" register. Renders nothing for a non-admin or a
+          zero-project workspace (#3272, #3134 T7), and nothing on a phone route
+          other than My Work, the only one that shows the checklist (D7). */}
+      <GettingStartedMenuRow onClose={onClose} className={rowInteractive} />
+
       {/* Keyboard shortcuts row */}
       <button
         type="button"
@@ -292,6 +299,7 @@ function AvatarChip({
         type="button"
         aria-label="Account"
         aria-haspopup="dialog"
+        data-account-menu-trigger=""
         aria-expanded={isOpen}
         onClick={onClick}
         className="motion-safe:animate-pulse bg-brand-primary/30 rounded-full w-8 h-8 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-primary"
@@ -306,6 +314,7 @@ function AvatarChip({
       aria-label={accessibleName}
       title={accessibleName}
       aria-haspopup="dialog"
+      data-account-menu-trigger=""
       aria-expanded={isOpen}
       onClick={onClick}
       className={[

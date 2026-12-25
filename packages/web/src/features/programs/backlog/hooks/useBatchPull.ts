@@ -7,6 +7,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { BacklogItem, MemberProject } from '../types';
 import { backlogKeys } from './useBacklogItems';
 
@@ -41,6 +42,8 @@ export function useBatchPull(
     onSuccess: (_data, { items, project }) => onPulled(items.length, project),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: backlogKeys.items(programId) });
+      // A pull creates a task in the target project.
+      invalidateGettingStarted(queryClient);
     },
   });
 }

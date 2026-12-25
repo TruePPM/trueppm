@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 
 /**
  * Default per-file upload cap (MB) shown in the import UI.
@@ -69,6 +70,9 @@ export function useImportMsProject(projectId: string | null | undefined) {
       // schedule reflects the imported rows once the queue drains.
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['dependencies', projectId] });
+      // Not the getting-started checklist: no row exists yet, so refetching it here
+      // would read the same facts. `useImportRequestOutcome` refetches it once the
+      // worker reports the run done.
     },
   });
 }
@@ -115,6 +119,9 @@ export function useCreateProjectFromImport() {
     },
     onSuccess: (_data, { programId }) => {
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      // The project shell exists now, so the project count has moved. Its tasks do not
+      // exist yet; `task_run_completed` on the project socket refetches for those.
+      invalidateGettingStarted(queryClient);
       if (programId) {
         void queryClient.invalidateQueries({ queryKey: ['programs', programId, 'projects'] });
       }

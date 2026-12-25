@@ -1,5 +1,5 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 import { registry } from '@/lib/widget-registry';
@@ -157,8 +157,43 @@ import { useProjects } from '@/hooks/useProjects';
 import { usePrograms } from '@/hooks/usePrograms';
 import { useMyWork } from '@/hooks/useMyWork';
 import { useEdition } from '@/hooks/useEdition';
+import { WORKSPACE_ADMIN_ROLE, WORKSPACE_MEMBER_ROLE } from '@/lib/workspaceRoles';
 import { useLoadSampleProgram } from '@/hooks/useProgramSeedIo';
 import type { LoadSampleResult } from '@/hooks/useProgramSeedIo';
+
+// The getting-started checklist (#1413) has its own suite. This one mocks only its
+// data hook, so the shell suite needs no QueryClient but the REAL panel still mounts
+// and applies the REAL audience gate (`showChecklist`, `useIsWorkspaceAdmin`): the
+// placement specs below see where the rail mounts it, and the Member spec can fail.
+vi.mock('./gettingStarted/useGettingStarted', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./gettingStarted/useGettingStarted')>();
+  const model = await import('./gettingStarted/gettingStartedModel');
+  const { useIsWorkspaceAdmin } = await import('@/hooks/useIsWorkspaceAdmin');
+  const { useProjects } = await import('@/hooks/useProjects');
+  return {
+    ...actual,
+    useGettingStarted: () => {
+      const isWorkspaceAdmin = useIsWorkspaceAdmin();
+      const projectCount = (useProjects().data ?? []).length;
+      const items = model.deriveChecklistItems({
+        project_count: projectCount,
+        teammate_invited: false,
+        schedule_project_id: null,
+        schedule_has_items: false,
+        schedule_has_dependencies: false,
+      });
+      return {
+        eligible: model.eligibleForChecklist({ isWorkspaceAdmin, projectCount }),
+        visible: model.showChecklist({ isWorkspaceAdmin, dismissed: false, projectCount }),
+        dismissed: false,
+        items,
+        remaining: model.remainingCount(items),
+      };
+    },
+    useDismissGettingStarted: () => () => undefined,
+  };
+});
+
 const mockUseProjectId = useProjectId as ReturnType<typeof vi.fn>;
 const mockUseProgramId = useProgramId as ReturnType<typeof vi.fn>;
 const mockUseProject = useProject as ReturnType<typeof vi.fn>;
@@ -378,7 +413,9 @@ describe('Sidebar rail — Tier 1 folds on an in-context route (#3473)', () => {
     // "is anything waiting for me" (ADR-0979 §2) is the one thing the fold may not
     // cost. Digits alone would read as "Anika K. 3 4" to a screen reader.
     expect(
-      screen.getByRole('button', { name: 'Your work, 3 due today, 4 unread. Show personal destinations' }),
+      screen.getByRole('button', {
+        name: 'Your work, 3 due today, 4 unread. Show personal destinations',
+      }),
     ).toBeInTheDocument();
   });
 
@@ -648,6 +685,59 @@ describe('Sidebar rail — Tier 2 off-project (pinned list)', () => {
   });
 });
 
+describe('Sidebar rail — Tier 2 scroll region is a keyboard stop only when it has to be', () => {
+  // jsdom has no layout, so give the Tier-2 nav the geometry of a 720px window with the
+  // checklist panel open: 88px of content in a 62px region.
+  function squeezeTierNav(client = 62) {
+    const isTierNav = (el: Element) => el.getAttribute('aria-label') === 'Workspace navigation';
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return isTierNav(this) ? 88 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return isTierNav(this) ? client : 0;
+    });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('is focusable and named when it scrolls and holds only the hint text', async () => {
+    squeezeTierNav();
+    renderRail();
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    await waitFor(() => expect(nav).toHaveAttribute('tabindex', '0'));
+    expect(nav.className).toMatch(/focus-visible:ring-2/);
+  });
+
+  it('adds no tab stop when the region fits', () => {
+    squeezeTierNav(88);
+    renderRail();
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    expect(nav).not.toHaveAttribute('tabindex');
+    expect(nav.className).not.toMatch(/focus-visible:ring-2/);
+  });
+
+  it('adds no tab stop when pinned rows already give the keyboard something to focus', () => {
+    squeezeTierNav();
+    mockPinned = [{ kind: 'project', id: 'p1', name: 'Alpha Platform', code: null }];
+    renderRail();
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    expect(nav).not.toHaveAttribute('tabindex');
+  });
+
+  it('adds no tab stop in the drawer, which scrolls as one region', () => {
+    squeezeTierNav();
+    renderRail({ isDrawer: true, onClose: vi.fn() });
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    expect(nav).not.toHaveAttribute('tabindex');
+  });
+});
+
 describe('Sidebar rail — Tier 2 "This project" (grouped views)', () => {
   beforeEach(() => {
     mockUseProjectId.mockReturnValue('p1');
@@ -706,10 +796,11 @@ describe('Sidebar rail — Tier 2 "This project" (grouped views)', () => {
   it('ends the rail at the WORKSPACE scope band — Team then Settings (ADR-0942)', () => {
     renderRail();
     const workspace = screen.getByRole('group', { name: 'Workspace views' });
-    expect(within(workspace).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Team',
-      'Settings',
-    ]);
+    expect(
+      within(workspace)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Team', 'Settings']);
     expect(within(workspace).getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       '/projects/p1/settings',
@@ -776,7 +867,11 @@ describe('Sidebar rail — Tier 2 "This project" (grouped views)', () => {
     // band survives on Team alone (a scope band renders with either member, ADR-0942 §2).
     expect(screen.getByRole('link', { name: 'Board' })).toBeInTheDocument();
     const workspace = screen.getByRole('group', { name: 'Workspace views' });
-    expect(within(workspace).getAllByRole('link').map((l) => l.textContent)).toEqual(['Team']);
+    expect(
+      within(workspace)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Team']);
   });
 
   it('drops the whole WORKSPACE band — rule and ground included — when neither member survives', () => {
@@ -841,7 +936,11 @@ describe('Sidebar rail — Tier 2 "This project" (grouped views)', () => {
     expect(screen.queryByRole('link', { name: 'Team' })).not.toBeInTheDocument();
     // The WORKSPACE band stays — Settings is still reachable for this user.
     const workspace = screen.getByRole('group', { name: 'Workspace views' });
-    expect(within(workspace).getAllByRole('link').map((l) => l.textContent)).toEqual(['Settings']);
+    expect(
+      within(workspace)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Settings']);
   });
 
   it('removes a personally-hidden view from the rail (ADR-0139)', () => {
@@ -1085,9 +1184,7 @@ describe('Sidebar rail — preserved behaviors', () => {
     // as a corner pill. "Is anything waiting for me" is one of the three
     // questions ADR-0979 §2 says the icon rail exists to answer, and it is the
     // one a screen-reader user would lose if the badge were merely visual.
-    expect(
-      screen.getByRole('link', { name: 'My Work, 3 due today' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'My Work, 3 due today' })).toBeInTheDocument();
   });
 
   it('renders a screen reader the SAME rows collapsed and expanded (ADR-0979 §5)', () => {
@@ -1183,7 +1280,9 @@ describe('Sidebar rail — preserved behaviors', () => {
     // contract, and it is the ONLY tier that goes away.
     useShellStore.setState({ sidebarCollapsed: true, sidebarUserControlled: true });
     renderRail();
-    expect(screen.queryByRole('button', { name: /Search tasks, people.*command palette/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Search tasks, people.*command palette/i }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -1431,6 +1530,73 @@ describe('Sidebar Browse switcher dismissal', () => {
   });
 });
 
+describe('Sidebar getting-started checklist placement (#1413)', () => {
+  beforeEach(() => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { ...DEFAULT_USER.user, workspace_role: WORKSPACE_ADMIN_ROLE },
+    });
+  });
+
+  const searchTrigger = () =>
+    screen.getByRole('button', { name: /Search tasks, people.*command palette/i });
+
+  it('mounts in the expanded rail, outside the nav landmark and above the Jump tier', () => {
+    renderRail();
+    const checklist = screen.getByTestId('getting-started-checklist');
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    expect(nav).not.toContainElement(checklist);
+    // DOCUMENT_POSITION_FOLLOWING: the Jump tier's search trigger comes after it.
+    expect(
+      checklist.compareDocumentPosition(searchTrigger()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // And it follows the nav, so it sits between the tier column and the Jump tier.
+    expect(nav.compareDocumentPosition(checklist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is not rendered in the mobile drawer, where the My Work summary row owns it (D7)', () => {
+    renderRail({ isDrawer: true, onClose: vi.fn() });
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+  });
+
+  it('is not rendered in the collapsed icon rail', () => {
+    useShellStore.setState({ sidebarCollapsed: true, sidebarUserControlled: true });
+    renderRail();
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+  });
+
+  it('hands the rail back to the empty state when the last project goes (#1413)', () => {
+    const { rerender } = renderRail();
+    expect(screen.getByTestId('getting-started-checklist')).toBeInTheDocument();
+    expect(screen.queryByText(/No projects yet/)).not.toBeInTheDocument();
+
+    mockUseProjects.mockReturnValue({ data: [], count: 0 });
+    rerender(
+      <MemoryRouter>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('No projects yet');
+
+    // Not dismissed, so a new project brings the panel straight back.
+    mockUseProjects.mockReturnValue({ data: DEFAULT_PROJECTS, count: undefined });
+    rerender(
+      <MemoryRouter>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('getting-started-checklist')).toBeInTheDocument();
+  });
+
+  it('never mounts for a workspace Member, even with projects (#3272)', () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { ...DEFAULT_USER.user, workspace_role: WORKSPACE_MEMBER_ROLE },
+    });
+    renderRail();
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+  });
+});
+
 describe('Sidebar zero-project first run (#2034)', () => {
   beforeEach(() => {
     mockUseProjects.mockReturnValue({ data: [], count: 0 });
@@ -1443,6 +1609,24 @@ describe('Sidebar zero-project first run (#2034)', () => {
       'No projects yet — create one or load a demo.',
     );
     expect(screen.queryByText(/Pin a project from its Overview/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the empty state for a workspace Member, who never gets the checklist (#3272)', () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { ...DEFAULT_USER.user, workspace_role: WORKSPACE_MEMBER_ROLE },
+    });
+    renderRail();
+    expect(screen.getByRole('status')).toHaveTextContent('No projects yet');
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+  });
+
+  it('never co-renders the checklist with the empty state, even for an admin (#3134 T7)', () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { ...DEFAULT_USER.user, workspace_role: WORKSPACE_ADMIN_ROLE },
+    });
+    renderRail();
+    expect(screen.getByRole('status')).toHaveTextContent('No projects yet');
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
   });
 
   it('opens the New project modal from the empty-state CTA', () => {
@@ -1502,12 +1686,12 @@ describe('Sidebar zero-project first run (#2034)', () => {
     act(() => {
       loadSampleMutate.mock.calls[0][1].onError(
         new AxiosError('throttled', 'ERR_BAD_REQUEST', undefined, undefined, {
-    status: 429,
-    statusText: 'Too Many Requests',
-    data: {},
-    headers: new AxiosHeaders({ 'retry-after': '17' }),
-    config: { headers: new AxiosHeaders() },
-  }),
+          status: 429,
+          statusText: 'Too Many Requests',
+          data: {},
+          headers: new AxiosHeaders({ 'retry-after': '17' }),
+          config: { headers: new AxiosHeaders() },
+        }),
       );
     });
     expect(toastError).toHaveBeenCalledWith(

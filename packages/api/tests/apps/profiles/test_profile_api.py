@@ -524,3 +524,55 @@ def test_patch_default_landing_with_a_null_home_override_is_accepted() -> None:
     profile = UserProfile.objects.get(user=user)
     assert profile.default_landing == DefaultLanding.MY_WORK
     assert profile.home_override is None
+
+
+# ── Getting-started checklist dismissal (#1413 D6) ─────────────────────────────
+
+
+@pytest.mark.django_db
+def test_getting_started_dismissed_defaults_false_without_a_row() -> None:
+    user = User.objects.create_user(username="gs_lazy", password="pw")
+    assert _client(user).get(URL).data["getting_started_dismissed"] is False
+    me = _client(user).get("/api/v1/auth/me/")
+    assert me.data["getting_started_dismissed"] is False
+
+
+@pytest.mark.django_db
+def test_patch_getting_started_dismissed_round_trips_and_reaches_me() -> None:
+    """Dismiss then re-open: the flag persists server-side and /auth/me/ reads it.
+
+    /auth/me/ is what the shell reads on first paint, so the round trip through it is
+    the contract that keeps a dismissed checklist dismissed on the next machine.
+    """
+    user = User.objects.create_user(username="gs_rt", password="pw", email="gs@example.com")
+    UserProfile.objects.create(user=user, timezone="Asia/Tokyo")
+    client = _client(user)
+    resp = client.patch(URL, {"getting_started_dismissed": True}, format="json")
+    assert resp.status_code == 200
+    assert resp.data["getting_started_dismissed"] is True
+    profile = UserProfile.objects.get(user=user)
+    assert profile.getting_started_dismissed is True
+    # The write touches only its own column.
+    assert profile.timezone == "Asia/Tokyo"
+    assert client.get("/api/v1/auth/me/").data["getting_started_dismissed"] is True
+
+    resp = client.patch(URL, {"getting_started_dismissed": False}, format="json")
+    assert resp.status_code == 200
+    assert UserProfile.objects.get(user=user).getting_started_dismissed is False
+
+
+@pytest.mark.django_db
+def test_patch_getting_started_dismissed_rejects_non_boolean() -> None:
+    user = User.objects.create_user(username="gs_bad", password="pw")
+    resp = _client(user).patch(URL, {"getting_started_dismissed": "maybe"}, format="json")
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db
+def test_getting_started_dismissed_is_per_user() -> None:
+    """One user's dismissal never hides another user's checklist."""
+    alice = User.objects.create_user(username="gs_alice", password="pw")
+    bob = User.objects.create_user(username="gs_bob", password="pw")
+    _client(alice).patch(URL, {"getting_started_dismissed": True}, format="json")
+    assert _client(bob).get(URL).data["getting_started_dismissed"] is False
+    assert not UserProfile.objects.filter(user=bob, getting_started_dismissed=True).exists()

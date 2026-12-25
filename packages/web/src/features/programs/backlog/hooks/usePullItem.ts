@@ -14,6 +14,7 @@
 import { useCallback } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { BacklogItem, MemberProject } from '../types';
 import { backlogKeys, patchBacklogCache, readBacklogCache } from './useBacklogItems';
 
@@ -92,6 +93,8 @@ export function usePullItem(
       }
     },
     onSuccess: (result, { item }) => {
+      // A pull creates a task in the target project.
+      invalidateGettingStarted(queryClient);
       patchBacklogCache(queryClient, programId, (items) =>
         items.map((i) =>
           i.id === item.id && i.pulledTo

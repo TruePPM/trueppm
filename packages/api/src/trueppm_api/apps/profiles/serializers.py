@@ -46,6 +46,9 @@ class UserProfileSerializer(serializers.ModelSerializer[UserProfile]):
     ``timezone`` / ``date_format`` are the personal display frame (#1953, ADR-0410):
     ``date_format`` choice validation is enforced by the model field's ``choices``;
     ``timezone`` is validated below against stdlib ``zoneinfo`` (``"auto"`` accepted).
+    ``getting_started_dismissed`` persists the shell checklist's dismissal per user
+    (#1413 D6); the web client only offers it to a workspace admin (#3272), but the
+    flag is the caller's own preference, so no role gate applies to writing it.
     """
 
     # max_length on both the list and the child bound the payload so a worker can
@@ -94,6 +97,7 @@ class UserProfileSerializer(serializers.ModelSerializer[UserProfile]):
             "timezone",
             "date_format",
             "home_override",
+            "getting_started_dismissed",
         ]
 
     def validate_timezone(self, value: str) -> str:
@@ -191,6 +195,9 @@ class UserProfileSerializer(serializers.ModelSerializer[UserProfile]):
         if "date_format" in validated_data:
             instance.date_format = validated_data["date_format"]
             update_fields.append("date_format")
+        if "getting_started_dismissed" in validated_data:
+            instance.getting_started_dismissed = validated_data["getting_started_dismissed"]
+            update_fields.append("getting_started_dismissed")
         if update_fields:
             instance.save(update_fields=update_fields)
         return instance
@@ -374,3 +381,33 @@ class SeedDiffSerializer(serializers.Serializer[Any]):
     kept = KeptViewSerializer(many=True)
     change_count = serializers.IntegerField()
     applied = serializers.BooleanField()
+
+
+class GettingStartedSerializer(serializers.Serializer[Any]):
+    """The workspace facts the shell's getting-started checklist reads (#1413).
+
+    Each field is a fact about the workspace as the caller can see it, never about
+    a plan (design D15): a fourth "item" that is a property of a plan belongs to
+    ADR-0799's derived Next strip, not here. ``schedule_project_id`` is the caller's
+    newest member project, which is where the "Build a schedule" item points (D2);
+    its two booleans are the compound fact behind that item's ``1 of 2`` state.
+    """
+
+    project_count = serializers.IntegerField(
+        help_text="Unarchived projects the caller is a member of."
+    )
+    teammate_invited = serializers.BooleanField(
+        help_text=(
+            "Another active workspace member exists, or (workspace admins only) a "
+            "pending invite is outstanding."
+        )
+    )
+    schedule_project_id = serializers.UUIDField(
+        allow_null=True, help_text="The caller's newest member project, or null."
+    )
+    schedule_has_items = serializers.BooleanField(
+        help_text="That project has at least one live schedule item."
+    )
+    schedule_has_dependencies = serializers.BooleanField(
+        help_text="That project has at least one live dependency."
+    )

@@ -8,6 +8,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 
 export interface ProjectPhase {
   id: string;
@@ -80,6 +81,8 @@ export function useProjectPhases(projectId: string | null | undefined) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: PHASES_KEY(projectId ?? '') });
+      // A phase is a top-level Task row, so it can be the project's first item.
+      invalidateGettingStarted(queryClient);
     },
   });
 
@@ -109,6 +112,8 @@ export function useProjectPhases(projectId: string | null | undefined) {
         PHASES_KEY(projectId ?? ''),
         (prev) => prev?.filter((p) => p.id !== id),
       );
+      // Deleting a phase deletes a Task row, which can be the project's last one.
+      invalidateGettingStarted(queryClient);
     },
   });
 

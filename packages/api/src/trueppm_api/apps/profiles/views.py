@@ -24,6 +24,7 @@ from trueppm_api.apps.profiles import services
 from trueppm_api.apps.profiles.models import UserPin, UserProfile
 from trueppm_api.apps.profiles.serializers import (
     ApplySeedRequestSerializer,
+    GettingStartedSerializer,
     PinnedItemSerializer,
     ProjectViewsErrorSerializer,
     ProjectViewSetSerializer,
@@ -352,3 +353,88 @@ class ProjectViewsResetView(IdempotencyMixin, _ProjectViewsBase):
         except services.LastPlanLayoutError:
             return _last_plan_layout_response()
         return Response(SeedDiffSerializer(diff).data)
+
+
+class MyGettingStartedView(APIView):
+    """GET ``/api/v1/auth/me/getting-started/`` — the checklist's workspace facts.
+
+    Read by the shell's getting-started checklist (#1413) so the three items derive
+    from live state the server owns (API-first) rather than from list payloads the
+    client would have to page through. No rows are serialized. The query count is
+    fixed by the caller's state, not by data volume: a project count, the newest
+    project, a teammate probe, then (only when there is no teammate) the workspace
+    role plus an invite probe for an admin, and (only when the caller is on a
+    project) a task probe plus, if it found one, a dependency probe. That is three
+    to seven queries, each an aggregate or ``exists`` that can stop at the first
+    row, so nothing grows with projects, tasks or dependencies.
+
+    Scope is the caller's own view of the workspace: project facts count only
+    projects the caller is a member of, and a pending invite counts only for a
+    workspace admin, because invites are ADMIN+-readable everywhere else (#1724). A
+    non-admin therefore learns nothing here that their own membership does not
+    already show them.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses={200: GettingStartedSerializer})
+    def get(self, request: Request) -> Response:
+        from django.utils import timezone
+
+        from trueppm_api.apps.access.models import ProjectMembership
+        from trueppm_api.apps.projects.models import Dependency, Task
+        from trueppm_api.apps.workspace.models import (
+            InviteStatus,
+            MemberStatus,
+            WorkspaceInvite,
+            WorkspaceMembership,
+        )
+        from trueppm_api.apps.workspace.permissions import is_workspace_admin
+
+        user = cast(User, request.user)
+        # Project has no creation timestamp; the caller's membership ``joined_at`` is
+        # the creation instant for a project they made (perform_create grants OWNER)
+        # and the arrival instant for one they were added to, which is the project
+        # "Build a schedule" should point a new admin at either way.
+        #
+        # ``live()`` is the revoked-membership floor: revoking access soft-deletes the
+        # row, so without it a project the caller lost still counts and can be chosen as
+        # the "Build a schedule" target. The project id breaks a ``joined_at`` tie (a
+        # bulk add stamps one instant) so the same project is named on every poll.
+        live = ProjectMembership.live().filter(
+            user=user, project__is_archived=False, project__is_deleted=False
+        )
+        project_count = live.values("project_id").distinct().count()
+        newest = (
+            live.order_by("-joined_at", "-project_id").values_list("project_id", flat=True).first()
+        )
+
+        teammate = (
+            WorkspaceMembership.objects.filter(status=MemberStatus.ACTIVE, is_deleted=False)
+            .exclude(user=user)
+            .exists()
+        )
+        # The invite fact is ADMIN+-only; ask the shared resolver rather than
+        # re-deriving the role, so a removed admin row or a bootstrap superuser
+        # (implicit OWNER) answers exactly as the invites endpoint does.
+        if not teammate and is_workspace_admin(user):
+            teammate = WorkspaceInvite.objects.filter(
+                status=InviteStatus.PENDING, expires_at__gt=timezone.now()
+            ).exists()
+
+        has_items = has_deps = False
+        if newest is not None:
+            has_items = Task.objects.filter(project_id=newest, is_deleted=False).exists()
+            has_deps = (
+                has_items
+                and Dependency.objects.filter(sync_project_id=newest, is_deleted=False).exists()
+            )
+
+        data = {
+            "project_count": project_count,
+            "teammate_invited": teammate,
+            "schedule_project_id": newest,
+            "schedule_has_items": has_items,
+            "schedule_has_dependencies": has_deps,
+        }
+        return Response(GettingStartedSerializer(data).data)

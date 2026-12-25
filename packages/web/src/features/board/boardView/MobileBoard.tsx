@@ -7,10 +7,132 @@ import {
   type BoardCardScopeActions,
 } from '../BoardCard';
 import { MobileColumnStrip, type MobileColumnStripSegment } from '../MobileColumnStrip';
+import { Button } from '@/components/Button';
+import { useEmptyStateAnnouncement } from '@/components/emptyStateAnnouncements';
 import type { ProjectCustomField } from '@/hooks/useProjectCustomFields';
 import { wipState, wipTrend } from '../wip';
 import { selectRenderWindow, BOARD_RENDER_CEILING, RENDER_CEILING_STEP } from '../cellCap';
 import { WipBreachChip, WipTrendArrow } from './columnHeaderParts';
+import {
+  iterationName,
+  mineEmptyCopy,
+  mineOutside,
+  type EmptyReason,
+  type IterationScope,
+} from './emptyReason';
+
+const NO_MATCH = 'No tasks match these filters';
+
+/** Speaks through the shell's one polite region; mounted only while no card is left. */
+function BoardEmptyAnnouncement({ title }: { title: string }) {
+  useEmptyStateAnnouncement(title);
+  return null;
+}
+
+/**
+ * The phone board's one way out when a filter or "My tasks" left columns empty. It sits
+ * above the swiped columns, not in each empty one, so it is reachable from whichever is
+ * in view.
+ */
+function MobileEmptyNotice({
+  text,
+  announce,
+  action,
+  onAction,
+}: {
+  text: string;
+  /** What to announce once no card is left; omitted while some column still has one. */
+  announce?: string;
+  action?: string;
+  onAction: () => void;
+}) {
+  return (
+    <div
+      data-testid="mobile-filter-notice"
+      className="flex flex-shrink-0 items-center justify-between gap-2 border-b border-neutral-border bg-neutral-surface-raised px-4 py-2"
+    >
+      <p className="m-0 min-w-0 text-xs text-neutral-text-secondary">{text}</p>
+      {announce && <BoardEmptyAnnouncement title={announce} />}
+      {action && (
+        <Button variant="secondary" className="min-h-11 shrink-0" onClick={onAction}>
+          {action}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+const NOTHING_YET: EmptyReason = { kind: 'none' };
+
+/** Copy for one column with no cards, from the reason that column is empty. */
+function emptyColumnCopy(
+  reason: EmptyReason,
+  iteration: IterationScope | null,
+  readOnly: boolean,
+  canCompose: boolean,
+) {
+  if (reason.kind === 'filters') return `${NO_MATCH}.`;
+  if (reason.kind === 'mine') {
+    const outside = mineOutside(reason.places);
+    if (!iteration || outside === 0) return 'No tasks in this column are assigned to you.';
+    return `Nothing assigned to you in ${iterationName(iteration)} is in this column. ${outside} of your tasks here ${
+      outside === 1 ? 'is' : 'are'
+    } outside it.`;
+  }
+  if (reason.kind === 'iteration' && iteration) {
+    return `Nothing in ${iterationName(iteration)} is in this column. ${reason.outside} ${
+      reason.outside === 1 ? 'task here is' : 'tasks here are'
+    } outside it.`;
+  }
+  if (readOnly) return 'Nothing here yet.';
+  return canCompose
+    ? 'Nothing here yet — tap Add task, or move a card here from its ··· menu.'
+    : 'Nothing here yet — move a card here from its ··· menu.';
+}
+
+/**
+ * A column with no cards. One emptied by a filter or "My tasks" carries no status role:
+ * the notice above or the "My tasks" banner speaks for it once, not once per column. A
+ * column with a way out offers it in place, since it is the one the user is looking at;
+ * the control sits beside the status text, not inside it, so the live region speaks only
+ * the sentence.
+ */
+function EmptyColumn({
+  lensed,
+  copy,
+  action,
+  onAction,
+}: {
+  lensed: boolean;
+  copy: string;
+  action?: string;
+  onAction?: () => void;
+}) {
+  // Disabled ink is for inert affordances (rule 169): a sentence that explains where the
+  // cards went has to stay readable.
+  const tone = lensed || action ? 'text-neutral-text-secondary' : 'text-neutral-text-disabled';
+  const role = lensed ? undefined : 'status';
+  if (!action) {
+    return (
+      <div
+        className={`flex items-center justify-center py-10 text-center text-sm ${tone}`}
+        role={role}
+      >
+        {copy}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-10 text-center text-sm">
+      <p role={role} className={`m-0 ${tone}`}>
+        {copy}
+      </p>
+      <Button variant="secondary" className="min-h-11" onClick={onAction}>
+        {action}
+      </Button>
+    </div>
+  );
+}
 
 interface MobileBoardProps {
   columns: {
@@ -22,6 +144,17 @@ interface MobileBoardProps {
   }[];
   /** Flat per-status task lists — phase grouping collapses on mobile. */
   tasksByStatus: Record<TaskStatus, Task[]>;
+  /** Why the whole board is empty; read only when no column has a card. */
+  boardReason: EmptyReason;
+  /** Why each column is empty; read only for a column with no cards. */
+  columnReasons: Partial<Record<TaskStatus, EmptyReason>>;
+  /** The selected iteration, or null when the board shows the whole project. */
+  iteration: IterationScope | null;
+  onClearFilters: () => void;
+  /** Shows the whole project: clears "My tasks", the iteration and every filter. */
+  onShowAllTasks: () => void;
+  /** Clears the iteration and every filter, and keeps "My tasks" on. */
+  onShowAllMine: () => void;
   density: BoardDensity;
   onMenuMove: (task: Task, newStatus: TaskStatus) => void;
   focusedCardId: string | null;
@@ -69,6 +202,12 @@ interface MobileBoardProps {
 export function MobileBoard({
   columns,
   tasksByStatus,
+  boardReason,
+  columnReasons,
+  iteration,
+  onClearFilters,
+  onShowAllTasks,
+  onShowAllMine,
   density,
   onMenuMove,
   focusedCardId,
@@ -135,6 +274,29 @@ export function MobileBoard({
     return () => observer.disconnect();
   }, [columns.length]);
 
+  const reasonFor = (status: TaskStatus) => columnReasons[status] ?? NOTHING_YET;
+  const allEmpty = segments.every((s) => s.count === 0);
+  const showFilterNotice = segments.some(
+    (s) => s.count === 0 && reasonFor(s.status).kind === 'filters',
+  );
+  // With "My tasks" on and no card in any column, say once where the user's tasks are.
+  // When they have none at all, each column already says so.
+  const minePlaces =
+    allEmpty && !showFilterNotice && boardReason.kind === 'mine' ? boardReason.places : null;
+  const mineNotice =
+    minePlaces && mineOutside(minePlaces) + minePlaces.parkedHere + minePlaces.parkedElsewhere > 0
+      ? mineEmptyCopy(minePlaces, iteration)
+      : null;
+
+  /** The way out a column offers in place, unless the notice above already offers one. */
+  const columnAction = (reason: EmptyReason) => {
+    if (reason.kind === 'iteration') return { action: 'Show all tasks', onAction: onShowAllTasks };
+    if (reason.kind === 'mine' && !mineNotice && mineOutside(reason.places) > 0) {
+      return { action: 'Show all my tasks', onAction: onShowAllMine };
+    }
+    return {};
+  };
+
   const renderCards = (status: TaskStatus, cards: Task[]) =>
     selectRenderWindow(cards, {
       limit: limits[status] ?? BOARD_RENDER_CEILING,
@@ -161,6 +323,22 @@ export function MobileBoard({
       <div className="flex-shrink-0 bg-neutral-surface border-b border-neutral-border">
         <MobileColumnStrip segments={segments} activeIndex={activeIndex} onJump={jumpToColumn} />
       </div>
+      {showFilterNotice && (
+        <MobileEmptyNotice
+          text={allEmpty ? `${NO_MATCH}.` : 'Filters are hiding every task in some columns.'}
+          announce={allEmpty ? NO_MATCH : undefined}
+          action="Clear filters"
+          onAction={onClearFilters}
+        />
+      )}
+      {mineNotice && minePlaces && (
+        <MobileEmptyNotice
+          text={mineNotice}
+          announce={mineNotice}
+          action={mineOutside(minePlaces) > 0 ? 'Show all my tasks' : undefined}
+          onAction={onShowAllMine}
+        />
+      )}
       <div
         ref={scrollerRef}
         data-testid="mobile-board-scroller"
@@ -173,6 +351,7 @@ export function MobileBoard({
           // breach chip too, not only over-limit (issue 1358 F6).
           const wipBand = col.wipLimit != null ? wipState(cards.length, col.wipLimit) : 'none';
           const win = renderCards(col.status, cards);
+          const reason = reasonFor(col.status);
           return (
             <section
               key={col.status}
@@ -216,16 +395,11 @@ export function MobileBoard({
                 })()}
               </div>
               {cards.length === 0 ? (
-                <div
-                  className="flex items-center justify-center py-10 text-center text-sm text-neutral-text-disabled"
-                  role="status"
-                >
-                  {readOnly
-                    ? 'Nothing here yet.'
-                    : canCompose
-                      ? 'Nothing here yet — tap Add task, or move a card here from its ··· menu.'
-                      : 'Nothing here yet — move a card here from its ··· menu.'}
-                </div>
+                <EmptyColumn
+                  lensed={reason.kind === 'filters' || reason.kind === 'mine'}
+                  copy={emptyColumnCopy(reason, iteration, readOnly, canCompose)}
+                  {...columnAction(reason)}
+                />
               ) : (
                 win.visible.map((task) => (
                   <div

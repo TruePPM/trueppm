@@ -44,6 +44,7 @@ import { useHasAnyProjects } from '@/hooks/useHasAnyProjects';
 import { useProjects } from '@/hooks/useProjects';
 import { isMemberProject } from '@/lib/projectMembership';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { GettingStartedPhoneRow } from '@/features/shell/gettingStarted/GettingStartedPhoneRow';
 import { MyWorkTaskRow } from './MyWorkTaskRow';
 import { MyWorkProjectFacet, projectOptions, resolveProjectFilter } from './MyWorkProjectFacet';
 import { ExternalWorkItemRow } from './ExternalWorkItemRow';
@@ -264,6 +265,7 @@ export function MyWorkPage() {
 
   return (
     <section aria-label="My Work" className="flex flex-col h-full overflow-y-auto bg-app-canvas">
+      <GettingStartedPhoneRow />
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-5 md:px-6">
         <div className="flex min-w-0 flex-col gap-1">
           {/* Time-aware greeting (v2 My Work spec). This IS the page <h1>. */}

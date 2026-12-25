@@ -117,6 +117,11 @@ export interface CurrentUser {
   timezone: string;
   date_format: DateFormatStyle;
   /**
+   * The user dismissed the shell's getting-started checklist (#1413 D6).
+   * Server-persisted per user; written via PATCH /auth/me/profile/.
+   */
+  getting_started_dismissed?: boolean;
+  /**
    * The caller's own credential posture (#2938) — `null` for a session/JWT
    * caller (every web login), non-null only for an API-token caller (a script
    * or `trueppm-mcp` calling `/auth/me/` directly). The web app never signs in

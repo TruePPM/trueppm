@@ -1,5 +1,12 @@
-import { useMutation, useQuery, type UseMutationResult } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+} from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { downloadCsv, escapeField } from '@/utils/exportCsv';
 
 /**
@@ -233,7 +240,7 @@ export interface CsvImportStatusResponse {
     review_branch_name?: string;
     resources_created?: number;
     resources_created_names?: string[];
-  resources_refused_names?: string[];
+    resources_refused_names?: string[];
     dependencies_created?: number;
     rows_read?: number;
     rows_skipped?: number;
@@ -376,7 +383,8 @@ export function useCsvImportTemplate(): UseMutationResult<void, Error, void> {
  * issue no requests.
  */
 export function useCsvImportStatus(projectId: string | null, importId: string | null) {
-  return useQuery<CsvImportStatusResponse, Error>({
+  const queryClient = useQueryClient();
+  const query = useQuery<CsvImportStatusResponse, Error>({
     queryKey: ['csv-import-status', projectId, importId],
     enabled: Boolean(projectId) && Boolean(importId),
     refetchInterval: (query) => {
@@ -390,6 +398,14 @@ export function useCsvImportStatus(projectId: string | null, importId: string | 
       return res.data;
     },
   });
+  // The commit's 202 only queues the file: the worker writes the tasks later, so the
+  // getting-started checklist's "schedule has items" fact can only move once the
+  // status poll reports the run finished.
+  const status = query.data?.status;
+  useEffect(() => {
+    if (status === 'done') invalidateGettingStarted(queryClient);
+  }, [status, queryClient]);
+  return query;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { Button } from '@/components/Button';
-import { type CSSProperties, type FormEvent, useId, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { SettingsPageTitle } from '../SettingsShell';
 import { useWorkspaceMembers, type WorkspaceMember } from '../hooks/useWorkspaceMembers';
 import {
@@ -653,6 +654,16 @@ export function WorkspaceMembersPage() {
   const inviteEmailId = useId();
   const inviteRoleId = useId();
 
+  // `/settings?invite=1#members` lands in the invite form, not just at the section.
+  // `preventScroll`: the settings shell scrolls to the `#members` anchor itself.
+  // Keyed on `isLoading` because the form mounts only once the members have loaded.
+  const inviteEmailRef = useRef<HTMLInputElement>(null);
+  const [searchParams] = useSearchParams();
+  const wantsInvite = searchParams.get('invite') === '1';
+  useEffect(() => {
+    if (wantsInvite && !isLoading) inviteEmailRef.current?.focus({ preventScroll: true });
+  }, [wantsInvite, isLoading]);
+
   const visibleMembers = useMemo(
     () => filterMembers(members, { query, role: roleFilter }),
     [members, query, roleFilter],
@@ -819,6 +830,7 @@ export function WorkspaceMembersPage() {
           </label>
           <input
             id={inviteEmailId}
+            ref={inviteEmailRef}
             type="email"
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}

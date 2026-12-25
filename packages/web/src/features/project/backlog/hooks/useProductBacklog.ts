@@ -8,6 +8,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { useCallback, useRef } from 'react';
 import {
   createBacklogStory,
@@ -146,10 +147,15 @@ export function useEnsureFullProductBacklog(
   }, [qc, projectId]);
 }
 
-function useInvalidate(projectId: string | undefined): () => void {
+/**
+ * `alsoChecklist` is for the hooks that create or delete a task (a quick-add, a split,
+ * an epic): "I added work" is a getting-started fact. Edits never set it.
+ */
+function useInvalidate(projectId: string | undefined, alsoChecklist = false): () => void {
   const qc = useQueryClient();
   return () => {
     void qc.invalidateQueries({ queryKey: productBacklogKeys.root(projectId) });
+    if (alsoChecklist) invalidateGettingStarted(qc);
   };
 }
 
@@ -170,7 +176,7 @@ export function useSetDor(projectId: string | undefined) {
 }
 
 export function useSplitStory(projectId: string | undefined) {
-  const invalidate = useInvalidate(projectId);
+  const invalidate = useInvalidate(projectId, true);
   return useMutation({
     mutationFn: ({ taskId, name }: { taskId: string; name?: string }) =>
       postSplitStory(taskId, name),
@@ -247,7 +253,7 @@ export function useReparentStory(projectId: string | undefined) {
 
 /** Inline quick-add of a title-only backlog item (#921, typed since #2917). */
 export function useQuickAddStory(projectId: string | undefined) {
-  const invalidate = useInvalidate(projectId);
+  const invalidate = useInvalidate(projectId, true);
   return useMutation({
     mutationFn: ({ name, type }: { name: string; type?: QuickAddType }) =>
       createBacklogStory(projectId as string, name, type),
@@ -262,7 +268,7 @@ export function useQuickAddStory(projectId: string | undefined) {
  * Ungrouped — no client-side cache surgery. `TaskViewSet` broadcasts the task events.
  */
 export function useCreateEpic(projectId: string | undefined) {
-  const invalidate = useInvalidate(projectId);
+  const invalidate = useInvalidate(projectId, true);
   return useMutation({
     mutationFn: ({ name }: { name: string }) => createEpic(projectId as string, name),
     onSuccess: invalidate,
@@ -280,7 +286,7 @@ export function usePatchEpic(projectId: string | undefined) {
 }
 
 export function useDeleteEpic(projectId: string | undefined) {
-  const invalidate = useInvalidate(projectId);
+  const invalidate = useInvalidate(projectId, true);
   return useMutation({
     mutationFn: ({ epicId }: { epicId: string }) => deleteEpic(epicId),
     onSuccess: invalidate,

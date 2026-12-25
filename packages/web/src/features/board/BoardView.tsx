@@ -122,6 +122,7 @@ import {
   isFacetsActive,
   collectAssigneeOptions,
   collectLabelOptions,
+  writeFacetsToParams,
 } from './boardFacets';
 import { useBoardFacets } from './useBoardFacets';
 import { useBoardTaskMaps } from './boardView/useBoardTaskMaps';
@@ -134,8 +135,9 @@ import { COLUMN_TINT } from './boardView/columnTokens';
 import { BoardConfirmDialogs } from './boardView/BoardConfirmDialogs';
 import { BoardCardOverlays } from './boardView/BoardCardOverlays';
 import { BoardSidePanels } from './boardView/BoardSidePanels';
-import { visibleLanes, type LaneShape } from './boardView/BoardPhaseLanes';
+import { laneFilterActive, visibleLanes, type LaneShape } from './boardView/BoardPhaseLanes';
 import { BoardBody } from './boardView/BoardBody';
+import { emptyReason, type EmptyReason } from './boardView/emptyReason';
 import { wipBreachInfo, type WipBreach } from './wipBreach';
 import { sprintAssignTarget } from './sprintAssign';
 import {
@@ -233,18 +235,6 @@ function searchDimSet(
   return searchActive ? matchIds : hoverHighlightIds;
 }
 
-/**
- * Facet match count plus the zero-match flag.
- *
- * Zero-match means facets are active but no committed card matches; it drives
- * the dedicated banner, because the board would otherwise render every card
- * dimmed to 30% and read as broken rather than as filtered.
- */
-function facetMatchSummary(facetsActive: boolean, matchIds: Set<string> | null) {
-  const facetMatchCount = matchIds?.size ?? 0;
-  return { facetMatchCount, facetZeroMatch: facetsActive && facetMatchCount === 0 };
-}
-
 function sortTasksBy(tasks: Task[], sort: BoardSortKey): Task[] {
   if (sort === 'priority') {
     return [...tasks].sort((a, b) => (a.priorityRank ?? 9999) - (b.priorityRank ?? 9999));
@@ -309,7 +299,7 @@ function buildPhases(allTasks: Task[], projectName: string | undefined): Phase[]
   // A lane that ends up with no cards here is one the *caller* filtered to
   // nothing — a sprint scope, a lens chip, the backlog partition — not a phase
   // someone declared empty. Hiding it is right, and it is why the board can
-  // still reach its "No tasks yet" empty state. Making a genuinely empty
+  // still reach its "No tasks yet on this board" empty state. Making a genuinely empty
   // container legal and visible needs `structure_role` to tell the two apart,
   // which is 0.5 (#2946); until then there is no such thing to render.
   const phases: Phase[] = collectLaneHeads(allTasks)
@@ -1983,6 +1973,9 @@ export function BoardView() {
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const onClearAllFacets = useCallback(() => onFacetsChange(EMPTY_FACETS), [onFacetsChange]);
   const toggleFilterPanel = useCallback(() => setFilterPanelOpen((v) => !v), []);
+  // The empty state's clear buttons unmount with it, so focus goes to the filter
+  // trigger, which is always in the toolbar, rather than to <body> (WCAG 2.4.3).
+  const focusAfterFilterClear = useCallback(() => filterTriggerRef.current?.focus(), []);
 
   // Snapshot of current toolbar state for "Save view" — keeps the dropdown in sync.
   // filters always carries the live facet state (never `undefined`) so saving
@@ -2279,7 +2272,7 @@ export function BoardView() {
     }
     return ids;
   }, [facetsActive, committedTasks, facetFilters]);
-  const { facetMatchCount, facetZeroMatch } = facetMatchSummary(facetsActive, facetMatchIds);
+  const facetMatchCount = facetMatchIds?.size ?? 0;
 
   // A saved view can outlive a label it filters on (#2394): #2385 made the
   // label filter persist, so deleting the label afterwards leaves a dangling id
@@ -2429,9 +2422,9 @@ export function BoardView() {
   // never lingers to duplicate the board's text.
   const onExportPdf = useCallback(
     (destination: BoardExportDestination = 'download') => {
-    if (exportRequested || exportingPdf) return;
-    setExportDestination(destination);
-    setExportRequested(true);
+      if (exportRequested || exportingPdf) return;
+      setExportDestination(destination);
+      setExportRequested(true);
     },
     [exportRequested, exportingPdf],
   );
@@ -2509,6 +2502,7 @@ export function BoardView() {
     () => ({ cpOnly, dueSoonDays, mineActive, myResourceId, debtOnly, riskLinkedOnly }),
     [cpOnly, dueSoonDays, mineActive, myResourceId, debtOnly, riskLinkedOnly],
   );
+  const lensActive = laneFilterActive({ cpOnly, dueSoonDays, debtOnly, riskLinkedOnly });
   const { phaseTaskMap, mobileTasksByStatus, queueTasks, totalByStatus, myCountByStatus } =
     useBoardTaskMaps({
       phases,
@@ -2518,6 +2512,77 @@ export function BoardView() {
       trackKeyOf,
       laneKeys: laneTrackKeys,
     });
+  const lanes = visibleLanes(phases, focusedLanePhaseId, phaseTaskMap, {
+    cpOnly,
+    dueSoonDays,
+    mineActive,
+    debtOnly,
+    riskLinkedOnly,
+  });
+
+  // Why the board, or one phone column, shows no card. Every surface reads its copy from
+  // here, so none can blame a filter or an iteration that is not what emptied it.
+  const { boardReason, columnReasons } = useMemo(() => {
+    const drawnStatuses = new Set(COLUMNS.map((c) => c.status));
+    const scope = {
+      // Epic grouping turns epics into lanes, so they are not cards there.
+      isCard: (t: Task) => groupMode !== 'epic' || t.taskType !== 'epic',
+      isDrawn: (t: Task) => drawnStatuses.has(t.status),
+      selectedIterationId: selectedSprintId,
+      filtersOn: lensActive,
+      mineOn: mineActive,
+      myResourceId,
+    };
+    const all = tasks ?? [];
+    const byStatus: Partial<Record<TaskStatus, EmptyReason>> = {};
+    for (const status of drawnStatuses) {
+      byStatus[status] = emptyReason({ ...scope, tasks: all.filter((t) => t.status === status) });
+    }
+    return { boardReason: emptyReason({ ...scope, tasks: all }), columnReasons: byStatus };
+  }, [tasks, COLUMNS, groupMode, selectedSprintId, lensActive, mineActive, myResourceId]);
+
+  // Facets dim cards instead of removing them, so at zero matches a banner replaces a
+  // board that would read as broken. When the board has no cards even without the facets,
+  // they are not the reason, and the empty state below names the one that is.
+  const surfaceHasCards =
+    effectiveLayout === 'queue'
+      ? queueTasks.length > 0
+      : isMobile
+        ? COLUMNS.some((c) => mobileTasksByStatus[c.status].length > 0)
+        : lanes.some((l) =>
+            Object.values(phaseTaskMap.get(l.id) ?? {}).some((cards) => cards.length > 0),
+          );
+  const facetZeroMatch = facetsActive && facetMatchCount === 0 && surfaceHasCards;
+
+  // The ways out an empty board offers. Each clears everything that could leave the board
+  // empty again after the press, because a button that swaps one empty state for another
+  // has not done what it says.
+  const { setEnabled: setMyTasksEnabled } = myTasksFilter;
+  const clearEmptyCauses = ({ mine, iteration }: { mine: boolean; iteration: boolean }) => {
+    if (lensActive || facetsActive) {
+      applyViewConfig({ riskLinkedOnly: false }, null);
+      setDebtOnly(false);
+    }
+    if (mine) setMyTasksEnabled(false);
+    if (iteration) setSelectedSprintId(null);
+    // Each setter above also writes the URL, but `setSearchParams` calls in one tick do not
+    // queue: the last one wins. So one last write carries all of it.
+    setSearchParams(
+      (prev: URLSearchParams) => {
+        if (lensActive || facetsActive) {
+          prev.delete('view');
+          writeFacetsToParams(prev, EMPTY_FACETS);
+        }
+        if (iteration) prev.delete('sprint');
+        return prev;
+      },
+      { replace: true },
+    );
+    focusAfterFilterClear();
+  };
+  // Leaves the iteration alone while it still has cards to show. The queue ignores it.
+  const keepIteration =
+    effectiveLayout === 'queue' || (boardReason.kind === 'mine' && !boardReason.scopeEmpty);
 
   // Board-wide count per TRACK (#2967), for the header badge above a named lane.
   // Only computed when lanes exist: on an unladen board the header falls back to
@@ -3484,6 +3549,7 @@ export function BoardView() {
             methodology={methodology}
             boardCadence={boardCadence}
             queueTasks={queueTasks}
+            allTasks={tasks ?? []}
             phaseNameFor={(parentId) => phaseNameMap.get(parentId ?? 'root') ?? 'Project'}
             phaseColorFor={(parentId) => colorFor(parentId ?? 'root')}
             canReorder={canManageBacklog}
@@ -3530,16 +3596,28 @@ export function BoardView() {
             wipTrendSeriesByStatus={wipTrendSeriesByStatus}
             onToggleColumn={toggleColumn}
             onResizeColumn={setColumnWidth}
-            lanes={visibleLanes(phases, focusedLanePhaseId, phaseTaskMap, {
-              cpOnly,
-              dueSoonDays,
-              mineActive,
-              debtOnly,
-              riskLinkedOnly,
-            })}
+            lanes={lanes}
             renderLane={renderLane}
-            mineActive={mineActive}
-            onShowAllTasks={() => myTasksFilter.setEnabled(false)}
+            boardReason={boardReason}
+            columnReasons={columnReasons}
+            iteration={
+              selectedSprintId
+                ? {
+                    name: selectedSprintName,
+                    label: iterationLabel.lower,
+                    labelPlural: iterationLabel.lowerPlural,
+                  }
+                : null
+            }
+            onShowAllTasks={() => clearEmptyCauses({ mine: true, iteration: !keepIteration })}
+            onShowAllMine={() => clearEmptyCauses({ mine: false, iteration: true })}
+            lensActive={lensActive}
+            onClearFilters={() => clearEmptyCauses({ mine: true, iteration: false })}
+            onOpenSchedule={
+              projectId && (tasks ?? []).length > 0
+                ? () => void navigate(`/projects/${projectId}/schedule`)
+                : undefined
+            }
             // An EMPTY board is the one create surface that is genuinely the
             // Designer's job, and the one case 18's table is right about
             // unamended: with no lanes there is no cell, no status default and

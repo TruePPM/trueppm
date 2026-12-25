@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import {
   asCommitmentSlip,
   commitmentSlipMessage,
@@ -123,6 +124,7 @@ export function useCreateTask(projectId: string | null) {
       return res.data;
     },
     onSuccess: () => {
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
       // Prefix invalidation (#1867): the new task's id isn't in the variables
       // shape, so refresh all task-history queries in the project.
@@ -824,6 +826,7 @@ export function useDeleteTask(projectId: string | null) {
       await apiClient.delete(`/tasks/${taskId}/`);
     },
     onSuccess: (_data, taskId) => {
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
       // The task just became a Trash row — keep an open Recently-deleted panel honest (#2494).
       void queryClient.invalidateQueries({ queryKey: ['tasks-trash', projectId] });
@@ -1083,6 +1086,7 @@ export function useBulkCreateTasks(projectId: string | null, origin?: 'paste') {
       return res.data;
     },
     onSuccess: () => {
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
       void queryClient.invalidateQueries({ queryKey: ['task-history', projectId ?? undefined] });
     },
@@ -1174,6 +1178,7 @@ export function usePlaceTasks(projectId: string | null) {
       return res.data;
     },
     onSuccess: () => {
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
       // `chain_in_list_order` creates dependency edges, which live under their own key.
       void queryClient.invalidateQueries({ queryKey: ['dependencies', projectId ?? undefined] });
@@ -1252,6 +1257,7 @@ export function useRestoreTask(projectId: string | null) {
       return res.data;
     },
     onSuccess: (_data, taskId) => {
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
       void queryClient.invalidateQueries({ queryKey: ['tasks-trash', projectId] });
       void queryClient.invalidateQueries({
@@ -1301,6 +1307,7 @@ export function useBulkRestoreTasks(projectId: string | null) {
   const queryClient = useQueryClient();
 
   const invalidate = (taskIds: string[]) => {
+    invalidateGettingStarted(queryClient);
     void queryClient.invalidateQueries({ queryKey: ['tasks', projectId ?? undefined] });
     void queryClient.invalidateQueries({ queryKey: ['tasks-trash', projectId] });
     for (const taskId of taskIds) {
@@ -1702,6 +1709,7 @@ export function useAddDependency(projectId: string | null) {
       return res.data;
     },
     onSuccess: (_data, variables) => {
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['task-dependencies', variables.successor] });
       void queryClient.invalidateQueries({
         queryKey: ['task-dependencies', variables.predecessor],
@@ -1736,6 +1744,7 @@ export function useRemoveDependency(projectId: string | null) {
       await apiClient.delete(`/dependencies/${payload.id}/`);
     },
     onSuccess: (_data, variables) => {
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['task-dependencies', variables.successor] });
       void queryClient.invalidateQueries({
         queryKey: ['task-dependencies', variables.predecessor],
@@ -1900,6 +1909,7 @@ export function useDuplicateTask() {
       return res.data;
     },
     onSuccess: (_data, variables) => {
+      invalidateGettingStarted(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
       // Prefix invalidation (#1867): the clone's id isn't known to the caller's
       // variables shape, so refresh all task-history queries in the project.

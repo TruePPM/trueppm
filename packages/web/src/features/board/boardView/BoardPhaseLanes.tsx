@@ -4,6 +4,13 @@ import type { Task, TaskStatus } from '@/types';
 import { BoardIcon } from '@/components/Icons';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
+import {
+  iterationName,
+  mineEmptyCopy,
+  mineOutside,
+  type EmptyReason,
+  type IterationScope,
+} from './emptyReason';
 
 /** A swimlane as the lane list needs it. */
 export interface LaneShape {
@@ -19,6 +26,14 @@ export interface LaneVisibilityFilters {
   mineActive: boolean;
   debtOnly: boolean;
   riskLinkedOnly: boolean;
+}
+
+/**
+ * Whether a lens other than "My tasks" is hiding lanes. "My tasks" is asked
+ * separately because it has its own empty state.
+ */
+export function laneFilterActive(f: Omit<LaneVisibilityFilters, 'mineActive'>): boolean {
+  return f.cpOnly || f.dueSoonDays !== null || f.debtOnly || f.riskLinkedOnly;
 }
 
 /**
@@ -54,24 +69,97 @@ export function visibleLanes(
 }
 
 interface EmptyLanesProps {
-  mineActive: boolean;
+  /** Why there are no lanes, from `emptyReason()`. */
+  reason: EmptyReason;
+  /** The selected iteration, or null when the board shows the whole project. */
+  iteration: IterationScope | null;
+  onClearFilters: () => void;
+  /** Shows the whole project: clears "My tasks", the iteration and every filter. */
   onShowAllTasks: () => void;
+  /** Clears the iteration and every filter, and keeps "My tasks" on. */
+  onShowAllMine: () => void;
   canCreate: boolean;
   onAddTask: () => void;
+  /**
+   * Set only when the project has rows this board does not draw (summaries,
+   * milestones, another sprint). On an empty project the schedule is empty too,
+   * so the link would lead from one empty state to another.
+   */
+  onOpenSchedule?: () => void;
 }
 
 /**
- * No lanes to draw. "My tasks" gets its own state because the board is not
- * empty — it is filtered — and the fix is one click away.
+ * No lanes to draw. `reason` decides which statement is true and which action would
+ * bring a card back. Clearing a filter is not a write, so those buttons stay for a
+ * read-only viewer; the create actions do not.
  */
-function EmptyLanes({ mineActive, onShowAllTasks, canCreate, onAddTask }: EmptyLanesProps) {
-  if (mineActive) {
+function EmptyLanes({
+  reason,
+  iteration,
+  onClearFilters,
+  onShowAllTasks,
+  onShowAllMine,
+  canCreate,
+  onAddTask,
+  onOpenSchedule,
+}: EmptyLanesProps) {
+  const createActions = canCreate ? (
+    <>
+      <Button onClick={onAddTask}>+ Add task</Button>
+      {onOpenSchedule && (
+        <Button variant="secondary" onClick={onOpenSchedule}>
+          Open the schedule
+        </Button>
+      )}
+    </>
+  ) : undefined;
+  const showAllTasks = (
+    <Button variant="secondary" onClick={onShowAllTasks}>
+      Show all tasks
+    </Button>
+  );
+  if (reason.kind === 'filters') {
+    return (
+      <EmptyState
+        className="h-full bg-neutral-surface"
+        icon={BoardIcon}
+        title="No tasks match these filters"
+        description="This board has tasks, but the filters you have on hide all of them."
+        action={
+          <Button variant="secondary" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    );
+  }
+  if (reason.kind === 'notDrawn') {
+    const inIteration = reason.scope === 'iteration' && iteration !== null;
+    const name = inIteration ? iterationName(iteration) : 'this board';
+    const title = reason.inBacklogOnly
+      ? `Every card ${inIteration ? 'in' : 'on'} ${name} is in the backlog`
+      : `${name.charAt(0).toUpperCase()}${name.slice(1)} has no cards to show`;
+    return (
+      <EmptyState
+        className="h-full bg-neutral-surface"
+        icon={BoardIcon}
+        title={title}
+        description={
+          reason.inBacklogOnly
+            ? 'Cards appear here once they leave the backlog.'
+            : 'Its cards are in the backlog, on hold or in a hidden column.'
+        }
+        action={inIteration ? showAllTasks : createActions}
+      />
+    );
+  }
+  if (reason.kind === 'mine') {
     return (
       <div
         className="flex flex-col items-center justify-center py-16 gap-3 text-neutral-text-secondary text-sm"
         role="status"
       >
-        <p>No tasks assigned to you in this project yet.</p>
+        <p className="px-4 text-center">{mineEmptyCopy(reason.places, iteration)}</p>
         <Link
           to="/me/work"
           data-testid="my-tasks-empty-all-projects-link"
@@ -79,6 +167,11 @@ function EmptyLanes({ mineActive, onShowAllTasks, canCreate, onAddTask }: EmptyL
         >
           See your work across all projects →
         </Link>
+        {mineOutside(reason.places) > 0 && (
+          <Button variant="secondary" onClick={onShowAllMine}>
+            Show all my tasks
+          </Button>
+        )}
         <button
           type="button"
           onClick={onShowAllTasks}
@@ -92,44 +185,35 @@ function EmptyLanes({ mineActive, onShowAllTasks, canCreate, onAddTask }: EmptyL
       </div>
     );
   }
+  if (reason.kind === 'iteration' && iteration) {
+    return (
+      <EmptyState
+        className="h-full bg-neutral-surface"
+        icon={BoardIcon}
+        title={`No tasks in ${iterationName(iteration)}`}
+        description={`This project has tasks, but none are assigned to this ${iteration.label}.`}
+        action={showAllTasks}
+      />
+    );
+  }
   return (
     <EmptyState
       className="h-full bg-neutral-surface"
       icon={BoardIcon}
-      title="No tasks yet"
-      description="Add your first task to get started — it will appear here and across every view."
-      action={canCreate ? <Button onClick={onAddTask}>+ Add task</Button> : undefined}
+      title="No tasks yet on this board"
+      description="Add your first task — it will appear here and across every view."
+      action={createActions}
     />
   );
 }
 
-interface BoardPhaseLanesProps {
+interface BoardPhaseLanesProps extends EmptyLanesProps {
   lanes: LaneShape[];
   renderLane: (lane: LaneShape) => ReactNode;
-  mineActive: boolean;
-  onShowAllTasks: () => void;
-  canCreate: boolean;
-  onAddTask: () => void;
 }
 
 /** The lane list: the empty states, or the lanes themselves. */
-export function BoardPhaseLanes({
-  lanes,
-  renderLane,
-  mineActive,
-  onShowAllTasks,
-  canCreate,
-  onAddTask,
-}: BoardPhaseLanesProps) {
-  if (lanes.length === 0) {
-    return (
-      <EmptyLanes
-        mineActive={mineActive}
-        onShowAllTasks={onShowAllTasks}
-        canCreate={canCreate}
-        onAddTask={onAddTask}
-      />
-    );
-  }
+export function BoardPhaseLanes({ lanes, renderLane, ...empty }: BoardPhaseLanesProps) {
+  if (lanes.length === 0) return <EmptyLanes {...empty} />;
   return <>{lanes.map((lane) => renderLane(lane))}</>;
 }

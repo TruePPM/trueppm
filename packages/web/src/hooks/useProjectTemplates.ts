@@ -1,5 +1,7 @@
-import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type {
   PaginatedResponse,
   ProgramMethodology,
@@ -253,13 +255,17 @@ export function useApplyTemplate() {
  * claiming a clean reversal it did not perform.
  */
 export function useUndoTemplateApplication() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (applicationId: string) => {
-      const res = await apiClient.post<TemplateApplication & { undo: { deleted: number; kept: number } }>(
-        `/template-applications/${applicationId}/undo/`,
-        {},
-      );
+      const res = await apiClient.post<
+        TemplateApplication & { undo: { deleted: number; kept: number } }
+      >(`/template-applications/${applicationId}/undo/`, {});
       return res.data;
+    },
+
+    onSuccess: () => {
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -273,7 +279,8 @@ export function useUndoTemplateApplication() {
 export function useTemplateApplication(
   applicationId: string | null,
 ): UseQueryResult<TemplateApplication> {
-  return useQuery({
+  const queryClient = useQueryClient();
+  const query = useQuery({
     queryKey: ['template-application', applicationId],
     enabled: Boolean(applicationId),
     refetchInterval: (query) => {
@@ -287,6 +294,13 @@ export function useTemplateApplication(
       return res.data;
     },
   });
+  // The worker writes the template's tasks after the apply POST returned, so the
+  // checklist's "add work" fact only changes once the job reports it finished.
+  const status = query.data?.status;
+  useEffect(() => {
+    if (status === 'success') invalidateGettingStarted(queryClient);
+  }, [status, queryClient]);
+  return query;
 }
 
 /**
@@ -299,6 +313,7 @@ export function useTemplateApplication(
  * affordance's safety is entirely "the server asserts these were never touched."
  */
 export function useDeleteUntouchedSeededTasks() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (projectId: string) => {
       const res = await apiClient.post<{ deleted: number }>('/tasks/delete-untouched-seeded/', {
@@ -306,9 +321,12 @@ export function useDeleteUntouchedSeededTasks() {
       });
       return res.data;
     },
+
+    onSuccess: () => {
+      invalidateGettingStarted(queryClient);
+    },
   });
 }
-
 
 /**
  * `GET /project-templates/publish-preview/` — the six counts, before the form.
@@ -436,7 +454,9 @@ export function useTemplateDivergence(
 }
 
 /** Templates published from one project — the Settings page's version list. */
-export function useTemplatesFromProject(projectId: string | null): UseQueryResult<ProjectTemplate[]> {
+export function useTemplatesFromProject(
+  projectId: string | null,
+): UseQueryResult<ProjectTemplate[]> {
   return useQuery({
     queryKey: ['project-templates-from', projectId],
     enabled: Boolean(projectId),
