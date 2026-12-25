@@ -19,6 +19,8 @@ import type {
   CyclicDependencyError,
   ProgressAnchorError,
 } from '@/hooks/useTaskMutations';
+import type { AssignmentCheckState } from '@/hooks/useAllocation';
+import { judgedAt, makeVerdict } from '@/test/allocationFixtures';
 import { TaskFormModal } from './index';
 import { ROLE_VIEWER } from '@/lib/roles';
 import { auditDialogsAfterEach } from '@/test/a11y';
@@ -100,6 +102,16 @@ vi.mock('@/hooks/useTaskMutations', () => ({
   formatCycleMessage: () => '',
   parseProgressAnchorError: mockParseAnchor,
 }));
+let mockSavedAssignments: { id: string; resourceId: string }[] | undefined;
+let mockCheck: Partial<AssignmentCheckState> = { result: judgedAt(80) };
+vi.mock('@/hooks/useTaskAssignments', () => ({
+  useTaskAssignments: () => ({ data: mockSavedAssignments }),
+}));
+vi.mock('@/hooks/useAllocation', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useAssignmentChecks: (proposals: unknown[]) =>
+    proposals.map(() => ({ error: null, retry: vi.fn(), isChecking: false, ...mockCheck })),
+}));
 vi.mock('@/hooks/useAssignmentMutations', () => ({
   useAddAssignment: () => ({ mutate: vi.fn(), mutateAsync: addAssignmentMutate, isPending: false }),
   useUpdateAssignment: () => ({ mutate: vi.fn(), mutateAsync: updateAssignmentMutate, isPending: false }),
@@ -149,6 +161,8 @@ function renderModal(props: Partial<Parameters<typeof TaskFormModal>[0]> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockSavedAssignments = [];
+  mockCheck = { result: judgedAt(80) };
   mockTasks = [
     { id: 'pred-a', wbs: '1', name: 'Predecessor A', isSummary: false, isMilestone: false } as Partial<Task>,
     { id: 'edit-task-id', wbs: '1.1', name: 'Existing task', isSummary: false, isMilestone: false } as Partial<Task>,
@@ -358,43 +372,124 @@ describe('member read-only follows task.canEdit', () => {
 describe('assignee save sequencer', () => {
   it('adding a new assignee POSTs it through addAssignment on save', async () => {
     mockPool = [{ resource: { id: 'r-bob', name: 'Bob Stone' }, roleTitle: 'Engineer' }];
-    renderModal({ task: baseTask() });
+    const { props } = renderModal({ task: baseTask() });
     fireEvent.change(screen.getByLabelText('Search people to assign'), { target: { value: 'Bob' } });
     fireEvent.click(await screen.findByRole('button', { name: /Bob Stone/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitFor(() => expect(props.onClose).toHaveBeenCalled());
     expect(addAssignmentMutate).toHaveBeenCalledWith(
       expect.objectContaining({ taskId: 'edit-task-id', resourceId: 'r-bob', units: 1 }),
     );
   });
 
-  it('editing an existing assignee\'s units keeps the row and does not remove it', async () => {
-    renderModal({
-      task: baseTask({ assignees: [{ resourceId: 'r1', name: 'Alice', units: 0.5 }] }),
-    });
+  const ALICE = { assignees: [{ resourceId: 'r1', name: 'Alice', units: 0.5 }] };
+
+  it("saves an existing assignee's new units against the assignment row", async () => {
+    mockSavedAssignments = [{ id: 'tr-1', resourceId: 'r1' }];
+    renderModal({ task: baseTask(ALICE) });
     const pct = screen.getByLabelText<HTMLInputElement>('Allocation percent for Alice');
     expect(pct.value).toBe('50');
     fireEvent.change(pct, { target: { value: '80' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await Promise.resolve();
-    await Promise.resolve();
-    // The working row lacks a server assignmentId, so neither add nor remove fires.
+    await waitFor(() =>
+      expect(updateAssignmentMutate).toHaveBeenCalledWith({
+        id: 'tr-1',
+        resourceId: 'r1',
+        units: 0.8,
+        overageReason: undefined,
+      }),
+    );
     expect(addAssignmentMutate).not.toHaveBeenCalled();
     expect(removeAssignmentMutate).not.toHaveBeenCalled();
   });
 
-  it('removing an existing assignee drops the row from the working copy', async () => {
-    renderModal({
-      task: baseTask({ assignees: [{ resourceId: 'r1', name: 'Alice', units: 0.5 }] }),
-    });
-    expect(screen.getByText('Alice')).toBeInTheDocument();
+  it('deletes the assignment row of a removed assignee', async () => {
+    mockSavedAssignments = [{ id: 'tr-1', resourceId: 'r1' }];
+    renderModal({ task: baseTask(ALICE) });
     fireEvent.click(screen.getByRole('button', { name: 'Remove Alice' }));
     expect(screen.queryByText('Alice')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await Promise.resolve();
-    // No known assignmentId, so no DELETE fires — server reconciles on refetch.
-    expect(removeAssignmentMutate).not.toHaveBeenCalled();
+    await waitFor(() => expect(removeAssignmentMutate).toHaveBeenCalledWith('tr-1'));
+  });
+
+  it('says so, rather than dropping the change, when the assignment row is unknown', async () => {
+    mockSavedAssignments = undefined;
+    const onClose = vi.fn();
+    renderModal({ task: baseTask(ALICE), onClose });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Alice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/Couldn't read Alice's assignment/)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('holds Save over the ceiling until the overage is accepted with a reason', async () => {
+    mockSavedAssignments = [{ id: 'tr-1', resourceId: 'r1' }];
+    mockCheck = { result: judgedAt(130) };
+    renderModal({ task: baseTask(ALICE) });
+    const pct = screen.getByLabelText('Allocation percent for Alice');
+    fireEvent.change(pct, { target: { value: '100' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('takes Alice to 130%');
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    expect(save).toBeDisabled();
+
+    const accept = (reason: string) => {
+      fireEvent.change(screen.getByLabelText(/why is this OK/), { target: { value: reason } });
+      fireEvent.click(screen.getByRole('button', { name: 'Accept the overage' }));
+    };
+    accept('Launch week');
+    expect(screen.getByText(/accepted: Launch week/)).toBeInTheDocument();
+    expect(updateAssignmentMutate).not.toHaveBeenCalled();
+
+    // The reason was given for 100%, so another number needs its own.
+    fireEvent.change(pct, { target: { value: '110' } });
+    expect(save).toBeDisabled();
+    accept('Still launch week');
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(updateAssignmentMutate).toHaveBeenCalledWith(
+        expect.objectContaining({ units: 1.1, overageReason: 'Still launch week' }),
+      ),
+    );
+  });
+
+  it.each<[string, Partial<AssignmentCheckState>]>([
+    ['is running', { result: undefined, isChecking: true }],
+    ['failed', { result: undefined, error: new Error('down') }],
+  ])('holds Save while the check %s', (_name, check) => {
+    mockCheck = check;
+    renderModal({ task: baseTask(ALICE) });
+    fireEvent.change(screen.getByLabelText('Allocation percent for Alice'), {
+      target: { value: '80' },
+    });
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  });
+
+  it('says a new task is not checked, and asks for a reason if its save is refused', async () => {
+    mockPool = [{ resource: { id: 'r-bob', name: 'Bob Stone' }, roleTitle: 'Engineer' }];
+    addAssignmentMutate.mockRejectedValueOnce(
+      new AxiosError('conflict', undefined, undefined, undefined, {
+        status: 409,
+        data: { code: 'allocation_over_ceiling', detail: 'x', verdict: makeVerdict(130) },
+      } as AxiosResponse),
+    );
+    mockCheck = { result: judgedAt(130) };
+    renderModal();
+    fireEvent.change(screen.getByLabelText('Task name *'), { target: { value: 'New one' } });
+    fireEvent.change(screen.getByLabelText('Search people to assign'), { target: { value: 'Bob' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Bob Stone/ }));
+    expect(screen.getByText(/Load not checked: a new task/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+
+    expect(await screen.findByText(/one goes over their ceiling/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/why is this OK/), { target: { value: 'Agreed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Accept the overage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+    await waitFor(() =>
+      expect(addAssignmentMutate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ resourceId: 'r-bob', overageReason: 'Agreed' }),
+      ),
+    );
+    expect(createMutate).toHaveBeenCalledTimes(1);
   });
 
   it('surfaces a non-blocking warning when the assignment tail fails after the task saved', async () => {
@@ -1006,5 +1101,33 @@ it.each(['1', '3'])('edit mode: typing %s in Duration sends it (#2760)', async (
   await Promise.resolve();
   expect(updateMutate).toHaveBeenCalledWith(
     expect.objectContaining({ duration: Number(typed) }),
+  );
+});
+
+it('can change an assignee it saved itself before a later write failed', async () => {
+  mockPool = [
+    { resource: { id: 'r-bob', name: 'Bob Stone' }, roleTitle: '' },
+    { resource: { id: 'r-cara', name: 'Cara Diaz' }, roleTitle: '' },
+  ];
+  addAssignmentMutate
+    .mockResolvedValueOnce({ assignment: { id: 'tr-new' }, warnings: [] })
+    .mockRejectedValueOnce(new Error('assignment blew up'));
+  updateAssignmentMutate.mockClear();
+  renderModal();
+  fireEvent.change(screen.getByLabelText('Task name *'), { target: { value: 'New one' } });
+  for (const name of ['Bob', 'Cara']) {
+    fireEvent.change(screen.getByLabelText('Search people to assign'), { target: { value: name } });
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+  await screen.findByText(/blew up/);
+  fireEvent.change(screen.getByLabelText('Allocation percent for Bob Stone'), {
+    target: { value: '50' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+  await waitFor(() =>
+    expect(updateAssignmentMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'tr-new', units: 0.5 }),
+    ),
   );
 });

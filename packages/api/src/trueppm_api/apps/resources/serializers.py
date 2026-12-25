@@ -13,6 +13,7 @@ from rest_framework import serializers
 
 from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import _membership_role
+from trueppm_api.apps.resources.allocation_views import CeilingCheckSerializer
 from trueppm_api.apps.resources.capacity import (
     BaselineAccess,
     EffectiveCapacity,
@@ -571,13 +572,41 @@ class TaskResourceSerializer(serializers.ModelSerializer[TaskResource]):
 
     resource = _active_resource_field()
     resource_name = serializers.CharField(source="resource.name", read_only=True)
+    # No default: a request that leaves it out is told apart from one that sends false.
+    accept_overage = serializers.BooleanField(
+        write_only=True,
+        required=False,
+        help_text=(
+            "Send it to have the save judged against the person's ceiling. `false`: a save "
+            "that breaks a week is refused with a 409. `true`, with a `reason`: it is saved "
+            "and the overage is recorded on the task's activity. Left out: the save warns "
+            "and goes through."
+        ),
+    )
+    reason = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        max_length=500,
+        help_text="Why the overage was accepted. Required when `accept_overage` is true.",
+    )
 
     class Meta:
         model = TaskResource
-        fields = ["id", "task", "resource", "resource_name", "units"]
+        fields = [
+            "id",
+            "task",
+            "resource",
+            "resource_name",
+            "units",
+            "accept_overage",
+            "reason",
+        ]
         read_only_fields = ["id", "resource_name"]
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs.get("accept_overage") and not attrs.get("reason", "").strip():
+            raise serializers.ValidationError({"reason": "Accepting an overage requires a reason."})
         # #1711 BOLA guard: the writable ``task`` FK must not relocate an existing
         # assignment to another task. ``perform_update`` enforces the SCHEDULER+
         # floor only against the assignment's *current* task/project, so without
@@ -610,9 +639,20 @@ class TaskResourceSerializer(serializers.ModelSerializer[TaskResource]):
         return value
 
 
+class TaskResourceUpdateResponseSerializer(TaskResourceSerializer):
+    """200 body of an assignment update: the saved assignment, and the ceiling check."""
+
+    # Schema only: the view adds the key when, and only when, the write sent `accept_overage`.
+    ceiling_check = CeilingCheckSerializer(required=False)
+
+    class Meta(TaskResourceSerializer.Meta):
+        fields = [*TaskResourceSerializer.Meta.fields, "ceiling_check"]
+
+
 class TaskResourceCreateResponseSerializer(TaskResourceSerializer):
     """201 body of ``POST /task-resources/``: the saved assignment plus soft warnings."""
 
+    ceiling_check = CeilingCheckSerializer(required=False)
     warnings = serializers.ListField(
         child=serializers.DictField(),
         read_only=True,
@@ -628,7 +668,7 @@ class TaskResourceCreateResponseSerializer(TaskResourceSerializer):
     )
 
     class Meta(TaskResourceSerializer.Meta):
-        fields = [*TaskResourceSerializer.Meta.fields, "warnings"]
+        fields = [*TaskResourceSerializer.Meta.fields, "warnings", "ceiling_check"]
         read_only_fields = ["warnings"]
 
 

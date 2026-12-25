@@ -5,7 +5,12 @@ from __future__ import annotations
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from trueppm_api.apps.resources.allocation_views import AllocationCheckView, AllocationView
+from trueppm_api.apps.resources.allocation_views import (
+    AllocationCheckView,
+    AllocationView,
+    AssignmentCheckView,
+    RosterLoadView,
+)
 from trueppm_api.apps.resources.views import (
     ProjectResourceViewSet,
     ResourceSkillViewSet,
@@ -33,6 +38,16 @@ urlpatterns = [
         "projects/<uuid:pk>/allocation-check/",
         AllocationCheckView.as_view(),
         name="project-allocation-check",
+    ),
+    path(
+        "projects/<uuid:pk>/assignment-check/",
+        AssignmentCheckView.as_view(),
+        name="project-assignment-check",
+    ),
+    path(
+        "projects/<uuid:pk>/roster-load/",
+        RosterLoadView.as_view(),
+        name="project-roster-load",
     ),
     *router.urls,
 ]

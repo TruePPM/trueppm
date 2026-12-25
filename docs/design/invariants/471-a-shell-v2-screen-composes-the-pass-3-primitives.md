@@ -7,8 +7,8 @@
 | Shape | Owner | The obligation it carries |
 |---|---|---|
 | Agent, service, job or modeled resource | `NonHumanTile` | Square tile, tool icon (bot, cpu, cog, hard-hat), `role="img"` and a label. Never initials in a circle, never a face |
-| Percent up / down | `Stepper` | 44px buttons; at a bound the button is `aria-disabled`, never `disabled`, so the press that reaches the bound does not drop focus. The hours stepper in `QuickLogSheet` is outside this primitive: `Stepper` always shows its label and has no value formatter |
-| Capacity share | `SplitBar` | The text line names every share; the bar is `aria-hidden` |
+| Percent up / down | `Stepper` | 44px buttons; at a bound the button is `aria-disabled`, never `disabled`, so the press that reaches the bound does not drop focus. The hours stepper in `QuickLogSheet` is outside this primitive: `Stepper` has no value formatter. `hideLabel` keeps the label for assistive technology only, for a row whose column header prints it |
+| Capacity share | `SplitBar` | The text line names every share; the bar is `aria-hidden`. Pass `shares` to name each project. A share the reader may not see is passed as null, never 0: the text says "withheld" and the bar marks it without a size |
 | Person x 13 weeks | `HeatGrid13` | Banding, ink and legend are the People heat map's (rule 464); a modeled seat is outlined and says so in words; the start week is dashed and says "Starts"; both marks carry a sheet-colored backing so they read on every band; it has an empty line and takes the server's definition and "as of" |
 | History of changes | `TrailTimeline` | Immutable: no action or edit slot. No entries renders a line, not an empty list |
 | Why-reason choice | `ReasonRadioGroup` | Native radios, nothing preselected by the component |

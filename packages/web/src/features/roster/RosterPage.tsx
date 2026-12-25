@@ -1,6 +1,7 @@
 /**
- * Project roster page — two-pane layout (list + detail) on desktop,
- * single-pane with FAB → bottom sheet on mobile.
+ * Project roster page: the team with each person's booking and load, and a detail
+ * panel beside it once someone is picked. On a phone the rows stack, the detail
+ * replaces the list, and adding goes through a FAB → bottom sheet.
  *
  * Route: /projects/:projectId/resources/roster
  */
@@ -8,10 +9,17 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectResourcePool, useAddProjectResource } from '@/hooks/useProjectResourcePool';
+import { useRosterLoad } from '@/hooks/useAllocation';
+import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
+import { useProject } from '@/hooks/useProject';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { DefinitionTip } from '@/components/page2/DefinitionTip';
+import type { RosterLoad } from '@/api/types';
+import { canBookPeople } from '@/lib/roles';
+import { fmtUtcRange } from '@/lib/formatUtcDate';
 import { RosterList } from './RosterList';
 import { RosterDetailPanel } from './RosterDetailPanel';
 import { AddToRosterCombobox } from './AddToRosterCombobox';
@@ -21,6 +29,12 @@ export function RosterPage() {
   const projectId = useProjectId() ?? '';
   const { data: roster = [], isLoading, isError, refetch } = useProjectResourcePool(projectId);
   const addMutation = useAddProjectResource(projectId);
+  const loadQuery = useRosterLoad(projectId);
+  const { role, isError: roleUnknown } = useCurrentUserRole(projectId);
+  const archived = useProject(projectId).data?.is_archived === true;
+  // A failed role read is not a refusal: the server decides, and hiding the control
+  // for the life of the page over one dropped request would take a working one away.
+  const canBook = !archived && (canBookPeople(role) || roleUnknown === true);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState('');
@@ -110,37 +124,42 @@ export function RosterPage() {
         projectId={projectId}
       />
 
-      {/* Two-pane layout: list (left) + detail (right) */}
       <div className="flex-1 flex overflow-hidden">
-        {/* List pane */}
+        {/* Kept mounted under the detail on a phone, so an unsaved booking survives. */}
         <div
           className={[
-            'overflow-y-auto border-r border-neutral-border',
-            // On desktop: fixed width. On mobile: full-width unless detail is open.
-            selectedItem
-              ? 'hidden md:block md:w-72 lg:w-80 shrink-0'
-              : 'flex-1 md:w-72 lg:w-80 md:flex-none md:shrink-0',
+            'min-w-0 flex-1 overflow-y-auto pb-24 md:pb-0',
+            selectedItem ? 'hidden md:block' : '',
           ].join(' ')}
         >
+          {roster.length > 0 && (
+            <RosterLoadNote
+              load={loadQuery.data}
+              failed={loadQuery.isError}
+              onRetry={() => void loadQuery.refetch()}
+              canBook={canBook}
+              archived={archived}
+              roleSettled={role !== null}
+            />
+          )}
           <RosterList
             items={roster}
-            selectedId={selectedId}
+            load={loadQuery.data}
+            loadFailed={loadQuery.isError}
+            canBook={canBook}
+            selectedId={selectedItem ? selectedItem.id : null}
             onSelect={setSelectedId}
             filterQuery={filterQuery}
           />
         </div>
 
-        {/* Detail pane */}
-        {selectedItem ? (
-          <div className="flex-1 overflow-y-auto">
+        {selectedItem && (
+          <div className="w-full shrink-0 overflow-y-auto border-l border-neutral-border md:w-80">
             <RosterDetailPanel
+              key={selectedItem.id}
               projectResource={selectedItem}
               onClose={() => setSelectedId(null)}
             />
-          </div>
-        ) : (
-          <div className="hidden md:flex flex-1 items-center justify-center text-sm text-neutral-text-secondary">
-            Select a team member to see details
           </div>
         )}
       </div>
@@ -191,6 +210,58 @@ export function RosterPage() {
           />
         </div>
       </BottomSheet>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Load note
+// ---------------------------------------------------------------------------
+
+/** The served definition of a load figure, under its metric key. */
+const LOAD_DEFINITION = 'allocation.load_pct';
+
+interface RosterLoadNoteProps {
+  load: RosterLoad | undefined;
+  failed: boolean;
+  onRetry: () => void;
+  canBook: boolean;
+  archived: boolean;
+  roleSettled: boolean;
+}
+
+/** What the load columns cover, and why some of them have no figure or no control. */
+function RosterLoadNote({
+  load,
+  failed,
+  onRetry,
+  canBook,
+  archived,
+  roleSettled,
+}: RosterLoadNoteProps) {
+  if (failed && !load) {
+    return (
+      <QueryErrorState
+        message="Couldn't load bookings and load."
+        onRetry={onRetry}
+        variant="inline"
+        className="m-4"
+      />
+    );
+  }
+  if (!load) return null;
+  let access = '';
+  if (archived) access = "This project is archived, so bookings can't change.";
+  else if (canBook && load.people.some((p) => p.reason === 'withheld')) {
+    access = "Withheld figures include work on projects whose load you can't read.";
+  } else if (!canBook && roleSettled) {
+    access = 'Booking people and seeing their load needs the Resource Manager role or above.';
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-border px-4 py-2 text-xs text-p1-text-2">
+      <DefinitionTip term="Load" definition={load.definitions[LOAD_DEFINITION]} asOf={load.as_of} />
+      <span>{fmtUtcRange(load.start, load.end)}</span>
+      {access && <span>{access}</span>}
     </div>
   );
 }

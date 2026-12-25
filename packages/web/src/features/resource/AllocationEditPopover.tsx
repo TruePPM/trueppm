@@ -1,19 +1,24 @@
 /**
  * Inline allocation edit popover for the resource timeline (issue #85, ADR-0031).
  *
- * Opens anchored above the clicked span. Accepts a units % value (1–200),
+ * Opens anchored to the clicked span. Accepts a units % value (1–200),
  * issues PATCH /api/v1/task-resources/:id/ on Save, and optimistically re-renders
- * via query invalidation. Rolls back on error and shows a toast.
+ * via query invalidation. Rolls back on error and shows a message.
  *
- * Shows a non-blocking pre-save overallocation warning when the new value
- * would push the resource over max_units.
+ * A changed value is checked against the person's load on every project before it can be
+ * saved. Over the ceiling, the only way to save is with a reason.
  *
  * Keyboard: Enter = Save, Escape = Cancel. Focus is trapped while open.
  */
-import { OverallocBadge } from '@/components/Overalloc';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { AssignmentCheckNotice } from '@/features/allocation/AssignmentCheckNotice';
+import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
+import { allocationRefusalVerdict, useAssignmentChecks } from '@/hooks/useAllocation';
+import { ceilingFields, useCeilingRefusal } from '@/hooks/useAssignmentMutations';
+import { extractValidationMessage } from '@/lib/apiError';
 import type { AllocationTask } from './resourceUtils';
 import { taskSpanStart } from './resourceUtils';
 import { getFocusable } from '@/hooks/useFocusTrap';
@@ -22,9 +27,8 @@ import { fmtUtcMedium } from '@/lib/formatUtcDate';
 interface Props {
   assignmentId: string;
   task: AllocationTask;
+  resourceId: string;
   resourceName: string;
-  /** Current resource max_units as a decimal (e.g. 0.5) */
-  maxUnits: number;
   /** Called when the popover should close (cancel or after save) */
   onClose: () => void;
   /** Called after a successful save so parent can re-derive overallocation */
@@ -35,14 +39,24 @@ interface Props {
 export function AllocationEditPopover({
   assignmentId,
   task,
+  resourceId,
   resourceName,
-  maxUnits,
   onClose,
   onSaved,
   projectId,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  // Portaled: the timeline clips its rows, and the verdict is taller than a row's room.
+  const {
+    triggerRef,
+    popoverRef: containerRef,
+    popoverStyle,
+    reposition,
+  } = useAnchoredPopover<HTMLSpanElement, HTMLDivElement>({
+    open: true,
+    width: 288,
+    estimatedHeight: 180,
+  });
   const currentPct = Math.round(Number.parseFloat(task.units) * 100);
   const [value, setValue] = useState(String(currentPct));
   const queryClient = useQueryClient();
@@ -81,35 +95,43 @@ export function AllocationEditPopover({
     }
     document.addEventListener('keydown', trapFocus);
     return () => document.removeEventListener('keydown', trapFocus);
-  }, []);
+  }, [containerRef]);
 
   const numericValue = Number.parseInt(value, 10);
   const isValid = !Number.isNaN(numericValue) && numericValue >= 1 && numericValue <= 200;
   const newUnits = isValid ? numericValue / 100 : null;
 
-  // Pre-save warning: would this push the resource over max_units?
-  // We can only check this accurately if we have all sibling tasks; here we
-  // do a simpler check: if the new value alone exceeds max_units, warn.
-  const wouldExceedAlone = newUnits !== null && newUnits > maxUnits;
+  const proposal =
+    projectId && newUnits !== null && numericValue !== currentPct
+      ? { project: projectId, task: task.id, resource: resourceId, units: newUnits }
+      : null;
+  const [check] = useAssignmentChecks(proposal ? [proposal] : []);
+  const cleared = proposal === null || (check?.result && check.result.verdict?.fits !== false);
+  const showRefusal = useCeilingRefusal();
+
+  // The notice changes the popover's height, which can change the side it opens to.
+  useLayoutEffect(() => reposition(), [check?.result, check?.error, reposition]);
 
   const mutation = useMutation({
-    mutationFn: async (units: number) => {
-      await apiClient.patch(`/task-resources/${assignmentId}/`, { units });
+    mutationFn: async ({ units, reason }: { units: number; reason?: string }) => {
+      await apiClient.patch(`/task-resources/${assignmentId}/`, {
+        units,
+        ...ceilingFields(reason),
+      });
     },
-    onSuccess: (_data, units) => {
+    onSuccess: (_data, { units }) => {
       onSaved(assignmentId, units);
       void queryClient.invalidateQueries({ queryKey: ['resource-allocation', projectId] });
       onClose();
     },
-    onError: () => {
-      // Rollback is automatic since we invalidate; show a toast if one is wired.
-      // For now the error is surfaced via mutation.isError in the UI.
+    onError: (error) => {
+      if (proposal) showRefusal(error, proposal);
     },
   });
 
   function handleSave() {
-    if (!isValid || newUnits === null) return;
-    mutation.mutate(newUnits);
+    if (newUnits === null || !cleared || mutation.isPending) return;
+    mutation.mutate({ units: newUnits });
   }
 
   // ADR-0752 / #2677: display the task's SPAN (scheduled_start..early_finish),
@@ -118,22 +140,15 @@ export function AllocationEditPopover({
   const dateRange =
     spanStart && task.early_finish ? `${fmtUtcMedium(spanStart)} – ${fmtUtcMedium(task.early_finish)}` : 'Unscheduled';
 
-  return (
+  const popover = popoverStyle && (
     <div
       ref={containerRef}
       role="dialog"
       aria-modal="false"
       aria-label={`Edit allocation for ${task.name}`}
-      className="absolute z-20 bg-neutral-surface border border-neutral-border rounded-card p-3 w-52"
-      // Position anchored just above the span — parent sets top/left
-      style={{ bottom: 'calc(100% + 6px)', left: 0 }}
+      className="z-40 overflow-y-auto bg-neutral-surface border border-neutral-border rounded-card p-3"
+      style={popoverStyle}
     >
-      {/* Arrow */}
-      <div
-        aria-hidden="true"
-        className="absolute left-5 bottom-[-5px] w-2.5 h-2.5 bg-neutral-surface border-r border-b border-neutral-border rotate-45"
-      />
-
       <div className="text-xs font-semibold text-neutral-text-primary mb-0.5 truncate">
         {task.name}
       </div>
@@ -141,17 +156,11 @@ export function AllocationEditPopover({
         {resourceName} · {dateRange}
       </div>
 
-      {wouldExceedAlone && (
-        <div className="text-xs text-semantic-critical mb-2 flex items-start gap-1">
-          <OverallocBadge variant="glyph" className="mt-0.5 shrink-0" />
-          <span>
-            {numericValue}% exceeds {Math.round(maxUnits * 100)}% availability.
-          </span>
+      {/* A ceiling refusal is not repeated here: its verdict is the notice below. */}
+      {mutation.error && !(proposal && allocationRefusalVerdict(mutation.error)) && (
+        <div role="alert" className="text-xs text-semantic-critical mb-2">
+          {extractValidationMessage(mutation.error, 'Save failed — please try again.')}
         </div>
-      )}
-
-      {mutation.isError && (
-        <div className="text-xs text-semantic-critical mb-2">Save failed — please try again.</div>
       )}
 
       <div className="flex items-center gap-2 mb-3">
@@ -188,6 +197,15 @@ export function AllocationEditPopover({
         <p className="text-xs text-semantic-critical mb-2">Enter a value between 1 and 200.</p>
       )}
 
+      <div className="mb-2">
+        <AssignmentCheckNotice
+          check={check}
+          personName={resourceName}
+          busy={mutation.isPending}
+          onAccept={(reason) => newUnits !== null && mutation.mutate({ units: newUnits, reason })}
+        />
+      </div>
+
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -199,12 +217,19 @@ export function AllocationEditPopover({
         <button
           type="button"
           onClick={handleSave}
-          disabled={!isValid || mutation.isPending}
+          disabled={!isValid || !cleared || mutation.isPending}
           className="text-xs px-3 py-1 rounded bg-brand-primary text-neutral-text-inverse font-medium disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-brand-primary focus-visible:ring-offset-1"
         >
           {mutation.isPending ? 'Saving…' : 'Save changes'}
         </button>
       </div>
     </div>
+  );
+
+  return (
+    <>
+      <span ref={triggerRef} aria-hidden="true" className="absolute inset-0 pointer-events-none" />
+      {popover && createPortal(popover, document.body)}
+    </>
   );
 }

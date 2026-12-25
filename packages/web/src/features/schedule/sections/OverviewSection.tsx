@@ -325,7 +325,12 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
           phase-in-waiting (no structural child yet) is not a phase yet, so it
           still shows the control — matches backend semantics exactly. */}
       {!isPhaseTask(task, tasks ?? []) && (
-        <ResourceAssignmentSection taskId={taskId} projectId={projectId} canEdit={editable} />
+        <ResourceAssignmentSection
+          key={taskId}
+          taskId={taskId}
+          projectId={projectId}
+          canEdit={editable}
+        />
       )}
 
       {/* Labels (ADR-0400, #1089) — colored pills + assign/create popover. Any

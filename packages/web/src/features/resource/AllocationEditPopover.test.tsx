@@ -1,26 +1,29 @@
 /**
  * Unit tests for AllocationEditPopover (issue #85, ADR-0031).
  *
- * Drives every guard in the popover: the 1–200 validity window, the pre-save
- * overallocation warning, the Escape / Enter keyboard contract, the Tab focus
+ * Drives every guard in the popover: the 1–200 validity window, the capacity check
+ * before a save, the Escape / Enter keyboard contract, the Tab focus
  * trap in both directions, the unscheduled date-range fallback, and the
  * success / failure / pending outcomes of the PATCH.
  */
+import { AxiosError, type AxiosResponse } from 'axios';
 import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
+import { judgedAt, makeVerdict, notJudged } from '@/test/allocationFixtures';
 import { AllocationEditPopover } from './AllocationEditPopover';
 import type { AllocationTask } from './resourceUtils';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
 
-const { patchMock } = vi.hoisted(() => ({
+const { patchMock, getMock } = vi.hoisted(() => ({
   patchMock: vi.fn<(url: string, body: unknown) => Promise<unknown>>(),
+  getMock: vi.fn<(url: string, config: unknown) => Promise<unknown>>(),
 }));
 
-vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock } }));
+vi.mock('@/api/client', () => ({ apiClient: { patch: patchMock, get: getMock } }));
 
 function makeTask(overrides: Partial<AllocationTask> = {}): AllocationTask {
   return {
@@ -40,7 +43,6 @@ function makeTask(overrides: Partial<AllocationTask> = {}): AllocationTask {
 
 interface RenderOpts {
   task?: Partial<AllocationTask>;
-  maxUnits?: number;
   onClose?: () => void;
   onSaved?: (assignmentId: string, newUnits: number) => void;
   projectId?: string | undefined;
@@ -53,8 +55,8 @@ function renderPopover(opts: RenderOpts = {}) {
     <AllocationEditPopover
       assignmentId="assign-1"
       task={makeTask(opts.task)}
+      resourceId="res-1"
       resourceName="Anna Khoury"
-      maxUnits={opts.maxUnits ?? 1}
       onClose={onClose}
       onSaved={onSaved}
       projectId={'projectId' in opts ? opts.projectId : 'proj-1'}
@@ -63,12 +65,15 @@ function renderPopover(opts: RenderOpts = {}) {
   return { ...result, onClose, onSaved };
 }
 
+const saveButton = () => screen.getByRole('button', { name: 'Save changes' });
+
 function allocationInput() {
   return screen.getByLabelText<HTMLInputElement>('Allocation');
 }
 
 beforeEach(() => {
   patchMock.mockReset().mockResolvedValue({ data: {} });
+  getMock.mockReset().mockResolvedValue({ data: judgedAt(80) });
 });
 
 describe('AllocationEditPopover — initial render', () => {
@@ -163,7 +168,7 @@ describe('AllocationEditPopover — validity window (1–200)', () => {
     await user.clear(input);
     await user.type(input, '200');
     expect(screen.queryByText('Enter a value between 1 and 200.')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    await waitFor(() => expect(saveButton()).toBeEnabled());
   });
 
   it('an emptied field is invalid but shows no error message yet (nothing typed)', async () => {
@@ -179,52 +184,64 @@ describe('AllocationEditPopover — validity window (1–200)', () => {
   });
 });
 
-describe('AllocationEditPopover — pre-save overallocation warning', () => {
-  it('warns when the new value alone exceeds the resource max_units', async () => {
+describe('AllocationEditPopover — capacity check before saving', () => {
+  async function enter(value: string) {
     const user = userEvent.setup();
-    renderPopover({ maxUnits: 1 });
-    const input = allocationInput();
-    await user.clear(input);
-    await user.type(input, '150');
+    const rendered = renderPopover();
+    await user.clear(allocationInput());
+    await user.type(allocationInput(), value);
+    return { user, ...rendered };
+  }
 
-    expect(screen.getByText('150% exceeds 100% availability.')).toBeInTheDocument();
-    expect(screen.getByTestId('overalloc-glyph')).toBeInTheDocument();
-  });
-
-  it('renders the warning against a part-time max_units', async () => {
-    const user = userEvent.setup();
-    renderPopover({ maxUnits: 0.5 });
-    const input = allocationInput();
-    await user.clear(input);
-    await user.type(input, '80');
-
-    expect(screen.getByText('80% exceeds 50% availability.')).toBeInTheDocument();
-  });
-
-  it('does not warn when the new value is within max_units', async () => {
-    const user = userEvent.setup();
-    renderPopover({ maxUnits: 1 });
-    const input = allocationInput();
-    await user.clear(input);
-    await user.type(input, '100');
-
-    expect(screen.queryByText(/exceeds/)).not.toBeInTheDocument();
+  it.each([99, 100])('lets a load of %i% save, with no warning', async (load) => {
+    getMock.mockResolvedValue({ data: judgedAt(load) });
+    await enter('75');
+    expect(saveButton()).toBeDisabled();
+    expect(await screen.findByText(new RegExp(`Fits. Peak ${load}%`))).toBeInTheDocument();
+    expect(saveButton()).toBeEnabled();
     expect(screen.queryByTestId('overalloc-glyph')).not.toBeInTheDocument();
-
-    await user.clear(input);
-    await user.type(input, '80');
-    expect(screen.queryByTestId('overalloc-glyph')).not.toBeInTheDocument();
+    expect(getMock).toHaveBeenLastCalledWith(
+      '/projects/proj-1/assignment-check/',
+      expect.objectContaining({ params: { task: 'task-1', resource: 'res-1', units: '0.75' } }),
+    );
   });
 
-  it('does not warn while the value is invalid (no units to compare)', async () => {
-    const user = userEvent.setup();
-    renderPopover({ maxUnits: 0.5 });
-    const input = allocationInput();
-    await user.clear(input);
-    await user.type(input, '900');
+  it('saves a load of 130% only with a reason', async () => {
+    getMock.mockResolvedValue({ data: judgedAt(130) });
+    const { user, onSaved } = await enter('100');
+    expect(await screen.findByRole('alert')).toHaveTextContent('takes Anna Khoury to 130%');
+    expect(saveButton()).toBeDisabled();
+    await user.type(allocationInput(), '{Enter}');
+    expect(patchMock).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/why is this OK/), 'Agreed with Anna');
+    await user.click(screen.getByRole('button', { name: 'Save over the ceiling' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('assign-1', 1));
+    expect(patchMock).toHaveBeenCalledWith('/task-resources/assign-1/', {
+      units: 1,
+      accept_overage: true,
+      reason: 'Agreed with Anna',
+    });
+  });
 
-    expect(screen.queryByText(/exceeds/)).not.toBeInTheDocument();
-    expect(screen.getByText('Enter a value between 1 and 200.')).toBeInTheDocument();
+  it('says when the load was not checked, and still saves', async () => {
+    getMock.mockResolvedValue({ data: notJudged('no_upcoming_dates') });
+    await enter('75');
+    expect(await screen.findByText(/Load not checked for Anna Khoury/)).toBeInTheDocument();
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it('shows the verdict of a save refused after a clean check', async () => {
+    patchMock.mockRejectedValue(
+      new AxiosError('conflict', undefined, undefined, undefined, {
+        status: 409,
+        data: { code: 'allocation_over_ceiling', detail: 'x', verdict: makeVerdict(140) },
+      } as AxiosResponse),
+    );
+    const { user, onClose } = await enter('75');
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await user.click(saveButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent('takes Anna Khoury to 140%');
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
@@ -235,10 +252,14 @@ describe('AllocationEditPopover — saving', () => {
     const input = allocationInput();
     await user.clear(input);
     await user.type(input, '75');
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await user.click(saveButton());
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith('assign-1', 0.75));
-    expect(patchMock).toHaveBeenCalledWith('/task-resources/assign-1/', { units: 0.75 });
+    expect(patchMock).toHaveBeenCalledWith('/task-resources/assign-1/', {
+      units: 0.75,
+      accept_overage: false,
+    });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -247,7 +268,9 @@ describe('AllocationEditPopover — saving', () => {
     const { onSaved } = renderPopover();
     const input = allocationInput();
     await user.clear(input);
-    await user.type(input, '120{Enter}');
+    await user.type(input, '120');
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await user.type(input, '{Enter}');
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith('assign-1', 1.2));
   });

@@ -175,6 +175,16 @@ export function canAuthorDependencies(role: number | null | undefined): boolean 
 }
 
 /**
+ * Whether a role may check and save a person's booking on a project (ADR-1500): the
+ * `role >= SCHEDULER` floor `POST /allocations/` applies. As with
+ * {@link canAuthorDependencies}, `null` is `false`, and a caller that knows the role
+ * read FAILED must OR that in rather than take it as a refusal.
+ */
+export function canBookPeople(role: number | null | undefined): boolean {
+  return role != null && role >= ROLE_SCHEDULER;
+}
+
+/**
  * May this reader mutate **this row**? (web rule 302, #2961, extended #2960)
  *
  * Three inputs, and the order matters:

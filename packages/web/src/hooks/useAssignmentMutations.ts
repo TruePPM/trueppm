@@ -2,7 +2,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast/toast';
 import type { TaskAssignment } from '@/types';
+import type { AssignmentCheck } from '@/api/types';
 import type { CapacitySource } from '@/features/resource/resourceUtils';
+import {
+  allocationRefusalVerdict,
+  assignmentCheckKey,
+  type AssignmentProposal,
+} from './useAllocation';
 
 interface ApiTaskResource {
   id: string;
@@ -55,6 +61,38 @@ export interface AddAssignmentResult {
   warnings: AssignmentWarning[];
 }
 
+/**
+ * The ceiling fields of an assignment write. Always sent: leaving `accept_overage` out
+ * makes the server save over the ceiling with only a warning.
+ */
+export function ceilingFields(overageReason: string | undefined) {
+  return overageReason
+    ? { accept_overage: true, reason: overageReason }
+    : { accept_overage: false };
+}
+
+/**
+ * Show a refused save as a check that broke. The server judges again on save, so it can
+ * refuse after a clean check; writing its verdict under the check's own key means whoever
+ * shows that check shows the conflict, with no second code path.
+ *
+ * @returns Whether the failure was a ceiling refusal.
+ */
+export function useCeilingRefusal() {
+  const queryClient = useQueryClient();
+  return (error: unknown, proposal: AssignmentProposal): boolean => {
+    const verdict = allocationRefusalVerdict(error);
+    if (!verdict) return false;
+    queryClient.setQueryData<AssignmentCheck>(assignmentCheckKey(proposal), {
+      judged: true,
+      not_judged_reason: null,
+      proposed_pct: Math.round(proposal.units * 100),
+      verdict,
+    });
+    return true;
+  };
+}
+
 // ---------------------------------------------------------------------------
 // useAddAssignment — POST /api/v1/task-resources/
 // ---------------------------------------------------------------------------
@@ -63,18 +101,22 @@ export interface AddAssignmentPayload {
   taskId: string;
   resourceId: string;
   units: number;
+  /** Why this may go over the person's ceiling. Without it, such a save is refused. */
+  overageReason?: string;
 }
 
 /** POST /api/v1/task-resources/ — assign a resource to a task at a given allocation percentage. */
 export function useAddAssignment(projectId: string) {
   const queryClient = useQueryClient();
+  const showRefusal = useCeilingRefusal();
 
   return useMutation<AddAssignmentResult, Error, AddAssignmentPayload>({
-    mutationFn: async ({ taskId, resourceId, units }: AddAssignmentPayload) => {
+    mutationFn: async ({ taskId, resourceId, units, overageReason }: AddAssignmentPayload) => {
       const res = await apiClient.post<ApiTaskResourceWithWarnings>('/task-resources/', {
         task: taskId,
         resource: resourceId,
         units,
+        ...ceilingFields(overageReason),
       });
       return {
         assignment: mapAssignment(res.data),
@@ -88,7 +130,10 @@ export function useAddAssignment(projectId: string) {
     // The combobox closes in the caller's onSettled regardless of outcome, so a
     // failed add would otherwise vanish with no signal. Fire an explicit error
     // toast so the user knows the resource was not assigned (issue 1631).
-    onError: () => {
+    onError: (error, { taskId, resourceId, units }) => {
+      if (showRefusal(error, { project: projectId, task: taskId, resource: resourceId, units })) {
+        return;
+      }
       toast.error("Couldn't add the resource — try again.");
     },
   });
@@ -100,7 +145,10 @@ export function useAddAssignment(projectId: string) {
 
 export interface UpdateAssignmentPayload {
   id: string;
+  resourceId: string;
   units: number;
+  /** Why this may go over the person's ceiling. Without it, such a save is refused. */
+  overageReason?: string;
 }
 
 /**
@@ -109,10 +157,14 @@ export interface UpdateAssignmentPayload {
  */
 export function useUpdateAssignment(taskId: string, projectId: string) {
   const queryClient = useQueryClient();
+  const showRefusal = useCeilingRefusal();
 
   return useMutation({
-    mutationFn: async ({ id, units }: UpdateAssignmentPayload) => {
-      const res = await apiClient.patch<ApiTaskResource>(`/task-resources/${id}/`, { units });
+    mutationFn: async ({ id, units, overageReason }: UpdateAssignmentPayload) => {
+      const res = await apiClient.patch<ApiTaskResource>(`/task-resources/${id}/`, {
+        units,
+        ...ceilingFields(overageReason),
+      });
       return mapAssignment(res.data);
     },
     onMutate: async ({ id, units }) => {
@@ -124,9 +176,12 @@ export function useUpdateAssignment(taskId: string, projectId: string) {
       );
       return { snapshot };
     },
-    onError: (_err, _vars, context) => {
+    onError: (error, { resourceId, units }, context) => {
       if (context?.snapshot !== undefined) {
         queryClient.setQueryData(['task-assignments', taskId], context.snapshot);
+      }
+      if (showRefusal(error, { project: projectId, task: taskId, resource: resourceId, units })) {
+        return;
       }
       toast.error("Couldn't update the allocation — try again.");
     },

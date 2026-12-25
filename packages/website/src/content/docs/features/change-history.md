@@ -107,7 +107,7 @@ that merges non-diff activity into the same feed:
 | `attachments` | `attachment_uploaded` |
 | `schedule` | `cpm_recalculated`, `baseline_drift_detected` (system events, `actor_id` and `actor_name` are `null`) |
 | `risks` | `risk_linked`, `risk_unlinked` |
-| `resources` | `assignee_added`, `assignee_removed`, `assignee_units_changed`; from 0.5, below Admin the assigned person's name will read `Hidden` and the resource id will be omitted |
+| `resources` | `assignee_added`, `assignee_removed`, `assignee_units_changed`; from 0.5, below Admin the assigned person's name will read `Hidden` and the resource id will be omitted. From 0.5, an assignment saved over the person's ceiling will carry `overage` (`week` and `reason`), returned to the Resource Manager role and above |
 | `dependencies` | `dependency_added`, `dependency_removed` |
 | `all` | all of the above |
 

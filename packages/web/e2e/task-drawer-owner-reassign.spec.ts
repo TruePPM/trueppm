@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures/coverage';
-import { setupCatchAll } from './fixtures';
+import { mockAssignmentCheck, setupCatchAll } from './fixtures';
 import { setupTaskStore, type TaskStoreHandle } from './fixtures/task-store';
 
 /**
@@ -131,6 +131,7 @@ async function setup(page: import('@playwright/test').Page) {
   // Catch-all FIRST so an unmocked endpoint returns a typed 404 instead of a 401
   // that tears the session down (#2366). Routes registered below win.
   await setupCatchAll(page);
+  await mockAssignmentCheck(page);
 
   const project = {
     id: PROJECT_ID,
@@ -181,7 +182,7 @@ test.describe('Task drawer Owner after a reassignment (#5354)', () => {
     const assignees = drawer.getByRole('region', { name: 'Assignees' });
     await assignees.getByRole('button', { name: /Add resource/i }).click();
     await drawer.getByRole('option', { name: 'Alex Rivera' }).click();
-    await expect(assignees.getByText('Alex Rivera')).toBeVisible();
+    await expect(assignees.getByText('Alex Rivera', { exact: true })).toBeVisible();
     await assignees.getByRole('button', { name: 'Remove Clara Mendes from task' }).click();
     await expect(assignees.getByText('Clara Mendes')).toHaveCount(0);
 
@@ -192,4 +193,30 @@ test.describe('Task drawer Owner after a reassignment (#5354)', () => {
     await expect(owner).toContainText('Alex Rivera');
     await expect(owner).not.toContainText('Clara Mendes');
   });
+});
+
+test('on a phone the ceiling warning is a sheet over the drawer, and closing it keeps both', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await mockAssignmentCheck(page, { loadFor: (pct) => pct + 30 });
+  const store = await setupTaskStore(page, { tasks: [TASK] });
+  await setupAssignments(page, store);
+  await page.goto(`${BASE_URL}/grid?task=${TASK.id}`);
+  const drawer = page.getByRole('dialog', { name: new RegExp(TASK.name) });
+  await drawer.getByRole('button', { name: /Add resource/i }).click();
+  await drawer.getByRole('option', { name: /Alex Rivera/ }).click();
+
+  const sheet = page.getByRole('dialog', { name: 'Over the ceiling: Alex Rivera' });
+  await expect(sheet.getByRole('button', { name: 'Save over the ceiling' })).toBeVisible();
+  await expect(sheet.getByRole('alert')).toContainText('130% against a ceiling of 100%');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole('button', { name: 'Review' }).click();
+  await sheet.getByLabel(/why is this OK/).fill('Cover for leave');
+  await sheet.getByRole('button', { name: 'Save over the ceiling' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(drawer.getByRole('spinbutton', { name: /for Alex Rivera/ })).toBeVisible();
 });

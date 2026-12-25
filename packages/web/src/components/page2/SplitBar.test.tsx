@@ -21,4 +21,21 @@ describe('SplitBar', () => {
     expect(segment(container, 'this')).toBe('62.5%');
     expect(screen.getByText(/This project 100% · Other projects 60%/)).toBeInTheDocument();
   });
+
+  it('names each share it is given and marks a withheld one without a size', () => {
+    const { container } = render(
+      <SplitBar
+        shares={[
+          { label: 'This project', pct: 60, tone: 'this' },
+          { label: 'Apollo', pct: 90, tone: 'other' },
+          { label: 'Other work', pct: null, tone: 'other' },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByText('This project 60% · Apollo 90% · Other work withheld'),
+    ).toBeInTheDocument();
+    expect(segment(container, 'this')).toBe('40%');
+    expect(segment(container, 'withheld')).toBe('');
+  });
 });

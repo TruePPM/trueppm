@@ -2878,6 +2878,12 @@ SPECTACULAR_SETTINGS = {
         # #4806: the allocation verdict's `reason` / `peak_reason` (a figure left
         # out because it includes load the caller may not read).
         "AllocationWithheldReasonEnum": ["withheld"],
+        "AssignmentNotJudgedReasonEnum": [
+            "not_on_your_roster",
+            "no_upcoming_dates",
+            "not_counted",
+            "window_too_long",
+        ],
         "StateEnum": "trueppm_api.apps.projects.models.SprintState",
         "PurgeRunStateEnum": "trueppm_api.apps.observability.models.PurgeRun.State",
         "PurgeRunTriggerEnum": "trueppm_api.apps.observability.models.PurgeRun.Trigger",

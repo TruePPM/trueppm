@@ -101,7 +101,74 @@ results.
   `0.5` for half their capacity). Assigning someone who isn't yet on the roster adds them
   automatically.
 
-![The Team roster tab listing each person with role and availability](../../../assets/screenshots/resources-roster.webp)
+![The Team roster tab in 0.4, listing each person with role and availability](../../../assets/screenshots/resources-roster.webp)
+
+### Booking people from the Team tab
+
+:::note[Ships in 0.5]
+Booking from the Team tab ships in 0.5. In 0.4 the roster shows each person's role, skills
+and availability, as in the picture above, and there is no booking.
+:::
+
+From 0.5 the project's **Team > Roster** page will show, for each person:
+
+- **This project**: the share of their full time booked here, with − and + to change it in
+  steps of 5%.
+- **Dates**: the first and last day of the booking. Select them to change the dates.
+- **Fullest week**: a bar and a line of text naming each share in the week that is furthest
+  over the person's ceiling, or closest to it, over the next eight weeks.
+- **Ceiling**: the most they can carry that week, from their max units or a lower
+  [workspace availability](#workspace-availability).
+- **Peak**: their load that week, marked **▲** and **Over** when it is above the ceiling.
+
+Someone with no booking is offered the eight weeks shown. To book or change a booking:
+
+1. Change the share or the dates. Nothing is saved yet. TruePPM checks the change and says
+   whether it fits.
+2. If it fits, select **Save booking**. At 0% the button reads **Remove booking**.
+3. If a week breaks, the row shows which one, what it comes to and what adds up to it. You
+   can take **shorter dates** or **later dates** if some fit, which are checked again before
+   you save, or type a reason and select **Save over the ceiling**. On a phone this opens as a
+   sheet from the bottom of the screen.
+
+If the check cannot run, or the save is refused, your change stays on the row and nothing
+is saved over the ceiling. The rules behind the verdict are in
+[Checking an allocation before you save it](#checking-an-allocation-before-you-save-it).
+
+Booking and seeing load need the **Resource Manager** role or above. Everyone else on the
+project will see the booked share and dates, and **Withheld** for load, ceiling and peak.
+A Resource Manager also sees **withheld** where a figure includes work on a project whose
+load they cannot read. It never means zero. On an archived project bookings can be read but
+not changed.
+
+### Checking load as you assign
+
+:::note[Ships in 0.5]
+The check before an assignment is saved ships in 0.5. In 0.4 an assignment saves first and
+an over-allocation is shown afterwards.
+:::
+
+From 0.5 TruePPM will check a person's load on every project before it saves an assignment.
+This applies wherever you give a task to a person with a percentage: the task panel (opened
+from the schedule, board, grid or sprints), the task form, and a bar on **Team > Allocation**.
+
+- **It fits.** The assignment saves, and the panel says what their fullest week comes to.
+- **It goes over their ceiling.** Nothing is saved. The picker shows the first week that
+  breaks, what it comes to and what adds up to it. Give a reason and select **Save over the
+  ceiling**, or cancel. The task form has its own Save, so there the button reads **Accept the
+  overage**. The reason is kept in the task's activity. On a phone this opens as a sheet from
+  the bottom of the screen.
+- **Load not checked.** The assignment saves, and the message says why there was no answer:
+  the person isn't on the roster of a project where you can see load, the task has no
+  scheduled days left, it is a kind of task that adds no load, or it runs longer than the
+  check covers. It does not mean the person has room. A new task is not checked in the task
+  form, because it has no scheduled dates until it is saved.
+- **The check could not run.** Your change is held, and you can check again.
+
+Assigning needs the **Resource Manager** role or above. These are not checked, and save and
+warn as before: naming people while typing a schedule row, pasting rows, adding an owner to
+several rows with bulk edit, using **Copy assignees** after duplicating rows, and importing a
+file.
 
 ## Assignments across projects
 
@@ -182,6 +249,10 @@ row in the Utilization grid, the Team heatmap and its cell drawer, the allocatio
 timeline and the program Resources tab also carries a **▲**. So do the warning
 shown after you assign someone and the over-allocated chip on a task. In 0.4 some
 of these views mark it with a color or a dot alone.
+
+The skill warning stays soft. Over-allocation will also be
+[checked before the assignment is saved](#checking-load-as-you-assign) in the web app, where
+going over someone's ceiling needs a reason.
 :::
 
 ## Team utilization on the project Overview
@@ -419,8 +490,9 @@ which covers one sprint on one project; the
 ## Checking an allocation before you save it
 
 :::note[Ships in 0.5]
-Bookings and the allocation check, `POST /api/v1/allocations/`, ship in 0.5, in
-the API and MCP server only, not the web app. In 0.4 there is no booking: you set a roster entry's capacity
+Bookings and the allocation check, `POST /api/v1/allocations/`, ship in 0.5. In the web app
+you book people [from the Team tab](#booking-people-from-the-team-tab) and
+[check load as you assign](#checking-load-as-you-assign); the check is also in the API and MCP server. In 0.4 there is no booking: you set a roster entry's capacity
 override or assign task units, and you see over-allocation after saving.
 :::
 
@@ -460,7 +532,7 @@ includes it (that week's load, the peak, a resolution's peak) is empty and marke
 `withheld`. This is not a privacy guarantee: because the check answers whether a
 booking fits, load you cannot see can be inferred from repeated checks.
 
-Bookings count only in this check. The people load view, project utilization and
+Bookings count only in this check, the assignment check and the roster load below. The people load view, project utilization and
 sprint capacity read assigned task units, not bookings, so a booking with no tasks
 behind it does not show there.
 
@@ -473,7 +545,20 @@ project is named only if they are a member of it). If the check
 cannot run, nothing is saved. Checking, saving and accepting all need the
 **Resource Manager** role or above on the project.
 
-The ceiling is enforced on bookings only. Assigning task units still warns and saves.
+**Assigning a task.** `GET /api/v1/projects/{id}/assignment-check/` will give the same verdict
+for assigning a person to a task, over the task's remaining scheduled days: the load they
+have now, the load they would have, their ceiling and the first week that breaks. Anyone who
+can assign people on the project can ask. An assignment is held against the ceiling only when
+the request asks for it, and it can then be saved over the ceiling with a reason, which is
+recorded in the task's activity. Otherwise assigning task units still warns and saves. Some
+assignments are not judged, and the answer says why: the person is on no roster you manage,
+the task has no days left on the schedule, or it is a task that adds no load.
+
+**The whole roster.** `GET /api/v1/projects/{id}/roster-load/` will list every person on a
+project's roster with their booking there, their ceiling, their fullest week and what adds up
+to it, over eight weeks from this Monday unless you ask for others. Every project member can
+read it and see the bookings. Load, ceilings and the over flag are for the Resource Manager
+role and above, and follow the same rules about work on other projects as the check.
 
 **Agents.** A read-only agent token will be able to ask whether a booking fits, through
 `GET /api/v1/projects/{id}/allocation-check/` or the MCP tool `get_allocation_check`. It

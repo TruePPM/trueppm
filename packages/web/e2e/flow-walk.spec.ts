@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from './fixtures/coverage';
-import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { mockAssignmentCheck, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { paletteDialog, paletteSearch } from './fixtures/command-palette';
 import {
   Walk,
@@ -183,6 +183,7 @@ async function open(page: Page, path: string) {
   });
   const store = await setupTaskStore(page, { tasks: TASKS });
   await setupAssignments(page, store);
+  await mockAssignmentCheck(page);
   await page.goto(`${BASE}${path}`);
   return store;
 }
@@ -248,7 +249,7 @@ for (const size of [
       const walk = new Walk(page, 'reassign a task');
       await walk.click(assignees.getByRole('button', { name: /Add resource/i }));
       await walk.click(drawer.getByRole('option', { name: ME.resource_name }));
-      await expect(assignees.getByText(ME.resource_name)).toBeVisible();
+      await expect(assignees.getByText(ME.resource_name, { exact: true })).toBeVisible();
       await walk.click(
         assignees.getByRole('button', { name: `Remove ${PRIYA.resource_name} from task` }),
       );

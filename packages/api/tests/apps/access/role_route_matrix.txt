@@ -337,7 +337,9 @@
 --+++++  GET api/v1/projects/<str:pk>/schedule/driving-chain/::get
 --+++++  GET api/v1/projects/<str:pk>/schedule/feasibility/::get
 ----+++  GET api/v1/projects/<uuid:pk>/allocation-check/::get
+----+++  GET api/v1/projects/<uuid:pk>/assignment-check/::get
 --+++++  GET api/v1/projects/<uuid:pk>/notification-preferences/::get
+--+++++  GET api/v1/projects/<uuid:pk>/roster-load/::get
 -++++++  GET api/v1/projects/<uuid:pk>/sync/::get
 --+++++  GET api/v1/projects/<uuid:project_pk>/expenses/::list
 --+++++  GET api/v1/projects/<uuid:project_pk>/expenses/<uuid:pk>/::retrieve

@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures/coverage';
-import { setupCatchAll } from './fixtures';
+import { mockAssignmentCheck, setupCatchAll } from './fixtures';
 
 /**
  * Wave 6 — Resource allocation timeline (issue #164, ADR-0031).
@@ -359,8 +359,32 @@ test.describe('Timeline golden path', () => {
 test.describe('Inline allocation editing', () => {
   test.beforeEach(async ({ page }) => {
     await setup(page);
+    await mockAssignmentCheck(page);
     await page.goto(`/projects/${PROJECT_ID}/resources/allocation`);
     await expect(page.getByText('Alice Kim')).toBeVisible({ timeout: 10_000 });
+  });
+
+  test('an allocation over the ceiling saves only with a reason', async ({ page }) => {
+    await mockAssignmentCheck(page, { loadFor: (pct) => pct + 40 });
+    let saved: Record<string, unknown> | null = null;
+    await page.route('**/api/v1/task-resources/asgn-3/', (r) => {
+      saved = r.request().postDataJSON() as Record<string, unknown>;
+      return r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ units: '0.75' }),
+      });
+    });
+    await page.getByRole('button', { name: /Edit allocation for Backend API/i }).click();
+    const popover = page.getByRole('dialog', { name: /Edit allocation for Backend API/i });
+    await popover.getByRole('spinbutton', { name: /Allocation/i }).fill('75');
+    await expect(popover.getByRole('alert')).toContainText('115% against a ceiling of 100%');
+    await expect(popover.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    // The whole panel is reachable, although the timeline clips its own rows.
+    await popover.getByLabel(/why is this OK/).fill('Agreed with Bob');
+    await popover.getByRole('button', { name: 'Save over the ceiling' }).click();
+    await expect(popover).toHaveCount(0);
+    expect(saved).toEqual({ units: 0.75, accept_overage: true, reason: 'Agreed with Bob' });
   });
 
   test('clicking a task bar opens the allocation popover', async ({ page }) => {

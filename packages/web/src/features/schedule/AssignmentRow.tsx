@@ -1,9 +1,12 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { TaskAssignment } from '@/types';
+import { useReportComposerDirty } from './ComposerDirtyContext';
 
 export interface AssignmentRowProps {
   assignment: TaskAssignment;
   onUnitsChange: (decimal: number) => void;
+  /** The entered allocation while it is held for a capacity check, not saved yet. */
+  heldUnits?: number;
   onRemove: () => void;
   isUpdating: boolean;
   isRemoving: boolean;
@@ -15,6 +18,7 @@ export interface AssignmentRowProps {
 export function AssignmentRow({
   assignment,
   onUnitsChange,
+  heldUnits,
   onRemove,
   isUpdating,
   isRemoving,
@@ -25,16 +29,22 @@ export function AssignmentRow({
 
   // Sync draft when the server value changes (e.g. after optimistic rollback)
   const serverPct = Math.round(assignment.units * 100);
+  // Unsaved from the first keystroke, not from blur: clicking the drawer's close button
+  // blurs and clicks in one gesture, and a report made on blur arrives after the click
+  // has already been handled. `edited` keeps a remote change to an untouched row clean.
+  const [edited, setEdited] = useState(false);
+  useReportComposerDirty(edited && draft !== String(serverPct));
 
   function commitDraft() {
     const parsed = Number.parseInt(draft, 10);
     if (Number.isNaN(parsed) || parsed < 1 || parsed > 200) {
       // Revert to current server value
       setDraft(String(serverPct));
+      if (heldUnits !== undefined) onUnitsChange(assignment.units);
       return;
     }
     const decimal = parsed / 100;
-    if (decimal !== assignment.units) {
+    if (decimal !== (heldUnits ?? assignment.units)) {
       onUnitsChange(decimal);
     }
   }
@@ -72,12 +82,16 @@ export function AssignmentRow({
           {/* Units input — integer percent */}
           <input
             type="number"
+            data-assignment-units={assignment.id}
             min={1}
             max={200}
             value={draft}
             disabled={isDisabled}
             aria-label={`Allocation percent for ${assignment.resourceName}`}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setEdited(true);
+            }}
             onBlur={commitDraft}
             onKeyDown={handleKeyDown}
             className="w-14 text-xs text-center border border-neutral-border rounded-control px-1.5 py-1

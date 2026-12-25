@@ -8,6 +8,16 @@ import {
   useRemoveAssignment,
   type AssignmentWarning,
 } from '@/hooks/useAssignmentMutations';
+import { AssignmentCheckNotice } from '@/features/allocation/AssignmentCheckNotice';
+import { fitsText, notCheckedText } from '@/features/allocation/verdictText';
+import {
+  allocationRefusalVerdict,
+  checkBreaks,
+  useAssignmentChecks,
+  type AssignmentCheckState,
+} from '@/hooks/useAllocation';
+import type { TaskAssignment } from '@/types';
+import { useReportComposerDirty } from './ComposerDirtyContext';
 import { AssignmentSkeleton } from './AssignmentSkeleton';
 import { AssignmentRow } from './AssignmentRow';
 import { ResourceSearchCombobox } from './ResourceSearchCombobox';
@@ -20,6 +30,25 @@ export interface ResourceAssignmentSectionProps {
   canEdit?: boolean;
 }
 
+/** An add or a changed allocation that is being checked. Nothing is saved until it passes. */
+interface HeldAssignment {
+  /** Unset for a new assignment. */
+  assignmentId?: string;
+  resourceId: string;
+  resourceName: string;
+  units: number;
+}
+
+/** What the check found, kept on screen after the save it allowed. */
+function savedText(held: HeldAssignment, check: AssignmentCheckState): string {
+  const { result } = check;
+  if (!result) return '';
+  const found = result.verdict
+    ? fitsText(result.verdict)
+    : notCheckedText(held.resourceName, result.not_judged_reason);
+  return `Saved ${held.resourceName} at ${Math.round(held.units * 100)}%. ${found}`;
+}
+
 export function ResourceAssignmentSection({
   taskId,
   projectId,
@@ -28,36 +57,127 @@ export function ResourceAssignmentSection({
   const [showSearch, setShowSearch] = useState(false);
   const [overallocationWarning, setOverallocationWarning] = useState<AssignmentWarning | null>(null);
   const [skillMismatchWarning, setSkillMismatchWarning] = useState<AssignmentWarning | null>(null);
+  const [held, setHeld] = useState<HeldAssignment | null>(null);
+  const [savedNote, setSavedNote] = useState('');
+  // Bumped to put a row's input back to the saved allocation.
+  const [resetCount, setResetCount] = useState(0);
   const addResourceButtonRef = useRef<HTMLButtonElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  /** The held change already sent, so one clean check saves once. */
+  const sentRef = useRef<HeldAssignment | null>(null);
 
-  // Reset search state and warnings when task changes
-  useEffect(() => {
-    setShowSearch(false);
-    setOverallocationWarning(null);
-    setSkillMismatchWarning(null);
-  }, [taskId]);
+  // A held change exists only here until its check returns, so leaving the task has to
+  // ask first. Discarding drops it, even if the check would have allowed it: the person
+  // was told it is unsaved. The host keys this section by task, so none carries over.
+  useReportComposerDirty(held !== null);
 
   const { data: assignments, isLoading } = useTaskAssignments(taskId);
   const addAssignment = useAddAssignment(projectId);
   const updateAssignment = useUpdateAssignment(taskId, projectId);
   const removeAssignment = useRemoveAssignment(taskId, projectId);
 
-  function handleSelectResource(resourceId: string, _resourceName: string) {
+  const [check] = useAssignmentChecks(
+    held
+      ? [{ project: projectId, task: taskId, resource: held.resourceId, units: held.units }]
+      : [],
+    0,
+  );
+  const saving = addAssignment.isPending || updateAssignment.isPending;
+
+  function hold(change: HeldAssignment) {
+    if (saving) return;
+    setHeld(change);
+    setSavedNote('');
+  }
+
+  function focusAfter(change: HeldAssignment) {
+    setTimeout(() => {
+      const target = change.assignmentId
+        ? sectionRef.current?.querySelector<HTMLElement>(
+            `[data-assignment-units="${change.assignmentId}"]`,
+          )
+        : addResourceButtonRef.current;
+      // The check's answer scrolls itself into view; focus must not pull away from it.
+      target?.focus({ preventScroll: true });
+    }, 50);
+  }
+
+  function cancelHeld() {
+    if (!held) return;
+    setHeld(null);
+    setResetCount((n) => n + 1);
+    focusAfter(held);
+  }
+
+  function save(change: HeldAssignment, overageReason?: string) {
+    const { assignmentId, resourceId, units } = change;
+    const note = check && !overageReason ? savedText(change, check) : '';
+    // A refusal keeps the change held: its verdict arrives as the check's new answer.
+    // Any other failure has its own toast, and the change goes back to what is saved.
+    const onError = (error: Error) => {
+      if (allocationRefusalVerdict(error)) return;
+      setHeld(null);
+      setResetCount((n) => n + 1);
+    };
+    if (assignmentId) {
+      updateAssignment.mutate(
+        { id: assignmentId, resourceId, units, overageReason },
+        {
+          onSuccess: () => {
+            setHeld(null);
+            setSavedNote(note);
+          },
+          onError,
+        },
+      );
+      return;
+    }
     addAssignment.mutate(
-      { taskId, resourceId, units: 1.0 },
+      { taskId, resourceId, units, overageReason },
       {
         onSuccess: ({ warnings }) => {
-          // Surface warnings inline — assignments are saved regardless.
-          setOverallocationWarning(warnings.find((w) => w.code === 'resource_overallocated') ?? null);
+          setHeld(null);
+          const overallocated = warnings.find((w) => w.code === 'resource_overallocated') ?? null;
+          // Someone who has just accepted the overage does not need it reported back.
+          setOverallocationWarning(overageReason ? null : overallocated);
           setSkillMismatchWarning(warnings.find((w) => w.code === 'skill_mismatch') ?? null);
+          setSavedNote(overallocated ? '' : note);
         },
-        onSettled: () => {
-          setShowSearch(false);
-          // Restore focus to the "Add resource" button
-          setTimeout(() => addResourceButtonRef.current?.focus(), 50);
-        },
+        onError,
       },
     );
+  }
+
+  // Picking a person or committing a number is the decision to save, so a check that finds
+  // nothing over the ceiling saves without another click.
+  useEffect(() => {
+    if (!held || !check?.result || checkBreaks(check) || sentRef.current === held) return;
+    sentRef.current = held;
+    save(held);
+    // `save` is rebuilt every render; the ref is what makes this run once per change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held, check?.result]);
+
+  function handleSelectResource(resourceId: string, resourceName: string) {
+    setShowSearch(false);
+    setOverallocationWarning(null);
+    setSkillMismatchWarning(null);
+    const change = { resourceId, resourceName, units: 1 };
+    hold(change);
+    focusAfter(change);
+  }
+
+  function handleUnits(assignment: TaskAssignment, units: number) {
+    if (units === assignment.units) {
+      setHeld(null);
+      return;
+    }
+    hold({
+      assignmentId: assignment.id,
+      resourceId: assignment.resourceId,
+      resourceName: assignment.resourceName,
+      units,
+    });
   }
 
   function handleDismiss() {
@@ -66,7 +186,7 @@ export function ResourceAssignmentSection({
   }
 
   return (
-    <section aria-label="Assignees">
+    <section ref={sectionRef} aria-label="Assignees">
       <h3 className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary mb-2">
         Assignees
       </h3>
@@ -81,13 +201,14 @@ export function ResourceAssignmentSection({
 
           {assignments?.map((assignment) => (
             <AssignmentRow
-              key={assignment.id}
+              key={`${assignment.id}-${resetCount}`}
               assignment={assignment}
-              onUnitsChange={(decimal) =>
-                updateAssignment.mutate({ id: assignment.id, units: decimal })
-              }
+              onUnitsChange={(decimal) => handleUnits(assignment, decimal)}
+              heldUnits={held?.assignmentId === assignment.id ? held.units : undefined}
               onRemove={() => {
                 removeAssignment.mutate(assignment.id);
+                if (held?.assignmentId === assignment.id) setHeld(null);
+                setSavedNote('');
                 // Clear warnings for this resource when the assignment is removed.
                 if (overallocationWarning?.resource_id === assignment.resourceId) {
                   setOverallocationWarning(null);
@@ -96,10 +217,9 @@ export function ResourceAssignmentSection({
                   setSkillMismatchWarning(null);
                 }
               }}
-              isUpdating={
-                updateAssignment.isPending &&
-                (updateAssignment.variables as { id: string } | undefined)?.id === assignment.id
-              }
+              // One change is held at a time: a second row edited meanwhile would show a
+              // number that was never checked or saved.
+              isUpdating={saving || (held !== null && held.assignmentId !== assignment.id)}
               isRemoving={
                 removeAssignment.isPending &&
                 removeAssignment.variables === assignment.id
@@ -107,6 +227,17 @@ export function ResourceAssignmentSection({
               readOnly={!canEdit}
             />
           ))}
+
+          {canEdit && (
+            <AssignmentCheckNotice
+              check={check}
+              personName={held?.resourceName ?? ''}
+              idleText={savedNote}
+              busy={saving}
+              onAccept={(reason) => held && save(held, reason)}
+              onCancel={cancelHeld}
+            />
+          )}
 
           {/* Overallocation warning — shown after a successful add when the resource
               is over capacity. Assignment is saved; this is informational only. */}
@@ -142,11 +273,15 @@ export function ResourceAssignmentSection({
           <button
             ref={addResourceButtonRef}
             type="button"
-            onClick={() => setShowSearch(true)}
-            disabled={addAssignment.isPending}
+            // aria-disabled: focus returns here while a pick is checked, and a disabled
+            // button cannot hold it.
+            aria-disabled={saving || held !== null || undefined}
+            onClick={() => {
+              if (!saving && held === null) setShowSearch(true);
+            }}
             className="h-7 px-3 rounded-control text-xs border border-neutral-border
               text-neutral-text-secondary hover:text-neutral-text-primary hover:border-brand-primary
-              disabled:opacity-40 disabled:cursor-not-allowed
+              aria-disabled:opacity-40 aria-disabled:cursor-not-allowed
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           >
             + Add resource
