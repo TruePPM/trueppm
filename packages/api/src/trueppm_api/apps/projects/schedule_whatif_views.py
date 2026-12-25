@@ -97,11 +97,20 @@ class WhatIfPeopleLoadSerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "`full` for a Scheduler or above whose team shares the `capacity` signal "
             "with them (scope: every project they may read load on). `count_only` "
-            "otherwise: the count covers this project's bookings and `items` is empty."
+            "otherwise: the count covers this project's bookings and `items` is empty. "
+            "For an agent token, load on projects closed to agent reads is not counted. "
+            "When that leaves out a project where the caller is Scheduler or above, and the "
+            "moved tasks have people booked, the move comes back as `review` with "
+            "`people_load_unchecked`."
         ),
     )
     over_allocated_count = serializers.IntegerField(
-        help_text="Moved tasks' people over 100% in at least one affected week."
+        help_text=(
+            "Moved tasks' people over 100% in at least one affected week. For an agent "
+            "token, load on projects closed to agent reads is not counted. When that leaves "
+            "out a project where the caller is Scheduler or above, and the moved tasks have "
+            "people booked, the move comes back as `review` with `people_load_unchecked`."
+        )
     )
     items = WhatIfLoadItemSerializer(many=True)
 
@@ -174,7 +183,10 @@ class WhatIfVerdictSerializer(serializers.Serializer[dict[str, Any]]):
             "Why the drop needs review; empty means it applies on release. "
             "`people_load_unchecked`: some load was not checked, because the caller "
             "sees a count over this project's bookings only, or because the moves "
-            "reach past the 26-week people-load horizon."
+            "reach past the 26-week people-load horizon. For an agent token, load on "
+            "projects closed to agent reads is not counted. When that leaves out a project "
+            "where the caller is Scheduler or above, and the moved tasks have people "
+            "booked, the move comes back as `review` with `people_load_unchecked`."
         ),
     )
     people_load = WhatIfPeopleLoadSerializer()

@@ -39,6 +39,7 @@ from trueppm_api.apps.projects.models import (
     Calendar,
     CalendarException,
     Dependency,
+    Program,
     Project,
     Sprint,
     SprintState,
@@ -175,7 +176,7 @@ class TestNeverPersists:
         )
 
 
-def _read_token(owner: Any) -> str:
+def _read_token(owner: Any, scope: str = SCOPE_MCP_READ) -> str:
     raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
     ApiToken.objects.create(
         owner=owner,
@@ -183,7 +184,7 @@ def _read_token(owner: Any) -> str:
         token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
         token_hash=sha256_hex(raw),
         created_by=owner,
-        scopes=[SCOPE_MCP_READ],
+        scopes=[scope],
         expires_at=timezone.now() + timedelta(days=30),
     )
     return raw
@@ -936,3 +937,126 @@ def test_input_hash_follows_the_dependencies_scope(
         resp = _post(agent, project, moves, mode="recompute")
         assert resp.status_code == 200, resp.content
         assert ("input_hash" in resp.data["_provenance"]) == (dependencies == "read")
+
+
+def _bearer(owner: Any, scope: str = SCOPE_MCP_READ) -> APIClient:
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {_read_token(owner, scope)}")
+    return c
+
+
+@pytest.mark.django_db
+class TestPeopleLoadScopeForAgents:
+    """An agent's load figures cover only the projects open to agent reads (ADR-0678)."""
+
+    def _world(self, viewer: Any, cal: Calendar) -> tuple[Project, Project, Task]:
+        home = _project(cal, viewer)
+        other = _project(cal, viewer)
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+        moved = _task(home, MONDAY, MONDAY + timedelta(days=4))
+        TaskResource.objects.create(task=moved, resource=alice, units="1.0")
+        booked = _task(other, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))
+        TaskResource.objects.create(task=booked, resource=alice, units="1.0")
+        return home, other, moved
+
+    def _verdict(self, client: APIClient, home: Project, moved: Task) -> tuple[Any, int, list[str]]:
+        move = _move(moved, NEXT_MONDAY, NEXT_MONDAY + timedelta(days=4))
+        resp = _post(client, home, [move])
+        assert resp.status_code == 200, resp.content
+        verdict = resp.json()["verdict"]
+        load = verdict["people_load"]
+        week = {i["week"]: i["load_pct"] for i in load["items"]}[NEXT_MONDAY.isoformat()]
+        reasons = verdict["review_reasons"]
+        assert verdict["commit_mode"] == ("review" if reasons else "apply")
+        return week, load["over_allocated_count"], reasons
+
+    @pytest.mark.parametrize("denied_at", ["project", "program"])
+    def test_a_project_closed_to_agents_is_not_counted_for_an_agent(
+        self, client: APIClient, viewer: Any, cal: Calendar, denied_at: str
+    ) -> None:
+        home, other, moved = self._world(viewer, cal)
+        if denied_at == "project":
+            Project.objects.filter(pk=other.pk).update(mcp_enabled=False)
+        else:
+            closed = Program.objects.create(name="Closed", mcp_enabled=False)
+            Project.objects.filter(pk=other.pk).update(program=closed)
+
+        # The person's own session first, so a cache shared across the two would show.
+        human = self._verdict(client, home, moved)
+        agent = self._verdict(_bearer(viewer), home, moved)
+
+        assert human[:2] == (200, 1)
+        assert "over_allocation" in human[2]
+        assert agent[:2] == (100, 0)
+        assert "over_allocation" not in agent[2]
+        assert "people_load_unchecked" not in human[2]
+        assert agent[2] == ["people_load_unchecked"]
+        # A full-access personal token is the person's own credential, not an agent.
+        assert self._verdict(_bearer(viewer, "api:full"), home, moved) == human
+
+    def test_closing_a_project_outside_the_capacity_scope_is_not_served_from_cache(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        """Its team hides ``capacity`` from the caller, so the load scope is the same
+        before and after closing it; only the narrowed flag tells the two apart."""
+        home = _project(cal, viewer)
+        other = _project(cal, viewer, role=Role.ADMIN)
+        alice = Resource.objects.create(name="Alice", max_units="1.0", calendar=cal)
+        moved = _task(home, MONDAY, MONDAY + timedelta(days=4))
+        TaskResource.objects.create(task=moved, resource=alice, units="1.0")
+        agent = _bearer(viewer)
+
+        assert "people_load_unchecked" not in self._verdict(agent, home, moved)[2]
+        Project.objects.filter(pk=other.pk).update(mcp_enabled=False)
+        assert "people_load_unchecked" in self._verdict(agent, home, moved)[2]
+        full = _bearer(viewer, "api:full")
+        assert "people_load_unchecked" not in self._verdict(full, home, moved)[2]
+
+    def test_an_open_project_still_counts_for_an_agent(self, viewer: Any, cal: Calendar) -> None:
+        home, _other, moved = self._world(viewer, cal)
+
+        assert self._verdict(_bearer(viewer), home, moved)[:2] == (200, 1)
+
+    def test_a_closed_project_of_someone_else_does_not_flag_the_load(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        from trueppm_api.apps.agents.models import AgentAction
+
+        home, _other, moved = self._world(viewer, cal)
+        stranger = _project(cal, None)
+        Project.objects.filter(pk=stranger.pk).update(mcp_enabled=False)
+
+        week, over, reasons = self._verdict(_bearer(viewer), home, moved)
+
+        assert (week, over) == (200, 1)
+        assert "people_load_unchecked" not in reasons
+        # The read is still recorded as consent-scoped.
+        assert "consent-scoped" in AgentAction.objects.get().summary
+
+    def test_the_audit_row_says_the_read_was_consent_scoped(
+        self, viewer: Any, cal: Calendar
+    ) -> None:
+        from trueppm_api.apps.agents.models import AgentAction
+
+        home, other, moved = self._world(viewer, cal)
+        Project.objects.filter(pk=other.pk).update(mcp_enabled=False)
+
+        self._verdict(_bearer(viewer), home, moved)
+
+        assert "consent-scoped" in AgentAction.objects.get().summary
+
+    @pytest.mark.parametrize("denied_at", ["project", "workspace"])
+    def test_an_agent_is_refused_when_the_asked_project_is_closed(
+        self, viewer: Any, cal: Calendar, denied_at: str
+    ) -> None:
+        home, _other, moved = self._world(viewer, cal)
+        if denied_at == "project":
+            Project.objects.filter(pk=home.pk).update(mcp_enabled=False)
+        else:
+            workspace = Workspace.load()
+            workspace.mcp_enabled = False
+            workspace.save()
+
+        resp = _post(_bearer(viewer), home, [_move(moved, NEXT_MONDAY, NEXT_MONDAY)])
+
+        assert resp.status_code == 403, resp.content
