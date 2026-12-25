@@ -199,6 +199,16 @@ def test_the_canary_is_live_for_its_legitimate_reader(
     assert CANARY in _get(assignee, f"/api/v1/tasks/{blocked_task.pk}/")
 
 
+@pytest.mark.parametrize("query", ["blocked=true", "blocked=true&ids_only=1"])
+def test_blocked_filter_matches_without_serving_the_canary(
+    query: str, project: Project, blocked_task: Task, owner: Any
+) -> None:
+    body = _get(owner, f"/api/v1/tasks/?project={project.pk}&{query}")
+
+    assert str(blocked_task.pk) in body
+    assert CANARY not in body
+
+
 def test_seed_exporter_omits_the_canary_for_a_non_reader(
     project: Project, blocked_task: Task, owner: Any, assignee: Any
 ) -> None:
@@ -309,6 +319,7 @@ _REVIEWED_FIELD_TOUCHPOINTS: dict[str, str] = {
     "apps/projects/standup_views.py": "standup view (sentinel: standup)",
     "apps/projects/structural_operation_services.py": "unrelated: undo_blocked_reason() helper",
     "apps/projects/structural_operation_views.py": "undo refusal wiring",
+    "apps/projects/task_filters.py": "reads emptiness only (sentinel: blocked filter)",
     "apps/projects/template_views.py": "unrelated: undo_blocked_reason ledger field",
     "apps/projects/views.py": "task write/rollup views",
     "apps/workspace/export.py": "BLOCKER_REASON_EXCLUDE — column dropped from archive",
