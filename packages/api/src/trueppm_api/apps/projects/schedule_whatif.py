@@ -662,7 +662,7 @@ _EXTERNAL_LINK_ROW = (
     "ROW(d.id, d.dep_type, d.lag, d.pending_acceptance, d.is_deleted, y.is_deleted, y.status, "
     "y.early_start, y.early_finish, y.scheduled_start, y.percent_complete, y.actual_start, "
     "y.actual_finish, y.milestone_at_day_end, y.milestone_link_on, "
-    "yp.program_id, yp.is_deleted, yp.lifecycle)"
+    "y.milestone_link_at_day_end, yp.program_id, yp.is_deleted, yp.lifecycle)"
 )
 _BOOKING_ROW = "b.id::text || ':' || b.resource_id::text || ':' || b.units::text"
 # ``calendar_id`` is nullable; a NULL would null the whole concatenation and

@@ -173,6 +173,7 @@ def _handed_back(task: Task, scheduled: Task) -> Task:
         task,
         live_day_end_on=scheduled.early_finish if scheduled.milestone_at_day_end else None,
         live_link_on=scheduled.milestone_link_on,
+        live_link_at_day_end=scheduled.milestone_link_at_day_end,
     )
 
 

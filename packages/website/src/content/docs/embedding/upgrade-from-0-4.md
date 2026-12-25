@@ -67,7 +67,7 @@ These change a date `schedule()` returns, with no change to your data. Run both 
 
 Completed work with recorded actuals is held at its recorded dates and never moves; the data-date cap above applies only to completed work with no recorded actuals.
 
-If you persist schedule output, two new fields round-trip it: persist `milestone_link_on` on every milestone and hand it back as `live_link_on` on a closed milestone, and hand `early_finish` back as `live_day_end_on` when `milestone_at_day_end` is true. Leaving them out is safe, but an edit to a completed predecessor's lag or recorded finish can then move a signed-off milestone's lagged successors by up to two working days. See [the Django guide](/embedding/django/#1-translate-django-models-to-scheduler-data-classes).
+If you persist schedule output, new fields round-trip it: persist `milestone_link_on` and `milestone_link_at_day_end` on every milestone and hand them back as `live_link_on` and `live_link_at_day_end` on a closed milestone, and hand `early_finish` back as `live_day_end_on` when `milestone_at_day_end` is true. Leaving them out is safe, but an edit to a completed predecessor's lag or recorded finish can then move a signed-off milestone's lagged successors by up to two working days, and closing a milestone that the project start holds can move a milestone linked right after it. See [the Django guide](/embedding/django/#1-translate-django-models-to-scheduler-data-classes).
 
 ## 4. Checklist
 

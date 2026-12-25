@@ -116,6 +116,7 @@ TASK_FIELDS: Mapping[str, Any] = {
     "calendar_id": KEEP,
     "live_day_end_on": KEEP,
     "live_link_on": KEEP,
+    "live_link_at_day_end": KEEP,
     "zero_remaining": KEEP,
     # Engine outputs (an input value is ignored and recomputed).
     "early_start": KEEP,
@@ -128,6 +129,7 @@ TASK_FIELDS: Mapping[str, Any] = {
     "scheduled_start": KEEP,
     "milestone_at_day_end": KEEP,
     "milestone_link_on": KEEP,
+    "milestone_link_at_day_end": KEEP,
     # Per-task estimates; Monte Carlo only, not a team signal.
     "optimistic_duration": KEEP,
     "most_likely_duration": KEEP,

@@ -96,6 +96,12 @@ def build_scheduler_project(django_project: Project) -> SchedulerProject:
                 if not t.duration and t.actual_finish is not None
                 else None
             ),
+            # The edge of the day that midnight was read on, handed back with it.
+            live_link_at_day_end=(
+                not t.duration
+                and t.actual_finish is not None
+                and t.milestone_link_at_day_end
+            ),
         )
         for t in db_tasks
     ]
@@ -130,6 +136,7 @@ _RESULT_FIELDS = [
     "early_start", "early_finish", "late_start", "late_finish",
     "total_float", "free_float", "is_critical",
     "scheduled_start", "milestone_at_day_end", "milestone_link_on",
+    "milestone_link_at_day_end",
 ]
 
 
@@ -172,10 +179,19 @@ Three of the persisted outputs are not decoration:
   predecessor's lag or recorded finish can move the lagged successors of a
   signed-off milestone by up to two working days. The engine returns the
   hand-back unchanged, so the column is stable once the milestone is closed.
+- `milestone_link_at_day_end` (scheduler 0.5) says how that midnight is read: `True`
+  for the end of the day before it, `False` for the start of its own day. Persist it
+  with `milestone_link_on` and hand both back together, this one through
+  `live_link_at_day_end`. The midnight does not imply it. It matters for a milestone
+  held by the project start alone, which is shown on the project's first working day
+  but links from the earlier point its predecessors gave it: without it, closing that
+  milestone can move a milestone linked right after it from the end of one working day
+  to the start of the next.
 
 :::note[Ships in 0.5]
-`live_link_on` and `milestone_link_on` are added in the 0.5 scheduler. The 0.4
-scheduler has neither field and rejects neither: leave them out on 0.4.
+`live_link_on`, `milestone_link_on`, `live_link_at_day_end` and
+`milestone_link_at_day_end` are added in the 0.5 scheduler. The 0.4 scheduler has none
+of these fields: leave them out on 0.4.
 :::
 
 ## 2. Call the scheduler from a Celery task

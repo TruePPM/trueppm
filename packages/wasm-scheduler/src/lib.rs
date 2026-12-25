@@ -636,6 +636,8 @@ mod tests {
             live_day_end_on: None,
             live_link_on: None,
             milestone_link_on: None,
+            live_link_at_day_end: false,
+            milestone_link_at_day_end: false,
             zero_remaining: false,
             total_float: 0.0,
             free_float: 0.0,
@@ -1687,6 +1689,57 @@ mod tests {
         // Clamped into Sat..Mon 00:00.
         assert_eq!(run(0.0, d(3, 6), Some(d(3, 5))), d(3, 9));
         assert_eq!(run(0.0, d(3, 6), Some(d(3, 10))), d(3, 11));
+    }
+
+    /// A milestone the project start alone holds links from an earlier proposal read as
+    /// the end of a day, and closing it keeps that edge when it is handed back. Start
+    /// Mon 01-05: `A -FS-2d-> M` links `M` from Sat 01-03 00:00, the end of Friday;
+    /// `N` (SF-linked, so no project start holds it) takes that midnight and edge, the
+    /// end of Fri 01-02. The midnight alone reads as a start: `N` on Mon 01-05.
+    /// Hand-computed; mirrors the Python
+    /// `CLOSED_ON_THE_START_DAY_AHEAD_OF_AN_SF_LINKED_MILESTONE`.
+    #[test]
+    fn test_closed_start_day_milestone_keeps_its_handed_back_link_edge() {
+        let d = |dd| NaiveDate::from_ymd_opt(2026, 1, dd).unwrap();
+        let run = |hand_back: Option<(NaiveDate, bool)>| {
+            let mut m = make_task("M", 0);
+            if let Some((link, at_day_end)) = hand_back {
+                m.percent_complete = 100.0;
+                m.actual_finish = Some(d(5));
+                m.live_link_on = Some(link);
+                m.live_link_at_day_end = at_day_end;
+            }
+            let project = Project {
+                id: "p".to_string(),
+                name: "p".to_string(),
+                start_date: d(5),
+                tasks: vec![make_task("A", 0), m, make_task("N", 0)],
+                dependencies: vec![
+                    Dependency {
+                        lag: -2.0 * 86400.0,
+                        ..dep("A", "M")
+                    },
+                    Dependency {
+                        dep_type: DependencyType::SF,
+                        ..dep("A", "N")
+                    },
+                    dep("M", "N"),
+                ],
+                calendar: Calendar::default(),
+                status_date: None,
+                calendars: None,
+                velocity_samples: None,
+                sprint_length_days: None,
+            };
+            let r = schedule_impl(&project).unwrap();
+            let n = r.tasks.iter().find(|t| t.id == "N").unwrap();
+            (n.early_start, n.milestone_at_day_end)
+        };
+        assert_eq!(run(None), (d(2), true));
+        assert_eq!(run(Some((d(3), true))), (d(2), true));
+        assert_eq!(run(Some((d(3), false))), (d(5), false));
+        // Clamped down to the recorded day, it is that day's start.
+        assert_eq!(run(Some((d(7), true))), (d(5), false));
     }
 
     /// #5089 with open work: `A (2d, 50% done, started Thu 03-05) -FS-> M (closed

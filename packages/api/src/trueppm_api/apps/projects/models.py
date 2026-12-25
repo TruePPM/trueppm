@@ -331,6 +331,7 @@ _HISTORY_EXCLUDED_TASK = [
     # milestone_link_on (#5089) is CPM output too: the engine's link-instant
     # hand-back, never a user edit.
     "milestone_link_on",
+    "milestone_link_at_day_end",
     # duration_is_placeholder (#2760) is server bookkeeping that only moves with a
     # `duration` write, which history already records. Tracking it would name a field
     # no client sent in the ADR-0217 merge header.
@@ -4593,6 +4594,22 @@ class Task(VersionedModel):
             "CPM output: for a milestone, the date of the midnight its successors' "
             "links measure from, handed back to the engine on the next recalc. "
             "Read-only engine output."
+        ),
+    )
+    # The edge ``milestone_link_on`` is read on, handed back with it as the engine's
+    # ``live_link_at_day_end``. A milestone the project start alone holds is shown at
+    # the start of that day but links from an earlier point that can be the end of a
+    # working day, and a zero-lag link into another milestone passes that edge on, so
+    # closing the milestone without it moved that successor. The midnight does not
+    # imply it. False on a row last scheduled before the column existed, which is the
+    # reading the engine takes with no hand-back; never on a serializer.
+    milestone_link_at_day_end = models.BooleanField(
+        db_default=False,
+        default=False,
+        help_text=(
+            "CPM output: True when milestone_link_on is read as the end of the day "
+            "before it, handed back to the engine on the next recalc. Read-only "
+            "engine output."
         ),
     )
 

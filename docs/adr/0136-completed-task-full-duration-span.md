@@ -97,6 +97,24 @@ Accepted — refines ADR-0132 (Data-Date-Aware Forecasting) and amends ADR-0023
 > and the close-or-start oracle property now closes milestones ahead of open work
 > with the hand-back the API supplies.
 > See the dated bullet under Decision → Rules.
+>
+> *Amendment, 2026-12-25 (#5535): the hand-back carries the link instant's edge.* A
+> link instant is a midnight and the edge it is read on, and a zero-lag link into another
+> milestone passes both on (#4079). `milestone_link_on` returned only the midnight, so a
+> closed milestone always linked from the start of a day. Live, that is wrong in one
+> place: a milestone the project start alone holds is shown at the start of the
+> project-start day while it links from the proposal the project start outranked (#4225),
+> which may read as the end of a day. Closing one moved an SF-linked successor milestone
+> to the start of the next working day. The engine now returns
+> `Task.milestone_link_at_day_end` and reads it back as `Task.live_link_at_day_end`, on
+> the project-start day and an unclamped midnight only; elsewhere the pin's own edge
+> stands. Deriving the edge instead was rejected: an FS and an SS lead of the same size
+> give the same shown day, project start and midnight with different edges, so nothing
+> the pin carries decides it, and reading the predecessors would reopen #5089. The API
+> persists it beside `milestone_link_on` and passes it only when set and only to an
+> engine that has the field. On the same day, a recorded `actual_start` (and a sign-off
+> with nothing handed back) that ties the link's own midnight keeps the link's edge
+> rather than taking the floor's.
 
 > **The conformance-fixture constraint below is superseded by shipped practice** (verified
 > 2026-07-31, #2664). Both the Constraints section ("the shared `wasm:conformance` fixtures

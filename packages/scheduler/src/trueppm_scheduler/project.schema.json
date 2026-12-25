@@ -387,6 +387,14 @@
           ],
           "description": "Computed by schedule(): the date a milestone's successors' links measure from. An input value is overwritten."
         },
+        "live_link_at_day_end": {
+          "type": "boolean",
+          "description": "Input for a completed milestone, read with live_link_on: the milestone_link_at_day_end the previous run returned."
+        },
+        "milestone_link_at_day_end": {
+          "type": "boolean",
+          "description": "Computed by schedule(): true when milestone_link_on is read as the end of the day before it, false when it is the start of its own day. An input value is overwritten."
+        },
         "summary_at_day_end": {
           "anyOf": [
             {

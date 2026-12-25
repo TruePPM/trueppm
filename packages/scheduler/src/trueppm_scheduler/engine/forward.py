@@ -97,7 +97,7 @@ def _forward_pass(
     instants: dict[str, _Instant] = {}
     links: dict[str, _Instant] = {} if link_instants is None else link_instants
     # The hand-back each closed milestone read, returned unchanged (#5089).
-    handed: dict[str, date] = {}
+    handed: dict[str, _Instant] = {}
 
     def cal_for(tid: str) -> Calendar:
         return calendar if task_calendars is None else task_calendars.get(tid, calendar)
@@ -149,9 +149,10 @@ def _forward_pass(
                         recorded,
                         None if _sf_linked(node_id, g) else start_base,
                         task.live_link_on,
+                        task.live_link_at_day_end,
                     )
                     if task.live_link_on is not None:
-                        handed[node_id] = task.live_link_on
+                        handed[node_id] = task.live_link_on, not task.live_link_at_day_end
                 task.milestone_at_day_end = not instants[node_id][1]
             task.scheduled_start = _compute_scheduled_start(task, cal)
             continue
@@ -238,8 +239,9 @@ def _forward_pass(
         task.scheduled_start = _compute_scheduled_start(task, cal)
 
     # The midnight each milestone's successors measure from, for a caller to hand
-    # back as ``live_link_on`` once the milestone is signed off (#5089). A link
-    # instant's date is that midnight; its flag is only the edge it is shown on.
+    # back as ``live_link_on`` once the milestone is signed off (#5089), and the edge
+    # it is read on, handed back as ``live_link_at_day_end``: a zero-lag link into
+    # another milestone passes that edge on, and the midnight does not imply it.
     # A closed milestone that read a hand-back returns it as given, not clamped:
     # the clamp is applied where it is read, so a clamp forced by an input that is
     # later reverted (a project start moved off the recorded day and back) does not
@@ -248,7 +250,9 @@ def _forward_pass(
     for node_id in topo_order:
         task = task_map[node_id]
         link = links.get(node_id) if task.duration.days == 0 else None
-        task.milestone_link_on = handed.get(node_id, None if link is None else link[0])
+        link = handed.get(node_id, link)
+        task.milestone_link_on = None if link is None else link[0]
+        task.milestone_link_at_day_end = link is not None and not link[1]
 
     return instants
 

@@ -134,7 +134,7 @@ read it, and must change nothing (#4684). An FF or SF link between tasks on diff
 calendars is drawn and compared like any other (ADR-1574, #4639: the predecessor's
 calendar reads the anchor, the successor's places the finish). A completed
 milestone with recorded actuals, the one task that reads `live_day_end_on` and
-`live_link_on`, is drawn with both hand-backs, the way the API passes them, and
+`live_link_on` (with its edge, `live_link_at_day_end`), is drawn with both hand-backs, the way the API passes them, and
 compared against the sign-off pin (ADR-0136, #5017, #5089, #4684): the hand-backs are
 drawn, not taken from an engine run, so the engine is not checked against itself.
 Two corners of it the reference refuses, so the generator does not draw them. A

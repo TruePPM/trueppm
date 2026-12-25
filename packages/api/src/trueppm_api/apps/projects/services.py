@@ -9540,6 +9540,9 @@ def clear_uncommitted_cpm_output(
     if any(f.name == "milestone_link_on" for f in task_model._meta.get_fields()):
         carries_output |= Q(milestone_link_on__isnull=False)
         cleared["milestone_link_on"] = None
+    if any(f.name == "milestone_link_at_day_end" for f in task_model._meta.get_fields()):
+        carries_output |= Q(milestone_link_at_day_end=True)
+        cleared["milestone_link_at_day_end"] = False
 
     qs = uncommitted_tasks(task_model).filter(carries_output)
     if project_ids is not None:

@@ -242,6 +242,16 @@ pub struct Task {
         deserialize_with = "date_serde::opt"
     )]
     pub milestone_link_on: Option<NaiveDate>,
+    /// Input only, read with `live_link_on`: the `milestone_link_at_day_end` the
+    /// caller's previous run returned, the edge that midnight was read on. Honored
+    /// on the project-start day alone. Mirrors the Python `Task.live_link_at_day_end`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub live_link_at_day_end: bool,
+    /// Computed with `milestone_link_on`: `true` when that midnight is read as the
+    /// end of the day before it. Mirrors the Python `Task.milestone_link_at_day_end`;
+    /// not carried on `TaskResult`, like `milestone_link_on`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub milestone_link_at_day_end: bool,
     /// Input: open work with **no remaining work** (ADR-1474, #4819), while
     /// `duration` and `percent_complete` still describe the work done. Placed as an
     /// instant like a milestone; FS/FF links measure from it, SS/SF links from the
@@ -694,6 +704,8 @@ mod tests {
             live_day_end_on: None,
             live_link_on: None,
             milestone_link_on: None,
+            live_link_at_day_end: false,
+            milestone_link_at_day_end: false,
             zero_remaining: false,
             total_float: 0.0,
             free_float: 0.0,

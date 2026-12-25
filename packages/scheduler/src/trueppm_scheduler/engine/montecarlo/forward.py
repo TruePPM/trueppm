@@ -1207,7 +1207,7 @@ def _mc_milestone_bounds(
         # working-time equivalent midnight, read as a day start (a non-working floor
         # reaching back to the start of its run), so the link instant never
         # decreases as a predecessor slips or the floor moves later. Held below the
-        # project start when that is the floor, the link keeps its own instant.
+        # project start when that is the floor, the link keeps its own instant and reading.
         # With no predecessor the floor holds the milestone outright, and it links
         # from that earliest midnight too (``alone``), unless the floor is the
         # project start (#5094).
@@ -1219,7 +1219,8 @@ def _mc_milestone_bounds(
             own = np.zeros(runs, dtype=bool)
             alone = no_pred
         else:
-            own = below & ((p_instant < start) | ((p_instant == start) & ~p_display))
+            # On the start's own midnight too, where only an end-of-day reading loses.
+            own = ~no_pred & ((p_instant < start) | ((p_instant == start) & ~p_display))
             alone = np.zeros(runs, dtype=bool)
         earliest = _earliest_equivalent_midnight(
             date.fromordinal(hard), index.cal_of_col[col]

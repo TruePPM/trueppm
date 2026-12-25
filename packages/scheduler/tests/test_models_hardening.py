@@ -622,7 +622,13 @@ def test_validate_task_fields_messages() -> None:
         assert _msg(_validate_task_fields, t) == (
             f"Task 'T' {name} must be a date or None (got str: '2026-01-01')."
         )
-    for name in ("is_critical", "milestone_at_day_end"):
+    for name in (
+        "is_critical",
+        "milestone_at_day_end",
+        "zero_remaining",
+        "live_link_at_day_end",
+        "milestone_link_at_day_end",
+    ):
         t = _ok_task()
         setattr(t, name, 1)
         assert _msg(_validate_task_fields, t) == f"Task 'T' {name} must be a bool (got 1)."

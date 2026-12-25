@@ -392,6 +392,16 @@ class Task:
             milestone's completed predecessors (#4690), so such an edit can still
             move a lagged successor, in the direction of the edit. Ignored on any
             other task.
+        live_link_at_day_end: Input only, read together with ``live_link_on``. The
+            ``milestone_link_at_day_end`` the caller's previous run returned for
+            this milestone: the edge its links' midnight was read on. Without it a
+            milestone closed on the project-start day can move a milestone linked
+            from it with no lag from the end of one working day to the start of the
+            next, because the midnight alone does not say which edge it was read
+            on. Honored only on the project-start day, the only day a live
+            milestone can be shown at the start of while its links read as the end
+            of the day before; ``False`` (the default) links from the start of a
+            day. Ignored without ``live_link_on``.
         scheduled_start: Computed. Start of the task's whole span (ADR-0752): for
             an in-progress task this is where the work began, whereas
             ``early_start`` is where the remaining work begins. An input value is
@@ -410,6 +420,16 @@ class Task:
             from Sunday and is shown on Monday) or a floor holds it. A caller that
             persists schedule output hands it back as ``live_link_on`` (#5089); on
             a milestone that read a hand-back it is that hand-back, unchanged. An
+            input value is overwritten.
+        milestone_link_at_day_end: Computed with ``milestone_link_on``: ``True``
+            when that midnight is read as the end of the day before it, ``False``
+            when it is read as the start of its own day, and ``False`` on any other
+            task. It differs from ``milestone_at_day_end`` only for a milestone the
+            project start alone holds: that one is shown at the start of the
+            project-start day while its successors measure from the earlier position
+            its links gave it. A caller that hands ``milestone_link_on`` back as
+            ``live_link_on`` hands this back as ``live_link_at_day_end``; on a
+            milestone that read a hand-back it is that hand-back, unchanged. An
             input value is overwritten.
         summary_at_day_end: Computed by
             :func:`~trueppm_scheduler.roll_up_summary` on the summary row it
@@ -519,6 +539,10 @@ class Task:
     live_link_on: date | None = None
     # Computed; see ``milestone_link_on`` under Attributes (#5089).
     milestone_link_on: date | None = None
+    # Input only; see ``live_link_at_day_end`` under Attributes.
+    live_link_at_day_end: bool = False
+    # Computed; see ``milestone_link_at_day_end`` under Attributes.
+    milestone_link_at_day_end: bool = False
     # Computed; see ``summary_at_day_end`` under Attributes. Separate from
     # ``milestone_at_day_end``, whose ``False`` on a zero-duration row already means
     # "start of the day" and on work means "not a milestone".
@@ -551,6 +575,9 @@ class Task:
         # set, for the same reason.
         for name in ("live_link_on", "milestone_link_on", "summary_at_day_end"):
             if result[name] is None:
+                del result[name]
+        for name in ("live_link_at_day_end", "milestone_link_at_day_end"):
+            if not result[name]:
                 del result[name]
         return result
 
@@ -591,6 +618,8 @@ class Task:
             _require_bool(d, "is_critical")
             _require_bool(d, "milestone_at_day_end")
             _require_bool(d, "zero_remaining")
+            _require_bool(d, "live_link_at_day_end")
+            _require_bool(d, "milestone_link_at_day_end")
             if d.get("summary_at_day_end") is not None:
                 _require_bool(d, "summary_at_day_end")
             # Rust ``percent_complete: f64`` refuses an explicit null; Python used
@@ -1920,6 +1949,15 @@ def _date_field_names(cls: type) -> tuple[str, ...]:
 _TASK_DATE_FIELDS = _date_field_names(Task)
 
 
+_TASK_BOOL_FIELDS = (
+    "is_critical",
+    "milestone_at_day_end",
+    "zero_remaining",
+    "live_link_at_day_end",
+    "milestone_link_at_day_end",
+)
+
+
 def _validate_task_fields(t: Task) -> None:
     """Refuse a task field ``Task.from_dict`` would refuse, computed fields included.
 
@@ -1948,7 +1986,7 @@ def _validate_task_fields(t: Task) -> None:
         value = getattr(t, name)
         if value is not None and type(value) is not date:
             _check_plain_date_field(value, f"Task {_short_repr(tid)} {name}")
-    for name in ("is_critical", "milestone_at_day_end", "zero_remaining"):
+    for name in _TASK_BOOL_FIELDS:
         if type(getattr(t, name)) is not bool:
             _invalid(
                 f"Task {_short_repr(tid)} {name} must be a bool (got "

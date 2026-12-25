@@ -162,6 +162,14 @@ _DESCRIPTIONS: dict[tuple[str, str], str] = {
     ): "Computed by schedule(): the date a milestone's successors' links measure from. An input value is overwritten.",
     (
         "Task",
+        "live_link_at_day_end",
+    ): "Input for a completed milestone, read with live_link_on: the milestone_link_at_day_end the previous run returned.",
+    (
+        "Task",
+        "milestone_link_at_day_end",
+    ): "Computed by schedule(): true when milestone_link_on is read as the end of the day before it, false when it is the start of its own day. An input value is overwritten.",
+    (
+        "Task",
         "summary_at_day_end",
     ): "Computed by roll_up_summary() on the summary row it returns: true when early_finish is the end of that day, false when it is the start of it; null on every other row. schedule() overwrites an input value with null.",
     ("Dependency", "predecessor_id"): "Id of the task that constrains the successor.",

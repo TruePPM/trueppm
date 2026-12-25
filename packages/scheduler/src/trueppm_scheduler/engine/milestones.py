@@ -1255,13 +1255,20 @@ def _equivalent_link(
     can sit in the non-working days before a floored milestone's shown day.
 
     A proposal held below the project-start floor ``start_floor`` when that is
-    ``floor`` keeps its own instant: the project-start floor only bounds where a
-    milestone is shown (#4225), and every successor carries it itself.
+    ``floor`` keeps its own instant and its own reading: the project-start floor only
+    bounds where a milestone is shown (#4225), and every successor carries it itself.
+    That includes an end-of-day proposal on the floor's very midnight, which the
+    floor outranks only in the reading. Taking the floor's start-of-day reading there
+    made recording an ``actual_start`` on the shown day move a successor milestone the
+    project start does not hold (an SF-linked one, #4218) from the end of the previous
+    working day to the start of this one.
     """
-    if floor is None or proposal[0] >= floor:
+    if floor is None:
         return None
     if start_floor is not None and start_floor == floor and (start_floor, True) > proposal[:2]:
         return proposal[0], proposal[1]
+    if proposal[0] >= floor:
+        return None
     earliest = _earliest_equivalent_midnight(floor, cal)
     if earliest >= floor:
         return None
@@ -1278,6 +1285,7 @@ def _closed_milestone_link(
     recorded: date,
     start_floor: date | None,
     handed_back: date | None = None,
+    handed_back_at_day_end: bool = False,
 ) -> _Instant:
     """The instant a milestone closed at the start of ``recorded`` links from (#4690, #5089).
 
@@ -1297,8 +1305,18 @@ def _closed_milestone_link(
     the hand-back unchanged as ``milestone_link_on``, so a clamp that a moved
     project start forced is undone when the start moves back, and a signed-off
     milestone's successors stay a function of its pin, the hand-back and the
-    current project start alone. Everything below is the reading without a
-    hand-back.
+    current project start alone.
+
+    ``handed_back_at_day_end`` (``live_link_at_day_end``, that run's
+    ``milestone_link_at_day_end``) is the edge that midnight was read on. A zero-lag
+    link into another milestone passes it on (:func:`_milestone_proposal`), so a
+    successor milestone nothing else holds is shown a working day later without it.
+    It can only be True live on the project-start day, the one floor that shows a
+    milestone at the start of a day while its links keep a proposal read at the end
+    of the one before; it cannot be told from the midnight, because an SS link
+    proposes the same one as a start. So it is honored there, on an unclamped
+    midnight, and anywhere else the sign-off reads as the start it is pinned to.
+    Everything below is the reading without a hand-back.
 
     Closing records the *day* a milestone happened, but its live link instant is a
     raw midnight that can fall before that day's start: ``A -FS+1d-> M`` with ``A``
@@ -1341,10 +1359,20 @@ def _closed_milestone_link(
             if start_floor is not None and recorded == start_floor
             else _earliest_equivalent_midnight(recorded, cal)
         )
-        return min(max(handed_back, lowest), recorded), True
+        # On the project-start day ``lowest`` is the hand-back, so only the recorded
+        # day itself can clamp it.
+        at_day_end = (
+            handed_back_at_day_end
+            and start_floor is not None
+            and recorded == start_floor
+            and handed_back <= recorded
+        )
+        return min(max(handed_back, lowest), recorded), not at_day_end
     if any(not _is_complete(task_map[p]) for p in g.predecessors(node_id)):
         return recorded, True
     _, _, link = _place_milestone(
         node_id, task_map, g, cal, [recorded], links, cal_for, start_floor, completed_only=True
     )
-    return link if link[0] < recorded else (recorded, True)
+    # A link on the recorded midnight keeps its reading: an end-of-day one is the
+    # proposal the project start alone outranked (:func:`_equivalent_link`).
+    return link if link[0] <= recorded else (recorded, True)

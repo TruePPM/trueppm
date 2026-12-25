@@ -798,6 +798,37 @@ def test_a_milestone_linked_to_before_the_project_start_hands_on_the_same_instan
     _compare_with_the_program_pass(world.recalculate(), 0)
 
 
+@pytest.mark.parametrize("dep_type", ["FS", "SS", "FF", "SF"])
+@pytest.mark.parametrize("lag", [-1, 0])
+@pytest.mark.parametrize("gate_in_a", [False, True])
+def test_a_milestone_the_program_start_holds_hands_on_the_edge_it_links_from(
+    dep_type: str, lag: int, gate_in_a: bool
+) -> None:
+    """Shown at the start of the first day, linked from before it: a gate with a
+    start-to-finish link in reads that earlier point, and which edge of a day it is on,
+    whether the held milestone is in this project or is the other project's."""
+    world = World(dep_type=dep_type, lag=0 if gate_in_a else lag)
+    Project.objects.filter(program=world.program).update(start_date=date(2026, 3, 4))
+    held, lead = (world.a1, lag) if gate_in_a else (world.b1, 0)
+    Task.objects.filter(pk__in=[world.a1.pk, world.b1.pk]).update(
+        is_milestone=True, duration=0, planned_start=None
+    )
+    if gate_in_a:
+        first = Task.objects.create(
+            project=world.a, name="Kickoff", duration=0, is_milestone=True, wbs_path="2"
+        )
+        Dependency.objects.create(predecessor=first, successor=held, dep_type="FS", lag=lead)
+    aside = Task.objects.create(project=world.b, name="Aside", duration=1, wbs_path="3")
+    gate = world.b1
+    if not gate_in_a:
+        gate = Task.objects.create(
+            project=world.b, name="Gate", duration=0, is_milestone=True, wbs_path="2"
+        )
+        Dependency.objects.create(predecessor=held, successor=gate, dep_type="FS")
+    Dependency.objects.create(predecessor=aside, successor=gate, dep_type="SF", lag=-10)
+    _compare_with_the_program_pass(world.recalculate(), 0)
+
+
 #: (B's start, A1's duration, the lag after B1, the stored start of the work after it)
 LATER_STARTS = [
     pytest.param(date(2026, 4, 16), 5, 14, date(2026, 4, 30), id="midweek"),
@@ -943,6 +974,14 @@ def _random_world(rnd: random.Random, dep_type: str) -> World:
         dep_type=rnd.choice(["FS", "SS", "FF"]),
         lag=rnd.choice([0, 2, 14]),
     )
+    # A gate right behind B1 that no project start holds (it has a start-to-finish link in),
+    # so when B1 is a milestone the edge of the day its links read is compared as well.
+    aside = Task.objects.create(project=world.b, name="Aside", duration=1, wbs_path="4")
+    gate = Task.objects.create(
+        project=world.b, name="Gate", duration=0, is_milestone=True, wbs_path="5"
+    )
+    Dependency.objects.create(predecessor=world.b1, successor=gate, dep_type="FS")
+    Dependency.objects.create(predecessor=aside, successor=gate, dep_type="SF", lag=-60)
     return world.recalculate()
 
 
@@ -980,12 +1019,24 @@ def _compare_with_the_program_pass(world: World, n: int) -> None:
     rows = {str(t.pk): t for t in Task.objects.filter(project=world.b)}
     result = schedule(_build_cpm_sched_project(world.b, str(world.b.pk)))
     dates = {
-        t.id: (t.early_start, t.early_finish, t.milestone_at_day_end, t.milestone_link_on)
+        t.id: (
+            t.early_start,
+            t.early_finish,
+            t.milestone_at_day_end,
+            t.milestone_link_on,
+            t.milestone_link_at_day_end,
+        )
         for t in result.tasks
         if t.id in rows
     }
     assert dates == {
-        pk: (t.early_start, t.early_finish, t.milestone_at_day_end, t.milestone_link_on)
+        pk: (
+            t.early_start,
+            t.early_finish,
+            t.milestone_at_day_end,
+            t.milestone_link_on,
+            t.milestone_link_at_day_end,
+        )
         for pk, t in rows.items()
     }, (n, world.link.dep_type, world.link.lag, _facts(world.a1), _facts(world.b1))
     network = world.network()

@@ -211,7 +211,8 @@ def _stand_ins(row: Task, sched: Any, calendar_id: str) -> tuple[list[Any], list
     same remaining duration to the same stored finish. A finished task keeps its
     actuals. A milestone is one instant, and which edge of its day it sits on decides
     whether a successor starts that day or the next (#4079), so the stored edge is
-    reproduced: at the end of the day by a one-day task that finishes on it, at the
+    reproduced: at the end of the day (the one it is shown on, or the one its links
+    measure from) by a one-day task that finishes on it, at the
     start of it as a signed-off milestone that hands back its stored link day (#5089).
     """
     from trueppm_scheduler.models import Dependency as SchedDependency
@@ -223,13 +224,20 @@ def _stand_ins(row: Task, sched: Any, calendar_id: str) -> tuple[list[Any], list
         return [dataclasses.replace(sched, calendar_id=calendar_id, planned_start=pin)], []
     if sched.duration:
         return [dataclasses.replace(sched, calendar_id=calendar_id, planned_start=start)], []
+    ends_on: date | None = None
     if row.milestone_at_day_end:
+        ends_on = start
+    elif row.milestone_link_at_day_end and row.milestone_link_on is not None:
+        # A milestone its own project's start holds is shown at the start of that day but
+        # links from the end of an earlier one, so that is the day to reproduce.
+        ends_on = _day_before(row.milestone_link_on)
+    if ends_on is not None:
         feeder = SchedTask(
             id=f"{sched.id}:day-end",
             name="",
             duration=_ONE_DAY,
             calendar_id=_EVERY_DAY,
-            planned_start=start,
+            planned_start=ends_on,
         )
         return (
             [dataclasses.replace(sched, calendar_id=calendar_id, planned_start=None), feeder],
@@ -410,31 +418,36 @@ class ExternalLinks:
         day, or as the start of the next working one when the day is not worked. A
         milestone at the start of a day that follows a worked one (behind a start-to-start
         link) needs a floor to say so. The engine drops a floor that is no later than the
-        project start, so there an anchor that starts on the instant says it. On the
-        project start itself the milestone needs no help, unless a recorded start before
-        it would take over.
+        project start, so there a start-to-start link from the day before, lagged a day,
+        says it. On the project start itself the milestone needs no help, unless a recorded
+        start before it would take over.
         """
         instant = placed.milestone_link_on
         day = _day_before(instant)
         own_calendar = self.calendars[self.own_calendar_id]
-        by_floor = not placed.milestone_at_day_end and own_calendar.is_working_day(day)
+        # A milestone the pass's own start floors keeps the edge its links gave it.
+        at_day_end = placed.milestone_at_day_end or getattr(
+            placed, "milestone_link_at_day_end", False
+        )
+        by_floor = not at_day_end and own_calendar.is_working_day(day)
         if has_sf:
             return placed.early_start if by_floor else None, day, "SF"
         if not by_floor:
             return None, day, "FS"
         if not self._works_between(self.project_start, placed.early_start):
             if instant < max(self.project_start, placed.early_start):
-                return None, instant, "SS"
+                return None, day, "SS"
             if placed.actual_start is not None:
-                return None, day, "FS"
+                return None, day, "SS"
         return placed.early_start, None, "FS"
 
     def _anchor(self, task: Any, day: date, kind: str) -> tuple[Any, Any]:
         """A one-day task fixed on ``day`` and the ``kind`` link holding ``task`` behind it.
 
         A start-to-finish link measures from the day *before* the anchor, which the one-day
-        lag gives back, so the anchor never finishes after the task it holds and cannot
-        become the project finish.
+        lag gives back. A start-to-start link is lagged a day too, to put a milestone at
+        the *start* of the next day from an anchor that is over by then. So the anchor
+        never finishes after the task it holds and cannot become the project finish.
 
         A future anchor is unfinished work on a start constraint. One before the project
         start, or not after the data date, is recorded as done: those two floors would
@@ -460,7 +473,7 @@ class ExternalLinks:
             predecessor_id=anchor.id,
             successor_id=task.id,
             dep_type=DependencyType(kind),
-            lag=_ONE_DAY if kind == "SF" else timedelta(),
+            lag=_ONE_DAY if kind in ("SF", "SS") else timedelta(),
         )
 
 
