@@ -10,6 +10,8 @@ Covers:
 - #2770 — the task list is query-count invariant to the number of *tasks*. The
   #999 guards above scale milestones, so they cannot see a per-row read on the
   task's own relations (labels, custom fields, assignments, blockers).
+- #5536 — the task-list statement stays small. A count cannot see one query that
+  doubles in length, and building and compiling that text is most of the request.
 """
 
 from __future__ import annotations
@@ -54,6 +56,7 @@ from trueppm_api.apps.projects.services import (
 )
 from trueppm_api.apps.projects.views import annotate_tasks_queryset
 from trueppm_api.apps.resources.models import Resource, TaskResource
+from trueppm_api.apps.workspace.models import Workspace, WorkspaceMembership
 
 User = get_user_model()
 
@@ -929,6 +932,51 @@ def test_task_list_query_count_invariant_to_task_count(calendar: Calendar, user:
         f"select_related/prefetch_related set, or a SerializerMethodField that "
         f"queries."
     )
+
+
+# Characters in the task-list page statement when nobody has an availability baseline.
+# Measured at about 28,600; the statement #5536 found was 44,300 and cost 60 ms more per
+# request before Postgres saw it. Raise this only for an annotation every reader of the
+# list needs, and say what it costs in milliseconds.
+TASK_LIST_SQL_BUDGET = 33_000
+
+
+@pytest.mark.django_db
+def test_task_list_builds_the_baseline_verdict_only_when_someone_has_one(
+    client: APIClient, project: Project
+) -> None:
+    """The availability-baseline half of the over-allocation state is not free (#5536).
+
+    It is one more subquery inside a statement that already runs, so every query-count
+    guard in this file stayed green while the hot Gantt fetch got 1.7x slower. What moved
+    is the length of the statement, so that is what this pins. The second half is the
+    control: with a baseline in the workspace the same request must carry the verdict,
+    or the first half would pass on a list that had stopped asking.
+    """
+    Task.objects.create(project=project, name="T", duration=1)
+
+    def page_statement() -> str:
+        with CaptureQueriesContext(connection) as ctx:
+            resp = client.get(f"/api/v1/tasks/?project={project.pk}")
+            assert resp.status_code == 200, resp.data
+            assert len(resp.data["results"]) == 1
+        return max((q["sql"] for q in ctx.captured_queries), key=len)
+
+    bare = page_statement()
+    assert "availability_percent" not in bare
+    assert len(bare) <= TASK_LIST_SQL_BUDGET, (
+        f"the task-list page statement is {len(bare)} characters, over the "
+        f"{TASK_LIST_SQL_BUDGET} budget: an annotation grew, and every task read pays to "
+        "build and compile it"
+    )
+
+    part_timer = User.objects.create_user(username="part_timer", password="pw")
+    WorkspaceMembership.objects.create(
+        workspace=Workspace.load(), user=part_timer, availability_percent=50
+    )
+    capped = page_statement()
+    assert "availability_percent" in capped
+    assert len(capped) > len(bare)
 
 
 @pytest.mark.django_db

@@ -6222,63 +6222,70 @@ def annotate_tasks_queryset(
             .filter(_peak_total__gt=OuterRef("_cap"))
         )
 
-    _uid2, _pid2 = OuterRef("user_id"), OuterRef("_pid")
-    capped_tracked = _capped_anchors("task__", _tracked(_uid2, _pid2))
-    capped_bare = _capped_anchors("", _bare(_uid2, _pid2))
-    capped_state = (
-        WorkspaceMembership.objects.filter(
-            user_id=OuterRef("pk"), is_deleted=False, availability_percent__lt=100
-        )
-        .annotate(
-            _pid=_pid0,
-            _cap=ExpressionWrapper(
-                F("availability_percent") * db_models.Value(Decimal("0.01")),
-                output_field=_load_field,
-            ),
-        )
-        .filter(
-            Q(user_id=reader_id)
-            | Exists(
-                ProjectMembership.live().filter(
-                    project_id=_pid2,
-                    user_id=reader_id,
-                    role__gte=Role.SCHEDULER,
-                    project__is_deleted=False,
+    # Asked first, with one short read, because this half of the annotation costs more to
+    # write down than to run: about 15,000 characters of SQL that Django builds, Django
+    # compiles and Postgres parses on every task read, however few rows it returns. Built
+    # unconditionally it took a 200-task page from about 80 ms to 140 ms in a workspace
+    # where nobody has a baseline (#5536), and no query count could see it.
+    # ``test_task_list_builds_the_baseline_verdict_only_when_someone_has_one`` can.
+    baselines = WorkspaceMembership.objects.filter(is_deleted=False, availability_percent__lt=100)
+    packed_state: Any = state
+    if reader_id is not None and baselines.exists():
+        _uid2, _pid2 = OuterRef("user_id"), OuterRef("_pid")
+        capped_tracked = _capped_anchors("task__", _tracked(_uid2, _pid2))
+        capped_bare = _capped_anchors("", _bare(_uid2, _pid2))
+        capped_state = (
+            baselines.filter(user_id=OuterRef("pk"))
+            .annotate(
+                _pid=_pid0,
+                _cap=ExpressionWrapper(
+                    F("availability_percent") * db_models.Value(Decimal("0.01")),
+                    output_field=_load_field,
+                ),
+            )
+            .filter(
+                Q(user_id=reader_id)
+                | Exists(
+                    ProjectMembership.live().filter(
+                        project_id=_pid2,
+                        user_id=reader_id,
+                        role__gte=Role.SCHEDULER,
+                        project__is_deleted=False,
+                    )
                 )
             )
-        )
-        .annotate(
-            _capped_state=Case(
-                When(
-                    GreaterThan(_load(_tracked(_uid2, _pid2), _bare(_uid2, _pid2)), F("_cap")),
-                    then=Case(
-                        When(
-                            Q(Exists(capped_bare))
-                            | Q(Exists(capped_tracked.filter(Exists(_bare_on_day)))),
-                            then=db_models.Value(OVERALLOC_WITH_ESTIMATE),
+            .annotate(
+                _capped_state=Case(
+                    When(
+                        GreaterThan(_load(_tracked(_uid2, _pid2), _bare(_uid2, _pid2)), F("_cap")),
+                        then=Case(
+                            When(
+                                Q(Exists(capped_bare))
+                                | Q(Exists(capped_tracked.filter(Exists(_bare_on_day)))),
+                                then=db_models.Value(OVERALLOC_WITH_ESTIMATE),
+                            ),
+                            When(
+                                Exists(capped_tracked),
+                                then=db_models.Value(OVERALLOC_TRACKED),
+                            ),
+                            default=db_models.Value(OVERALLOC_NONE),
+                            output_field=IntegerField(),
                         ),
-                        When(
-                            Exists(capped_tracked),
-                            then=db_models.Value(OVERALLOC_TRACKED),
-                        ),
-                        default=db_models.Value(OVERALLOC_NONE),
-                        output_field=IntegerField(),
                     ),
-                ),
-                default=db_models.Value(OVERALLOC_NONE),
-                output_field=IntegerField(),
+                    default=db_models.Value(OVERALLOC_NONE),
+                    output_field=IntegerField(),
+                )
             )
+            .values("_capped_state")[:1]
         )
-        .values("_capped_state")[:1]
-    )
-    packed_state = ExpressionWrapper(
-        state
-        + db_models.Value(OVERALLOC_BASELINE_RADIX)
-        * Coalesce(
-            Subquery(capped_state, output_field=IntegerField()), db_models.Value(OVERALLOC_NONE)
-        ),
-        output_field=IntegerField(),
-    )
+        packed_state = ExpressionWrapper(
+            state
+            + db_models.Value(OVERALLOC_BASELINE_RADIX)
+            * Coalesce(
+                Subquery(capped_state, output_field=IntegerField()), db_models.Value(OVERALLOC_NONE)
+            ),
+            output_field=IntegerField(),
+        )
     from django.contrib.auth import get_user_model
 
     from trueppm_api.apps.resources.models import TASK_ASSIGNMENT_ORDER

@@ -39,7 +39,7 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects.models import (
     Dependency,
     Program,
@@ -103,8 +103,8 @@ class Command(BaseCommand):
             "--member-email",
             default=None,
             help=(
-                "Also grant an EXISTING user OWNER membership on every created "
-                "project. Lets a harness that authenticates as some other seeded "
+                "Also grant an EXISTING user OWNER membership on the capacity program "
+                "and every created project. Lets a harness that authenticates as some other seeded "
                 "account read the capacity fixture."
             ),
         )
@@ -131,6 +131,12 @@ class Command(BaseCommand):
             self._reset(owner)
 
         program = self._build_program(owner)
+        # The program list is membership-scoped like every other read. Without this row
+        # the harness times an empty page and calls it the program list (#5536).
+        if member is not None:
+            ProgramMembership.objects.get_or_create(
+                program=program, user=member, defaults={"role": Role.OWNER}
+            )
 
         total_tasks = 0
         total_edges = 0

@@ -280,7 +280,7 @@ python manage.py seed_capacity --reset
 | `--edge-ratio <F>` | Dependency edges per task. `1.0` is a single forward chain; above `1.0` adds forward cross-links. CPM recompute cost is edge-driven, so this is the dimension that moves recompute time (default `1.0`) |
 | `--breadth <N>` | Children per WBS summary row, setting how deep the task hierarchy runs (default `12`) |
 | `--reset` | Delete the existing capacity program's projects first, leaving all other data alone |
-| `--member-email <EMAIL>` | Also grant an **existing** user `Owner` on every created project, so a harness that authenticates as some other seeded account can read the fixture. Fails if no such user exists — it never creates one |
+| `--member-email <EMAIL>` | Also grant an **existing** user `Owner` on the capacity program and every created project, so a harness that authenticates as some other seeded account can read the fixture. Fails if no such user exists — it never creates one |
 
 Every seeded task carries a `planned_start` equal to its project's start date (a
 start-no-earlier-than floor, so the Schedule draws bars and CPM still places each task),

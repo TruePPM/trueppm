@@ -16,7 +16,7 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects.management.commands.seed_capacity import (
     CAPACITY_OWNER_EMAIL,
     CAPACITY_OWNER_PASSWORD_ENV,
@@ -236,7 +236,7 @@ def test_is_deterministic_across_runs() -> None:
 
 
 @pytest.mark.django_db
-def test_member_email_grants_owner_on_every_project() -> None:
+def test_member_email_grants_owner_on_the_program_and_every_project() -> None:
     """`perf:load` authenticates as a DIFFERENT seeded user than the capacity owner.
 
     Project reads are membership-scoped, so without this grant the harness gets a
@@ -251,6 +251,8 @@ def test_member_email_grants_owner_on_every_project() -> None:
     memberships = ProjectMembership.objects.filter(user=other)
     assert memberships.count() == 2
     assert all(m.role == Role.OWNER for m in memberships)
+    # Same trap on the other list: without this row `program_list` timed an empty page.
+    assert ProgramMembership.objects.get(user=other).program.code == CAPACITY_PROGRAM_CODE
     # The capacity owner still gets its own grant — the flag adds, never replaces.
     assert ProjectMembership.objects.filter(user__email=CAPACITY_OWNER_EMAIL).count() == 2
 

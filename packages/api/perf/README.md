@@ -21,14 +21,42 @@ Per-MR N+1 protection lives elsewhere and stays there: the query-count guards in
 deterministic, and block MRs. This harness complements them by measuring behavior
 under concurrent load, which a query count can't.
 
+## Two windows: alone, then under load
+
+The run has two parts that never overlap (#5536):
+
+| Window | Load | What its rows answer | What gates |
+|---|---|---|---|
+| `solo_reads`, first 90 s at most | 1 VU, one request in flight | "What does one request to this endpoint cost?" | all five endpoints, as a multiple of a reference request |
+| `hot_reads`, the next 55 s | 20 VUs, the original mix | "Does the stack keep up?" | `task_list` and `task_list_deep`, in milliseconds |
+
+Under load, every request waits its turn in one `uvicorn` process, so a cheap read
+is recorded with the wait included. Measured on one machine on 2026-12-25, a project
+list with a median of 35 ms alone had a p95 of 1,639 ms under load. In December
+2026 `project_list` breached its budget two nights running. The endpoint had not
+changed: same 12 queries, same latency when measured alone. What had changed was the
+**task** list in the same mix, which took 1.7x as long per request and so lengthened
+the queue. How much of the breach was that and how much was the runner is not known,
+which is the problem with the measurement.
+
+The solo window divides each read by a `GET /health/` sent just before it. A slow
+runner slows both, so most of the runner's speed cancels out. Two limits:
+
+- A cost added to **every** request raises the reference too, and makes every
+  multiple smaller. Watch the `reference` row for that.
+- A multiple is not a count of work. A new per-row query on a two-project list is far
+  too small to breach. The query-count guards named above catch that.
+
 ## Endpoints covered
 
 Mirrors QA plan §9: project list (#1482 N+1 path), task list, program list, and
 the sync delta. The task/sync reads are data-driven off the fixture — no
-hard-coded UUIDs.
+hard-coded UUIDs. In the solo window the tag is the same name with a `solo_` prefix,
+and the multiple is the `solo_cost` metric tagged with the plain name.
 
 | Tag | Request |
 |---|---|
+| `solo_reference` | `GET /health/`, without the token |
 | `project_list` | `GET /projects/` |
 | `program_list` | `GET /programs/` |
 | `task_list` | `GET /tasks/?project=<id>&page_size=200` — page 1, mirroring what `useScheduleTasks` actually requests |
@@ -58,6 +86,11 @@ Both of those are deliberate, and both are scar tissue from #2816:
   first — and !1953 has already changed task ordering once. Resolving by name
   makes the target independent of that.
 
+The digest also prints how many projects and programs the two lists returned. Until
+#5536 the measuring account belonged to no program, so **every `program_list` number
+before then timed an empty page**. `seed_capacity --member-email` now grants the
+program as well. Do not compare `program_list` across that change.
+
 If `PERF_PROJECT_NAME` does not match anything, the harness falls back to the
 first visible project and **says so loudly** in the job log. Treat that warning as
 "this run's `task_list` numbers are not comparable to any other night's", not as
@@ -66,33 +99,44 @@ noise.
 ## Reading the output
 
 The run prints a digest to the job log and writes the full k6 metrics blob to
-`perf-summary.json` (kept as a CI artifact for 30 days). Layout below; the
-latencies are **illustrative**, not one specific night's numbers — see
-[Endpoint budgets](#endpoint-budgets) for the real 15-night ranges the four
-tracked rows were derived from:
+`perf-summary.json` (kept as a CI artifact for 30 days). This is one local run, not a
+nightly:
 
 ```
 === TruePPM perf/load digest ===
-iterations:            259
+iterations:            112 (under load)
 http_req_failed:       0.00%
 task_list fixture:     1000 tasks
-p95 all endpoints:     1812 ms  (aggregate — not gated)
+list fixtures:         2 projects, 1 programs
+p95 all endpoints:     2520 ms  (aggregate under load — not gated)
 
-p95 by endpoint (ms):
-  program_list     527  /   4700  ok
-  project_list     651  /   4400  ok
-  sync_delta       911  /     --  untracked
-  task_list        843  /  58000  ok
-  task_list_deep  1904  /  50000  ok
+Alone, nothing else in flight (median, and multiple of the reference request):
+  reference            7.7 ms      1.0x
+  program_list        24.0 ms     3.3x  /    7x  ok
+  project_list        34.6 ms     4.3x  /    9x  ok
+  sync_delta         166.3 ms    22.8x  /   57x  ok
+  task_list_deep     208.3 ms    25.7x  /   60x  ok
+  task_list          162.4 ms    19.8x  /   50x  ok
+
+Under load, p95 by endpoint (ms):
+  program_list      1436  /     --  untracked
+  project_list      1639  /     --  untracked
+  sync_delta        2753  /     --  untracked
+  task_list_deep    2592  /  50000  ok
+  task_list         2452  /  58000  ok
 
 RESULT: all endpoint thresholds within budget
 ================================
 ```
 
-Each row is `p95 / budget`, where the budget is the endpoint's `p(95)<…`
-threshold. **`p95 all endpoints` is an average across every endpoint and no
-threshold gates it** — it is printed for continuity only. Read the per-endpoint
-rows; those are what k6 exits non-zero on.
+**Alone** rows read `median ms, multiple / budget`. The multiple is the median of the
+per-sample ratios, so it is close to the two medians divided but not equal to it.
+`BREACH (no samples)` means the endpoint or the reference never answered 200: there is
+nothing to judge, and that fails instead of passing.
+
+**Under load** rows read `p95 / budget` in milliseconds. `p95 all endpoints` is an
+average across every endpoint in that window and no threshold gates it. `iterations`
+counts that window only, so it stays comparable with older nightlies.
 
 `task_list fixture` is the row count behind the two task rows. A `task_list` p95
 is only comparable to another run's if both measured the same number of rows, so
@@ -101,7 +145,7 @@ check this line before reading a jump as a regression.
 `ok` / `BREACH` come from k6's own threshold verdict rather than being re-derived
 from the value, so the digest can never disagree with the exit code.
 
-`untracked` means the endpoint is measured but has no budget. k6 only records a
+`untracked` means the row is measured but has no budget in that window. k6 only records a
 tagged submetric when a threshold references the tag, so an endpoint with no
 threshold is invisible — it produces no row, no artifact entry, and no trend.
 Such endpoints are therefore given an always-true `p(95)>=0` threshold purely to
@@ -109,10 +153,29 @@ materialize the submetric.
 
 ### Endpoint budgets
 
-**Four of the five endpoint rows are tracked; `sync_delta` still is not.**
-`task_list`, `task_list_deep`, `program_list` and `project_list` were
-re-baselined in **#2826** from 15 nightlies against the 1,000-task fixture
-(2026-09-04 → 2026-09-15). Per-night p95 (ms):
+**Alone.** Each budget is twice the highest median multiple below, rounded. They are
+**provisional**: every number comes from one developer machine (2026-12-25, Apple
+silicon, PostgreSQL in Docker, k6 0.50.0, 20 samples per run), because no nightly has
+run this window yet. Replace them once 15 nightlies have, by the same rule. The runs
+cover the tree before the #5536 regression and the tree that fixes it.
+
+| Condition | `program_list` | `project_list` | `task_list` | `task_list_deep` | `sync_delta` |
+|---|---|---|---|---|---|
+| light host load, 7 runs | 3.0-3.5 | 3.9-4.5 | 17.0-22.0 | 23.4-29.1 | 17.4-23.4 |
+| server held to background CPU priority, 2 runs | 3.2-3.4 | 4.0-4.1 | 23.7-24.6 | 28.4-29.2 | 26.4-28.4 |
+| test suite running on 4 workers, 3 runs | 3.2-3.3 | 4.3-4.4 | 19.5-21.4 | 22.8-29.0 | 18.9-22.9 |
+| **Budget** | **7** | **9** | **50** | **60** | **57** |
+
+The two list multiples barely move, so their budgets catch a doubling. The three heavy
+rows move by up to 1.6x with no code change, so theirs catch only a larger one: the
+regression behind #5536 made `task_list` 1.7x slower and read 28 to 32 here, which is
+**inside** the budget. Its guard is a test that pins the length of the SQL statement,
+`test_task_list_builds_the_baseline_verdict_only_when_someone_has_one`.
+
+**Under load.** `task_list` and `task_list_deep` were baselined in **#2826** from 15
+nightlies against the 1,000-task fixture (2026-09-04 → 2026-09-15). The two list
+columns are kept as the record of how far a queueing number moves on unchanged code;
+they no longer set a budget. Per-night p95 (ms):
 
 | date | iterations | `program_list` | `project_list` | `task_list` | `task_list_deep` |
 |---|---|---|---|---|---|
@@ -133,12 +196,10 @@ re-baselined in **#2826** from 15 nightlies against the 1,000-task fixture
 | 09-15 12:02 | 46 | 2844 | 3033 | 18622 | 11714 |
 
 Each budget is the observed ceiling in that table times roughly 1.3 (30%
-headroom), rounded — a gross-regression tripwire, not an SLA:
+headroom), rounded. It is a gross-regression tripwire, not an SLA:
 
 | Endpoint | Ceiling | Budget |
 |---|---|---|
-| `program_list` | 3571 | `p(95)<4700` |
-| `project_list` | 3352 | `p(95)<4400` |
 | `task_list` | 50447 | `p(95)<58000` |
 | `task_list_deep` | 38850 | `p(95)<50000` |
 
@@ -149,17 +210,6 @@ response that actually took 65 s would already have aborted as a request error
 budget above ~60,000 could never be exercised, so it is capped just under that
 wall instead of extrapolating past it.
 
-`program_list` and `project_list` are **not** decoupled into their own k6
-scenario, which is what !1964 recommended as the more correct fix — their p95 is
-still mostly a measure of queueing behind the heavy task reads in the same
-closed-loop iteration, not of the endpoint's own cost. Splitting the light reads
-into a separate scenario window (its own executor, its own VU pool) is a harness
-redesign that belongs in its own issue with an `architect` pass; #2826 stayed
-scoped to giving all four rows an honest number. Practically: a breach on either
-of these two rows means "the scenario got slower than any of the last 15
-nights," not "this endpoint regressed" — still worth triaging, just not
-attributable to that endpoint in isolation.
-
 The wider 15-night sample also complicates the original "faster task reads → more
 list-request concurrency → higher list p95" story from the 2026-08-14 breach:
 09-07 has both the fewest iterations *and* the slowest task reads *and* some of
@@ -167,10 +217,9 @@ the lowest list p95s. Contention on shared CI hardware remains the working
 explanation for the spread; it is just not a clean function of iteration count
 once more nights are in the sample.
 
-`sync_delta` stayed out of #2826's scope — it has no nightly history of its own
-yet — and remains `untracked` under the always-true `p(95)>=0` expression
-(`UNTRACKED_EXPR` in `load.js`) purely so k6 materializes its submetric. A future
-issue can budget it the same way once a few nightlies establish its range.
+`sync_delta`, `project_list` and `program_list` are `untracked` under load, with the
+always-true `p(95)>=0` expression (`UNTRACKED_EXPR` in `load.js`). Their cost is gated
+in the solo window.
 
 ## Run it locally
 

@@ -4154,8 +4154,9 @@ perf:load:
   #
   # RELATIVE-regression harness, not a capacity test: it runs against a single
   # in-pipeline uvicorn process on shared runner hardware, so absolute numbers are
-  # noise — the value is the trend across runs and the loose tripwires in the k6
-  # `thresholds`. k6 exits non-zero on a threshold breach, but `allow_failure:
+  # noise. The value is the trend across runs and the tripwires in the k6
+  # `thresholds`: each endpoint's cost alone, relative to a trivial request sent just
+  # before it, and then the task reads under load (#5536, see perf/README.md). k6 exits non-zero on a threshold breach, but `allow_failure:
   # true` keeps a breach a triage signal, never a merge gate.
   #
   # Schedule-only and non-gating. Like api:fuzz (which does gate its nightly), it
@@ -4242,8 +4243,9 @@ perf:load:
     # disposable the stack is (#2457). Nothing needs to log in as this owner — the
     # harness authenticates as INTEGRATION_USER_EMAIL — so a throwaway value that
     # exists only for the life of the job is sufficient. `--member-email` is what
-    # grants that identity access; project reads are membership-scoped, so without
-    # it the seeded fixture would be invisible and we would be back to one task.
+    # grants that identity access; project and program reads are membership-scoped,
+    # so without it the seeded fixture would be invisible and we would be back to one
+    # task and an empty program list.
     - export TRUEPPM_CAPACITY_PASSWORD=$(python -c 'import secrets; print(secrets.token_urlsafe(16))')
     - >
       python manage.py seed_capacity
