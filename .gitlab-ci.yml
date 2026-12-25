@@ -3910,6 +3910,11 @@ api:mutation:
   # single line, which pytest-django under mutmut pays PER MUTANT).
   extends: .api
   stage: test
+  # Runner pin: about 20 to 35 min of single-process CPU work, on a budget. The
+  # `dell-small` runners are older and slower. One runner carries `fast` (see the
+  # note at security:semgrep), so this waits if that runner is busy or offline.
+  tags:
+    - fast
   needs:
     - job: ci:build-api-image
       optional: true
