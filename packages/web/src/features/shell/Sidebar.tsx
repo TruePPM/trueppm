@@ -34,6 +34,7 @@ import { useProgramRef } from '@/hooks/useProgramRef';
 import { usePinned } from '@/hooks/usePins';
 import { useHasScrollAbove } from '@/hooks/useHasScrollAbove';
 import { useHasScrollBelow } from '@/hooks/useHasScrollBelow';
+import { useScrollRegionNeedsTabStop } from '@/hooks/useScrollRegionNeedsTabStop';
 import type { PinnedItem } from '@/api/types';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { toast } from '@/components/Toast';
@@ -466,6 +467,10 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
   const [tierScroller, setTierScroller] = useState<HTMLElement | null>(null);
   const tierHasAbove = useHasScrollAbove(tierScroller);
   const tierHasBelow = useHasScrollBelow(tierScroller);
+  // With nothing pinned the region holds only a hint, and on a short window the
+  // checklist panel squeezes it below that hint's height: it scrolls and offers a
+  // keyboard nothing to focus (WCAG 2.1.1). It becomes a stop only in that state.
+  const tierNeedsTabStop = useScrollRegionNeedsTabStop(tierScroller);
 
   // The personal tier folds to one row on an in-context route (#3473). On
   // `/projects/:id/*` and `/programs/:id/*` Tier 2 is the ONLY nav home for those
@@ -645,7 +650,16 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
           <nav
             aria-label="Workspace navigation"
             ref={isDrawer ? undefined : setTierScroller}
-            className={rail.tierNavClass}
+            // A scroll region with nothing focusable inside is the one place a
+            // landmark takes a tab stop (WCAG 2.1.1); the hook gates it to that state.
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={tierNeedsTabStop ? 0 : undefined}
+            className={[
+              rail.tierNavClass,
+              tierNeedsTabStop
+                ? 'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary'
+                : '',
+            ].join(' ')}
           >
             {(projectId && !projectUnavailable ? (
               <ProjectViewsTier

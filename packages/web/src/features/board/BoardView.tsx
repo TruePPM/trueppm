@@ -2253,6 +2253,33 @@ export function BoardView() {
     return { committedTasks: committed, backlogTasks: backlog };
   }, [tasks, selectedSprintId]);
 
+  // Cards the selected iteration leaves out, per status. Backlog cards are not counted
+  // (they have their own rail) and neither are summaries, so a phone column is blamed on
+  // the iteration only when the iteration is what emptied it (#3134).
+  const sprintHiddenByStatus = useMemo(() => {
+    const counts: Partial<Record<TaskStatus, number>> = {};
+    if (!selectedSprintId) return counts;
+    for (const t of tasks ?? []) {
+      if (t.isSummary || t.status === 'BACKLOG' || t.sprintId === selectedSprintId) continue;
+      counts[t.status] = (counts[t.status] ?? 0) + 1;
+    }
+    return counts;
+  }, [tasks, selectedSprintId]);
+
+  // The user's own tasks the board is not drawing: in the backlog, or in another
+  // iteration. "My tasks" with no cards must not claim there are none assigned.
+  const mineElsewhere = useMemo(() => {
+    if (!mineActive || myResourceId === null) return null;
+    let backlog = 0;
+    let otherIteration = 0;
+    for (const t of tasks ?? []) {
+      if (t.isSummary || !t.assignees.some((a) => a.resourceId === myResourceId)) continue;
+      if (t.status === 'BACKLOG') backlog += 1;
+      else if (selectedSprintId && t.sprintId !== selectedSprintId) otherIteration += 1;
+    }
+    return { backlog, otherIteration };
+  }, [tasks, mineActive, myResourceId, selectedSprintId]);
+
   // Facet-filter derivation (issue 1091). Pure client-side over the already-loaded
   // committed cards. `facetMatchIds` is null when no facet is active (nothing
   // dimmed); otherwise it is the set of card ids matching the active facets, and
@@ -3565,11 +3592,14 @@ export function BoardView() {
               phases.length === 0 &&
               backlogTasks.some((t) => !selectedSprintId || t.sprintId === selectedSprintId)
             }
+            mineElsewhere={mineElsewhere}
+            sprintHiddenByStatus={sprintHiddenByStatus}
             sprintScope={
               selectedSprintId && (tasks ?? []).some((t) => !t.isSummary)
                 ? {
                     name: selectedSprintName,
                     label: iterationLabel.lower,
+                    labelPlural: iterationLabel.lowerPlural,
                     onShowAll: () => {
                       setSelectedSprintId(null);
                       focusAfterFilterClear();

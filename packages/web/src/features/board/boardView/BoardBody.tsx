@@ -26,7 +26,12 @@ function statusColumns<T extends { status: TaskStatus }>(tracks: T[]): T[] {
     return true;
   });
 }
-import { BoardPhaseLanes, type LaneShape } from './BoardPhaseLanes';
+import {
+  BoardPhaseLanes,
+  type LaneShape,
+  type MineElsewhere,
+  type SprintScope,
+} from './BoardPhaseLanes';
 
 interface BoardBodyProps {
   projectId: string;
@@ -132,7 +137,11 @@ interface BoardBodyProps {
   /** No lanes because every card in scope is in the backlog; see `EmptyLanes`. */
   backlogOnly: boolean;
   /** The board is sprint-scoped and the sprint holds no tasks; see `EmptyLanes`. */
-  sprintScope?: { name?: string; label: string; onShowAll: () => void } | null;
+  sprintScope?: SprintScope | null;
+  /** The user's own tasks in the backlog or another iteration; see `EmptyLanes`. */
+  mineElsewhere?: MineElsewhere | null;
+  /** Per status, cards the selected iteration leaves out; see `MobileBoard`. */
+  sprintHiddenByStatus?: Partial<Record<TaskStatus, number>>;
   /** Absent when the project has no rows at all. */
   onOpenSchedule?: () => void;
 }
@@ -211,6 +220,8 @@ export function BoardBody(props: BoardBodyProps) {
     onClearFilters,
     backlogOnly,
     sprintScope,
+    mineElsewhere,
+    sprintHiddenByStatus,
     onOpenSchedule,
   } = props;
   return (
@@ -302,6 +313,8 @@ export function BoardBody(props: BoardBodyProps) {
           wipTrendSeriesByStatus={wipTrendSeriesByStatus}
           onActiveStatusChange={onActiveStatusChange}
           facetMatchIds={facetMatchIds}
+          sprintScope={sprintScope}
+          sprintHiddenByStatus={sprintHiddenByStatus}
         />
       )}
       {!facetZeroMatch && effectiveLayout !== 'queue' && !isMobile && (
@@ -349,6 +362,7 @@ export function BoardBody(props: BoardBodyProps) {
           onClearFilters={onClearFilters}
           backlogOnly={backlogOnly}
           sprintScope={sprintScope}
+          mineElsewhere={mineElsewhere}
           onOpenSchedule={onOpenSchedule}
         />
       )}
@@ -370,6 +384,7 @@ type BoardDesktopGridProps = Omit<
   | 'onReorderGroup'
   | 'mobileTasksByStatus'
   | 'onActiveStatusChange'
+  | 'sprintHiddenByStatus'
   | 'density'
   | 'onMenuMove'
   | 'onShowDeps'
@@ -435,6 +450,7 @@ function BoardDesktopGrid({
   onClearFilters,
   backlogOnly,
   sprintScope,
+  mineElsewhere,
   onOpenSchedule,
 }: BoardDesktopGridProps) {
   return (
@@ -530,6 +546,7 @@ function BoardDesktopGrid({
             onClearFilters={onClearFilters}
             backlogOnly={backlogOnly}
             sprintScope={sprintScope}
+            mineElsewhere={mineElsewhere}
             onOpenSchedule={onOpenSchedule}
           />
         </div>

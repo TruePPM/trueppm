@@ -1,5 +1,5 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 import { registry } from '@/lib/widget-registry';
@@ -682,6 +682,59 @@ describe('Sidebar rail — Tier 2 off-project (pinned list)', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Pin a project from its Overview, or a program from the Programs list.',
     );
+  });
+});
+
+describe('Sidebar rail — Tier 2 scroll region is a keyboard stop only when it has to be', () => {
+  // jsdom has no layout, so give the Tier-2 nav the geometry of a 720px window with the
+  // checklist panel open: 88px of content in a 62px region.
+  function squeezeTierNav(client = 62) {
+    const isTierNav = (el: Element) => el.getAttribute('aria-label') === 'Workspace navigation';
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return isTierNav(this) ? 88 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return isTierNav(this) ? client : 0;
+    });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('is focusable and named when it scrolls and holds only the hint text', async () => {
+    squeezeTierNav();
+    renderRail();
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    await waitFor(() => expect(nav).toHaveAttribute('tabindex', '0'));
+    expect(nav.className).toMatch(/focus-visible:ring-2/);
+  });
+
+  it('adds no tab stop when the region fits', () => {
+    squeezeTierNav(88);
+    renderRail();
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    expect(nav).not.toHaveAttribute('tabindex');
+    expect(nav.className).not.toMatch(/focus-visible:ring-2/);
+  });
+
+  it('adds no tab stop when pinned rows already give the keyboard something to focus', () => {
+    squeezeTierNav();
+    mockPinned = [{ kind: 'project', id: 'p1', name: 'Alpha Platform', code: null }];
+    renderRail();
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    expect(nav).not.toHaveAttribute('tabindex');
+  });
+
+  it('adds no tab stop in the drawer, which scrolls as one region', () => {
+    squeezeTierNav();
+    renderRail({ isDrawer: true, onClose: vi.fn() });
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    expect(nav).not.toHaveAttribute('tabindex');
   });
 });
 

@@ -709,6 +709,17 @@ export function QueueLayout({
   onReorderGroup,
 }: QueueLayoutProps) {
   const groups = useMemo(() => groupTasksForQueue(tasks, now), [tasks, now]);
+  // A group that is empty only because a lens hid its tasks must not read as an empty
+  // group: "Nothing in the backlog." is false while My tasks hides the backlog.
+  const hiddenByGroup = useMemo(() => {
+    const hidden = new Map<QueueGroupKey, number>();
+    if (allTasks === tasks) return hidden;
+    const shown = new Map(groups.map((g) => [g.key, g.tasks.length]));
+    for (const g of groupTasksForQueue(allTasks, now)) {
+      hidden.set(g.key, g.tasks.length - (shown.get(g.key) ?? 0));
+    }
+    return hidden;
+  }, [allTasks, tasks, groups, now]);
   const totalVisible = groups.reduce((sum, g) => sum + g.tasks.length, 0);
 
   if (totalVisible === 0) {
@@ -774,7 +785,11 @@ export function QueueLayout({
               className="px-4 py-3 text-xs italic text-neutral-text-secondary"
               data-testid={`queue-group-empty-${group.key}`}
             >
-              {group.emptyCopy}
+              {(hiddenByGroup.get(group.key) ?? 0) > 0
+                ? `${hiddenByGroup.get(group.key)} ${
+                    hiddenByGroup.get(group.key) === 1 ? 'task is' : 'tasks are'
+                  } hidden by your filters.`
+                : group.emptyCopy}
             </div>
           ) : (
             <div role="list" aria-label={group.label}>

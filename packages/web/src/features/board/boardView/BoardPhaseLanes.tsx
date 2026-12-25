@@ -61,6 +61,24 @@ export function visibleLanes(
   });
 }
 
+/**
+ * A board scoped to one iteration. `label` and `labelPlural` are the project's lowercase
+ * iteration noun (`useIterationLabel()`'s `lower` / `lowerPlural`), passed down because
+ * these components render without a QueryClient in their unit tests.
+ */
+export interface SprintScope {
+  name?: string;
+  label: string;
+  labelPlural?: string;
+  onShowAll: () => void;
+}
+
+/** The user's own tasks that the board is not drawing, and where they went. */
+export interface MineElsewhere {
+  backlog: number;
+  otherIteration: number;
+}
+
 interface EmptyLanesProps {
   mineActive: boolean;
   onShowAllTasks: () => void;
@@ -74,7 +92,12 @@ interface EmptyLanesProps {
    * iteration noun (`useIterationLabel().lower`), passed down because this component
    * renders without a QueryClient in its unit tests.
    */
-  sprintScope?: { name?: string; label: string; onShowAll: () => void } | null;
+  sprintScope?: SprintScope | null;
+  /**
+   * With "My tasks" on: how many of the user's own tasks sit in the backlog or in another
+   * iteration, so the empty state names where they are instead of saying there are none.
+   */
+  mineElsewhere?: MineElsewhere | null;
   /**
    * Every card in scope is a backlog card. Epic and assignee grouping draw no lane
    * for those, so the board is bare beside a full backlog rail.
@@ -91,6 +114,38 @@ interface EmptyLanesProps {
 }
 
 /**
+ * What "My tasks" with no cards means. "None assigned to you" is only true when the user
+ * has nothing anywhere in the project; tasks in the backlog or in another iteration are
+ * assigned to them and just not on this board, so the copy says where they are.
+ */
+function mineEmptyCopy(
+  sprintScope: SprintScope | null | undefined,
+  otherIteration: number,
+  inBacklog: number,
+): string {
+  if (otherIteration === 0 && inBacklog === 0) {
+    return 'No tasks assigned to you in this project yet.';
+  }
+  const where = sprintScope
+    ? `in ${sprintScope.name || `this ${sprintScope.label}`}`
+    : 'on this board';
+  const parts: string[] = [];
+  if (otherIteration > 0 && sprintScope) {
+    parts.push(
+      `${otherIteration} ${otherIteration === 1 ? 'task' : 'tasks'} in other ${
+        sprintScope.labelPlural ?? `${sprintScope.label}s`
+      }`,
+    );
+  }
+  if (inBacklog > 0) {
+    parts.push(
+      `${inBacklog}${parts.length === 0 ? ` ${inBacklog === 1 ? 'task' : 'tasks'}` : ''} in the backlog`,
+    );
+  }
+  return `Nothing assigned to you is ${where}. You have ${parts.join(' and ')}.`;
+}
+
+/**
  * No lanes to draw. A filtered board gets its own state because it is not
  * empty, and the fix is one click away. Clearing a filter is not a write, so
  * that button stays for a read-only viewer; the first-run action row does not.
@@ -101,6 +156,7 @@ function EmptyLanes({
   filtered,
   onClearFilters,
   sprintScope,
+  mineElsewhere,
   backlogOnly = false,
   canCreate,
   onAddTask,
@@ -155,12 +211,14 @@ function EmptyLanes({
     );
   }
   if (mineActive) {
+    const otherIteration = sprintScope ? (mineElsewhere?.otherIteration ?? 0) : 0;
+    const inBacklog = mineElsewhere?.backlog ?? 0;
     return (
       <div
         className="flex flex-col items-center justify-center py-16 gap-3 text-neutral-text-secondary text-sm"
         role="status"
       >
-        <p>No tasks assigned to you in this project yet.</p>
+        <p>{mineEmptyCopy(sprintScope, otherIteration, inBacklog)}</p>
         <Link
           to="/me/work"
           data-testid="my-tasks-empty-all-projects-link"
@@ -168,6 +226,11 @@ function EmptyLanes({
         >
           See your work across all projects →
         </Link>
+        {sprintScope && otherIteration > 0 && (
+          <Button variant="secondary" onClick={sprintScope.onShowAll}>
+            {`Show all ${sprintScope.labelPlural ?? `${sprintScope.label}s`}`}
+          </Button>
+        )}
         <button
           type="button"
           onClick={onShowAllTasks}

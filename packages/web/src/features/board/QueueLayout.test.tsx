@@ -206,6 +206,34 @@ describe('QueueLayout', () => {
     );
   });
 
+  it('a group a lens emptied says the tasks are hidden, not that the group is empty', () => {
+    const mine = makeTask({ id: 'm', status: 'IN_PROGRESS' });
+    const others = [
+      makeTask({ id: 'o1', status: 'BACKLOG' }),
+      makeTask({ id: 'o2', status: 'BACKLOG' }),
+      makeTask({ id: 'o3', status: 'NOT_STARTED' }),
+    ];
+    render(
+      <QueueLayout
+        {...BASE_PROPS}
+        now={NOW}
+        tasks={[mine]}
+        allTasks={[mine, ...others]}
+        lensActive
+      />,
+    );
+    expect(screen.getByTestId('queue-group-empty-backlog')).toHaveTextContent(
+      '2 tasks are hidden by your filters.',
+    );
+    expect(screen.getByTestId('queue-group-empty-nextUp')).toHaveTextContent(
+      '1 task is hidden by your filters.',
+    );
+    // Nothing completed was hidden: that group is empty, and keeps saying so.
+    expect(screen.getByTestId('queue-group-empty-recentlyDone')).toHaveTextContent(
+      /No tasks completed/i,
+    );
+  });
+
   // #2207: priority is a color-only cue (PriorityBars is aria-hidden), so the
   // rank must be folded into the row's accessible name for SR users.
   it('folds priority rank into the QueueRow accessible name', () => {

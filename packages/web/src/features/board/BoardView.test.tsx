@@ -2900,6 +2900,7 @@ describe('empty-state create affordance', () => {
 
   describe('a board scoped to a sprint that holds no tasks (#1413)', () => {
     afterEach(() => {
+      localStorage.removeItem('trueppm.board.toolbarPrefs.v1');
       mockSprints = [];
       mockIterationLabel = undefined;
     });
@@ -2941,12 +2942,94 @@ describe('empty-state create affordance', () => {
       expect(screen.queryByText('No tasks in this sprint')).toBeNull();
     });
 
+    it('on a phone, blames the sprint only for the columns it emptied', () => {
+      (window.matchMedia as ReturnType<typeof vi.fn>).mockImplementation(makeMq(true));
+      // An explicit layout, or a phone auto-selects the queue.
+      localStorage.setItem('trueppm.board.toolbarPrefs.v1', JSON.stringify({ layout: 'rail' }));
+      Element.prototype.scrollIntoView = vi.fn();
+      mockSprints = SPRINTS;
+      mockTasks = FIXTURE_TASKS.map((t) =>
+        t.name === 'Documentation' ? { ...t, sprintId: 's1' } : { ...t, sprintId: 's2' },
+      );
+      renderBoardAt('/board?sprint=s1');
+
+      // Two not-started leaves (QA & Testing, Go-Live) live in Sprint 2.
+      expect(
+        screen.getByText('Nothing in Sprint 1 is in this column. 2 tasks here are outside it.'),
+      ).toBeInTheDocument();
+      // Review holds nothing in any sprint: the sprint is not why it is empty.
+      expect(screen.getAllByText(/^Nothing here yet/).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: 'Show all tasks' }).length).toBeGreaterThan(0);
+    });
+
     it('keeps the first-run copy for a project that has no tasks in any sprint', () => {
       mockSprints = SPRINTS;
       mockTasks = [FIXTURE_TASKS[0]]; // summary only: nothing to put in a sprint
       renderBoardAt('/board?sprint=s1');
       expect(screen.getByText('No tasks yet on this board')).toBeInTheDocument();
       expect(screen.queryByText(/No tasks in Sprint 1/)).toBeNull();
+    });
+  });
+
+  describe('"My tasks" with no cards says where the user\'s tasks are (#3134)', () => {
+    const SPRINTS = [
+      { id: 's1', name: 'Sprint 1', state: 'ACTIVE', goal: '' },
+      { id: 's2', name: 'Sprint 2', state: 'PLANNED', goal: '' },
+    ];
+    const NOT_MINE = { assignees: [] };
+
+    beforeEach(() => {
+      mockProjectResourcePool = [
+        { id: 'pr-1', resourceId: 'r1', resource: { id: 'r1', name: 'Alice Chen', isMe: true } },
+      ];
+      mockMyTasksFilter = { ...mockMyTasksFilter, enabled: true };
+    });
+    afterEach(() => {
+      mockSprints = [];
+      mockIterationLabel = undefined;
+    });
+
+    it('points at the other iterations from the project label, and can open them', async () => {
+      const user = userEvent.setup();
+      mockSprints = SPRINTS;
+      mockIterationLabel = 'Iteration';
+      // Alice\'s two leaves live in Sprint 2; Sprint 1 holds only Bob\'s.
+      mockTasks = FIXTURE_TASKS.map((t) =>
+        t.name === 'Documentation' ? { ...t, sprintId: 's1' } : { ...t, sprintId: 's2' },
+      );
+      renderBoardAt('/board?sprint=s1');
+
+      expect(
+        screen.getByText(
+          'Nothing assigned to you is in Sprint 1. You have 2 tasks in other iterations.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/No tasks assigned to you/)).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Show all iterations' }));
+      expect(screen.queryByText(/Nothing assigned to you/)).toBeNull();
+    });
+
+    it('points at the backlog when the user\'s only tasks are in it', () => {
+      mockTasks = FIXTURE_TASKS.map((t) =>
+        t.name === 'Backend Implementation'
+          ? { ...t, status: 'BACKLOG' as const, assignees: t.assignees }
+          : t.assignees.some((a) => a.resourceId === 'r1')
+            ? { ...t, ...NOT_MINE }
+            : t,
+      );
+      renderBoardAt('/board');
+      expect(
+        screen.getByText('Nothing assigned to you is on this board. You have 1 task in the backlog.'),
+      ).toBeInTheDocument();
+    });
+
+    it('keeps "none assigned" when the user has no task anywhere in the project', () => {
+      mockSprints = SPRINTS;
+      mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, ...NOT_MINE, sprintId: 's2' }));
+      renderBoardAt('/board?sprint=s1');
+      expect(screen.getByText('No tasks assigned to you in this project yet.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Show all (sprints|iterations)/ })).toBeNull();
     });
   });
 

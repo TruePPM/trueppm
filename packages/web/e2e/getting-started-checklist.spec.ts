@@ -139,32 +139,45 @@ test.describe('Getting-started checklist, desktop', () => {
     await expect(panel(page)).toBeVisible();
   });
 
-  for (const theme of ['light', 'dark'] as const) {
-    test(`finished, ${theme}: three done rows, no links, and a menu row that says so`, async ({
-      page,
-    }, testInfo) => {
-      // Tall enough that the sidebar navigation above the panel does not scroll. At 720px it
-      // does, and with nothing pinned it holds only text, so axe reports a scroll region a
-      // keyboard cannot reach. That is a known gap in the sidebar on short windows, and this
-      // test does not cover it.
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
-      await page.emulateMedia({ colorScheme: theme });
-      await setup(page, { finished: true });
-      await page.goto('/me/work');
+  // 900px is tall enough that the sidebar navigation above the panel fits. 720px is not: with
+  // nothing pinned the navigation holds only a hint, the panel squeezes it below that hint's
+  // height, and it scrolls. The scan must pass at both, and at 720px the region has to be the
+  // keyboard stop that makes it scrollable (and only then, so it is no redundant tab stop at 900).
+  for (const height of [900, 720] as const) {
+    for (const theme of ['light', 'dark'] as const) {
+      test(`finished, ${theme}, ${height}px tall: three done rows, no links, and a menu row that says so`, async ({
+        page,
+      }, testInfo) => {
+        await page.setViewportSize({ width: 1280, height });
+        await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        await setup(page, { finished: true });
+        await page.goto('/me/work');
 
-      await expect(panel(page).getByText('3 of 3 done')).toBeVisible();
-      await expect(page.locator('html')).toHaveClass(
-        theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/,
-      );
-      await expect(panel(page).getByRole('listitem').filter({ hasText: 'Done' })).toHaveCount(3);
-      await expect(panel(page).getByRole('link')).toHaveCount(0);
-      await expect(panel(page).getByRole('button')).toHaveText(['Dismiss']);
-      await expectNoA11yViolations(page, testInfo);
+        await expect(panel(page).getByText('3 of 3 done')).toBeVisible();
+        await expect(page.locator('html')).toHaveClass(
+          theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/,
+        );
+        await expect(panel(page).getByRole('listitem').filter({ hasText: 'Done' })).toHaveCount(3);
+        await expect(panel(page).getByRole('link')).toHaveCount(0);
+        await expect(panel(page).getByRole('button')).toHaveText(['Dismiss']);
 
-      await accountButton(page).click();
-      await expect(page.getByRole('button', { name: 'Getting started · all done' })).toBeVisible();
-    });
+        const nav = page.getByRole('navigation', { name: 'Workspace navigation' });
+        if (height === 720) {
+          await expect(nav).toHaveAttribute('tabindex', '0');
+          await nav.focus();
+          await expect(nav).toBeFocused();
+        } else {
+          await expect(nav).not.toHaveAttribute('tabindex');
+        }
+        await expectNoA11yViolations(page, testInfo);
+
+        await accountButton(page).click();
+        await expect(
+          page.getByRole('button', { name: 'Getting started · all done' }),
+        ).toBeVisible();
+      });
+    }
   }
 
   test('a workspace with no projects shows no checklist and no menu row', async ({ page }) => {

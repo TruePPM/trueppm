@@ -13,6 +13,7 @@ import type { ProjectCustomField } from '@/hooks/useProjectCustomFields';
 import { wipState, wipTrend } from '../wip';
 import { selectRenderWindow, BOARD_RENDER_CEILING, RENDER_CEILING_STEP } from '../cellCap';
 import { WipBreachChip, WipTrendArrow } from './columnHeaderParts';
+import type { SprintScope } from './BoardPhaseLanes';
 
 const NO_MATCH = 'No tasks match these filters';
 
@@ -49,20 +50,74 @@ function MobileFilterNotice({
   );
 }
 
-/** Copy for a column with no cards; only an unfiltered one may read as empty. */
+/**
+ * Copy for a column with no cards. Reasons are ranked by what is true: a lens that hid
+ * cards is named first, then the selected iteration, and only a column that would be
+ * empty with neither may read as empty. `outsideScope` counts the cards of this status
+ * the iteration leaves out, so a column is never blamed on a sprint that is not the cause.
+ */
 function emptyColumnCopy(
   hidden: boolean,
   lensActive: boolean,
   readOnly: boolean,
   canCompose: boolean,
+  sprintScope: SprintScope | null | undefined,
+  outsideScope: number,
 ) {
   if (hidden) {
     return lensActive ? `${NO_MATCH}.` : 'No tasks in this column are assigned to you.';
+  }
+  if (sprintScope && outsideScope > 0) {
+    const scope = sprintScope.name || `this ${sprintScope.label}`;
+    return `Nothing in ${scope} is in this column. ${outsideScope} ${
+      outsideScope === 1 ? 'task here is' : 'tasks here are'
+    } outside it.`;
   }
   if (readOnly) return 'Nothing here yet.';
   return canCompose
     ? 'Nothing here yet — tap Add task, or move a card here from its ··· menu.'
     : 'Nothing here yet — move a card here from its ··· menu.';
+}
+
+/**
+ * A column with no cards. A filtered column announces once, through the notice above, so
+ * it carries no status role. A column the iteration emptied offers the way out in place,
+ * since it is the one the user is looking at; the control sits beside the status text,
+ * not inside it, so the live region speaks only the sentence.
+ */
+function EmptyColumn({
+  hidden,
+  copy,
+  onShowAll,
+}: {
+  hidden: boolean;
+  copy: string;
+  onShowAll?: () => void;
+}) {
+  // Disabled ink is for inert affordances (rule 169): a sentence that explains where the
+  // cards went has to stay readable.
+  const tone =
+    hidden || onShowAll ? 'text-neutral-text-secondary' : 'text-neutral-text-disabled';
+  if (!onShowAll) {
+    return (
+      <div
+        className={`flex items-center justify-center py-10 text-center text-sm ${tone}`}
+        role={hidden ? undefined : 'status'}
+      >
+        {copy}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-10 text-center text-sm">
+      <p role="status" className={`m-0 ${tone}`}>
+        {copy}
+      </p>
+      <Button variant="secondary" className="min-h-11" onClick={onShowAll}>
+        Show all tasks
+      </Button>
+    </div>
+  );
 }
 
 interface MobileBoardProps {
@@ -80,6 +135,10 @@ interface MobileBoardProps {
   /** A board lens other than "My tasks" is on; that one has its own clear in its banner. */
   lensActive: boolean;
   onClearFilters: () => void;
+  /** Set while the board is scoped to one iteration that the project has tasks outside of. */
+  sprintScope?: SprintScope | null;
+  /** Per status, the cards the selected iteration leaves out (backlog and summaries excluded). */
+  sprintHiddenByStatus?: Partial<Record<TaskStatus, number>>;
   density: BoardDensity;
   onMenuMove: (task: Task, newStatus: TaskStatus) => void;
   focusedCardId: string | null;
@@ -130,6 +189,8 @@ export function MobileBoard({
   totalByStatus,
   lensActive,
   onClearFilters,
+  sprintScope,
+  sprintHiddenByStatus,
   density,
   onMenuMove,
   focusedCardId,
@@ -287,14 +348,24 @@ export function MobileBoard({
                 })()}
               </div>
               {cards.length === 0 ? (
-                <div
-                  className={`flex items-center justify-center py-10 text-center text-sm ${isHidden(col.status) ? 'text-neutral-text-secondary' : 'text-neutral-text-disabled'}`}
-                  // A filtered board announces once, through the notice above; a
-                  // status per emptied column would repeat it.
-                  role={isHidden(col.status) ? undefined : 'status'}
-                >
-                  {emptyColumnCopy(isHidden(col.status), lensActive, readOnly, canCompose)}
-                </div>
+                <EmptyColumn
+                  hidden={isHidden(col.status)}
+                  copy={emptyColumnCopy(
+                    isHidden(col.status),
+                    lensActive,
+                    readOnly,
+                    canCompose,
+                    sprintScope,
+                    sprintHiddenByStatus?.[col.status] ?? 0,
+                  )}
+                  onShowAll={
+                    !isHidden(col.status) &&
+                    sprintScope &&
+                    (sprintHiddenByStatus?.[col.status] ?? 0) > 0
+                      ? sprintScope.onShowAll
+                      : undefined
+                  }
+                />
               ) : (
                 win.visible.map((task) => (
                   <div
