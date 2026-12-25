@@ -1059,6 +1059,83 @@ def effective_start_floor(task: Any) -> date | None:
     return cast("date", sprint.start_date)
 
 
+RECALC_DEFERRED_TASK_FIELDS: tuple[str, ...] = (
+    # Board and blocker state.
+    "board_lane",
+    "notes",
+    "blocked_reason",
+    "blocker_type",
+    "blocking_task",
+    "blocked_since",
+    "blocked_by",
+    "dor",
+    # Backlog ordering and prioritization scores (WSJF / RICE).
+    "priority_rank",
+    "sprint_rank",
+    "remaining_points",
+    "business_value",
+    "time_criticality",
+    "risk_reduction",
+    "job_size",
+    "reach",
+    "impact",
+    "confidence",
+    "effort",
+    "value",
+    "effort_estimate",
+    "governance_class",
+    "parent_governance_inherited",
+    "color",
+    # Recurrence, provenance, agent and tombstone bookkeeping.
+    "recurrence_rule",
+    "recurrence_occurrence_date",
+    "status_changed_at",
+    "deleted_at",
+    "deleted_version",
+    "source_kind",
+    "source_id",
+    "source_version",
+    "seeded_at",
+    "edited_at",
+    "executor_kind",
+    "agent_state",
+    "agent_refusal_reason",
+    "on_behalf_of",
+)
+"""Task columns a CPM recalculation does not read, left out of its task load (#3831).
+
+A recalculation holds every committed task of the project (or of the whole program,
+when the pass is escalated) as a model instance from the load until the write-back
+commits, so each loaded column is paid once per task for the whole pass. Reading a
+deferred column costs one query **per task**, which on a large project is far worse
+than the memory it saves, so a column belongs here only while nothing that runs on
+a loaded task reads it.
+
+What that is checked against, by ``test_recalc_memory``: the single-project pass and
+the program pass, each over a first run and a re-dating run, covering the engine feed,
+summary rollups, milestone handling, write-back, shift events, notices and the delta
+broadcast; the on-read program view; and the commit moment's merged-date overlay.
+Anything else that starts reading loaded tasks, or any new loader, is not covered
+until it is added to those tests.
+"""
+
+
+def recalc_tasks_prefetch() -> Any:
+    """The ``Prefetch`` a recalculation loads a project's tasks through (#3831).
+
+    Same rows as a plain ``prefetch_related("tasks")`` (the related manager's own
+    filter still applies), minus :data:`RECALC_DEFERRED_TASK_FIELDS`.
+
+    Returns:
+        A ``Prefetch`` for the ``tasks`` reverse relation.
+    """
+    from django.db.models import Prefetch
+
+    from trueppm_api.apps.projects.models import Task
+
+    return Prefetch("tasks", queryset=Task._default_manager.defer(*RECALC_DEFERRED_TASK_FIELDS))
+
+
 def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any]:
     """Convert Django ``Task`` rows into scheduler ``Task`` dataclasses.
 

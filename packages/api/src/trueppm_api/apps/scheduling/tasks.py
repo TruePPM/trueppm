@@ -2141,6 +2141,7 @@ def _run_schedule(
         build_sched_graph,
         build_sched_tasks,
         is_committed_row,
+        recalc_tasks_prefetch,
         resolve_cpm_status_date,
         retire_schedule_requests,
         rollup_phase_statuses_detailed,
@@ -2180,7 +2181,8 @@ def _run_schedule(
             # inherits its base calendar from the program (ADR-0441), the resolver
             # reads the program calendar's exceptions too — prefetch to avoid an N+1.
             .prefetch_related(
-                "tasks",
+                # Narrowed load: see RECALC_DEFERRED_TASK_FIELDS (#3831).
+                recalc_tasks_prefetch(),
                 "tasks__sprint",
                 "calendar__exceptions",
                 "calendar_layers__calendar__exceptions",
