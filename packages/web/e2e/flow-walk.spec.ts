@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from './fixtures/coverage';
-import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { mockAssignmentCheck, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { paletteDialog, paletteSearch } from './fixtures/command-palette';
 import {
   Walk,
@@ -183,6 +183,7 @@ async function open(page: Page, path: string) {
   });
   const store = await setupTaskStore(page, { tasks: TASKS });
   await setupAssignments(page, store);
+  await mockAssignmentCheck(page);
   await page.goto(`${BASE}${path}`);
   return store;
 }
