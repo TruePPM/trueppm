@@ -364,6 +364,7 @@ from trueppm_api.apps.projects.serializers import (
     TaskSerializer,
     TaskWriteRefusal,
     TaskWriteResponseSerializer,
+    _cycle_readable_project_ids,
 )
 
 # Module-level on purpose, against the lazy-import convention the rest of this file
@@ -18972,7 +18973,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         "capacity": {"resources": ("members",)},
         "commitment_status": {"dependencies": ("at_risk[].cause", "at_risk[].derivation_ref")},
         # Ids of predecessors outside the sprint are Dependencies data on a Schedule read,
-        # and ``unmodeled_dependency`` is the same fact as a boolean (the ids are non-empty).
+        # and ``unmodeled_dependency`` states as a boolean that such predecessors exist.
         "reforecast_preview": {
             "dependencies": ("unmodeled_predecessor_ids", "unmodeled_dependency")
         },
@@ -20091,6 +20092,22 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         if not can_read_signal(request, sprint.project_id, "velocity"):
             payload["velocity_low"] = None
             payload["velocity_high"] = None
+        # A predecessor may sit in another project; list only those the caller can
+        # read (membership plus the agent-token opt-out). ``unmodeled_dependency``
+        # still reflects every predecessor, as a caveat on the forecast itself.
+        if payload["unmodeled_predecessor_ids"]:
+            projects_by_task = {
+                str(task_id): project_id
+                for task_id, project_id in Task.objects.filter(
+                    pk__in=payload["unmodeled_predecessor_ids"]
+                ).values_list("pk", "project_id")
+            }
+            readable = _cycle_readable_project_ids(request, set(projects_by_task.values()))
+            payload["unmodeled_predecessor_ids"] = [
+                task_id
+                for task_id in payload["unmodeled_predecessor_ids"]
+                if projects_by_task.get(task_id) in readable
+            ]
         data = ReforecastPreviewSerializer(payload).data
         apply_agent_strips(data, request, self.agent_strips["reforecast_preview"])
         return Response(data, status=status.HTTP_200_OK)

@@ -108,4 +108,10 @@ describe('BacklogListRow', () => {
     expect(screen.getByText('Avionics')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pull/ })).not.toBeInTheDocument();
   });
+
+  it('shows a Pulled chip and no Pull action when only the pull time is known', () => {
+    row({ status: 'PULLED', pulledTo: { at: '2026-05-25T10:00:00Z' } });
+    expect(screen.getByText('Pulled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pull/ })).not.toBeInTheDocument();
+  });
 });

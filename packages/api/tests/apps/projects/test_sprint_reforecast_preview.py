@@ -9,6 +9,7 @@ Three additions layered on the §1/§2 binding backend:
 
 from __future__ import annotations
 
+import secrets
 from datetime import date, timedelta
 
 import pytest
@@ -17,7 +18,10 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
     Calendar,
     Dependency,
     Project,
@@ -537,3 +541,92 @@ def test_preview_gate_does_not_leak_membership_to_a_non_member(project: Project)
     c.force_authenticate(user=outsider)
 
     assert c.get(f"/api/v1/sprints/{sprint.id}/reforecast-preview/").status_code in (403, 404)
+
+
+# ---------------------------------------------------------------------------
+# reforecast-preview — predecessor ids follow project access
+# ---------------------------------------------------------------------------
+
+
+def _pending_cross_predecessor(project: Project) -> tuple[Sprint, Task, Task]:
+    """A milestone with a pending predecessor in a second project."""
+    other = Project.objects.create(
+        name="Beta", start_date=date(2026, 4, 1), calendar=project.calendar
+    )
+    sprint = _sprint(project)
+    milestone = _milestone(project, early_finish=date(2026, 5, 1))
+    upstream = Task.objects.create(project=other, name="Upstream", wbs_path="1")
+    Dependency.objects.create(predecessor=upstream, successor=milestone, pending_acceptance=True)
+    return sprint, milestone, upstream
+
+
+def _preview(client: APIClient, sprint: Sprint, milestone: Task) -> dict[str, object]:
+    resp = client.get(
+        f"/api/v1/sprints/{sprint.id}/reforecast-preview/?milestone_id={milestone.id}"
+    )
+    assert resp.status_code == 200
+    return resp.data
+
+
+def _agent_client(owner: object) -> APIClient:
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ApiToken.objects.create(
+        owner=owner,
+        name="personal-token",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        created_by=owner,
+        scopes=[SCOPE_MCP_READ],
+    )
+    agent = APIClient()
+    agent.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    return agent
+
+
+@pytest.mark.django_db
+def test_preview_lists_cross_project_predecessor_for_a_member(
+    client: APIClient, project: Project, scheduler_user: object
+) -> None:
+    sprint, milestone, upstream = _pending_cross_predecessor(project)
+    ProjectMembership.objects.create(
+        project=upstream.project, user=scheduler_user, role=Role.VIEWER
+    )
+
+    data = _preview(client, sprint, milestone)
+
+    assert data["unmodeled_predecessor_ids"] == [str(upstream.id)]
+    assert data["unmodeled_dependency"] is True
+
+
+@pytest.mark.django_db
+def test_preview_lists_only_readable_predecessors_for_a_non_member(
+    client: APIClient, project: Project
+) -> None:
+    sprint, milestone, _ = _pending_cross_predecessor(project)
+    local = Task.objects.create(project=project, name="Local", wbs_path="3")
+    Dependency.objects.create(predecessor=local, successor=milestone)
+
+    data = _preview(client, sprint, milestone)
+
+    assert data["unmodeled_predecessor_ids"] == [str(local.id)]
+    assert data["unmodeled_dependency"] is True
+
+
+@pytest.mark.django_db
+def test_preview_agent_token_lists_no_predecessor_from_an_opted_out_project(
+    client: APIClient, project: Project, scheduler_user: object, scheduler_membership: object
+) -> None:
+    sprint, milestone, upstream = _pending_cross_predecessor(project)
+    ProjectMembership.objects.create(
+        project=upstream.project, user=scheduler_user, role=Role.VIEWER
+    )
+    agent = _agent_client(scheduler_user)
+    assert _preview(agent, sprint, milestone)["unmodeled_predecessor_ids"] == [str(upstream.id)]
+
+    upstream.project.mcp_enabled = False
+    upstream.project.save(update_fields=["mcp_enabled"])
+
+    data = _preview(agent, sprint, milestone)
+    assert data["unmodeled_predecessor_ids"] == []
+    assert data["unmodeled_dependency"] is True
+    assert _preview(client, sprint, milestone)["unmodeled_predecessor_ids"] == [str(upstream.id)]

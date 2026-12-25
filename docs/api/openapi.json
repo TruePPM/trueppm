@@ -107959,7 +107959,8 @@
                         "items": {
                             "type": "string",
                             "format": "uuid"
-                        }
+                        },
+                        "description": "Predecessors of the milestone that the forecast does not model, limited to those in projects the caller can read. It can be empty while unmodeled_dependency is true."
                     }
                 },
                 "required": [

@@ -14001,7 +14001,14 @@ class ReforecastPreviewSerializer(serializers.Serializer[dict[str, Any]]):
     velocity_low = serializers.IntegerField(allow_null=True)
     velocity_high = serializers.IntegerField(allow_null=True)
     unmodeled_dependency = serializers.BooleanField()
-    unmodeled_predecessor_ids = serializers.ListField(child=serializers.UUIDField())
+    unmodeled_predecessor_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        help_text=(
+            "Predecessors of the milestone that the forecast does not model, limited to "
+            "those in projects the caller can read. It can be empty while "
+            "unmodeled_dependency is true."
+        ),
+    )
 
 
 class MilestoneListItemSerializer(serializers.Serializer[Any]):
