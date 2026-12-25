@@ -295,18 +295,19 @@ class ScheduleBugReportExportView(APIView):
 
         try:
             external_links_omitted = False
-            try:
-                sched_project = _build_cpm_sched_inputs(project, pk)[0]
-            except (SchedulerError, ValueError):
-                # A link from another project that cannot be scheduled is when a reporter
-                # needs this file, so export the rest and say so. If the project's own
-                # network is the fault, this raises again.
-                sched_project = _build_cpm_sched_inputs(project, pk, external_links=False)[0]
-                external_links_omitted = True
-            document = sched_project.to_dict()
+            # The build runs a pass of its own for accepted links from other projects.
             with cpm_slot() as admitted:
                 if not admitted:
                     return cpm_busy_response()
+                try:
+                    sched_project = _build_cpm_sched_inputs(project, pk)[0]
+                except (SchedulerError, ValueError):
+                    # A link from another project that cannot be scheduled is when a reporter
+                    # needs this file, so export the rest and say so. If the project's own
+                    # network is the fault, this raises again.
+                    sched_project = _build_cpm_sched_inputs(project, pk, external_links=False)[0]
+                    external_links_omitted = True
+                document = sched_project.to_dict()
                 result = schedule(sched_project)
                 verdict = full_verdict(sched_project, result, mc_kwargs=_mc_lag_delta_kwargs())
         except (SchedulerError, ValueError):

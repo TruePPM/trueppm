@@ -2,6 +2,9 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WebhooksManager } from './WebhooksManager';
 import type { ApiWebhook } from '@/hooks/useWebhooks';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const useWebhooks = vi.fn();
 const deleteMutate = vi.fn();

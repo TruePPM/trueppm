@@ -20,6 +20,9 @@ import {
   type BacklogBandProps,
 } from './BacklogBand';
 import type { Task } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {

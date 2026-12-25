@@ -25,6 +25,9 @@ import type { GanttScaleData } from './engine';
 import { UnscheduledGutter } from './UnscheduledGutter';
 import { formatShortDate, todayLocalIso } from './scheduleUtils';
 import { useScheduleStore } from '@/stores/scheduleStore';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const { patchMock } = vi.hoisted(() => ({
   patchMock: vi.fn(() => Promise.resolve({ data: {} })),

@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import type { Task } from '@/types';
 import { EpicDetailDrawer } from './EpicDetailDrawer';
 import { axiosRefusal } from '@/test/axiosError';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // EpicDetailDrawer batches its name/description edits through usePatchEpic; mock the hook
 // so the test controls the outcome and asserts the batched PATCH payload.

@@ -225,12 +225,12 @@ function ProviderCard({ credential, onConnect, onRotate, onRevoke }: ProviderCar
               <dd>{formatInstantDate(credential.created_at, 'medium')}</dd>
             </div>
           ) : null}
-          {!credential.exists && !credential.requires_credential ? (
-            <div className="italic">
-              No credential needed — paste any URL on a task and it will render as a generic link.
-            </div>
-          ) : null}
         </dl>
+        {!credential.exists && !credential.requires_credential ? (
+          <div className="mt-2 text-xs italic text-neutral-text-secondary">
+            No credential needed — paste any URL on a task and it will render as a generic link.
+          </div>
+        ) : null}
       </div>
       <div className="flex flex-wrap gap-2 sm:shrink-0">
         {!credential.exists && credential.requires_credential ? (

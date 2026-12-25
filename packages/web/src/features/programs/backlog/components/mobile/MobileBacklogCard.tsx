@@ -29,12 +29,18 @@ export function MobileBacklogCard({
 }: MobileBacklogCardProps) {
   const tags = item.tags.slice(0, 2);
   return (
-    <button
-      type="button"
+    // Pointer convenience only: the stretched button below is the keyboard and
+    // screen-reader control, so Pull is its sibling rather than its child.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
       onClick={onSelect}
-      aria-label={item.title}
-      className={`flex w-full flex-col gap-1.5 rounded-card border border-neutral-border bg-neutral-surface px-3.5 py-3 text-left ${FOCUS_RING}`}
+      className="relative flex w-full cursor-pointer flex-col gap-1.5 rounded-card border border-neutral-border bg-neutral-surface px-3.5 py-3 text-left"
     >
+      <button
+        type="button"
+        aria-label={item.title}
+        className={`absolute inset-0 rounded-card ${FOCUS_RING}`}
+      />
       <div className="flex items-center gap-2">
         <span className="tppm-mono flex-1 text-xs text-neutral-text-disabled">
           #{item.priorityRank}
@@ -58,26 +64,18 @@ export function MobileBacklogCard({
           ))}
         </div>
         {item.status === 'PROPOSED' && canEdit && (
-          <span
-            role="button"
-            tabIndex={0}
+          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onPull();
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.stopPropagation();
-                e.preventDefault();
-                onPull();
-              }
-            }}
             aria-label={`Pull ${item.title} to a project`}
-            className={`inline-flex h-11 shrink-0 items-center gap-1 rounded-control bg-brand-primary px-3 text-xs font-medium text-neutral-text-inverse ${FOCUS_RING}`}
+            className={`relative inline-flex h-11 shrink-0 items-center gap-1 rounded-control bg-brand-primary px-3 text-xs font-medium text-neutral-text-inverse ${FOCUS_RING}`}
           >
             Pull
             <ArrowRightIcon aria-hidden="true" className="h-3 w-3" />
-          </span>
+          </button>
         )}
         {item.status === 'PULLED' && item.pulledTo && (
           <span className="tppm-mono shrink-0 text-xs text-neutral-text-secondary">
@@ -86,6 +84,6 @@ export function MobileBacklogCard({
           </span>
         )}
       </div>
-    </button>
+    </div>
   );
 }

@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithRouter } from '@/test/utils';
 import { NotificationRow } from './NotificationRow';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mutateMock = vi.hoisted(() => vi.fn());
 const snoozeMock = vi.hoisted(() => vi.fn());

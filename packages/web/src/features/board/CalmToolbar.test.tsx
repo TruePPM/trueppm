@@ -12,6 +12,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CalmToolbar, type CalmToolbarProps } from './CalmToolbar';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mocks = vi.hoisted(() => ({
   views: [] as unknown[],

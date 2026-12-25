@@ -714,6 +714,7 @@ function StripFrame({
                 // below, which drops the free-float phrase it used to double up.
                 <Tooltip content={ABBREVIATIONS.FREE_FLOAT} describe={false}>
                   <span
+                    role="img"
                     className="rounded-chip px-1 py-px text-xs leading-tight bg-neutral-surface-sunken text-neutral-text-secondary font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
                     aria-label={`free float ${freeFloat} working ${freeFloat === 1 ? 'day' : 'days'}`}
                   >

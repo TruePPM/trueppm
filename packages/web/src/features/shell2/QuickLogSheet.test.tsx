@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProvidersAndRouter } from '@/test/utils';
 import { QuickLogSheet } from './QuickLogSheet';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const { useMyWorkMock, mutateAsync, onlineMock, toastInfo, toastError } = vi.hoisted(() => ({
   useMyWorkMock: vi.fn(),

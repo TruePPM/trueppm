@@ -3,6 +3,9 @@ import { renderWithProviders as render } from '@/test/utils';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ComponentProps } from 'react';
 import { ScheduleCommitPopover, type CommitAction } from './ScheduleCommitPopover';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function makeRescheduleAction(
   overrides: Partial<Extract<CommitAction, { kind: 'reschedule' }>> = {},

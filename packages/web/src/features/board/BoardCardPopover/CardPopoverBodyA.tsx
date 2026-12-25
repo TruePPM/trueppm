@@ -91,6 +91,7 @@ export function CardPopoverBodyA({ task, sprintName }: CardPopoverBodyAProps) {
           {task.readiness && <ReadinessChip readiness={task.readiness} />}
           {showCp && (
             <span
+              role="img"
               className="inline-flex items-center px-1 py-px rounded-chip text-xs text-semantic-on-critical bg-semantic-critical font-bold"
               aria-label="On critical path"
             >
@@ -149,6 +150,7 @@ export function CardPopoverBodyA({ task, sprintName }: CardPopoverBodyAProps) {
         <MetaRow label="Status">
           <span
             className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-chip bg-neutral-surface-sunken text-xs font-medium text-neutral-text-primary"
+            role="img"
             aria-label={`Status: ${STATUS_LABEL[task.status]}`}
           >
             <span
@@ -197,6 +199,7 @@ export function CardPopoverBodyA({ task, sprintName }: CardPopoverBodyAProps) {
             <div className="flex gap-1 flex-wrap">
               {task.assignees.map((a) => (
                 <span
+                  role="img"
                   key={a.resourceId}
                   className="inline-flex items-center px-1 py-px rounded-chip text-xs text-brand-primary bg-brand-primary/10 font-bold"
                   title={`${a.name} (${Math.round(a.units * 100)}%)`}

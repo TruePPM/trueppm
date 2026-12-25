@@ -16,6 +16,9 @@ import { renderWithProviders } from '@/test/utils';
 import type { PhaseGateConfig } from '@/api/types';
 import type { PhaseGateConfigPatch } from '@/features/programs/hooks/useProgramPhaseGateConfig';
 import { PhaseGateConfigPanel } from './PhaseGateConfigPanel';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const getMock = vi.fn<(url: string) => Promise<{ data: PhaseGateConfig }>>();
 const patchMock = vi.fn<(url: string, body: PhaseGateConfigPatch) => Promise<unknown>>();

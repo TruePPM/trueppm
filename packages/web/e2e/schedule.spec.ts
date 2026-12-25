@@ -303,9 +303,9 @@ test.describe('Schedule task list', () => {
   });
 
   test('critical path tasks are announced accessibly', async ({ page }) => {
-    // At least one task should have "(critical path)" in its aria-label
-    const criticalCell = page.locator('[aria-label*="critical path"]').first();
-    await expect(criticalCell).toBeVisible();
+    // At least one row carries "(critical path)" as screen-reader text beside the name.
+    const criticalNote = page.getByTestId('task-list-panel').getByText('(critical path)').first();
+    await expect(criticalNote).toBeAttached();
   });
 });
 

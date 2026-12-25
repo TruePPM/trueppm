@@ -46,6 +46,7 @@ export function IncomingCarryoverCard({ sprintId, currentSprintShortId }: Props)
           Carry over from {prior_sprint.qualified_id}
         </h2>
         <span
+          role="img"
           className="tppm-mono text-xs px-2 py-0.5 rounded-full bg-semantic-at-risk-bg text-semantic-at-risk"
           aria-label={`${tasks.length} unfinished ${tasks.length === 1 ? 'task' : 'tasks'} from the prior ${itl.lower}`}
         >

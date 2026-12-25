@@ -32,7 +32,7 @@ This page lists every route that computes, explains or reports on a schedule or 
 | GET | `/projects/{id}/task-runs/` and `/{run_id}/` | member | `200`, inline | the general account limit |
 | POST | `/projects/{id}/task-runs/{run_id}/cancel/` | Admin | `202` | the general account limit |
 
-Recalculate, queue-a-run and the schedule what-if answer `403` on an archived project (reads pass on an archived project, and so does cancelling a run, which writes no project state). The derivation (CPM quantities), driving-chain, bug-report export and program schedule reads answer `503` with `{"code": "schedule_busy", "detail": ...}` and a `Retry-After` header when no CPM slot is free, which is the signal to retry rather than a fault. Feasibility and the schedule what-if take no CPM slot. Rate-limit rates and the `429` shape are in [Rate limiting](/api/reference/#rate-limiting).
+Recalculate, queue-a-run and the schedule what-if answer `403` on an archived project (reads pass on an archived project, and so does cancelling a run, which writes no project state). The derivation (CPM quantities), driving-chain, bug-report export and program schedule reads answer `503` with `{"code": "schedule_busy", "detail": ...}` and a `Retry-After` header when no CPM slot is free, which is the signal to retry rather than a fault. Feasibility takes no CPM slot. From 0.5 a schedule what-if in `recompute` mode and the Monte Carlo what-if will answer `503 schedule_busy` the same way; `evaluate` takes no slot. Rate-limit rates and the `429` shape are in [Rate limiting](/api/reference/#rate-limiting).
 
 Two routes are both called "what-if" and do different things:
 
@@ -116,7 +116,7 @@ These three reads have full parameter and response tables in [Projects, members 
 | `mode` | `string` | `evaluate` (default) runs no scheduling pass and is cheap enough to call while a drag is held. `recompute` runs two passes. Above the operator's task ceiling it answers `200` with `verdict: null` and a `reason`, not an error. `evaluate` has no ceiling |
 | `moves` | `array` | `{task_id, start, finish}` per task, at least one, at most 500, one entry per task. `finish` must not precede `start`. Every task must be a committed task of this project |
 
-Errors: `400` for more than 500 moves, a duplicate task, a finish before its start, a task that is not a committed task of this project, or (for `recompute`) a summary task or a dependency loop. `403` on an archived project. `429` is per mode: `evaluate` and `recompute` have separate buckets, so a `recompute` loop never starves `evaluate`. Both rates are operator settings; see [Limits](/administration/configuration/limits/).
+Errors: `400` for more than 500 moves, a duplicate task, a finish before its start, a task that is not a committed task of this project, or (for `recompute`) a summary task or a dependency loop. `403` on an archived project. From 0.5, `503` with `code: schedule_busy` and `Retry-After` will answer a `recompute` when no CPM slot is free. `429` is per mode: `evaluate` and `recompute` have separate buckets, so a `recompute` loop never starves `evaluate`. Both rates are operator settings; see [Limits](/administration/configuration/limits/).
 
 | Response field | Type | Meaning |
 |---|---|---|
@@ -124,7 +124,7 @@ Errors: `400` for more than 500 moves, a duplicate task, a finish before its sta
 | `verdict` | `object \| null` | The verdict below. `null` when `reason` says why there is none |
 | `reason` | `string \| null` | `project_above_live_preview_ceiling` when `mode` is `recompute` and the project is above the task ceiling. The set is open |
 | `as_of` | `datetime` | When the server answered |
-| `_provenance` | `object` | `{schema_version, engine_version, api_version, input_hash, computed_at}`; the same inputs give the same `input_hash` |
+| `_provenance` | `object` | `{schema_version, engine_version, api_version, input_hash, computed_at}`; the same inputs give the same `input_hash`. From 0.5 it will not cover velocity inputs or story points, and `input_hash` will be left out for an agent token without Dependencies read |
 
 | `verdict` field | Type | Meaning |
 |---|---|---|
@@ -205,7 +205,7 @@ Each history row carries `id`, `taken_at`, `p50`, `p80`, `p95`, `cpm_finish` and
 
 Supply exactly one of `duration_delta` and `new_duration`. The target must be a leaf task with work left: a milestone, a phase and a completed task are refused.
 
-Errors: `400` for a project with no committed tasks, a task that is not a committed task or is one of those refused, a missing or contradictory duration parameter, a dependency loop or other input the scheduler refuses (`detail` names the problem), a date range the calendar cannot span, or a size cap; `404` for an unknown project; `503` with `code: simulation_busy` (no Monte Carlo slot, with `Retry-After`) or `code: simulation_time_exceeded` (stopped at the time budget; retry with fewer simulations).
+Errors: `400` for a project with no committed tasks, a task that is not a committed task or is one of those refused, a missing or contradictory duration parameter, a dependency loop or other input the scheduler refuses (`detail` names the problem), a date range the calendar cannot span, or a size cap; `404` for an unknown project; `503` with `code: simulation_busy` (no Monte Carlo slot, with `Retry-After`), `code: simulation_time_exceeded` (stopped at the time budget; retry with fewer simulations) or, from 0.5, `code: schedule_busy` (no CPM slot, with `Retry-After`).
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -277,7 +277,7 @@ Each row: `id`, `captured_at`, `triggered_by` (`recompute`, `scheduled` or `manu
 A recalculation and a simulation are both recorded as task runs. `scheduler-runs` is the typed view of the recalculations; `task-runs` is every kind.
 
 - `GET /projects/{id}/scheduler-runs/` lists recalculations, newest first. Filters: `status` (repeat it for several), `started_after`, `started_before`; `ordering` is `created_at` or `-created_at`. `GET .../scheduler-runs/{run_id}/` reads one. Each run: `id`, `status`, `progress_pct`, `progress_msg`, `result_summary` (`{project_finish, critical_count, status_date}`), `error_detail` (the raw failure text; an empty string unless you are a project Admin or above), `initiated_by_username`, `created_at`, `started_at`, `completed_at`. `critical_path` on `result_summary` is deprecated; read `critical_count`.
-- `GET /projects/{id}/task-runs/` and `.../{run_id}/` carry the same fields plus `task_name`, `celery_task_id` and `project`.
+- `GET /projects/{id}/task-runs/` and `.../{run_id}/` carry the same fields plus `task_name`, `celery_task_id` and `project`. From 0.5, on a `scheduling.monte_carlo` run `initiated_by_username` will be `null` unless you are inside the project's [run-attribution audience](/features/monte-carlo/#forecast-history) or started the run.
 - `POST /projects/{id}/task-runs/{run_id}/cancel/` asks an active run to stop (Admin and above). `202` with `{"detail": "Cancellation requested."}`; `409` when the run is not `pending` or `running`, or is a `running` Monte Carlo simulation, which cannot be interrupted.
 
 `status` is one of `pending`, `running`, `success`, `failed` or `cancelled`. A workspace operator reads and retries failed recalculations at `/admin/failed-tasks/`; see [Troubleshooting](/administration/troubleshooting/#a-recalculation-failed-or-the-schedule-is-marked-as-refused).

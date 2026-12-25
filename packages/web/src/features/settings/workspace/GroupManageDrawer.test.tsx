@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { WorkspaceGroup } from '@/api/types';
 import { GroupManageDrawer } from './GroupManageDrawer';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const { getMock, postMock, deleteMock } = vi.hoisted(() => ({
   getMock: vi.fn(),

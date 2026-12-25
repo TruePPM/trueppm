@@ -1,6 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DeleteConfirmDialog, describeBlastRadius, describeCascade } from './DeleteConfirmDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('describeCascade', () => {
   it('returns an empty string when every count is zero', () => {

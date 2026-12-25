@@ -508,33 +508,35 @@ export function CommentSection({ taskId, projectId, userRole, canEdit }: DrawerS
         >
           {topLevel.map((c) => (
             <li key={c.id} className="list-none">
-              <CommentRow
-                comment={c}
-                projectId={projectId}
-                taskId={taskId}
-                attachmentIndex={attachmentIndex}
-                depth={0}
-                editable={editable}
-                canEditBody={canEditBody(c)}
-                canDelete={canDelete(c)}
-                hasReplies={(repliesByParent.get(c.id) ?? []).length > 0}
-                isReplying={replyingTo === c.id}
-                onReplyClick={() => setReplyingTo(c.id)}
-                onReplyClose={() => setReplyingTo(null)}
-              />
-              {(repliesByParent.get(c.id) ?? []).map((reply) => (
+              <ul className="list-none p-0">
                 <CommentRow
-                  key={reply.id}
-                  comment={reply}
+                  comment={c}
                   projectId={projectId}
                   taskId={taskId}
                   attachmentIndex={attachmentIndex}
-                  depth={1}
+                  depth={0}
                   editable={editable}
-                  canEditBody={canEditBody(reply)}
-                  canDelete={canDelete(reply)}
+                  canEditBody={canEditBody(c)}
+                  canDelete={canDelete(c)}
+                  hasReplies={(repliesByParent.get(c.id) ?? []).length > 0}
+                  isReplying={replyingTo === c.id}
+                  onReplyClick={() => setReplyingTo(c.id)}
+                  onReplyClose={() => setReplyingTo(null)}
                 />
-              ))}
+                {(repliesByParent.get(c.id) ?? []).map((reply) => (
+                  <CommentRow
+                    key={reply.id}
+                    comment={reply}
+                    projectId={projectId}
+                    taskId={taskId}
+                    attachmentIndex={attachmentIndex}
+                    depth={1}
+                    editable={editable}
+                    canEditBody={canEditBody(reply)}
+                    canDelete={canDelete(reply)}
+                  />
+                ))}
+              </ul>
             </li>
           ))}
         </ol>

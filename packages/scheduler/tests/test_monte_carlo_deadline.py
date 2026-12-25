@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import time
 from datetime import date, timedelta
+from typing import Any
 
 import pytest
 
@@ -21,6 +22,7 @@ from trueppm_scheduler import (
     Task,
     monte_carlo,
 )
+from trueppm_scheduler.engine.montecarlo import index as mc_index
 from trueppm_scheduler.engine.montecarlo import run as mc_run
 
 
@@ -216,3 +218,79 @@ def test_a_non_working_actual_milestone_is_checked_inside_the_pass(
     monkeypatch.setattr(mc_run, "_mc_percentiles", real_percentiles)
     monte_carlo(project, runs=800, seed=1, deadline=50.0)
     assert chunks[0] == mc_run._MC_DEADLINE_MIN_CHUNKS
+
+
+def _fake_clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    clock = [1000.0]
+    monkeypatch.setattr(mc_run.time, "monotonic", lambda: clock[0])
+    return clock
+
+
+def _lagged_chain(n: int) -> Project:
+    """A finish-to-start chain with a different lag, so a different array, per link."""
+    project = _project(n)
+    project.dependencies = [
+        Dependency(predecessor_id=f"t{i}", successor_id=f"t{i + 1}", lag=timedelta(days=i + 1))
+        for i in range(n - 1)
+    ]
+    return project
+
+
+def test_the_deadline_stops_the_lag_delta_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = _fake_clock(monkeypatch)
+    real = mc_index._build_lag_delta
+    built: list[int] = []
+
+    def slow(*args: Any) -> Any:
+        built.append(1)
+        clock[0] += 60
+        return real(*args)
+
+    monkeypatch.setattr(mc_index, "_build_lag_delta", slow)
+    with pytest.raises(SimulationTimeExceeded):
+        monte_carlo(_lagged_chain(6), runs=50, seed=1, deadline=1030.0)
+    assert len(built) == 1
+
+
+def _expire_after_sensitivity(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    clock = _fake_clock(monkeypatch)
+    real = mc_run._duration_sensitivity
+
+    def slow(*args: Any) -> Any:
+        out = real(*args)
+        clock[0] += 60
+        return out
+
+    monkeypatch.setattr(mc_run, "_duration_sensitivity", slow)
+    return clock
+
+
+@pytest.mark.parametrize("targets", [None, ["t1", "t2"]])
+def test_a_deadline_passed_after_sensitivity_still_raises(
+    monkeypatch: pytest.MonkeyPatch, targets: list[str] | None
+) -> None:
+    _expire_after_sensitivity(monkeypatch)
+
+    def never(*_args: object) -> None:
+        raise AssertionError("priced past an expired deadline")
+
+    monkeypatch.setattr(mc_run, "_cost_result", never)
+    with pytest.raises(SimulationTimeExceeded):
+        monte_carlo(_project(), runs=50, seed=1, targets=targets, deadline=1030.0)
+
+
+def test_the_deadline_is_checked_between_target_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = _fake_clock(monkeypatch)
+    real = mc_run._mc_distribution
+    calls: list[int] = []
+
+    def slow(*args: Any) -> Any:
+        calls.append(1)
+        if len(calls) == 2:  # the first target; the first call is the project's own
+            clock[0] += 60
+        return real(*args)
+
+    monkeypatch.setattr(mc_run, "_mc_distribution", slow)
+    with pytest.raises(SimulationTimeExceeded):
+        monte_carlo(_project(), runs=50, seed=1, targets=["t1", "t2", "t3"], deadline=1030.0)
+    assert len(calls) == 2

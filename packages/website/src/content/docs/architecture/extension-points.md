@@ -121,6 +121,7 @@ community default.
 | `register_migration` | `apps.projects.schema_migrations` | `(surface, from_version, fn)` | OSS migrations only |
 | `register_calendar_layer_resolver` | `apps.scheduling.calendars` | resolver contributing calendars to a project's composed mask; idempotent | no extra layers |
 | `register_forecast_history_enforcement_provider` | `apps.scheduling.forecast_history_settings` | `Callable[[], bool] \| None` | not enforced |
+| `register_initiator_rule` | `apps.taskruns.attribution` | `(task_name: str, rule: Callable[[request, project], bool])` audience for who started a run (0.5, ADR-0144) | a restricted task type names nobody |
 | `register_oidc_identity_mapper` | `apps.sso.extensions` | `Callable[[dict, SsoProviderPolicy], int] \| None` claims-to-role mapper, clamped below `OWNER` | the provider's `default_role` |
 | `register_local_login_policy_provider` | `apps.sso.extensions` | `Callable[[Any], bool] \| None` | password login always allowed |
 

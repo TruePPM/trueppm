@@ -7,6 +7,9 @@ import { ROLE_ADMIN, ROLE_MEMBER, ROLE_VIEWER } from '@/lib/roles';
 import type { TaskNote } from '@/types';
 import { NotesSection } from './NotesSection';
 import { ComposerDirtyProvider } from '../ComposerDirtyContext';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const navigateMock = vi.hoisted(() => vi.fn());
 vi.mock('react-router', async (importOriginal) => ({
@@ -122,9 +125,7 @@ describe('NotesSection — note rendering', () => {
     // The pin icon is decorative (aria-hidden) with no `title` (#2454, rule
     // 287) — the row's own aria-label is the one accessible carrier of
     // "pinned", and this is the assertion that pins it.
-    expect(
-      screen.getByRole('listitem', { name: /Note by Alice, .*, pinned/ }),
-    ).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: /Note by Alice, .*, pinned/ })).toBeTruthy();
     // The toggle reads "Unpin" and is pressed.
     const unpin = screen.getByLabelText('Unpin this note');
     expect(unpin.getAttribute('aria-pressed')).toBe('true');
@@ -134,8 +135,16 @@ describe('NotesSection — note rendering', () => {
 describe('NotesSection — dim-search', () => {
   function twoNotes() {
     return [
-      note({ id: 'n1', body: 'database migration plan', author: { id: 'u1', username: 'alice', display_name: 'Alice' } }),
-      note({ id: 'n2', body: 'frontend rollout', author: { id: 'u2', username: 'bob', display_name: 'Bob' } }),
+      note({
+        id: 'n1',
+        body: 'database migration plan',
+        author: { id: 'u1', username: 'alice', display_name: 'Alice' },
+      }),
+      note({
+        id: 'n2',
+        body: 'frontend rollout',
+        author: { id: 'u2', username: 'bob', display_name: 'Bob' },
+      }),
     ];
   }
 
@@ -182,9 +191,7 @@ describe('NotesSection — dim-search', () => {
     render(<NotesSection taskId="t1" projectId="p1" />);
     const input = screen.getByLabelText('Search notes');
     fireEvent.change(input, { target: { value: 'migration' } });
-    expect(screen.getByRole('listitem', { name: /Note by Bob/ }).className).toContain(
-      'opacity-30',
-    );
+    expect(screen.getByRole('listitem', { name: /Note by Bob/ }).className).toContain('opacity-30');
     fireEvent.keyDown(input, { key: 'Escape' });
     expect((input as HTMLInputElement).value).toBe('');
     expect(screen.queryByRole('status')).toBeNull();
@@ -238,13 +245,18 @@ describe('NotesSection — edit window', () => {
   const nowIso = () => new Date().toISOString();
   const expiredIso = () => new Date(Date.now() - 16 * 60 * 1000).toISOString();
 
-  it('shows Edit on the current user\'s own note created just now', () => {
+  it("shows Edit on the current user's own note created just now", () => {
     useCurrentUserMock.mockReturnValue({
       user: { id: 'u1', username: 'alice', display_name: 'Alice' },
       isLoading: false,
     });
     useNotesMock.mockReturnValue({
-      notes: [note({ author: { id: 'u1', username: 'alice', display_name: 'Alice' }, created_at: nowIso() })],
+      notes: [
+        note({
+          author: { id: 'u1', username: 'alice', display_name: 'Alice' },
+          created_at: nowIso(),
+        }),
+      ],
       isLoading: false,
       error: null,
     });
@@ -252,13 +264,18 @@ describe('NotesSection — edit window', () => {
     expect(screen.getByLabelText('Edit this note')).toBeTruthy();
   });
 
-  it('hides Edit on the current user\'s own note created 16+ minutes ago', () => {
+  it("hides Edit on the current user's own note created 16+ minutes ago", () => {
     useCurrentUserMock.mockReturnValue({
       user: { id: 'u1', username: 'alice', display_name: 'Alice' },
       isLoading: false,
     });
     useNotesMock.mockReturnValue({
-      notes: [note({ author: { id: 'u1', username: 'alice', display_name: 'Alice' }, created_at: expiredIso() })],
+      notes: [
+        note({
+          author: { id: 'u1', username: 'alice', display_name: 'Alice' },
+          created_at: expiredIso(),
+        }),
+      ],
       isLoading: false,
       error: null,
     });
@@ -272,7 +289,9 @@ describe('NotesSection — edit window', () => {
       isLoading: false,
     });
     useNotesMock.mockReturnValue({
-      notes: [note({ author: { id: 'u2', username: 'bob', display_name: 'Bob' }, created_at: nowIso() })],
+      notes: [
+        note({ author: { id: 'u2', username: 'bob', display_name: 'Bob' }, created_at: nowIso() }),
+      ],
       isLoading: false,
       error: null,
     });
@@ -282,7 +301,7 @@ describe('NotesSection — edit window', () => {
 });
 
 describe('NotesSection — delete visibility', () => {
-  it('shows Delete on the author\'s own note', () => {
+  it("shows Delete on the author's own note", () => {
     useCurrentUserMock.mockReturnValue({
       user: { id: 'u1', username: 'alice', display_name: 'Alice' },
       isLoading: false,
@@ -370,7 +389,10 @@ describe('NotesSection — pin interaction', () => {
 describe('NotesSection — list semantics', () => {
   it('exposes the list with a total-count aria-label and one listitem per note', () => {
     useNotesMock.mockReturnValue({
-      notes: [note({ id: 'n1' }), note({ id: 'n2', author: { id: 'u2', username: 'bob', display_name: 'Bob' } })],
+      notes: [
+        note({ id: 'n1' }),
+        note({ id: 'n2', author: { id: 'u2', username: 'bob', display_name: 'Bob' } }),
+      ],
       isLoading: false,
       error: null,
     });
@@ -688,7 +710,10 @@ describe('NotesSection — decision chip (ADR-0167, #748)', () => {
       error: null,
     });
     render(<NotesSection taskId="t1" projectId="p1" canEdit userRole={ROLE_MEMBER} />);
-    for (const el of [screen.getByTestId('note-decision-badge'), screen.getByLabelText('Unmark as decision')]) {
+    for (const el of [
+      screen.getByTestId('note-decision-badge'),
+      screen.getByLabelText('Unmark as decision'),
+    ]) {
       expect(el.querySelector('svg')).toBeTruthy();
       expect(el.textContent).not.toContain('⚖');
     }
@@ -728,7 +753,11 @@ describe('NotesSection — flag confirmation (#1783)', () => {
 
 describe('NotesSection edit unsaved text', () => {
   it('reports a changed edit draft as unsaved (#2153)', () => {
-    useNotesMock.mockReturnValue({ notes: [note({ created_at: new Date().toISOString() })], isLoading: false, error: null });
+    useNotesMock.mockReturnValue({
+      notes: [note({ created_at: new Date().toISOString() })],
+      isLoading: false,
+      error: null,
+    });
     const onDirtyChange = vi.fn();
     render(
       <ComposerDirtyProvider onDirtyChange={onDirtyChange}>

@@ -23,6 +23,7 @@ from trueppm_api.apps.access.permissions import (
     McpScope,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.scheduling.cpm_admission import CpmBusy, cpm_busy_response
 from trueppm_api.apps.scheduling.provenance_serializers import AnswerProvenanceSerializer
 from trueppm_api.apps.scheduling.serializers import ExternalInputsSerializer
 
@@ -222,6 +223,8 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
             "dependencies": (
                 "verdict.recompute.external_inputs.links",
                 "verdict.recompute.external_inputs.links_without_dates",
+                # A recompute hashes the moved project, dependency list included.
+                "_provenance.input_hash",
             )
         }
     }
@@ -251,6 +254,11 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
             ),
             404: OpenApiResponse(description="Unknown project."),
             429: OpenApiResponse(description="Throttled; see Retry-After."),
+            503: OpenApiResponse(
+                description=(
+                    "`schedule_busy`: recompute only; every CPM slot is in use. See Retry-After."
+                )
+            ),
         },
         extensions=EXPERIMENTAL_EXTENSIONS,
     )
@@ -275,6 +283,8 @@ class ScheduleWhatIfView(IdempotencyMixin, McpReadableViewMixin, APIView):
 
         try:
             verdict, engine_inputs = whatif.compute_verdict(project, mode, moves, access)
+        except CpmBusy:
+            return cpm_busy_response()
         except (CyclicDependencyError, ValueError) as exc:
             # WhatIfInputError and the engine's InvalidScheduleInput are both ValueErrors.
             # codeql[py/stack-trace-exposure] -- intentional user-facing validation message

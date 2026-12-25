@@ -182,6 +182,7 @@ export function NotificationRow({ notification, onNavigate }: Props) {
         <div className="flex items-baseline gap-2 flex-wrap">
           {!notification.is_read && (
             <span
+              role="img"
               aria-label="Unread"
               className="inline-block w-2 h-2 rounded-full bg-brand-primary flex-shrink-0"
             />

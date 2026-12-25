@@ -333,6 +333,7 @@ export function ProgramSchedulePage() {
 
   return (
     <div
+      role="group"
       className="flex h-full min-h-0 flex-col bg-app-canvas"
       aria-label={`${programName} schedule`}
     >

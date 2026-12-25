@@ -3,6 +3,9 @@ import { renderWithProviders as render } from '@/test/utils';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SprintScopeBadge } from './SprintScopeBadge';
 import { useSprintScopeChanges, type SprintScopeChanges } from '@/hooks/useSprints';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 vi.mock('@/hooks/useSprints', () => ({
   useSprintScopeChanges: vi.fn(),

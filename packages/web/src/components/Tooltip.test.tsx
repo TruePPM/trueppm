@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Tooltip } from './Tooltip';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach('[role="tooltip"]');
 
 describe('Tooltip', () => {
   it('opens on hover and closes when the pointer leaves', async () => {

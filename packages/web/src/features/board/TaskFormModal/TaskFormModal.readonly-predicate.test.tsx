@@ -17,6 +17,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Task } from '@/types';
 import { ROLE_VIEWER, ROLE_MEMBER, ROLE_ADMIN, canEditTaskRow } from '@/lib/roles';
 import { TaskFormModal } from './index';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const roleState = { role: ROLE_MEMBER as number | null, isError: false, isLoading: false };
 

@@ -3,6 +3,9 @@ import { screen, fireEvent, within } from '@testing-library/react';
 import { renderWithRouter } from '@/test/utils';
 import { UserMenu } from './UserMenu';
 import { FOCUSABLE_SELECTOR } from '@/hooks/useFocusTrap';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // vi.hoisted() — runs before vi.mock hoisting, so these values are available

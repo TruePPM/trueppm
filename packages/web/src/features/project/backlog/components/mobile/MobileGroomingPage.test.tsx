@@ -4,6 +4,9 @@ import { MemoryRouter } from 'react-router';
 import type { Task } from '@/types';
 import type { ProductBacklog } from '../../types';
 import { MobileGroomingPage } from './MobileGroomingPage';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // MethodologyEmptyState (#2619) reads useNavigate, so every render needs a
 // Router in scope even though this page renders no links of its own.

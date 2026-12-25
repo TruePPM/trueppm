@@ -3,6 +3,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EpicDeleteConfirmDialog } from './EpicDeleteConfirmDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function renderDialog(over: Partial<ComponentProps<typeof EpicDeleteConfirmDialog>> = {}) {
   const onCancel = vi.fn();

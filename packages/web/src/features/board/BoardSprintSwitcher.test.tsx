@@ -3,6 +3,9 @@ import { renderWithProviders as render } from '@/test/utils';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BoardSprintSwitcher } from './BoardSprintSwitcher';
 import type { ApiSprint, SprintState } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function sprint(id: string, name: string, state: SprintState): ApiSprint {
   return {

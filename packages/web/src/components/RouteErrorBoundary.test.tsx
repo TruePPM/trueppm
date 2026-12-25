@@ -7,6 +7,9 @@ import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } fr
 import util from 'node:util';
 import { logRouterError, redactedRootErrorOptions } from '@/lib/redactErrorForLog';
 import { RouteErrorBoundary } from './RouteErrorBoundary';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // The boundary asks the write queue directly (it can render outside the
 // QueryClientProvider), so the count is what a test needs to drive. `vi.hoisted`

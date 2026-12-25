@@ -4,6 +4,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { KeyboardCheatsheet } from './KeyboardCheatsheet';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('KeyboardCheatsheet', () => {
   it('renders the dialog with accessible role and label', () => {

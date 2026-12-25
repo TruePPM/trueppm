@@ -119,6 +119,7 @@ FROZEN_REGISTER_SEAMS: dict[str, tuple[str, ...]] = {
     "apps.sso.extensions:register_local_login_policy_provider": ("provider",),
     "apps.sso.extensions:register_oidc_identity_mapper": ("provider",),
     "apps.sync.sequence:register_sequence_receivers": (),
+    "apps.taskruns.attribution:register_initiator_rule": ("task_name", "rule"),
 }
 
 _ENVELOPE = frozenset({"event_type", "payload", "protocol_version", "seq"})

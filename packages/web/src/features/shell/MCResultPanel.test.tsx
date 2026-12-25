@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { MCResultPanel } from './MCResultPanel';
 import { FIXTURE_MC_RESULT } from '@/fixtures/monteCarlo';
 import { renderWithProviders as render } from '@/test/utils';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // The panel now embeds ForecastHistorySection (ADR-0175), which fetches the run
 // history. Mock the client to return an empty history so the section renders

@@ -13,6 +13,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BacklogItem } from '../types';
 import { DetailView, type DetailViewProps } from './DetailView';
 import { axiosRefusal } from '@/test/axiosError';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function makeItem(over: Partial<BacklogItem> = {}): BacklogItem {
   return {

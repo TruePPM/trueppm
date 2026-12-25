@@ -12,6 +12,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { BacklogDemoteConfirmDialog } from './BacklogDemoteConfirmDialog';
 import type { Task } from '@/types';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -113,5 +114,12 @@ describe('BacklogDemoteConfirmDialog', () => {
     expect(document.activeElement).toBe(
       screen.getByRole('button', { name: 'Cancel' }),
     );
+  });
+});
+
+describe('BacklogDemoteConfirmDialog — axe (#2211)', () => {
+  it('has no violations when open', async () => {
+    render(<BacklogDemoteConfirmDialog task={makeTask()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    await expectNoAxeViolations();
   });
 });

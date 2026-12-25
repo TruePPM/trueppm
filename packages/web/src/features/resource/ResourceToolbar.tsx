@@ -112,8 +112,7 @@ export function ResourceToolbar({
             <button
               key={mode}
               type="button"
-              role="tab"
-              aria-selected={viewMode === mode}
+              aria-pressed={viewMode === mode}
               onClick={() => onViewModeChange(mode)}
               className={[
                 'px-3 h-7 text-xs font-medium border-r border-neutral-border last:border-r-0',
@@ -164,6 +163,7 @@ export function ResourceToolbar({
 
         {/* Date range — PRIMARY control */}
         <div
+          role="group"
           className="flex items-center gap-1 border border-neutral-border rounded h-7 px-2.5 text-xs text-neutral-text-secondary bg-neutral-surface flex-shrink-0"
           aria-label={`Date window: ${formatWeekHeader(windowStart)} to ${formatWeekHeader(windowEnd)}`}
         >
@@ -229,7 +229,10 @@ export function ResourceToolbar({
             ].join(' ')}
           >
             {myAllocationActive && (
-              <CheckIcon className="inline-block h-3 w-3 align-[-0.125em] mr-1" aria-hidden="true" />
+              <CheckIcon
+                className="inline-block h-3 w-3 align-[-0.125em] mr-1"
+                aria-hidden="true"
+              />
             )}
             My allocation
           </button>
@@ -268,6 +271,7 @@ export function ResourceToolbar({
         {/* Overallocation count (timeline mode) */}
         {overallocationCount > 0 && viewMode === 'timeline' && (
           <span
+            role="group"
             className="text-xs font-medium px-2 py-0.5 rounded border border-semantic-critical/40 text-semantic-critical bg-semantic-critical-bg"
             aria-live="polite"
             aria-label={`${overallocationCount} over-allocated resource${overallocationCount !== 1 ? 's' : ''}`}

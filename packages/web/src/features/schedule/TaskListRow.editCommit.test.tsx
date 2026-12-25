@@ -23,7 +23,7 @@
  */
 import type { DependencyDirection } from './deps/linkTypes';
 import { useMemo } from 'react';
-import { screen, render, fireEvent, act, cleanup } from '@testing-library/react';
+import { screen, render, fireEvent, act, cleanup, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -34,6 +34,9 @@ import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { ROLE_MEMBER, ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
 import { READ_ONLY_REFUSAL } from './trail/structuralActs';
+import { auditDialogsAfterEach, treegridHost } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mocks = vi.hoisted(() => ({
   updateMutate: vi.fn(),
@@ -115,17 +118,46 @@ type BuildModeApi = import('./buildMode').BuildModeApi;
 type FocusApi = import('./buildMode').UseScheduleFocusReturn;
 
 const widths: ColumnWidths['widths'] = {
-  wbs: 48, task: 220, links: 76, dur: 60, start: 80, finish: 80, progress: 50, owner: 72, totalFloat: 64, freeFloat: 64,
+  wbs: 48,
+  task: 220,
+  links: 76,
+  dur: 60,
+  start: 80,
+  finish: 80,
+  progress: 50,
+  owner: 72,
+  totalFloat: 64,
+  freeFloat: 64,
 };
 const visible: ColumnWidths['visible'] = {
-  wbs: true, task: true, links: true, dur: true, start: true, finish: true, progress: true, owner: true, totalFloat: true, freeFloat: true,
+  wbs: true,
+  task: true,
+  links: true,
+  dur: true,
+  start: true,
+  finish: true,
+  progress: true,
+  owner: true,
+  totalFloat: true,
+  freeFloat: true,
 };
 
 const base: Task = {
-  id: 't1', wbs: '1.2', name: 'Design Phase', start: '2026-10-05', finish: '2026-10-15',
-  duration: 10, progress: 50, parentId: 't0',
-  isCritical: false, isComplete: false, isSummary: false, isMilestone: false,
-  status: 'NOT_STARTED', assignees: [], notes: '',
+  id: 't1',
+  wbs: '1.2',
+  name: 'Design Phase',
+  start: '2026-10-05',
+  finish: '2026-10-15',
+  duration: 10,
+  progress: 50,
+  parentId: 't0',
+  isCritical: false,
+  isComplete: false,
+  isSummary: false,
+  isMilestone: false,
+  status: 'NOT_STARTED',
+  assignees: [],
+  notes: '',
 };
 
 const spies = {
@@ -218,6 +250,7 @@ function renderBuild(props: Omit<HarnessProps, 'focusRef'> = {}) {
         </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
+    { container: treegridHost() },
   );
   return { focus: () => focusRef.current as FocusApi };
 }
@@ -239,7 +272,10 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
   it('committing a new name PATCHes it and opens the sprint prompt + insertBelow', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'name'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'name');
+    });
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Discovery{Enter}');
@@ -270,7 +306,10 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
     // the fake, not the product.
     const user = userEvent.setup();
     const { focus } = renderBuild({ readOnly: true });
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'name'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'name');
+    });
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Discovery{Enter}');
@@ -295,7 +334,10 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
   it('with Enter-creates-a-row off, committing a rename does NOT insert a row', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild({ enterCreatesRow: false });
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'name'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'name');
+    });
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Discovery{Enter}');
@@ -312,7 +354,10 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
   it('with it off, Shift+Enter in the name cell still inserts above', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild({ enterCreatesRow: false });
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'name'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'name');
+    });
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Discovery{Shift>}{Enter}{/Shift}');
@@ -322,7 +367,10 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
   it('Escape in the name cell rolls back to the row without a PATCH', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'name'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'name');
+    });
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Scrapped{Escape}');
@@ -334,7 +382,10 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
   it('Tab commits and advances the column; Shift-Tab retreats', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'name'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'name');
+    });
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Renamed');
@@ -350,7 +401,10 @@ describe('TaskListRow — Name cell commit (build mode)', () => {
   it('typing feeds the autocomplete and picking a suggestion PATCHes that name', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild({ nameSuggestions: ['Design Review', 'Deploy'] });
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'name'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'name');
+    });
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Des');
@@ -372,7 +426,10 @@ describe('TaskListRow — Duration cell commit → Recalc prompt', () => {
   it('committing a shorter duration PATCHes it and offers the prorated recalc, which accepts', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'duration'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'duration');
+    });
     const input = screen.getByLabelText('Duration: 10 days. Press Enter to edit.');
     await user.clear(input);
     await user.type(input, '5{Enter}');
@@ -392,7 +449,10 @@ describe('TaskListRow — Duration cell commit → Recalc prompt', () => {
   it('Keep dismisses the recalc prompt without a second PATCH', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'duration'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'duration');
+    });
     const input = screen.getByLabelText('Duration: 10 days. Press Enter to edit.');
     await user.clear(input);
     await user.type(input, '5{Enter}');
@@ -416,7 +476,10 @@ describe('TaskListRow — Duration cell commit → Recalc prompt', () => {
       task: { ...base, status: 'IN_PROGRESS', isBlocked: true },
     });
     expect(screen.getByTestId(testId)).toBeInTheDocument();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'duration'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'duration');
+    });
     const input = screen.getByLabelText('Duration: 10 days. Press Enter to edit.');
     await user.clear(input);
     await user.type(input, '5{Enter}');
@@ -431,7 +494,10 @@ describe('TaskListRow — Duration cell commit → Recalc prompt', () => {
   it('Read mode keeps the cell reachable but refuses the commit, with a reason', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild({ readOnly: true });
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'duration'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'duration');
+    });
     const input = screen.getByLabelText('Duration: 10 days. Press Enter to edit.');
     await user.clear(input);
     await user.type(input, '5{Enter}');
@@ -447,7 +513,10 @@ describe('TaskListRow — Duration cell commit → Recalc prompt', () => {
 describe('TaskListRow — Progress cell commit error handling', () => {
   function commitProgress(value: string) {
     const { focus } = renderBuild();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'progress'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'progress');
+    });
     const input = screen.getByLabelText('Progress: 50%. Press Enter to edit.');
     fireEvent.change(input, { target: { value } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -490,7 +559,10 @@ describe('TaskListRow — Progress cell commit error handling', () => {
   // #2639 auto-status confirmation gate below, never both.
   it('Read mode keeps the cell reachable but refuses the commit, with a reason', () => {
     const { focus } = renderBuild({ readOnly: true });
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'progress'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'progress');
+    });
     const input = screen.getByLabelText('Progress: 50%. Press Enter to edit.');
     fireEvent.change(input, { target: { value: '80' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -509,7 +581,10 @@ describe('TaskListRow — Progress cell commit error handling', () => {
 describe('TaskListRow — Progress cell auto-status confirm (#2639)', () => {
   function enterProgressCellAndType(value: string) {
     const { focus } = renderBuild();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'progress'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'progress');
+    });
     const input = screen.getByLabelText('Progress: 50%. Press Enter to edit.');
     fireEvent.change(input, { target: { value } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -561,6 +636,42 @@ describe('TaskListRow — Progress cell auto-status confirm (#2639)', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
+  // The dialog is portaled but stays a React child of the row, so its events
+  // bubble to the row's handlers unless the row ignores them (#2211).
+  it.each([' ', 'Enter', 'Delete'])(
+    'a "%s" keypress on the dialog is not a row shortcut',
+    (key) => {
+      enterProgressCellAndType('100');
+      const notPrevented = fireEvent.keyDown(screen.getByRole('button', { name: /Cancel/i }), {
+        key,
+      });
+      // preventDefault here would swallow the button's own activation.
+      expect(notPrevented).toBe(true);
+      expect(mocks.toggleMutate).not.toHaveBeenCalled();
+      expect(spies.insertBelow).not.toHaveBeenCalled();
+      expect(spies.deleteTask).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a click or double-click inside the dialog does not reach the row', () => {
+    const { focus } = renderBuild();
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'progress');
+    });
+    const input = screen.getByLabelText('Progress: 50%. Press Enter to edit.');
+    fireEvent.change(input, { target: { value: '100' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    act(() => focus().focusRow('elsewhere'));
+
+    const dialog = screen.getByRole('alertdialog');
+    fireEvent.click(dialog);
+    fireEvent.doubleClick(dialog);
+
+    expect(focus().state.rowId).toBe('elsewhere');
+    expect(screen.queryByLabelText('Rename item Design Phase')).not.toBeInTheDocument();
+  });
+
   it('skips the confirmation entirely below 100% (existing behavior unchanged)', () => {
     enterProgressCellAndType('80');
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -579,7 +690,10 @@ describe('TaskListRow — SprintAssignmentRegion outcomes', () => {
   async function openSprintSelect() {
     const user = userEvent.setup();
     const { focus } = renderBuild();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'name'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'name');
+    });
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Renamed{Enter}');
@@ -673,7 +787,10 @@ describe('TaskListRow — SprintAssignmentRegion outcomes', () => {
   it('dismissing the sprint prompt ("later") closes it without a sprint PATCH', async () => {
     const user = userEvent.setup();
     const { focus } = renderBuild();
-    act(() => { focus().focusRow('t1'); focus().enterCellEdit('t1', 'name'); });
+    act(() => {
+      focus().focusRow('t1');
+      focus().enterCellEdit('t1', 'name');
+    });
     const input = screen.getByLabelText('Rename item Design Phase');
     await user.clear(input);
     await user.type(input, 'Renamed{Enter}');
@@ -737,6 +854,7 @@ describe('TaskListRow — formatDate fallbacks', () => {
           </Routes>
         </QueryClientProvider>
       </MemoryRouter>,
+      { container: treegridHost() },
     );
   }
 
@@ -796,5 +914,19 @@ describe('TaskListRow — untouched numeric cell leaves edit mode (#2760)', () =
 
     expect(focus().state.column).not.toBe(column);
     expect(mocks.updateMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('TaskListRow — milestone date popover events stay in the popover (#2211)', () => {
+  it('a keypress or click on a popover button does not re-toggle the Start cell', () => {
+    renderBuild({ task: { ...base, isMilestone: true, duration: 0, finish: base.start } });
+    fireEvent.click(screen.getByRole('gridcell', { name: /^Start/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Pick milestone date' });
+    const [button] = within(dialog).getAllByRole('button');
+
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    fireEvent.click(dialog);
+
+    expect(screen.getByRole('dialog', { name: 'Pick milestone date' })).toBeInTheDocument();
   });
 });

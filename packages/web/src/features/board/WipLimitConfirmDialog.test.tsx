@@ -10,6 +10,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { WipLimitConfirmDialog } from './WipLimitConfirmDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function renderDialog(overrides: Partial<Parameters<typeof WipLimitConfirmDialog>[0]> = {}) {
   const props = {

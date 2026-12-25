@@ -3,6 +3,9 @@ import { screen, fireEvent, within, act } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_OWNER } from '@/lib/roles';
 import type { ApiBaseline } from '@/hooks/useBaselines';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // Mocks — the five baseline hooks + members + toast. useFocusTrap is stubbed

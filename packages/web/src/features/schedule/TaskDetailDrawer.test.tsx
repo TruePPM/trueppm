@@ -14,6 +14,9 @@ import { useToastStore } from '@/components/Toast';
 import { useTaskDraft } from './TaskDraftContext';
 import { axiosRefusal } from '@/test/axiosError';
 import { useLastTaskStore } from '@/stores/lastTaskStore';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // `delay: null` dispatches keystrokes with no inter-event setTimeout so the
 // whole `user.type()` resolves within one flush. With the default delay, the

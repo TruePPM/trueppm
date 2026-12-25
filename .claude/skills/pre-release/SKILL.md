@@ -149,7 +149,7 @@ The 2026-06-09 `/pre-release full` run validated this assignment table against r
 
 ### Measured cost baseline + runaway guard
 
-From the 2026-06-09 run, expect each **wave agent** to run roughly **45–170k tokens, 20–240 tool calls, 2–16 min**; the **consolidator** (Steps 2–3, delegated per Step 0.65) ~350k tokens; the **full fleet total** ~2.6M tokens. Treat these as the calibration band, not a budget to spend down.
+From the 2026-06-09 run, expect each **wave agent** to run roughly **45–170k tokens, 20–240 tool calls, 2–16 min**; the **consolidator** (Steps 2–3.5, delegated per Step 0.65) ~350k tokens; the **full fleet total** ~2.6M tokens. Treat these as the calibration band, not a budget to spend down.
 
 **State the expected cost before launching.** Tell the user the audit type, the agent count, and the token estimate from the baseline above (a targeted audit is roughly the per-agent band times its agent count; `full` is ~2.6M) and give them the chance to narrow scope. The estimate assumes no nested agents (Step 0.65 pattern 6) — an estimate that ignores children is wrong by the multiplier.
 
@@ -161,7 +161,7 @@ From the 2026-06-09 run, expect each **wave agent** to run roughly **45–170k t
 
 ## Step 0.65 — Orchestration cost patterns
 
-These seven patterns keep a 20+ agent run cheap and stable without weakening any check. They tune *how* the fleet runs, not *what* it audits.
+These eight patterns keep a 20+ agent run cheap and stable without weakening any check. They tune *how* the fleet runs, not *what* it audits.
 
 1. **Detached worktree.** Run the audit against a detached read-only worktree at the true tip: `git fetch origin main && git worktree add <tmpdir> origin/main --detach`. Agents see `origin/main` rather than a stale or dirty local checkout, branch switches in the main checkout can't disturb them mid-run, and the user's working tree stays untouched. Remove the worktree (`git worktree remove <tmpdir>`) when the audit completes.
 
@@ -171,11 +171,13 @@ These seven patterns keep a 20+ agent run cheap and stable without weakening any
 
 4. **Background-parallel waves.** Launch each wave's agents as parallel background tasks in a single batch; the wave gate evaluates once they all complete. Kaizen and voc-audit (Steps 0.7 and 0.8) are wave-independent — launch them alongside Wave 1 rather than serially before it.
 
-5. **Delegated consolidation.** Steps 2–3 (consolidate + cross-reference) run as **one delegated Opus agent** (`subagent_type: "general-purpose"`, `model: "opus"`), not inline in the orchestrator. It reads all reports from the run directory, dedups findings that multiple agents raised, recalibrates severity against the pre-1.0/post-1.0 bar (agents over-rate 🔴 — the 2026-06-09 run filed 6 blockers out of 15 agent-rated 🔴s), cross-references **both open and closed** issues, and emits one draft file per finding (frontmatter: title / labels / milestone / severity / action / refs; body: Problem / Root cause / Fix instructions / Test plan) ready for mechanical filing. The orchestrator spot-checks the drafts and executes the filing.
+5. **Delegated consolidation.** Steps 2–3.5 (consolidate + cross-reference + record agent yield) run as **one delegated Opus agent** (`subagent_type: "general-purpose"`, `model: "opus"`), not inline in the orchestrator. It reads all reports from the run directory, dedups findings that multiple agents raised, recalibrates severity against the pre-1.0/post-1.0 bar (agents over-rate 🔴 — the 2026-06-09 run filed 6 blockers out of 15 agent-rated 🔴s), cross-references **both open and closed** issues, and emits one draft file per finding (frontmatter: title / labels / milestone / severity / action / refs; body: Problem / Root cause / Fix instructions / Test plan) ready for mechanical filing. It also emits the Step 3.5 yield block, one `gate: audit/<agent>` line per agent launched, for the report's "Agent yield" section and `.claude/audit-yield.md`. The orchestrator spot-checks the drafts and executes the filing.
 
 6. **No nested fan-out.** Only the orchestrator launches agents. Every wave-agent prompt (and the consolidator's) must include this line verbatim: **"Do not spawn subagents; do the audit directly with Read/Grep/Bash."** The audit agents inherit the `Agent` tool, and left unconstrained they delegate: on 2026-09-22 a targeted `/pre-release security` run (2 agents) spawned 14 more (16 total) within ~4 minutes, multiplying cost several-fold without adding a single check the fleet did not already own. The one sanctioned exception is `voc-audit` (Step 0.8b), whose per-surface persona panel is bounded by design. Each wave-agent prompt also states its expected band: **"Expected cost: roughly 45–170k tokens. If you are far past that, stop widening and report what you have, naming what you did not cover."** The consolidator's prompt states ~350k instead. After launching any wave, run `ListAgents` a few minutes in; if the count exceeds what the wave should contain, stop the extras and re-prompt with the line above.
 
 7. **Cite every premise.** Any "known context" or check-list item written into an agent prompt that states a design rule cites its source (ADR section or `file:line`), read in this session. A premise that cannot be cited is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction. In the 2026-09-22 run a prompt asserted the opposite of ADR-0774 §6 and the agent filed a 🔴 against the invented rule (#4013).
+
+8. **Every report ends with its coverage.** Every wave-agent and `voc-audit` prompt must include this line verbatim: **"End your report and your compact return with three lines: `raised: <n>` (findings you are reporting), `denominator: <checked> of <total> <unit>, total enumerated from <source>`, and `not covered: <what you did not check, or none>`. A clean claim without a denominator is recorded as INCOMPLETE, not as clean."** Step 3.5 records these.
 
 ---
 
@@ -330,7 +332,7 @@ Run all agents above in 3 parallel waves **with gate checks between waves**. A g
 2. If any 🔴 findings exist:
    - Present them to the user in the consolidated report format (summary + blocking section only).
    - Ask: "Wave 1 found N blocking issue(s) against $WORKING_RELEASE. Fix these first, or continue the audit? (fix first / continue)"
-   - If "fix first" → stop here. Run Step 3 (GitLab issue check) for the Wave 1 findings only, then run Step 4 gate check. Do not launch Wave 2.
+   - If "fix first" → stop here. Run Step 3 (GitLab issue check) for the Wave 1 findings only, then Step 3.5 (record yield for the agents launched), then run Step 4 gate check. Do not launch Wave 2.
    - If "continue" → proceed to Wave 2.
 3. If no 🔴 findings → proceed to Wave 2 immediately (no prompt needed).
 
@@ -342,7 +344,7 @@ Run all agents above in 3 parallel waves **with gate checks between waves**. A g
 2. If any 🔴 findings exist:
    - Present them (along with any Wave 1 blockers) in the consolidated format.
    - Ask: "Wave 2 found N additional blocking issue(s) against $WORKING_RELEASE. Fix these first, or continue the audit? (fix first / continue)"
-   - If "fix first" → stop here. Run Step 3 for all findings so far, then Step 4. Do not launch Wave 3.
+   - If "fix first" → stop here. Run Step 3 for all findings so far, then Step 3.5, then Step 4. Do not launch Wave 3.
    - If "continue" → proceed to Wave 3.
 3. If no 🔴 findings → proceed to Wave 3 immediately.
 
@@ -372,6 +374,13 @@ Before consolidating, sanity-check the enumerations the report will rest on:
 - **Zero findings is a claim about scope, not safety.** A scanner that matched nothing and a
   surface that is clean produce identical output. Require every agent reporting 🟢 to state
   what it enumerated and how.
+- **A clean claim needs a denominator and a `not covered` list.** This covers a whole agent
+  reporting nothing and a single "this area is clean" line inside a report with findings. The
+  denominator is `<checked> of <total> <unit>` with the source of the total; `not covered` is a
+  list, or the word `none` written out. Missing either, or a total of zero, makes the claim
+  **INCOMPLETE**: it goes under Incomplete, never under 🟢 Clean, and is never counted as a
+  zero-finding run. Do not fill in a denominator on the agent's behalf; ask it, or record
+  INCOMPLETE.
 - **Cross-check overlapping agents.** Where two agents enumerate the same surface by
   different routes, a divergence in their totals is a defect in one of the scans — chase it
   rather than averaging.
@@ -407,7 +416,7 @@ Then produce a consolidated report using this format:
 ## Pre-Release Audit Report — <type> — <date> — targeting <WORKING_RELEASE> (<pre-1.0|post-1.0> mode)
 
 ### Summary
-🔴 Blocking: N   🟡 Should-fix: N   🟢 Clean: N
+🔴 Blocking: N   🟡 Should-fix: N   🟢 Clean: N   Incomplete: N
 Tracking: N tracked · N matched closed · N untracked
 Agent cost: N agents launched, N descendants; ~N tokens total (sum of subagent_tokens, a floor), with one `<agent>: <tokens>` entry per agent
 
@@ -418,7 +427,13 @@ Agent cost: N agents launched, N descendants; ~N tokens total (sum of subagent_t
 (issues that should be tracked against $WORKING_RELEASE but may slip to a patch release — each annotated with its tracking tag)
 
 ### 🟢 Clean areas
-(agents that found no issues)
+(agents that found no issues — each with its denominator and `not covered` list)
+
+### Incomplete
+(clean claims with no denominator or no `not covered` list, and agents that stopped early — neither clean nor passed)
+
+### Agent yield
+(the Step 3.5 lines, one per agent launched)
 ```
 
 Severity guide (scoped to $WORKING_RELEASE, mode-aware):
@@ -472,13 +487,61 @@ After the report:
 
 ---
 
+## Step 3.5 — Record agent yield (every audit type)
+
+An agent that never yields still costs tokens on every run. This records, per agent, what it
+raised and what survived, so that pruning rests on evidence.
+
+The consolidator counts, per agent launched (each Step 1 agent, and `voc-audit` as one agent
+across its surfaces; not kaizen, memory-audit or the consolidator itself):
+
+- **raised** — the agent's `raised:` figure, before any dedup or verification.
+- **survived** — how many of those are still findings in the consolidated report after dedup,
+  verification against the tree and severity recalibration. A finding several agents raised
+  counts for each of them. One verified false, or dismissed as an already-decided trade-off,
+  counts for none.
+- **new** — survived findings that were `(untracked)` or a regression of a closed issue.
+- **sole** — survived findings that no other agent raised.
+
+It writes one line per agent, in the `/mr` gate-ledger format with the name prefixed `audit/`:
+
+```
+gate: audit/<agent> — <survived> findings (raised <n>; new <n>; sole <n>; denominator: <checked> of <total> <unit> from <source>; not covered: <list or none>)
+gate: audit/<agent> — INCOMPLETE (<why: no denominator, no not-covered list, or stopped early>; raised <n>; survived <n>)
+```
+
+`<survived>` is a number even when it is 0. An agent that was not launched gets no line.
+
+Append the block under a `## <date> — <audit type> — <WORKING_RELEASE>` heading in
+`.claude/audit-yield.md`. That file is the accumulating record; `/kaizen` § 1g reads it with
+the same parser as MR gate ledgers. It changes through a branch and MR like any other file, so
+tell the user it needs one; the audit worktree is detached and is not the place to commit it.
+
+### Prune rule — the maintainer decides
+
+An agent becomes a **candidate for removal** only when all of these hold over its last **four
+complete runs** (INCOMPLETE runs do not count and do not reset the count):
+
+- the four runs span at least two releases, and
+- `survived` is 0 in every one of them.
+
+A second, weaker signal to report beside it: four complete runs with `sole` 0 in every one
+means another agent already covers what it finds, so it is a candidate for merging into that
+agent. Report either as a recommendation with the four lines quoted. **Never remove, skip or
+narrow an agent from this data on your own**: a clean security or RBAC pass can be worth its
+cost, and that judgment is the maintainer's. With fewer than four complete runs the answer is
+"not enough data yet".
+
+---
+
 ## Step 4 — Gate check (full audit only)
 
 If the audit type was `full`:
 
 - If any 🔴 blocking findings remain unresolved against $WORKING_RELEASE → **do not proceed to `/release`**. Tell the user: "Pre-release audit found N blocking issue(s) against $WORKING_RELEASE. Resolve these before running `/release`."
-- If only 🟡 findings remain → advise the user to triage them, then they may proceed to `/release`
-- If all findings are 🟢 → "Pre-release audit passed. You may proceed to `/release` for $WORKING_RELEASE."
+- If only 🟡 findings remain and nothing is INCOMPLETE → advise the user to triage them, then they may proceed to `/release`
+- If any agent is **INCOMPLETE** → the audit has not passed for that area. Re-run that agent, or have the user accept the gap by name, and record the acceptance in the report.
+- If all findings are 🟢 and nothing is Incomplete → "Pre-release audit passed. You may proceed to `/release` for $WORKING_RELEASE."
 - **Blind spot: this audit says nothing about tag-only jobs** (`*:publish*`, `release:create`, `release:github` (unproven until the first real tag, #5371), `tag:wait-for-main`, `scheduler:release`, `mcp:release`, `pages`, Helm OCI chart resolution, PyPI project binding). They run only from the tag commit's CI file, so no audit of the tree can exercise them, and a clean report here is not evidence about them. Say so when reporting a pass, and point the user at the `/release` Step 1 checklist items on tag-only jobs (the inventory, `ci:*-probe`/smoke runs, the chart resolution check, and the re-cut warning).
 
 ---

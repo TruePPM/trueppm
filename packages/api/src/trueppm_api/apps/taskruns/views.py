@@ -64,7 +64,7 @@ class ProjectTaskRunViewSet(
         # select_related('project') so the cancel action (obj.project) avoids an
         # extra query per retrieved instance; initiated_by feeds initiated_by_username.
         return TaskRun.objects.filter(project_id=project_pk).select_related(
-            "project", "initiated_by"
+            "project__program", "initiated_by"
         )
 
     def get_object(self) -> TaskRun:
@@ -166,7 +166,9 @@ class GlobalTaskRunViewSet(ReadOnlyModelViewSet[TaskRun]):
         project_ids = ProjectMembership.objects.filter(
             user=user, is_deleted=False, project__is_deleted=False
         ).values_list("project_id", flat=True)
-        return TaskRun.objects.filter(project_id__in=project_ids).select_related("initiated_by")
+        return TaskRun.objects.filter(project_id__in=project_ids).select_related(
+            "project__program", "initiated_by"
+        )
 
     @extend_schema(
         parameters=UNDECLARE_FILTER_PARAMS,

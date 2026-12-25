@@ -7,6 +7,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { RiskPopover } from './RiskPopover';
 import type { Task } from '@/types';
 import type { TaskRiskSummary } from '@/hooks/useTaskDependencies';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // ---------------------------------------------------------------------------
 // Module mocks

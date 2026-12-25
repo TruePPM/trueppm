@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useState, type ReactNode } from 'react';
 import type { TaskStatus } from '@/types';
 import { progressCompleteAutoStatus } from '@/lib/roles';
@@ -63,7 +64,9 @@ export interface ProgressAutoStatusConfirm {
  * dialog and commit immediately — this is a one-time confirmation for a
  * side effect, not a tax on every progress edit.
  */
-export function useProgressAutoStatusConfirm(role: number | null | undefined): ProgressAutoStatusConfirm {
+export function useProgressAutoStatusConfirm(
+  role: number | null | undefined,
+): ProgressAutoStatusConfirm {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
 
   const requestCommit = useCallback(
@@ -77,21 +80,25 @@ export function useProgressAutoStatusConfirm(role: number | null | undefined): P
     [role],
   );
 
-  const dialog = pending ? (
-    <ProgressAutoStatusConfirmDialog
-      targetStatus={pending.targetStatus}
-      onConfirm={() => {
-        const { commit } = pending;
-        setPending(null);
-        commit();
-      }}
-      onCancel={() => {
-        const { onCancel } = pending;
-        setPending(null);
-        onCancel?.();
-      }}
-    />
-  ) : null;
+  const dialog = pending
+    ? // Portaled: callers render this inside a `role="row"`, which may own only cells.
+      createPortal(
+        <ProgressAutoStatusConfirmDialog
+          targetStatus={pending.targetStatus}
+          onConfirm={() => {
+            const { commit } = pending;
+            setPending(null);
+            commit();
+          }}
+          onCancel={() => {
+            const { onCancel } = pending;
+            setPending(null);
+            onCancel?.();
+          }}
+        />,
+        document.body,
+      )
+    : null;
 
   return { dialog, requestCommit };
 }

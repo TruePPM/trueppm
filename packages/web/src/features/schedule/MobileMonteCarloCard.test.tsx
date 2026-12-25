@@ -8,6 +8,7 @@ import { MobileMonteCarloCard } from './MobileMonteCarloCard';
 import { ADDED_TIME_FIXTURES, ADDED_TIME_STATES } from '@/fixtures/addedTime';
 import { addedTimePresentation, addedTimeShortForm } from '@/features/project/addedTime';
 import { axiosNetworkError, axiosRefusal } from '@/test/axiosError';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 const useMonteCarloResultSpy = vi.hoisted(() =>
   vi.fn<(projectId?: string) => UseMonteCarloResultReturn>(),
@@ -93,7 +94,7 @@ describe('MobileMonteCarloCard (#33)', () => {
     expect(button.className).toMatch(/\bmd:hidden\b/);
   });
 
-  it('opens the histogram sheet on tap and closes on Escape', () => {
+  it('opens the histogram sheet on tap and closes on Escape', async () => {
     renderWithProviders(<MobileMonteCarloCard projectId="proj-1" />);
     const button = screen.getByRole('button', { name: /Monte Carlo confidence/ });
     fireEvent.click(button);
@@ -103,6 +104,7 @@ describe('MobileMonteCarloCard (#33)', () => {
     });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveAttribute('aria-modal', 'true');
+    await expectNoAxeViolations();
 
     // 44×44 close target
     const close = screen.getByRole('button', { name: /Close Monte Carlo detail/i });

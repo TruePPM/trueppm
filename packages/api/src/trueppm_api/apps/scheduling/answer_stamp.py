@@ -39,13 +39,46 @@ def _api_version() -> str:
     return str(__version__)
 
 
+#: Engine-document fields the critical-path pass does not read, left out of the
+#: hash (ADR-0104).
+_VELOCITY_PROJECT_FIELDS = ("velocity_samples", "sprint_length_days")
+_VELOCITY_TASK_FIELDS = ("story_points",)
+
+
+def _without_velocity(node: Any) -> Any:
+    """A copy of ``node`` with the velocity fields dropped from every engine document.
+
+    An engine document is a mapping with both ``tasks`` and ``dependencies``, at any
+    depth: a caller may wrap one beside its own request arguments.
+    """
+    if isinstance(node, list | tuple):
+        return [_without_velocity(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    out = {key: _without_velocity(value) for key, value in node.items()}
+    if "tasks" in out and "dependencies" in out:
+        for field in _VELOCITY_PROJECT_FIELDS:
+            out.pop(field, None)
+        out["tasks"] = [
+            {k: v for k, v in task.items() if k not in _VELOCITY_TASK_FIELDS}
+            if isinstance(task, dict)
+            else task
+            for task in out["tasks"]
+        ]
+    return out
+
+
 def canonical_input_hash(engine_inputs: dict[str, Any]) -> str:
     """``sha256:<hex>`` over the canonical JSON of the engine inputs (ADR-0112 §2.2).
 
     Sorted keys and no insignificant whitespace, so identical inputs hash identically
     across processes. ``default=str`` covers dates/timedeltas a ``to_dict`` may leave.
+    The velocity fields of an engine document are left out (:func:`_without_velocity`),
+    here rather than at each call site, so every caller gets the same rule.
     """
-    canonical = json.dumps(engine_inputs, sort_keys=True, separators=(",", ":"), default=str)
+    canonical = json.dumps(
+        _without_velocity(engine_inputs), sort_keys=True, separators=(",", ":"), default=str
+    )
     return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -54,8 +87,9 @@ def stamp_answer(payload: dict[str, Any], *, engine_inputs: dict[str, Any]) -> d
 
     Args:
         payload: The computed response body. Not mutated.
-        engine_inputs: The exact inputs the engine received (a scheduler
-            ``Project.to_dict()``), hashed into ``input_hash``.
+        engine_inputs: The inputs the engine received (a scheduler
+            ``Project.to_dict()``), hashed into ``input_hash`` without the velocity
+            fields. ``engine_inputs`` must be readable by the caller.
 
     Returns:
         A new dict: ``payload`` plus ``_provenance`` = ``{schema_version,

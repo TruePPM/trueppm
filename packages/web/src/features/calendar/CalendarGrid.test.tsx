@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { Task } from '@/types';
 import { CalendarGrid } from './CalendarGrid';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // useBreakpoint drives the desktop-grid vs mobile-list branch (#2161). Default
 // to the reference desktop tier; the mobile test overrides it per-case.

@@ -4,6 +4,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { localTodayIso } from '@/lib/localDate';
 import { PlanSprintModal } from './PlanSprintModal';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const mutateMock = vi.fn();
 const updateMutateMock = vi.fn();

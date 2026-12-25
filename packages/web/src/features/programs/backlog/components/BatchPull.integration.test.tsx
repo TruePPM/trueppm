@@ -13,6 +13,7 @@ import type { ApiBacklogItem } from '../api';
 import { useBacklogController } from '../hooks/useBacklogController';
 import { BacklogDesktop } from './BacklogDesktop';
 import { MobileBacklogPage } from './mobile/MobileBacklogPage';
+import { expectNoAxeViolations } from '@/test/a11y';
 
 const getMock = vi.hoisted(() => vi.fn());
 const postMock = vi.hoisted(() => vi.fn());
@@ -80,6 +81,7 @@ describe('batch pull, mobile shell', () => {
     await user.click(screen.getByRole('button', { name: 'Pull 1 to project' }));
 
     const sheet = await screen.findByRole('dialog', { name: 'Pull selected items' });
+    await expectNoAxeViolations();
     await user.click(within(sheet).getByRole('button', { name: 'Pull 1 to Avionics' }));
 
     await waitFor(() =>

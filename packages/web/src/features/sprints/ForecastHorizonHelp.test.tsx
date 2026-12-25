@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import { ForecastHorizonHelp } from './ForecastHorizonHelp';
 import { findMissingForecastHorizonMounts } from './forecastHorizonMountGate';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 /**
  * #2495 — the affordance that keeps a clamped Monte Carlo percentile from reading as

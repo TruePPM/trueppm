@@ -348,6 +348,7 @@ function ScopeChangeRow({
         className={`tppm-mono text-xs mt-0.5 shrink-0 ${
           removed ? 'text-semantic-on-track' : 'text-semantic-at-risk'
         }`}
+        role={reverted ? undefined : 'img'}
         aria-label={reverted ? undefined : `${removed ? 'removed' : 'added'} ${points} points`}
       >
         {reverted ? '–' : removed ? '−' : '+'}
@@ -402,7 +403,11 @@ function DurationChangeRow({ event }: { event: SprintDurationChangeEvent }) {
       className="px-4 py-2.5 flex items-start gap-3 border-b border-neutral-border/60 last:border-b-0"
       data-testid="duration-change-row"
     >
-      <span className="text-xs mt-0.5 shrink-0 text-brand-primary" aria-label="duration changed">
+      <span
+        className="text-xs mt-0.5 shrink-0 text-brand-primary"
+        role="img"
+        aria-label="duration changed"
+      >
         <RepeatIcon aria-hidden="true" className="inline-block h-3 w-3 align-[-0.125em]" />
       </span>
       <div className="flex-1 min-w-0">

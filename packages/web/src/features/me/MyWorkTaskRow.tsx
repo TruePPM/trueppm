@@ -371,6 +371,7 @@ export function MyWorkTaskRow({ task }: Props) {
       <div className="relative flex shrink-0 items-center gap-1">
         {loggedToday > 0 && (
           <span
+            role="img"
             className="tppm-mono text-xs text-neutral-text-secondary"
             title="Logged today"
             aria-label={`${formatMinutesAsHm(loggedToday)} logged today`}
@@ -442,19 +443,24 @@ export function MyWorkTaskRow({ task }: Props) {
 
       {/* Points + due — right-aligned numerical info on md+. */}
       <div className="flex items-center justify-between gap-3 md:gap-4 md:w-56 md:shrink-0 md:justify-end">
+        {task.story_points != null && (
+          <span
+            role="img"
+            className="tppm-mono text-xs text-neutral-text-secondary"
+            aria-label={
+              task.remaining_points != null && task.remaining_points !== task.story_points
+                  ? `${task.story_points} story points, ${task.remaining_points} remaining`
+                  : `${task.story_points} story points`
+            }
+          >
+            {pointsText}
+          </span>
+        )}
         <span
-          className="tppm-mono text-xs text-neutral-text-secondary"
-          aria-label={
-            task.story_points == null
-              ? undefined
-              : task.remaining_points != null && task.remaining_points !== task.story_points
-                ? `${task.story_points} story points, ${task.remaining_points} remaining`
-                : `${task.story_points} story points`
-          }
+          role="img"
+          className="ml-auto md:ml-0 tppm-mono text-xs text-neutral-text-secondary"
+          aria-label={due.sr}
         >
-          {pointsText}
-        </span>
-        <span className="tppm-mono text-xs text-neutral-text-secondary" aria-label={due.sr}>
           {due.text}
         </span>
       </div>

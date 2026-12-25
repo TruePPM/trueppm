@@ -241,13 +241,21 @@ function DeltaChip({ delta }: { delta: number }) {
   }
   if (delta > 0) {
     return (
-      <span className="text-semantic-critical font-medium" aria-label={`${delta} days late`}>
+      <span
+        role="img"
+        className="text-semantic-critical font-medium"
+        aria-label={`${delta} days late`}
+      >
         +{delta}d
       </span>
     );
   }
   return (
-    <span className="text-semantic-on-track font-medium" aria-label={`${Math.abs(delta)} days ahead`}>
+    <span
+      role="img"
+      className="text-semantic-on-track font-medium"
+      aria-label={`${Math.abs(delta)} days ahead`}
+    >
       {delta}d
     </span>
   );

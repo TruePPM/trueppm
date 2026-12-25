@@ -93,6 +93,8 @@ piecemeal". Options:
 - **C rejected:** shipping unstamped fails the issue's acceptance criterion and the panel blocker "bounded contract with provenance".
 - **Cost accepted:** this is the piecemeal introduction ADR-0218 warned against. It is contained by copying the §2.1 shape exactly, so #2642 adopts (moves) this helper rather than competing with it; when #2642 lands, `stamp_answer` moves to `apps/provenance/services.py` and gains `actor` and the signal, with no wire change.
 
+**Amendment (2026-12-24): what the hash covers.** From 0.5, `input_hash` will leave out the engine document's velocity fields (`velocity_samples`, `sprint_length_days`, `story_points`), which no critical-path quantity is computed from (ADR-0104). It covers the rest of the document, the whole schedule and its dependency list, so an agent token is served it on this endpoint only if it also reads the Schedule area.
+
 ## Amendment (2026-11-09, mockup review)
 
 A mockup review surfaced contract gaps before any client shipped on this payload; the

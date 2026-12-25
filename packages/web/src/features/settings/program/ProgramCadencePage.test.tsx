@@ -8,11 +8,7 @@ import { ProgramCadencePage } from './ProgramCadencePage';
 // The page's data + child modals are mocked; the ceremony `⋯` menu — the surface
 // under test (#1966: portaled via useAnchoredPopover, so its items must stay
 // keyboard-reachable, web-rule 260) — renders for real.
-const {
-  paramsRef,
-  updateMutateAsync,
-  deleteMutateAsync,
-} = vi.hoisted(() => ({
+const { paramsRef, updateMutateAsync, deleteMutateAsync } = vi.hoisted(() => ({
   paramsRef: { current: { programId: 'p1' } as { programId?: string } },
   updateMutateAsync: vi.fn(),
   deleteMutateAsync: vi.fn(),
@@ -62,6 +58,9 @@ vi.mock('@/features/programs/cadence/PhaseGateConfigPanel', () => ({
 
 import { useProgram } from '@/hooks/useProgram';
 import { useProgramCeremonies } from '@/features/programs/hooks/useProgramCeremonies';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const CEREMONY: CeremonyTemplate = {
   id: 'c1',
@@ -175,9 +174,7 @@ describe('ProgramCadencePage — ceremony actions menu keyboard access', () => {
     mockCeremonies({ data: [] });
     render(<ProgramCadencePage />);
     expect(screen.getByText('No ceremonies configured yet')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /Add your first ceremony/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add your first ceremony/i })).toBeInTheDocument();
   });
 
   it('empty state tells a non-admin that only admins can configure ceremonies', () => {
@@ -232,7 +229,9 @@ describe('ProgramCadencePage — ceremony actions menu keyboard access', () => {
 
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(
-      screen.getByLabelText(/Standup: On, program is closed — reopen it to change this\. View only\./i),
+      screen.getByLabelText(
+        /Standup: On, program is closed — reopen it to change this\. View only\./i,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Add ceremony' })).not.toBeInTheDocument();
     expect(
@@ -284,9 +283,7 @@ describe('ProgramCadencePage — ceremony actions menu keyboard access', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Delete…' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(deleteMutateAsync).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole('button', { name: 'More options for Standup' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More options for Standup' })).toBeInTheDocument();
   });
 
   it('shows the server error message when a delete fails', async () => {
@@ -296,9 +293,7 @@ describe('ProgramCadencePage — ceremony actions menu keyboard access', () => {
     await user.click(screen.getByRole('button', { name: 'More options for Standup' }));
     await user.click(screen.getByRole('menuitem', { name: 'Delete…' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent('Ceremony is locked'),
-    );
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Ceremony is locked'));
   });
 
   it('opens the add-ceremony modal from the page title action', async () => {
@@ -383,7 +378,9 @@ describe('ProgramCadencePage — ceremony actions menu keyboard access', () => {
     mockCeremonies({ data: [RETRO] });
     render(<ProgramCadencePage />);
     expect(
-      screen.getByRole('img', { name: /Retro: Off, managed by the program manager or above\. View only\./i }),
+      screen.getByRole('img', {
+        name: /Retro: Off, managed by the program manager or above\. View only\./i,
+      }),
     ).toBeInTheDocument();
   });
 

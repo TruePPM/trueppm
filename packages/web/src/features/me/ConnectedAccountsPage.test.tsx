@@ -50,6 +50,9 @@ vi.mock('@/hooks/useIntegrationCredentials', () => ({
 // drive each hook per-state.
 import type { ExternalWorkItem } from '@/hooks/useExternalConnection';
 import type { ExternalSyncOutcome } from '@/features/integrations/syncOutcome';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 interface ConnReturn {
   connection: {

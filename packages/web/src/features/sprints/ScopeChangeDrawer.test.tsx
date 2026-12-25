@@ -8,6 +8,9 @@ import {
   type SprintScopeChanges,
   type SprintDurationChanges,
 } from '@/hooks/useSprints';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 vi.mock('@/hooks/useSprints', () => ({
   useSprintScopeChanges: vi.fn(),

@@ -15,6 +15,9 @@ import { renderWithProviders } from '@/test/utils';
 import { RiskTaskPicker } from './RiskTaskPicker';
 import type { Task } from '@/types';
 import type { UseScheduleTasksResult } from '@/hooks/useScheduleTasks';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach('[role="listbox"]');
 
 const useScheduleTasksMock = vi.hoisted(() =>
   vi.fn<(projectId?: string) => UseScheduleTasksResult>(),
@@ -82,9 +85,7 @@ describe('RiskTaskPicker states', () => {
       error: null,
       isSlim: false,
     });
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
 
     const input = combobox();
     expect(input.disabled).toBe(true);
@@ -103,9 +104,7 @@ describe('RiskTaskPicker states', () => {
       error: null,
       isSlim: false,
     });
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={['t1']} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={['t1']} onChange={vi.fn()} />);
 
     expect(screen.getByRole('list', { name: 'Linked tasks' })).toHaveTextContent(
       'Unavailable task',
@@ -120,9 +119,7 @@ describe('RiskTaskPicker states', () => {
       error: new Error('boom'),
       isSlim: false,
     });
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       "Couldn't load tasks to link. You can still save other changes.",
@@ -147,9 +144,7 @@ describe('RiskTaskPicker states', () => {
     const input = combobox();
     expect(input.disabled).toBe(true);
     expect(input.placeholder).toBe('Maximum of 2 tasks linked.');
-    expect(
-      screen.getByText('Limit reached — remove a task to link another.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Limit reached — remove a task to link another.')).toBeInTheDocument();
 
     fireEvent.focus(input);
     expect(screen.queryByRole('listbox')).toBeNull();
@@ -175,9 +170,7 @@ describe('RiskTaskPicker states', () => {
 
 describe('RiskTaskPicker selected chips', () => {
   it('renders no chip list when nothing is linked yet', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     expect(screen.queryByRole('list', { name: 'Linked tasks' })).toBeNull();
   });
 
@@ -207,9 +200,7 @@ describe('RiskTaskPicker selected chips', () => {
 
 describe('RiskTaskPicker candidate filtering', () => {
   it('offers leaf work only — summaries and milestones are never linkable', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.focus(combobox());
 
     const labels = optionLabels();
@@ -229,9 +220,7 @@ describe('RiskTaskPicker candidate filtering', () => {
   });
 
   it('matches on task name', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.change(combobox(), { target: { value: 'frame' } });
 
     expect(optionLabels()).toHaveLength(1);
@@ -239,9 +228,7 @@ describe('RiskTaskPicker candidate filtering', () => {
   });
 
   it('matches on WBS code', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.change(combobox(), { target: { value: '1.3' } });
 
     expect(optionLabels()).toHaveLength(1);
@@ -249,9 +236,7 @@ describe('RiskTaskPicker candidate filtering', () => {
   });
 
   it('matches on short id', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.change(combobox(), { target: { value: 't-101' } });
 
     expect(optionLabels()).toHaveLength(1);
@@ -285,9 +270,7 @@ describe('RiskTaskPicker candidate filtering', () => {
     useScheduleTasksMock.mockReturnValue(
       loaded([makeTask('bare', 'Untracked work'), makeTask('t1', 'Pour foundation')]),
     );
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
 
     // No name / WBS / short-id match anywhere — the missing identifiers must not
     // throw, they just fail to match.
@@ -302,9 +285,7 @@ describe('RiskTaskPicker candidate filtering', () => {
   it('caps the result list at 12 even when far more tasks match', () => {
     const many = Array.from({ length: 20 }, (_, i) => makeTask(`x${i}`, `Task ${i}`));
     useScheduleTasksMock.mockReturnValue(loaded(many));
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.focus(combobox());
 
     expect(screen.getAllByRole('option')).toHaveLength(12);
@@ -318,9 +299,7 @@ describe('RiskTaskPicker candidate filtering', () => {
         makeTask('c', 'Neither'),
       ]),
     );
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.focus(combobox());
 
     const labels = optionLabels();
@@ -330,9 +309,7 @@ describe('RiskTaskPicker candidate filtering', () => {
   });
 
   it('humanizes each candidate status', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.focus(combobox());
 
     const labels = optionLabels();
@@ -355,19 +332,17 @@ describe('RiskTaskPicker picking', () => {
 
     const input = combobox();
     fireEvent.change(input, { target: { value: 'frame' } });
-    fireEvent.mouseDown(screen.getByRole('button', { name: /Frame walls/ }));
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Frame walls/ }));
 
     expect(onChange).toHaveBeenCalledWith(['t3', 't2']);
     expect(combobox().value).toBe('');
   });
 
   it('tracks the hovered row as the active option', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     fireEvent.focus(combobox());
 
-    fireEvent.mouseEnter(screen.getByRole('button', { name: /Run electrical/ }));
+    fireEvent.mouseEnter(screen.getByRole('option', { name: /Run electrical/ }));
 
     const options = screen.getAllByRole('option');
     expect(options[2]).toHaveAttribute('aria-selected', 'true');
@@ -382,9 +357,7 @@ describe('RiskTaskPicker picking', () => {
 
 describe('RiskTaskPicker keyboard', () => {
   it('ArrowDown opens the list and advances the active option, clamping at the end', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     const input = combobox();
     expect(input).toHaveAttribute('aria-expanded', 'false');
 
@@ -399,9 +372,7 @@ describe('RiskTaskPicker keyboard', () => {
   });
 
   it('ArrowUp walks back and clamps at the first option', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     const input = combobox();
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(combobox(), { key: 'ArrowUp' });
@@ -425,9 +396,7 @@ describe('RiskTaskPicker keyboard', () => {
 
   it('Enter is inert when the query matches nothing', () => {
     const onChange = vi.fn<(ids: string[]) => void>();
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={onChange} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={onChange} />);
     fireEvent.change(combobox(), { target: { value: 'nothing here' } });
     fireEvent.keyDown(combobox(), { key: 'Enter' });
 
@@ -440,9 +409,7 @@ describe('RiskTaskPicker keyboard', () => {
     const drawerEscape = vi.fn();
     document.addEventListener('keydown', drawerEscape);
     try {
-      renderWithProviders(
-        <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-      );
+      renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
       fireEvent.focus(combobox());
       expect(screen.getByRole('listbox')).toBeInTheDocument();
 
@@ -459,9 +426,7 @@ describe('RiskTaskPicker keyboard', () => {
     const drawerEscape = vi.fn();
     document.addEventListener('keydown', drawerEscape);
     try {
-      renderWithProviders(
-        <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-      );
+      renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
 
       fireEvent.keyDown(combobox(), { key: 'Escape' });
       expect(drawerEscape).toHaveBeenCalled();
@@ -493,9 +458,7 @@ describe('RiskTaskPicker keyboard', () => {
 
   it('Backspace is inert when nothing is linked', () => {
     const onChange = vi.fn<(ids: string[]) => void>();
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={onChange} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={onChange} />);
 
     fireEvent.keyDown(combobox(), { key: 'Backspace' });
     expect(onChange).not.toHaveBeenCalled();
@@ -526,9 +489,7 @@ describe('RiskTaskPicker list lifecycle', () => {
   });
 
   it('keeps the list up briefly after blur so a mouse-down pick still registers', () => {
-    renderWithProviders(
-      <RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />,
-    );
+    renderWithProviders(<RiskTaskPicker projectId="p1" selectedIds={[]} onChange={vi.fn()} />);
     const input = combobox();
     fireEvent.focus(input);
     fireEvent.blur(input);
@@ -601,12 +562,7 @@ describe('RiskTaskPicker list lifecycle', () => {
     fireEvent.keyDown(combobox(), { key: 'ArrowDown' });
 
     rerender(
-      <RiskTaskPicker
-        projectId="p1"
-        selectedIds={['t1', 't2', 't3']}
-        onChange={vi.fn()}
-        max={5}
-      />,
+      <RiskTaskPicker projectId="p1" selectedIds={['t1', 't2', 't3']} onChange={vi.fn()} max={5} />,
     );
 
     expect(screen.getByText('No matching tasks. Try a different search.')).toBeInTheDocument();

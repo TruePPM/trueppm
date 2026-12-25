@@ -9,6 +9,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FeedbackDialog } from './FeedbackDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const PROJECT_ID = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
 

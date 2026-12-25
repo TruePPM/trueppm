@@ -308,8 +308,7 @@ export function ViewsMenu() {
       {isOpen && (
         <div
           ref={menuRef}
-          role="menu" // dropdown-scroll-ok: in-flow inside the rail's own overflow-y-auto scroll region (Sidebar.tsx), not a floating panel - verified #3109
-          aria-label="Customize views"
+          data-testid="views-menu-panel"
           className="order-last basis-full w-full mt-1 bg-chrome-surface rounded-card border border-neutral-border flex flex-col py-1"
         >
           <div className="px-4 pt-1 pb-2">
@@ -344,56 +343,66 @@ export function ViewsMenu() {
             );
           })}
 
-          {groups.map((group) => (
-            <div key={group.id}>
-              <div className={GROUP_HEADER}>{group.id}</div>
-              {group.visibleViews.map((view) => {
-                const visible = !hiddenSet.has(view);
-                const { Icon } = VIEW_TAB_META[view];
-                return (
-                  <button
-                    key={view}
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={visible}
-                    onClick={() => toggle(view)}
-                    disabled={!user}
-                    className="w-full flex items-center gap-2.5 px-4 min-h-[36px] text-sm text-left hover:bg-chrome-surface-raised focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-primary disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                  >
-                    <Icon
-                      className={
-                        visible ? 'text-neutral-text-secondary' : 'text-neutral-text-disabled'
-                      }
-                      aria-hidden="true"
-                    />
-                    <span
-                      className={`flex-1 ${visible ? 'text-neutral-text-primary' : 'text-neutral-text-secondary'}`}
-                    >
-                      {labelFor(view)}
-                    </span>
-                    {visible ? (
-                      <EyeIcon className="text-brand-primary" aria-hidden="true" />
-                    ) : (
-                      <EyeOffIcon className="text-neutral-text-secondary" aria-hidden="true" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-
-          <div className="mx-4 mt-1 border-t border-neutral-border" aria-hidden="true" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={reset}
-            disabled={!canReset}
-            title={canReset ? undefined : 'No views hidden'}
-            className="w-full flex items-center gap-2.5 px-4 min-h-[36px] text-sm text-left text-neutral-text-primary hover:bg-chrome-surface-raised focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-primary disabled:text-neutral-text-secondary disabled:cursor-not-allowed disabled:hover:bg-transparent"
+          {/* Only the toggles and Reset are the menu: the heading and the pinned
+              rows are plain text, which a menu may not own. */}
+          <div
+            role="menu" // dropdown-scroll-ok: in-flow inside the rail's own overflow-y-auto scroll region (Sidebar.tsx), not a floating panel - verified #3109
+            aria-label="Customize views"
+            className="flex flex-col"
           >
-            <ResetIcon className="text-current" aria-hidden="true" />
-            Reset to {methodLabel} default
-          </button>
+            {groups.map((group) => (
+              <div key={group.id} role="group" aria-label={group.id}>
+                <div className={GROUP_HEADER} aria-hidden="true">
+                  {group.id}
+                </div>
+                {group.visibleViews.map((view) => {
+                  const visible = !hiddenSet.has(view);
+                  const { Icon } = VIEW_TAB_META[view];
+                  return (
+                    <button
+                      key={view}
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={visible}
+                      onClick={() => toggle(view)}
+                      disabled={!user}
+                      className="w-full flex items-center gap-2.5 px-4 min-h-[36px] text-sm text-left hover:bg-chrome-surface-raised focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-primary disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                    >
+                      <Icon
+                        className={
+                          visible ? 'text-neutral-text-secondary' : 'text-neutral-text-disabled'
+                        }
+                        aria-hidden="true"
+                      />
+                      <span
+                        className={`flex-1 ${visible ? 'text-neutral-text-primary' : 'text-neutral-text-secondary'}`}
+                      >
+                        {labelFor(view)}
+                      </span>
+                      {visible ? (
+                        <EyeIcon className="text-brand-primary" aria-hidden="true" />
+                      ) : (
+                        <EyeOffIcon className="text-neutral-text-secondary" aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+
+            <div className="mx-4 mt-1 border-t border-neutral-border" aria-hidden="true" />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={reset}
+              disabled={!canReset}
+              title={canReset ? undefined : 'No views hidden'}
+              className="w-full flex items-center gap-2.5 px-4 min-h-[36px] text-sm text-left text-neutral-text-primary hover:bg-chrome-surface-raised focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-primary disabled:text-neutral-text-secondary disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            >
+              <ResetIcon className="text-current" aria-hidden="true" />
+              Reset to {methodLabel} default
+            </button>
+          </div>
         </div>
       )}
     </>

@@ -5,6 +5,9 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SampleInfo } from '@/hooks/useProgramSeedIo';
 import { LoadSampleButton } from './LoadSampleButton';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function throttled(retryAfter = '17') {
   return new AxiosError('throttled', 'ERR_BAD_REQUEST', undefined, undefined, {

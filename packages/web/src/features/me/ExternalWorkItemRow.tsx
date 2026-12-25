@@ -125,6 +125,7 @@ export function ExternalWorkItemRow({ item, source }: Props) {
             'border px-2 py-0.5 text-xs font-medium',
             CATEGORY_PILL_CLASSES[item.status_category],
           ].join(' ')}
+          role="img"
           aria-label={`Status: ${statusLabel} (read-only)`}
         >
           {statusLabel}
@@ -134,7 +135,11 @@ export function ExternalWorkItemRow({ item, source }: Props) {
       {/* Due date, right-aligned on md+ (no points — external items have none). */}
       <div className="flex items-center justify-end gap-3 md:w-56 md:shrink-0">
         {due && (
-          <span className="tppm-mono text-xs text-neutral-text-secondary" aria-label={due.sr}>
+          <span
+            role="img"
+            className="tppm-mono text-xs text-neutral-text-secondary"
+            aria-label={due.sr}
+          >
             {due.text}
           </span>
         )}

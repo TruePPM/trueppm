@@ -4,6 +4,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { useCreateIntentStore } from '@/stores/createIntentStore';
 import { CreateMenu } from './CreateMenu';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const PID = '11111111-1111-1111-1111-111111111111';
 const GID = '22222222-2222-2222-2222-222222222222';
@@ -24,7 +27,10 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
 }));
 vi.mock('@/hooks/useMyFacets', () => ({ useCanManageBacklog: () => canBacklog.current }));
 vi.mock('@/hooks/useProgram', () => ({
-  useProgram: () => ({ data: { id: GID, name: 'Delivery Program', my_role: myRole.current }, isLoading: false }),
+  useProgram: () => ({
+    data: { id: GID, name: 'Delivery Program', my_role: myRole.current },
+    isLoading: false,
+  }),
 }));
 
 function render(pathname: string) {
@@ -78,7 +84,11 @@ describe('CreateMenu (ADR-0131, #1179)', () => {
     render(`/projects/${PID}/schedule`);
     await user.click(screen.getByRole('button', { name: 'Create new' }));
     await user.click(screen.getByRole('menuitem', { name: 'milestone' }));
-    expect(useCreateIntentStore.getState().intent).toEqual({ kind: 'task', projectId: PID, isMilestone: true });
+    expect(useCreateIntentStore.getState().intent).toEqual({
+      kind: 'task',
+      projectId: PID,
+      isMilestone: true,
+    });
   });
 
   it('product-backlog → "New story" gated by useCanManageBacklog', async () => {

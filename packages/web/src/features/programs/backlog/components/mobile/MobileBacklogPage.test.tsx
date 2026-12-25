@@ -14,6 +14,9 @@ import type { BacklogController } from '../../hooks/useBacklogController';
 import type { BacklogUrlState } from '../../hooks/useBacklogUrlState';
 import type { CreateBacklogItemInput } from '../../hooks/useBacklogMutations';
 import type { BacklogItem, MemberProject } from '../../types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const navigateMock = vi.hoisted(() => vi.fn());
 

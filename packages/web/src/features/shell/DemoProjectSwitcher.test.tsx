@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProvidersAndRouter as render } from '@/test/utils';
 import { DemoProjectSwitcher } from './DemoProjectSwitcher';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock('react-router', async (importOriginal) => ({
@@ -53,6 +56,14 @@ describe('DemoProjectSwitcher', () => {
     const user = await openMenu();
     await user.click(screen.getByText(MANAGE));
     expect(navigate).toHaveBeenCalledWith('/programs/prog-9');
+  });
+
+  it('reaches "Manage demo data" with the arrow keys', async () => {
+    state.isAdmin = true;
+    render(<DemoProjectSwitcher />);
+    const user = await openMenu();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('menuitem', { name: MANAGE })).toHaveFocus();
   });
 
   it('hides the footer for a confirmed non-admin (the visitor)', async () => {

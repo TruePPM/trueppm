@@ -96,6 +96,7 @@ export function VelocityPanel({ velocity, currentSprint }: Props) {
               is no active sprint or it was never sized in points. */}
           {!suppressed && currentSprint && currentSprint.committed_points != null && (
             <span
+              role="img"
               className="tppm-mono text-xs px-2 py-0.5 rounded border border-brand-primary/30 bg-brand-primary/5 text-brand-primary"
               aria-label={`This ${itl.lower}: ${currentSprint.completed_points ?? 0} of ${currentSprint.committed_points} points completed`}
             >
@@ -104,6 +105,7 @@ export function VelocityPanel({ velocity, currentSprint }: Props) {
           )}
           {!suppressed && excludedCount > 0 && (
             <span
+              role="img"
               className="tppm-mono text-xs px-2 py-0.5 rounded border border-dashed border-neutral-border bg-transparent text-neutral-text-secondary"
               title={`${excludedNames} excluded from this forecast — shown for history but not counted in the velocity average or band.`}
               aria-label={`${excludedCount} ${excludedCount === 1 ? itl.lower : itl.lowerPlural} excluded from this forecast: ${excludedNames}`}
@@ -113,6 +115,7 @@ export function VelocityPanel({ velocity, currentSprint }: Props) {
           )}
           {!suppressed && low !== null && high !== null && (
             <span
+              role="img"
               className="tppm-mono text-xs px-2 py-0.5 rounded border border-neutral-border bg-transparent text-neutral-text-secondary"
               aria-label={`Forecast range ${low} to ${high} points`}
             >

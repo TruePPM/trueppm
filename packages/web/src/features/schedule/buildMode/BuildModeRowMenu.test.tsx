@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { BuildModeRowMenu, type RowMenuItem } from './BuildModeRowMenu';
+import { expectNoAxeViolations } from '@/test/a11y';
 import { PencilIcon } from '@/components/Icons';
 
 function makeItems(overrides: Partial<RowMenuItem>[] = []): RowMenuItem[] {
@@ -227,5 +228,12 @@ describe('BuildModeRowMenu — focus management (#1621)', () => {
     );
     fireEvent.keyDown(screen.getByRole('menuitem', { name: /Edit/ }), { key: 'ArrowDown' });
     expect(rowKeyDown).not.toHaveBeenCalled();
+  });
+});
+
+describe('BuildModeRowMenu — axe (#2211)', () => {
+  it('has no violations when open', async () => {
+    render(<BuildModeRowMenu anchor={ANCHOR} items={makeItems()} onClose={vi.fn()} />);
+    await expectNoAxeViolations();
   });
 });

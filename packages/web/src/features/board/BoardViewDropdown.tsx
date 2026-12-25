@@ -430,6 +430,8 @@ export function BoardViewDropdown({
                     {canDeleteView(sv) && (
                       <button
                         type="button"
+                        // A menu may own only menu items.
+                        role="menuitem"
                         onClick={(e) => handleDelete(e, sv)}
                         aria-label={`Delete view "${sv.name}"`}
                         className="px-2 py-1.5 text-neutral-text-disabled opacity-0 max-md:opacity-100 group-hover:opacity-100

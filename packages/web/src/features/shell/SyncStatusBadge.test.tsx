@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SyncStatusView } from '@/hooks/useSyncStatus';
 import { SyncStatusBadge } from './SyncStatusBadge';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // The badge is a pure projection of useSyncStatus (ADR-0205); mock the hook so
 // each state can be driven deterministically without a QueryClient.

@@ -8,6 +8,9 @@ import * as labelsHook from '@/hooks/useLabels';
 import type { BoardViewConfig } from '@/hooks/useBoardSavedViews';
 import * as roleHook from '@/hooks/useCurrentUserRole';
 import { ROLE_MEMBER, ROLE_SCHEDULER, ROLE_VIEWER } from '@/lib/roles';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const DEFAULT_CONFIG: BoardViewConfig = {
   sort: 'priority',

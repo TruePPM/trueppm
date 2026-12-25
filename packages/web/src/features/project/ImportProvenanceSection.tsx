@@ -102,6 +102,7 @@ const STATUS_LABEL: Record<ImportRequestStatus, string> = {
 function StatusBadge({ status }: { status: ImportRequestStatus }) {
   return (
     <span
+      role="img"
       className={`inline-block bg-transparent border rounded-chip px-2 py-0.5 text-xs font-medium ${STATUS_CLASS[status]}`}
       aria-label={`Import status: ${STATUS_LABEL[status]}`}
     >

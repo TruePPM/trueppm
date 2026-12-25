@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/utils';
 import { ProgressAutoStatusConfirmDialog } from './ProgressAutoStatusConfirmDialog';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('ProgressAutoStatusConfirmDialog (#2639)', () => {
   it('names Complete and offers a Mark Complete action for the COMPLETE target', () => {

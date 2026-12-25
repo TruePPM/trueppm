@@ -5,6 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { MyWorkTaskRow } from './MyWorkTaskRow';
 import type { MyWorkTask } from '@/hooks/useMyWork';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // Spy on the warm toast + stub the optimistic status mutation so the complete
 // flow is deterministic (no network): mutate() invokes its onSuccess synchronously.
@@ -107,6 +110,19 @@ describe('MyWorkTaskRow reference (#2671)', () => {
     wrap(<MyWorkTaskRow task={BASE} />);
     expect(screen.getByText('PRJ-T-1')).toBeInTheDocument();
     expect(screen.queryByText('00000001')).not.toBeInTheDocument();
+  });
+});
+
+describe('MyWorkTaskRow story points (#2211)', () => {
+  it('renders no unnamed image when the task has no points', () => {
+    wrap(<MyWorkTaskRow task={BASE} />);
+    for (const img of screen.queryAllByRole('img')) expect(img).toHaveAccessibleName();
+    expect(screen.queryByRole('img', { name: /story points/ })).not.toBeInTheDocument();
+  });
+
+  it('names the points when the task has them', () => {
+    wrap(<MyWorkTaskRow task={{ ...BASE, story_points: 5, remaining_points: 2 }} />);
+    expect(screen.getByRole('img', { name: '5 story points, 2 remaining' })).toBeInTheDocument();
   });
 });
 
@@ -236,7 +252,9 @@ describe('MyWorkTaskRow timer control (#1415)', () => {
     timerState.runningTaskId = 't1';
     wrap(<MyWorkTaskRow task={BASE} />);
     // No play control while running.
-    expect(screen.queryByRole('button', { name: 'Start timer on Build login' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Start timer on Build login' }),
+    ).not.toBeInTheDocument();
     const stop = screen.getByRole('button', { name: 'Stop timer on Build login and log time' });
     expect(stop).toBeInTheDocument();
     // 5046s → 1:24:06 inline elapsed.

@@ -92,6 +92,7 @@ export function InheritableMultiSelectField({
     const summary = summarizeLabels(effective);
     return (
       <div
+        role="group"
         className="flex flex-col gap-1 text-[13px]"
         aria-label={`${ariaLabel}: ${summary}, ${provenance}. View only.`}
       >

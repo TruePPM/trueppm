@@ -3,6 +3,9 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WorkspaceSsoPage } from './WorkspaceSsoPage';
 import type { SsoProvider } from '@/hooks/useSso';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const KEYCLOAK: SsoProvider = {
   slug: 'keycloak',

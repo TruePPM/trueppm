@@ -3,6 +3,9 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { FieldHelp, type FieldHelpOption } from './FieldHelp';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const GOVERNANCE: FieldHelpOption[] = [
   { label: 'Flow', desc: 'Agile, sprint- or kanban-governed work (default).', selected: true },

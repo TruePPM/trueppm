@@ -170,3 +170,17 @@ badge; lock affordance shows an Enterprise badge in OSS).
   the existing per-run row is simpler, and the size guard bounds the downside.
 - **Repurpose `ProjectForecastSnapshot` (#388).** Rejected: that is a different model
   (CPM-vs-MC trend, no distributions); diverging it would conflate two concerns.
+
+## Amendment 2026-12-24: the task-runs list follows the attribution audience
+
+The audience decides who may see which person ran a forecast, wherever that run is
+served, not only in forecast history. For `scheduling.monte_carlo` rows of the task-run
+reads (project list and detail, the cross-project active list and detail),
+`initiated_by_username` is `null` unless the caller is inside the audience for that
+project or started the run. Other task types are unchanged: who started a
+recalculation or an import is not forecast attribution.
+
+`taskruns` sits below `scheduling` in the app layering, so `scheduling` registers its
+rule with `taskruns.attribution`; a restricted task type with no registered rule names
+nobody. The workspace administrator's full data export is not an audience-scoped read
+and keeps the recorded initiator.

@@ -4,6 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProvidersAndRouter } from '@/test/utils';
 import { DemoForecastChip } from './DemoForecastChip';
 import type { MonteCarloResult } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const state = vi.hoisted(() => ({
   projectId: 'p1' as string | undefined,

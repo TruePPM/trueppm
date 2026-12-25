@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PasteColumnMappingDialog } from './PasteColumnMappingDialog';
 import type { PasteColumnMapping } from './inferColumns';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const COLUMNS: PasteColumnMapping[] = [
   { index: 0, header: 'Task', field: 'name', confidence: 'exact' },

@@ -104,18 +104,12 @@ export function MobileGroomingCard({ story, onOpen, onToggleDor }: MobileGroomin
         </span>
       </div>
 
+      {/* Pointer and swipe surface; the stretched button inside is the keyboard
+          control, so the readiness toggle is its sibling rather than its child. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
       <div
-        role="button"
-        tabIndex={0}
-        aria-label={`Open story ${story.name}`}
         data-testid="grooming-card"
         onClick={handleClick}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onOpen();
-          }
-        }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -124,10 +118,15 @@ export function MobileGroomingCard({ story, onOpen, onToggleDor }: MobileGroomin
           setDx(0);
         }}
         style={{ transform: `translateX(${dx}px)`, touchAction: 'pan-y' }}
-        className={`flex flex-col gap-1.5 border border-neutral-border bg-neutral-surface px-3.5 py-3 ${
+        className={`relative flex cursor-pointer flex-col gap-1.5 border border-neutral-border bg-neutral-surface px-3.5 py-3 ${
           dx === 0 ? 'motion-safe:transition-transform' : ''
-        } rounded-card ${FOCUS_RING}`}
+        } rounded-card`}
       >
+        <button
+          type="button"
+          aria-label={`Open story ${story.name}`}
+          className={`absolute inset-0 rounded-card ${FOCUS_RING}`}
+        />
         {/* Row 1: id · type … avatar · points */}
         <div className="flex items-center gap-2">
           <span className="font-mono text-xs text-neutral-text-secondary">
@@ -159,7 +158,7 @@ export function MobileGroomingCard({ story, onOpen, onToggleDor }: MobileGroomin
               onToggleDor();
             }}
             aria-label={`Toggle readiness for ${story.name}`}
-            className={`-my-1 flex min-h-[36px] items-center rounded-control ${FOCUS_RING}`}
+            className={`relative -my-1 flex min-h-[36px] items-center rounded-control ${FOCUS_RING}`}
           >
             <DorChip dor={story.dor ?? 'idea'} />
           </button>

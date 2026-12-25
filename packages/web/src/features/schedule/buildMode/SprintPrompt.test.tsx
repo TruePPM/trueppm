@@ -4,6 +4,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SprintPrompt } from './SprintPrompt';
 import type { ApiProjectDetail } from '@/hooks/useProject';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function wrap(ui: React.ReactElement, qc?: QueryClient) {
   const client = qc ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });

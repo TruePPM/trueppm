@@ -21,6 +21,9 @@ import type {
 } from '@/hooks/useTaskMutations';
 import { TaskFormModal } from './index';
 import { ROLE_VIEWER } from '@/lib/roles';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 // --- Mutable fixtures ------------------------------------------------------
 // `undefined` models the pre-resolve window of the schedule / resource queries —

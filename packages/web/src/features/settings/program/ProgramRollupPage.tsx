@@ -253,6 +253,7 @@ function RollupPreview({ programId, policyDirty }: { programId: string; policyDi
           <>
             <div className="flex items-center gap-2 flex-wrap">
               <span
+                role="img"
                 className={`bg-transparent border rounded-chip px-2 py-0.5 text-[12px] font-medium ${PREVIEW_HEALTH_PILL[HEALTH_VARIANT[rollup.program_health]]}`}
                 aria-label={`Program health: ${HEALTH_LABEL[rollup.program_health]}`}
               >

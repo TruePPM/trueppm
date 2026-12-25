@@ -325,6 +325,7 @@ export function LaneMeta({
         {showCost && phaseBudgetAtCompletion != null && (
           <div
             className="flex items-center gap-1 flex-wrap text-xs border-t border-dashed border-neutral-border pt-2"
+            role="group"
             aria-label={`Phase budget: ${phaseActualCost != null ? fmtCurrencyLane(phaseActualCost) : 'no actuals'} of ${fmtCurrencyLane(phaseBudgetAtCompletion)}`}
           >
             <span

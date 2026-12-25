@@ -3,6 +3,9 @@ import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QuarterModeControl } from './QuarterModeControl';
 import { useScheduleStore } from '@/stores/scheduleStore';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const fiscalMonthMock = vi.fn<() => number>(() => 4);
 vi.mock('@/hooks/useFiscalYearStartMonth', () => ({

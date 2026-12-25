@@ -4,6 +4,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StatusFacet } from './StatusFacet';
 import type { TaskStatus } from '@/types';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 const COUNTS: Record<TaskStatus, number> = {
   BACKLOG: 41,

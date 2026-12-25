@@ -4,6 +4,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LabelFacet } from './LabelFacet';
 import type { Label } from '@/hooks/useLabels';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 function label(id: string, name: string, color = 'teal'): Label {
   return { id, name, color, position: 0, serverVersion: 1, taskCount: 0 };

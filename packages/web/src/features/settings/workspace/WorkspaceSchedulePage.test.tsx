@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { WorkspaceSchedulePage } from './WorkspaceSchedulePage';
+import { auditDialogsAfterEach } from '@/test/a11y';
+
+auditDialogsAfterEach();
 
 describe('WorkspaceSchedulePage — Build mode is always on (#2682)', () => {
   it('renders the Schedule section with a keyboard shortcuts link and no toggle', () => {

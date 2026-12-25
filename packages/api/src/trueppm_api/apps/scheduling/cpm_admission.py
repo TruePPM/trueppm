@@ -1,9 +1,12 @@
 """Admission control for CPM passes run inside a request (#4657).
 
-The schedule derivation, the driving chain, the program schedule and the commit of a
-draft that an accepted link from another committed project in its program feeds
-each run a full ``schedule()`` pass on the request thread, in the same process that
-serves WebSockets. Their per-user throttles bound each account, not the process:
+The schedule derivation, the driving chain, the program schedule, the recompute
+what-if, the finish causes on the baseline-variance and commitment-status reads, the bug
+report and the commit of a draft that an accepted link from another committed project in
+its program feeds each run a full ``schedule()`` pass on the request thread, in the same
+process that serves WebSockets. So does building a single project's network when accepted
+links from other projects feed it, so a view takes its slot before the build.
+Their per-user throttles bound each account, not the process:
 enough users at once could occupy every worker thread with CPM. This is the per-process
 bound, the same shape as :mod:`.mc_admission` but with its own slot pool so a
 running simulation does not make a derivation wait, or the reverse.
@@ -41,6 +44,10 @@ def _semaphore() -> threading.BoundedSemaphore | None:
             _slot_semaphore = threading.BoundedSemaphore(max(1, size))
             _slot_semaphore_size = size
         return _slot_semaphore
+
+
+class CpmBusy(Exception):
+    """No CPM slot came free, raised by a helper whose view answers the 503."""
 
 
 @contextmanager
