@@ -5,7 +5,9 @@
 plain ``FOR UPDATE``: the ``FOR NO KEY UPDATE`` default lives on ``TaskQuerySet``, which a
 queryset of ``X`` never consults. A caller that then draws the project's sync cursor closes
 the cycle ``test_task_lock_order.py`` describes. A join made by a lookup
-(``.filter(task__status=...)``) locks the same way as one made by ``select_related``.
+(``.filter(task__status=...)``) locks the same way as one made by ``select_related``, and
+so does one made by the locked model's own ``Meta.ordering``
+(``AcceptanceCriterion`` orders by ``task``, which orders by the task's WBS position).
 
 So this reads every ``select_for_update()`` in the shipped source and requires ``of=`` on
 any whose queryset joins, never naming a path that reaches ``Task``. A caller that needs
@@ -14,6 +16,9 @@ the joined rows are meant to be locked with its own.
 
 The scan follows a queryset held in a local variable. It cannot see the joins of a
 queryset passed in as an argument, returned by a helper, or added by a custom manager.
+The default ordering is read only for a model the expression names: not for
+``model.objects`` with a variable model, not when the ordering is an expression rather
+than a field name, and not when it reaches the task through a second model's ordering.
 """
 
 from __future__ import annotations
@@ -25,10 +30,10 @@ from pathlib import Path
 import pytest
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
-from django.db import models
+from django.db import models, transaction
 
 import trueppm_api
-from trueppm_api.apps.projects.models import Task
+from trueppm_api.apps.projects.models import AcceptanceCriterion, Task, TaskRecurrenceRule
 
 _SRC = Path(trueppm_api.__file__).parent
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -83,6 +88,36 @@ def _is_local_column(model: type[models.Model], path: str) -> bool:
     return False
 
 
+def _default_ordering_joins(model: type[models.Model]) -> list[str]:
+    """The entries of ``Meta.ordering`` that make a query on ``model`` join the task.
+
+    Ordering by a relation orders by the related model's own default ordering, so
+    ``ordering = ["task"]`` joins the task table while ``Task`` has one (it does, by WBS
+    position), and ``task__name`` always joins. ``task_id`` and ``task__pk`` read the
+    local column. Only string entries are read.
+    """
+    joined: list[str] = []
+    for entry in model._meta.ordering or ():
+        path = entry.lstrip("-") if isinstance(entry, str) else ""
+        parts = path.split("__") if path else []
+        current = model
+        for index, part in enumerate(parts):
+            try:
+                field = current._meta.get_field(part)
+            except FieldDoesNotExist:
+                break
+            related = field.related_model
+            if not isinstance(related, type) or part != field.name:
+                break
+            if related is Task:
+                rest = parts[index + 1 :]
+                if rest not in (["pk"], ["id"]) and (rest or Task._meta.ordering):
+                    joined.append(path)
+                break
+            current = related
+    return joined
+
+
 def _whole_chain(call: ast.Call, parents: dict[ast.AST, ast.AST]) -> ast.expr:
     """The full ``X.objects.a().b()`` expression ``call`` is one link of."""
     top: ast.expr = call
@@ -131,6 +166,7 @@ def _problems(call: ast.Call, chain: ast.expr, scope: ast.AST, aliases: dict[str
     roots: list[type[models.Model]] = []
     related: list[str] = []
     lookups: list[str] = []
+    methods: set[str] = set()
     joins_everything = has_select_related = False
     for link in _links(chain, scope, frozenset()):
         if isinstance(link, ast.Name):
@@ -138,6 +174,7 @@ def _problems(call: ast.Call, chain: ast.expr, scope: ast.AST, aliases: dict[str
         if not (isinstance(link, ast.Call) and isinstance(link.func, ast.Attribute)):
             continue
         method = link.func.attr
+        methods.add(method)
         if method == "select_related":
             has_select_related = True
             paths = [s for arg in link.args for s in _strings(arg)]
@@ -160,6 +197,13 @@ def _problems(call: ast.Call, chain: ast.expr, scope: ast.AST, aliases: dict[str
     ):
         # The mode covers every table joined; Task's own queryset supplies it by default.
         return ""
+    # ``order_by()`` replaces the default ordering; ``get()``, ``exists()`` and ``count()``
+    # drop it.
+    by_default = (
+        []
+        if methods & {"order_by", "get", "exists", "count"}
+        else [p for m in roots for p in _default_ordering_joins(m)]
+    )
     if not roots:
         # The root is a variable model (``model.objects``) or an argument: judge its
         # lookups as if it were any of the models that point at a task.
@@ -179,7 +223,11 @@ def _problems(call: ast.Call, chain: ast.expr, scope: ast.AST, aliases: dict[str
     joined = [
         p for p in lookups for m in roots if _reaches_task(m, p) and not _is_local_column(m, p)
     ]
-    return f"the lookup {joined} joins the task, and without of= locks it" if joined else ""
+    if joined:
+        return f"the lookup {joined} joins the task, and without of= locks it"
+    if by_default:
+        return f"the model's Meta.ordering {by_default} joins the task, and without of= locks it"
+    return ""
 
 
 def _scan(source: str) -> tuple[int, dict[int, str]]:
@@ -240,6 +288,8 @@ def test_no_row_lock_reaches_a_joined_task() -> None:
         'SprintScopeChange.objects.select_for_update().select_related("sprint__target_milestone")',
         'entry.scope.select_for_update().select_related("entry__task")',
         "entry.links.select_for_update().filter(source__is_deleted=False)",
+        "AcceptanceCriterion.objects.select_for_update()",
+        "AcceptanceCriterion.objects.select_for_update().filter(pk=1).first()",
     ],
 )
 def test_the_scan_refuses_a_lock_that_joins_the_task(queryset: str) -> None:
@@ -261,7 +311,28 @@ def test_the_scan_refuses_a_lock_that_joins_the_task(queryset: str) -> None:
         "TaskRelation.objects.select_for_update(no_key=True).filter(target__is_deleted=False)",
         'TemplateApplication.objects.select_for_update(of=("self", "project"))'
         '.select_related("project")',
+        'AcceptanceCriterion.objects.select_for_update(of=("self",))',
+        'AcceptanceCriterion.objects.select_for_update().order_by("position")',
+        "AcceptanceCriterion.objects.select_for_update().get(pk=1)",
+        "TaskRecurrenceRule.objects.select_for_update()",
     ],
 )
 def test_the_scan_accepts_a_lock_that_does_not(queryset: str) -> None:
     assert _scan(f"def f(t, ts):\n    return {queryset}\n") == (1, {})
+
+
+@pytest.mark.django_db
+def test_a_default_ordering_by_task_really_joins_and_locks_it() -> None:
+    """What the scan assumes of ``Meta.ordering``, read from the SQL Django compiles."""
+    assert _default_ordering_joins(AcceptanceCriterion) == ["task"]
+    assert _default_ordering_joins(TaskRecurrenceRule) == []
+    join = f'JOIN "{Task._meta.db_table}"'
+    own = f'FOR UPDATE OF "{AcceptanceCriterion._meta.db_table}"'
+    with transaction.atomic():
+        default = str(AcceptanceCriterion.objects.select_for_update().query)
+        own_rows = str(AcceptanceCriterion.objects.select_for_update(of=("self",)).query)
+        reordered = str(AcceptanceCriterion.objects.select_for_update().order_by("position").query)
+    # Without OF, the lock clause covers every table in FROM, the joined task included.
+    assert join in default and default.endswith("FOR UPDATE")
+    assert join in own_rows and own_rows.endswith(own)
+    assert join not in reordered

@@ -3857,10 +3857,11 @@ def _revert_pending_injections(task: Any, sprint: Any) -> list[Any]:
         Task,
     )
 
-    # Task before row, the order :func:`_lock_scope_decision` takes them in: a delete that
-    # held the row first would deadlock with an accept of the same injection. An unassign
-    # has already written the task, so for it this waits for nothing. The sprint is only
-    # read, for the payload.
+    # Task before row, the order :func:`_lock_scope_decision` takes them in after its
+    # sprint: a delete that held the row first would deadlock with an accept of the same
+    # injection. An update has already written the task, so for it this waits for nothing.
+    # The sprint is only read, for the payload, and never locked here: a decision holds it
+    # while it waits for this task.
     list(Task.objects.select_for_update().filter(pk=task.pk).values("pk"))
     rows = list(
         SprintScopeChange.objects.select_for_update(of=("self",))
@@ -4183,11 +4184,21 @@ def record_scope_injections_for_restore(task: Any, by: Any) -> list[Any]:
 def _lock_sprint_then_tasks(sprint_id: Any, task_ids: Any) -> list[Any]:
     """Lock a sprint and then tasks in it, and return the tasks. Needs a transaction.
 
-    The sprint goes first because ``close_sprint`` locks it before anything else: a scope
-    decision then lands wholly before the close snapshots its completed work or wholly
-    after it. ``FOR NO KEY UPDATE``, as every other sprint locker takes (#5257), so that a
-    task write's foreign-key check on the sprint is not blocked. The tasks are locked
-    together, in key order, before the caller's first save takes the project row.
+    The sprint goes first because ``close_sprint`` locks it before anything else and only
+    then writes the sprint's tasks and scope rows: a scope decision then lands wholly
+    before the close snapshots its completed work or wholly after it. A decision that
+    took its task or its row first would wait for the sprint while holding what the close
+    goes on to write, and one of the two would be aborted. ``FOR NO KEY UPDATE``, as every
+    other sprint locker takes (#5257), so that a task write's foreign-key check on the
+    sprint is not blocked. The tasks are locked together, in key order, before the
+    caller's first save takes the project row.
+
+    Sprint before task is safe only while no task write waits for a sprint. The one that
+    reaches for it is a task leaving the sprint, which holds the task and the project
+    when it re-serves the sprint to the delta pull (:func:`maybe_record_scope_removal`),
+    and that step skips a sprint another transaction holds
+    (``trueppm_api.apps.sync.sequence.restamp_rows``). A task write that waited there
+    would deadlock with every decision on the sprint.
     """
     from trueppm_api.apps.projects.models import Sprint, Task
 
@@ -4204,10 +4215,11 @@ def _lock_scope_decision(scope_change: Any) -> tuple[Any, Any]:
 
     Sprint, task, then the row, each by its own statement: joining the first two into the
     row's lock would take them plain ``FOR UPDATE``, which deadlocks with a write to one of
-    the task's records (see ``TaskQuerySet.select_for_update``). The task comes before the
-    row because unassigning or deleting it holds the task when it closes the row
-    (:func:`_revert_pending_injections`). The row is read last, so the state a decision
-    checks is the state the locks protect.
+    the task's records (see ``TaskQuerySet.select_for_update``). The sprint comes first
+    for the reason :func:`_lock_sprint_then_tasks` gives. The task comes before the row
+    because a write that deletes the task, or takes it out of the sprint, holds it when it
+    closes the row (:func:`_revert_pending_injections`). The row is read last, so the state
+    a decision checks is the state the locks protect.
     """
     from trueppm_api.apps.projects.models import SprintScopeChange
 

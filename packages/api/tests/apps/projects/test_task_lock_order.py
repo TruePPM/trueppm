@@ -27,7 +27,9 @@ task locker is observably waiting on it.
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from datetime import date
 from types import SimpleNamespace
 from typing import Any
@@ -51,8 +53,10 @@ from trueppm_api.apps.projects.models import (
     InboundTaskLink,
     Project,
     ProjectApiToken,
+    ScopeChangeKind,
     ScopeChangeStatus,
     Sprint,
+    SprintCloseRequest,
     SprintScopeChange,
     SprintState,
     Task,
@@ -65,6 +69,7 @@ from trueppm_api.apps.projects.models import (
     restore_task_synced_children_by_id,
 )
 from trueppm_api.apps.projects.structural_operation_services import _restore_dependencies
+from trueppm_api.apps.projects.tasks import close_sprint
 from trueppm_api.apps.sync.sequence import OWNER_RESOLVERS
 from trueppm_api.apps.sync.tasks import detach_recurrence_occurrences
 from trueppm_api.apps.timetracking import services as timer_services
@@ -418,6 +423,222 @@ def test_a_bulk_scope_decision_and_an_edit_of_one_of_its_tasks_do_not_deadlock(
         "contender": [newer.pk, older.pk],
     }
     assert not Task.objects.filter(project=project, sprint_pending=True).exists()
+
+
+# --------------------------------------------------------------------------- #
+# A scope decision against its task leaving the sprint, and against the close
+# --------------------------------------------------------------------------- #
+#
+# A decision locks the sprint, then the task, then its row, and its first save takes the
+# project. A task leaving the sprint holds the task and the project when it reaches the
+# sprint it left, to re-serve it to the delta pull: that step must not wait for the sprint
+# (``restamp_rows`` skips a held row and stamps it after commit), or the two form a cycle.
+# The close locks the sprint first as well, and writes the tasks and the rows after it.
+
+
+def _pending_slip(project: Project, task: Task) -> SprintScopeChange:
+    """A committed task in the ACTIVE sprint with an undecided date slip on it."""
+    row = _pending_injection(project, task)
+    start = row.sprint.start_date
+    Task.objects.filter(pk=task.pk).update(sprint_pending=False, planned_start=start, duration=3)
+    SprintScopeChange.objects.filter(pk=row.pk).update(
+        kind=ScopeChangeKind.SLIP,
+        proposed_start=start,
+        proposed_finish=date(2026, 4, 10),
+        proposed_duration=8,
+        base_start=start,
+        base_duration=3,
+    )
+    return row
+
+
+def _answer(resp: Any) -> str:
+    """The status of a response, marked when it is the retryable deadlock refusal."""
+    refused = "deadlock" in str(getattr(resp, "data", "")).lower()
+    return f"{resp.status_code}{' deadlock' if refused else ''}"
+
+
+def _deadlocks() -> int:
+    """How many deadlocks PostgreSQL has broken in this database.
+
+    A request can lose one and still answer normally (a bulk row retried in its
+    savepoint, a close the drain re-queues), so the answers alone do not prove there
+    was none. A backend reports the count when it exits, hence the short wait.
+    """
+    time.sleep(0.3)
+    with connection.cursor() as cur:
+        cur.execute("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()")
+        return int(cur.fetchone()[0])
+
+
+@contextmanager
+def _gated(
+    gate: Gate, *, before: tuple[str, ...] = (), saved: Task | None = None
+) -> Iterator[None]:
+    """Pause this thread once: before a service in ``before``, or after it saves ``saved``."""
+    me = threading.get_ident()
+    fired: list[bool] = []
+
+    def once() -> None:
+        if threading.get_ident() == me and not fired:
+            fired.append(True)
+            gate()
+
+    def pausing(original: Callable[..., Any]) -> Callable[..., Any]:
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            once()
+            return original(*args, **kwargs)
+
+        return wrapper
+
+    with ExitStack() as stack:
+        for name in before:
+            paused = pausing(getattr(project_services, name))
+            stack.enter_context(patch.object(project_services, name, paused))
+        if saved is not None:
+            original_save = Task.save
+
+            def gated_save(self: Task, *args: Any, **kwargs: Any) -> None:
+                original_save(self, *args, **kwargs)
+                if self.pk == saved.pk:
+                    once()
+
+            stack.enter_context(patch.object(Task, "save", gated_save))
+        yield
+
+
+def _accept_one(user: Any, row: SprintScopeChange) -> Callable[[], str]:
+    url = f"/api/v1/scope-changes/{row.pk}/accept/"
+    return lambda: _answer(_client(user).post(url, {"reason": "Agreed."}, format="json"))
+
+
+def _reject_one(user: Any, row: SprintScopeChange) -> Callable[[], str]:
+    url = f"/api/v1/scope-changes/{row.pk}/reject/"
+    return lambda: _answer(_client(user).post(url, {"reason": "Not now."}, format="json"))
+
+
+def _accept_batch(user: Any, row: SprintScopeChange) -> Callable[[], str]:
+    url = f"/api/v1/sprints/{row.sprint_id}/scope-changes/accept/"
+    return lambda: _answer(_client(user).post(url, {"reason": "Agreed."}, format="json"))
+
+
+def _unassign(user: Any, project: Project, row: SprintScopeChange) -> Callable[[], str]:
+    url = f"/api/v1/tasks/{row.task_id}/"
+    return lambda: _answer(_client(user).patch(url, {"sprint": None}, format="json"))
+
+
+def _move_to_another_sprint(
+    user: Any, project: Project, row: SprintScopeChange
+) -> Callable[[], str]:
+    other = Sprint.objects.create(
+        project=project,
+        name="Next",
+        start_date=date(2026, 4, 15),
+        finish_date=date(2026, 4, 28),
+        state=SprintState.PLANNED,
+    )
+    url = f"/api/v1/tasks/{row.task_id}/"
+    return lambda: _answer(_client(user).patch(url, {"sprint": str(other.pk)}, format="json"))
+
+
+def _bulk_unassign(user: Any, project: Project, row: SprintScopeChange) -> Callable[[], str]:
+    body = {"operations": [{"op": "update", "id": str(row.task_id), "data": {"sprint": None}}]}
+    url = f"/api/v1/projects/{project.pk}/tasks/bulk/"
+    return lambda: _answer(_client(user).post(url, body, format="json"))
+
+
+def _sync_upload_unassign(user: Any, project: Project, row: SprintScopeChange) -> Callable[[], str]:
+    version = Task.objects.get(pk=row.task_id).server_version
+    updated = [{"id": str(row.task_id), "server_version": version, "sprint": None}]
+    body = {
+        "client_batch_id": "5a1c7b1e-0b7e-4d57-9a54-0d2a7f1f5520",
+        "changes": {"tasks": {"created": [], "updated": updated, "deleted": []}},
+    }
+    url = f"/api/v1/projects/{project.pk}/sync/"
+    return lambda: _answer(_client(user).post(url, body, format="json"))
+
+
+def _delete_task(user: Any, project: Project, row: SprintScopeChange) -> Callable[[], str]:
+    return lambda: _answer(_client(user).delete(f"/api/v1/tasks/{row.task_id}/"))
+
+
+def _close_the_sprint(user: Any, project: Project, row: SprintScopeChange) -> Callable[[], str]:
+    request = SprintCloseRequest.objects.create(sprint=row.sprint, requested_by=user)
+
+    def act() -> str:
+        close_sprint.run(str(request.pk))
+        request.refresh_from_db()
+        return f"close {request.status}"
+
+    return act
+
+
+#: What each side may answer. A decision that arrives after its task left finds the
+#: row closed or stale (``409``), and one for a deleted task finds nothing (``404``).
+_SETTLED = {"200", "204", "207", "404", "409", "close completed"}
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("decision_first", [False, True], ids=["task_first", "decision_first"])
+@pytest.mark.parametrize(
+    "decide", [_accept_one, _reject_one, _accept_batch], ids=lambda f: f.__name__.lstrip("_")
+)
+@pytest.mark.parametrize(
+    ("pending", "leave"),
+    [
+        (_pending_slip, _unassign),
+        (_pending_slip, _move_to_another_sprint),
+        (_pending_slip, _bulk_unassign),
+        (_pending_slip, _sync_upload_unassign),
+        (_pending_slip, _delete_task),
+        (_pending_slip, _close_the_sprint),
+        # A task still pending acceptance cannot be unassigned or moved by an update (the
+        # serializer refuses it before any lock, ADR-0102); it can be deleted or closed over.
+        (_pending_injection, _delete_task),
+        (_pending_injection, _close_the_sprint),
+    ],
+    ids=lambda f: f.__name__.lstrip("_"),
+)
+def test_a_scope_decision_and_its_task_leaving_the_sprint_do_not_deadlock(
+    user: Any,
+    project: Project,
+    task: Task,
+    pending: Callable[..., SprintScopeChange],
+    decide: Callable[..., Callable[[], str]],
+    leave: Callable[..., Callable[[], str]],
+    decision_first: bool,
+) -> None:
+    """Whichever of the two holds its first locks, the other waits and both finish.
+
+    ``task_first``: the task has been written (task and project held, or the sprint for
+    the close) before the decision starts. ``decision_first``: the decision holds its
+    locks before the other request starts.
+    """
+    row = pending(project, task)
+    decision, leaving = decide(user, row), leave(user, project, row)
+    before = _deadlocks()
+
+    def holder(gate: Gate) -> str:
+        _bound_lock_waits()
+        if decision_first:
+            with _gated(gate, before=("_stamp_decision", "_slip_stale_reason")):
+                return decision()
+        if leave is _close_the_sprint:
+            with _gated(gate, before=("snapshot_completed_metrics",)):
+                return leaving()
+        with _gated(gate, saved=task):
+            return leaving()
+
+    def contender() -> str:
+        _bound_lock_waits()
+        return leaving() if decision_first else decision()
+
+    results = _hold_and_contend(holder, contender)
+    print(f"RACE {results} deadlocks={_deadlocks() - before}")
+    assert results["contender_blocked"] is True
+    assert results["holder"] in _SETTLED, results
+    assert results["contender"] in _SETTLED, results
+    assert _deadlocks() == before
 
 
 @pytest.mark.django_db
