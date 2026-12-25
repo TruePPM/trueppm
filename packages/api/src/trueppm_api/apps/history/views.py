@@ -123,6 +123,43 @@ def _change_entry(f: Any, old: Any, new: Any, *, show_relations: bool) -> dict[s
     return entry
 
 
+def _mask_unreadable_link_ends(
+    request: Request, project: Any, entries: list[dict[str, Any]]
+) -> None:
+    """Hide a dependency change's task ids for projects the caller cannot read.
+
+    A link can join two projects and this feed authorizes only one of them. A
+    hidden side takes the same shape as a relation withheld by role (see
+    :func:`_change_entry`), so clients render it without a second case.
+    """
+    from trueppm_api.apps.projects.models import Task
+    from trueppm_api.apps.projects.serializers import _cycle_readable_project_ids
+
+    sides = [
+        (change, side)
+        for entry in entries
+        if entry["object_type"] == "dependency"
+        for change in entry["changes"]
+        if change["field"] in ("predecessor", "successor")
+        for side in ("old", "new")
+        if change[side] is not None
+    ]
+    if not sides:
+        return
+    project_of = dict(
+        Task.objects.filter(pk__in={change[side] for change, side in sides}).values_list(
+            "pk", "project_id"
+        )
+    )
+    readable = {project.pk} | _cycle_readable_project_ids(
+        request, set(project_of.values()) - {project.pk}
+    )
+    for change, side in sides:
+        if project_of.get(change[side]) not in readable:
+            change[side] = None
+            change[f"{side}_display"] = HIDDEN_RELATION_DISPLAY
+
+
 def _compute_diffs(
     records: list[Any],
     all_records: list[Any] | None = None,
@@ -411,6 +448,7 @@ class ProjectChangelogView(APIView):
             user_id=user_id,
             page_size=page_size,
         )
+        _mask_unreadable_link_ends(request, project, entries)
 
         serializer = ChangelogResponseSerializer(
             {

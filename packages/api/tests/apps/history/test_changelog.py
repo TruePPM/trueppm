@@ -22,7 +22,14 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.history.changelog import ChangelogCursor
-from trueppm_api.apps.projects.models import Calendar, Project, Risk, Sprint, Task
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Dependency,
+    Project,
+    Risk,
+    Sprint,
+    Task,
+)
 
 User = get_user_model()
 
@@ -1003,3 +1010,33 @@ def test_relation_values_are_hidden_from_a_viewer_and_kept_for_the_owner(
     admin_seen = _relation_changes(owner_client, url)
     assert owner.pk in [c["new"] for c in admin_seen["archived_by"]]
     assert all("new_display" not in c for c in admin_seen["archived_by"])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("member_of_far_project", [False, True])
+def test_repointed_link_lists_only_readable_task_ids(
+    owner_client: APIClient,
+    owner: Any,
+    owner_membership: ProjectMembership,
+    calendar: Calendar,
+    project: Project,
+    member_of_far_project: bool,
+) -> None:
+    far_project = Project.objects.create(name="Far", start_date=date(2026, 1, 1), calendar=calendar)
+    if member_of_far_project:
+        ProjectMembership.objects.create(project=far_project, user=owner, role=Role.VIEWER)
+    near = Task.objects.create(project=project, name="A", duration=1)
+    other = Task.objects.create(project=project, name="B", duration=1)
+    far = Task.objects.create(project=far_project, name="F", duration=1)
+    dep = Dependency.objects.create(predecessor=near, successor=far, dep_type="FS")
+    dep.successor = other
+    dep.save()
+
+    r = owner_client.get(_url(project), {"object_type": "dependency"})
+
+    assert r.status_code == 200, r.content
+    [change] = [
+        c for row in r.json()["results"] for c in row["changes"] if c["field"] == "successor"
+    ]
+    assert change["new"] == str(other.pk)
+    assert change["old"] == (str(far.pk) if member_of_far_project else None)
