@@ -127,6 +127,7 @@ from trueppm_api.apps.scheduling.serializers import (
     VelocitySuggestionSerializer,
 )
 from trueppm_api.apps.scheduling.services import (
+    ENGINE_TASK_ORDER,
     enqueue_recalculate,
     forecast_diagnostic,
     project_today,
@@ -1142,7 +1143,9 @@ def simulate_and_record_monte_carlo(
     if size_refusal is not None:
         return size_refusal
 
-    db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
+    db_tasks = list(
+        Task.committed.filter(project=project).select_related("sprint").order_by(*ENGINE_TASK_ORDER)
+    )
 
     # The shared network builder (ADR-0132, #1185): the same converters, summary
     # expansion and accepted cross-project holds as every other single-project reader,
@@ -1936,7 +1939,11 @@ class MonteCarloWhatIfView(McpReadableViewMixin, APIView):
         # the identical graph the real forecast uses — same calendar exceptions, same
         # planned_start floors, same velocity signal.
         sched_calendar = compose_project_calendar(project)
-        db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
+        db_tasks = list(
+            Task.committed.filter(project=project)
+            .select_related("sprint")
+            .order_by(*ENGINE_TASK_ORDER)
+        )
         if not db_tasks:
             return Response(
                 {"detail": "Project has no schedulable (committed) tasks to forecast."},
@@ -3187,7 +3194,9 @@ def _build_cpm_sched_inputs(
     from trueppm_api.apps.projects.services import scheduler_velocity_inputs
 
     sched_calendar = compose_project_calendar(project)
-    db_tasks = list(Task.committed.filter(project=project).select_related("sprint"))
+    db_tasks = list(
+        Task.committed.filter(project=project).select_related("sprint").order_by(*ENGINE_TASK_ORDER)
+    )
     network = build_project_network(
         project, db_tasks, sched_calendar, external_links=external_links
     )

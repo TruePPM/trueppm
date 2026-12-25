@@ -74,8 +74,9 @@ def oss_project_layers(project: Project) -> list[Calendar]:
     )
     if base is not None:
         calendars.append(base)
-    # Ordered by ProjectCalendarLayer.Meta.ordering = ["sort_order"].
-    for layer in project.calendar_layers.all():
+    # ``sort_order`` can tie, and composed order is part of the engine document
+    # (#5329). Sorted here to keep the caller's prefetch.
+    for layer in sorted(project.calendar_layers.all(), key=lambda row: (row.sort_order, row.pk)):
         calendars.append(layer.calendar)
     return calendars
 

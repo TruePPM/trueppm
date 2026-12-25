@@ -2276,7 +2276,9 @@ def _run_schedule(
     # persisted CPM dates forever (#3532).
     _deps_started = perf_counter()
     db_deps = list(
-        Dependency.live.filter(predecessor__project_id=project_id).only(*_DEP_SCHEDULE_FIELDS)
+        Dependency.live.filter(predecessor__project_id=project_id)
+        .only(*_DEP_SCHEDULE_FIELDS)
+        .order_by("id")
     )
     _deps_seconds = perf_counter() - _deps_started
     sched_deps = [

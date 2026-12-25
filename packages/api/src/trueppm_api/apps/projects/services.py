@@ -960,7 +960,7 @@ def velocity_eligible_sprints(project_id: str | uuid.UUID) -> QuerySet[Sprint]:
         state=SprintState.COMPLETED,
         is_deleted=False,
         exclude_from_velocity=False,
-    ).order_by("-closed_at")
+    ).order_by("-closed_at", "id")
 
 
 def scheduler_velocity_inputs(
@@ -1029,7 +1029,9 @@ def velocity_summary_unfiltered(project_id: str | uuid.UUID) -> dict[str, Any]:
             project_id=project_id,
             state=SprintState.COMPLETED,
             is_deleted=False,
-        ).order_by("-closed_at")[:8]
+            # ``id`` breaks ties, so the eight-sprint cut and the stamped list
+            # do not follow physical row order (#5329).
+        ).order_by("-closed_at", "id")[:8]
     )
 
     eligible = [s for s in closed if not s.exclude_from_velocity]
@@ -1100,7 +1102,8 @@ def velocity_bands_for_projects_unfiltered(
             _rn=Window(
                 expression=RowNumber(),
                 partition_by=[F("project_id")],
-                order_by=F("closed_at").desc(),
+                # Same tie-break as the single-project window (#5329).
+                order_by=[F("closed_at").desc(), F("id").asc()],
             )
         )
         .filter(_rn__lte=8)
@@ -7441,7 +7444,7 @@ def _typical_sprint_length_days(project_id: str | uuid.UUID, default: int = 14) 
         Sprint.objects.filter(project_id=project_id, is_deleted=False)
         .exclude(start_date__isnull=True)
         .exclude(finish_date__isnull=True)
-        .order_by("-start_date")
+        .order_by("-start_date", "id")
         .first()
     )
     if sprint is None:

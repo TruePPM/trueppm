@@ -352,7 +352,8 @@ def member_projects_queryset(
             "calendar_layers__calendar__exceptions",
             "program__calendar__exceptions",
         )
-        .order_by("start_date", "name")
+        # ``id`` last: member order is the order of the merged task list (#5329).
+        .order_by("start_date", "name", "id")
     )
 
 
@@ -482,6 +483,7 @@ def gather_program_schedule(
             "predecessor__project_id",
             "successor__project_id",
         )
+        .order_by("id")
     )
 
     if not all_sched_tasks:
