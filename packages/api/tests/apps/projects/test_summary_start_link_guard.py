@@ -821,7 +821,7 @@ def test_jira_import_goes_through_the_shared_skip(project: Project) -> None:
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("dep_type", ["SS", "FS", "FF"])
 def test_a_dependency_write_locks_both_endpoint_rows(project: Project, dep_type: str) -> None:
-    """The serializer takes ``FOR UPDATE`` on predecessor AND successor, for every type.
+    """The serializer takes ``FOR NO KEY UPDATE`` on predecessor AND successor, for every type.
 
     The real two-connection interleaving is the next test; this pins the lock
     acquisition itself (see ``DependencySerializer._lock_endpoints_before_graph_check``).
@@ -846,7 +846,7 @@ def test_a_dependency_write_locks_both_endpoint_rows(project: Project, dep_type:
     locking = [
         q["sql"].replace("-", "")
         for q in ctx.captured_queries
-        if "FOR UPDATE" in q["sql"] and '"projects_task"' in q["sql"]
+        if "FOR NO KEY UPDATE" in q["sql"] and '"projects_task"' in q["sql"]
     ]
     for task in (pred, succ):
         needle = str(task.pk).replace("-", "")

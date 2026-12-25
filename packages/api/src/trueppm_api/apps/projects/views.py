@@ -6719,7 +6719,7 @@ def _next_root_wbs_path(project: Any) -> str:
     # Project via ``sync.sequence``); bulk writes via task_bulk.py:450 and the
     # tombstone reaper in sync/tasks.py:~489 are known exceptions, where Postgres
     # aborts one side. Reversing it here would deadlock a root create
-    # against a root-level renumber/indent. ``FOR UPDATE`` on the roots locks only rows
+    # against a root-level renumber/indent. The lock on the roots covers only rows
     # that already exist, so two creates into an *empty* project both see "no roots"
     # and both write ``1`` (#3074); the Project lock closes that: the second creator
     # blocks on it until the first commits, and the plain re-read below then sees the

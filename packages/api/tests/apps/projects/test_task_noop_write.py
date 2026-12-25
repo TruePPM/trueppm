@@ -96,7 +96,8 @@ def test_before_snapshot_takes_a_row_lock(task: Task) -> None:
     with transaction.atomic(), CaptureQueriesContext(connection) as ctx:
         _snapshot_task_columns(task.pk, lock=True)
     assert any(
-        "FOR UPDATE" in q["sql"] and "projects_task" in q["sql"] for q in ctx.captured_queries
+        "FOR NO KEY UPDATE" in q["sql"] and "projects_task" in q["sql"]
+        for q in ctx.captured_queries
     )
 
 
