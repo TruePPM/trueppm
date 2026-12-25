@@ -214,9 +214,9 @@ function MenuContent({
 
       {/* Getting started re-open (#1413 D6) — directly above Keyboard shortcuts,
           the same "using the app" register. Renders nothing for a non-admin or a
-          zero-project workspace (#3272, #3134 T7), and nothing on a phone, where
-          the rail is a drawer the panel does not live in. */}
-      {!isMobile && <GettingStartedMenuRow onClose={onClose} className={rowInteractive} />}
+          zero-project workspace (#3272, #3134 T7), and nothing on a phone route
+          other than My Work, the only one that shows the checklist (D7). */}
+      <GettingStartedMenuRow onClose={onClose} className={rowInteractive} />
 
       {/* Keyboard shortcuts row */}
       <button

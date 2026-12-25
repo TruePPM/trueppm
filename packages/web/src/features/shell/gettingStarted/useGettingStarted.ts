@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 
 import { apiClient } from '@/api/client';
+import { announcePolite } from '@/components/emptyStateAnnouncements';
+import { toast } from '@/components/Toast';
 import { useCurrentUser, type CurrentUser } from '@/hooks/useCurrentUser';
 import { useIsWorkspaceAdmin } from '@/hooks/useIsWorkspaceAdmin';
 
@@ -83,6 +85,8 @@ export function useSetGettingStartedDismissed() {
     },
     onError: (_err, _dismissed, context) => {
       if (context?.previous) queryClient.setQueryData(['current-user'], context.previous);
+      // Without this the panel silently comes back after "dismissed" was spoken.
+      toast.error("Couldn't save your getting-started choice. Try again.");
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['current-user'] });
@@ -90,13 +94,29 @@ export function useSetGettingStartedDismissed() {
   });
 }
 
+/**
+ * Dismiss from either venue: persist, announce through the app's one polite
+ * region, and land focus on the control that restores the surface (#3134 `T10`)
+ * before the focused Dismiss button unmounts.
+ */
+export function useDismissGettingStarted(): () => void {
+  const { mutate } = useSetGettingStartedDismissed();
+  return () => {
+    mutate(true);
+    announcePolite('Getting started dismissed. Reopen it from the account menu.');
+    focusAccountMenuTrigger();
+  };
+}
+
 interface FocusRequestState {
-  /** Bumped by the user menu's re-open row; the panel focuses its heading on change. */
-  request: number;
+  /** Set by the user menu's re-open row; cleared by the panel that takes focus. */
+  focusRequested: boolean;
   requestFocus: () => void;
+  clearFocusRequest: () => void;
   /**
-   * Mounted rails that can host the panel. Only the v1 desktop rail does; the
-   * shell-v2 rail and the phone drawer do not, so the menu row stays hidden there
+   * Mounted surfaces that can show the checklist: the v1 rail from `md` up, and
+   * the My Work summary row below it. The shell-v2 rail, the phone drawer and
+   * every other phone route host nothing, so the menu row stays hidden there
    * rather than restoring a panel that will not render.
    */
   hosts: number;
@@ -108,8 +128,9 @@ interface FocusRequestState {
  * menu, the panel in the rail, and neither imports the other.
  */
 export const useGettingStartedFocusStore = create<FocusRequestState>((set) => ({
-  request: 0,
-  requestFocus: () => set((s) => ({ request: s.request + 1 })),
+  focusRequested: false,
+  requestFocus: () => set({ focusRequested: true }),
+  clearFocusRequest: () => set({ focusRequested: false }),
   hosts: 0,
   addHost: () => {
     set((s) => ({ hosts: s.hosts + 1 }));
@@ -117,7 +138,23 @@ export const useGettingStartedFocusStore = create<FocusRequestState>((set) => ({
   },
 }));
 
-/** Declare that this rail can host the checklist (see `hosts`). */
+/**
+ * Run `take` once per re-open request, as soon as the checklist is visible.
+ *
+ * The request is consumed: a later mount (expanding the rail, returning to My
+ * Work) is an appearance, and an appearance never takes focus (#3134 `T11`).
+ */
+export function useGettingStartedFocusRequest(visible: boolean, take: () => void): void {
+  const requested = useGettingStartedFocusStore((s) => s.focusRequested);
+  const clear = useGettingStartedFocusStore((s) => s.clearFocusRequest);
+  useEffect(() => {
+    if (!requested || !visible) return;
+    clear();
+    take();
+  }, [requested, visible, clear, take]);
+}
+
+/** Declare that this surface can host the checklist (see `hosts`). */
 export function useGettingStartedHost(enabled: boolean): void {
   const addHost = useGettingStartedFocusStore((s) => s.addHost);
   useEffect(() => (enabled ? addHost() : undefined), [enabled, addHost]);

@@ -1,0 +1,173 @@
+import { test, expect, type Page } from './fixtures/coverage';
+import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+import { DEFAULT_USER } from './fixtures/api-mocks';
+
+/**
+ * Getting-started checklist (#1413, #3134, #3272).
+ *
+ * `/auth/me/` and the profile PATCH share one state object: the app refetches
+ * after a write, and a stateless mock would undo every dismissal.
+ */
+
+const PROJECT_ID = 'e2e00000-0000-0000-0000-000000001413';
+const WORKSPACE_ADMIN = 300;
+
+interface Options {
+  projectCount?: number;
+  refuseSave?: boolean;
+}
+
+async function setup(page: Page, { projectCount = 1, refuseSave = false }: Options = {}) {
+  const state = { dismissed: false };
+  const json = (body: unknown, status = 200) => ({
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+
+  await setupAuth(page);
+  await setupCatchAll(page);
+  await setupApiMocks(page, {
+    projects: [
+      {
+        id: PROJECT_ID,
+        name: 'Apollo',
+        description: '',
+        start_date: '2026-04-01',
+        calendar: 'default',
+        program: null,
+        program_detail: null,
+        health: 'ON_TRACK',
+        methodology: 'HYBRID',
+        effective_methodology: 'HYBRID',
+      },
+    ],
+    projectId: PROJECT_ID,
+    tasks: [],
+  });
+  await page.route('**/api/v1/me/work/**', (route) =>
+    route.fulfill(
+      json({ results: [], next: null, previous: null, active_sprints: [], due_today_count: 0 }),
+    ),
+  );
+  await page.route('**/api/v1/auth/me/', (route) =>
+    route.fulfill(
+      json({
+        ...DEFAULT_USER,
+        workspace_role: WORKSPACE_ADMIN,
+        getting_started_dismissed: state.dismissed,
+      }),
+    ),
+  );
+  await page.route('**/api/v1/auth/me/profile/', async (route) => {
+    if (refuseSave) {
+      await route.fulfill(json({ detail: 'Server error.' }, 500));
+      return;
+    }
+    const body = route.request().postDataJSON() as { getting_started_dismissed?: boolean };
+    if (body.getting_started_dismissed !== undefined) {
+      state.dismissed = body.getting_started_dismissed;
+    }
+    await route.fulfill(
+      json({
+        default_landing: 'my_work',
+        hidden_views: [],
+        getting_started_dismissed: state.dismissed,
+      }),
+    );
+  });
+  await page.route('**/api/v1/auth/me/getting-started/', (route) =>
+    route.fulfill(
+      json({
+        project_count: projectCount,
+        teammate_invited: false,
+        schedule_project_id: projectCount > 0 ? PROJECT_ID : null,
+        schedule_has_items: false,
+        schedule_has_dependencies: false,
+      }),
+    ),
+  );
+}
+
+const panel = (page: Page) => page.getByRole('region', { name: /^Getting started/ });
+const accountButton = (page: Page) => page.getByRole('button', { name: /Account/ });
+const menuRow = (page: Page) => page.getByRole('button', { name: 'Getting started · 2 left' });
+
+test.describe('Getting-started checklist, desktop', () => {
+  test('dismiss and re-open both survive a reload, with focus where the user needs it', async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.goto('/me/work');
+
+    await expect(panel(page).getByText('1 of 3 done')).toBeVisible();
+    for (const name of ['Invite a teammate', 'Build a schedule']) {
+      const box = await panel(page).getByRole('link', { name }).boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(24);
+    }
+    await panel(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect(accountButton(page)).toBeFocused();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /E2E User/ })).toBeVisible();
+    await accountButton(page).click();
+    await expect(menuRow(page)).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+
+    await menuRow(page).click();
+    await expect(panel(page)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Getting started' })).toBeFocused();
+
+    await page.reload();
+    await expect(panel(page)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Getting started' })).not.toBeFocused();
+  });
+
+  test('a refused save brings the panel back and says why', async ({ page }) => {
+    await setup(page, { refuseSave: true });
+    await page.goto('/me/work');
+
+    await panel(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.getByText(/Couldn't save your getting-started choice/)).toBeVisible();
+    await expect(panel(page)).toBeVisible();
+  });
+
+  test('a workspace with no projects shows no checklist and no menu row', async ({ page }) => {
+    await setup(page, { projectCount: 0 });
+    await page.goto('/me/work');
+
+    await accountButton(page).click();
+    await expect(page.getByRole('button', { name: /Keyboard shortcuts/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Getting started/ })).toHaveCount(0);
+    await expect(panel(page)).toHaveCount(0);
+  });
+});
+
+test.describe('Getting-started checklist, phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('is one collapsed 44px row on My Work and nothing on a project route', async ({ page }) => {
+    await setup(page);
+    await page.goto('/me/work');
+
+    const summary = panel(page).getByRole('button', { name: /^Getting started/ });
+    await expect(summary).toHaveAttribute('aria-expanded', 'false');
+    expect((await summary.boundingBox())?.height).toBe(44);
+
+    await summary.click();
+    await expect(panel(page).getByRole('listitem')).toHaveCount(3);
+    await panel(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(panel(page)).toHaveCount(0);
+
+    await accountButton(page).click();
+    await menuRow(page).click();
+    await expect(summary).toHaveAttribute('aria-expanded', 'true');
+    await expect(summary).toBeFocused();
+
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    await accountButton(page).click();
+    await expect(page.getByRole('button', { name: /Keyboard shortcuts|Log out|Sign out/ }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Getting started/ })).toHaveCount(0);
+  });
+});

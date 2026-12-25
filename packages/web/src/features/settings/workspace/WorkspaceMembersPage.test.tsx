@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
 import { WorkspaceMembersPage, buildMembersCsv } from './WorkspaceMembersPage';
 import type { WorkspaceMember } from '../hooks/useWorkspaceMembers';
 import { auditDialogsAfterEach } from '@/test/a11y';
@@ -226,12 +227,16 @@ const MEMBERS = [
   },
 ];
 
-function makeWrapper() {
+function makeWrapper(entry = '/settings') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    return (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+      </QueryClientProvider>
+    );
   }
   return Wrapper;
 }
@@ -1024,6 +1029,17 @@ describe('WorkspaceMembersPage — invite form', () => {
     // Success resets both controls to their defaults.
     await waitFor(() => expect(email.value).toBe(''));
     expect(role.value).toBe('100');
+  });
+
+  it('focuses the email field when opened through the invite deep link, and only then', async () => {
+    const { unmount } = render(<WorkspaceMembersPage />, {
+      wrapper: makeWrapper('/settings?invite=1#members'),
+    });
+    expect(await screen.findByRole('textbox', { name: 'Email' })).toHaveFocus();
+    unmount();
+
+    render(<WorkspaceMembersPage />, { wrapper: makeWrapper('/settings#members') });
+    expect(await screen.findByRole('textbox', { name: 'Email' })).not.toHaveFocus();
   });
 
   it('keeps the typed address when the invite POST rejects', async () => {

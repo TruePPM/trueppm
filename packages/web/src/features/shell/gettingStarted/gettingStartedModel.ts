@@ -84,7 +84,7 @@ export function deriveChecklistItems(facts: GettingStartedFacts): ChecklistItem[
     {
       key: 'invite',
       label: 'Invite a teammate',
-      to: '/settings/workspace#members',
+      to: '/settings?invite=1#members',
       state: facts.teammate_invited ? 'done' : 'not-started',
       status: statusFor(facts.teammate_invited ? 'done' : 'not-started'),
     },

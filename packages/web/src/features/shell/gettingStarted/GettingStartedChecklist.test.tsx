@@ -1,7 +1,12 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WORKSPACE_ADMIN_ROLE } from '@/lib/workspaceRoles';
+import {
+  WORKSPACE_ADMIN_ROLE,
+  WORKSPACE_MEMBER_ROLE,
+  WORKSPACE_OWNER_ROLE,
+} from '@/lib/workspaceRoles';
 import { renderWithProvidersAndRouter } from '@/test/utils';
 
 const h = vi.hoisted(() => ({
@@ -17,6 +22,7 @@ const h = vi.hoisted(() => ({
   get: vi.fn(),
   patch: vi.fn(),
   announce: vi.fn(),
+  toastError: vi.fn(),
 }));
 
 vi.mock('@/hooks/useCurrentUser', () => ({
@@ -25,7 +31,10 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 vi.mock('@/api/client', () => ({ apiClient: { get: h.get, patch: h.patch } }));
 vi.mock('@/components/emptyStateAnnouncements', () => ({ announcePolite: h.announce }));
 
-import { GettingStartedChecklist } from './GettingStartedChecklist';
+vi.mock('@/components/Toast', () => ({ toast: { error: h.toastError } }));
+
+import { ChecklistRow, GettingStartedChecklist } from './GettingStartedChecklist';
+import type { ChecklistItem } from './gettingStartedModel';
 import { GettingStartedMenuRow } from './GettingStartedMenuRow';
 import { useGettingStartedFocusStore } from './useGettingStarted';
 
@@ -44,6 +53,8 @@ beforeEach(() => {
   h.get.mockReset().mockImplementation(() => Promise.resolve({ data: h.facts }));
   h.patch.mockReset().mockResolvedValue({ data: {} });
   h.announce.mockReset();
+  h.toastError.mockReset();
+  useGettingStartedFocusStore.setState({ focusRequested: false });
 });
 
 describe('GettingStartedChecklist', () => {
@@ -65,15 +76,28 @@ describe('GettingStartedChecklist', () => {
     expect(focusables[focusables.length - 1]).toHaveTextContent('Dismiss');
   });
 
+  // The workspace ladder has three tiers; a project Viewer or contributor reaches
+  // this gate as a workspace Member, or with no workspace membership at all.
   it.each([
-    ['member', WORKSPACE_ADMIN_ROLE - 100],
-    ['viewer', 0],
+    ['member', WORKSPACE_MEMBER_ROLE],
+    ['tier just below admin', WORKSPACE_ADMIN_ROLE - 1],
+    ['user with no workspace membership', null],
+    ['payload with no workspace_role field', undefined],
   ])('never mounts for a %s and never fetches the facts', async (_r, role) => {
     h.user = admin({ workspace_role: role });
     renderWithProvidersAndRouter(<GettingStartedChecklist />);
     await act(async () => {});
     expect(screen.queryByRole('region', { name: 'Getting started' })).toBeNull();
     expect(h.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['admin', WORKSPACE_ADMIN_ROLE],
+    ['owner', WORKSPACE_OWNER_ROLE],
+  ])('mounts for a workspace %s', async (_r, role) => {
+    h.user = admin({ workspace_role: role });
+    renderWithProvidersAndRouter(<GettingStartedChecklist />);
+    expect(await screen.findByRole('region', { name: 'Getting started' })).toBeInTheDocument();
   });
 
   it('does not flash in while /auth/me is in flight', async () => {
@@ -122,6 +146,45 @@ describe('GettingStartedChecklist', () => {
     const heading = await screen.findByRole('heading', { name: 'Getting started' });
     act(() => useGettingStartedFocusStore.getState().requestFocus());
     expect(document.activeElement).toBe(heading);
+  });
+
+  it('a later mount does not replay an old re-open request (T11)', async () => {
+    const first = renderWithProvidersAndRouter(<GettingStartedChecklist />);
+    await screen.findByRole('heading', { name: 'Getting started' });
+    act(() => useGettingStartedFocusStore.getState().requestFocus());
+    first.unmount();
+
+    renderWithProvidersAndRouter(<GettingStartedChecklist />);
+    const heading = await screen.findByRole('heading', { name: 'Getting started' });
+    expect(heading).not.toHaveFocus();
+  });
+
+  it('says so when the dismissal could not be saved', async () => {
+    h.patch.mockRejectedValue(new Error('500'));
+    renderWithProvidersAndRouter(<GettingStartedChecklist />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(h.toastError).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('ChecklistRow', () => {
+  it('keeps a focused link when its item completes, and becomes text on blur (D8)', () => {
+    const row = (state: ChecklistItem['state']) => (
+      <MemoryRouter>
+        <ChecklistRow
+          item={{ key: 'schedule', label: 'Build a schedule', to: '/s', state, status: null }}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(row('partial'));
+    const link = screen.getByRole('link', { name: 'Build a schedule' });
+    act(() => link.focus());
+    rerender(row('done'));
+    expect(screen.getByRole('link', { name: 'Build a schedule' })).toBe(link);
+    expect(link).toHaveFocus();
+    act(() => link.blur());
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByText('Build a schedule')).toBeInTheDocument();
   });
 });
 

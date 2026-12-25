@@ -1462,6 +1462,13 @@ describe('Sidebar zero-project first run (#2034)', () => {
     expect(screen.queryByText(/Pin a project from its Overview/)).not.toBeInTheDocument();
   });
 
+  it('keeps the empty state for a workspace Member, who never gets the checklist (#3272)', () => {
+    mockUseCurrentUser.mockReturnValue({ user: { ...DEFAULT_USER.user, workspace_role: 100 } });
+    renderRail();
+    expect(screen.getByRole('status')).toHaveTextContent('No projects yet');
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+  });
+
   it('opens the New project modal from the empty-state CTA', () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: '+ New project' }));

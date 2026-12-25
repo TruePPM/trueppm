@@ -1,18 +1,13 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-
-import { announcePolite } from '@/components/emptyStateAnnouncements';
 
 import type { ChecklistItem } from './gettingStartedModel';
 import { progressText } from './gettingStartedModel';
 import {
-  focusAccountMenuTrigger,
+  useDismissGettingStarted,
   useGettingStarted,
-  useGettingStartedFocusStore,
-  useSetGettingStartedDismissed,
+  useGettingStartedFocusRequest,
 } from './useGettingStarted';
-
-export const DISMISS_ANNOUNCEMENT = 'Getting started dismissed. Reopen it from the account menu.';
 
 /**
  * The getting-started checklist (#1413) — shell furniture in the left rail, above
@@ -31,28 +26,19 @@ export const DISMISS_ANNOUNCEMENT = 'Getting started dismissed. Reopen it from t
  */
 export function GettingStartedChecklist() {
   const { visible, items } = useGettingStarted();
-  const setDismissed = useSetGettingStartedDismissed();
-  const focusRequest = useGettingStartedFocusStore((s) => s.request);
+  const dismiss = useDismissGettingStarted();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
 
   // `D6`: re-opening from the account menu lands on the heading (tabindex -1,
   // not a tab stop), so the name and progress are heard before the actions.
-  // Keyed on the request counter, so a self-completion re-render never moves
-  // focus (`D8`) — only an explicit re-open does.
-  useEffect(() => {
-    if (focusRequest > 0 && visible) headingRef.current?.focus();
-  }, [focusRequest, visible]);
+  // Only an explicit re-open moves focus, never a self-completion (`D8`).
+  useGettingStartedFocusRequest(
+    visible,
+    useCallback(() => headingRef.current?.focus(), []),
+  );
 
   if (!visible || items.length === 0) return null;
-
-  const dismiss = () => {
-    setDismissed.mutate(true);
-    announcePolite(DISMISS_ANNOUNCEMENT);
-    // `T10`: focus moves to the control that restores the surface, never to
-    // `<body>` — the panel holding the focused button is about to unmount.
-    focusAccountMenuTrigger();
-  };
 
   return (
     <section
@@ -69,7 +55,7 @@ export function GettingStartedChecklist() {
         Getting started
       </h2>
       <p className="mt-0.5 text-xs text-neutral-text-secondary">{progressText(items)}</p>
-      <ul className="mt-2 flex flex-col gap-1">
+      <ul className="mt-1 flex flex-col">
         {items.map((item) => (
           <ChecklistRow key={item.key} item={item} />
         ))}
@@ -78,7 +64,7 @@ export function GettingStartedChecklist() {
       <button
         type="button"
         onClick={dismiss}
-        className="mt-2 text-xs text-neutral-text-secondary underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+        className="mt-1 min-h-6 text-xs text-neutral-text-secondary underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
       >
         Dismiss
       </button>
@@ -119,7 +105,7 @@ function StateGlyph({ state }: { state: ChecklistItem['state'] }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-neutral-border"
+      className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-neutral-text-secondary"
     />
   );
 }
@@ -128,21 +114,25 @@ function StateGlyph({ state }: { state: ChecklistItem['state'] }) {
  * One row. A done row is static text (`D4`: demoted to secondary, never
  * disabled) — except that a row whose link currently holds focus is NOT torn
  * out when it self-completes (`D8`): it keeps its element until focus leaves,
- * then re-renders as text.
+ * then re-renders as text. The link fills the row, so the target is 24px in the
+ * rail (WCAG 2.5.8) and 44px on the phone (`touch`).
  */
-function ChecklistRow({ item }: { item: ChecklistItem }) {
+export function ChecklistRow({ item, touch = false }: { item: ChecklistItem; touch?: boolean }) {
   const [focused, setFocused] = useState(false);
   const asLink = item.state !== 'done' || focused;
   const tone = item.state === 'done' ? 'text-neutral-text-secondary' : 'text-neutral-text-primary';
   return (
-    <li className={`flex items-center gap-2 text-xs ${tone}`} data-state={item.state}>
+    <li
+      className={`flex items-center gap-2 ${touch ? 'min-h-11 text-sm' : 'min-h-6 text-xs'} ${tone}`}
+      data-state={item.state}
+    >
       <StateGlyph state={item.state} />
       {asLink ? (
         <Link
           to={item.to}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          className="min-w-0 flex-1 truncate underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control"
+          className={`min-w-0 flex-1 truncate underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-control ${touch ? 'leading-[44px]' : 'leading-6'}`}
         >
           {item.label}
         </Link>

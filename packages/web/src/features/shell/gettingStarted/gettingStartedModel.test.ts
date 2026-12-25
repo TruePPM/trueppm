@@ -85,7 +85,7 @@ describe('deriveChecklistItems', () => {
   it('points Build a schedule at the newest project and Invite at workspace members', () => {
     const items = deriveChecklistItems(FACTS);
     expect(items[2].to).toBe('/projects/p1/schedule');
-    expect(items[1].to).toBe('/settings/workspace#members');
+    expect(items[1].to).toBe('/settings?invite=1#members');
   });
 
   it('3/3 is a completion state, not a disappearance (D5)', () => {

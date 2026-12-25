@@ -14,6 +14,7 @@ import {
 import { NavLink, useNavigate, type NavigateFunction } from 'react-router';
 
 import { useShellStore, selectSidebarWidth } from '@/stores/shellStore';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useProjects } from '@/hooks/useProjects';
 import { usePrograms } from '@/hooks/usePrograms';
 import { useLoadSampleProgram } from '@/hooks/useProgramSeedIo';
@@ -452,8 +453,10 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
   // by neither measure — which is why both exist rather than one flag and a `!`.
   const showFull = !sidebarCollapsed || isDrawer;
   // The desktop rail hosts the getting-started checklist even while collapsed:
-  // the account menu's re-open row expands it (#1413 D6).
-  useGettingStartedHost(!isDrawer);
+  // the account menu's re-open row expands it (#1413 D6). Below `md` this rail
+  // stays mounted but CSS-hidden, so the breakpoint has to be asked directly.
+  const hostsChecklist = useBreakpoint() !== 'sm' && !isDrawer;
+  useGettingStartedHost(hostsChecklist);
   const collapsed = sidebarCollapsed && !isDrawer;
 
   // Tier-2's scroll container, held as a state node rather than a ref: the nav
@@ -711,11 +714,14 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
           </div>
 
           {/* Getting-started checklist (#1413 D1) — above the Jump tier, OUTSIDE the
-              <nav>. Desktop expanded rail only: the drawer is the phone venue (D7),
-              and the 64px rail ships against no designed state for it. Its mount
+              <nav>. Desktop expanded rail only: below `md` the
+              checklist is a summary row on My Work (D7), never in the drawer. The
+              collapsed rail is icon-only at 64px (ADR-0979) and no checklist state
+              was designed for it, so nothing renders there; the account menu's
+              re-open row expands the rail first. Its mount
               gate (admin, >= 1 project, not dismissed) lives in the component;
               it never consults the pinned tier's empty state, nor that one it. */}
-          {showFull && !isDrawer && <GettingStartedChecklist />}
+          {showFull && hostsChecklist && <GettingStartedChecklist />}
 
           {/* Tier 3 — Jump: ⌘K search + the Browse switcher (drawer inlines it).
             Desktop keeps `shrink-0` (fixed bottom bar); in the drawer it is in-flow

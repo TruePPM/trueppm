@@ -45,4 +45,14 @@ left rail if it was collapsed and moves focus to the panel's heading.
 The preference is the `getting_started_dismissed` field on `PATCH /api/v1/auth/me/profile/`,
 and the checklist's facts come from `GET /api/v1/auth/me/getting-started/`.
 
-On a phone the rail is a drawer, and the checklist does not appear there in this release.
+## On a phone
+
+On a phone the checklist will not be in the navigation drawer. It will appear as one
+collapsed row at the top of **My Work**, showing how many items are done. Tap the row to
+see the items and **Dismiss**. After you dismiss it, the account menu will offer **Getting
+started** while you are on My Work.
+
+## Inviting a teammate
+
+**Invite a teammate** opens the workspace settings at the **Members** section with the
+invite email field focused.
