@@ -369,8 +369,8 @@ test.describe('Program schedule drill-down', () => {
   });
 });
 
-test.describe('Program schedule bars are read-only (#5503)', () => {
-  test('a click selects a bar and a drag neither selects nor moves it', async ({ page }) => {
+test.describe('Program schedule bars are read-only (#5496)', () => {
+  test('a click selects a bar and a drag selects nothing', async ({ page }) => {
     await setup(page, { status: 200, body: FIXTURE_SCHEDULE });
     await page.goto(`/programs/${PROGRAM_ID}/schedule`);
     await expect(page.getByText(/Cross-project critical path/)).toBeVisible();

@@ -2158,6 +2158,8 @@ export class GanttEngineImpl implements GanttEngine {
       this._panning = false;
     }
     this._tap = null;
+    // A pinch is never a click: the anchored finger lifting inside the slop must not select.
+    this._clickSelect = null;
     // If the first finger had grabbed a bar, abort that drag cleanly.
     this.cancelDrag();
     const [a, b] = [...this._activeTouches.values()];

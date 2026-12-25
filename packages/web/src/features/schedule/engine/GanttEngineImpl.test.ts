@@ -1953,6 +1953,48 @@ describe('GanttEngineImpl — drag-to-link gesture (#1666)', () => {
     expect(internals._dragFSM.state).toBe('IDLE');
   });
 
+  it('pans on a touch that lands on a bar, and selects nothing, with bar editing off', () => {
+    const { engine } = setup();
+    twoTasks(engine);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const { aRight } = barGeom(engine);
+    engine.setBarEditing(false);
+    const x = aRight - 20;
+
+    internals._onPointerDown(ptr({ pointerId: 1, clientX: x, clientY: 40, pointerType: 'touch' }));
+    expect(internals._panFSM.state).toBe('PANNING');
+    expect(internals._dragFSM.state).toBe('IDLE');
+    internals._onPointerMove(
+      ptr({ pointerId: 1, clientX: x - 40, clientY: 40, pointerType: 'touch' }),
+    );
+    internals._onPointerUp(
+      ptr({ pointerId: 1, clientX: x - 40, clientY: 40, pointerType: 'touch' }),
+    );
+    expect(engine.selectedTaskIds.size).toBe(0);
+  });
+
+  it('does not select a bar when a pinch is anchored on it with bar editing off', () => {
+    const { engine } = setup();
+    twoTasks(engine);
+    const internals = internalsOf(engine);
+    stubPointerCapture(internals);
+    const { aRight } = barGeom(engine);
+    engine.setBarEditing(false);
+    const x = aRight - 20;
+
+    // Thumb stays put on the bar, the other finger spreads, the thumb lifts first.
+    internals._onPointerDown(ptr({ pointerId: 1, clientX: x, clientY: 40, pointerType: 'touch' }));
+    internals._onPointerDown(
+      ptr({ pointerId: 2, clientX: x + 100, clientY: 40, pointerType: 'touch' }),
+    );
+    internals._onPointerMove(
+      ptr({ pointerId: 2, clientX: x + 160, clientY: 40, pointerType: 'touch' }),
+    );
+    internals._onPointerUp(ptr({ pointerId: 1, clientX: x, clientY: 40, pointerType: 'touch' }));
+    expect(engine.selectedTaskIds.size).toBe(0);
+  });
+
   it('does not arm, and offers no crosshair, once link authoring is withheld', () => {
     const { engine } = setup();
     twoTasks(engine);
