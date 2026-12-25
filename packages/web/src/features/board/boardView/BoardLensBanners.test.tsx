@@ -34,6 +34,8 @@ describe('My tasks cross-project link (#611)', () => {
           renderLane={() => null}
           mineActive
           onShowAllTasks={vi.fn()}
+          filtered={false}
+          onClearFilters={vi.fn()}
           canCreate={false}
           onAddTask={vi.fn()}
         />

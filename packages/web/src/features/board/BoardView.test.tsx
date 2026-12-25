@@ -536,7 +536,7 @@ describe('BoardView', () => {
   it('renders the empty state when no leaf tasks exist', () => {
     mockTasks = []; // not null, not loading — but no tasks
     renderBoard();
-    expect(screen.getByText(/No tasks yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No tasks yet on this board/)).toBeInTheDocument();
   });
 
   it('renders an error banner (not an empty board) when the tasks fetch fails', () => {
@@ -548,14 +548,14 @@ describe('BoardView', () => {
     expect(alert).toHaveTextContent(/Couldn't load the board\./);
     expect(within(alert).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     // Not confused with the empty or loading states.
-    expect(screen.queryByText(/No tasks yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No tasks yet on this board/)).not.toBeInTheDocument();
     expect(screen.queryByText('Loading board…')).not.toBeInTheDocument();
   });
 
   it('renders the empty state when only summary tasks exist (no leaves)', () => {
     mockTasks = [FIXTURE_TASKS[0]]; // t1 is the sole summary task; no children
     renderBoard();
-    expect(screen.getByText(/No tasks yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No tasks yet on this board/)).toBeInTheDocument();
   });
 
   // -------------------------------------------------------------------------
@@ -660,7 +660,7 @@ describe('BoardView', () => {
     mockTasks = [backlogTask];
     renderBoard();
     // Empty-state copy must NOT render — there's a backlog card to promote.
-    expect(screen.queryByText(/No tasks yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No tasks yet on this board/)).not.toBeInTheDocument();
     // The project-node lane appears with the four status columns.
     // Scoped to the swimlane role: the project name also appears in the board
     // header, so a bare text match is ambiguous under strict mode.
@@ -675,7 +675,7 @@ describe('BoardView', () => {
     mockTasks = [];
     renderBoard();
     expect(screen.queryByRole('group', { name: 'Test Project swimlane' })).not.toBeInTheDocument();
-    expect(screen.getByText(/No tasks yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No tasks yet on this board/)).toBeInTheDocument();
   });
 
   // -------------------------------------------------------------------------
@@ -2806,7 +2806,8 @@ describe('lens filter chips in the phase grid', () => {
 
 // ---------------------------------------------------------------------------
 // Empty-state create affordance. With no leaf cards the board shows the "No
-// tasks yet" empty state whose "+ Add task" button opens the create modal.
+// tasks yet on this board" empty state whose "+ Add task" button goes to the
+// Schedule's Designer.
 // ---------------------------------------------------------------------------
 describe('empty-state create affordance', () => {
   beforeEach(() => {
@@ -2814,11 +2815,43 @@ describe('empty-state create affordance', () => {
     resetMocks();
   });
 
-  it('routes the "No tasks yet" empty state into the Designer, not a modal (#2952)', async () => {
+  it('offers the schedule when the project has rows the board does not draw, and not otherwise', async () => {
+    const user = userEvent.setup();
+    mockTasks = [FIXTURE_TASKS[0]]; // summary only
+    const { unmount } = renderBoard();
+    await user.click(screen.getByRole('button', { name: 'Open the schedule' }));
+    expect(navigateMock.mock.calls[0][0]).toMatch(/\/schedule$/);
+    unmount();
+
+    mockTasks = [];
+    renderBoard();
+    expect(screen.getByRole('button', { name: '+ Add task' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open the schedule' })).toBeNull();
+  });
+
+  it('a lens that hides every lane says so, and clearing it keeps focus in the toolbar', async () => {
+    const user = userEvent.setup();
+    mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, taskType: 'task' as const }));
+    renderBoard();
+    await user.click(screen.getByRole('button', { name: 'Tech-debt only' }));
+    expect(screen.getByText('No tasks match these filters')).toBeInTheDocument();
+    expect(screen.queryByText(/No tasks yet/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '+ Add task' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.queryByText('No tasks match these filters')).toBeNull();
+    expect(
+      screen.getByRole('group', { name: 'Alpha Platform Upgrade swimlane' }),
+    ).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toHaveAccessibleName(/filter/i);
+  });
+
+  it('routes the "No tasks yet on this board" empty state into the Designer, not a modal (#2952)', async () => {
     const user = userEvent.setup();
     mockTasks = [FIXTURE_TASKS[0]]; // summary only — no leaf cards, no backlog
     renderBoard();
-    expect(screen.getByText('No tasks yet')).toBeInTheDocument();
+    expect(screen.getByText('No tasks yet on this board')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '+ Add task' }));
     // An empty board is the one create surface case 18's table is right about

@@ -134,7 +134,7 @@ import { COLUMN_TINT } from './boardView/columnTokens';
 import { BoardConfirmDialogs } from './boardView/BoardConfirmDialogs';
 import { BoardCardOverlays } from './boardView/BoardCardOverlays';
 import { BoardSidePanels } from './boardView/BoardSidePanels';
-import { visibleLanes, type LaneShape } from './boardView/BoardPhaseLanes';
+import { laneFilterActive, visibleLanes, type LaneShape } from './boardView/BoardPhaseLanes';
 import { BoardBody } from './boardView/BoardBody';
 import { wipBreachInfo, type WipBreach } from './wipBreach';
 import { sprintAssignTarget } from './sprintAssign';
@@ -309,7 +309,7 @@ function buildPhases(allTasks: Task[], projectName: string | undefined): Phase[]
   // A lane that ends up with no cards here is one the *caller* filtered to
   // nothing — a sprint scope, a lens chip, the backlog partition — not a phase
   // someone declared empty. Hiding it is right, and it is why the board can
-  // still reach its "No tasks yet" empty state. Making a genuinely empty
+  // still reach its "No tasks yet on this board" empty state. Making a genuinely empty
   // container legal and visible needs `structure_role` to tell the two apart,
   // which is 0.5 (#2946); until then there is no such thing to render.
   const phases: Phase[] = collectLaneHeads(allTasks)
@@ -1983,6 +1983,9 @@ export function BoardView() {
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const onClearAllFacets = useCallback(() => onFacetsChange(EMPTY_FACETS), [onFacetsChange]);
   const toggleFilterPanel = useCallback(() => setFilterPanelOpen((v) => !v), []);
+  // The empty state's clear buttons unmount with it, so focus goes to the filter
+  // trigger, which is always in the toolbar, rather than to <body> (WCAG 2.4.3).
+  const focusAfterFilterClear = useCallback(() => filterTriggerRef.current?.focus(), []);
 
   // Snapshot of current toolbar state for "Save view" — keeps the dropdown in sync.
   // filters always carries the live facet state (never `undefined`) so saving
@@ -2050,6 +2053,16 @@ export function BoardView() {
     },
     [setSearchParams, onFacetsChange],
   );
+
+  // "Clear filters" on the filtered-empty board. It clears "My tasks" too: with
+  // that lens left on, the press could swap one empty board for another.
+  const { setEnabled: setMyTasksEnabled } = myTasksFilter;
+  const onClearLaneFilters = useCallback(() => {
+    applyViewConfig({ riskLinkedOnly: false }, null);
+    setDebtOnly(false);
+    setMyTasksEnabled(false);
+    focusAfterFilterClear();
+  }, [applyViewConfig, setMyTasksEnabled, focusAfterFilterClear]);
 
   const {
     collapsedIds,
@@ -3539,7 +3552,19 @@ export function BoardView() {
             })}
             renderLane={renderLane}
             mineActive={mineActive}
-            onShowAllTasks={() => myTasksFilter.setEnabled(false)}
+            onShowAllTasks={() => {
+              myTasksFilter.setEnabled(false);
+              focusAfterFilterClear();
+            }}
+            lanesFiltered={
+              phases.length > 0 && laneFilterActive({ cpOnly, dueSoonDays, debtOnly, riskLinkedOnly })
+            }
+            onClearFilters={onClearLaneFilters}
+            onOpenSchedule={
+              projectId && (tasks ?? []).length > 0
+                ? () => void navigate(`/projects/${projectId}/schedule`)
+                : undefined
+            }
             // An EMPTY board is the one create surface that is genuinely the
             // Designer's job, and the one case 18's table is right about
             // unamended: with no lanes there is no cell, no status default and

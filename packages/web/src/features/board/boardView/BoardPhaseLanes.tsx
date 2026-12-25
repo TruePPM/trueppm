@@ -22,6 +22,14 @@ export interface LaneVisibilityFilters {
 }
 
 /**
+ * Whether a lens other than "My tasks" is hiding lanes. "My tasks" is asked
+ * separately because it has its own empty state.
+ */
+export function laneFilterActive(f: Omit<LaneVisibilityFilters, 'mineActive'>): boolean {
+  return f.cpOnly || f.dueSoonDays !== null || f.debtOnly || f.riskLinkedOnly;
+}
+
+/**
  * Which lanes to render.
  *
  * Phase-lane focus mode (issue 1460) supersedes every other rule: when a lane is
@@ -56,15 +64,50 @@ export function visibleLanes(
 interface EmptyLanesProps {
   mineActive: boolean;
   onShowAllTasks: () => void;
+  /** A lens hid every lane: the board has tasks, so first-run copy would be false. */
+  filtered: boolean;
+  onClearFilters: () => void;
   canCreate: boolean;
   onAddTask: () => void;
+  /**
+   * Set only when the project has rows this board does not draw (summaries,
+   * milestones, another sprint). On an empty project the schedule is empty too,
+   * so the link would lead from one empty state to another.
+   */
+  onOpenSchedule?: () => void;
 }
 
 /**
- * No lanes to draw. "My tasks" gets its own state because the board is not
- * empty — it is filtered — and the fix is one click away.
+ * No lanes to draw. A filtered board gets its own state because it is not
+ * empty, and the fix is one click away. Clearing a filter is not a write, so
+ * that button stays for a read-only viewer; the first-run action row does not.
  */
-function EmptyLanes({ mineActive, onShowAllTasks, canCreate, onAddTask }: EmptyLanesProps) {
+function EmptyLanes({
+  mineActive,
+  onShowAllTasks,
+  filtered,
+  onClearFilters,
+  canCreate,
+  onAddTask,
+  onOpenSchedule,
+}: EmptyLanesProps) {
+  // Before "My tasks": with both on, "Show all tasks" alone would leave the
+  // other lens hiding everything.
+  if (filtered) {
+    return (
+      <EmptyState
+        className="h-full bg-neutral-surface"
+        icon={BoardIcon}
+        title="No tasks match these filters"
+        description="This board has tasks, but the filters you have on hide all of them."
+        action={
+          <Button variant="secondary" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    );
+  }
   if (mineActive) {
     return (
       <div
@@ -96,40 +139,31 @@ function EmptyLanes({ mineActive, onShowAllTasks, canCreate, onAddTask }: EmptyL
     <EmptyState
       className="h-full bg-neutral-surface"
       icon={BoardIcon}
-      title="No tasks yet"
-      description="Add your first task to get started — it will appear here and across every view."
-      action={canCreate ? <Button onClick={onAddTask}>+ Add task</Button> : undefined}
+      title="No tasks yet on this board"
+      description="Add your first task — it will appear here and across every view."
+      action={
+        canCreate ? (
+          <>
+            <Button onClick={onAddTask}>+ Add task</Button>
+            {onOpenSchedule && (
+              <Button variant="secondary" onClick={onOpenSchedule}>
+                Open the schedule
+              </Button>
+            )}
+          </>
+        ) : undefined
+      }
     />
   );
 }
 
-interface BoardPhaseLanesProps {
+interface BoardPhaseLanesProps extends EmptyLanesProps {
   lanes: LaneShape[];
   renderLane: (lane: LaneShape) => ReactNode;
-  mineActive: boolean;
-  onShowAllTasks: () => void;
-  canCreate: boolean;
-  onAddTask: () => void;
 }
 
 /** The lane list: the empty states, or the lanes themselves. */
-export function BoardPhaseLanes({
-  lanes,
-  renderLane,
-  mineActive,
-  onShowAllTasks,
-  canCreate,
-  onAddTask,
-}: BoardPhaseLanesProps) {
-  if (lanes.length === 0) {
-    return (
-      <EmptyLanes
-        mineActive={mineActive}
-        onShowAllTasks={onShowAllTasks}
-        canCreate={canCreate}
-        onAddTask={onAddTask}
-      />
-    );
-  }
+export function BoardPhaseLanes({ lanes, renderLane, ...empty }: BoardPhaseLanesProps) {
+  if (lanes.length === 0) return <EmptyLanes {...empty} />;
   return <>{lanes.map((lane) => renderLane(lane))}</>;
 }

@@ -119,6 +119,11 @@ interface BoardBodyProps {
    * passes through here at all.
    */
   onAddTaskEmptyBoard: () => void;
+  /** A lens other than "My tasks" hid every lane (drives the filtered-empty state). */
+  lanesFiltered: boolean;
+  onClearFilters: () => void;
+  /** Absent when the project has no rows at all. */
+  onOpenSchedule?: () => void;
 }
 
 /**
@@ -189,6 +194,9 @@ export function BoardBody(props: BoardBodyProps) {
     mineActive,
     onShowAllTasks,
     onAddTaskEmptyBoard,
+    lanesFiltered,
+    onClearFilters,
+    onOpenSchedule,
   } = props;
   return (
     <>
@@ -315,6 +323,9 @@ export function BoardBody(props: BoardBodyProps) {
           mineActive={mineActive}
           onShowAllTasks={onShowAllTasks}
           onAddTaskEmptyBoard={onAddTaskEmptyBoard}
+          lanesFiltered={lanesFiltered}
+          onClearFilters={onClearFilters}
+          onOpenSchedule={onOpenSchedule}
         />
       )}
     </>
@@ -394,6 +405,9 @@ function BoardDesktopGrid({
   mineActive,
   onShowAllTasks,
   onAddTaskEmptyBoard,
+  lanesFiltered,
+  onClearFilters,
+  onOpenSchedule,
 }: BoardDesktopGridProps) {
   return (
     <div className="flex-1 flex flex-row min-h-0">
@@ -484,6 +498,9 @@ function BoardDesktopGrid({
             // (#2952, web rule 302).
             canCreate={Boolean(projectId) && !readOnly}
             onAddTask={onAddTaskEmptyBoard}
+            filtered={lanesFiltered}
+            onClearFilters={onClearFilters}
+            onOpenSchedule={onOpenSchedule}
           />
         </div>
         {/* Bottom edge-fade — the "more below" cue for vertical overflow
