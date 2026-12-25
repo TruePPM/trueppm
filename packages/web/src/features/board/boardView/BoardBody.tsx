@@ -122,6 +122,8 @@ interface BoardBodyProps {
   /** A lens other than "My tasks" hid every lane (drives the filtered-empty state). */
   lanesFiltered: boolean;
   onClearFilters: () => void;
+  /** The board is sprint-scoped and the sprint holds no tasks; see `EmptyLanes`. */
+  sprintScope?: { name?: string; onShowAll: () => void } | null;
   /** Absent when the project has no rows at all. */
   onOpenSchedule?: () => void;
 }
@@ -196,6 +198,7 @@ export function BoardBody(props: BoardBodyProps) {
     onAddTaskEmptyBoard,
     lanesFiltered,
     onClearFilters,
+    sprintScope,
     onOpenSchedule,
   } = props;
   return (
@@ -325,6 +328,7 @@ export function BoardBody(props: BoardBodyProps) {
           onAddTaskEmptyBoard={onAddTaskEmptyBoard}
           lanesFiltered={lanesFiltered}
           onClearFilters={onClearFilters}
+          sprintScope={sprintScope}
           onOpenSchedule={onOpenSchedule}
         />
       )}
@@ -407,6 +411,7 @@ function BoardDesktopGrid({
   onAddTaskEmptyBoard,
   lanesFiltered,
   onClearFilters,
+  sprintScope,
   onOpenSchedule,
 }: BoardDesktopGridProps) {
   return (
@@ -500,6 +505,7 @@ function BoardDesktopGrid({
             onAddTask={onAddTaskEmptyBoard}
             filtered={lanesFiltered}
             onClearFilters={onClearFilters}
+            sprintScope={sprintScope}
             onOpenSchedule={onOpenSchedule}
           />
         </div>

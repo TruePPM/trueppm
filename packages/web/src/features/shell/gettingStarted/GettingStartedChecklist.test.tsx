@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -164,6 +165,47 @@ describe('GettingStartedChecklist', () => {
     renderWithProvidersAndRouter(<GettingStartedChecklist />);
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
     await waitFor(() => expect(h.toastError).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('GettingStartedChecklist when the last project is deleted (#1413)', () => {
+  it('unmounts without persisting a dismissal, and returns when a project does', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <GettingStartedChecklist />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('region', { name: 'Getting started' });
+
+    // The delete lands: the server now reports no project, and the facts refetch.
+    const withProject = h.facts;
+    h.facts = {
+      project_count: 0,
+      teammate_invited: false,
+      schedule_project_id: null as never,
+      schedule_has_items: false,
+      schedule_has_dependencies: false,
+    };
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['getting-started'] });
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Getting started' })).toBeNull(),
+    );
+    // Leaving is not a dismissal: nothing was written, and the flag the account
+    // menu reads is still false, so the panel owes the user a return.
+    expect(h.patch).not.toHaveBeenCalled();
+    expect(h.user?.getting_started_dismissed).toBe(false);
+
+    h.facts = withProject;
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['getting-started'] });
+    });
+    expect(await screen.findByRole('region', { name: 'Getting started' })).toBeInTheDocument();
+    expect(h.patch).not.toHaveBeenCalled();
   });
 });
 

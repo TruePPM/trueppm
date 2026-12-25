@@ -157,14 +157,43 @@ import { useProjects } from '@/hooks/useProjects';
 import { usePrograms } from '@/hooks/usePrograms';
 import { useMyWork } from '@/hooks/useMyWork';
 import { useEdition } from '@/hooks/useEdition';
+import { WORKSPACE_ADMIN_ROLE, WORKSPACE_MEMBER_ROLE } from '@/lib/workspaceRoles';
 import { useLoadSampleProgram } from '@/hooks/useProgramSeedIo';
 import type { LoadSampleResult } from '@/hooks/useProgramSeedIo';
 
-// The getting-started checklist (#1413) has its own suite; stub it so this
-// shell suite needs no QueryClient for a panel it does not exercise.
-vi.mock('./gettingStarted/GettingStartedChecklist', () => ({
-  GettingStartedChecklist: () => null,
-}));
+// The getting-started checklist (#1413) has its own suite. This one mocks only its
+// data hook, so the shell suite needs no QueryClient but the REAL panel still mounts
+// and applies the REAL audience gate (`showChecklist`, `useIsWorkspaceAdmin`): the
+// placement specs below see where the rail mounts it, and the Member spec can fail.
+vi.mock('./gettingStarted/useGettingStarted', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./gettingStarted/useGettingStarted')>();
+  const model = await import('./gettingStarted/gettingStartedModel');
+  const { useIsWorkspaceAdmin } = await import('@/hooks/useIsWorkspaceAdmin');
+  const { useProjects } = await import('@/hooks/useProjects');
+  return {
+    ...actual,
+    useGettingStarted: () => {
+      const isWorkspaceAdmin = useIsWorkspaceAdmin();
+      const projectCount = (useProjects().data ?? []).length;
+      const items = model.deriveChecklistItems({
+        project_count: projectCount,
+        teammate_invited: false,
+        schedule_project_id: null,
+        schedule_has_items: false,
+        schedule_has_dependencies: false,
+      });
+      return {
+        eligible: model.eligibleForChecklist({ isWorkspaceAdmin, projectCount }),
+        visible: model.showChecklist({ isWorkspaceAdmin, dismissed: false, projectCount }),
+        dismissed: false,
+        items,
+        remaining: model.remainingCount(items),
+      };
+    },
+    useDismissGettingStarted: () => () => undefined,
+  };
+});
+
 const mockUseProjectId = useProjectId as ReturnType<typeof vi.fn>;
 const mockUseProgramId = useProgramId as ReturnType<typeof vi.fn>;
 const mockUseProject = useProject as ReturnType<typeof vi.fn>;
@@ -1448,6 +1477,73 @@ describe('Sidebar Browse switcher dismissal', () => {
   });
 });
 
+describe('Sidebar getting-started checklist placement (#1413)', () => {
+  beforeEach(() => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { ...DEFAULT_USER.user, workspace_role: WORKSPACE_ADMIN_ROLE },
+    });
+  });
+
+  const searchTrigger = () =>
+    screen.getByRole('button', { name: /Search tasks, people.*command palette/i });
+
+  it('mounts in the expanded rail, outside the nav landmark and above the Jump tier', () => {
+    renderRail();
+    const checklist = screen.getByTestId('getting-started-checklist');
+    const nav = screen.getByRole('navigation', { name: 'Workspace navigation' });
+    expect(nav).not.toContainElement(checklist);
+    // DOCUMENT_POSITION_FOLLOWING: the Jump tier's search trigger comes after it.
+    expect(
+      checklist.compareDocumentPosition(searchTrigger()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // And it follows the nav, so it sits between the tier column and the Jump tier.
+    expect(nav.compareDocumentPosition(checklist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is not rendered in the mobile drawer, where the My Work summary row owns it (D7)', () => {
+    renderRail({ isDrawer: true, onClose: vi.fn() });
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+  });
+
+  it('is not rendered in the collapsed icon rail', () => {
+    useShellStore.setState({ sidebarCollapsed: true, sidebarUserControlled: true });
+    renderRail();
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+  });
+
+  it('hands the rail back to the empty state when the last project goes (#1413)', () => {
+    const { rerender } = renderRail();
+    expect(screen.getByTestId('getting-started-checklist')).toBeInTheDocument();
+    expect(screen.queryByText(/No projects yet/)).not.toBeInTheDocument();
+
+    mockUseProjects.mockReturnValue({ data: [], count: 0 });
+    rerender(
+      <MemoryRouter>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('No projects yet');
+
+    // Not dismissed, so a new project brings the panel straight back.
+    mockUseProjects.mockReturnValue({ data: DEFAULT_PROJECTS, count: undefined });
+    rerender(
+      <MemoryRouter>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('getting-started-checklist')).toBeInTheDocument();
+  });
+
+  it('never mounts for a workspace Member, even with projects (#3272)', () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { ...DEFAULT_USER.user, workspace_role: WORKSPACE_MEMBER_ROLE },
+    });
+    renderRail();
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+  });
+});
+
 describe('Sidebar zero-project first run (#2034)', () => {
   beforeEach(() => {
     mockUseProjects.mockReturnValue({ data: [], count: 0 });
@@ -1463,7 +1559,18 @@ describe('Sidebar zero-project first run (#2034)', () => {
   });
 
   it('keeps the empty state for a workspace Member, who never gets the checklist (#3272)', () => {
-    mockUseCurrentUser.mockReturnValue({ user: { ...DEFAULT_USER.user, workspace_role: 100 } });
+    mockUseCurrentUser.mockReturnValue({
+      user: { ...DEFAULT_USER.user, workspace_role: WORKSPACE_MEMBER_ROLE },
+    });
+    renderRail();
+    expect(screen.getByRole('status')).toHaveTextContent('No projects yet');
+    expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();
+  });
+
+  it('never co-renders the checklist with the empty state, even for an admin (#3134 T7)', () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { ...DEFAULT_USER.user, workspace_role: WORKSPACE_ADMIN_ROLE },
+    });
     renderRail();
     expect(screen.getByRole('status')).toHaveTextContent('No projects yet');
     expect(screen.queryByTestId('getting-started-checklist')).not.toBeInTheDocument();

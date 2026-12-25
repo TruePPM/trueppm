@@ -2442,9 +2442,9 @@ export function BoardView() {
   // never lingers to duplicate the board's text.
   const onExportPdf = useCallback(
     (destination: BoardExportDestination = 'download') => {
-    if (exportRequested || exportingPdf) return;
-    setExportDestination(destination);
-    setExportRequested(true);
+      if (exportRequested || exportingPdf) return;
+      setExportDestination(destination);
+      setExportRequested(true);
     },
     [exportRequested, exportingPdf],
   );
@@ -3557,9 +3557,21 @@ export function BoardView() {
               focusAfterFilterClear();
             }}
             lanesFiltered={
-              phases.length > 0 && laneFilterActive({ cpOnly, dueSoonDays, debtOnly, riskLinkedOnly })
+              phases.length > 0 &&
+              laneFilterActive({ cpOnly, dueSoonDays, debtOnly, riskLinkedOnly })
             }
             onClearFilters={onClearLaneFilters}
+            sprintScope={
+              selectedSprintId && (tasks ?? []).some((t) => !t.isSummary)
+                ? {
+                    name: selectedSprintName,
+                    onShowAll: () => {
+                      setSelectedSprintId(null);
+                      focusAfterFilterClear();
+                    },
+                  }
+                : null
+            }
             onOpenSchedule={
               projectId && (tasks ?? []).length > 0
                 ? () => void navigate(`/projects/${projectId}/schedule`)

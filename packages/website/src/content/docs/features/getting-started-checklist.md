@@ -21,6 +21,11 @@ that tracks three facts about your workspace:
 Each row will be a link to where that work happens. Rows never reorder or disappear; a
 finished row stays in place and reads **Done**.
 
+A row updates when the work it describes is done, not when you ask for it. Creating or
+deleting a project, a task or a dependency, sending, resending or revoking an invite, and
+removing a teammate all refresh it at once. An import ticks its rows when the import
+finishes, not when the file is queued.
+
 ## Who sees it
 
 Only **workspace admins and owners** will see the checklist. Members, viewers and other

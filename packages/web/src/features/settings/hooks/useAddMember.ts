@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type { ProjectMembership } from '@/api/types';
 
 interface AddMemberPayload {
@@ -19,6 +20,8 @@ export function useAddMember(projectId: string) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['members', projectId] });
+      // Adding yourself puts the project into the caller's own project count.
+      invalidateGettingStarted(queryClient);
     },
   });
 }

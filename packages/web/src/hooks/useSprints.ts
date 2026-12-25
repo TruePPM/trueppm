@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { fetchAllPages } from '@/api/pagination';
 import type { ApiSprint, MetricDefinitions, SprintState } from '@/types';
 import type { CapacitySource } from '@/features/resource/resourceUtils';
@@ -1733,6 +1734,7 @@ export function usePromoteRetroActionItem(sprintId: string | null | undefined) {
       void queryClient.invalidateQueries({ queryKey: ['sprint-backlog'] });
       void queryClient.invalidateQueries({ queryKey: ['tasks'] });
       void queryClient.invalidateQueries({ queryKey: ['project'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -1775,6 +1777,8 @@ export function usePullCarryoverToSprint(sprintId: string | null | undefined) {
       }
       void queryClient.invalidateQueries({ queryKey: ['sprint-backlog'] });
       void queryClient.invalidateQueries({ queryKey: ['project'] });
+      // An unpromoted action item is promoted (a task is created) before it is pulled.
+      invalidateGettingStarted(queryClient);
     },
   });
 }

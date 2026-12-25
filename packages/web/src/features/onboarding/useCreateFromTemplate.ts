@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { useCreateProject, type CreateProjectPayload } from '@/hooks/useProjectMutations';
 import { useApplyTemplate, type TemplateApplication } from '@/hooks/useProjectTemplates';
 import { extractValidationMessage } from '@/lib/apiError';
@@ -54,6 +55,8 @@ export function useCreateFromTemplate() {
       }
     }
     void queryClient.invalidateQueries({ queryKey: ['projects'] });
+    // The project the create step counted is gone again.
+    invalidateGettingStarted(queryClient);
   }, [queryClient]);
 
   /** The terminal application row, or null when it never reported in time. */

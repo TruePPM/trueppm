@@ -51,6 +51,8 @@ export function useResendInvite() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspace-invites'] });
+      // A resend revives a failed or lapsed invite into a live pending one.
+      invalidateGettingStarted(queryClient);
     },
   });
 }
@@ -70,6 +72,7 @@ export function useResendAllInvites() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspace-invites'] });
+      invalidateGettingStarted(queryClient);
     },
   });
 }

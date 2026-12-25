@@ -2748,6 +2748,48 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
 
     expect(useSchedulerStore.getState().isRecalculating).toBe(true);
   });
+
+  describe('getting-started checklist refetch', () => {
+    const CHECKLIST = { queryKey: ['getting-started'] };
+
+    it('refetches when an import run completes (its rows are written after the 202)', () => {
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      dispatch('task_run_started', {
+        task_run_id: 'imp-1',
+        task_name: 'import.msproject',
+        project_id: 'proj-1',
+      });
+      expect(spy).not.toHaveBeenCalledWith(CHECKLIST);
+      dispatch('task_run_completed', { task_run_id: 'imp-1', result_summary: null });
+      expect(spy).toHaveBeenCalledWith(CHECKLIST);
+    });
+
+    it('refetches for a run this socket never saw start, which may be an import', () => {
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      dispatch('task_run_completed', { task_run_id: 'unseen-1', result_summary: null });
+      expect(spy).toHaveBeenCalledWith(CHECKLIST);
+    });
+
+    it('does not refetch when a scheduling or export run completes', () => {
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      dispatch('task_run_started', {
+        task_run_id: 'sched-1',
+        task_name: 'scheduling.recalculate',
+        project_id: 'proj-1',
+      });
+      dispatch('task_run_completed', { task_run_id: 'sched-1', result_summary: null });
+      dispatch('task_run_started', {
+        task_run_id: 'exp-1',
+        task_name: 'export.pdf',
+        project_id: 'proj-1',
+      });
+      dispatch('task_run_completed', { task_run_id: 'exp-1', result_summary: null });
+      expect(spy).not.toHaveBeenCalledWith(CHECKLIST);
+    });
+  });
 });
 
 describe('useProjectWebSocket — membership events refresh self-role (#2039)', () => {
@@ -3455,20 +3497,23 @@ describe('useProjectWebSocket — remaining invalidation handlers', () => {
     });
   });
 
-  it.each(['baseline_created', 'baseline_updated'])('invalidates only baselines on %s (no task overlay change)', (eventType) => {
-    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+  it.each(['baseline_created', 'baseline_updated'])(
+    'invalidates only baselines on %s (no task overlay change)',
+    (eventType) => {
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
 
-    dispatch(eventType, { id: 'b1' });
-    flushDebounce();
+      dispatch(eventType, { id: 'b1' });
+      flushDebounce();
 
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['baselines', 'proj-1'] });
-    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['tasks', 'proj-1'] });
-    if (eventType === 'baseline_updated') {
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['changeset', 'proj-1'] });
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['task-baseline', 'proj-1'] });
-    }
-  });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['baselines', 'proj-1'] });
+      expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['tasks', 'proj-1'] });
+      if (eventType === 'baseline_updated') {
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['changeset', 'proj-1'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['task-baseline', 'proj-1'] });
+      }
+    },
+  );
 
   it.each(['baseline_activated', 'baseline_deleted'])(
     'invalidates baselines AND tasks on %s (active-baseline overlay changed)',

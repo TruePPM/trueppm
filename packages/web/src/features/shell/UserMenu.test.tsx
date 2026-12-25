@@ -8,7 +8,7 @@ import { auditDialogsAfterEach } from '@/test/a11y';
 // The getting-started checklist (#1413) has its own suite; stub it so this
 // shell suite needs no QueryClient for a panel it does not exercise.
 vi.mock('@/features/shell/gettingStarted/GettingStartedMenuRow', () => ({
-  GettingStartedMenuRow: () => null,
+  GettingStartedMenuRow: () => <div data-testid="getting-started-menu-row" />,
 }));
 
 auditDialogsAfterEach();
@@ -141,6 +141,19 @@ describe('UserMenu', () => {
     const chips = screen.getAllByRole('button', { name: 'Account — Sarah Chen' });
     expect(chips.length).toBeGreaterThan(0);
     expect(chips[0].getAttribute('title')).toBe('Account — Sarah Chen');
+  });
+
+  it('puts the getting-started re-open row directly above Keyboard shortcuts (#1413 D6)', () => {
+    renderWithRouter(<UserMenu />);
+    openMenu();
+    // Both the desktop and the mobile variant render in JSDOM; each must agree.
+    const rows = screen.getAllByTestId('getting-started-menu-row');
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const next = row.nextElementSibling;
+      expect(next).not.toBeNull();
+      expect(next).toHaveTextContent('Keyboard shortcuts');
+    }
   });
 
   it('click chip → dropdown content is visible (shows display name)', () => {

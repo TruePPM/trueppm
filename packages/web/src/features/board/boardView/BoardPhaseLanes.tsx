@@ -67,6 +67,12 @@ interface EmptyLanesProps {
   /** A lens hid every lane: the board has tasks, so first-run copy would be false. */
   filtered: boolean;
   onClearFilters: () => void;
+  /**
+   * Set when the board is scoped to a sprint and the project has tasks, so empty lanes
+   * mean "nothing in this sprint", not "nothing on this board". `onShowAll` is the
+   * switcher's own "All tasks (project)" choice.
+   */
+  sprintScope?: { name?: string; onShowAll: () => void } | null;
   canCreate: boolean;
   onAddTask: () => void;
   /**
@@ -87,6 +93,7 @@ function EmptyLanes({
   onShowAllTasks,
   filtered,
   onClearFilters,
+  sprintScope,
   canCreate,
   onAddTask,
   onOpenSchedule,
@@ -133,6 +140,23 @@ function EmptyLanes({
           Show all tasks
         </button>
       </div>
+    );
+  }
+  // After "My tasks", which has the sharper answer. Before first-run: the project has
+  // tasks, so "add your first task" would be false and would hide where they went.
+  if (sprintScope) {
+    return (
+      <EmptyState
+        className="h-full bg-neutral-surface"
+        icon={BoardIcon}
+        title={sprintScope.name ? `No tasks in ${sprintScope.name}` : 'No tasks in this sprint'}
+        description="This project has tasks, but none are assigned to this sprint."
+        action={
+          <Button variant="secondary" onClick={sprintScope.onShowAll}>
+            Show all tasks
+          </Button>
+        }
+      />
     );
   }
   return (

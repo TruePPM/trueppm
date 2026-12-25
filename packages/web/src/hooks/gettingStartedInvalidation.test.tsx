@@ -16,7 +16,22 @@ vi.mock('@/api/client', () => {
   return { apiClient: { get: ok, post: ok, patch: ok, put: ok, delete: ok } };
 });
 
-import { useCreateInvite, useRevokeInvite } from '@/features/settings/hooks/useWorkspaceInvites';
+import {
+  useCreateInvite,
+  useResendAllInvites,
+  useResendInvite,
+  useRevokeInvite,
+} from '@/features/settings/hooks/useWorkspaceInvites';
+import { useAddMember } from '@/features/settings/hooks/useAddMember';
+import { useRemoveMember } from '@/features/settings/hooks/useRemoveMember';
+import { useBatchPull } from '@/features/programs/backlog/hooks/useBatchPull';
+import { usePullItem } from '@/features/programs/backlog/hooks/usePullItem';
+import { useProjectPhases } from '@/hooks/useProjectPhases';
+import { useResolvePendingDependency } from '@/hooks/useCrossProjectReview';
+import { useCsvImportStatus } from '@/hooks/useCsvImport';
+import { useImportRequestOutcome } from '@/hooks/useImportRequests';
+import { usePromoteRetroActionItem, usePullCarryoverToSprint } from '@/hooks/useSprints';
+import { apiClient } from '@/api/client';
 import {
   useRemoveWorkspaceMember,
   useUpdateWorkspaceMember,
@@ -64,6 +79,8 @@ import {
   useToggleComplete,
 } from '@/hooks/useTaskMutations';
 
+const getMock = vi.mocked(apiClient.get);
+
 let client: QueryClient;
 let spy: MockInstance<QueryClient['invalidateQueries']>;
 
@@ -100,7 +117,6 @@ const refetching: [string, () => { mutate: (v: never) => void; isSuccess: boolea
     () => useCreateProjectFromImport() as never,
     { file: new File([''], 'a.xml') },
   ],
-  ['import into a project', () => useImportMsProject(P) as never, new File([''], 'a.xml')],
   ['create task', () => useCreateTask(P) as never, { name: 'T', duration: 1 }],
   ['delete task', () => useDeleteTask(P) as never, 't1'],
   ['restore task', () => useRestoreTask(P) as never, 't1'],
@@ -150,6 +166,28 @@ const refetching: [string, () => { mutate: (v: never) => void; isSuccess: boolea
     () => useUpdateWorkspaceMember() as never,
     { userId: '7', status: 'deactivated' },
   ],
+  ['resend an invite', () => useResendInvite() as never, 'i1'],
+  ['resend every invite', () => useResendAllInvites() as never, undefined],
+  ['add a project member', () => useAddMember(P) as never, { user: '7', role: 1 }],
+  ['remove a project member', () => useRemoveMember(P) as never, 'm1'],
+  ['add a phase', () => useProjectPhases(P).create as never, { name: 'Phase 1' }],
+  ['remove a phase', () => useProjectPhases(P).remove as never, 'ph1'],
+  [
+    'reject a cross-project dependency',
+    () => useResolvePendingDependency(P) as never,
+    { id: 'd1', action: 'reject' },
+  ],
+  ['promote a retro action item to a task', () => usePromoteRetroActionItem('s1') as never, 'a1'],
+  [
+    'pull a carryover action item into a sprint',
+    () => usePullCarryoverToSprint('s1') as never,
+    { itemId: 'a1', targetSprintId: 's2' },
+  ],
+  [
+    'pull program backlog items in a batch',
+    () => useBatchPull('pg1', () => undefined) as never,
+    { items: [], project: { id: P, name: 'A' } },
+  ],
 ];
 
 describe('getting-started checklist freshness', () => {
@@ -172,6 +210,11 @@ describe('getting-started checklist freshness', () => {
     ],
     ['set definition of ready', () => useSetDor(P) as never, { taskId: 't1', dor: 'ready' }],
     ['change a member role', () => useUpdateWorkspaceMember() as never, { userId: '7', role: 2 }],
+    [
+      'accept a cross-project dependency',
+      () => useResolvePendingDependency(P) as never,
+      { id: 'd1', action: 'accept' },
+    ],
   ];
 
   it.each(edits)('%s does not (an edit cannot move a fact)', async (_label, hook, vars) => {
@@ -186,5 +229,58 @@ describe('getting-started checklist freshness', () => {
   it('refetches once a template application job reports success', async () => {
     renderHook(() => useTemplateApplication('a1'), { wrapper });
     await waitFor(() => expect(checklistInvalidations()).toBeGreaterThan(0));
+  });
+
+  it('refetches when a program backlog item is pulled into a project', async () => {
+    const { result } = renderHook(
+      () => usePullItem('pg1', { pullFn: async () => ({ taskId: 't1' }) }),
+      {
+        wrapper,
+      },
+    );
+    act(() => {
+      result.current.pull({
+        item: { id: 'b1', status: 'OPEN' } as never,
+        project: { id: P, name: 'A' } as never,
+      });
+    });
+    await waitFor(() => expect(checklistInvalidations()).toBeGreaterThan(0));
+  });
+
+  // An async import answers 202 before the worker writes a row, so the facts can
+  // only have moved once the run is reported finished. The 202 itself must not count.
+  describe('async imports', () => {
+    it('does not refetch on the 202 of an import into a project', async () => {
+      const { result } = renderHook(() => useImportMsProject(P), { wrapper });
+      act(() => {
+        result.current.mutate(new File([''], 'a.xml'));
+      });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(checklistInvalidations()).toBe(0);
+    });
+
+    it('refetches when the import-request poll reports done, not while it is running', async () => {
+      getMock.mockResolvedValueOnce({ data: { results: [{ id: 'r1', status: 'dispatched' }] } });
+      renderHook(() => useImportRequestOutcome(P, 'r1'), { wrapper });
+      await waitFor(() => expect(getMock).toHaveBeenCalled());
+      expect(checklistInvalidations()).toBe(0);
+
+      getMock.mockResolvedValue({ data: { results: [{ id: 'r2', status: 'done' }] } });
+      renderHook(() => useImportRequestOutcome(P, 'r2'), { wrapper });
+      await waitFor(() => expect(checklistInvalidations()).toBeGreaterThan(0));
+    });
+
+    it('refetches when the CSV import status reports done', async () => {
+      getMock.mockResolvedValue({ data: { status: 'done', summary: null } });
+      renderHook(() => useCsvImportStatus(P, 'c1'), { wrapper });
+      await waitFor(() => expect(checklistInvalidations()).toBeGreaterThan(0));
+    });
+
+    it('does not refetch for a CSV import that is still running', async () => {
+      getMock.mockResolvedValue({ data: { status: 'dispatched', summary: null } });
+      renderHook(() => useCsvImportStatus(P, 'c2'), { wrapper });
+      await waitFor(() => expect(getMock).toHaveBeenCalled());
+      expect(checklistInvalidations()).toBe(0);
+    });
   });
 });

@@ -2847,6 +2847,56 @@ describe('empty-state create affordance', () => {
     expect(document.activeElement).toHaveAccessibleName(/filter/i);
   });
 
+  describe('a board scoped to a sprint that holds no tasks (#1413)', () => {
+    afterEach(() => {
+      mockSprints = [];
+    });
+
+    const SPRINTS = [
+      { id: 's1', name: 'Sprint 1', state: 'ACTIVE', goal: '' },
+      { id: 's2', name: 'Sprint 2', state: 'PLANNED', goal: '' },
+    ];
+
+    it('says the sprint is empty, not the board, and offers the whole project', async () => {
+      const user = userEvent.setup();
+      mockSprints = SPRINTS;
+      // Every leaf lives in Sprint 2; Sprint 1 is the one on screen.
+      mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, sprintId: 's2' }));
+      renderBoardAt('/board?sprint=s1');
+
+      expect(screen.getByText('No tasks in Sprint 1')).toBeInTheDocument();
+      expect(screen.queryByText(/No tasks yet on this board/)).toBeNull();
+      expect(screen.queryByRole('button', { name: '+ Add task' })).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Show all tasks' }));
+      expect(screen.queryByText('No tasks in Sprint 1')).toBeNull();
+      expect(
+        screen.getByRole('group', { name: 'Alpha Platform Upgrade swimlane' }),
+      ).toBeInTheDocument();
+    });
+
+    it('keeps the first-run copy for a project that has no tasks in any sprint', () => {
+      mockSprints = SPRINTS;
+      mockTasks = [FIXTURE_TASKS[0]]; // summary only: nothing to put in a sprint
+      renderBoardAt('/board?sprint=s1');
+      expect(screen.getByText('No tasks yet on this board')).toBeInTheDocument();
+      expect(screen.queryByText(/No tasks in Sprint 1/)).toBeNull();
+    });
+  });
+
+  it('"Clear filters" also turns off My tasks, so one press cannot swap one empty board for another', async () => {
+    const user = userEvent.setup();
+    mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, taskType: 'task' as const }));
+    mockMyTasksFilter = { ...mockMyTasksFilter, enabled: true };
+    renderBoard();
+    await user.click(screen.getByRole('button', { name: 'Tech-debt only' }));
+    expect(screen.getByText('No tasks match these filters')).toBeInTheDocument();
+    expect(mockMyTasksFilter.setEnabled).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(mockMyTasksFilter.setEnabled).toHaveBeenCalledWith(false);
+  });
+
   it('routes the "No tasks yet on this board" empty state into the Designer, not a modal (#2952)', async () => {
     const user = userEvent.setup();
     mockTasks = [FIXTURE_TASKS[0]]; // summary only — no leaf cards, no backlog
