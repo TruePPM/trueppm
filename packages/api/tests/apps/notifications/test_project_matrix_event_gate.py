@@ -15,6 +15,7 @@ suppressing assignment notices the moment the gate goes live.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
 from unittest.mock import patch
@@ -43,7 +44,8 @@ from trueppm_api.apps.notifications.services import (
     create_event_notifications_multi_project,
     should_deliver,
 )
-from trueppm_api.apps.projects.models import Calendar, Project
+from trueppm_api.apps.projects import views as project_views
+from trueppm_api.apps.projects.models import Calendar, Project, Task
 
 User = get_user_model()
 
@@ -368,3 +370,83 @@ def test_a_row_ahead_of_this_code_does_not_break_the_fan_out(project: Project, d
     fan-out must gate on its stored cells rather than raise and drop every notice."""
     _pref(project, dev, schema_version=99, matrix=_default_matrix())
     assert _assign(project, dev) == 1
+
+
+# ---------------------------------------------------------------------------
+# A real assignment, through the API, reaches the gate
+# ---------------------------------------------------------------------------
+#
+# The tests above call ``create_event_notifications`` directly, which proves the gate
+# but not that the assignment path hands it the project. These PATCH a task's
+# assignee and run the ``transaction.on_commit`` callbacks, so the notice is created
+# the way production creates it.
+
+
+@pytest.fixture
+def assigner(project: Project) -> Any:
+    user = User.objects.create_user(username="gate_assigner", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=Role.ADMIN)
+    return user
+
+
+def _assign_through_api(
+    project: Project,
+    assigner: Any,
+    assignee: Any,
+    capture: Callable[..., Any],
+) -> None:
+    task = Task.objects.create(project=project, name="Foundation pour", duration=1)
+    client = APIClient()
+    client.force_authenticate(user=assigner)
+    # Webhook delivery is not under test and would try to reach a queue.
+    with (
+        patch.object(project_views, "_dispatch_webhooks"),
+        capture(execute=True),
+    ):
+        response = client.patch(
+            f"/api/v1/tasks/{task.pk}/", {"assignee": assignee.pk}, format="json"
+        )
+    assert response.status_code == 200, response.data
+
+
+def _assigned_notices(user: Any) -> int:
+    return Notification.objects.filter(recipient=user, event_type=ASSIGNED).count()
+
+
+def test_api_assignment_notifies_when_the_project_row_is_on(
+    project: Project,
+    dev: Any,
+    assigner: Any,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
+    _pref(project, dev, schema_version=2, matrix=_with_row({**_ALL_OFF, "in_app": True}))
+
+    _assign_through_api(project, assigner, dev, django_capture_on_commit_callbacks)
+
+    assert _assigned_notices(dev) == 1
+
+
+def test_api_assignment_is_suppressed_when_the_project_is_paused(
+    project: Project,
+    dev: Any,
+    assigner: Any,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
+    _pref(project, dev, schema_version=2, paused=True)
+
+    _assign_through_api(project, assigner, dev, django_capture_on_commit_callbacks)
+
+    assert _assigned_notices(dev) == 0
+
+
+def test_api_assignment_is_suppressed_when_the_project_row_is_off(
+    project: Project,
+    dev: Any,
+    assigner: Any,
+    django_capture_on_commit_callbacks: Callable[..., Any],
+) -> None:
+    _pref(project, dev, schema_version=2, matrix=_with_row(_ALL_OFF))
+
+    _assign_through_api(project, assigner, dev, django_capture_on_commit_callbacks)
+
+    assert _assigned_notices(dev) == 0

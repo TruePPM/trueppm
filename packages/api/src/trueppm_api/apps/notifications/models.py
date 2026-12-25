@@ -969,11 +969,12 @@ class ProjectNotificationPreference(models.Model):
         help_text="Matrix shape version; upgraded on read via the migration registry (ADR-0086).",
     )
 
-    # Per-user-per-project kill-switch (#589). When True, all notification
-    # dispatch for this user on this project is suppressed regardless of the
-    # matrix — an opt-out path for members who haven't dialed in their
-    # routing yet. The matrix remains preserved so unpausing restores prior
-    # preferences exactly.
+    # Per-user-per-project kill-switch. When True, the events the project matrix
+    # routes (comment mentions and task assignments) are suppressed for this user
+    # on this project regardless of the matrix cells — an opt-out path for members
+    # who haven't dialed in their routing yet. Events the matrix does not route
+    # never consult it, so pause does not silence them. The matrix remains
+    # preserved so unpausing restores prior preferences exactly.
     paused = models.BooleanField(default=False)
 
     quiet_hours_enabled = models.BooleanField(default=True)

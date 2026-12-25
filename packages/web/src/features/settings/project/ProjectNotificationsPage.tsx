@@ -284,7 +284,7 @@ export function ProjectNotificationsPage() {
               <h2 className="text-[13px] font-semibold text-neutral-text-primary">Quiet hours</h2>
               <FieldHelp
                 label="Quiet hours"
-                body="During the window you set, email for comment mentions is held back and is not sent later; the mention stays in your inbox. Task assignment email is not held back. In-app inbox rows are always recorded. Critical-path slips and risk escalations always notify immediately, regardless of quiet hours. The window may wrap past midnight (e.g. 20:00 to 07:00). The times are read in the project's timezone, set under Project → Settings → General; a project that sets none follows the workspace default, which a workspace admin changes under Workspace → Settings → General. It is not a display timezone — times elsewhere in TruePPM are still shown in your own."
+                body="During the window you set, email for comment mentions is held back and is not sent later; the mention stays in your inbox. Task assignment email is not held back. In-app inbox rows are always recorded. The window may wrap past midnight (e.g. 20:00 to 07:00). The times are read in the project's timezone, set under Project → Settings → General; a project that sets none follows the workspace default, which a workspace admin changes under Workspace → Settings → General. It is not a display timezone — times elsewhere in TruePPM are still shown in your own."
                 docHref="features/settings/project-notifications/#quiet-hours"
               />
             </div>
@@ -320,9 +320,6 @@ export function ProjectNotificationsPage() {
                 {quietZoneNote}
               </p>
             )}
-            <p className="text-[12px] text-neutral-text-secondary mt-3 leading-snug">
-              Critical-path slips and risk escalations always notify immediately.
-            </p>
           </div>
         </div>
       </div>

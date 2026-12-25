@@ -21,7 +21,7 @@ The matrix has one row per event. These are the events a project can notify you 
 | Event | Fires when | Delivered today |
 |-------|-----------|:---------------:|
 | Mention (@) in a comment | Someone `@`-mentions you (or a group you belong to) in a comment | **Yes** |
-| Task assigned to me | Someone assigns an existing task to you. A task created with you already assigned does not send a notice | From 0.5 |
+| Task assigned to me | Someone sets you as the task's assignee, or adds you as an assigned resource to a task that has no assignee yet. Adding you to a task that already has an assignee, adding you as an owner while editing the task, and creating a task with you already assigned do not send a notice | From 0.5 |
 | Task I own is overdue | A task you own passes its planned date without completing | Not yet |
 | Task moves to another column | A task changes status / board column | Not yet |
 | Budget threshold crossed | A project budget threshold is exceeded | Not yet |
@@ -203,7 +203,7 @@ Worked example with the default **20:00 → 07:00** window:
 If you instead set a same-day window such as **09:00 → 17:00** (from earlier than until, no wrap), only times *between* 09:00 and 17:00 are quiet.
 
 :::note
-Critical-path slips and risk escalations are surfaced immediately regardless of quiet hours — the quiet window only affects the lower-signal transient channels. This does not cover the [schedule notices](/features/notifications/#schedule-notices) planned for 0.5 ("Work your task depends on slipped" and "A task you own is now on the critical path"): when they ship, quiet hours will not hold back their email either. Do Not Disturb will.
+Quiet hours hold back only comment-mention email today. The [schedule notices](/features/notifications/#schedule-notices) planned for 0.5 ("Work your task depends on slipped" and "A task you own is now on the critical path") are not covered by it: when they ship, quiet hours will not hold back their email either. Do Not Disturb will.
 :::
 
 ## Pause all notifications
@@ -216,14 +216,14 @@ Your matrix is preserved while paused — pausing does not clear your toggles. U
 
 ## Relationship to your personal preferences
 
-This page is **project-scoped** and orthogonal to your **workspace-level** notification preferences, which live under **Me → Settings → Notifications**. The workspace-level preferences are a per-user, per-event-type channel toggle for the global `@`-mention inbox feed (the inbox that surfaces mentions across every project you belong to).
+This page is **project-scoped** and orthogonal to your **workspace-level** notification preferences, which live under **Me → Settings → Notifications**. The workspace-level preferences are a per-user, per-event-type channel toggle for each kind of notice you can receive, such as the global `@`-mention inbox feed (the inbox that surfaces mentions across every project you belong to) and **A task assigned to you**.
 
-The two interact for **email on comment mentions**. A comment mention emails you only when **both** are true:
+The two interact for the events this page routes: comment mentions and, from 0.5, task assignments. For **email on comment mentions**, a mention emails you only when **both** are true:
 
 1. The project matrix has the **Email** cell on for *Mention (@) in a comment* (and it is outside quiet hours), **and**
 2. Your workspace-level mention-email preference is on.
 
-The in-app inbox row for a mention, by contrast, is governed by the project matrix alone. This lets you keep mention emails off globally while still routing other project events to email per-project.
+The in-app inbox row for a mention, by contrast, is governed by the project matrix alone. The matrix cannot turn on an email your personal preferences turn off, and from 0.5 the only other event this page will route, **Task assigned to me**, will need its personal email opt-in too (see below). A project's row can only turn a notice off for you, in that project alone.
 
 From 0.5, **Task assigned to me** will follow a stricter rule: the project matrix is a
 second gate that can only *suppress*. An assignment notice reaches a channel only when
@@ -248,7 +248,7 @@ Because the in-app row is a durable record, not a transient ping. Quiet hours si
 Nothing is delivered on the Slack channel yet. TruePPM has no Slack notification delivery and there is no setting that enables it, so there is nothing you can configure to make this work today — your toggle is saved and applies once delivery ships. If you want project events in Slack now, add a Slack-format [webhook](/features/webhooks/) under **Project Settings → Integrations**. That is a project-wide feed on its own event list; it does not read this matrix and is not per-person routing.
 
 **Do my preferences carry over to other projects?**
-No. This page is per-project. Joining another project starts you on that project's default matrix. Your *workspace-level* mention preferences (**Me → Settings → Notifications**) are the only cross-project notification settings.
+No. This page is per-project. Joining another project starts you on that project's default matrix. Your *workspace-level* preferences (**Me → Settings → Notifications**), including the mention and **Assigned to me** settings, are the cross-project notification settings.
 
 **What is the API behind this page?**
 `GET` and `PATCH` `/api/v1/projects/{project_id}/notification-preferences/`. Any project member may read and update their own preferences. A `PATCH` accepts a partial matrix — toggling one cell does not require reposting the whole grid. From 0.5 it will also accept a channel key that an installed extension registers in `NOTIFICATION_CHANNELS`; such a key is not a column and is not listed in `channel_delivery`.
