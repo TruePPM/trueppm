@@ -1,0 +1,189 @@
+---
+title: Connect your MCP client
+description: Wire Claude Desktop, Cursor, or Zed to your self-hosted TruePPM MCP server — mint a read-only token, drop in the config snippet, and ask your assistant real questions of the live schedule.
+documentedFor: "0.4"
+slug: "0.4/features/mcp-connect"
+editUrl: false
+lastUpdated: 2026-10-31
+---
+
+This page is the client-side companion to the
+[MCP server feature overview](/0.4/features/mcp-server/): how to connect the three
+MCP clients most self-hosters reach for — **Claude Desktop, Cursor, and Zed** —
+to your own TruePPM instance. Each connects the same way: it spawns
+`trueppm-mcp` as a local subprocess (stdio) and passes your instance URL and a
+read-only token through the environment. Pick your client below, paste the
+snippet, restart, and ask.
+
+For the operator's reference — transports, Docker, and the security posture —
+see the [MCP server administration guide](/0.4/administration/mcp-server/).
+
+## Step 1 — Mint a read-only token
+
+The server authenticates with a **personal access token** (`tppm_<64-hex>`)
+carrying the **`mcp:read` scope**. The read surface accepts only owner-scoped
+(personal) tokens — so the credential acts as *you* and reads only what your role
+permits, never beyond it. The project and program **Settings → Integrations**
+pages mint inbound-sync tokens and do not offer this scope; asking for it there
+is a `400` naming this path instead.
+
+1. Open **Personal Settings → API tokens → Create token**.
+2. Choose the **"Read-only for AI assistants"** scope (`mcp:read`) and **set an
+   expiry** (required for `mcp:read`). This grants safe-method (`GET`) access
+   only and is rejected at every write path, so it is the correct least-privilege
+   credential for an assistant — and it cannot outlive its expiry.
+3. The reveal dialog shows the raw token **once** — copy it immediately. Only its
+   SHA-256 digest is stored server-side, so a lost token cannot be recovered,
+   only revoked and re-minted.
+
+The token acts as you and can read only what your own role permits across the
+projects and programs you belong to. The reveal dialog also offers the two steps
+below in copy-paste form — the `pip install trueppm-mcp` command and a
+`claude_desktop_config.json` snippet built from the token — so if you use Claude
+Desktop, that is the fastest path and you can skip the manual assembly.
+
+:::caution
+Treat the token like a password. Anyone holding it can read everything your role
+can read. Pass it through your client's `env` block or a secret store — never
+commit it to a shared config file.
+:::
+
+## Step 2 — Add the server to your client
+
+Every snippet below points `trueppm-mcp` at your instance with two environment
+variables:
+
+| Variable | Description |
+|----------|-------------|
+| `TRUEPPM_API_URL` | Base URL of your instance, e.g. `https://ppm.example.com`. The `/api/v1` suffix is appended automatically if you omit it. |
+| `TRUEPPM_API_TOKEN` | The `tppm_<64-hex>` token from Step 1, with the `mcp:read` scope. |
+
+Install the server first (or use the [Docker image](/0.4/administration/mcp-server/#docker)):
+
+```bash
+pip install trueppm-mcp        # or: uv tool install trueppm-mcp
+```
+
+:::note[Not using a Python client?]
+The package is Python, but the protocol is not. For a TypeScript, Go, or Rust
+agent, see the [raw HTTP quickstart](/0.4/administration/mcp-server/#quickstart-for-non-python-clients-raw-http)
+— a worked `curl` transcript that connects, lists tools, calls a read tool, and
+reads the `why` provenance block off the response.
+:::
+
+### Claude Desktop
+
+Edit `claude_desktop_config.json` (Claude Desktop → Settings → Developer → Edit
+Config) and add a `trueppm` entry under `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "trueppm": {
+      "command": "trueppm-mcp",
+      "env": {
+        "TRUEPPM_API_URL": "https://ppm.example.com",
+        "TRUEPPM_API_TOKEN": "tppm_your_token_here"
+      }
+    }
+  }
+}
+```
+
+Restart Claude Desktop; it spawns `trueppm-mcp` on demand and the TruePPM tools
+appear in the tools menu.
+
+### Cursor
+
+Create or edit `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (per project).
+Cursor uses the same `mcpServers` shape as Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "trueppm": {
+      "command": "trueppm-mcp",
+      "env": {
+        "TRUEPPM_API_URL": "https://ppm.example.com",
+        "TRUEPPM_API_TOKEN": "tppm_your_token_here"
+      }
+    }
+  }
+}
+```
+
+Reload Cursor, then confirm the server shows as connected under **Settings →
+MCP**.
+
+### Zed
+
+Add a custom context server to Zed's `settings.json` (Zed → Settings, or
+`cmd`/`ctrl` + `,`):
+
+```json
+{
+  "context_servers": {
+    "trueppm": {
+      "source": "custom",
+      "command": "trueppm-mcp",
+      "args": [],
+      "env": {
+        "TRUEPPM_API_URL": "https://ppm.example.com",
+        "TRUEPPM_API_TOKEN": "tppm_your_token_here"
+      }
+    }
+  }
+}
+```
+
+Zed launches the server for the Agent Panel; the TruePPM tools become available
+to the assistant there.
+
+## Step 3 — Verify the connection
+
+Ask your assistant to run the `whoami` tool (or just ask "who am I in TruePPM?").
+It returns the identity behind your token — a quick confirmation that the URL,
+token, and scope are all correct. On startup the server also calls
+`GET /api/v1/auth/me/` once, so a bad token fails the launch immediately with a
+clear message rather than letting every later query fail.
+
+## What you can ask
+
+The server exposes **19 read-only tools**, each mapping to one existing REST
+endpoint and returning only what your role permits:
+
+- **Projects & programs** — `list_projects`, `get_project`, `list_programs`,
+  `get_program_health` (single-program only; cross-program rollups are Enterprise),
+  `list_program_backlog`.
+- **Tasks & work** — `list_tasks` (filterable by status, sprint,
+  criticality, and type), `get_task`, `get_board_state`,
+  `list_my_work`.
+- **Schedule & risk** — `get_schedule_summary`, `get_monte_carlo_forecast`
+  (latest persisted run; read-only, never triggers a new simulation),
+  `get_release_forecast`, `whatif`
+  (perturb one task's duration and recompute CPM + Monte Carlo in memory —
+  persists nothing — for "what breaks if this task slips?"),
+  `get_schedule_derivation` (the server-computed *why* behind a CPM value or Monte
+  Carlo percentile — the driving constraint, lag, and calendar contribution),
+  `list_risks`.
+- **Sprints** — `list_sprints`, `get_sprint` (aggregates and health bands only), `get_sprint_close_request` (why a sprint asked to close is still open).
+- **Identity** — `whoami`.
+
+For the full per-tool argument reference and example prompts, see the
+[MCP server feature page](/0.4/features/mcp-server/#what-it-can-answer).
+
+Some questions to try once connected:
+
+- "Which of my projects are behind their P80 forecast?"
+- "Show me the critical path for the Apollo project."
+- "What's on my plate this sprint?"
+- "List the open high-impact risks for the Mercury program."
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---------|--------------|
+| Client reports the server exited immediately | `TRUEPPM_API_URL` or `TRUEPPM_API_TOKEN` is unset or blank. Check the `env` block. |
+| Launch fails with "the TruePPM API rejected the configured token (HTTP 401)" | The token is missing, malformed, or revoked. Mint a fresh `mcp:read` token. |
+| A tool returns a 404 for something you expect to see | Your role on that project or program does not permit reading it — 404 is the deliberate existence oracle, identical to the web client. |
+| The `trueppm-mcp` command is not found | The install landed outside your client's `PATH`. Use an absolute path in `command`, or point it at the [Docker image](/0.4/administration/mcp-server/#docker). |

@@ -1,0 +1,142 @@
+---
+title: TruePPM
+description: Most project tools store dates. TruePPM computes them — a real CPM engine with Monte Carlo risk analysis, Apache 2.0, self-hosted, and installable on its own so you can verify the math before you trust the platform.
+template: splash
+hero:
+  tagline: |
+    Most project tools store dates. TruePPM computes them — a real Critical Path Method engine with Monte Carlo risk analysis, wrapped in a platform where the board card and the Gantt bar are the same object. The engine installs on its own, so you can check the math before you trust anything else here.
+  actions:
+    - text: Verify the engine (60s)
+      link: /0.4/features/scheduler/
+      icon: right-arrow
+      variant: primary
+    - text: Get Started
+      link: /0.4/getting-started/installation/
+      icon: right-arrow
+      variant: secondary
+    # Hosted read-only demo (#1487, #1775). try.trueppm.com is live (went live
+    # with 0.4), but the hero still routes to the /try-it/ page rather than the
+    # domain directly — that page frames the demo (read-only, no login) and
+    # offers the local one-command trial and the full install path alongside it.
+    - text: Try it (0.4 beta)
+      link: /0.4/getting-started/try-it/
+      icon: right-arrow
+      variant: minimal
+    - text: View on GitLab
+      link: https://gitlab.com/trueppm/trueppm
+      icon: external
+      variant: minimal
+slug: "0.4"
+editUrl: false
+lastUpdated: 2026-10-31
+---
+
+import { Card, CardGrid, Badge } from "@astrojs/starlight/components";
+import { SHIPPED, SHIPPED_TAG, SHIPPED_DATE } from "./_release-status.mdx";
+
+{/* Banner derives its version from the release-status SSOT (#807). The
+    admonition label is plain directive text and cannot interpolate, so it
+    stays in sync with SHIPPED by hand; the body interpolates the constants. */}
+:::caution[0.4 shipped (beta) · pre-GA]
+TruePPM {SHIPPED} shipped {SHIPPED_DATE} (as the <code>{SHIPPED_TAG}</code> pre-release) — the scheduling engine, REST API, real-time backend, the full web UI (Schedule, Board, Sprints, Risk, My Work, Programs), the settings/administration platform, program foundations, the agile-team feature set, a read-only MCP server, basic single sign-on, and in-app time capture and baselines are all functional. {SHIPPED} is TruePPM's first beta: the release line leaves alpha here and hardens under further <code>beta.N</code> tags before an eventual <code>0.4.0</code> stable (<a href="/0.4/overview/roadmap/#how-the-04-line-is-numbered">how the {SHIPPED} line is numbered</a>). The product is pre-GA: API contracts may evolve across 0.x point releases. Suitable for evaluation and early-adopter deployments; expect breaking changes before 1.0.
+:::
+
+## Start with the engine, not the platform
+
+You should not have to install a platform to find out whether its scheduling is real. TruePPM's engine is a **separate Apache 2.0 Python package** — the same code the platform runs on, versioned in lockstep. No server, no database, no account:
+
+```bash
+pip install trueppm-scheduler
+```
+
+```python
+from datetime import date, timedelta
+from trueppm_scheduler import schedule, Project, Task, Dependency
+
+result = schedule(Project(
+    id="p-1", name="Verify me", start_date=date(2026, 1, 5),
+    tasks=[
+        Task(id="design", name="Design", duration=timedelta(days=5)),
+        Task(id="build",  name="Build",  duration=timedelta(days=10)),
+        Task(id="docs",   name="Docs",   duration=timedelta(days=3)),
+    ],
+    dependencies=[Dependency(predecessor_id="design", successor_id="build")],
+))
+
+print(result.critical_path)                                            # ['design', 'build']
+print(next(t for t in result.tasks if t.id == "build").early_finish)   # 2026-01-23
+print(next(t for t in result.tasks if t.id == "docs").total_float)     # 12 days, 0:00:00
+```
+
+Fifteen working days across two weekends, computed on a Mon–Fri calendar — and `docs`, off the critical path, carries twelve days of slack before the date moves. Check it against MS Project. That is why the engine ships on its own.
+
+All four dependency types, lead/lag on every link, multi-calendar composition, cycle detection with the offending path, and Monte Carlo with per-task sensitivity. [Full engine reference →](/0.4/features/scheduler/) · [View on PyPI →](https://pypi.org/project/trueppm-scheduler/)
+
+Want the whole platform, not just the engine? [Install with Docker Compose](/0.4/getting-started/installation/) — one command, five services, running in a few minutes — or read [What TruePPM's evaluators check first](/0.4/getting-started/evaluation-guide/) for a guided tour. Nothing to install yet? [Try it](/0.4/getting-started/try-it/) covers the zero-config paths.
+
+![The Schedule view in Timeline layout on the Atlas Platform Launch sample: task list beside the full-width Gantt chart with the critical path, summary rollups, and the P50/P80/P95 finish-date forecast](../../../assets/screenshots/0.4/schedule-timeline.webp)
+
+:::tip[Before you evaluate further]
+Two pages exist so you can disqualify TruePPM quickly rather than slowly:
+[**How TruePPM compares**](/0.4/overview/how-it-compares/) names competitors with dated
+citations — including the head-to-heads TruePPM loses — and
+[**What TruePPM doesn't do yet**](/0.4/overview/what-it-does-not-do/) is the maintained
+gap list (no resource leveling, one constraint type, no cost/EVM, a ~2,000-task
+Schedule-view ceiling).
+:::
+
+## Why TruePPM?
+
+Five claims, each one checkable rather than taken on trust — and one page of the ones that go the other way.
+
+<CardGrid>
+  <Card title="Monte Carlo, in the free core" icon="random">
+    Three-point estimates give you P50/P80/P95 plus a per-task sensitivity ranking — which tasks actually move the finish. Across the commercial field this is a separately licensed product (Acumen Risk, Full Monte, Safran Risk, Primavera Risk Analysis) bolted onto an exported schedule. No other open-source PPM platform ships it at all. [The comparison →](/0.4/overview/how-it-compares/)
+  </Card>
+  <Card title="The engine is separable" icon="puzzle">
+    `pip install trueppm-scheduler` — CPM and Monte Carlo, no server, no account, the same code the platform runs on. No other PPM tool, open or commercial, lets you audit its scheduling engine in isolation.
+  </Card>
+  <Card title="Board card = Gantt bar" icon="rocket">
+    Not synced. Not mirrored. The same row. MS Project has no agile surface; Jira has no critical path; OpenProject keeps board and Gantt as adjacent views. Here, a contributor drags a card to Done and the project manager's finish date moves — and closing a sprint writes the milestone it feeds a fresh P50/P80 forecast band from measured velocity. [The full story →](/0.4/the-story/)
+  </Card>
+  <Card title="Nothing that should be free is taxed" icon="open-book">
+    Apache 2.0, no seat count, no feature flags, and no telemetry in anything you install. SSO through your own identity provider shipped in the OSS core in 0.4 — OpenProject gates OIDC behind Enterprise, Plane behind Commercial. [SSO is not an enterprise feature →](/0.4/overview/sso-is-not-enterprise/) ([our hosted demo host does ask for an email →](/0.4/getting-started/try-it/))
+  </Card>
+  <Card title="Computed, not guessed" icon="approve-check">
+    Every date and forecast is calculated by the engine with a derivation to show for it — which is what makes the schedule safe to hand an AI. An agent can **compute**, **cite**, be **refused**, and **reproduce**. The read-only MCP server shipped in the 0.4 beta. [How grounding works →](/0.4/overview/computed-not-guessed/)
+  </Card>
+  <Card title="…and what it doesn't do" icon="warning">
+    No resource leveling. One constraint type. No cost model until 0.5, no earned value until 0.8. A measured ~2,000-task ceiling in the Schedule view. If you need automatic leveling today, use P6. The full maintained list: [What TruePPM doesn't do yet →](/0.4/overview/what-it-does-not-do/)
+  </Card>
+</CardGrid>
+
+## Who is it for?
+
+| Persona | Methodology | TruePPM gives them... | Guide |
+|---------|-------------|----------------------|-------|
+| **Project Managers** | Waterfall / Hybrid | CPM schedules, Monte Carlo confidence intervals, critical path, velocity-suggested Gantt durations, and an automatic milestone forecast band on sprint close (added in 0.3) | [Guide →](/0.4/guides/project-managers/) |
+| **Scrum Masters** | Agile / Hybrid | Sprint board, WIP limits, velocity tracking, burndown, retrospective-to-backlog automation | [Guide →](/0.4/guides/scrum-masters/) |
+| **Product Owners** | Agile / Hybrid | Backlog management, velocity-based release forecasting, sprint scope protection | [Guide →](/0.4/guides/product-owners/) |
+| **Team Members** | Any | Board-first task view, My Work cross-project surface, real-time updates, offline sync | [Guide →](/0.4/guides/team-members/) |
+| **Resource Managers** | Any | Per-project capacity preflight, allocation tracking; cross-program leveling in Enterprise | [Guide →](/0.4/guides/resource-managers/) |
+| **PMO Directors** | Any | Program coordination, an operational audit log, five-role RBAC, per-project forecasts; portfolio health scores, demand intake, governance in Enterprise | [Guide →](/0.4/guides/pmo-directors/) |
+| **Executives** | Any | Monte Carlo confidence intervals per project, read-only share links; portfolio RAG status, board-ready reports in Enterprise | [Guide →](/0.4/guides/executives/) |
+
+For everything shipped so far, release by release, see the [roadmap](/0.4/overview/roadmap/).
+
+## Next steps
+
+<CardGrid>
+  <Card title="Install" icon="setting">
+    [Set up a local instance](/0.4/getting-started/installation/) with Docker Compose in under 5 minutes.
+  </Card>
+  <Card title="Try the API" icon="document">
+    [Create a project and schedule](/0.4/getting-started/quickstart/) — tasks, dependencies, and CPM results via curl.
+  </Card>
+  <Card title="Find your guide" icon="star">
+    [Project managers & waterfall PMs](/0.4/guides/project-managers/), [team members & agile teams](/0.4/guides/team-members/), [resource managers](/0.4/guides/resource-managers/), [executives & PMO directors](/0.4/guides/executives/).
+  </Card>
+  <Card title="Evaluate" icon="magnifier">
+    [Architecture overview](/0.4/architecture/overview/) and [API reference](/0.4/api/reference/) for technical evaluation.
+  </Card>
+</CardGrid>

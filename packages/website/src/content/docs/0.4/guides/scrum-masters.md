@@ -1,0 +1,172 @@
+---
+title: For Scrum Masters
+description: How TruePPM supports sprint facilitation, WIP management, velocity tracking, and hybrid delivery — without forcing you to learn CPM.
+documentedFor: "0.4"
+slug: "0.4/guides/scrum-masters"
+editUrl: false
+lastUpdated: 2026-10-31
+---
+
+You run sprints. You care about the board, velocity, and whether your team is healthy. You don't want to learn CPM (Critical Path Method — the scheduling math behind a PM's Gantt chart), and you shouldn't have to. TruePPM is built so your agile surface is fully native — and the translation to the PM's Gantt happens automatically, behind the scenes.
+
+This is your guide. The PM's Gantt exists. You don't have to open it.
+
+## Sprint lifecycle
+
+TruePPM sprints have three states: **Planned → Active → Closed** (plus **Cancelled** for a planned sprint that never starts). Only one sprint per project can be active at a time.
+
+### Planning a sprint
+
+Open the Sprints workspace and use the **Plan next** button to create the next iteration. Set the name, start date, finish date, and an optional sprint goal. The default cadence is two weeks — adjust to match your team's rhythm.
+
+When you close a sprint you choose whether unfinished stories carry to the next sprint or return to the backlog. Sprint planning happens on the board: drag stories from the backlog into the sprint, discuss, split, estimate.
+
+→ See [Plan Sprint dialog](/0.4/features/plan-sprint/) for field details.
+
+### Activating a sprint
+
+When the team is committed, activate the sprint. Activation locks the sprint scope for burndown tracking — subsequent scope adds are marked as scope change events on the burndown chart so you can see what arrived mid-sprint vs. what was committed.
+
+Capacity preflight runs automatically at activation: it checks whether the sprint's estimated story points are within the team's available hours. If anyone is over-allocated, you see it before you start — not on day 8 when it's too late.
+
+→ See [Capacity preflight](/0.4/features/capacity-preflight/)
+
+### Closing a sprint
+
+At the end of the sprint, use the **Close** action. TruePPM prompts you to choose what to do with unfinished stories: carry them over to the next sprint or return them to the backlog. Velocity is recorded from completed story points.
+
+The retrospective panel is attached to the sprint. Each action item carries a **Promote to backlog** button; promoting one creates a real task in the project backlog, ready to pull into the next sprint's plan.
+
+→ See [Retrospective panel](/0.4/features/retrospective/)
+
+## The board
+
+The board is your daily view. Five columns: **Backlog → To Do → In Progress → Review → Done**. Each column has a WIP limit — when a column exceeds its limit, it turns amber (warning) or red (over limit). The default limits are IN_PROGRESS: 5, REVIEW: 3.
+
+### What you see on each card
+
+- Task name and assignees (up to 3 avatars)
+- Story points
+- Sprint chip (which sprint this story belongs to)
+- Critical-path indicator (if the story is on the project's critical path — rare for sprint stories, but possible for baselined work packages)
+- Blocked indicator (red border if the task has an unresolved dependency)
+- Progress ring
+
+### Daily standup — walk the board
+
+The active sprint board has a **Standup** button in the sprint panel header. It opens a focused walk-the-board mode that guides the team through each person one at a time, with three columns per teammate:
+
+- **Done since last working day** — calendar-aware (Monday includes Friday's completions)
+- **In progress today** — their current In Progress and Review cards
+- **Blockers** — blocked cards with blocker type and age; the private reason text is never shown on the shared screen
+
+Navigate with the Prev / Next stepper, the ← / → arrow keys, or click any dot in the person rail to jump to a teammate. The Sprint Goal is pinned at the top throughout. Press Esc to exit.
+
+→ See [Daily standup — walk the board](/0.4/features/daily-standup/)
+
+### The daily delta panel
+
+The Sprints view carries a **"what changed since yesterday"** delta panel — a team-wide, chronological view of status moves, new blockers, scope injected mid-sprint, the burndown swing, and per-person activity counts. It is pull-only and status-level. A window control lets you choose **24h**, **48h**, or **Since I last looked** (Friday-to-Monday replays the whole weekend). The standup walk-the-board footer links directly to this panel.
+
+→ See [Daily standup — what changed since yesterday](/0.4/features/sprints/#what-you-see)
+
+### WIP overload
+
+Check the WIP overload panel if any column turns amber or red — this is a natural conversation topic after walking the board.
+
+→ See [WIP overload detection](/0.4/features/wip-overload/)
+
+## Velocity
+
+TruePPM tracks velocity across all closed sprints. The velocity panel shows a bar chart of the last 8 sprints with a rolling average and standard deviation. This is the number that feeds the PM's forecast — no manual export, no spreadsheet.
+
+### What velocity drives
+
+Your team's velocity feeds duration suggestions for the work packages your stories roll up into. When sprint 4 closes and you delivered 34 points instead of the 40 the schedule assumed, the PM receives a revised duration suggestion in the task drawer — when they accept it, the schedule re-forecasts. **You didn't do anything** — and the PM's plan was never silently rewritten.
+
+This is the core hybrid benefit: your team's actual delivery rate becomes the PM's schedule input without any intermediate sync.
+
+→ See [Velocity panel](/0.4/features/velocity/), [Velocity calibration](/0.4/features/velocity-calibration/)
+
+## Burndown
+
+The burndown chart shows actual vs. ideal burn across the sprint. Key elements:
+
+- **Solid line**: actual remaining story points (updates in real time as tasks complete)
+- **Dashed line**: ideal linear burn from sprint start to zero
+- **Amber dots**: scope additions (stories added after sprint activation)
+- **Vertical dashed line**: today
+- **Forecast chip**: extrapolated close date based on current burn rate
+
+If the forecast chip shows a date after the sprint end, the conversation to have is "what do we cut?" — not "can everyone work this weekend?"
+
+→ See [Sprint burndown](/0.4/features/sprint-burndown/)
+
+## Retrospective → next sprint
+
+The retrospective panel lives inside the sprint workspace. It has two sections:
+
+1. **Notes** — free-form text for the retro discussion (what went well, what didn't, puzzles)
+2. **Action items** — structured list with assignee, story points, and a per-item **Promote to backlog** button
+
+A promoted action item becomes a real task in the project backlog — `BACKLOG` status, no sprint yet — and the item grows a `→ T-XXXXXX` chip that opens the task it became. You pull it into a sprint at the next planning session like any other backlog story.
+
+→ See [Retrospective panel](/0.4/features/retrospective/)
+
+## Multi-team support
+
+If you're the Scrum Master for more than one team, the multi-team lens aggregates your active sprints across projects. You see per-project summary cards: day N of the sprint, remaining story points, capacity %, trend, and forecast close date — sorted by most-behind first.
+
+→ See [Multi-team Sprints lens](/0.4/features/multi-team-lens/)
+
+## The hybrid handshake
+
+The most important thing to understand about TruePPM's hybrid model: **you and the PM are not looking at two different tools that sync.** You're both looking at two views of the same data.
+
+When the PM builds the schedule, they create work packages with CPM dependencies. Your team's stories are child tasks of those work packages — see [The data model, in 90 seconds](/0.4/overview/data-model/) for why that's a structural fact, not an integration. Your sprint work and the PM's schedule are structurally linked — not via integration, not via export, not via a Monday morning sync.
+
+This means:
+- You never have to update a "status report" for the PM. Your burndown is their forecast input.
+- The PM never has to interrupt your sprint to ask "how confident are you?" — the aggregate milestone-health signals are always visible, and they can see your velocity trend when your team's signal audience includes the PM tier (velocity is team-private by default).
+- When scope changes happen inside the sprint, the PM sees them as variance on their Gantt immediately.
+
+Your job is still just: run good sprints, protect the team, facilitate retrospectives, track velocity. The hybrid side takes care of itself.
+
+→ Read the full walkthrough in [The Story](/0.4/the-story/)
+
+## Evaluate it yourself (~10 minutes)
+
+
+The test: you should never need to open the Gantt. Run these steps in order — they start from a machine with nothing running.
+
+1. **Start the stack and seed the demo — load a ready-made sample program with one command.** From your TruePPM checkout (if you have not installed yet, start with [Installation](/0.4/getting-started/installation/)):
+
+   ```bash
+   make up
+   docker compose exec api python manage.py load_sample_project --with-personas
+   ```
+
+   The command prints the sample's persona logins (`atlas-alex`, `atlas-priya`, …) and their shared password when it finishes. On a local Docker stack (`DEBUG=True`) that password is `demo`; anywhere else it is `$TRUEPPM_DEMO_PASSWORD` if you set it, otherwise a random token printed once — copy it before you clear the terminal.
+
+2. **Sign in as the person running the sprint.** Open `http://localhost:5173` and sign in as **`atlas-jordan`** — Jordan Blake, Atlas's Product Owner, who works Platform Core's active sprint from a **Team Member** seat there (creating, activating, and closing a sprint is open to Team Members). Atlas seeds no dedicated Scrum Master persona; the agile-only **Aurora** sample does (`aurora-sam`), and the evaluation guide walks it.
+
+3. **Open the Sprints workspace.** In the left navigation rail, under **Deliver**, click **Sprints** (`/projects/:id/sprints`). Switch the sprint selector to a closed sprint: it carries a real burndown curve, and the velocity bar chart with its rolling average sits in the bottom half of the metrics row's right column — not a single fabricated number. Switch back to the active sprint and it sits mid-window.
+
+4. **Walk the board.** Open **Deliver → Board** and find the column that has turned amber or red. That's WIP overload, surfaced *before* it becomes a team-health problem — not after. For the guided version, use the **Standup** button in the sprint panel header and step through the team with the ← / → keys.
+
+5. **Open the retrospective.** Back on **Sprints**, select **Sprint 3** — the closed sprint whose retro the sample seeds — and scroll to the retrospective panel below the timeline. Two action items came out of that retro; "Split stories larger than 8 points" was promoted and carries a `→ T-XXXXXX` chip that opens the real backlog task it became. No copy-paste out of Confluence.
+
+6. **Notice what you didn't touch.** No schedule, no milestone, no dependency — you never opened the **Plan** group in the rail. The velocity you just read is what feeds the PM's forecast automatically.
+
+If the sprint reads as a first-class container — goal, dates, burndown, velocity — rather than a board with date columns, it clears your one-question filter: *does this respect the sprint boundary?*
+
+→ The [evaluation guide](/0.4/getting-started/evaluation-guide/) adds the agile-only **Aurora** sample (added in 0.3) for a deeper, history-rich sprint tour.
+
+## Where to go next
+
+- [Installation](/0.4/getting-started/installation/) — stand up an instance, or send this to whoever will
+- [Quickstart](/0.4/getting-started/quickstart/) — the shortest path from install to a populated project
+- [Evaluation guide](/0.4/getting-started/evaluation-guide/) — the deeper, history-rich Aurora sprint tour
+- [Sprints workspace](/0.4/features/sprints/) — the full feature reference
+- [Board](/0.4/features/board/) — WIP configuration details
+- [Daily standup](/0.4/features/daily-standup/) — walk-the-board mode and the daily delta panel
