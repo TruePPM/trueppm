@@ -12,6 +12,8 @@ import { Tooltip } from '@/components/Tooltip';
 import { resolveRailItems, type RailItem } from './railItems';
 import { WorkFlyout } from './WorkFlyout';
 import { HOME_PATH } from './homeModel';
+import { useIntentPrefetch, type IntentHandlers } from '@/hooks/useIntentPrefetch';
+import { railPrefetch } from '@/hooks/destinationPrefetch';
 
 /** Personal pins shown under the five destinations; the design caps it at seven. */
 const MAX_PINS = 7;
@@ -37,7 +39,15 @@ const ROW =
  *
  * Icon-only at 64px, so the label rides in a Tooltip as well as `sr-only` (rule 287).
  */
-function RailRow({ item, collapsed }: { item: RailItem; collapsed: boolean }) {
+function RailRow({
+  item,
+  collapsed,
+  intent,
+}: {
+  item: RailItem;
+  collapsed: boolean;
+  intent: IntentHandlers;
+}) {
   const { Icon } = item;
   const link = (
     <Link
@@ -65,12 +75,18 @@ function RailRow({ item, collapsed }: { item: RailItem; collapsed: boolean }) {
       )}
     </Link>
   );
-  return collapsed ? (
-    <Tooltip content={item.label} describe={false}>
-      {link}
-    </Tooltip>
-  ) : (
-    link
+  // On a wrapper, not the link: Tooltip replaces its child's pointer and focus
+  // handlers. `contents` keeps the wrapper out of the layout.
+  return (
+    <div className="contents" {...intent}>
+      {collapsed ? (
+        <Tooltip content={item.label} describe={false}>
+          {link}
+        </Tooltip>
+      ) : (
+        link
+      )}
+    </div>
   );
 }
 
@@ -100,6 +116,7 @@ export function Rail2({ collapsed, canExpand }: Rail2Props) {
   const projectId = useProjectId();
   const programId = useProgramId();
   const toggleSidebar = useShellStore((s) => s.toggleSidebar);
+  const intent = useIntentPrefetch();
 
   const items = resolveRailItems({
     pathname,
@@ -138,9 +155,14 @@ export function Rail2({ collapsed, canExpand }: Rail2Props) {
       <nav aria-label="Destinations" className="flex flex-col gap-0.5">
         {items.map((item) =>
           item.key === 'work' && collapsed ? (
-            <WorkFlyout key={item.key} item={item} />
+            <WorkFlyout key={item.key} item={item} intent={intent(railPrefetch(item.key))} />
           ) : (
-            <RailRow key={item.key} item={item} collapsed={collapsed} />
+            <RailRow
+              key={item.key}
+              item={item}
+              collapsed={collapsed}
+              intent={intent(railPrefetch(item.key, user?.landing))}
+            />
           ),
         )}
       </nav>

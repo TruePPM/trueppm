@@ -7,7 +7,13 @@
  * and return answer with the updated week, which replaces the cached detail, and the queue
  * is invalidated so the row's chip follows.
  */
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  queryOptions,
+} from '@tanstack/react-query';
 import axios from 'axios';
 import { apiClient } from '@/api/client';
 import type { TimesheetReportRow, TimesheetReportWeek } from '@/api/types';
@@ -16,9 +22,13 @@ export const reportsKey = (weekIso: string) => ['timesheet', 'reports', weekIso]
 export const reportWeekKey = (userId: number, weekIso: string) =>
   ['timesheet', 'report-week', userId, weekIso] as const;
 
-/** The caller's direct reports and their week's review state. */
-export function useMyReports(weekIso: string) {
-  return useQuery({
+/**
+ * The read behind {@link useMyReports}.
+ * Shared by the page's hook and the intent prefetch so the key and params cannot
+ * drift apart: a prefetch under another key adds a request and saves nothing.
+ */
+export function myReportsQueryOptions(weekIso: string) {
+  return queryOptions({
     queryKey: reportsKey(weekIso),
     queryFn: async () => {
       const { data } = await apiClient.get<{ results: TimesheetReportRow[] }>('/me/reports/', {
@@ -27,6 +37,11 @@ export function useMyReports(weekIso: string) {
       return data.results;
     },
   });
+}
+
+/** The caller's direct reports and their week's review state. */
+export function useMyReports(weekIso: string) {
+  return useQuery(myReportsQueryOptions(weekIso));
 }
 
 async function fetchReportWeek(userId: number, weekIso: string): Promise<TimesheetReportWeek> {
@@ -50,7 +65,10 @@ export function useReportWeeks(rows: TimesheetReportRow[] | undefined, weekIso: 
       queryFn: () => fetchReportWeek(r.user.id, weekIso),
     })),
     combine: (results) => {
-      const byUser = new Map<number, { data?: TimesheetReportWeek; isLoading: boolean; isError: boolean }>();
+      const byUser = new Map<
+        number,
+        { data?: TimesheetReportWeek; isLoading: boolean; isError: boolean }
+      >();
       visible.forEach((r, i) => {
         byUser.set(r.user.id, {
           data: results[i]?.data,

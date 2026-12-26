@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
+import type { IntentHandlers } from '@/hooks/useIntentPrefetch';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { ArrowRightIcon, SearchIcon } from '@/components/Icons';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
@@ -27,7 +28,7 @@ const ROW_LINK =
  * ArrowRight / ArrowDown move focus into it, Escape closes it and returns focus
  * to the link without re-opening it, and Tab out of either side closes it.
  */
-export function WorkFlyout({ item }: { item: RailItem }) {
+export function WorkFlyout({ item, intent }: { item: RailItem; intent?: IntentHandlers }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const listId = useId();
@@ -119,7 +120,9 @@ export function WorkFlyout({ item }: { item: RailItem }) {
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-keyshortcuts="ArrowRight"
+        {...intent}
         onFocus={() => {
+          intent?.onFocus?.();
           if (suppressFocusOpen.current) {
             suppressFocusOpen.current = false;
             return;

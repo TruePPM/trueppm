@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { AgentAuditVerify, AgentDetail, AgentListResponse, AgentScope } from '@/api/types';
 
@@ -15,9 +15,13 @@ export const agentKeys = {
   verify: ['agents', 'audit-verify'] as const,
 };
 
-/** Agents the caller can see, filtered server-side by project membership. */
-export function useAgents(program?: string) {
-  return useQuery({
+/**
+ * The read behind {@link useAgents}.
+ * Shared by the page's hook and the intent prefetch so the key and params cannot
+ * drift apart: a prefetch under another key adds a request and saves nothing.
+ */
+export function agentsQueryOptions(program?: string) {
+  return queryOptions({
     queryKey: agentKeys.list(program),
     queryFn: async () => {
       const res = await apiClient.get<AgentListResponse>('/agents/', {
@@ -26,6 +30,11 @@ export function useAgents(program?: string) {
       return res.data;
     },
   });
+}
+
+/** Agents the caller can see, filtered server-side by project membership. */
+export function useAgents(program?: string) {
+  return useQuery(agentsQueryOptions(program));
 }
 
 /** One agent with its recent actions; disabled until an agent is selected. */

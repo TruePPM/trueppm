@@ -234,6 +234,7 @@ These rules are enforced at review time. Violations block merge.
 449. **The task drawer has four tabs (Details · Subtasks · Activity · Files). A new drawer surface is a Details section unless an ADR adds a tab, so e2e tablist assertions stay state-independent.** → [rule](../../docs/design/invariants/449-the-task-drawer-has-four-tabs.md)
 453. **A diagram may be desktop-only only if a list form exists.** → [rule](../../docs/design/invariants/453-a-desktop-only-diagram-needs-a-list-form.md)
 477. **A wide data grid collapses to a one-slice list below `md` (one day at a time, with a stepper), never a horizontal scroll.** → [rule](../../docs/design/invariants/477-a-desktop-grid-collapses-to-a-single-day-list-on-a-phone.md)
+498. **A page hook and its intent prefetch build from one query-options factory with the same initial arguments; a `gcTime: 0` read is never prefetched.** → [rule](../../docs/design/invariants/498-page-and-intent-prefetch-share-query-options.md)
 
 ## Dialogs, focus and keyboard
 

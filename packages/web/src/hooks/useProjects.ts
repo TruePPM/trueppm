@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, queryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { HealthState, Methodology, Project } from '@/types';
 import type { PaginatedResponse } from '@/api/types';
@@ -105,16 +105,12 @@ function mapProject(p: ApiProject, index: number): Project {
 }
 
 /**
- * GET /api/v1/projects/ — the projects the user belongs to, plus WORKSPACE-visible
- * projects in the workspace they are not a member of (ADR-1434, `myRole: null`).
- *
- * Suppresses error state during the 401→token-refresh→retry cycle to prevent
- * a "Failed to load" flash while the interceptor silently retries the request.
- * colorDot is assigned client-side from a deterministic palette (no server color);
- * healthState and openTaskCount are mapped from the server's annotated list row.
+ * The read behind {@link useProjects}.
+ * Shared by the page's hook and the intent prefetch so the key and params cannot
+ * drift apart: a prefetch under another key adds a request and saves nothing.
  */
-export function useProjects(): UseProjectsResult {
-  const query = useQuery({
+export function projectsQueryOptions() {
+  return queryOptions({
     queryKey: ['projects'],
     queryFn: async () => {
       // The server list defaults to page_size=200 (DirectoryPagination, ADR-0401),
@@ -124,6 +120,19 @@ export function useProjects(): UseProjectsResult {
       return { items: res.data.results.map((p, i) => mapProject(p, i)), count: res.data.count };
     },
   });
+}
+
+/**
+ * GET /api/v1/projects/ — the projects the user belongs to, plus WORKSPACE-visible
+ * projects in the workspace they are not a member of (ADR-1434, `myRole: null`).
+ *
+ * Suppresses error state during the 401→token-refresh→retry cycle to prevent
+ * a "Failed to load" flash while the interceptor silently retries the request.
+ * colorDot is assigned client-side from a deterministic palette (no server color);
+ * healthState and openTaskCount are mapped from the server's annotated list row.
+ */
+export function useProjects(): UseProjectsResult {
+  const query = useQuery(projectsQueryOptions());
 
   return {
     data: query.data?.items,

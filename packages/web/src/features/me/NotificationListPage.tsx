@@ -13,14 +13,16 @@ import {
   CATEGORY_FILTERS,
   type NotificationCategory,
   type NotificationFilter,
+  INBOX_DEFAULT_CATEGORY,
+  INBOX_DEFAULT_FILTER,
   READ_STATE_FILTERS,
   notificationEmptyCopy,
 } from '../shell/notificationFilters';
 import { NotificationRow } from '../shell/NotificationRow';
 
 export function NotificationListPage() {
-  const [filter, setFilter] = useState<NotificationFilter>('unread');
-  const [category, setCategory] = useState<NotificationCategory>('all');
+  const [filter, setFilter] = useState<NotificationFilter>(INBOX_DEFAULT_FILTER);
+  const [category, setCategory] = useState<NotificationCategory>(INBOX_DEFAULT_CATEGORY);
   const { notifications, isLoading, error } = useNotifications({ filter, category });
   const markAllRead = useMarkAllRead();
   const [announce, setAnnounce] = useState<string>('');

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProgramId } from '@/hooks/useProgramId';
+import { useIntentPrefetch, type IntentHandlers } from '@/hooks/useIntentPrefetch';
+import { viewPrefetch } from '@/hooks/destinationPrefetch';
 import { useProject } from '@/hooks/useProject';
 import { useProgram } from '@/hooks/useProgram';
 import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
@@ -110,8 +112,11 @@ const TAB =
 export function MoreMenu({
   model,
   onCustomize,
+  viewIntent,
 }: {
   model: ContextTabsModel;
+  /** Intent-prefetch handlers for a view's link (#5544). */
+  viewIntent?: (view: string) => IntentHandlers;
   /** Opens "Views in {project}"; absent until the server's view set has answered. */
   onCustomize?: () => void;
 }) {
@@ -233,6 +238,7 @@ export function MoreMenu({
                   itemsRef.current[idx] = el;
                 }}
                 to={t.to}
+                {...viewIntent?.(t.view)}
                 role="menuitem"
                 tabIndex={-1}
                 aria-current={t.active ? 'page' : undefined}
@@ -255,6 +261,7 @@ export function MoreMenu({
                       itemsRef.current[model.more.length + i] = el;
                     }}
                     to={t.to}
+                    {...viewIntent?.(t.view)}
                     role="menuitem"
                     tabIndex={-1}
                     aria-current={t.active ? 'page' : undefined}
@@ -328,10 +335,12 @@ function TabRow({
   model,
   layoutLabel,
   onCustomize,
+  viewIntent,
 }: {
   model: ContextTabsModel;
   layoutLabel: string;
   onCustomize?: () => void;
+  viewIntent: (view: string) => IntentHandlers;
 }) {
   const activeTab = model.tabs.find((t) => t.active);
   const toggles = activeTab && activeTab.toggles.length > 1 ? activeTab.toggles : [];
@@ -343,11 +352,18 @@ function TabRow({
         className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
       >
         {model.tabs.map((t) => (
-          <Link key={t.key} to={t.to} aria-current={t.active ? 'page' : undefined} className={TAB}>
+          <Link
+            key={t.key}
+            to={t.to}
+            aria-current={t.active ? 'page' : undefined}
+            className={TAB}
+            // Only Risks has a single-read destination; the other tabs' defaults are heavy.
+            {...(t.key === 'risks' ? viewIntent('risk') : {})}
+          >
             {t.label}
           </Link>
         ))}
-        <MoreMenu model={model} onCustomize={onCustomize} />
+        <MoreMenu model={model} onCustomize={onCustomize} viewIntent={viewIntent} />
       </nav>
       {toggles.length > 0 && (
         // Shown at every width: on a phone these are the only route to Grid,
@@ -396,6 +412,7 @@ function ContextTitle({ name }: { name: string }) {
 }
 
 function ProjectContextHeader({ projectId }: { projectId: string }) {
+  const intent = useIntentPrefetch();
   const { pathname } = useLocation();
   const { data: project } = useProject(projectId);
   const unavailable = useProjectUnavailable(projectId);
@@ -455,6 +472,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
           </div>
         ) : (
           <TabRow
+            viewIntent={(view) => intent(viewPrefetch('project', view, projectId))}
             model={model}
             layoutLabel={`${model.tabs.find((t) => t.active)?.label ?? 'View'} layout`}
             onCustomize={viewSet.data ? () => setCustomizing(true) : undefined}
@@ -484,6 +502,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
 }
 
 function ProgramContextHeader({ programId }: { programId: string }) {
+  const intent = useIntentPrefetch();
   const { pathname } = useLocation();
   const { data: program } = useProgram(programId);
   if (!program) return null;
@@ -505,7 +524,11 @@ function ProgramContextHeader({ programId }: { programId: string }) {
         <ContextTitle name={program.name} />
       </div>
       <div className="mt-1.5">
-        <TabRow model={model} layoutLabel="Layout" />
+        <TabRow
+          viewIntent={(view) => intent(viewPrefetch('program', view, programId))}
+          model={model}
+          layoutLabel="Layout"
+        />
       </div>
     </div>
   );

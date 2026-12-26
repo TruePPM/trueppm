@@ -4,7 +4,7 @@
  * Resources are org-scoped — not filtered by project. Any authenticated user
  * may read; catalog writes require the stored workspace ADMIN role on the API (#3583).
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { ResourceSkill } from '@/types';
 
@@ -104,8 +104,16 @@ interface UseResourcesParams {
   includeDeleted?: boolean;
 }
 
-export function useResources({ search = '', includeDeleted = false }: UseResourcesParams = {}) {
-  const query = useQuery({
+/**
+ * The read behind {@link useResources}; the defaults are the Directory's first read.
+ * Shared by the page's hook and the intent prefetch so the key and params cannot
+ * drift apart: a prefetch under another key adds a request and saves nothing.
+ */
+export function resourcesQueryOptions({
+  search = '',
+  includeDeleted = false,
+}: UseResourcesParams = {}) {
+  return queryOptions({
     queryKey: ['org-resources', { search, includeDeleted }],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -118,6 +126,10 @@ export function useResources({ search = '', includeDeleted = false }: UseResourc
       return { resources: res.data.results.map(mapResource), count: res.data.count };
     },
   });
+}
+
+export function useResources({ search = '', includeDeleted = false }: UseResourcesParams = {}) {
+  const query = useQuery(resourcesQueryOptions({ search, includeDeleted }));
   // `count` is the server's total; the page returned can be shorter (the server caps
   // `page_size` at 200), so callers surface "N of M" when they differ.
   return { ...query, data: query.data?.resources, count: query.data?.count };

@@ -7,7 +7,7 @@
  * — Priya's "email OFF for both events" flip lands automatically.
  */
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { PaginatedResponse } from '@/api/types';
 
@@ -21,9 +21,13 @@ export interface NotificationPreferenceRow {
   updated_at: string;
 }
 
-/** GET /api/v1/me/notification-preferences/ */
-export function useNotificationPreferences() {
-  const query = useQuery({
+/**
+ * The read behind {@link useNotificationPreferences}.
+ * Shared by the page's hook and the intent prefetch so the key and params cannot
+ * drift apart: a prefetch under another key adds a request and saves nothing.
+ */
+export function notificationPreferencesQueryOptions() {
+  return queryOptions({
     queryKey: PREFS_KEY,
     queryFn: async () => {
       // The list endpoint is paginated (DRF PageNumberPagination, PAGE_SIZE=50)
@@ -36,6 +40,11 @@ export function useNotificationPreferences() {
       return res.data.results;
     },
   });
+}
+
+/** GET /api/v1/me/notification-preferences/ */
+export function useNotificationPreferences() {
+  const query = useQuery(notificationPreferencesQueryOptions());
 
   return {
     preferences: query.data ?? [],
@@ -74,9 +83,8 @@ export function useUpdateNotificationPreference() {
     onMutate: async ({ id, enabled }) => {
       await queryClient.cancelQueries({ queryKey: PREFS_KEY });
       const previous = queryClient.getQueryData<NotificationPreferenceRow[]>(PREFS_KEY);
-      queryClient.setQueryData<NotificationPreferenceRow[]>(
-        PREFS_KEY,
-        (current) => current?.map((p) => (p.id === id ? { ...p, enabled } : p)),
+      queryClient.setQueryData<NotificationPreferenceRow[]>(PREFS_KEY, (current) =>
+        current?.map((p) => (p.id === id ? { ...p, enabled } : p)),
       );
       return { previous };
     },
