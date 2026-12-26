@@ -34,7 +34,8 @@
 //      `lastUpdated` (the tag's date, not the date of the cut);
 //   2. site links gain the `/<slug>` prefix;
 //   3. image and partial paths point at the frozen copies;
-//   4. links to this repository's `main` point at the tag, so they keep working
+//   4. repository URLs on `main` point at the tag, in fences, code spans,
+//      autolinks, link targets and plain body text alike, so they keep working
 //      after a file moves;
 //   5. a "Ships in 0.Y" callout title becomes "Not in <slug>". The body and the
 //      text it covers stay: deleting the callout would leave the page claiming
@@ -148,8 +149,9 @@ function freezePage(text, { rel, tag, slug, date, needs }) {
     if (pinned !== url) return pinned;
     return /^\.\.?\//.test(url) ? relativeTarget(url) : url;
   };
-  // Applies inside fences too: a `curl` of a raw file on main would hand a
-  // reader of the old docs unreleased content.
+  // Applies to every body line (fences, code spans, autolinks, plain text): a
+  // `curl` of a raw file on main would hand a reader of the old docs
+  // unreleased content.
   const pinRepo = (text) => text.replace(REPO_MAIN_RE, `$1${tag}`);
   const freezeProse = (prose) =>
     prose
@@ -173,7 +175,7 @@ function freezePage(text, { rel, tag, slug, date, needs }) {
   );
 
   let fence = null;
-  const body = lines.slice(fmEnd + 1).map((line) => {
+  const freezeLine = (line) => {
     const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
       if (marker?.startsWith(fence) && !line.trim().slice(marker.length)) {
@@ -229,7 +231,8 @@ function freezePage(text, { rel, tag, slug, date, needs }) {
       .split(/(`+[^`]*`+)/)
       .map((part, i) => (i % 2 ? part : freezeProse(part)))
       .join("");
-  });
+  };
+  const body = lines.slice(fmEnd + 1).map((line) => pinRepo(freezeLine(line)));
   return ["---", ...frozenFront, "---", ...body].join("\n");
 }
 
@@ -467,6 +470,9 @@ title: A
 [adr](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1.md)
 [suite](https://gitlab.com/trueppm/trueppm-suite/-/blob/main/docs/adr/2.md)
 ![shot](../../../assets/shots/s.webp) <a href="/features/b/">b</a>
+See https://gitlab.com/trueppm/trueppm/-/tree/main/docs as plain text.
+Autolink <https://gitlab.com/trueppm/trueppm/-/blob/main/NOTICE> here.
+Span \`curl https://gitlab.com/trueppm/trueppm/-/raw/main/x\` here.
 
 [ref]: /features/b/
 
@@ -542,6 +548,9 @@ import { SHIPPED } from "../_status.mdx";
       a.includes("/-/blob/v0.4.0/docs/adr/1.md") &&
         a.includes("trueppm-suite/-/blob/v0.4.0/docs/adr/2.md") &&
         a.includes("/-/raw/v0.4.0/values.yaml\n") &&
+        a.includes("/-/tree/v0.4.0/docs as plain text") &&
+        a.includes("<https://gitlab.com/trueppm/trueppm/-/blob/v0.4.0/NOTICE>") &&
+        a.includes("`curl https://gitlab.com/trueppm/trueppm/-/raw/v0.4.0/x`") &&
         !/\/-\/(raw|blob|tree)\/main/.test(a),
     );
     expect(
