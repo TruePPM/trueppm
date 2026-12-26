@@ -421,4 +421,20 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
     await expect(page.getByTestId('demo-tips-try')).toHaveCount(0);
     await expect(page.getByRole('note', { name: 'Demo tips' })).toHaveCount(0);
   });
+
+  test('the stale sample banner offers nothing the read-only demo refuses', async ({ page }) => {
+    await setup(page);
+    await json(page, `**/api/v1/programs/${PROGRAM_ID}/`, {
+      ...PROGRAM,
+      is_sample: true,
+      sample_days_stale: 55,
+      my_role: 100,
+    });
+    await json(page, `**/api/v1/programs/${PROGRAM_ID}/rollup/`, PROGRAM_ROLLUP);
+    await page.goto(`/programs/${PROGRAM_ID}`);
+    const banner = page.getByRole('status').filter({ hasText: 'This is sample data.' });
+    await expect(banner).toContainText('55 days ago', { timeout: 10_000 });
+    await expect(banner).not.toContainText(/shift|remove|owner/i);
+    await expect(banner.getByRole('button')).toHaveCount(0);
+  });
 });

@@ -5,6 +5,7 @@ import {
   useShiftSampleDates,
   type ShiftSampleDatesResult,
 } from '@/hooks/useProgramSeedIo';
+import { useDemoMode } from '@/hooks/useDemoMode';
 
 interface SampleDataBannerProps {
   programId: string;
@@ -48,10 +49,12 @@ function SampleIntro({
   isStale,
   anchorUnknown,
   days,
+  readOnly,
 }: {
   isStale: boolean;
   anchorUnknown: boolean;
   days: number;
+  readOnly: boolean;
 }) {
   if (anchorUnknown) {
     // No anchor means no way to know how stale the demo is, so neither the
@@ -67,15 +70,16 @@ function SampleIntro({
     return (
       <>
         Its dates were set <span className="font-semibold">{days} days ago</span>, so the active
-        sprint, burndown, and overdue counts have drifted from today. Shift them forward to demo
-        from a live-looking program.
+        sprint, burndown, and overdue counts have drifted from today.
+        {!readOnly && ' Shift them forward to demo from a live-looking program.'}
       </>
     );
   }
   return (
     <>
       It includes 60 days of history — forecast trend, sprint velocity, and baseline variance render
-      out of the box. Explore freely — remove it when you&rsquo;re ready to start your own work.
+      out of the box. Explore freely
+      {readOnly ? '.' : ' — remove it when you’re ready to start your own work.'}
     </>
   );
 }
@@ -121,6 +125,9 @@ export function SampleDataBanner({
   ownerNames = [],
 }: SampleDataBannerProps) {
   const navigate = useNavigate();
+  // The read-only demo refuses the shift and the removal, so neither is offered or
+  // suggested there, and naming an owner to ask would send the visitor nowhere.
+  const { isDemoReadOnly } = useDemoMode();
   const removeSample = useRemoveSampleProgram();
   const shiftDates = useShiftSampleDates();
   const [confirming, setConfirming] = useState<'remove' | 'shift' | null>(null);
@@ -135,7 +142,8 @@ export function SampleDataBanner({
   const days = sampleDaysStale ?? 0;
   const isStale = !anchorUnknown && days >= STALE_THRESHOLD_DAYS;
   const showWarning = isStale || anchorUnknown;
-  const canShift = canRemove && !anchorUnknown && days >= SHIFT_THRESHOLD_DAYS;
+  const mayAct = canRemove && !isDemoReadOnly;
+  const canShift = mayAct && !anchorUnknown && days >= SHIFT_THRESHOLD_DAYS;
 
   const onRemove = () => {
     removeSample.mutate(programId, {
@@ -179,7 +187,12 @@ export function SampleDataBanner({
     >
       <p className="text-sm text-neutral-text-primary">
         <span className="font-semibold">This is sample data.</span>{' '}
-        <SampleIntro isStale={isStale} anchorUnknown={anchorUnknown} days={days} />
+        <SampleIntro
+          isStale={isStale}
+          anchorUnknown={anchorUnknown}
+          days={days}
+          readOnly={isDemoReadOnly}
+        />
       </p>
 
       {confirming === 'shift' ? (
@@ -253,7 +266,7 @@ export function SampleDataBanner({
               Shift dates to today
             </button>
           )}
-          {canRemove && (
+          {mayAct && (
             <button
               type="button"
               onClick={() => setConfirming('remove')}
@@ -267,19 +280,19 @@ export function SampleDataBanner({
 
       {shiftResult !== null && <ShiftResultNote result={shiftResult} />}
 
-      {anchorUnknown && canRemove && (
+      {anchorUnknown && mayAct && (
         <p className="w-full text-xs text-neutral-text-secondary">
           Dates can&rsquo;t be refreshed for a demo loaded before this version. Remove and reload it
           to get current dates.
         </p>
       )}
-      {anchorUnknown && !canRemove && (
+      {anchorUnknown && !canRemove && !isDemoReadOnly && (
         <p className="w-full text-xs text-neutral-text-secondary">
           Dates can&rsquo;t be refreshed for a demo loaded before this version. Ask a program owner
           to remove and reload it.
         </p>
       )}
-      {!canRemove && showWarning && ownerNames.length > 0 && (
+      {!canRemove && !isDemoReadOnly && showWarning && ownerNames.length > 0 && (
         <p className="w-full text-xs text-neutral-text-secondary">
           Program {ownerNames.length === 1 ? 'owner' : 'owners'}:{' '}
           <span className="font-semibold text-neutral-text-primary">{ownerNames.join(', ')}</span>

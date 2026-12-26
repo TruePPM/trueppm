@@ -13,6 +13,9 @@ vi.mock('@/hooks/useProgramSeedIo', () => ({
   useShiftSampleDates: () => ({ mutate: shiftMutate, ...shiftState }),
 }));
 
+const demoState = vi.hoisted(() => ({ isDemoReadOnly: false }));
+vi.mock('@/hooks/useDemoMode', () => ({ useDemoMode: () => demoState }));
+
 interface Options {
   canRemove?: boolean;
   sampleDaysStale?: number | null;
@@ -35,6 +38,7 @@ function renderBanner({ canRemove = true, sampleDaysStale = 0, ownerNames }: Opt
 const shiftTrigger = () => screen.queryByRole('button', { name: /shift dates to today/i });
 
 beforeEach(() => {
+  demoState.isDemoReadOnly = false;
   removeMutate.mockReset();
   shiftMutate.mockReset();
   shiftState = { isPending: false, isError: false };
@@ -216,5 +220,22 @@ describe('SampleDataBanner — legacy sample with no anchor and owner path (#387
   it('does not name owners on a current demo', () => {
     renderBanner({ canRemove: false, sampleDaysStale: 0, ownerNames: ['alice'] });
     expect(screen.queryByText('alice')).not.toBeInTheDocument();
+  });
+});
+
+describe('SampleDataBanner in the read-only demo', () => {
+  it.each([
+    ['stale, as an owner', { canRemove: true, sampleDaysStale: 55 }],
+    ['stale, as a member', { canRemove: false, sampleDaysStale: 55, ownerNames: ['Alex Kim'] }],
+    ['unanchored, as an owner', { canRemove: true, sampleDaysStale: null }],
+    ['unanchored, as a member', { canRemove: false, sampleDaysStale: null }],
+    ['fresh', { canRemove: true, sampleDaysStale: 0 }],
+  ])('offers no action the mode refuses (%s)', (_label, options) => {
+    demoState.isDemoReadOnly = true;
+    renderBanner(options);
+    expect(screen.queryByRole('button')).toBeNull();
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveTextContent('This is sample data.');
+    expect(banner).not.toHaveTextContent(/shift|remove|reload|owner/i);
   });
 });
