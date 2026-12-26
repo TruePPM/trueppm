@@ -79,8 +79,10 @@ export function useBoardSprintScope(
         : resolveDefault(sprints),
     [defaultInUrl, urlSprintId, defaultLoading, allTasksFor, projectId, resolveDefault, sprints],
   );
-  // `none` ("in no sprint") is a filter, not a sprint the board can be scoped to.
-  const noSprint = !defaultInUrl && urlSprintId === SPRINT_NONE;
+  // `none` ("in no sprint") is a filter, not a sprint the board can be scoped to. It reads as
+  // All tasks on both boards: a link to an unsprinted task must not leave the default sprint
+  // scope, or a sprint id nothing matches, hiding the card it points at.
+  const noSprint = urlSprintId === SPRINT_NONE;
   const selectedSprintId = noSprint ? null : (urlSprintId ?? appliedDefault);
   const selectedSprint = useMemo(
     () => sprints.find((s) => s.id === selectedSprintId) ?? null,

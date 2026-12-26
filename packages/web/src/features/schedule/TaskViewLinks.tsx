@@ -40,7 +40,10 @@ export function TaskViewLinks({ task, projectId }: { task: Task; projectId: stri
   const go = (to: string) => (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
-    requestLeave(() => void navigate(to));
+    // Navigate a task later: the guard first closes the drawer, which makes the view it
+    // leaves rewrite `?task=` for the route it is on at that moment. Pushed in the same
+    // tick, that rewrite lands on the destination and drops its `#task-` hash.
+    requestLeave(() => void setTimeout(() => void navigate(to), 0));
   };
 
   return (

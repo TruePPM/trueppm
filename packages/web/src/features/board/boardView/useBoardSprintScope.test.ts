@@ -144,3 +144,18 @@ describe('useBoardSprintScope — default kept out of the URL', () => {
     expect(mount('sprint=none').hook.result.current.selectedSprintId).toBeNull();
   });
 });
+
+describe('useBoardSprintScope — sprint=none on the v1 board', () => {
+  it('reads as All tasks, not as a sprint id nothing matches', () => {
+    mockSprints = [sprint('s1', 'ACTIVE')];
+    mockLoading = false;
+    mockError = null;
+    mockDefault = 's1';
+    const { result } = renderHook(() =>
+      useBoardSprintScope('project-1', new URLSearchParams('sprint=none'), vi.fn()),
+    );
+    expect(result.current.selectedSprintId).toBeNull();
+    expect(result.current.sprintStateUnknown).toBe(false);
+    mockDefault = null;
+  });
+});

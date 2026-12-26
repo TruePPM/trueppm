@@ -1258,7 +1258,19 @@ export function ScheduleView() {
   );
   // Mirror the display filters back into the URL so the filtered view is
   // shareable. Booleans are presence-encoded (`?cp=1`); false drops the key.
+  const displayParamsRef = useRef(searchParams);
+  displayParamsRef.current = searchParams;
   useEffect(() => {
+    // A write that changes nothing still navigates, and a navigation drops the
+    // `#task-<id>` hash a deep link arrived with before the scroll has read it.
+    const current = displayParamsRef.current;
+    const wanted = new URLSearchParams(current);
+    const flag = (key: string, on: boolean) => (on ? wanted.set(key, '1') : wanted.delete(key));
+    flag('focus', focusModeEnabled);
+    flag('cp', showCpOnly);
+    if (!shellV2) flag('crit', showCriticalOnly);
+    flag('ms', showMilestonesOnly);
+    if (wanted.toString() === current.toString()) return;
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -4388,6 +4400,21 @@ export function ScheduleView() {
   // where they load, then latches).
   const { hash } = useLocation();
   const handledHashRef = useRef<string | null>(null);
+  // A row under a collapsed summary, or past the shell v2 child cap, is not in
+  // `visibleTasks`, so the scroll below would wait for it forever. Open its ancestors
+  // and exempt it from the cap once per hash; the scroll then finds the row.
+  const expandedForHashRef = useRef<string | null>(null);
+  useEffect(() => {
+    const match = /^#task-(.+)$/.exec(hash);
+    if (!match || expandedForHashRef.current === hash) return;
+    if (visibleTasks.some((t) => t.id === match[1])) return;
+    if (!allTasks.some((t) => t.id === match[1])) return;
+    expandedForHashRef.current = hash;
+    const ancestors = ancestorIdsOf(allTasks, [match[1]]);
+    if (ancestors.length > 0) expand(ancestors);
+    // The shell v2 child cap hides rows too; a scroll target is exempt from it.
+    scrollToTask(match[1]);
+  }, [hash, visibleTasks, allTasks, expand, scrollToTask]);
   useEffect(() => {
     runTaskHashDeepLink({
       hash,

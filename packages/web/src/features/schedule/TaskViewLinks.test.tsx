@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '@/types';
@@ -31,11 +31,13 @@ beforeEach(() => {
 });
 
 describe('TaskViewLinks', () => {
-  it('offers both views from a third view and navigates to the task', () => {
+  it('offers both views from a third view and navigates to the task', async () => {
     renderAt('grid');
     expect(link('Show in Schedule')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: 'Show on Board' }));
-    expect(screen.getByTestId('at')).toHaveTextContent('/projects/p1/board?task=t1&sprint=s1');
+    await waitFor(() =>
+      expect(screen.getByTestId('at')).toHaveTextContent('/projects/p1/board?task=t1&sprint=s1'),
+    );
   });
 
   it('omits the current view', () => {
