@@ -55,8 +55,8 @@ third parties who are not party to this policy.
 
 ## Supported Versions
 
-TruePPM is under active development. **Run the latest 0.5.0 alpha** (0.5.0-alpha.2 as
-of 2026-12-14), not 0.4.0.
+TruePPM is under active development. **Run the latest 0.5.0 alpha** (0.5.0-alpha.3 as
+of 2026-12-25), not 0.4.0.
 
 | Version | Security patches |
 |---------|-----------------|
@@ -116,6 +116,37 @@ If you are unsure which side a given advisory falls on, ask at **security@truepp
 and we will tell you. The maintainer-side rule, the worked edge cases, and the triage of
 every pending fix are in
 [`docs/maintainers/security-release-cadence.md`](docs/maintainers/security-release-cadence.md).
+
+## Security fixes in 0.5.0-alpha.3
+
+0.5.0-alpha.3 carries these security fixes made since `v0.5.0-alpha.2`. The full text of
+each is under "Security" in the `0.5.0-alpha.3` section of [`CHANGELOG.md`](CHANGELOG.md).
+
+- **MCP over HTTP or SSE** authenticates each client with its own `mcp:read` token
+  (`--auth per-client`, the new default there), and calls run as that person. A shared
+  token is refused on a non-loopback `--host`. **Action needed** if you relied on
+  `TRUEPPM_API_TOKEN` on those transports; stdio is unchanged.
+- **Project and program exports** refuse every API token. Run them from a signed-in session.
+- **Task history and the board activity feed** withhold assignee names from readers below
+  project Admin, as the project history does.
+- **Retro carry-over pull** applies the sprint-composition guardrails, so an
+  Owner-escalated block can no longer be skipped that way.
+- **Agent tokens** are served finish causes on the baseline variance read, and
+  `input_hash`, only where they can read the data behind them.
+- **Simulation run history** shows who started a run only to the audience the
+  run-attribution setting allows.
+- **Schedule computation on reads** shares one concurrency bound across more endpoints,
+  and `monte_carlo(deadline=...)` checks its deadline in more phases.
+- **Chart images** for the CloudNativePG operand are pinned by digest.
+
+Dependency advisories cleared: GHSA-6746-99mh-37fc (`axios`), GHSA-rfgr-cjwv-66j6
+(`semver`), GHSA-67xj-gfww-g738 (`postcss-selector-parser`), GHSA-xmww-55xg-h3vc
+(`sqlparse`), GHSA-mc5p-3gj7-h877 (`es-toolkit`), and, in test or docs-build tooling only,
+GHSA-42h4-gpjh-8xhf (`domutils`) and GHSA-wp8c-jm64-5g84 (`parse5`).
+
+**If you run the development stack from source**, update it: `vite` moves from 8.1.6 to 8.4.4
+to clear GHSA-p4f5-76q4-ffq7 (critical), remote code execution through a development server
+that is reachable from the network. The published web image does not run that server.
 
 ## Security fixes in 0.5.0-alpha.2
 

@@ -24,9 +24,9 @@ It's pure Python with just `numpy` underneath — no Django, no web server, no G
 
 > **Which version this page describes.** This is the copy on `main`. It states what
 > the latest stable release, 0.4.0, does in the present tense; anything newer is
-> marked "From 0.5". The 0.5.0a1 and 0.5.0a2 pre-releases (`pip install --pre
-> trueppm-scheduler`) already contain everything marked "From 0.5" except
-> what no tag has yet: the `[Unreleased]` entries of
+> marked "From 0.5". The 0.5.0a3 pre-release (`pip install --pre
+> trueppm-scheduler`) already contains everything marked "From 0.5". 0.5.0a1 and
+> 0.5.0a2 lack the `[0.5.0a3]` entries of
 > [`CHANGELOG.md`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md)
 > (among them `Project.children_map`, `Task.summary_at_day_end`, keyword-only
 > construction of every dataclass, and fixes to FF/SF links between tasks on
@@ -638,7 +638,7 @@ result = schedule(Project(
 
 ### Summary tasks
 
-Through 0.5.0a2, `Project` carries no task hierarchy (the first release after 0.5.0a2 will add one, see below), and
+Through 0.5.0a2, `Project` carries no task hierarchy (0.5.0a3 is the first release with one, see below), and
 `schedule()` has no concept of a summary (phase) row. Every task it is given is scheduled as an ordinary leaf. Pass a phase
 straight in and a 0-duration phase becomes a milestone at the project start, and a
 link from it constrains only its direct successor, not the phase's leaves, with no
@@ -695,7 +695,7 @@ one, with `InvalidScheduleInput`
 [#4437](https://gitlab.com/trueppm/trueppm/-/issues/4437)).
 Called that way, `schedule()` never sees a summary, so it never raises for one.
 
-From the first release after 0.5.0a2, `Project` will also carry the WBS itself, as an optional last field:
+From 0.5 (first in 0.5.0a3), `Project` will also carry the WBS itself, as an optional last field:
 `Project(..., tasks=tasks, dependencies=deps, children_map=children_map)`, with the
 summary rows still in `tasks`. `schedule()` and `monte_carlo()` will then apply it
 through the same `expand_summary_dependencies` before their passes, raise the same
@@ -743,7 +743,7 @@ which are deliberate limitations is on the
 > #4698, #4703, #4704). On 0.4.0, read the `[0.4.0]` section of
 > [`CHANGELOG.md`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md)
 > and the README at the `scheduler-v0.4.0` tag; the 0.5 changes are the
-> `[0.5.0a1]` and `[Unreleased]` entries there (`[0.5.0a2]` carries no library change).
+> `[0.5.0a1]` and `[0.5.0a3]` entries there (`[0.5.0a2]` carries no library change).
 
 **Units and calendars**
 
@@ -1058,7 +1058,7 @@ a ceiling only decides which inputs are refused.
 This package is **`Development Status :: 4 - Beta`** as of 0.4.0b1: the public
 API may still change before 1.0. **Pin an exact version** rather than a range. This copy of the page is for
 the line `main` is on, so its pin is the latest pre-release, which carries everything marked
-"From 0.5" except the `[Unreleased]` changelog entries; the latest stable release is 0.4.0 (`==0.4.0`):
+"From 0.5"; the latest stable release is 0.4.0 (`==0.4.0`):
 
 ```
 trueppm-scheduler==0.5.0a3
