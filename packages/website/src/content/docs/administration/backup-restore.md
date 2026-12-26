@@ -198,11 +198,11 @@ docker compose -f docker-compose.prod.yml run --rm --no-deps \
 `--no-deps` stops this from restarting `db`'s own dependencies (it has none,
 but it is harmless-by-habit on every service). The `db` image's entrypoint only
 runs its Postgres bootstrap logic when the container's command starts with
-`postgres` or a flag; handing it `bash /scripts/backup.sh` execs that directly
-and never touches `PGDATA`. `postgres:16-alpine` also carries `bash`, `tar`,
-`gzip`, and `find`, everything `backup.sh` needs beyond `pg_dump` itself — this
-whole invocation was run hands-on against the dev stack's `db` service before
-being written down here, not inferred from reading the image.
+`postgres` or a flag. Passing `sh -c '...'` as the command overrides that
+entrypoint behavior, and the `exec` inside it replaces the shell with `bash`
+running `backup.sh`, so the script never touches `PGDATA`. `postgres:16-alpine`
+also carries `bash`, `tar`, `gzip`, and `find`, everything `backup.sh` needs
+beyond `pg_dump` itself.
 
 This keeps every feature the dev-stack invocation has — the tarball, the
 `MANIFEST`, `--keep-daily` pruning, and `--s3-bucket` upload — because it is
