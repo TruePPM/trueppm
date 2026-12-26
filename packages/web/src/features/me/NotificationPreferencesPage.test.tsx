@@ -186,6 +186,23 @@ describe('NotificationPreferencesPage', () => {
     expect(screen.queryByText('task.became_critical')).toBeNull();
   });
 
+  it('labels the accepted-or-rejected notice and leaves it as an ordinary switch', () => {
+    useNotificationPreferences.mockReturnValue({
+      preferences: [...PREFERENCES, pref(30, 'sprint.scope_change_decided', 'in_app', true)],
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <MemoryRouter>
+        <NotificationPreferencesPage />
+      </MemoryRouter>,
+    );
+    const cells = screen.getAllByRole('switch', {
+      name: 'In-app notifications for When a task you added to a sprint is accepted or rejected',
+    });
+    expect(cells[0]).toBeEnabled();
+  });
+
   it('renders the unmutable sprint-commitment in-app rows as disabled "Always on" cells', () => {
     useNotificationPreferences.mockReturnValue({
       preferences: [

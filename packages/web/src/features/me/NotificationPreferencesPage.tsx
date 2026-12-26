@@ -138,6 +138,11 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When a change to a sprint commitment awaits your decision',
     example: '“3 commitment changes awaiting your decision in Sprint 4”',
   },
+  // Sent to whoever added a task to a running sprint. An ordinary, mutable row.
+  'sprint.scope_change_decided': {
+    title: 'When a task you added to a sprint is accepted or rejected',
+    example: '“A task you added to Sprint 4 was rejected by Sam Lee”',
+  },
   'sprint.commitment_at_risk': {
     title: 'When committed work is at risk of missing the sprint end',
     example: '“2 committed tasks at risk of missing the end of Sprint 4”',

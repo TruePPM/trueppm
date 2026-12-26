@@ -135,6 +135,12 @@ class NotificationEventType(models.TextChoices):
         "sprint.scope_change_requested",
         "A change to a sprint commitment awaits a decision",
     )
+    # The answer to the request above, sent to whoever added the task to the running
+    # sprint. An ordinary contributor signal: in-app ON, email opt-in OFF, mutable.
+    SPRINT_SCOPE_CHANGE_DECIDED = (
+        "sprint.scope_change_decided",
+        "A task you added to a sprint was accepted or rejected",
+    )
     SPRINT_COMMITMENT_AT_RISK = (
         "sprint.commitment_at_risk",
         "Committed tasks are now expected to finish after the sprint ends",
@@ -544,6 +550,8 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
     # (UNMUTABLE_IN_APP_EVENTS); email opt-in OFF like every other contributor signal.
     (NotificationEventType.SPRINT_SCOPE_CHANGE_REQUESTED, NotificationChannel.IN_APP, True),
     (NotificationEventType.SPRINT_SCOPE_CHANGE_REQUESTED, NotificationChannel.EMAIL, False),
+    (NotificationEventType.SPRINT_SCOPE_CHANGE_DECIDED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.SPRINT_SCOPE_CHANGE_DECIDED, NotificationChannel.EMAIL, False),
     (NotificationEventType.SPRINT_COMMITMENT_AT_RISK, NotificationChannel.IN_APP, True),
     (NotificationEventType.SPRINT_COMMITMENT_AT_RISK, NotificationChannel.EMAIL, False),
     # #2964 — an amend to committed work. In-app ON so the people whose plan
