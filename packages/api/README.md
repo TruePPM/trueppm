@@ -126,12 +126,12 @@ Pin an exact release the same way you'd pin any other PyPI package:
 # pyproject.toml
 [project]
 dependencies = [
-    "trueppm-api==0.5.0a2",
+    "trueppm-api==0.5.0a3",
 ]
 ```
 
 ```bash
-pip install "trueppm-api[c]==0.5.0a2"
+pip install "trueppm-api[c]==0.5.0a3"
 ```
 
 `import trueppm_api; trueppm_api.__version__` reflects the installed distribution
@@ -147,7 +147,7 @@ portfolio-governance apps without forking the OSS backend.
 ## Versioning and releases
 
 **The version number tracks the whole TruePPM platform release, not this package
-independently.** `0.5.0a2` on PyPI corresponds to git tag `v0.5.0-alpha.2` in the
+independently.** `0.5.0a3` on PyPI corresponds to git tag `v0.5.0-alpha.3` in the
 [trueppm-suite](https://gitlab.com/trueppm/trueppm) monorepo — the same release
 that produced the `api`/`web` Docker images and the Helm chart at that version.
 There is no separate changelog or release cadence for `trueppm-api` alone; see the

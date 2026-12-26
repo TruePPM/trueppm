@@ -1061,7 +1061,7 @@ the line `main` is on, so its pin is the latest pre-release, which carries every
 "From 0.5" except the `[Unreleased]` changelog entries; the latest stable release is 0.4.0 (`==0.4.0`):
 
 ```
-trueppm-scheduler==0.5.0a2
+trueppm-scheduler==0.5.0a3
 ```
 
 Pre-releases (such as a beta or release candidate) install only when you pass

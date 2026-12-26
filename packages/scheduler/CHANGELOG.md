@@ -16,6 +16,10 @@ change between releases. Pin an exact version (e.g.
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [0.5.0a3] - 2026-12-25
+
 Upgrading from 0.4? The changes you have to act on are collected, with a before and an after, on the [upgrade guide](https://docs.trueppm.com/embedding/upgrade-from-0-4/).
 
 ### Changed
@@ -1496,7 +1500,8 @@ _No library-facing changes in this release._
 - Cycle detection that names the offending task IDs (`CyclicDependencyError`).
 - CLI: `trueppm-scheduler schedule` / `trueppm-scheduler monte-carlo`.
 
-[Unreleased]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.5.0a2...main
+[Unreleased]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.5.0a3...main
+[0.5.0a3]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.5.0a2...scheduler-v0.5.0a3
 [0.5.0a2]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.5.0a1...scheduler-v0.5.0a2
 [0.5.0a1]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0...scheduler-v0.5.0a1
 [0.4.0]: https://gitlab.com/trueppm/trueppm/-/compare/scheduler-v0.4.0rc2...scheduler-v0.4.0
