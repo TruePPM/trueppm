@@ -1776,8 +1776,8 @@ the API to one replica for that upgrade.
 
 Demo mode (`demo.enabled`) adds a `post-install,post-upgrade` hook Job that
 runs `migrate_locked`, including the advisory-lock wait described above, before re-seeding the
-sample project and share links. Helm does **not** wait for the api
-Deployment to become `Ready` before firing that hook, so on every demo
+sample project and share links. Without `--wait`, Helm does **not** wait for
+the api Deployment to become `Ready` before firing that hook, so on a demo
 install or upgrade the hook's own `migrate` initContainer can genuinely
 contend for the advisory lock against the api Deployment's init container —
 and `migrate_locked`'s default wait for that lock is up to ten minutes (after
@@ -1806,9 +1806,9 @@ release `failed` while the pods are already serving the new version; the
 hook Job itself keeps running and is only cleaned up by the next upgrade's
 `before-hook-creation` policy.
 
-**Do not add `--atomic`** for a demo-mode upgrade. `--atomic` turns a hook
-failure into an automatic rollback, which — per the [Helm
-rollback](#helm-rollback) skew window below, stacked on top of the stall this
+**Do not add `--atomic`** (`--rollback-on-failure` in Helm 4) for a demo-mode
+upgrade. It turns a hook failure into an automatic
+rollback, which — per the [Helm rollback](#helm-rollback) skew window below, stacked on top of the stall this
 section describes — leaves the deployment in a worse, harder-to-diagnose
 state than a `failed` release that a human then re-runs. Re-run only after the
 seed Job has finished, because a re-run deletes a Job that is still running.

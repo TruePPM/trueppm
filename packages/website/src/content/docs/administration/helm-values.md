@@ -970,7 +970,7 @@ link, because the demo has no accounts and the app's login form could never succ
 | `demo.shareToken.schedule` | `""` | Pinned token for the schedule link, and the target of the `/` redirect. **Required** when enabled. Letters, digits, `-` and `_` only — anything else is rejected at render time because the token is written into the nginx config. The generator command below always satisfies this. |
 | `demo.shareToken.board` | `""` | Pinned token for the board link. **Required** when enabled, must differ from the schedule token, and follows the same character rule. |
 | `demo.backoffLimit` | `2` | Seed Job retries. Exhaustion fails the release deliberately — a demo without data is broken. |
-| `demo.activeDeadlineSeconds` | `840` | Kills a hung install/upgrade seed hook. Sized between `migrate_locked`'s database wait plus lock wait (120s + 600s by default; the database wait ships in 0.5, and 0.4 defaults this value to `720`) and the `--timeout 15m` recommended below — see [Demo-mode upgrades](/getting-started/upgrade/#demo-mode-upgrades---wait-and-the-seed-hook-timeout). Without it a stuck hook could outlast Helm's default 5-minute `--timeout`, which already marks the release `failed` after the api/web/worker Deployments have rolled. |
+| `demo.activeDeadlineSeconds` | `840` | Kills a hung install/upgrade seed hook. Sized between `migrate_locked`'s database wait plus lock wait (120s + 600s by default; the database wait ships in 0.5, and 0.4 defaults this value to `720`) and the `--wait --timeout 15m` recommended for demo installs — see [Demo-mode upgrades](/getting-started/upgrade/#demo-mode-upgrades---wait-and-the-seed-hook-timeout). Without it a stuck hook could outlast Helm's default 5-minute `--timeout`, which already marks the release `failed` after the api/web/worker Deployments have rolled. |
 | `demo.resources` | see `values.yaml` | Requests/limits for the short-lived seed Job (and the reset CronJob's pod). |
 | `demo.reset.enabled` | `false` (`true` in `values-demo.yaml`) | Adds a CronJob that re-runs the install hook's seed on a schedule so the sample's dates do not age. Off by default because it is destructive on a timer. Inert while `demo.enabled` is false. |
 | `demo.reset.schedule` | `0 8 * * *` | Five-field cron, or an `@hourly`, `@daily`, `@weekly`, `@monthly` or `@yearly` macro, in the CronJob controller's time zone (UTC on managed clusters). Anything else is rejected at render time. Once a day by default (#4151) — the reset's job is mainly re-anchoring the sample's dates (ADR-1197 D9), and the interactive mode's write refusal already leaves little else for it to clean up. While `demo.interactive` is true this value also reaches the api pod as `TRUEPPM_DEMO_RESET_SCHEDULE`, surfaced on `GET /api/v1/edition/` as `demo_reset_schedule` so the shell's demo bar can state "resets daily at HH:MM UTC" from it. Raise the reset alert thresholds below if you lengthen it. |
@@ -991,16 +991,26 @@ The last line is required from 0.4.0-beta.4: without it the chart refuses to ren
 Replace `cloudflared` with the namespace your tunnel client runs in; the exposure notes
 below explain why and cover a tunnel running on the host.
 
-This command prints nothing until the seed Job finishes, even without `--wait`,
-and Helm gives up after 5 minutes by default, so add `--timeout 15m`. To check on
-it, see [Watching a first install](/administration/deployment/#watching-a-first-install);
-the seed pod also shows `Init:0/1` while its own `migrate` step runs.
+Add `--wait --timeout 15m` to this command. Helm prints nothing until the seed
+Job finishes, with or without `--wait`, and by default gives up after 5 minutes.
+To follow the install, see
+[Watching a first install](/administration/deployment/#watching-a-first-install).
+The seed pod shows `Init:0/1` during its image pull and its own `migrate` step.
 
-If Helm times out, do not rerun until the seed Job has finished, because a rerun
-deletes a Job that is still running. Wait for it with
-`kubectl wait --for=condition=complete job/trueppm-demo-seed --timeout=15m`.
-Then rerun with the same share tokens (`helm get values trueppm` prints them).
-The command above would generate new ones, which changes the share URLs.
+If Helm times out, run `kubectl get job trueppm-demo-seed` before you rerun:
+
+- **No such Job:** Helm timed out before starting it. Wait until the pods are
+  Ready.
+- **Still running:** a rerun would delete it. Wait for it with
+  `kubectl wait --for=condition=complete job/trueppm-demo-seed --timeout=15m`.
+- **`Failed`:** read its log first, with
+  `kubectl logs job/trueppm-demo-seed` (add `-c migrate` if the migrations
+  failed). If the pod is gone, `kubectl describe job trueppm-demo-seed` shows
+  why it failed.
+
+Then rerun with `helm upgrade --install` and the same arguments, including the
+same share tokens (`helm get values trueppm` prints them). Running the command
+above again would generate new tokens, which changes the share URLs.
 
 :::danger[Never enable this against real data]
 `demo.enabled` runs `load_sample_project` on every install **and every upgrade**, which
