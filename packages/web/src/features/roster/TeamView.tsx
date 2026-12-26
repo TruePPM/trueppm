@@ -26,7 +26,7 @@ export function TeamView() {
     ].join(' ');
 
   return (
-    <div className="flex flex-col flex-1 overflow-hidden">
+    <div className="flex h-full flex-col overflow-hidden">
       {/* Sub-navigation */}
       <nav
         aria-label="Team sub-view"

@@ -347,10 +347,14 @@ function railLayout(isDrawer: boolean, sidebarWidth: number) {
       isDrawer ? 'w-[248px]' : '',
     ].join(' '),
     bodyClass: [
-      'flex flex-1 flex-col min-h-0',
-      isDrawer ? 'overflow-y-auto overflow-x-hidden' : '',
+      // Scrolls on desktop too: the pinned tiers and the getting-started card
+      // outgrow a short window, and the aside itself clips.
+      'flex flex-1 flex-col min-h-0 overflow-y-auto overflow-x-hidden',
     ].join(' '),
-    tierWrapperClass: isDrawer ? 'contents' : 'relative flex min-h-0 flex-1 flex-col',
+    tierWrapperClass: isDrawer
+      ? 'contents'
+      : // The floor keeps the tier usable once a short window makes the body scroll.
+        'relative flex min-h-0 flex-1 flex-col [@media(max-height:700px)]:min-h-24',
     tierNavClass: [
       'px-2 pb-2',
       // Desktop: this tier is the scroll region and grows to fill. In the
@@ -619,8 +623,9 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
             as ONE region (`overflow-y-auto`) so the inlined Programs tree in Tier 3
             — which is `shrink-0` and would otherwise overflow the `overflow-hidden`
             aside with no way to reach the lower items (#1688) — is reachable. On
-            desktop it is a transparent flex passthrough: Tier 2 owns its own scroll
-            and Tier 3 is the fixed bottom bar with its Browse popover. */}
+            desktop Tier 2 owns its own scroll and Tier 3 sits below it; the column
+            itself scrolls only once a short window leaves Tier 2 at its floor
+            (#5545). */}
         <div className={rail.bodyClass}>
           {/* Tier 1 — You: identity + the personal destinations. Renders collapsed
               too (ADR-0979 §2): "is anything waiting for me" is one of the three

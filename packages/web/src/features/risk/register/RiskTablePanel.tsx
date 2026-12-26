@@ -80,7 +80,7 @@ export function RiskTablePanel({
   const hasScrollRight = useHasScrollRight(scrollEl);
 
   return (
-    <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+    <div className="flex-1 min-w-0 flex flex-col overflow-y-auto">
       {/* Loading */}
       {isLoading && (
         <div role="status" className="flex flex-col gap-1" aria-label="Loading risks" aria-busy="true">

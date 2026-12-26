@@ -540,11 +540,15 @@ export function UnscheduledGutter({
         // here covers every control in the tray.
         onFocus={() => { focusWasInsideRef.current = true; }}
         onBlur={() => { focusWasInsideRef.current = false; }}
-        className="flex-shrink-0 border-t-2 border-neutral-border bg-neutral-surface-sunken"
+        // Gives up height to the split pane above in a short window, down to the
+        // header plus a couple of rows; the list below scrolls (rule 354).
+        className={`flex flex-col border-t-2 border-neutral-border bg-neutral-surface-sunken ${
+          collapsed ? 'flex-shrink-0' : 'min-h-[108px]'
+        }`}
       >
         {/* Header strip */}
         <div
-          className="flex items-center h-11"
+          className="flex shrink-0 items-center h-11"
           style={{ paddingLeft: taskListWidth }}
         >
           <span className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary px-4">
@@ -646,7 +650,7 @@ export function UnscheduledGutter({
         {/* Two-section tray — one scroll container, sticky sub-headers (rule 132) */}
         {!collapsed && (
           <div
-            className="overflow-y-auto"
+            className="min-h-0 overflow-y-auto"
             style={{
               maxHeight: Math.min(totalCount * 36 + 80, 360),
               paddingLeft: taskListWidth,

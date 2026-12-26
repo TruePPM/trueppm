@@ -24,6 +24,7 @@ import { SettingsHotkey } from './useSettingsHotkey';
 import { PinMigration } from './PinMigration';
 import { FeedbackDialogHost } from './FeedbackDialogHost';
 import { useHelpShortcut } from '@/hooks/useHelpShortcut';
+import { useResetScrollOnPathname } from '@/hooks/useResetScrollOnPathname';
 import { useShortcutsModalStore } from '@/stores/shortcutsModalStore';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { CreateDispatcher } from './CreateDispatcher';
@@ -36,6 +37,9 @@ import { useBlockerOffline } from '@/features/blocker/offline/useBlockerOffline'
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 export function AppShell() {
+  // `<main>` outlives routes, so a scrolled page would hand its offset to the next.
+  const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
+  useResetScrollOnPathname(mainEl);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const hamburgerRef = useRef<HTMLButtonElement>(null);
 
@@ -168,6 +172,7 @@ export function AppShell() {
               (WCAG 2.4.3, #2200) without adding a Tab stop; outline-none keeps
               the whole content region from flashing a focus ring when it does. */}
           <main
+            ref={setMainEl}
             id="main-content"
             tabIndex={-1}
             className="flex-1 min-w-0 overflow-auto bg-app-canvas outline-none"
