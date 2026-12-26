@@ -70,7 +70,13 @@ _ARG_VALUES: dict[str, Any] = {
     "quantity": "early_start",
     "ref": "PLAT-T-10",
     "kind": "project",
+    "provider": "github",
+    "cursor": "opaque",
+    "page_size": 10,
 }
+
+#: A name that means something else on one tool.
+_TOOL_ARG_VALUES: dict[str, dict[str, Any]] = {"list_my_assets": {"kind": "link"}}
 
 
 def _spec() -> dict[str, Any]:
@@ -115,7 +121,8 @@ async def _sent_requests(
             names.append(tool.name)
             registered = server._tool_manager.get_tool(tool.name)
             assert registered is not None
-            kwargs = {k: _ARG_VALUES[k] for k in registered.parameters["properties"]}
+            values = {**_ARG_VALUES, **_TOOL_ARG_VALUES.get(tool.name, {})}
+            kwargs = {k: values[k] for k in registered.parameters["properties"]}
             await registered.fn(**kwargs)
     finally:
         await client.aclose()
