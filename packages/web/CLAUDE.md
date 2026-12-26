@@ -199,6 +199,7 @@ These rules are enforced at review time. Violations block merge.
 452. **A compute-heavy read (the carve-out from 444) counts down on a 429 and never auto-retries; a refresh dims, never skeletons.** → [rule](../../docs/design/invariants/452-compute-heavy-reads-count-down-and-dim.md)
 482. **An offline-capable write (time entry, My Work status) sets `networkMode: 'always'` and queues through `lib/pwa/offlineWrites.ts` into the persistent outbox, never TanStack's in-memory pause; a surface that says "saves offline" shows each write's Pending → Synced state from `useOutboxStore`.** → [rule](../../docs/design/invariants/482-an-offline-capable-write-queues-in-the-persistent-outbox.md)
 497. **Route and panel code splits use `lazyWithPreload`, never `React.lazy`, so a loaded chunk shows no skeleton; a likely next page names its `preload` group.** → [rule](../../docs/design/invariants/497-route-and-panel-code-splits-use-lazywithpreload.md)
+496. **The project and program shells own page scroll: the outlet box is `ShellScrollBody`, never `overflow-hidden`; a page that wants a fixed layout sets `h-full` and scrolls inside.** → [rule](../../docs/design/invariants/496-the-project-and-program-shell-owns-page-scroll.md)
 
 ## Motion
 

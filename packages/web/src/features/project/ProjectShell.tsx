@@ -13,9 +13,11 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { classifyQueryError } from '@/lib/queryErrorKind';
 import { ProjectSampleIndicator } from './ProjectSampleIndicator';
 import { RecalculatingBadge } from './RecalculatingBadge';
+import { ShellScrollBody } from '@/components/ShellScrollBody';
 
 /**
- * The ProjectShell's own frame — the full-height column and its scroll-locked body.
+ * The ProjectShell's own frame — the full-height column, a pinned header and the one
+ * scrolling body every project page is rendered into (`ShellScrollBody`).
  *
  * Exported so the key-route boundary (ADR-1237 UX §3) can paint exactly this frame,
  * empty, while a key URL resolves: the shell skeleton, with no spinner and no blank
@@ -31,7 +33,7 @@ export function ProjectShellFrame({
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {header}
-      <div className="flex-1 min-h-0 overflow-hidden">{children}</div>
+      <ShellScrollBody>{children}</ShellScrollBody>
     </div>
   );
 }

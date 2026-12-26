@@ -44,7 +44,7 @@ function isoWeekToSunday(weekLabel: string): string {
  */
 export function ResourcesHeatmapSkeleton({ cols: _cols }: { cols: number }) {
   return (
-    <div className="rounded-card border border-neutral-border overflow-hidden">
+    <div className="shrink-0 rounded-card border border-neutral-border overflow-hidden">
       {/* Header row skeleton */}
       <div className="h-9 bg-neutral-surface-sunken border-b border-neutral-border motion-safe:animate-pulse" />
       {/* Person rows skeleton */}
@@ -167,7 +167,7 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
       {/* ------------------------------------------------------------------ */}
       {/* Mobile sparkline list (< md)                                        */}
       {/* ------------------------------------------------------------------ */}
-      <div className="md:hidden space-y-px rounded-card border border-neutral-border overflow-hidden">
+      <div className="md:hidden shrink-0 space-y-px rounded-card border border-neutral-border overflow-hidden">
         {resources.map((resource) => {
           // Booked with no capacity has no percent to rank, so it leads when no week is over 100.
           const noCapacityWeek = resource.util.findIndex(
