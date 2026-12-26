@@ -991,6 +991,11 @@ The last line is required from 0.4.0-beta.4: without it the chart refuses to ren
 Replace `cloudflared` with the namespace your tunnel client runs in; the exposure notes
 below explain why and cover a tunnel running on the host.
 
+This command prints nothing until the seed Job finishes, even without `--wait`,
+and Helm gives up after 5 minutes by default, so add `--timeout 15m`. To check on
+it, see [Watching a first install](/administration/deployment/#watching-a-first-install);
+the seed pod also shows `Init:0/1` while its own `migrate` step runs.
+
 :::danger[Never enable this against real data]
 `demo.enabled` runs `load_sample_project` on every install **and every upgrade**, which
 deletes the demo projects it previously created and re-seeds them. That is what stops a

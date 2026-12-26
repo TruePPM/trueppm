@@ -25,6 +25,12 @@ helm install trueppm packages/helm \
   --set persistence.media.accessMode=ReadWriteOnce
 ```
 
+The pods take a while to start on a first install, and with `--wait` Helm prints
+nothing until they are Ready. See
+[Watching a first install](https://docs.trueppm.com/administration/deployment/#watching-a-first-install) for how to
+follow it, which states are normal, and what to do if Helm times out. It applies to
+every install command in this file.
+
 `TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true` is the no-object-store choice, and
 it needs somewhere to write: the pods run with `readOnlyRootFilesystem`, so
 without `persistence.media.enabled=true` there is no writable attachment path and
@@ -272,6 +278,9 @@ helm install trueppm ./packages/helm \
 
 Replace `cloudflared` in the last line with the namespace your tunnel client runs in;
 without that line the chart refuses to render (see the NetworkPolicy note below).
+
+This command prints nothing until the seed Job finishes, so add `--timeout 15m`
+(see [Watching a first install](https://docs.trueppm.com/administration/deployment/#watching-a-first-install)).
 
 The links are printed by the hook Job and are also derivable from the tokens:
 `<baseUrl>/share/schedule/<token>` and `<baseUrl>/share/board/<token>`. To re-read

@@ -440,6 +440,13 @@ From a clone, use `packages/helm` in place of the `oci://…` reference and
 `--version`. For the bundled-datastore evaluation install, pass only
 `-f my-values.yaml`.
 
+As written, the command returns once Kubernetes has accepted the objects, while
+the pods are still starting. If you add `--wait`, Helm prints nothing until the
+pods are Ready. On a first install that silence is expected, because the images
+are pulled and every database migration runs first. Add `--timeout 15m` with it,
+since Helm's default is 5 minutes. See
+[Watching a first install](#watching-a-first-install).
+
 If anything required is still missing, the install's own output says so: the
 chart's post-install notes name the exact keys the app will refuse to start
 without, and `helm upgrade --reuse-values` fixes it without a reinstall.
@@ -489,6 +496,60 @@ kubectl get secret trueppm-trueppm-connection -n trueppm \
 kubectl get pods -n trueppm
 # All pods should be Running / Completed
 ```
+
+### Watching a first install
+
+This applies to `helm install` and `helm upgrade --install` alike. With `--wait`,
+Helm prints nothing after the chart reference and digest until the pods are
+Ready. Watch from a second shell. The names below assume the release `trueppm`
+in the namespace `trueppm`:
+
+```bash
+kubectl get pods -n trueppm -w
+
+# Progress of the database migrations
+kubectl logs -n trueppm deploy/trueppm-api -c migrate -f
+```
+
+Name the container with `-c migrate`. With `--all-containers`, `kubectl` reaches
+a container that has not started and reports `PodInitializing`, which looks like
+an error. With more than one api pod, `deploy/trueppm-api` picks one of them, so
+check the others by pod name.
+
+These states are normal on a first install:
+
+| What you see | What it is waiting for |
+|---|---|
+| `Pending`, `ContainerCreating` or `PodInitializing` | Scheduling, volumes and image pulls |
+| api pod `Init:0/3`, then `Init:1/3` and `Init:2/3` | Three steps in order: `migrate` (the database, then the migrations), `bootstrap` (the admin account) and `collectstatic` |
+| Celery worker and beat `Init:0/1` | Their `wait-for-migrations` step, until the api pod's migrations finish |
+| `migrate` log: `Waiting for the database: ...` | PostgreSQL to accept connections, for up to 120 seconds |
+| `migrate` log: `Waiting for the migration advisory lock…` | Another pod to finish migrating, for up to 600 seconds |
+| Worker or beat log: `migrations not applied yet` | The same migrations. A connection error above it is expected while PostgreSQL starts |
+| `is waiting to start: PodInitializing` from `kubectl logs` | An earlier init container to finish |
+| api pod `Running` but `0/1` | The readiness check |
+
+:::note[Ships in 0.5]
+The `wait-for-migrations` step and the database wait ship in 0.5. On 0.4 the
+worker and beat pods have no init container, and `migrate` exits on a refused
+connection and is restarted.
+:::
+
+**Slow or stuck?** A slow install keeps moving: pod states advance and the
+`migrate` log adds `Applying ...` lines. One long migration can leave the last
+line unchanged for a while, and the waiting messages can reach the log late. A
+stuck install shows `ImagePullBackOff`, `CrashLoopBackOff` or `Init:Error`, a
+restart count that keeps climbing, a pod that stays `Pending`, or a log line
+starting `Refusing to start:` or `The database was still unavailable`. For any
+of those, see
+[A pod never becomes ready](/administration/troubleshooting/#a-pod-never-becomes-ready-or-migrations-are-pending).
+
+**If Helm times out** while migrations are still running, do not uninstall. Helm
+marks the release `failed`, but the pods stay and keep working. Wait until they
+are Ready, then run the same command again. If you ran `helm install`, change it
+to `helm upgrade --install` with the same arguments, because a second
+`helm install` is refused. Do not add `--atomic`, which removes a first install
+that times out.
 
 ### Verifying image and chart signatures
 

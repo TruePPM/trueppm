@@ -197,6 +197,9 @@ helm install trueppm packages/helm \
   --set persistence.media.accessMode=ReadWriteOnce
 ```
 
+The pods take a while to start the first time, and with `--wait` Helm prints nothing
+until they are Ready. See [Watching a first install](https://docs.trueppm.com/administration/deployment/#watching-a-first-install).
+
 That gets you a running instance on the bundled PostgreSQL and Valkey, with
 attachments on a local claim (`TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true` plus
 `persistence.media`) — fine to evaluate, not to keep data in. `ReadWriteOnce` is

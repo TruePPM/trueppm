@@ -1797,8 +1797,9 @@ The default `demo.activeDeadlineSeconds` rises from `720` to `840` in 0.5. If yo
 pin it at `720`, or upgrade with `--reuse-values`, raise it to `840`.
 :::
 
-Without `--wait`, Helm does not block on the hook at all, so a slow seed
-races the Deployments silently. With the default `--timeout`, a lock wait
+Without `--wait`, Helm starts the hook without first waiting for the
+Deployments, then still waits for the seed Job to finish. With the default
+`--timeout`, a lock wait
 anywhere near ten minutes can outlast Helm's patience — but by then the api,
 web, and worker Deployments have **already been applied**, so Helm marks the
 release `failed` while the pods are already serving the new version; the
