@@ -70,11 +70,15 @@ export function DemoProjectSwitcher() {
             kind: 'action' as const,
             id: p.id,
             label: p.name,
-            // Land on the Schedule, not the lens-aware index redirect: the demo's
+            // An agile project has no schedule in its workflow, so it opens on its
+            // board. Otherwise land on the Schedule, not the lens-aware index redirect: the demo's
             // whole first-screen argument is about the schedule, and bouncing a
             // switcher pick through `ProjectIndexRedirect` would send a visitor
             // whose lens resolves to Board somewhere they did not ask to go.
-            onSelect: () => void navigate(`/projects/${p.id}/schedule`),
+            onSelect: () =>
+              void navigate(
+                `/projects/${p.id}/${p.effectiveMethodology === 'AGILE' ? 'board' : 'schedule'}`,
+              ),
           })),
         },
       ]}

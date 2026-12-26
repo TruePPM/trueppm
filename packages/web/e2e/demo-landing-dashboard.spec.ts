@@ -182,6 +182,7 @@ const SIBLING_PROJECT = {
   estimation_mode: 'open',
   agile_features: true,
   methodology: 'AGILE',
+  effective_methodology: 'AGILE',
   program_detail: { id: PROGRAM_ID, name: 'Atlas Platform Launch', sample_days_stale: null },
 };
 
@@ -406,5 +407,18 @@ test.describe('Demo lands on the Dashboard (#4505)', () => {
       timeout: 10_000,
     });
     await expect(page.getByText(/No (active )?sprints?/i)).toHaveCount(0);
+  });
+
+  test('an agile project carries no drag hint and no "Try it" to the Schedule', async ({
+    page,
+  }) => {
+    await setup(page);
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/`, SIBLING_PROJECT);
+    await json(page, `**/api/v1/projects/${SIBLING_ID}/presence/`, []);
+    await page.goto(`/projects/${SIBLING_ID}/sprints`);
+    const bar = page.getByRole('complementary', { name: 'Demo mode' });
+    await expect(bar.getByTestId('demo-project-switcher')).toContainText('Platform Core');
+    await expect(page.getByTestId('demo-tips-try')).toHaveCount(0);
+    await expect(page.getByRole('note', { name: 'Demo tips' })).toHaveCount(0);
   });
 });

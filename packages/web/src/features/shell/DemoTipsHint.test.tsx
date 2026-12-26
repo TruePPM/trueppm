@@ -8,6 +8,8 @@ const ctx = vi.hoisted(() => ({
   projectId: 'p-mt' as string | undefined,
   navigate: vi.fn(),
   pathname: '/projects/p-mt/overview',
+  methodology: 'HYBRID' as string,
+  loaded: true,
 }));
 
 vi.mock('react-router', async (orig) => ({
@@ -18,7 +20,14 @@ vi.mock('react-router', async (orig) => ({
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => ctx.projectId }));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
-    data: { id: 'p-mt', name: 'Migration Tooling', program_detail: { id: 'g1' } },
+    data: ctx.loaded
+      ? {
+          id: 'p-mt',
+          name: 'Migration Tooling',
+          program_detail: { id: 'g1' },
+          effective_methodology: ctx.methodology,
+        }
+      : undefined,
   }),
 }));
 vi.mock('@/hooks/useProgramProjects', () => ({
@@ -36,6 +45,8 @@ describe('DemoTipsHint landing on the Dashboard (#4505)', () => {
     ctx.navigate.mockReset();
     ctx.projectId = 'p-mt';
     ctx.pathname = '/projects/p-mt/overview';
+    ctx.methodology = 'HYBRID';
+    ctx.loaded = true;
     useDemoTipsStore.setState({
       state: 'step1',
       target: null,
@@ -58,6 +69,28 @@ describe('DemoTipsHint landing on the Dashboard (#4505)', () => {
     fireEvent.click(screen.getByTestId('demo-tips-try'));
     expect(ctx.navigate).not.toHaveBeenCalled();
     expect(useDemoTipsStore.getState().authorHandoff).toBe(false);
+  });
+
+  it.each(['step1', 'step2', 'dismissed'] as const)(
+    'renders nothing on an agile project (%s)',
+    (step) => {
+      ctx.methodology = 'AGILE';
+      useDemoTipsStore.setState({ state: step });
+      const { container } = render(<DemoTipsHint />);
+      expect(container.querySelector('button, a, [role="note"]')).toBeNull();
+    },
+  );
+
+  it('offers "Try it" on a waterfall project', () => {
+    ctx.methodology = 'WATERFALL';
+    render(<DemoTipsHint />);
+    expect(screen.getByTestId('demo-tips-try')).toBeInTheDocument();
+  });
+
+  it('offers nothing until the project is known', () => {
+    ctx.loaded = false;
+    render(<DemoTipsHint />);
+    expect(screen.queryByTestId('demo-tips-try')).toBeNull();
   });
 
   it('consumeAuthorHandoff is one-shot', () => {

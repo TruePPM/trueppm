@@ -57,6 +57,11 @@ export function DemoTipsHint() {
   // name (the seed's one fixture coupling) and withdrawn when absent — never a dead link.
   const sprintsTarget = (siblings ?? []).find((p) => p.name === 'Platform Core');
 
+  // Both steps teach the schedule drag, which an agile project leaves out of its
+  // workflow, so the hint (and its "Tips" restore) is withheld there. It is also
+  // withheld until the project is known, so "Try it" can never outrun the answer.
+  if (projectId && (!project || project.effective_methodology === 'AGILE')) return null;
+
   if (state === 'dismissed') {
     return (
       <button
