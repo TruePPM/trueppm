@@ -83,6 +83,13 @@ describe('ProgramScheduleLiveSync — per-project close codes (#4375)', () => {
     );
   }
 
+  it('mounts no channel in the read-only demo, which refuses the ticket POST', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['edition'], { demo_read_only: true });
+    mount(['proj-a'], qc);
+    expect(MockWebSocket.instances).toHaveLength(0);
+  });
+
   it('coalesces events from every member project into one refetch per window (#2839)', () => {
     const qc = new QueryClient();
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');

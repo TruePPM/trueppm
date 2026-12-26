@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/authStore';
+import { useDemoMode } from '@/hooks/useDemoMode';
 import { fetchWsTicket } from '@/api/wsTicket';
 import { WS_CLOSE_FORBIDDEN, WS_CLOSE_UNAUTHENTICATED } from '@/stores/wsConnectionStore';
 import { fullJitterDelay } from '@/lib/reconnectBackoff';
@@ -282,6 +283,9 @@ export interface ProgramScheduleLiveSyncProps {
  */
 export function ProgramScheduleLiveSync({ programId, projectIds }: ProgramScheduleLiveSyncProps) {
   const queryClient = useQueryClient();
+  // The read-only demo refuses the ticket POST every channel starts with, so no
+  // socket could connect; mounting one would only retry forever (as ProjectShell).
+  const { isDemoReadOnly } = useDemoMode();
   // ONE debounce for every member project's socket (#2839). Each refetch is a
   // merged CPM pass on the server, rate-limited per account; a per-channel timer
   // let N busy projects send N refetches per window, so the page's ceiling grew
@@ -322,7 +326,7 @@ export function ProgramScheduleLiveSync({ programId, projectIds }: ProgramSchedu
   );
   return (
     <>
-      {projectIds.map((projectId) => (
+      {(isDemoReadOnly ? [] : projectIds).map((projectId) => (
         <MemberProjectScheduleChannel
           key={projectId}
           projectId={projectId}

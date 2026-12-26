@@ -9,6 +9,7 @@
  * Renders nothing.
  */
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDemoMode } from '@/hooks/useDemoMode';
 import { usePinMigration } from '@/hooks/usePinMigration';
 
 export function PinMigration() {
@@ -16,6 +17,8 @@ export function PinMigration() {
   // Gate on a resolved user: every POST is authenticated, so running before the
   // session is known would spend the one-shot migration on a burst of 401s and
   // then stamp the sentinel as if it had succeeded.
-  usePinMigration(!!user);
+  // The read-only demo refuses every pin POST, and the visitor asked for none.
+  const { isDemoReadOnly, isLoading: demoLoading } = useDemoMode();
+  usePinMigration(!!user && !demoLoading && !isDemoReadOnly);
   return null;
 }

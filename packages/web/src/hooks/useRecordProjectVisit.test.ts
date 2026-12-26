@@ -25,7 +25,7 @@ describe('useRecordProjectVisit', () => {
     renderHook(() => useRecordProjectVisit('p1'));
 
     await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
-    expect(postMock).toHaveBeenCalledWith('/projects/p1/visit/', {});
+    expect(postMock).toHaveBeenCalledWith('/projects/p1/visit/', {}, { demoRefusalHandled: true });
   });
 
   it('does not ping when there is no projectId', () => {
@@ -56,7 +56,11 @@ describe('useRecordProjectVisit', () => {
     rerender('p2');
 
     await waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
-    expect(postMock).toHaveBeenLastCalledWith('/projects/p2/visit/', {});
+    expect(postMock).toHaveBeenLastCalledWith(
+      '/projects/p2/visit/',
+      {},
+      { demoRefusalHandled: true },
+    );
   });
 
   it('swallows a failed ping without throwing', async () => {
