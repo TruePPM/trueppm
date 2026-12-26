@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
@@ -7,6 +7,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useShellStore } from '@/stores/shellStore';
 import { useShortcutsModalStore } from '@/stores/shortcutsModalStore';
 import { useHelpShortcut } from '@/hooks/useHelpShortcut';
+import { useResetScrollOnPathname } from '@/hooks/useResetScrollOnPathname';
 import { useBlockerOffline } from '@/features/blocker/offline/useBlockerOffline';
 import { ToastHost } from '@/components/Toast';
 import { SlipReasonDialog } from '@/components/dialog/SlipReasonDialog';
@@ -51,6 +52,9 @@ const RAIL_EXPAND_MIN_WIDTH = 1280;
  * Everything inside the sheet queries its own container, not the viewport.
  */
 export function AppShell2() {
+  // `<main>` outlives routes, so a scrolled page would hand its offset to the next.
+  const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
+  useResetScrollOnPathname(mainEl);
   const bp = useBreakpoint();
   const wide = useMinWidth(RAIL_EXPAND_MIN_WIDTH);
   const userCollapsed = useShellStore((s) => s.sidebarCollapsed);
@@ -114,6 +118,7 @@ export function AppShell2() {
             <DemoModeBar />
             <ContextHeader2 />
             <main
+              ref={setMainEl}
               id="main-content"
               tabIndex={-1}
               className="min-h-0 min-w-0 flex-1 overflow-auto outline-none"

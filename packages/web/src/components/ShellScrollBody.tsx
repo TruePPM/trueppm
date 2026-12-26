@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router';
+import { useEffect, useState, type ReactNode } from 'react';
+
+import { useResetScrollOnPathname } from '@/hooks/useResetScrollOnPathname';
 
 interface ShellScrollBodyProps {
   /** False where the child owns its scroll region (program Settings, `SettingsShell`). */
@@ -61,16 +62,8 @@ function useOverflowsY(el: HTMLElement | null): boolean {
  */
 export function ShellScrollBody({ scroll = true, children }: ShellScrollBodyProps) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const { pathname } = useLocation();
   const overflows = useOverflowsY(scroll ? el : null);
-
-  // Layout effect: it runs before the incoming page's passive effects, so a page
-  // that scrolls itself to an anchor on mount still wins.
-  useLayoutEffect(() => {
-    if (!el) return;
-    el.scrollTop = 0;
-    el.scrollLeft = 0;
-  }, [el, pathname]);
+  useResetScrollOnPathname(el);
 
   return (
     <div

@@ -7,7 +7,7 @@
 **How to apply.**
 
 1. A new page does nothing: ordinary flow content scrolls in the shell. A page that wants a fixed layout (canvas, split pane, sticky toolbar with its own list) sets `h-full` on its root, which resolves to exactly the shell's box, and scrolls inside it, so no second scrollbar appears. An intermediate layout (a tab shell such as `TeamView`) must also be `h-full`, or its children's `h-full` resolves against an indefinite height.
-2. The box outlives child routes, so it resets its offset on a pathname change only. Query and hash changes keep the reader's place.
+2. The box outlives child routes, so it resets its offset on a pathname change only. Query and hash changes keep the reader's place. The app shells' `<main id="main-content">` outlives routes too and resets the same way; use `hooks/useResetScrollOnPathname` for any scroll box that wraps an outlet.
 3. It takes `tabIndex={0}` only while it overflows (rule 360), with a `focus-visible` outline rather than rule 360's `focus:` ring: here the region is the whole page, and a `focus:` ring would outline the page on every click on blank space.
 4. A shell whose child owns its scroller (program Settings, `SettingsShell`) passes `scroll={false}`.
 

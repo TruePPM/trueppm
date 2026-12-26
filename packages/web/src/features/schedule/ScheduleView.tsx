@@ -5187,7 +5187,9 @@ export function ScheduleView() {
   ];
 
   const mainView = (() => (
-    <div className="flex flex-col h-full overflow-hidden">
+    // Scrolls only when the window is too short for the toolbar, the split pane's
+    // floor and the docked strips together; otherwise the split pane absorbs it.
+    <div className="flex flex-col h-full overflow-x-hidden overflow-y-auto">
       <h1 className="sr-only">Schedule</h1>
       {shellV2 ? (
         <ScheduleToolbarV2
@@ -7963,6 +7965,13 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     );
   }
 
+  // What the outline holds below its last row: the append footer, and the room
+  // kept clear for the v2 grid footer. The canvas spacer carries the same
+  // height, or the scroll sync pulls the outline back before its end is reached.
+  const outlineTailHeight = outlineRendered
+    ? (onAppendTaskAtEnd ? rowHeight : 0) + (props.gridFooter ? 32 : 0)
+    : 0;
+
   return (
     <>
       {/* A methodology flip to AGILE hides Schedule from the nav
@@ -7987,7 +7996,9 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         />
       )}
       <div
-        className="relative flex flex-1 overflow-hidden"
+        // The floor keeps rows and bars on screen when a docked tray would
+        // otherwise take the whole column (rule 354(c)).
+        className="relative flex flex-1 min-h-32 overflow-hidden"
         ref={setTimelineContainer}
         onClickCapture={onOutlineClickCapture}
       >
@@ -8114,7 +8125,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
               style={{
                 width: totalCanvasWidth > 0 ? totalCanvasWidth : '100%',
                 minWidth: '100%',
-                height: chartHeaderHeight + visibleTasks.length * rowHeight,
+                height: chartHeaderHeight + visibleTasks.length * rowHeight + outlineTailHeight,
                 position: 'relative',
               }}
             >
