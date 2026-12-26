@@ -473,6 +473,7 @@ def notify_scope_change_decided(
                     project_id__in={project_id for project_id, _ in groups},
                     user_id__in={user_id for _, user_id in groups},
                     is_deleted=False,
+                    project__is_deleted=False,
                 ).values_list("project_id", "user_id")
             )
             verb = "accepted" if accepted else "rejected"
