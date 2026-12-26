@@ -549,9 +549,9 @@ example on a very slow first migration or a `migrate` that keeps failing.
 that command. Check the log with `docker compose logs api`, fix the cause if the
 log shows one, then run `docker compose up -d` again.
 
-**On a first install, rule out a normal start.** `Init:0/3` on the api pod,
-`Init:0/1` on the worker and beat pods, and `Waiting for the database` are all
-expected for a while, with or without `--wait`. See
+**On a first install, rule out a normal start.** `Init:0/3` on the api pod is
+expected for a while, with or without `--wait`. So are, from 0.5, `Init:0/1` on
+the worker and beat pods and `Waiting for the database` in the `migrate` log. See
 [Watching a first install](/administration/deployment/#watching-a-first-install)
 for how to tell slow from stuck.
 

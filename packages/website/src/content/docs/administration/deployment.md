@@ -509,9 +509,12 @@ kubectl get pods -n trueppm -w
 
 # Progress of the database migrations
 kubectl logs -n trueppm deploy/trueppm-api -c migrate -f
+
+# From 0.5: what the Celery worker is waiting for (for beat, use celery-beat)
+kubectl logs -n trueppm deploy/trueppm-celery-worker -c wait-for-migrations
 ```
 
-Name the container with `-c migrate`. With `--all-containers`, `kubectl` reaches
+Name the container with `-c`. With `--all-containers`, `kubectl` reaches
 a container that has not started and reports `PodInitializing`, which looks like
 an error. With more than one api pod, `deploy/trueppm-api` picks one of them, so
 check the others by pod name.
@@ -537,19 +540,29 @@ connection and is restarted.
 
 **Slow or stuck?** A slow install keeps moving: pod states advance and the
 `migrate` log adds `Applying ...` lines. One long migration can leave the last
-line unchanged for a while, and the waiting messages can reach the log late. A
-stuck install shows `ImagePullBackOff`, `CrashLoopBackOff` or `Init:Error`, a
-restart count that keeps climbing, a pod that stays `Pending`, or a log line
-starting `Refusing to start:` or `The database was still unavailable`. For any
-of those, see
-[A pod never becomes ready](/administration/troubleshooting/#a-pod-never-becomes-ready-or-migrations-are-pending).
+line unchanged for a while, and the waiting messages can reach the log late.
+These mean it is stuck:
+
+- `ImagePullBackOff`: see
+  [Image pull failure](/administration/troubleshooting/#image-pull-failure).
+- A pod that stays `Pending`, or `CreateContainerConfigError` (usually a missing
+  Secret): run `kubectl describe pod -n trueppm <pod>` and read the events.
+- `CrashLoopBackOff`, `Init:Error`, a restart count that keeps climbing, or a log
+  line starting `Refusing to start:` or (from 0.5)
+  `The database was still unavailable`: see
+  [A pod never becomes ready](/administration/troubleshooting/#a-pod-never-becomes-ready-or-migrations-are-pending).
+
+On 0.4 a few `migrate` restarts while PostgreSQL starts are normal. They mean
+stuck only if they continue after the PostgreSQL pod is Ready.
 
 **If Helm times out** while migrations are still running, do not uninstall. Helm
 marks the release `failed`, but the pods stay and keep working. Wait until they
 are Ready, then run the same command again. If you ran `helm install`, change it
 to `helm upgrade --install` with the same arguments, because a second
 `helm install` is refused. Do not add `--atomic`, which removes a first install
-that times out.
+that times out. In demo mode, read
+[Public read-only demo mode](/administration/helm-values/#public-read-only-demo-mode)
+before you rerun.
 
 ### Verifying image and chart signatures
 

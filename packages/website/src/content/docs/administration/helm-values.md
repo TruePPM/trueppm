@@ -996,6 +996,12 @@ and Helm gives up after 5 minutes by default, so add `--timeout 15m`. To check o
 it, see [Watching a first install](/administration/deployment/#watching-a-first-install);
 the seed pod also shows `Init:0/1` while its own `migrate` step runs.
 
+If Helm times out, do not rerun until the seed Job has finished, because a rerun
+deletes a Job that is still running. Wait for it with
+`kubectl wait --for=condition=complete job/trueppm-demo-seed --timeout=15m`.
+Then rerun with the same share tokens (`helm get values trueppm` prints them).
+The command above would generate new ones, which changes the share URLs.
+
 :::danger[Never enable this against real data]
 `demo.enabled` runs `load_sample_project` on every install **and every upgrade**, which
 deletes the demo projects it previously created and re-seeds them. That is what stops a

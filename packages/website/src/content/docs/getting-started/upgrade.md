@@ -1810,7 +1810,8 @@ hook Job itself keeps running and is only cleaned up by the next upgrade's
 failure into an automatic rollback, which — per the [Helm
 rollback](#helm-rollback) skew window below, stacked on top of the stall this
 section describes — leaves the deployment in a worse, harder-to-diagnose
-state than a `failed` release that a human then re-runs.
+state than a `failed` release that a human then re-runs. Re-run only after the
+seed Job has finished, because a re-run deletes a Job that is still running.
 
 ### Helm rollback
 
