@@ -13,6 +13,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { openCommandPalette, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { DEFAULT_USER } from './fixtures/api-mocks';
 
 const FEED = {
   results: [
@@ -127,7 +128,56 @@ test.describe('My Assets — personal surface (#1980, ADR-0428)', () => {
  * Reaching My Assets without typing its URL (#5568). Shell v2 has no rail row for
  * the page, so the command palette and the My Work header link are the routes.
  */
-async function setupOnMyWork(page: Page, { shellV2 }: { shellV2: boolean }): Promise<void> {
+const HEADER_DATA = {
+  empty: { tasks: [], dueToday: 0, todayMinutes: 0, weekMinutes: 0 },
+  // Everything the header can show: the project facet (two projects), the blocked
+  // chip, the logged-time chip and a two-clause subline.
+  populated: {
+    tasks: [headerTask('a', 'Payments platform migration', false), headerTask('b', 'Alpha', true)],
+    dueToday: 12,
+    todayMinutes: 95,
+    weekMinutes: 1475,
+  },
+};
+
+function headerTask(id: string, projectName: string, isBlocked: boolean) {
+  return {
+    id: `task-${id}`,
+    short_id: `PRJ-0${id}`,
+    name: `Task ${id}`,
+    project_id: `proj-${id}`,
+    project_name: projectName,
+    program_id: null,
+    program_name: null,
+    program_color: null,
+    sprint_id: null,
+    sprint_name: null,
+    status: 'IN_PROGRESS',
+    story_points: 3,
+    remaining_points: 2,
+    due: '2026-05-30',
+    due_source: 'planned',
+    is_critical: true,
+    group: 'upcoming',
+    is_blocked: isBlocked,
+    blocked_reason: isBlocked ? 'Waiting on access' : '',
+    blocker_type: '',
+    blocked_age_seconds: null,
+    server_version: 1,
+    url: `/projects/proj-${id}/schedule?task=task-${id}`,
+  };
+}
+
+const LONG_NAME = 'Alexandria Montgomery-Featherstonehaugh';
+
+async function setupOnMyWork(
+  page: Page,
+  {
+    shellV2,
+    data = HEADER_DATA.empty,
+    displayName,
+  }: { shellV2: boolean; data?: (typeof HEADER_DATA)['populated' | 'empty']; displayName?: string },
+): Promise<void> {
   if (shellV2) {
     await page.addInitScript(() => {
       localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
@@ -135,21 +185,22 @@ async function setupOnMyWork(page: Page, { shellV2 }: { shellV2: boolean }): Pro
   }
   await setupAuth(page);
   await setupCatchAll(page);
-  await setupApiMocks(page);
+  await setupApiMocks(page, {
+    user: displayName ? { ...DEFAULT_USER, display_name: displayName } : undefined,
+  });
   await page.route('**/api/v1/assets/**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FEED) }),
   );
-  // An empty task list: the header link must be there anyway.
   await page.route('**/api/v1/me/work/**', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        results: [],
+        results: data.tasks,
         next: null,
         previous: null,
         active_sprints: [],
-        due_today_count: 0,
+        due_today_count: data.dueToday,
       }),
     }),
   );
@@ -166,7 +217,12 @@ async function setupOnMyWork(page: Page, { shellV2 }: { shellV2: boolean }): Pro
     },
     'me/time-entries/**': {
       results: [],
-      totals: { by_day: {}, by_cell: {}, today_minutes: 0, week_minutes: 0 },
+      totals: {
+        by_day: {},
+        by_cell: {},
+        today_minutes: data.todayMinutes,
+        week_minutes: data.weekMinutes,
+      },
       submission: {
         week_start: '2026-02-23',
         submitted: false,
@@ -200,6 +256,34 @@ async function setupOnMyWork(page: Page, { shellV2 }: { shellV2: boolean }): Pro
   });
 }
 
+/** Header height with the link laid out and removed, measured in one frame. */
+async function measureHeader(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  return page.evaluate(async () => {
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const link = document.querySelector<HTMLElement>('main header a[href="/me/assets"]')!;
+    const header = link.closest('header')!;
+    const text = (link.firstElementChild ?? link).getBoundingClientRect();
+    const target = link.getBoundingClientRect();
+    const hit = document.elementFromPoint(text.x + text.width / 2, text.y + text.height / 2);
+    const overflow = () => header.scrollWidth - header.clientWidth;
+    const withLink = header.getBoundingClientRect().height;
+    const overflowWithLink = overflow();
+    link.style.display = 'none';
+    const withoutLink = header.getBoundingClientRect().height;
+    const overflowWithoutLink = overflow();
+    link.style.display = '';
+    return {
+      extra: withLink - withoutLink,
+      textClickable: link.contains(hit),
+      targetWidth: target.width,
+      targetHeight: target.height,
+      // A difference, not zero: a wide chip cluster can overflow on its own.
+      extraOverflow: overflowWithLink - overflowWithoutLink,
+    };
+  });
+}
+
 async function expectOnMyAssets(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/me\/assets$/);
   await expect(page.getByRole('heading', { name: 'My Assets' })).toBeVisible({ timeout: 10_000 });
@@ -218,33 +302,65 @@ test.describe('My Assets — reached from the app (#5568)', () => {
     });
   }
 
-  test('My Work header link on desktop, without making the header taller', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await setupOnMyWork(page, { shellV2: true });
-    const link = page.getByRole('main').getByRole('link', { name: 'My Assets' });
-    await expect(link).toBeVisible();
+  const cases = [
+    { label: 'empty list', data: HEADER_DATA.empty, displayName: undefined },
+    { label: 'populated header', data: HEADER_DATA.populated, displayName: undefined },
+    { label: 'populated header, long name', data: HEADER_DATA.populated, displayName: LONG_NAME },
+  ];
+  for (const shellV2 of [true, false]) {
+    for (const { label, data, displayName } of cases) {
+      const shell = shellV2 ? 'v2' : 'v1';
+      test(`My Work header link adds no header height (shell ${shell}, ${label})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await setupOnMyWork(page, { shellV2, data, displayName });
+        const main = page.getByRole('main');
+        const link = main.getByRole('link', { name: 'My Assets' });
+        await expect(link).toBeVisible();
+        if (data.tasks.length > 0) {
+          await expect(main.getByLabel('Filter by project')).toBeVisible();
+          await expect(
+            main.getByRole('button', { name: 'Filter to 1 blocked task' }),
+          ).toBeVisible();
+          await expect(main.getByRole('img', { name: /this week$/ })).toBeVisible();
+        }
 
-    const header = page.locator('header', { has: page.getByRole('heading', { level: 1, name: /Good / }) });
-    const withLink = (await header.boundingBox())!.height;
-    // A CSS locator: once hidden, the link leaves the accessibility tree.
-    const node = header.locator('a[href="/me/assets"]');
-    await node.evaluate((el: HTMLElement) => (el.style.display = 'none'));
-    const withoutLink = (await header.boundingBox())!.height;
-    await node.evaluate((el: HTMLElement) => (el.style.display = ''));
-    expect(withLink).toBe(withoutLink);
+        // Every 16px: where the header wraps depends on fonts, so a few fixed
+        // widths can step right over the band that matters.
+        const failures: string[] = [];
+        for (let width = 768; width <= 1920; width += 16) {
+          const m = await measureHeader(page, width);
+          if (m.extra !== 0) failures.push(`${width}px: header ${m.extra}px taller`);
+          if (m.extraOverflow !== 0) failures.push(`${width}px: overflows ${m.extraOverflow}px`);
+          if (!m.textClickable) failures.push(`${width}px: link text covered`);
+          if (m.targetWidth < 44 || m.targetHeight < 44) failures.push(`${width}px: small target`);
+        }
+        expect(failures).toEqual([]);
 
-    await link.click();
-    await expectOnMyAssets(page);
-  });
+        await link.click();
+        await expectOnMyAssets(page);
+      });
+    }
+  }
 
   test('My Work header link on a phone has a 44px target', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await setupOnMyWork(page, { shellV2: true });
+    await setupOnMyWork(page, { shellV2: true, data: HEADER_DATA.populated });
     const link = page.getByRole('main').getByRole('link', { name: 'My Assets' });
-    await expect(link).toBeInViewport();
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('main').getByLabel('Filter by project')).toBeVisible();
     const box = (await link.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.width).toBeGreaterThanOrEqual(44);
+    // The whole target is the link's: nothing is painted over its top or bottom.
+    const owned = await link.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.top + 1, r.bottom - 1].every((y) =>
+        el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
+      );
+    });
+    expect(owned).toBe(true);
     await link.click();
     await expectOnMyAssets(page);
   });

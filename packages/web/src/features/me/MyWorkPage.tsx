@@ -272,9 +272,26 @@ export function MyWorkPage() {
           <h1 className="font-display text-2xl font-semibold tracking-tight text-neutral-text-primary">
             {greeting(user?.display_name, now)}
           </h1>
-          <p className="text-sm text-neutral-text-secondary">
-            {greetingSubline(dueTodayCount, criticalCount)}
-          </p>
+          <div className="flex flex-wrap items-start gap-x-3 md:flex-nowrap md:gap-x-0">
+            <p className="text-sm text-neutral-text-secondary">
+              {greetingSubline(dueTodayCount, criticalCount)}
+            </p>
+            {/* Your files and links across projects (#5568). Lives in the header so
+                it is there in the loading, error and empty states too. The 44px
+                target grows upward over the headings (nothing to click there), so
+                it never reaches the controls that wrap below. From md up it is also
+                zero-width, so it never changes where the header wraps. */}
+            <div className="flex md:w-0 md:min-w-0">
+              <Link
+                to="/me/assets"
+                className="group -ml-1 -mt-6 inline-flex min-h-11 shrink-0 items-end whitespace-nowrap px-1 text-sm font-medium text-brand-primary focus-visible:outline-none md:-mb-1 md:-mt-5 md:ml-2 md:pb-1"
+              >
+                <span className="rounded-control group-hover:underline group-focus-visible:ring-2 group-focus-visible:ring-brand-primary group-focus-visible:ring-offset-1">
+                  My Assets
+                </span>
+              </Link>
+            </div>
+          </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <MyWorkProjectFacet
@@ -328,14 +345,6 @@ export function MyWorkPage() {
           >
             {dateChip(now)}
           </span>
-          {/* Your files and links across projects (#5568). Lives in the header so
-              it is there in the loading, error and empty states too. */}
-          <Link
-            to="/me/assets"
-            className="inline-flex min-h-11 items-center rounded-control px-1 md:-my-2 text-sm font-medium text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-          >
-            My Assets
-          </Link>
         </div>
       </header>
 
