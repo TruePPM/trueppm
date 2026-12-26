@@ -166,10 +166,20 @@ We would rather you find these here than forty minutes into an evaluation. This 
 ### Production (single server)
 
 ```bash
-cp .env.example .env   # fill in DOMAIN, DB_PASSWORD, REDIS_PASSWORD
+cp .env.example .env
+# Edit .env: DOMAIN, ALLOWED_HOSTS, CERTBOT_EMAIL, DB_PASSWORD, REDIS_PASSWORD,
+# and one attachment-storage choice (the API will not start without it):
+#   TRUEPPM_DEFAULT_FILE_STORAGE + TRUEPPM_S3_BUCKET_NAME, or
+#   TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true
+# SECRET_KEY and INTEGRATION_ENCRYPTION_KEY are also required; leave them empty
+# and the script generates them.
 chmod +x init-prod.sh
-./init-prod.sh         # generates SECRET_KEY, obtains TLS cert, starts the stack
+./init-prod.sh         # obtains a TLS cert and starts the stack
 ```
+
+Installing from the `v0.4.0` tag? Its `init-prod.sh` needs a two-line edit and you
+must set `INTEGRATION_ENCRYPTION_KEY` yourself; see
+[Installing v0.4.0 with Let's Encrypt](https://docs.trueppm.com/administration/deployment/#installing-v040-with-lets-encrypt).
 
 ### Helm / Kubernetes
 

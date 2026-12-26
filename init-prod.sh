@@ -159,6 +159,80 @@ for _cred in DB_PASSWORD REDIS_PASSWORD; do
 done
 unset _cred
 
+# The value Compose will hand the containers for KEY: the last assignment in
+# .env, including the `export KEY=` and `KEY: value` spellings load_env_file
+# skips. The script's own environment is not consulted, because a variable that
+# is only exported in your shell never reaches a container through env_file.
+env_file_value() {
+  local key="$1" line value="" re
+  re="^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*[=:](.*)$"
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ $re ]] || continue
+    value="${BASH_REMATCH[2]}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    case "$value" in
+      \"*) value="${value#\"}"; value="${value%%\"*}" ;;
+      \'*) value="${value#\'}"; value="${value%%\'*}" ;;
+      \#*) value="" ;;
+      *) value="${value%%[[:space:]]#*}"
+         value="${value%"${value##*[![:space:]]}"}" ;;
+    esac
+  done < .env
+  printf '%s' "$value"
+}
+
+# INTEGRATION_ENCRYPTION_KEY is GENERATED when .env holds no value, and only
+# then: it encrypts stored integration credentials, so replacing an existing one
+# would make them unreadable. A Fernet key is 32 random bytes, URL-safe base64,
+# which needs only the standard library. It is never printed.
+if [[ -z "$(env_file_value INTEGRATION_ENCRYPTION_KEY)" ]]; then
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "ERROR: INTEGRATION_ENCRYPTION_KEY is empty and python3 is not available to generate one." >&2
+    echo "  Set it in .env to 32 random bytes, URL-safe base64 encoded." >&2
+    exit 1
+  fi
+  _key="$(python3 -c 'import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
+  upsert_env_var INTEGRATION_ENCRYPTION_KEY "${_key}"
+  unset _key
+  echo "Generated INTEGRATION_ENCRYPTION_KEY and wrote it to .env (it was empty)."
+  echo "  Back up .env: stored integration credentials cannot be read without this key."
+fi
+
+# Attachment storage is the operator's decision, so this stops rather than
+# choosing. The API refuses to start without one; say so here, before any
+# container runs, instead of only in the api-init log.
+_is_true() {
+  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+    true|on|ok|y|yes|1) return 0 ;;
+  esac
+  return 1
+}
+_storage_ok=false
+_backend="$(env_file_value TRUEPPM_DEFAULT_FILE_STORAGE)"
+case "${_backend}" in
+  ""|django.core.files.storage.FileSystemStorage|django.core.files.storage.filesystem.FileSystemStorage) ;;
+  storages.backends.s3.S3Storage|storages.backends.s3boto3.S3Boto3Storage)
+    [[ -n "$(env_file_value TRUEPPM_S3_BUCKET_NAME)" ]] && _storage_ok=true ;;
+  *) _storage_ok=true ;;
+esac
+# A read-only demo never writes an attachment, and the API skips the check too.
+if _is_true "$(env_file_value TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE)" \
+  || _is_true "$(env_file_value TRUEPPM_DEMO_READ_ONLY)"; then
+  _storage_ok=true
+fi
+if [[ "${_storage_ok}" != true ]]; then
+  echo "ERROR: no attachment storage is configured, and the API will not start without one." >&2
+  echo "  Set ONE of these in .env (see the 'Attachment storage' section of .env.example):" >&2
+  echo "  (a) Object storage (recommended):" >&2
+  echo "        TRUEPPM_DEFAULT_FILE_STORAGE=storages.backends.s3.S3Storage" >&2
+  echo "        TRUEPPM_S3_BUCKET_NAME=<your bucket>" >&2
+  echo "  (b) Local disk on this server (you must back it up):" >&2
+  echo "        TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true" >&2
+  exit 1
+fi
+unset _storage_ok _backend
+
 TLS_MODE="${TLS_MODE:-letsencrypt}"
 
 # ---------------------------------------------------------------------------
@@ -203,12 +277,15 @@ if [[ "${TLS_MODE}" == "letsencrypt" ]]; then
   # see the certbot service in docker-compose.prod.yml, which overrides the
   # authenticator recorded here with `-a webroot`, because by then nginx owns
   # :80 and a standalone renewal could never bind it.
+  #
+  # The image tag is pinned to match the certbot service in
+  # docker-compose.prod.yml: this run writes the renewal lineage that container
+  # reads back. No comment may sit between these backslash-continued lines — it
+  # ends the command early, and docker then gets no image name.
   docker run --rm \
     -p 80:80 \
     -v "$(pwd)/certbot/conf:/etc/letsencrypt" \
     -v "$(pwd)/certbot/www:/var/www/certbot" \
-    # Pinned to match the certbot service in docker-compose.prod.yml (#3228):
-    # this run writes the renewal lineage that container reads back.
     certbot/certbot:v5.7.0 certonly \
       --standalone \
       --email "${CERTBOT_EMAIL}" \
@@ -252,7 +329,13 @@ fi
 # Start the production stack
 # ---------------------------------------------------------------------------
 echo "Starting TruePPM production stack ..."
-docker compose -f docker-compose.prod.yml up -d
+if ! docker compose -f docker-compose.prod.yml up -d; then
+  echo "" >&2
+  echo "ERROR: the stack did not start. The API's startup checks and migrations run in" >&2
+  echo "  api-init; read its log for the reason:" >&2
+  echo "    docker compose -f docker-compose.prod.yml logs api-init" >&2
+  exit 1
+fi
 
 echo ""
 echo "  Stack started. Retrieve the initial admin password with:"

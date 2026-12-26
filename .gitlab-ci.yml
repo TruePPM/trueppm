@@ -1172,6 +1172,7 @@ lint:repo-static:
     - bash scripts/ci/step.sh compose:nginx-shutdown bash scripts/check-compose-nginx-shutdown.sh
     - bash scripts/ci/step.sh mobile:version-pin bash scripts/check-mobile-version.sh --self-test
     - bash scripts/ci/step.sh mobile:version-pin bash scripts/check-mobile-version.sh
+    - bash scripts/ci/step.sh devops:init-prod bash scripts/tests/init-prod.test.sh
     - bash scripts/ci/step.sh demo:readonly-posture bash scripts/check-demo-readonly.sh --self-test
     - bash scripts/ci/step.sh demo:readonly-posture bash scripts/check-demo-readonly.sh
     - bash scripts/ci/step.sh demo:readonly-posture bash scripts/check-demo-compose-secrets.sh --self-test

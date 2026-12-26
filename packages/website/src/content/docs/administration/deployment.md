@@ -1081,7 +1081,10 @@ cd trueppm
 cp .env.example .env
 ```
 
-Generate the three random values `.env` needs. `.env` is read as plain
+Generate the random values `.env` needs. From 0.5, `init-prod.sh` will generate
+`INTEGRATION_ENCRYPTION_KEY` itself when `.env` leaves it empty, and will never
+replace a value you set, so you can skip the third command. Back up `.env`
+either way: stored integration credentials cannot be read without that key. `.env` is read as plain
 `KEY=value` text, so a `$(...)` written inside it is **not** run; it becomes the
 literal value. Run these in your shell and paste each output into the file:
 
@@ -1122,8 +1125,9 @@ TRUEPPM_S3_BUCKET_NAME=trueppm-attachments
 # chart-managed allowlist to lean on. Leave it unset unless you have a reason.
 # TRUEPPM_DJANGO_ADMIN_ENABLED=true
 
-# The bare release version, no "v". Find the current tag on the Releases page:
-# https://gitlab.com/trueppm/trueppm/-/releases
+# The bare release version, no "v". From 0.5, .env.example will ship set to the
+# latest stable release; 0.4.0 ships `latest`, which includes pre-releases, so
+# set it. Releases: https://gitlab.com/trueppm/trueppm/-/releases
 APP_VERSION=<version>
 ```
 
@@ -1156,11 +1160,41 @@ network. If you repoint the stack at an external database, remove that flag from
 the compose file and put `?sslmode=require` on your own URL — the guard is what
 keeps a database hop across the network from falling back to plaintext.
 
+### Installing v0.4.0 with Let's Encrypt
+
+If you installed from the `v0.4.0` tag, edit `init-prod.sh` before you run it
+with the default `TLS_MODE=letsencrypt`. Two comment lines inside its
+`docker run` command end the command early, so the script exits before it
+requests a certificate or starts the stack. No 0.4.1 release is planned. Delete
+the two lines that start `# Pinned to match the certbot service` and
+`# this run writes the renewal lineage`:
+
+```bash
+sed -i.bak \
+  -e '/^    # Pinned to match the certbot service/d' \
+  -e '/^    # this run writes the renewal lineage/d' \
+  init-prod.sh
+```
+
+The `v0.4.0` script also does not check or generate
+`INTEGRATION_ENCRYPTION_KEY` or the attachment-storage choice. Set both in
+`.env` as shown above.
+
+### Run the setup
+
 Run the one-time setup (obtains a TLS certificate and starts the stack):
 
 ```bash
 chmod +x init-prod.sh
 ./init-prod.sh
+```
+
+From 0.5, the script will stop before starting any container when no
+attachment storage is chosen, and if the stack does not come up it will point you
+to the `api-init` log:
+
+```bash
+docker compose -f docker-compose.prod.yml logs api-init
 ```
 
 Retrieve the admin password:
