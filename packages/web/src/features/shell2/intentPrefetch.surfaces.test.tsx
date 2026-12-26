@@ -11,6 +11,7 @@ import { PeoplePage } from '@/features/people/PeoplePage';
 import { UserMenu } from '@/features/shell/UserMenu';
 import { INTENT_DWELL_MS } from '@/hooks/useIntentPrefetch';
 import { setFeatureFlag } from '@/lib/featureFlags';
+import { queryClient as appQueryClient } from '@/lib/queryClient';
 import { useAuthStore } from '@/stores/authStore';
 import { renderWithRouter } from '@/test/utils';
 import { BottomBar2 } from './BottomBar2';
@@ -54,30 +55,42 @@ const requested = () => get.mock.calls.map((c) => c[0]);
 const rest = () => act(async () => void (await vi.advanceTimersByTimeAsync(INTENT_DWELL_MS)));
 
 function mount(ui: ReactElement, path = '/me/work') {
-  const client = new QueryClient();
+  // The app's own defaults: with `staleTime: 0` a read the surface already holds
+  // would be requested again and pass for a prefetch.
+  const client = new QueryClient({ defaultOptions: appQueryClient.getDefaultOptions() });
   return renderWithRouter(<QueryClientProvider client={client}>{ui}</QueryClientProvider>, {
     initialEntries: [path],
   });
 }
 
-/** Press, hover-dwell and focus-dwell must each request `url`, from a cold cache. */
+/** Longer than the app's `staleTime`. */
+const STALE_MS = 61_000;
+
+const gestures = [
+  (node: HTMLElement) => fireEvent.pointerDown(node),
+  (node: HTMLElement) => fireEvent.pointerEnter(node, { pointerType: 'mouse' }),
+  (node: HTMLElement) => fireEvent.focus(node),
+];
+
+/**
+ * Press, hover-dwell and focus-dwell must each request every one of `urls`, on a
+ * client that does not hold them fresh. `age` passes that much time after mount,
+ * for a surface that reads the same data itself.
+ */
 async function expectIntent(
   el: () => HTMLElement,
-  url: string,
+  urls: string | string[],
   render: () => (() => void) | Promise<() => void>,
+  age = 0,
 ) {
-  const gestures = [
-    (node: HTMLElement) => fireEvent.pointerDown(node),
-    (node: HTMLElement) => fireEvent.pointerEnter(node, { pointerType: 'mouse' }),
-    (node: HTMLElement) => fireEvent.focus(node),
-  ];
   for (const gesture of gestures) {
     const unmount = await render();
     await rest();
+    if (age) await act(async () => void (await vi.advanceTimersByTimeAsync(age)));
     get.mockClear();
     gesture(el());
     await rest();
-    expect(requested()).toContain(url);
+    expect(requested()).toEqual(expect.arrayContaining([urls].flat()));
     unmount();
   }
 }
@@ -107,12 +120,32 @@ describe('intent prefetch on the v2 surfaces', () => {
     [/Inbox/, '/me/notifications/', true],
     [/People$/, '/me/people-load/', true],
     [/Agents$/, '/agents/', true],
-    [/Work$/, '/programs/', true],
   ])('rail %s reads %s (collapsed: %s)', async (name, url, collapsed) => {
     await expectIntent(
       link(name),
       url,
       () => mount(<Rail2 collapsed={collapsed} canExpand />).unmount,
+    );
+  });
+
+  // The collapsed rail's flyout holds the program list itself, so intent asks
+  // again only once that copy has aged.
+  it('collapsed rail Work does not request a fresh list again', async () => {
+    mount(<Rail2 collapsed canExpand />);
+    await rest();
+    expect(requested()).toContain('/programs/');
+    get.mockClear();
+    for (const gesture of gestures) gesture(link(/Work$/)());
+    await rest();
+    expect(requested()).not.toContain('/programs/');
+  });
+
+  it('collapsed rail Work refreshes a stale list on intent', async () => {
+    await expectIntent(
+      link(/Work$/),
+      '/programs/',
+      () => mount(<Rail2 collapsed canExpand />).unmount,
+      STALE_MS,
     );
   });
 
@@ -163,7 +196,7 @@ describe('intent prefetch on the v2 surfaces', () => {
   it.each([
     ['My Work', '/me/work/'],
     ['Notifications', '/me/notification-preferences/'],
-    ['Workspace settings', '/workspace/'],
+    ['Workspace settings', ['/workspace/members/', '/workspace/invites/']],
   ])('user menu %s reads %s', async (name, url) => {
     await expectIntent(
       () => screen.getAllByRole('link', { name })[0],

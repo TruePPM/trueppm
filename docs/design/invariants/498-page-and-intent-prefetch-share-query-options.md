@@ -4,6 +4,7 @@
 
 **A read that navigation warms on intent is declared once, as an exported `…QueryOptions()` factory, and both the page's hook and the prefetch build from it with the same initial arguments.** A prefetch under a different key or params does not save a request, it adds one. `hooks/destinationPrefetch.ts` is the list; `hooks/useIntentPrefetch.ts` is the only trigger.
 
+- Warm the read the destination's first visible content waits for. A read the surrounding chrome already observes is held already, so prefetching it saves nothing (`/settings#members` waits for members and invites, not `/workspace/`).
 - A page that changes what it reads on first render (a new default filter, a persisted filter) changes the prefetch in the same commit. Export the default as a constant and use it in both places.
 - Each destination has a key-parity test: prefetch, mount the page's hook on the same client, assert one request (`destinationPrefetch.test.tsx`).
 - Never prefetch a read with `gcTime: 0` (rates, grants), a read the viewer may not have (gate on an already-loaded verdict; never fetch to find out), or a heavy project read.

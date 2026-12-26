@@ -13,7 +13,7 @@ import {
   useProgramAssets,
   useProjectAssets,
 } from '@/features/assets/useAssets';
-import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
+import { useWorkspaceMembers } from '@/features/settings/hooks/useWorkspaceMembers';
 import { localTodayIso, mondayOf } from '@/features/timesheet/weekModel';
 import { queryClient as appQueryClient } from '@/lib/queryClient';
 import { PEOPLE_TAB_PREFETCH, prefetch, railPrefetch, viewPrefetch } from './destinationPrefetch';
@@ -79,7 +79,7 @@ const CASES: ReadonlyArray<[string, Prefetch, () => unknown, number]> = [
     () => useNotificationPreferences(),
     1,
   ],
-  ['Workspace settings', prefetch.workspaceSettings, () => useWorkspaceSettings(), 1],
+  ['Workspace settings', prefetch.workspaceSettings, () => useWorkspaceMembers(), 2],
   [
     'Project assets',
     viewPrefetch('project', 'assets', 'p1')!,
@@ -115,6 +115,17 @@ describe('destination prefetch', () => {
     await run(client);
     await run(client);
     expect(get).toHaveBeenCalledTimes(requests);
+  });
+
+  it('warms each read the Members section waits for, once', async () => {
+    const client = makeClient();
+    await prefetch.workspaceSettings(client);
+    mountOn(client, () => useWorkspaceMembers());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(get.mock.calls.map((c) => c[0] as string).sort()).toEqual([
+      '/workspace/invites/',
+      '/workspace/members/',
+    ]);
   });
 
   it('is silent when the read fails, and the page asks again itself', async () => {

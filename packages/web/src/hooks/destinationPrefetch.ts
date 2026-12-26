@@ -8,7 +8,10 @@
  */
 import { agentsQueryOptions } from '@/features/agents/useAgents';
 import { assetFeedQueryOptions, DEFAULT_ASSET_FILTERS } from '@/features/assets/useAssets';
-import { workspaceSettingsQueryOptions } from '@/features/settings/hooks/useWorkspaceSettings';
+import {
+  workspaceInvitesQueryOptions,
+  workspaceMembersQueryOptions,
+} from '@/features/settings/hooks/useWorkspaceMembers';
 import { INBOX_DEFAULT_CATEGORY, INBOX_DEFAULT_FILTER } from '@/features/shell/notificationFilters';
 import { resolveHomeSurface } from '@/features/shell2/homeModel';
 import type { RailItemKey } from '@/features/shell2/railItems';
@@ -38,8 +41,15 @@ export const prefetch = {
   agents: (c) => c.prefetchQuery(agentsQueryOptions()),
   myWork: (c) => c.prefetchInfiniteQuery(myWorkQueryOptions()),
   notificationPreferences: (c) => c.prefetchQuery(notificationPreferencesQueryOptions()),
-  /** Only for a control already gated on workspace admin. */
-  workspaceSettings: (c) => c.prefetchQuery(workspaceSettingsQueryOptions()),
+  /**
+   * Only for a control already gated on workspace admin. The link lands on
+   * `#members`, which waits for these two; the user menu already holds `/workspace/`.
+   */
+  workspaceSettings: (c) =>
+    Promise.all([
+      c.prefetchQuery(workspaceMembersQueryOptions()),
+      c.prefetchQuery(workspaceInvitesQueryOptions()),
+    ]),
 } satisfies Record<string, Prefetch>;
 
 /** The People tabs that have a prefetch, by view key. Rates and Grants never do. */

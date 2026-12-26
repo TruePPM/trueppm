@@ -1,4 +1,4 @@
-import { useQuery, queryOptions } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type {
   AttachmentsOverridePolicy,
@@ -105,21 +105,12 @@ function mapSettings(raw: WorkspaceSettingsRaw): WorkspaceSettings {
   };
 }
 
-/**
- * The read behind {@link useWorkspaceSettings}.
- * Shared by the page's hook and the intent prefetch so the key and params cannot
- * drift apart: a prefetch under another key adds a request and saves nothing.
- */
-export function workspaceSettingsQueryOptions() {
-  return queryOptions({
+export function useWorkspaceSettings() {
+  return useQuery({
     queryKey: ['workspace-settings'],
     queryFn: async () => {
       const res = await apiClient.get<WorkspaceSettingsRaw>('/workspace/');
       return mapSettings(res.data);
     },
   });
-}
-
-export function useWorkspaceSettings() {
-  return useQuery(workspaceSettingsQueryOptions());
 }
