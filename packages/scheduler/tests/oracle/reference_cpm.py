@@ -168,7 +168,9 @@ Progress rules modeled (ADR-0132, ADR-0136; #4633)
   non-working run before it, and not clamped below on the project start's day unless
   the milestone has an SF link into it, which takes no project-start reading (#4218,
   #4220; ADR-0136's #4684 note; ruling awaiting confirmation, #5407)
-  (:func:`_signed_off_milestone`). The hand-backs are inputs: the generators draw
+  (:func:`_signed_off_milestone`). On the project start's day that midnight keeps the
+  reading the caller's ``live_link_at_day_end`` names, for a zero-lag link into another
+  milestone (:func:`_signed_off_link_reads_start`). The hand-backs are inputs: the generators draw
   them, they are not taken from an engine run.
 
 Not modeled, and refused by :func:`reference_schedule` rather than answered:
@@ -288,6 +290,9 @@ class RefProject:
     # only there too: the instant a milestone signed off at the start of its day links
     # from, clamped (:func:`_signed_off_milestone`).
     live_link_on: dict[str, date] = field(default_factory=dict)
+    # The milestones whose handed-back link instant the previous run read as the end of a
+    # day (``Task.live_link_at_day_end``), read with ``live_link_on``.
+    live_link_at_day_end: frozenset[str] = frozenset()
 
     def calendar_of(self, tid: str) -> RefCalendar:
         """The calendar ``tid`` works on: its registry entry, else the project's."""
@@ -736,6 +741,26 @@ def _signed_off_at_day_end(project: RefProject, tid: str) -> bool:
     return day is not None and project.live_day_end_on.get(tid) == day
 
 
+def _signed_off_link_reads_start(project: RefProject, tid: str) -> bool:
+    """Is the link instant of completed milestone ``tid`` read as a day start?
+
+    What a zero-lag link into another milestone takes from it (#4079). It is the pin's
+    own edge, except on the project start's day: a live milestone the project start alone
+    holds is shown at the start of that day while its successors measure from the point
+    its links gave it (#4225), with that point's own reading, so there the caller's
+    ``live_link_at_day_end`` decides. An SF-linked milestone takes no project-start
+    reading (#4218), and a hand-back clamped down to the recorded day is that day's start.
+    """
+    if _signed_off_at_day_end(project, tid):
+        return False
+    day = _recorded_day(project, tid)
+    hand_back = project.live_link_on.get(tid)
+    if day is None or hand_back is None or hand_back > day or _sf_linked(project, tid):
+        return True
+    on_start_day = day == start_at_or_after(project.start, project.calendar_of(tid))
+    return not (on_start_day and tid in project.live_link_at_day_end)
+
+
 def _signed_off_milestone(project: RefProject, tid: str) -> tuple[date, date]:
     """A completed milestone with recorded actuals: its instant and its link instant.
 
@@ -877,16 +902,17 @@ def _floor_link(
     start. That is the one choice that is non-decreasing in the proposal, so a
     slipping predecessor never moves the successors earlier (#4883). Below the
     project start, when ``floor`` is the project start's day, the proposal keeps its
-    own instant (the project start only bounds where a milestone is shown, #4225).
+    own instant and reading (the project start only bounds where a milestone is shown,
+    #4225) — on that day's own midnight too, where only the readings differ.
     """
     raw = proposal[0]
-    if raw >= floor:
-        return None
     cal = project.calendar_of(tid)
     if not _sf_linked(project, tid):
         base = start_at_or_after(project.start, cal)
-        if raw < base and base == floor:
+        if raw <= base and base == floor:
             return proposal
+    if raw >= floor:
+        return None
     earliest = last_working_on_or_before(floor - ONE_DAY, cal) + ONE_DAY
     if earliest >= floor:
         return None
@@ -1441,6 +1467,9 @@ def reference_schedule(project: RefProject) -> RefResult:
     links_from: dict[str, Span] = {}
     shown: dict[str, date] = {}
     reads_start: dict[str, bool] = {}
+    # The reading of each milestone's *link* instant, which a zero-lag link into another
+    # milestone keeps; it leaves ``reads_start`` only on a signed-off one.
+    link_reads: dict[str, bool] = {}
     for tid in order:
         if is_complete(project, tid):
             early[tid], start = _pinned(project, tid)
@@ -1449,11 +1478,13 @@ def reference_schedule(project: RefProject) -> RefResult:
                 shown[tid] = early[tid][0]
                 # The start of its pinned day, unless signed off at the end (#5017).
                 reads_start[tid] = not _signed_off_at_day_end(project, tid)
+                link_reads[tid] = _signed_off_link_reads_start(project, tid)
             continue
         if is_instant(project, tid):
             instant, link, reads_start[tid] = _place_live_milestone(
-                project, tid, links_from, reads_start
+                project, tid, links_from, link_reads
             )
+            link_reads[tid] = reads_start[tid]
             early[tid] = (instant, instant)
             links_from[tid] = (link, link)
             shown[tid] = _shown_instant(project, tid, instant)

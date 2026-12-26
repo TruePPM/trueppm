@@ -577,6 +577,23 @@ class TestTaskFlag:
         )
         assert self._row(client, project, "bare") == (True, True, *HALF)
 
+    def test_an_estimate_beside_tracked_work_in_an_ended_baseline_is_reported(
+        self, client: APIClient, project: Project
+    ) -> None:
+        """The one estimate only the tracked half can report. Undated work answers to no
+        ended baseline of its own, but it still counts on the day the tracked work starts."""
+        person = _person(project, "Ann")
+        yesterday = timezone.localdate() - timedelta(days=1)
+        _baseline(person.user, 50, None, yesterday)
+        _load(project, person, "0.1", yesterday, yesterday)
+        assert self._row(client, project, "work-Ann") == (False, False, None, None)
+        Task.objects.create(
+            project=project, name="bare", assignee=person.user, status=TaskStatus.IN_PROGRESS
+        )
+        # 1.1 is over a full-time person as well, so only a roster of 2 leaves it to the baseline.
+        ProjectResource.objects.filter(resource=person).update(units_override=Decimal("2"))
+        assert self._row(client, project, "work-Ann") == (True, True, *HALF)
+
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("role", [Role.OWNER, Role.MEMBER])

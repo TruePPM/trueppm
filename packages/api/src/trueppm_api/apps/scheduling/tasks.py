@@ -1502,9 +1502,10 @@ load-bearing.
 
 Deliberately the same set the write-back persists, so "this row changed", "this row
 needs to be written" (#4096) and "this row needs to ship in the delta" are the same
-question — with one exception, ``milestone_link_on`` (#5089): the engine's
-link-instant hand-back is persisted but read by no client, so a row whose only change
-is there is written and not shipped (:func:`_apply_cpm_results`). ``planned_start`` also rides
+question — with one exception, ``milestone_link_on`` (#5089) and its edge
+``milestone_link_at_day_end``: the engine's link-instant hand-back is persisted but read
+by no client, so a row whose only change is there is written and not shipped
+(:func:`_apply_cpm_results`). ``planned_start`` also rides
 in the payload but is a user-owned field the CPM write-back never touches, so it
 cannot make a row moved.
 """
@@ -1663,14 +1664,14 @@ def _apply_cpm_results(
     Returns ``(tasks_to_update, old_cpm_dates, moved_tasks, old_day_end, float_only_ids,
     link_only_tasks)``.
 
-    ``link_only_tasks`` are the rows whose only change is ``milestone_link_on``
-    (#5089), the engine's link-instant hand-back. They must be written, or a stale
-    hand-back would let a completed predecessor's edit move a signed-off milestone's
-    successors, but they ship in no delta and take no ``sync_seq``: the column is on
-    no serializer and in no sync payload, so a client has nothing to learn from
-    them. Kept out of ``moved_tasks`` for that reason; this also keeps the one-time
-    fill of the column on every milestone, at the first recalc after the upgrade,
-    from bumping every milestone's ``sync_seq`` and broadcasting it.
+    ``link_only_tasks`` are the rows whose only change is ``milestone_link_on`` or
+    ``milestone_link_at_day_end`` (#5089), the engine's link-instant hand-back. They
+    must be written, or a stale hand-back would let a completed predecessor's edit move
+    a signed-off milestone's successors, but they ship in no delta and take no
+    ``sync_seq``: the columns are on no serializer and in no sync payload, so a client
+    has nothing to learn from them. Kept out of ``moved_tasks`` for that reason; this
+    also keeps the one-time fill of the columns on every milestone, at the first recalc
+    after the upgrade, from bumping every milestone's ``sync_seq`` and broadcasting it.
 
     ``float_only_ids`` is the subset of ``moved_tasks`` (by ``str(id)``) whose change is
     confined to :data:`_CPM_FLOAT_FIELDS` — late dates and float that re-anchored on a
@@ -1755,8 +1756,10 @@ def _apply_cpm_results(
         # below: a stale hand-back would let a completed predecessor's edit move a
         # signed-off milestone's successors. Not a delta field (see the return
         # value's ``link_only_tasks``).
-        old_link_on = db_task.milestone_link_on
+        # The edge that midnight is read on is the other half of the hand-back.
+        old_link = (db_task.milestone_link_on, db_task.milestone_link_at_day_end)
         db_task.milestone_link_on = getattr(sched, "milestone_link_on", None)
+        db_task.milestone_link_at_day_end = bool(getattr(sched, "milestone_link_at_day_end", False))
         # Belt-and-suspenders: milestones are single-point gates. Even if the
         # boundary normalisation is bypassed, a milestone's finish must equal its
         # start so client-facing rows never render a date range.
@@ -1791,7 +1794,7 @@ def _apply_cpm_results(
             # Slice only on the moved path, so the unmoved majority pays nothing.
             if after[:_N_BAR_FIELDS] == before[:_N_BAR_FIELDS]:
                 float_only_ids.add(task_key)
-        elif db_task.milestone_link_on != old_link_on:
+        elif (db_task.milestone_link_on, db_task.milestone_link_at_day_end) != old_link:
             link_only_tasks.append(db_task)
     return (
         tasks_to_update,
@@ -1819,6 +1822,7 @@ _CPM_WRITE_FIELDS: tuple[str, ...] = (
     "scheduled_start",
     "milestone_at_day_end",
     "milestone_link_on",
+    "milestone_link_at_day_end",
 )
 """Columns the CPM write-back persists on every row it writes, both passes.
 
@@ -1902,17 +1906,18 @@ def _bulk_write_cpm_results(
     """Persist ``_apply_cpm_results``' in-memory mutations, without clobbering user input.
 
     Only ``moved_tasks`` — the rows where a column in :data:`_CPM_DELTA_FIELDS`
-    (every column written here except ``milestone_link_on``, plus summary
-    ``duration``) differs from what the pass loaded — and ``link_only_tasks`` — the
-    rows whose only change is ``milestone_link_on`` (#5089) — are written (#4096).
+    (every column written here except the link-instant hand-back, ``milestone_link_on``
+    and ``milestone_link_at_day_end``, plus summary ``duration``) differs from what the
+    pass loaded — and ``link_only_tasks`` — the rows whose only change is in that
+    hand-back (#5089) — are written (#4096).
     Rewriting every scheduled row held N row locks and left N dead tuples for an edit
     that changed none of them, and every other writer in the project queued behind
     the write-back. A new persisted CPM column must be added to
     :data:`_CPM_DELTA_FIELDS` as well, or a change to it alone is never written —
-    unless, like ``milestone_link_on``, it is compared on its own in
+    unless, like the link-instant hand-back, it is compared on its own in
     :func:`_apply_cpm_results` because no client reads it;
-    ``test_every_write_field_is_snapshotted`` holds the two together and names that
-    one exception. ``link_only_tasks`` take part in step 1 only: they ship in no
+    ``test_every_write_field_is_snapshotted`` holds the two together and names those
+    two exceptions. ``link_only_tasks`` take part in step 1 only: they ship in no
     delta and are re-read for none.
 
     Must be called inside the write-back's ``transaction.atomic()``, and before the

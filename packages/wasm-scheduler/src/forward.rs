@@ -367,7 +367,8 @@ fn earliest_equivalent_midnight(floor: NaiveDate, cal: &Calendar) -> Result<Naiv
 /// when it tied the floor made the link jump back from Monday to Saturday as a
 /// predecessor slipped into the tie (#4883). A proposal held below the
 /// project-start floor `start_floor` when that is `floor` keeps its own instant
-/// (#4225). Mirrors the Python `_equivalent_link`.
+/// and reading (#4225), an end-of-day one on the floor's own midnight included.
+/// Mirrors the Python `_equivalent_link`.
 fn equivalent_link(
     proposal: (NaiveDate, bool, NaiveDate),
     floor: Option<NaiveDate>,
@@ -377,11 +378,11 @@ fn equivalent_link(
     let Some(floor) = floor else {
         return Ok(None);
     };
-    if proposal.0 >= floor {
-        return Ok(None);
-    }
     if start_floor == Some(floor) && (floor, true) > (proposal.0, proposal.1) {
         return Ok(Some((proposal.0, proposal.1)));
+    }
+    if proposal.0 >= floor {
+        return Ok(None);
     }
     let earliest = earliest_equivalent_midnight(floor, cal)?;
     if earliest >= floor {
@@ -541,7 +542,7 @@ pub fn forward_pass(
     let mut instants: Vec<Option<Instant>> = vec![None; tasks.len()];
     let mut links: Vec<Option<Instant>> = vec![None; tasks.len()];
     // The hand-back each closed milestone read, returned unchanged (#5089).
-    let mut handed: Vec<Option<NaiveDate>> = vec![None; tasks.len()];
+    let mut handed: Vec<Option<Instant>> = vec![None; tasks.len()];
 
     for &idx in topo_order {
         let i = idx.index();
@@ -583,13 +584,13 @@ pub fn forward_pass(
                         &links,
                         day,
                         start_floor,
-                        tasks[i].live_link_on,
+                        handed_back_link(&tasks[i]),
                     )?)
                 }
                 _ => None,
             };
             if closed_link.is_some() {
-                handed[i] = tasks[i].live_link_on;
+                handed[i] = handed_back_link(&tasks[i]);
             }
             let t = &mut tasks[i];
             t.early_start = Some(es);
@@ -718,18 +719,20 @@ pub fn forward_pass(
         task.scheduled_start = Some(compute_scheduled_start(task, node_cal)?);
     }
     // The midnight each milestone's successors measure from, for a caller to hand
-    // back as `live_link_on` once it is signed off (#5089): a link instant's date
-    // is that midnight, its flag only the edge it is shown on. A closed milestone
+    // back as `live_link_on` once it is signed off (#5089), and the edge it is read
+    // on, handed back as `live_link_at_day_end`. A closed milestone
     // that read a hand-back returns it as given, not clamped: the clamp is applied
     // where it is read, so a clamp forced by an input that is later reverted (a
     // project start moved off the recorded day and back) does not outlive it.
     // Mirrors the Python `forward_pass`.
     for ((t, link), hb) in tasks.iter_mut().zip(links.iter()).zip(handed.iter()) {
-        t.milestone_link_on = if t.duration_days() == 0 {
-            hb.or(link.map(|l| l.0))
+        let link = if t.duration_days() == 0 {
+            hb.or(*link)
         } else {
             None
         };
+        t.milestone_link_on = link.map(|l| l.0);
+        t.milestone_link_at_day_end = link.is_some_and(|l| !l.1);
     }
     Ok(MilestoneInstants {
         shown: instants,
@@ -910,6 +913,11 @@ fn live_milestone_edge(task: &Task, recorded: NaiveDate) -> bool {
     task.live_day_end_on != Some(recorded)
 }
 
+/// The link instant a closed milestone's caller handed back, with its edge (#5089).
+fn handed_back_link(task: &Task) -> Option<Instant> {
+    task.live_link_on.map(|d| (d, !task.live_link_at_day_end))
+}
+
 /// The instant a milestone closed at the start of `recorded` links from (#4690).
 ///
 /// Closing records the *day* a milestone happened, but its live link instant is a
@@ -938,7 +946,10 @@ fn live_milestone_edge(task: &Task, recorded: NaiveDate) -> bool {
 /// predecessor moves none of its successors, and signing off on the shown day
 /// keeps the live midnight (#4690). The clamp is read-time only: `forward_pass`
 /// returns the hand-back unchanged as `milestone_link_on`, so a clamp a moved
-/// project start forced is undone when the start moves back.
+/// project start forced is undone when the start moves back. Its edge
+/// (`live_link_at_day_end`) is honored on the project-start day alone, the one
+/// floor that shows a live milestone at the start of a day while its links keep a
+/// proposal read as the end of the one before.
 #[allow(clippy::too_many_arguments)]
 fn closed_milestone_link(
     idx: NodeIndex,
@@ -949,15 +960,19 @@ fn closed_milestone_link(
     links: &[Option<Instant>],
     recorded: NaiveDate,
     start_floor: Option<NaiveDate>,
-    handed_back: Option<NaiveDate>,
+    handed_back: Option<Instant>,
 ) -> Result<Instant, String> {
-    if let Some(hb) = handed_back {
-        let lowest = if start_floor == Some(recorded) {
+    if let Some((hb, reads_start)) = handed_back {
+        let on_start_day = start_floor == Some(recorded);
+        let lowest = if on_start_day {
             hb
         } else {
             earliest_equivalent_midnight(recorded, cals.for_node(idx.index()))?
         };
-        return Ok((hb.max(lowest).min(recorded), true));
+        return Ok((
+            hb.max(lowest).min(recorded),
+            reads_start || !on_start_day || hb > recorded,
+        ));
     }
     let open_work = pg
         .graph
@@ -977,7 +992,7 @@ fn closed_milestone_link(
         links,
         true,
     )?;
-    Ok(if link.0 < recorded {
+    Ok(if link.0 <= recorded {
         link
     } else {
         (recorded, true)

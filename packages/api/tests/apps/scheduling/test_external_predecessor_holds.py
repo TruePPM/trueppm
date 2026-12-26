@@ -9,6 +9,7 @@ Nothing may hold B while the link is still pending.
 
 from __future__ import annotations
 
+import dataclasses
 import random
 import secrets
 from datetime import date, timedelta
@@ -272,6 +273,30 @@ def test_the_whatif_cache_key_reads_the_other_end_of_the_link(held: World) -> No
     moved = cache_version(held.b)
     Dependency.objects.filter(pk=held.link.pk).update(pending_acceptance=True)
     assert len({before, moved, cache_version(held.b)}) == 3
+
+
+def test_the_whatif_cache_key_reads_start_to_finish_links_into_the_other_end(
+    held: World,
+) -> None:
+    """One frees a closed milestone from the project start without touching its row."""
+    before = cache_version(held.b)
+    link = _start_to_finish_into(held, held.a1, "scheduled")
+    linked = cache_version(held.b)
+    Task.objects.filter(pk=link.predecessor_id).update(status=TaskStatus.BACKLOG)
+    dropped = cache_version(held.b)
+    assert len({before, linked, dropped}) == 3
+
+
+def test_the_whatif_cache_key_reads_beneath_a_summary_predecessor(held: World) -> None:
+    """The link fans out to the summary's leaves, so what decides theirs decides it."""
+    summary = Task.objects.create(project=held.a, name="Phase", duration=1, wbs_path="7")
+    Task.objects.filter(pk=held.a1.pk).update(wbs_path="7.1")
+    Dependency.objects.filter(pk=held.link.pk).update(predecessor=summary)
+    before = cache_version(held.b)
+    _start_to_finish_into(held, held.a1, "scheduled")
+    linked = cache_version(held.b)
+    Task.objects.filter(pk=held.a1.pk).update(actual_finish=A1_FINISH)
+    assert len({before, linked, cache_version(held.b)}) == 3
 
 
 def test_the_whatif_cache_key_reads_the_earliest_member_start(held: World) -> None:
@@ -798,6 +823,183 @@ def test_a_milestone_linked_to_before_the_project_start_hands_on_the_same_instan
     _compare_with_the_program_pass(world.recalculate(), 0)
 
 
+def _gate_behind_a_milestone_the_start_holds(
+    dep_type: str, lag: int, start: date, *, gate_in_a: bool, second: bool = False
+) -> tuple[World, Task]:
+    """``(world, held)``: ``held`` is shown on the program's first day and links from
+    before it. The gate behind it has a start-to-finish link in, so no project start
+    holds it, and it reads that earlier point and which edge of a day it is on."""
+    world = World(dep_type=dep_type, lag=0 if gate_in_a else lag)
+    Project.objects.filter(program=world.program).update(start_date=start, status_date=start)
+    held, lead = (world.a1, lag) if gate_in_a else (world.b1, 0)
+    fixed = {f"{p}_duration": None for p in ("optimistic", "most_likely", "pessimistic")}
+    Task.objects.filter(pk__in=[world.a1.pk, world.b1.pk]).update(
+        is_milestone=True, duration=0, planned_start=None, **fixed
+    )
+    if gate_in_a:
+        first = Task.objects.create(
+            project=world.a, name="Kickoff", duration=0, is_milestone=True, wbs_path="2"
+        )
+        Dependency.objects.create(predecessor=first, successor=held, dep_type="FS", lag=lead)
+    aside = Task.objects.create(project=world.b, name="Aside", duration=1, wbs_path="3")
+    gate = world.b1
+    if not gate_in_a:
+        gate = Task.objects.create(
+            project=world.b, name="Gate", duration=0, is_milestone=True, wbs_path="2"
+        )
+        Dependency.objects.create(predecessor=held, successor=gate, dep_type="FS")
+    Dependency.objects.create(predecessor=aside, successor=gate, dep_type="SF", lag=-10)
+    if second:
+        # Its lead makes the external-only pass start well before the program does.
+        other = Task.objects.create(project=world.a, name="Other", duration=2, wbs_path="4")
+        behind = Task.objects.create(project=world.b, name="Behind", duration=2, wbs_path="5")
+        world.connect(other, behind, dep_type="FS", lag=-5)
+    return world.recalculate(), held
+
+
+def _close_on_its_shown_day(world: World, milestone: Task, days_after: int = 0) -> None:
+    """Sign ``milestone`` off on the day it is shown, or near it, and recalculate."""
+    milestone.refresh_from_db()
+    day = milestone.early_start + timedelta(days=days_after)
+    Task.objects.filter(pk=milestone.pk).update(
+        percent_complete=100, actual_start=day, actual_finish=day
+    )
+    world.recalculate()
+
+
+def _shown(world: World) -> dict[str, tuple[Any, ...]]:
+    rows = Task.objects.filter(project__program=world.program)
+    return {t.name: (t.early_start, t.early_finish, t.milestone_at_day_end) for t in rows}
+
+
+#: A Wednesday, where a two-day lead reaches back to a Monday, and a Monday, where it
+#: reaches back over the weekend.
+HELD_STARTS = [date(2026, 3, 4), START]
+
+
+@pytest.mark.parametrize("dep_type", ["FS", "SS", "FF", "SF"])
+@pytest.mark.parametrize("lag", [-2, -1, 0])
+@pytest.mark.parametrize("start", HELD_STARTS, ids=["wednesday", "monday"])
+def test_a_milestone_the_program_start_holds_hands_on_the_edge_it_links_from(
+    dep_type: str, lag: int, start: date
+) -> None:
+    world, _ = _gate_behind_a_milestone_the_start_holds(dep_type, lag, start, gate_in_a=False)
+    _compare_with_the_program_pass(world, 0)
+
+
+@pytest.mark.parametrize("dep_type", ["FS", "SS", "FF", "SF"])
+@pytest.mark.parametrize("lag", [-2, -1, 0])
+@pytest.mark.parametrize("start", HELD_STARTS, ids=["wednesday", "monday"])
+@pytest.mark.parametrize("second", [False, True], ids=["one-link", "two-links"])
+def test_a_held_milestone_in_the_other_project_hands_on_its_edge_open_and_closed(
+    dep_type: str, lag: int, start: date, second: bool
+) -> None:
+    """Signing it off on the day it is shown moves nothing, for any reader."""
+    world, held = _gate_behind_a_milestone_the_start_holds(
+        dep_type, lag, start, gate_in_a=True, second=second
+    )
+    _compare_with_the_program_pass(world, 0)
+    before = _shown(world)
+    _close_on_its_shown_day(world, held)
+    assert _shown(world) == before
+    _compare_with_the_program_pass(world, 1)
+
+
+def _start_to_finish_into(world: World, held: Task, source: str) -> Dependency:
+    """A start-to-finish link into ``held``, from a task the program pass may leave out."""
+    project = world.a
+    if source not in ("scheduled", "backlog"):
+        project = world.project("Facilities", "FAC")
+    pred = Task.objects.create(project=project, name="Dropped", duration=1, wbs_path="9")
+    changes: dict[str, dict[str, Any]] = {
+        "draft": {"lifecycle": ProjectLifecycle.DRAFT},
+        "trashed": {"is_deleted": True},
+        "other-program": {"program": Program.objects.create(name="Elsewhere")},
+    }
+    if source == "backlog":
+        Task.objects.filter(pk=pred.pk).update(status=TaskStatus.BACKLOG)
+    elif source in changes:
+        Project.objects.filter(pk=project.pk).update(**changes[source])
+    return world.connect(pred, held, dep_type="SF", lag=-10)
+
+
+@pytest.mark.parametrize("source", ["backlog", "draft", "trashed", "other-program", "scheduled"])
+@pytest.mark.parametrize("dep_type", ["FS", "SS"])
+@pytest.mark.parametrize("start", HELD_STARTS, ids=["wednesday", "monday"])
+def test_only_a_scheduled_start_to_finish_link_frees_a_closed_milestone(
+    source: str, dep_type: str, start: date
+) -> None:
+    """The program pass drops a link from a task it does not schedule, so the project
+    start still holds the milestone and it still hands on the edge from before that."""
+    world, held = _gate_behind_a_milestone_the_start_holds(dep_type, -2, start, gate_in_a=True)
+    _start_to_finish_into(world, held, source)
+    world.recalculate()
+    _close_on_its_shown_day(world, held)
+    _compare_with_the_program_pass(world, 0)
+
+
+@pytest.mark.parametrize("lag", [-2, -1, 0])
+@pytest.mark.parametrize("start", HELD_STARTS, ids=["wednesday", "monday"])
+@pytest.mark.parametrize("days_after", [-2, 1, 3, 5])
+def test_a_milestone_closed_on_another_day_hands_on_that_day(
+    lag: int, start: date, days_after: int
+) -> None:
+    """Its stored midnight is still the one from before it was closed, so a reader that
+    takes it at its word puts the successor back where it was."""
+    world, held = _gate_behind_a_milestone_the_start_holds("FS", lag, start, gate_in_a=True)
+    before = _shown(world)
+    _close_on_its_shown_day(world, held, days_after)
+    assert _shown(world) != before
+    _compare_with_the_program_pass(world, 0)
+
+
+@pytest.mark.parametrize("second", [False, True], ids=["one-link", "two-links"])
+def test_the_readers_answer_behind_a_closed_milestone_the_start_holds(second: bool) -> None:
+    """The derivation and the driving chain, over HTTP: both failed with a 500."""
+    world, held = _gate_behind_a_milestone_the_start_holds(
+        "FS", -2, START, gate_in_a=True, second=second
+    )
+    _close_on_its_shown_day(world, held)
+    stored = world.b1.early_start.isoformat()
+    assert stored == "2026-02-27"
+    why = world.get("schedule/derivation/", task_id=str(world.b1.pk), quantity="early_start")
+    assert (why["value"], why["binding"]["source_task_id"]) == (stored, str(held.pk))
+    chain = world.get("schedule/driving-chain/", task_id=str(world.b1.pk))
+    assert [str(n["early_start"]) for n in chain["nodes"]] == [stored]
+
+
+def test_a_held_date_nothing_explains_names_no_cause() -> None:
+    """When the external-only pass disagrees and no term of this project's own gives the
+    date, the derivation keeps the value and says nothing binds it. It never cites the
+    anchor, credits the link with a date it did not give, or raises."""
+    from trueppm_api.apps.scheduling.views import _build_cpm_sched_project
+
+    world, _ = _gate_behind_a_milestone_the_start_holds("FS", -2, START, gate_in_a=True)
+    network = world.network()
+    outside = network.imposed.result
+    moved = [
+        dataclasses.replace(
+            t, early_start=t.early_start - timedelta(days=7), early_finish=t.early_finish
+        )
+        if t.id == str(world.b1.pk)
+        else t
+        for t in outside.tasks
+    ]
+    network = dataclasses.replace(
+        network,
+        imposed=dataclasses.replace(
+            network.imposed, result=dataclasses.replace(outside, tasks=moved)
+        ),
+    )
+    derived = network.derive(
+        _build_cpm_sched_project(world.b, str(world.b.pk)), str(world.b1.pk), "early_start"
+    )
+    assert derived.value == world.b1.early_start.isoformat()
+    assert derived.binding is None
+    assert not any(c.is_binding for c in derived.contributions)
+    assert not {c.source_task_id for c in derived.contributions} & network.anchor_ids
+
+
 #: (B's start, A1's duration, the lag after B1, the stored start of the work after it)
 LATER_STARTS = [
     pytest.param(date(2026, 4, 16), 5, 14, date(2026, 4, 30), id="midweek"),
@@ -943,21 +1145,58 @@ def _random_world(rnd: random.Random, dep_type: str) -> World:
         dep_type=rnd.choice(["FS", "SS", "FF"]),
         lag=rnd.choice([0, 2, 14]),
     )
+    # A gate right behind B1 that no project start holds (it has a start-to-finish link in),
+    # so when B1 is a milestone the edge of the day its links read is compared as well.
+    aside = Task.objects.create(project=world.b, name="Aside", duration=1, wbs_path="4")
+    gate = Task.objects.create(
+        project=world.b, name="Gate", duration=0, is_milestone=True, wbs_path="5"
+    )
+    Dependency.objects.create(predecessor=world.b1, successor=gate, dep_type="FS")
+    Dependency.objects.create(predecessor=aside, successor=gate, dep_type="SF", lag=-60)
     return world.recalculate()
 
 
 @pytest.mark.parametrize("dep_type", ["FS", "SS", "FF", "SF"])
 def test_random_worlds_match_the_program_pass(dep_type: str) -> None:
-    """Same dates, day edge and forecast as the merged pass stored, for every type."""
+    """Same dates, day edge and forecast as the merged pass stored, for every type, and
+    again once a predecessor milestone is signed off on the day it is shown or near it."""
     from trueppm_scheduler import monte_carlo
 
     from trueppm_api.apps.scheduling.views import _build_cpm_sched_project
 
     rnd = random.Random(f"5432-{dep_type}")
+    # Its own stream, so that closing A1 does not change which worlds are drawn.
+    closing = random.Random(f"5535-{dep_type}")
+    closed = 0
     for n in range(RANDOM_WORLDS):
         with transaction.atomic():
             world = _random_world(rnd, dep_type)
             _compare_with_the_program_pass(world, n)
+            if world.a1.duration == 0:
+                # Behind a milestone with a lead, so it can link from before its shown day.
+                first = Task.objects.create(
+                    project=world.a, name="A0", duration=0, is_milestone=True, wbs_path="6"
+                )
+                Dependency.objects.create(
+                    predecessor=first,
+                    successor=world.a1,
+                    dep_type="FS",
+                    lag=closing.choice([-2, -1]),
+                )
+                # And B1 a gate no project start holds, so its shown day is A1's edge.
+                Task.objects.filter(pk=world.b1.pk).update(
+                    is_milestone=True, duration=0, percent_complete=0, actual_start=None
+                )
+                Dependency.objects.create(
+                    predecessor=Task.objects.get(project=world.b, name="Aside"),
+                    successor=world.b1,
+                    dep_type="SF",
+                    lag=-60,
+                )
+                _compare_with_the_program_pass(world.recalculate(), n)
+                _close_on_its_shown_day(world, world.a1, closing.choice([0, 0, -3, 1, 4]))
+                _compare_with_the_program_pass(world, n)
+                closed += 1
             # Nothing varies in these worlds, so every percentile is the stored finish.
             forecast = monte_carlo(
                 _build_cpm_sched_project(world.b, str(world.b.pk)), runs=10, seed=1
@@ -965,6 +1204,7 @@ def test_random_worlds_match_the_program_pass(dep_type: str) -> None:
             stored = max(t.early_finish for t in Task.objects.filter(project=world.b))
             assert forecast.p50 == forecast.p95 == stored, (n, world.link.lag)
             transaction.set_rollback(True)
+    assert closed, "no world closed its predecessor milestone"
 
 
 def _facts(task: Task) -> dict[str, Any]:
@@ -980,12 +1220,24 @@ def _compare_with_the_program_pass(world: World, n: int) -> None:
     rows = {str(t.pk): t for t in Task.objects.filter(project=world.b)}
     result = schedule(_build_cpm_sched_project(world.b, str(world.b.pk)))
     dates = {
-        t.id: (t.early_start, t.early_finish, t.milestone_at_day_end, t.milestone_link_on)
+        t.id: (
+            t.early_start,
+            t.early_finish,
+            t.milestone_at_day_end,
+            t.milestone_link_on,
+            t.milestone_link_at_day_end,
+        )
         for t in result.tasks
         if t.id in rows
     }
     assert dates == {
-        pk: (t.early_start, t.early_finish, t.milestone_at_day_end, t.milestone_link_on)
+        pk: (
+            t.early_start,
+            t.early_finish,
+            t.milestone_at_day_end,
+            t.milestone_link_on,
+            t.milestone_link_at_day_end,
+        )
         for pk, t in rows.items()
     }, (n, world.link.dep_type, world.link.lag, _facts(world.a1), _facts(world.b1))
     network = world.network()

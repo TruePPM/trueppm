@@ -322,7 +322,8 @@ Every exported dataclass takes keyword arguments only. A field marked "output" i
 | `story_points` | `float \| None` | story points | `None` | Committed points of a `SCRUM` task |
 | `zero_remaining` | `bool` | | `False` | An open task has no remaining work, though `duration` and `percent_complete` describe the work done. Used by what-if pull-ins; it does not complete the task |
 | `live_day_end_on`, `live_link_on` | `date \| None` | | `None` | Hand-backs of the previous run's `early_finish` and `milestone_link_on`, read only on a completed milestone. See [the Django guide](/embedding/django/#1-translate-django-models-to-scheduler-data-classes) |
-| `early_start`, `early_finish`, `late_start`, `late_finish`, `scheduled_start`, `total_float`, `free_float`, `is_critical`, `milestone_at_day_end`, `milestone_link_on` | | | | Output, described under [Output fields](#output-fields) |
+| `live_link_at_day_end` | `bool` | | `False` | Hand-back of the previous run's `milestone_link_at_day_end`, read together with `live_link_on` |
+| `early_start`, `early_finish`, `late_start`, `late_finish`, `scheduled_start`, `total_float`, `free_float`, `is_critical`, `milestone_at_day_end`, `milestone_link_on`, `milestone_link_at_day_end` | | | | Output, described under [Output fields](#output-fields) |
 
 **`Dependency`**
 
@@ -345,6 +346,7 @@ Every exported dataclass takes keyword arguments only. A field marked "output" i
 | `total_float` | `timedelta` | Working days of slack before the task delays the project end |
 | `free_float` | `timedelta` | Working days a task can slip without moving any live successor's early dates (see note) |
 | `is_critical` | `bool` | `True` when `total_float == timedelta(0)` and the task is not complete (a completed task keeps zero float but is never critical) |
+| `milestone_link_on`, `milestone_link_at_day_end` | `date \| None`, `bool` | For a zero-duration milestone, the midnight its successors' links measure from, and whether it reads as the end of the day before. Persist both and hand them back once the milestone is complete |
 | `milestone_at_day_end` | `bool` | For a zero-duration milestone, `True` when `early_finish` is the end of that day and `False` when it is the start of it. Do not diff two shown days as a slip |
 
 On the result itself, `critical_path` lists every critical task id in lexicographic-topological order (a list of tasks, not one chain; it is empty when no task is critical), and `driving_edges` lists the dependencies that bind their successor or have zero relationship free float.
@@ -699,8 +701,8 @@ field rules `from_dict()` applies, on every field of `Project`, `Task`,
 `Dependency` and `Calendar` — including the fields the engine never reads: the
 reserved `Calendar.hours_per_day` (a finite number) and `timezone` (a string), the
 computed task dates (`early_start` … `scheduled_start`, plain `date` or `None`)
-and floats (`total_float`/`free_float`, `timedelta`), the `is_critical` and
-`milestone_at_day_end` flags (`bool`), and `delivery_mode` (a `DeliveryMode` or
+and floats (`total_float`/`free_float`, `timedelta`), the `is_critical`,
+`milestone_at_day_end` and `milestone_link_at_day_end` flags (`bool`), and `delivery_mode` (a `DeliveryMode` or
 `None`, not the string `"scrum"`). `Calendar.working_days` must be an integer in
 `[0, 127]`, and a `calendars` registry must be keyed by string ids. A wrong-typed
 or out-of-range value (`None`, a string, a `datetime`, a bare int where a list or

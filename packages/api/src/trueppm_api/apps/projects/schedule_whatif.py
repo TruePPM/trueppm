@@ -639,10 +639,16 @@ def cache_version(project: Any) -> str:
         f"(SELECT {digest.format(row=_RESOURCE_ROW, a='')} FROM {t['resource']}), "
         f"(SELECT {digest.format(row=_ROSTER_ROW, a='')} FROM {t['roster']} "
         "WHERE project_id = %(p)s), "
-        f"(SELECT md5(coalesce(string_agg(({_EXTERNAL_LINK_ROW})::text, ',' ORDER BY d.id), '')) "
+        f"(SELECT md5(coalesce(string_agg(({_EXTERNAL_LINK_ROW.format(**t)})::text, ',' "
+        "ORDER BY d.id, m.id), '')) "
         f"FROM {t['dep']} d JOIN {t['task']} x ON x.id = d.successor_id "
         f"JOIN {t['task']} y ON y.id = d.predecessor_id "
         f"JOIN {t['project']} yp ON yp.id = y.project_id "
+        # A link from a summary fans out to its leaves, so read the rows beneath it too.
+        "CROSS JOIN LATERAL (SELECT y.id AS id UNION "
+        f"SELECT c.id FROM {t['task']} c "
+        "WHERE c.project_id = y.project_id AND c.wbs_path <@ y.wbs_path) beneath "
+        f"JOIN {t['task']} m ON m.id = beneath.id "
         "WHERE x.project_id = %(p)s AND y.project_id <> %(p)s), "
         f"(SELECT min(m.start_date) FROM {t['project']} m JOIN {t['project']} pj "
         "ON pj.program_id = m.program_id "
@@ -657,12 +663,22 @@ def cache_version(project: Any) -> str:
 
 
 # Everything about a link from another project that decides what it imposes here: the
-# link, the predecessor's stored dates and progress, and whether its project still counts.
+# link, the stored dates and progress of the predecessor and of every task beneath it
+# (``m``), whether its project still counts, and the start-to-finish links into each: one
+# that is scheduled takes a closed milestone off the project start (``project_network``).
+# Those links are digested with what decides whether they are
+# scheduled rather than filtered on it, so a change to that rule cannot leave the key stale.
 _EXTERNAL_LINK_ROW = (
-    "ROW(d.id, d.dep_type, d.lag, d.pending_acceptance, d.is_deleted, y.is_deleted, y.status, "
-    "y.early_start, y.early_finish, y.scheduled_start, y.percent_complete, y.actual_start, "
-    "y.actual_finish, y.milestone_at_day_end, y.milestone_link_on, "
-    "yp.program_id, yp.is_deleted, yp.lifecycle)"
+    "ROW(d.id, d.dep_type, d.lag, d.pending_acceptance, d.is_deleted, "
+    "m.id, m.is_deleted, m.status, m.type, m.is_recurring, "
+    "m.early_start, m.early_finish, m.scheduled_start, m.percent_complete, m.actual_start, "
+    "m.actual_finish, m.milestone_at_day_end, m.milestone_link_on, "
+    "m.milestone_link_at_day_end, yp.program_id, yp.is_deleted, yp.lifecycle, "
+    "(SELECT string_agg(ROW(sf.id, sf.is_deleted, sf.pending_acceptance, z.status, z.type, "
+    "z.is_recurring, z.is_deleted, zp.program_id, zp.is_deleted, zp.lifecycle)::text, ',' "
+    "ORDER BY sf.id) FROM {dep} sf JOIN {task} z ON z.id = sf.predecessor_id "
+    "JOIN {project} zp ON zp.id = z.project_id "
+    "WHERE sf.successor_id = m.id AND sf.dep_type = 'SF'))"
 )
 _BOOKING_ROW = "b.id::text || ':' || b.resource_id::text || ':' || b.units::text"
 # ``calendar_id`` is nullable; a NULL would null the whole concatenation and

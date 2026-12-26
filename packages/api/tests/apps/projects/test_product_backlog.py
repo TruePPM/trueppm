@@ -610,6 +610,7 @@ _SPLIT_DOES_NOT_CARRY = {
     "scheduled_start": _CPM_OUTPUT,
     "milestone_at_day_end": _CPM_OUTPUT,
     "milestone_link_on": _CPM_OUTPUT,
+    "milestone_link_at_day_end": _CPM_OUTPUT,
     "planned_start": "a scheduling constraint on the parent, not a property of the work",
     "deadline": "the parent's committed finish date; the split re-enters the backlog uncommitted",
     # Structure and kind flags that a backlog split must not inherit.
@@ -1465,7 +1466,9 @@ def test_split_query_count_is_bounded(
     parent = _story(project, name="big story", parent_epic=epic, story_points=8)
     _criterion(parent, met=False, pos=0, text="remaining bit")
     # +7: the split is an add on a committed plan, recorded once (ADR-1477 §2).
-    with django_assert_max_num_queries(35):
+    # +2: the task lookup and the re-fetch each ask whether an availability baseline can
+    # apply, which is one read instead of building that check into both (#5536).
+    with django_assert_max_num_queries(37):
         resp = owner_client.post(f"/api/v1/tasks/{parent.pk}/split/", {}, format="json")
     assert resp.status_code == 201
 

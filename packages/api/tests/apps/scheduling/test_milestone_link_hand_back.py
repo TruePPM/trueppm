@@ -91,7 +91,46 @@ def test_an_unscheduled_milestone_hands_back_nothing(project: Project) -> None:
 
 
 def test_the_write_back_persists_the_link_instant() -> None:
-    assert "milestone_link_on" in _CPM_WRITE_FIELDS
+    assert {"milestone_link_on", "milestone_link_at_day_end"} <= set(_CPM_WRITE_FIELDS)
+
+
+@pytest.mark.parametrize("engine_has_the_field", [True, False])
+def test_the_link_edge_is_handed_back_only_on_a_closed_milestone(
+    project: Project, monkeypatch: pytest.MonkeyPatch, engine_has_the_field: bool
+) -> None:
+    """The edge rides with the midnight, and never reaches an engine without the field.
+
+    The API's declared floor admits a published engine whose ``Task`` refuses the
+    keyword, so there it is left out and the schedule is what that engine gives today.
+    """
+    import trueppm_scheduler.models as engine_models
+
+    if not engine_has_the_field:
+        real = engine_models.Task
+
+        class OlderTask:
+            def __new__(cls, **kwargs: Any) -> Any:
+                assert "live_link_at_day_end" not in kwargs
+                return real(**kwargs)
+
+        monkeypatch.setattr(engine_models, "Task", OlderTask)
+    common: dict[str, Any] = {
+        "project": project,
+        "duration": 0,
+        "is_milestone": True,
+        "delivery_mode": DeliveryMode.MILESTONE,
+        "milestone_link_on": date(2026, 2, 28),
+        "milestone_link_at_day_end": True,
+    }
+    day = date(2026, 3, 2)
+    closed = Task.objects.create(
+        name="closed", percent_complete=100, actual_start=day, actual_finish=day, **common
+    )
+    still_open = Task.objects.create(name="open", **common)
+    by_name = {t.name: t for t in build_sched_tasks([closed, still_open], suggest_approve=False)}
+    assert by_name["closed"].live_link_on == date(2026, 2, 28)
+    assert by_name["closed"].live_link_at_day_end is engine_has_the_field
+    assert "live_link_at_day_end" not in by_name["open"].to_dict()
 
 
 # ``A (1d) -FS+lag-> M (0d) -FS+2d-> B (1d)`` on Mon-Fri, project start Mon 03-02,
@@ -189,7 +228,14 @@ def test_without_the_persisted_hand_back_the_lag_edit_moves_the_successor() -> N
     assert _reload(tasks)["B"].early_start == TUE
 
 
-def test_a_link_only_change_is_written_but_not_shipped(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "stale",
+    [{"milestone_link_on": None}, {"milestone_link_at_day_end": True}],
+    ids=lambda s: next(iter(s)),
+)
+def test_a_link_only_change_is_written_but_not_shipped(
+    monkeypatch: pytest.MonkeyPatch, stale: dict[str, Any]
+) -> None:
     """A row whose only change is the hand-back is written, takes no sync_seq, ships no delta.
 
     The column is on no serializer and in no sync payload. This is also the shape of
@@ -197,7 +243,7 @@ def test_a_link_only_change_is_written_but_not_shipped(monkeypatch: pytest.Monke
     """
     project, tasks, _ = _network(0)
     sched_tasks._run_schedule(str(project.pk))
-    Task.objects.filter(pk=tasks["M"].pk).update(milestone_link_on=None)
+    Task.objects.filter(pk=tasks["M"].pk).update(**stale)
     before = _reload(tasks)
 
     shipped: list[list[Any]] = []
@@ -212,6 +258,8 @@ def test_a_link_only_change_is_written_but_not_shipped(monkeypatch: pytest.Monke
 
     after = _reload(tasks)
     assert after["M"].milestone_link_on == date(2026, 3, 7)
+    # The data date holds M on Monday, so its Saturday link reads as a start of day.
+    assert after["M"].milestone_link_at_day_end is False
     assert [t.pk for rows in shipped for t in rows] == []
     assert {k: t.sync_seq for k, t in after.items()} == {k: t.sync_seq for k, t in before.items()}
     assert after["B"].early_start == before["B"].early_start
@@ -255,11 +303,15 @@ def test_open_milestones_keep_the_engine_document_across_the_first_recalc() -> N
 def test_clearing_uncommitted_output_clears_the_hand_back() -> None:
     project, tasks, _ = _network(0)
     sched_tasks._run_schedule(str(project.pk))
-    assert Task.objects.get(pk=tasks["M"].pk).milestone_link_on is not None
+    row = Task.objects.get(pk=tasks["M"].pk)
+    assert row.milestone_link_on is not None
+    Task.objects.filter(pk=row.pk).update(milestone_link_at_day_end=True)
     # Groomed out of the committed set, the row must not hand back a stale midnight.
     Task.objects.filter(pk=tasks["M"].pk).update(status=TaskStatus.BACKLOG)
     clear_uncommitted_cpm_output(Task, project_ids=[project.pk])
-    assert Task.objects.get(pk=tasks["M"].pk).milestone_link_on is None
+    row = Task.objects.get(pk=tasks["M"].pk)
+    assert row.milestone_link_on is None
+    assert row.milestone_link_at_day_end is False
 
 
 def test_closing_a_milestone_ahead_of_open_work_moves_nothing() -> None:
@@ -307,3 +359,75 @@ def test_closing_a_milestone_ahead_of_open_work_moves_nothing() -> None:
     assert after["A"].early_finish == live["A"].early_finish
     assert after["M"].milestone_link_on == live["M"].milestone_link_on
     assert max(t.early_finish for t in _reload(tasks).values()) == live_finish
+
+
+# ``T1 -FS-2d-> T3``, ``T3 -FS-> T5``, ``T1 -SF-> T5``, all milestones, start Mon
+# 2026-01-05. T3 is held by the project start alone: shown at the start of Monday, linked
+# from Sat 01-03 00:00 read as the end of Friday. T5 has an SF link, so no project start
+# holds it, and it takes that midnight and edge: the end of Fri 01-02.
+def _start_day_network() -> tuple[Project, dict[str, Task]]:
+    project = Project.objects.create(
+        name="Start day",
+        start_date=date(2026, 1, 5),
+        status_date=date(2026, 1, 5),
+        calendar=Calendar.objects.create(name="Standard"),
+    )
+    tasks = {
+        name: Task.objects.create(
+            project=project,
+            name=name,
+            duration=0,
+            wbs_path=str(n),
+            is_milestone=True,
+            delivery_mode=DeliveryMode.MILESTONE,
+        )
+        for n, name in enumerate(("T1", "T3", "T5"), start=1)
+    }
+    for pred, succ, dep_type, lag in (
+        ("T1", "T3", "FS", -2),
+        ("T1", "T5", "SF", 0),
+        ("T3", "T5", "FS", 0),
+    ):
+        Dependency.objects.create(
+            predecessor=tasks[pred], successor=tasks[succ], dep_type=dep_type, lag=lag
+        )
+    return project, tasks
+
+
+def _position(task: Task) -> tuple[Any, ...]:
+    return task.early_start, task.early_finish, task.milestone_at_day_end
+
+
+@pytest.mark.parametrize("edge_handed_back", [True, False])
+def test_closing_a_milestone_on_the_project_start_day_moves_nothing(edge_handed_back: bool) -> None:
+    """Closed on the day it is shown, ``T3`` leaves ``T5`` at the end of Friday.
+
+    Dropping the persisted edge is the negative control: ``T5`` moves to the start of
+    Monday, which is what a hand-back of the midnight alone did.
+    """
+    project, tasks = _start_day_network()
+    sched_tasks._run_schedule(str(project.pk))
+    live = _reload(tasks)
+    assert _position(live["T3"]) == (date(2026, 1, 5), date(2026, 1, 5), False)
+    assert (live["T3"].milestone_link_on, live["T3"].milestone_link_at_day_end) == (
+        date(2026, 1, 3),
+        True,
+    )
+    assert _position(live["T5"]) == (date(2026, 1, 2), date(2026, 1, 2), True)
+
+    Task.objects.filter(pk=tasks["T3"].pk).update(
+        percent_complete=100, actual_start=date(2026, 1, 5), actual_finish=date(2026, 1, 5)
+    )
+    if not edge_handed_back:
+        Task.objects.filter(pk=tasks["T3"].pk).update(milestone_link_at_day_end=False)
+        sched_tasks._run_schedule(str(project.pk))
+        assert _position(_reload(tasks)["T5"]) == (date(2026, 1, 5), date(2026, 1, 5), False)
+        return
+    # Twice: the closed milestone returns the hand-back unchanged, so it holds.
+    for _ in range(2):
+        sched_tasks._run_schedule(str(project.pk))
+        after = _reload(tasks)
+        assert {k: _position(t) for k, t in after.items()} == {
+            k: _position(t) for k, t in live.items()
+        }
+        assert after["T3"].milestone_link_at_day_end is True

@@ -295,6 +295,8 @@ def test_every_engine_key_is_classified() -> None:
         zero_remaining=True,
         live_link_on=date(2026, 3, 2),
         milestone_link_on=date(2026, 3, 2),
+        live_link_at_day_end=True,
+        milestone_link_at_day_end=True,
     )
     cal = SchedCalendar(exceptions=(DateRange(start=date(2026, 3, 9), end=date(2026, 3, 9)),))
     project = SchedProject(

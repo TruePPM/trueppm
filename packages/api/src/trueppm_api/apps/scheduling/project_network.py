@@ -204,49 +204,166 @@ _EVERY_DAY = "every-day"
 _ONE_DAY = timedelta(days=1)
 
 
-def _stand_ins(row: Task, sched: Any, calendar_id: str) -> tuple[list[Any], list[Any]]:
+def _closed_milestone_instants(
+    closed: list[Any], sf_linked: Collection[str], calendars: dict[str, Any], program_start: date
+) -> dict[str, tuple[date, bool]]:
+    """Where the links out of each closed milestone measure from: ``(midnight, at day end)``.
+
+    The stored midnight does not say. On a closed milestone it is the hand-back, returned
+    unchanged (#5089), and the engine clamps it to the recorded day where it reads it, by a
+    rule that turns on the program's start. So the engine is asked, from that start: a
+    milestone with no lag behind each one takes over its instant and its edge. The probe
+    also has a start-to-finish link in, from long before, because without one the program's
+    start would hold it.
+    """
+    from trueppm_scheduler.engine import schedule
+    from trueppm_scheduler.models import Dependency as SchedDependency
+    from trueppm_scheduler.models import DependencyType
+    from trueppm_scheduler.models import Project as SchedProject
+    from trueppm_scheduler.models import Task as SchedTask
+
+    if not closed:
+        return {}
+    days = [
+        d
+        for t in closed
+        for d in (t.actual_start, t.actual_finish, t.planned_start, t.live_link_on)
+        if d is not None
+    ]
+    long_before = date.fromordinal(min([program_start, *days]).toordinal() - 30)
+    early = SchedTask(
+        id="long-before",
+        name="",
+        duration=_ONE_DAY,
+        calendar_id=_EVERY_DAY,
+        percent_complete=100.0,
+        actual_start=long_before,
+        actual_finish=long_before,
+    )
+    probes = {
+        t.id: SchedTask(
+            id=f"after:{t.id}", name="", duration=timedelta(), calendar_id=t.calendar_id
+        )
+        for t in closed
+    }
+    result = schedule(
+        SchedProject(
+            id="closed-milestones",
+            name="",
+            start_date=program_start,
+            tasks=[early, *closed, *probes.values()],
+            dependencies=[
+                *(SchedDependency(predecessor_id=t, successor_id=p.id) for t, p in probes.items()),
+                *(
+                    SchedDependency(
+                        predecessor_id=early.id, successor_id=t, dep_type=DependencyType.SF
+                    )
+                    for t in (*(p.id for p in probes.values()), *(probes.keys() & set(sf_linked)))
+                ),
+            ],
+            calendar=calendars[_EVERY_DAY],
+            calendars=calendars,
+        )
+    )
+    placed: dict[str, Any] = {t.id: t for t in result.tasks}
+    return {
+        t: (placed[p.id].milestone_link_on, placed[p.id].milestone_at_day_end)
+        for t, p in probes.items()
+    }
+
+
+def _stand_ins(
+    row: Task, sched: Any, calendar_id: str, closed_at: tuple[date, bool] | None
+) -> tuple[list[Any], list[Any]]:
     """An external predecessor pinned at its stored dates: ``(tasks, links between them)``.
 
     Unfinished work is started at its stored early start, from where the engine lays the
-    same remaining duration to the same stored finish. A finished task keeps its
-    actuals. A milestone is one instant, and which edge of its day it sits on decides
-    whether a successor starts that day or the next (#4079), so the stored edge is
-    reproduced: at the end of the day by a one-day task that finishes on it, at the
-    start of it as a signed-off milestone that hands back its stored link day (#5089).
+    same remaining duration to the same stored finish. Finished work keeps its actuals.
+
+    A milestone is one instant, and its links measure from a midnight and an edge of the
+    day, whatever day it is shown on: which edge decides whether a successor starts that
+    day or the next (#4079). Those are the stored ones, or ``closed_at`` for a finished one
+    (:func:`_closed_milestone_instants`). A one-day feeder puts the milestone back there,
+    finishing at that midnight for the end of a day and starting at it for the start of
+    one. A finished milestone is reopened for it. Left signed off, it would be read against
+    the start of this pass, which is earlier than the program's so that no lead is cut
+    short.
     """
     from trueppm_scheduler.models import Dependency as SchedDependency
+    from trueppm_scheduler.models import DependencyType
     from trueppm_scheduler.models import Task as SchedTask
 
-    start = row.early_start
-    if _is_complete(sched):
-        pin = None if sched.actual_finish is not None else start
-        return [dataclasses.replace(sched, calendar_id=calendar_id, planned_start=pin)], []
+    start: Any = row.early_start  # set: a predecessor with no dates has no stand-in
     if sched.duration:
-        return [dataclasses.replace(sched, calendar_id=calendar_id, planned_start=start)], []
-    if row.milestone_at_day_end:
-        feeder = SchedTask(
-            id=f"{sched.id}:day-end",
-            name="",
-            duration=_ONE_DAY,
-            calendar_id=_EVERY_DAY,
-            planned_start=start,
+        # A finish with no recorded date is pinned by its start; one with a date is not.
+        pin = None if _is_complete(sched) and sched.actual_finish is not None else start
+        return [dataclasses.replace(sched, calendar_id=calendar_id, planned_start=pin)], []
+    if closed_at is not None:
+        midnight, at_day_end = closed_at
+    else:
+        at_day_end = row.milestone_at_day_end or row.milestone_link_at_day_end
+        # Older recalculations did not store the midnight; it is the shown day's own then.
+        midnight = row.milestone_link_on or (
+            date.fromordinal(start.toordinal() + 1) if at_day_end else start
         )
-        return (
-            [dataclasses.replace(sched, calendar_id=calendar_id, planned_start=None), feeder],
-            [SchedDependency(predecessor_id=feeder.id, successor_id=sched.id)],
+    feeder = SchedTask(
+        id=f"{sched.id}:edge",
+        name="",
+        duration=_ONE_DAY,
+        calendar_id=_EVERY_DAY,
+        planned_start=_day_before(midnight) if at_day_end else midnight,
+    )
+    milestone = dataclasses.replace(
+        sched,
+        calendar_id=calendar_id,
+        planned_start=None,
+        percent_complete=0.0,
+        actual_start=None,
+        actual_finish=None,
+        live_day_end_on=None,
+        live_link_on=None,
+    )
+    return [milestone, feeder], [
+        SchedDependency(
+            predecessor_id=feeder.id,
+            successor_id=sched.id,
+            dep_type=DependencyType.FS if at_day_end else DependencyType.SS,
         )
-    return [
+    ]
+
+
+def _pin_at_stored_dates(
+    predecessors: list[Any],
+    rows: dict[str, Any],
+    calendars: dict[str, Any],
+    program_start: date,
+) -> tuple[list[Any], list[Any]]:
+    """The stand-ins of every external predecessor, and the links between them."""
+    from trueppm_scheduler.engine import InvalidScheduleInput
+
+    closed = [
         dataclasses.replace(
-            sched,
-            calendar_id=calendar_id,
-            planned_start=None,
-            percent_complete=100.0,
-            actual_start=start,
-            actual_finish=start,
-            live_day_end_on=None,
-            live_link_on=row.milestone_link_on,
+            t,
+            calendar_id=str(rows[t.id].project_id),
+            planned_start=None if t.actual_finish is not None else rows[t.id].early_start,
         )
-    ], []
+        for t in predecessors
+        if not t.duration and _is_complete(t)
+    ]
+    try:
+        closed_at = _closed_milestone_instants(
+            closed, {t.id for t in closed if rows[t.id].has_sf_in}, calendars, program_start
+        )
+    except (ValueError, OverflowError) as exc:
+        raise InvalidScheduleInput(EXTERNAL_LINKS_REFUSED_DETAIL) from exc
+    tasks: list[Any] = []
+    deps: list[Any] = []
+    for t in predecessors:
+        row = rows[t.id]
+        pinned, links = _stand_ins(row, t, str(row.project_id), closed_at.get(t.id))
+        tasks += pinned
+        deps += links
+    return tasks, deps
 
 
 #: The quantities a predecessor can hold. The late dates and the floats come from the
@@ -410,31 +527,36 @@ class ExternalLinks:
         day, or as the start of the next working one when the day is not worked. A
         milestone at the start of a day that follows a worked one (behind a start-to-start
         link) needs a floor to say so. The engine drops a floor that is no later than the
-        project start, so there an anchor that starts on the instant says it. On the
-        project start itself the milestone needs no help, unless a recorded start before
-        it would take over.
+        project start, so there a start-to-start link from the day before, lagged a day,
+        says it. On the project start itself the milestone needs no help, unless a recorded
+        start before it would take over.
         """
         instant = placed.milestone_link_on
         day = _day_before(instant)
         own_calendar = self.calendars[self.own_calendar_id]
-        by_floor = not placed.milestone_at_day_end and own_calendar.is_working_day(day)
+        # A milestone the pass's own start floors keeps the edge its links gave it.
+        at_day_end = placed.milestone_at_day_end or getattr(
+            placed, "milestone_link_at_day_end", False
+        )
+        by_floor = not at_day_end and own_calendar.is_working_day(day)
         if has_sf:
             return placed.early_start if by_floor else None, day, "SF"
         if not by_floor:
             return None, day, "FS"
         if not self._works_between(self.project_start, placed.early_start):
             if instant < max(self.project_start, placed.early_start):
-                return None, instant, "SS"
+                return None, day, "SS"
             if placed.actual_start is not None:
-                return None, day, "FS"
+                return None, day, "SS"
         return placed.early_start, None, "FS"
 
     def _anchor(self, task: Any, day: date, kind: str) -> tuple[Any, Any]:
         """A one-day task fixed on ``day`` and the ``kind`` link holding ``task`` behind it.
 
         A start-to-finish link measures from the day *before* the anchor, which the one-day
-        lag gives back, so the anchor never finishes after the task it holds and cannot
-        become the project finish.
+        lag gives back. A start-to-start link is lagged a day too, to put a milestone at
+        the *start* of the next day from an anchor that is over by then. So the anchor
+        never finishes after the task it holds and cannot become the project finish.
 
         A future anchor is unfinished work on a start constraint. One before the project
         start, or not after the data date, is recorded as done: those two floors would
@@ -460,7 +582,7 @@ class ExternalLinks:
             predecessor_id=anchor.id,
             successor_id=task.id,
             dep_type=DependencyType(kind),
-            lag=_ONE_DAY if kind == "SF" else timedelta(),
+            lag=_ONE_DAY if kind in ("SF", "SS") else timedelta(),
         )
 
 
@@ -623,12 +745,18 @@ class ProjectNetwork:
             held = False
             if derivation.binding is not None and is_hold(derivation.binding):
                 start_term = next(
-                    c
-                    for c in kept
-                    if c.imposed_date is not None and c.imposed_date.isoformat() == derivation.value
+                    (
+                        c
+                        for c in kept
+                        if c.imposed_date is not None
+                        and c.imposed_date.isoformat() == derivation.value
+                    ),
+                    None,
                 )
-                bound = dataclasses.replace(start_term, is_binding=True)
-                kept = [bound if c is start_term else c for c in kept]
+                # With no term on that date the cause is unknown, and it is reported as
+                # unknown. The anchor cannot be cited, and the link did not give this date.
+                bound = start_term and dataclasses.replace(start_term, is_binding=True)
+                kept = [bound if bound is not None and c is start_term else c for c in kept]
                 derivation = dataclasses.replace(derivation, binding=bound)
         if held:
             # The external-only pass explains the value.
@@ -779,7 +907,7 @@ def _load_external_links(
     project: Project, sched_tasks: list[Any], graph: SchedGraph, calendar: Any
 ) -> ExternalLinks | None:
     """Read the accepted external links and pin their predecessors at stored dates."""
-    from django.db.models import Q
+    from django.db.models import Exists, OuterRef, Q
     from trueppm_scheduler.engine import (
         InvalidScheduleInput,
         SchedulerError,
@@ -798,7 +926,22 @@ def _load_external_links(
     for pred in {d.predecessor_id: d.predecessor for d in links}.values():
         if pred.wbs_path:
             match |= Q(project_id=pred.project_id, wbs_path__descendant=str(pred.wbs_path))
-    held_by = Task.committed.filter(match).select_related("sprint").order_by(*ENGINE_TASK_ORDER)
+    # Only a link the program pass schedules counts: one from a backlog task, or from a
+    # draft, trashed or other-program project, does not take a milestone off the project
+    # start there, so it must not here.
+    sf_in = Dependency.live.filter(
+        successor_id=OuterRef("pk"),
+        dep_type="SF",
+        pending_acceptance=False,
+        predecessor__in=Task.committed.all(),
+        predecessor__project__in=_program_members(project.program_id),
+    )
+    held_by = (
+        Task.committed.filter(match)
+        .select_related("sprint")
+        .annotate(has_sf_in=Exists(sf_in))
+        .order_by(*ENGINE_TASK_ORDER)
+    )
     rows = {str(t.pk): t for t in held_by}
     links = [d for d in links if str(d.predecessor_id) in rows]
     if not links:
@@ -838,13 +981,12 @@ def _load_external_links(
             for held_id in _leaves_under(str(link.successor_id), children_map):
                 links_by_leaf.setdefault((pred_id, held_id, link.dep_type), []).append(link)
 
-    stand_ins: list[Any] = []
-    stand_in_deps: list[Any] = []
-    for leaf in leaves:
-        if leaf.id in used:
-            tasks, deps = _stand_ins(rows[leaf.id], leaf, str(rows[leaf.id].project_id))
-            stand_ins += tasks
-            stand_in_deps += deps
+    calendars = _network_calendars(project, calendar, {rows[tid].project_id for tid in used})
+    # The earliest member's start: the one project start of the program pass.
+    program_start = min(_program_members(project.program_id).values_list("start_date", flat=True))
+    stand_ins, stand_in_deps = _pin_at_stored_dates(
+        [leaf for leaf in leaves if leaf.id in used], rows, calendars, program_start
+    )
 
     return ExternalLinks(
         links=links,
@@ -852,14 +994,44 @@ def _load_external_links(
         leaf_deps=leaf_deps,
         stand_ins=stand_ins,
         stand_in_deps=stand_in_deps,
-        calendars=_network_calendars(project, calendar, {rows[tid].project_id for tid in used}),
+        calendars=calendars,
         own_calendar_id=str(project.pk),
         project_start=project.start_date,
-        program_start=min(
-            _program_members(project.program_id).values_list("start_date", flat=True)
-        ),
+        program_start=program_start,
         status_date=resolve_cpm_status_date(project),
         links_by_leaf=links_by_leaf,
+    )
+
+
+def _own_graph(project: Project, db_tasks: list[Any]) -> tuple[list[Any], list[Any], SchedGraph]:
+    """This project's tasks as engine tasks, its stored links, and the graph of both."""
+    sched_tasks = build_sched_tasks(
+        db_tasks, suggest_approve=project.estimation_mode == EstimationMode.SUGGEST_APPROVE
+    )
+    deps = build_sched_deps(str(project.pk), {t.id for t in sched_tasks})
+    return sched_tasks, deps, build_sched_graph(db_tasks, sched_tasks, deps)
+
+
+def build_own_project_network(project: Project, db_tasks: list[Any]) -> ProjectNetwork:
+    """The network of this project's own links, with the other projects left out.
+
+    For a reader that asks only about those links; its dates are not the stored ones.
+    Separate from :func:`build_project_network` rather than a flag on it because reading
+    external links runs an engine pass (:func:`_closed_milestone_instants`), and a view
+    built on this function must have no path to one: the throttle-coverage scan
+    (``test_inline_compute_throttle_coverage``) reads calls, not argument values.
+
+    Raises:
+        InvalidScheduleInput: when the engine refuses the summary expansion.
+    """
+    _, deps, graph = _own_graph(project, db_tasks)
+    return ProjectNetwork(
+        db_tasks=db_tasks,
+        deps=deps,
+        graph=dataclasses.replace(graph, tasks=_apply_floors(graph.tasks, None)),
+        own_tasks=graph.tasks,
+        external=None,
+        imposed=None,
     )
 
 
@@ -872,21 +1044,16 @@ def build_project_network(
         project: The project, with the calendar relations its caller prefetched.
         db_tasks: Its ``Task.committed`` rows, ``sprint`` selected.
         calendar: Its composed engine calendar (``compose_project_calendar``).
-        external_links: False leaves the other projects out, for a reader that asks only
-            about this project's own links. Its dates are then not the stored ones.
+        external_links: False answers with :func:`build_own_project_network`.
 
     Raises:
         InvalidScheduleInput: when the engine refuses the summary expansion or the
             accepted external links. A ``ValueError``: callers answer 400.
     """
-    sched_tasks = build_sched_tasks(
-        db_tasks, suggest_approve=project.estimation_mode == EstimationMode.SUGGEST_APPROVE
-    )
-    deps = build_sched_deps(str(project.pk), {t.id for t in sched_tasks})
-    graph = build_sched_graph(db_tasks, sched_tasks, deps)
-    external = (
-        _load_external_links(project, sched_tasks, graph, calendar) if external_links else None
-    )
+    if not external_links:
+        return build_own_project_network(project, db_tasks)
+    sched_tasks, deps, graph = _own_graph(project, db_tasks)
+    external = _load_external_links(project, sched_tasks, graph, calendar)
     sf_linked = {d.successor_id for d in graph.dependencies if str(d.dep_type) == "SF"}
     imposed = external.impose(graph.tasks, sf_linked) if external is not None else None
     if imposed is not None and imposed.anchors:

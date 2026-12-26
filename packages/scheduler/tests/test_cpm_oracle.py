@@ -167,8 +167,10 @@ from trueppm_scheduler import (
     ScheduleResult,
     Task,
     expand_summary_dependencies,
+    monte_carlo,
     schedule,
 )
+from trueppm_scheduler.derive import derive_value
 
 
 def _find_packages_dir() -> Path:
@@ -292,6 +294,7 @@ def _engine_task(project: RefProject, tid: str, n: int) -> Task:
         calendar_id=project.task_calendar.get(tid),
         live_day_end_on=project.live_day_end_on.get(tid),
         live_link_on=project.live_link_on.get(tid),
+        live_link_at_day_end=tid in project.live_link_at_day_end,
         zero_remaining=progress.zero_remaining,
     )
 
@@ -351,6 +354,8 @@ def _task_document(project: RefProject, tid: str, n: int) -> dict[str, Any]:
         row["live_day_end_on"] = project.live_day_end_on[tid].isoformat()
     if tid in project.live_link_on:
         row["live_link_on"] = project.live_link_on[tid].isoformat()
+    if tid in project.live_link_at_day_end:
+        row["live_link_at_day_end"] = True
     return row
 
 
@@ -1742,6 +1747,13 @@ def progress_projects(
         task_calendar=task_calendar,
         live_day_end_on=live_day_end_on,
         live_link_on=live_link_on,
+        # Picked by a seed salted with the draw, not drawn, so the generator's other
+        # draws, and the readings the non-vacuity tests count, stay as they were.
+        live_link_at_day_end=frozenset(
+            tid
+            for tid, day in live_link_on.items()
+            if random.Random(f"{start}:{tid}:{day}:{links}").randrange(2)
+        ),
     )
 
 
@@ -3230,6 +3242,17 @@ def _is_closed_milestone(project: RefProject, tid: str) -> bool:
     )
 
 
+def _with_link_hand_back(project: RefProject, after: RefProject) -> RefProject:
+    """``after`` with the link midnights and their edges the API hands back (#5089)."""
+    run = {t.id: t for t in schedule(to_engine_project(project)).tasks}
+    links = _link_hand_back(project, after)
+    return replace(
+        after,
+        live_link_on=links,
+        live_link_at_day_end=frozenset(t for t in links if run[t].milestone_link_at_day_end),
+    )
+
+
 def _link_hand_back(project: RefProject, after: RefProject) -> dict[str, date]:
     """The ``live_link_on`` the API hands ``after`` from a run of ``project`` (#5089).
 
@@ -3257,8 +3280,9 @@ def forecast_record_violations(
     day, and close it there (``actual_start`` = ``actual_finish``), whether or not its
     predecessors are complete (#4740). The next run gets what the API hands back:
     ``live_day_end_on`` on the closed milestone when the live run showed it at the end
-    of that day (the sign-off pin's edge, #5017), and ``live_link_on`` on every closed
-    milestone, the ``milestone_link_on`` the live run returned for it (#5089). Each
+    of that day (the sign-off pin's edge, #5017), and ``live_link_on`` with
+    ``live_link_at_day_end`` on every closed milestone, the ``milestone_link_on`` and
+    ``milestone_link_at_day_end`` the live run returned for it (#5089). Each
     records what the forecast already said, so every task's early dates, the
     milestone's own edge of its day, and the project finish must stay put. A
     model-free metamorphic relation, like the slip oracle, so it covers the shapes the
@@ -3327,7 +3351,7 @@ def forecast_record_violations(
                 live_day_end_on=hand_back if name == "closed" else project.live_day_end_on,
             )
             if hand_back_links:
-                after = replace(after, live_link_on=_link_hand_back(project, after))
+                after = _with_link_hand_back(project, after)
             after_run = run(after)
             got = {t_id: _record_position(t) for t_id, t in after_run.tasks.items()}
             moved = sorted(k for k in want if got[k] != want[k])
@@ -3556,6 +3580,170 @@ def test_closing_the_last_open_predecessor_of_a_closed_milestone() -> None:
     )
 
 
+#: A milestone the project start alone holds is shown at the start of that day but links
+#: from the earlier point its own links gave it, read there as the end of a day. ``T1
+#: -FS-2d-> T3`` puts ``T3``'s link at Sat 01-03 00:00, the end of Friday, and ``T5`` —
+#: SF-linked, so no project start holds it — takes that midnight and that edge: the end
+#: of Fri 01-02. Handing back the midnight without its edge closed ``T3`` on a
+#: start-of-day link and moved ``T5`` to the start of Mon 01-05. A nightly fuzz shrink.
+CLOSED_ON_THE_START_DAY_AHEAD_OF_AN_SF_LINKED_MILESTONE = RefProject(
+    start=date(2026, 1, 5),
+    durations={"T0": 0, "T1": 0, "T2": 0, "T3": 0, "T4": 0, "T5": 0},
+    links=(
+        RefLink("T1", "T3", "FS", -2),
+        RefLink("T1", "T5", "SF", 0),
+        RefLink("T3", "T5", "FS", 0),
+    ),
+    planned_start={"T0": date(2026, 1, 5), "T1": date(2026, 1, 5)},
+)
+
+#: The same edge lost with no midnight between: ``A`` finished at the end of Tue 01-06,
+#: before a Wed 01-07 project start, so ``M`` links from Wed 00:00 read as the end of
+#: Tuesday and is shown at the start of Wednesday. Recording only its ``actual_start``
+#: there, or closing it with nothing handed back, took the recorded floor's
+#: start-of-day reading for that midnight and moved ``N`` from Tuesday to Wednesday.
+CLOSED_ON_ITS_OWN_START_DAY_MIDNIGHT = RefProject(
+    start=date(2026, 1, 7),
+    durations={"A": 1, "M": 0, "Q": 0, "N": 0},
+    links=(
+        RefLink("A", "M", "FS", 0),
+        RefLink("M", "N", "FS", 0),
+        RefLink("Q", "N", "SF", -5),
+    ),
+    progress={
+        "A": RefProgress(100.0, actual_start=date(2026, 1, 6), actual_finish=date(2026, 1, 6))
+    },
+)
+
+
+def _start_day_link_edge_shapes() -> list[RefProject]:
+    """Every link type and small lag into a milestone ``M`` the project start may hold,
+    passed on at lag 0 or 1 to a milestone ``N`` no project start holds (``Q`` gives it an
+    SF link that never binds), before, on and after a weekend start, ``A`` open or done,
+    with and without a data date."""
+    done = {
+        0: RefProgress(100.0, actual_start=date(2026, 1, 5), actual_finish=date(2026, 1, 5)),
+        1: RefProgress(100.0, actual_start=date(2026, 1, 5), actual_finish=date(2026, 1, 6)),
+    }
+    return [
+        RefProject(
+            start=start,
+            durations={"A": days, "M": 0, "Q": 0, "N": 0},
+            links=(
+                RefLink("A", "M", kind, lag),
+                RefLink("M", "N", out, out_lag),
+                RefLink("Q", "N", "SF", -5),
+            ),
+            status_date=status_date,
+            progress={"A": done[days]} if complete else {},
+        )
+        for start, later in (
+            (date(2026, 1, 5), date(2026, 1, 8)),
+            (date(2026, 1, 7), date(2026, 1, 8)),
+            (date(2026, 1, 10), date(2026, 1, 11)),
+        )
+        for status_date in (None, later)
+        for complete in (False, True)
+        for days in (0, 1)
+        for kind in LINK_TYPES
+        for lag in (-2, -1, 0, 1)
+        for out in ("FS", "SS")
+        for out_lag in (0, 1)
+    ]
+
+
+def test_recording_a_start_day_milestone_keeps_the_edge_it_links_from() -> None:
+    """Closing or starting a milestone the project start holds moves no milestone linked
+    from it, with the hand-backs and, once its predecessors are complete, without."""
+    shapes = _start_day_link_edge_shapes()
+    edges = 0
+    for project in shapes:
+        assert forecast_record_violations(project, python_run) == [], project
+        assert (
+            forecast_record_violations(
+                project, python_run, hand_back_links=False, settled_predecessors_only=True
+            )
+            == []
+        ), project
+        m = next(t for t in schedule(to_engine_project(project)).tasks if t.id == "M")
+        edges += m.milestone_link_at_day_end and not m.milestone_at_day_end
+    assert edges >= 40, edges  # the shapes do reach the edge this guards
+
+
+def _live_started_and_closed(project: RefProject) -> tuple[RefProject, RefProject, RefProject]:
+    """``project`` as it is, with ``M`` started, and with ``M`` closed on its shown day."""
+    live = python_run(project).tasks["M"]
+    shown = live.early_start
+    started = replace(
+        project, progress={**project.progress, "M": RefProgress(0.0, actual_start=shown)}
+    )
+    closed = _with_link_hand_back(
+        project,
+        replace(
+            project,
+            progress={**project.progress, "M": RefProgress(100.0, shown, shown)},
+            live_day_end_on={"M": shown} if live.milestone_at_day_end else {},
+        ),
+    )
+    return project, started, closed
+
+
+def test_monte_carlo_reads_the_start_day_edge_as_the_deterministic_pass_does() -> None:
+    """The vectorised pass places live milestones on its own, so it is held to the same
+    edge: with nothing uncertain every task finishes where ``schedule`` puts it, live,
+    started and closed with the hand-backs."""
+    for project in _start_day_link_edge_shapes():
+        for variant in _live_started_and_closed(project):
+            engine_project = to_engine_project(variant)
+            want = {t.id: t.early_finish for t in schedule(engine_project).tasks}
+            forecast = monte_carlo(engine_project, runs=2, seed=1, targets=["M", "N"])
+            assert forecast.targets is not None
+            for tid, target in forecast.targets.items():
+                assert target.p50 == want[tid], (tid, variant)
+
+
+def test_a_recorded_start_day_milestone_explains_the_dates_it_is_given() -> None:
+    """``derive_value`` rebuilds each value from the links, so it has to read the same edge
+    ``schedule`` placed ``M`` and ``N`` on, live, started and closed with the hand-backs."""
+    quantities = ("early_start", "early_finish", "late_start", "late_finish", "total_float")
+    for project in _start_day_link_edge_shapes():
+        for variant in _live_started_and_closed(project):
+            engine_project = to_engine_project(variant)
+            result = schedule(engine_project)
+            by_id = {t.id: t for t in result.tasks}
+            for tid in ("M", "N"):
+                for quantity in quantities:
+                    want = getattr(by_id[tid], quantity)
+                    got = derive_value(engine_project, tid, quantity, result=result)
+                    assert got.value == (
+                        want.days if isinstance(want, timedelta) else want.isoformat()
+                    ), (tid, quantity, variant)
+                    assert got.binding is not None, (tid, quantity, variant)
+                    if quantity.startswith("early"):
+                        # The value is copied from the schedule. This is the rebuilt one.
+                        assert got.binding.imposed_date == want, (tid, quantity, variant)
+
+
+def test_the_link_midnight_does_not_imply_its_edge() -> None:
+    """Why the edge is handed back and not worked out: an FS and an SS lead of the same
+    size give ``T3`` the same shown day and the same link midnight, and its successor
+    the end of Friday under one and the start of Monday under the other."""
+    fs = CLOSED_ON_THE_START_DAY_AHEAD_OF_AN_SF_LINKED_MILESTONE
+    ss = replace(fs, links=(RefLink("T1", "T3", "SS", -2), *fs.links[1:]))
+    rows = {}
+    for name, project in (("FS", fs), ("SS", ss)):
+        tasks = {t.id: t for t in schedule(to_engine_project(project)).tasks}
+        t3, t5 = tasks["T3"], tasks["T5"]
+        assert (t3.early_start, t3.milestone_at_day_end) == (date(2026, 1, 5), False)
+        assert t3.milestone_link_on == date(2026, 1, 3)
+        rows[name] = (t3.milestone_link_at_day_end, t5.early_start, t5.milestone_at_day_end)
+        assert forecast_record_violations(project, python_run) == []
+    assert rows == {
+        "FS": (True, date(2026, 1, 2), True),
+        "SS": (False, date(2026, 1, 5), False),
+    }
+
+
 @pytest.mark.fuzz
 @given(progress_projects())
 @example(CLOSING_RELEASES_A_FROZEN_EDGE)
@@ -3563,6 +3751,8 @@ def test_closing_the_last_open_predecessor_of_a_closed_milestone() -> None:
 @example(CLOSING_RELEASES_A_CLOSED_LINK_INSTANT)
 @example(CLOSED_AHEAD_OF_OPEN_WORK)
 @example(CLOSING_SETTLES_A_CLOSED_SUCCESSOR)
+@example(CLOSED_ON_THE_START_DAY_AHEAD_OF_AN_SF_LINKED_MILESTONE)
+@example(CLOSED_ON_ITS_OWN_START_DAY_MIDNIGHT)
 def test_python_close_or_start_at_forecast_moves_nothing(project: RefProject) -> None:
     problems = forecast_record_violations(project, python_run)
     assert not problems, "\n".join([repr(project), *problems])
@@ -3574,6 +3764,8 @@ def test_python_close_or_start_at_forecast_moves_nothing(project: RefProject) ->
 @example(CLOSING_RELEASES_A_FROZEN_EDGE)
 @example(CLOSED_AHEAD_OF_OPEN_WORK)
 @example(CLOSING_SETTLES_A_CLOSED_SUCCESSOR)
+@example(CLOSED_ON_THE_START_DAY_AHEAD_OF_AN_SF_LINKED_MILESTONE)
+@example(CLOSED_ON_ITS_OWN_START_DAY_MIDNIGHT)
 def test_python_close_with_no_hand_back_moves_nothing_once_predecessors_are_complete(
     project: RefProject,
 ) -> None:
@@ -3589,7 +3781,12 @@ def test_rust_recording_a_milestone_on_its_forecast_moves_nothing(
 ) -> None:
     assert forecast_record_violations(MILESTONE_AT_A_SUNDAY_INSTANT, rust_engine.run) == []
     # #4740 on the Rust engine, with the hand-back the API takes from the Python run.
-    for project in (CLOSING_RELEASES_A_CLOSED_LINK_INSTANT, CLOSED_AHEAD_OF_OPEN_WORK):
+    for project in (
+        CLOSING_RELEASES_A_CLOSED_LINK_INSTANT,
+        CLOSED_AHEAD_OF_OPEN_WORK,
+        CLOSED_ON_THE_START_DAY_AHEAD_OF_AN_SF_LINKED_MILESTONE,
+        CLOSED_ON_ITS_OWN_START_DAY_MIDNIGHT,
+    ):
         assert forecast_record_violations(project, rust_engine.run) == []
 
 
@@ -3599,6 +3796,8 @@ def test_rust_recording_a_milestone_on_its_forecast_moves_nothing(
 @example(project=CLOSING_ONE_OF_TWO_PREDECESSORS_OF_A_CLOSED_MILESTONE)
 @example(project=CLOSING_RELEASES_A_CLOSED_LINK_INSTANT)
 @example(project=CLOSED_AHEAD_OF_OPEN_WORK)
+@example(project=CLOSED_ON_THE_START_DAY_AHEAD_OF_AN_SF_LINKED_MILESTONE)
+@example(project=CLOSED_ON_ITS_OWN_START_DAY_MIDNIGHT)
 def test_rust_close_or_start_at_forecast_moves_nothing(
     rust_engine: RustRunner, project: RefProject
 ) -> None:

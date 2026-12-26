@@ -49,9 +49,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
+from tests.hypothesis_budget import fixed_sample
 from trueppm_scheduler import (
     MC_TARGET_CAP,
     Calendar,
@@ -313,18 +314,21 @@ def _minimal_project(
     )
 
 
+# A valid-shaped branch beside the adversarial one, and a seed that is usually valid:
+# drawing a junk project AND a junk seed every example was refused at the first
+# validator, so schedule() and monte_carlo() never succeeded (0 of 205, #5471).
+_DIRECT_ARGS: dict[str, Any] = {
+    "project": _projects(bad_ids=True) | st.deferred(lambda: _plausible_projects()),
+    "seed": st.sampled_from([0, 1, 7]) | _seeds,
+}
+
+
 @example(project=_minimal_project(pid=5), seed=1)
 @example(project=_minimal_project(working_days=200), seed=1)
 @example(project=_minimal_project(working_days=-1), seed=1)
 @example(project=_minimal_project(pname=None), seed=1)
 @example(project=_minimal_project(tname=5), seed=1)
-# A valid-shaped branch beside the adversarial one, and a seed that is usually valid:
-# drawing a junk project AND a junk seed every example was refused at the first
-# validator, so schedule() and monte_carlo() never succeeded (0 of 205, #5471).
-@given(
-    project=_projects(bad_ids=True) | st.deferred(lambda: _plausible_projects()),
-    seed=st.sampled_from([0, 1, 7]) | _seeds,
-)
+@given(**_DIRECT_ARGS)
 def test_direct_object_api_conforms(project: Project, seed: object) -> None:
     """schedule() and monte_carlo() on a fuzzed Project either return or raise a
     documented SchedulerError — never a bare ValueError/TypeError/OverflowError,
@@ -1407,7 +1411,10 @@ def _mutated_documents(draw: st.DrawFn) -> object:
     return doc
 
 
-@given(value=_json_values | _mutated_documents())
+_FROM_JSON_ARGS: dict[str, Any] = {"value": _json_values | _mutated_documents()}
+
+
+@given(**_FROM_JSON_ARGS)
 def test_from_json_conforms(value: object) -> None:
     """Project.from_json on arbitrary JSON (including NaN/Infinity literals and
     malformed structures) raises only InvalidScheduleInput, or returns a Project
@@ -1506,6 +1513,13 @@ def _malformed_derive_project(kind: str) -> Project:
     return project
 
 
+_DERIVE_ARGS: dict[str, Any] = {
+    "project": _projects() | st.deferred(lambda: _plausible_projects()),
+    "task_id": st.sampled_from(_BASELINE_IDS) | _ids,
+    "quantity": st.sampled_from(list(Quantity)),
+}
+
+
 # #5518: a milestone elsewhere in the project has a successor the result never
 # scheduled. Both ids the nightly leaked as a bare KeyError.
 @example(project=_foreign_milestone_project("join"), task_id="t0", quantity=Quantity.EARLY_START)
@@ -1566,11 +1580,7 @@ def _malformed_derive_project(kind: str) -> Project:
 @example(
     project=_malformed_derive_project("int_duration"), task_id="t0", quantity=Quantity.EARLY_START
 )  # #4837: a non-timedelta duration read before any validation
-@given(
-    project=_projects() | st.deferred(lambda: _plausible_projects()),
-    task_id=st.sampled_from(_BASELINE_IDS) | _ids,
-    quantity=st.sampled_from(list(Quantity)),
-)
+@given(**_DERIVE_ARGS)
 def test_derive_value_with_result_conforms(
     project: Project, task_id: str, quantity: Quantity
 ) -> None:
@@ -1729,13 +1739,38 @@ def test_targets_invariant_over_the_conformance_corpus(fixture: Path) -> None:
 # ever succeeds (the four properties this section guards did, on every draw). Each
 # floor runs its property itself and reads that run's tally: ``_REACH`` is per process,
 # so under ``pytest -n`` a floor that relied on another test having run here skipped.
+#
+# A floor is an acceptance rate, not a search, so it draws a fixed, seeded sample. At the
+# deep count each was a second random search of the same property, which the shard has no
+# time for; the property keeps its own full count. The sample skips the ``@example``
+# cases, so a pinned success cannot hold up a generator that no longer reaches the engine.
+
+
+def _sampled(prop: Callable[..., None], strategies: dict[str, Any]) -> Callable[[], None]:
+    """A second property over ``prop``'s body and strategies with its own sample size.
+
+    Settings belong to the function ``@given`` returns, so this builds a new one and
+    leaves ``prop``, and therefore its search depth, untouched.
+    """
+    run = given(**strategies)(prop.hypothesis.inner_test)  # type: ignore[attr-defined]
+    sample = settings(max_examples=fixed_sample(200), derandomize=True, database=None)
+    return sample(run)  # type: ignore[no-any-return]
+
+
+_sampled_direct = _sampled(test_direct_object_api_conforms, _DIRECT_ARGS)
 
 _REACH_FLOORS: dict[str, tuple[Callable[[], None], float]] = {
-    "schedule": (test_direct_object_api_conforms, 0.05),
-    "monte_carlo": (test_direct_object_api_conforms, 0.05),
+    "schedule": (_sampled_direct, 0.05),
+    "monte_carlo": (_sampled_direct, 0.05),
+    # The one floor that stays at the profile's count: it also requires every knob to
+    # be accepted, and its old finite value pool ran dry only at the deep count (#5518),
+    # which a small sample cannot see. It costs about 20 s there.
     "monte_carlo(knobs)": (test_monte_carlo_knobs_conform, 0.05),
-    "derive_value(result=...)": (test_derive_value_with_result_conforms, 0.05),
-    "from_json": (test_from_json_conforms, 0.05),
+    "derive_value(result=...)": (
+        _sampled(test_derive_value_with_result_conforms, _DERIVE_ARGS),
+        0.05,
+    ),
+    "from_json": (_sampled(test_from_json_conforms, _FROM_JSON_ARGS), 0.05),
 }
 
 

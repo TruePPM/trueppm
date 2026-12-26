@@ -356,6 +356,21 @@ _No library-facing changes in this release._
   start moves back. Both fields are omitted from
   `Task.to_dict()` when unset, so an existing document's hash is unchanged.
   Without a hand-back the #4690 reading is unchanged. Rust/WASM engine in step.
+- **Recording a milestone the project start holds, on the day it is shown, no longer
+  moves a milestone linked from it
+  ([#5535](https://gitlab.com/trueppm/trueppm/-/issues/5535)).** Such a milestone is
+  shown at the start of the first working day but links from the earlier point its
+  predecessors gave it, which can be the *end* of a working day. A milestone linked from
+  it with no lag, and with an SF link in so that no project start holds it, takes that
+  edge. `live_link_on` carried only the midnight, so closing the first milestone moved
+  the second from the end of one working day to the start of the next. New
+  `Task.milestone_link_at_day_end` (computed) says which edge the midnight is read on;
+  hand it back as `Task.live_link_at_day_end`. Both are omitted from `Task.to_dict()`
+  when `False`, so an existing document's hash is unchanged, and leaving the hand-back
+  out keeps the old reading. Recording only an `actual_start` there, and closing the
+  milestone with nothing handed back once its predecessors are complete, moved it the
+  same way when the link fell on the project start's own midnight; both now keep the
+  edge. Monte Carlo and the Rust/WASM engine in step.
 - **A data date after the project start floors work even on the start's own day
   ([#5184](https://gitlab.com/trueppm/trueppm/-/issues/5184)).** The data date is now
   compared with `Project.start_date` as a calendar date, before snapping. One after the

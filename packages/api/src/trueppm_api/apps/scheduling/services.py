@@ -1178,6 +1178,11 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
             return None
         return timedelta(days=value)
 
+    # Passed only when set, and only to an engine that has the field: the API's
+    # declared floor admits a published engine without it, which refuses the keyword.
+    hands_back_edge = hasattr(SchedTask, "live_link_at_day_end")
+    no_edge: dict[str, Any] = {}
+
     return [
         SchedTask(
             id=str(t.id),
@@ -1222,6 +1227,12 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
             # the first recalc after the upgrade. The write-back persists it on
             # every milestone, so the value is there on the run that signs it off.
             live_link_on=(t.milestone_link_on if _is_closed_milestone(t) else None),
+            # The edge that midnight was read on, handed back with it.
+            **(
+                {"live_link_at_day_end": True}
+                if hands_back_edge and t.milestone_link_at_day_end and _is_closed_milestone(t)
+                else no_edge
+            ),
         )
         for t in db_tasks
     ]

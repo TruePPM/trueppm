@@ -154,9 +154,12 @@ a longer lag later, an earlier finish or a shorter lag earlier) — an accepted
 exception to the pin, unless the caller hands back the midnight its previous run
 linked from (``live_link_on``, #5089): then no predecessor is read, and the hand-back
 is clamped into the recorded day's equivalent midnights for its successors and returned
-unchanged as ``milestone_link_on``. Without a hand-back, while any predecessor is
-still open the milestone links from the start of its recorded day, as before, so
-closing it ahead of open work can move a lagged successor; with a hand-back it
+unchanged as ``milestone_link_on``. The edge that midnight is read on is handed back with
+it (``milestone_link_at_day_end`` as ``live_link_at_day_end``): a milestone the project
+start alone holds links from an earlier proposal that may read as the end of a day, and a
+zero-lag link into another milestone passes that edge on (#4079). Without a hand-back,
+while any predecessor is still open the milestone links from the start of its recorded
+day, as before, so closing it ahead of open work can move a lagged successor; with one it
 keeps its live link there too, which is the fix for that case (#4740). Recording an
 ``actual_start`` or a ``planned_start`` on the day a live milestone is shown, or a
 data date falling on or snapping to it, moves nothing: a floor links a milestone

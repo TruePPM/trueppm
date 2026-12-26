@@ -1044,6 +1044,8 @@ lint:repo-static:
     - bash scripts/ci/step.sh ci:upload-generic-package python3 -m unittest scripts/tests/test_upload_generic_package.py
     - bash scripts/ci/step.sh scheduler:mutation-selftest python3 packages/scheduler/scripts/check_mutation_score.py --self-test
     - bash scripts/ci/step.sh scheduler:mutation-selftest python3 packages/scheduler/scripts/mutation_shards.py --self-test --ci-file .gitlab-ci.yml
+    - bash scripts/ci/step.sh api:mutation-selftest python3 packages/api/scripts/check_mutation_score.py --self-test
+    - bash scripts/ci/step.sh api:mutation-selftest python3 packages/api/scripts/run_mutation.py --self-test
     - bash scripts/ci/step.sh release:github bash scripts/classify-release-tag.sh --self-test
     - bash scripts/ci/step.sh release:github bash scripts/check-image-platforms.sh --self-test
     - bash scripts/ci/step.sh release:github sh scripts/github-release-notes.sh --self-test
@@ -3517,8 +3519,8 @@ scheduler:fuzz-deep:
   # Tier B of the contract-fuzzing strategy (#1456). The deterministic Tier A
   # gate runs inside scheduler:test on every MR (the `gate` Hypothesis profile);
   # this job runs the same properties under the `deep` profile — stochastic, with
-  # a large example budget and a persisted corpus — and ONLY on scheduled
-  # pipelines, so it never blocks an MR. A failure here is a real contract
+  # a large example budget and failing examples saved for replay — and ONLY on
+  # scheduled pipelines, so it never blocks an MR. A failure here is a real contract
   # finding: triage it into a deterministic case in test_redteam_hardening.py.
   extends: .scheduler
   stage: test
@@ -3603,21 +3605,45 @@ scheduler:fuzz-deep:
   # `examples()` they now run 25x the gate counts, about 20 min (~30 on the slower
   # runner), most of it the arithmetic-versus-walk property. Its corpus starts cold.
   #
+  # `contract` was split three ways (#5537), still by property name: its five
+  # properties passed 45m with test_derive_value_with_result_conforms unfinished.
+  # Read off --durations (job 19314402925, the slower runner): expand_summary
+  # 1087s, direct_object_api 773s, from_json 479s, find_cycle 144s; derive_value
+  # did not finish there. `contract` takes `expand_summary or find_cycle`
+  # (~21 min), `contract-2` takes `direct_object_api or from_json` (~21 min) and
+  # `contract-3` takes the exact negation of both (derive_value, ~10 min on a
+  # faster runner), so a new `*_conforms` property lands in exactly one shard.
+  # Two shards would have left ~31 min in one of them. `contract-semantic` went
+  # over in the same pipeline because each acceptance-rate floor re-ran a whole
+  # property at the deep count; the floors now draw a fixed sample (see the end of
+  # test_contract_fuzz.py). That left ~30 min of properties (job 19314402926), too
+  # little room when a run is 1.5x to 2x slower, so it is split on `monte_carlo`
+  # as well: ~13 min there, and ~17 min in `contract-semantic-2`, the negation.
+  # No property lost search depth. The new shards have no key of their own yet and
+  # seed from the `-contract` fallback below.
+  #
   # A timeout now REPORTS (#5258). pytest runs under `timeout --signal=INT`,
   # 5 minutes inside the job's 50m limit: SIGINT makes pytest stop, print its
   # failure summary and write the Hypothesis database, where the job-level kill
   # printed nothing. Exit 124 (or 137 if --kill-after had to fire) is mapped to a
   # FAILURE with a message naming the cause, never to success, and the example
   # budget is unchanged. When it fires, split the shard again.
+  #
+  # The matrix here holds the shards any runner finishes in time. The rest are in
+  # `scheduler:fuzz-deep:fast` below. Every name in the `case` belongs in exactly
+  # one of the two.
   parallel:
     matrix:
-      - FUZZ_SHARD: [contract, contract-semantic, milestone, oracle, oracle-sparse, oracle-2, oracle-3, invariants, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
+      - FUZZ_SHARD: [milestone, oracle, oracle-sparse, oracle-3, derive, monte-carlo, monte-carlo-oracle, floor-float, expansion, other]
   timeout: 50m
-  # Persist Hypothesis's example database across scheduled runs so the search
-  # accumulates a shrinking corpus of interesting inputs rather than starting
-  # cold each night. Separate cache key from the pip cache (a list cache replaces
-  # the template map, so re-state the pip cache via the anchor). One key per
-  # shard, because parallel jobs pushing a shared key overwrite each other's
+  # Persist Hypothesis's example database across scheduled runs, so a property
+  # that failed replays the failing example first on the next run instead of
+  # waiting to draw it again. Only failures are kept, not passing inputs. The
+  # `deep` profile has to name the database (tests/conftest.py): under CI
+  # Hypothesis defaults it to None, and nothing was written (#5537).
+  # Separate cache key from the pip cache (a list cache replaces the template
+  # map, so re-state the pip cache via the anchor). One key per shard, because
+  # parallel jobs pushing a shared key overwrite each other's
   # database; the fallback seeds each shard from the pre-#4222 combined corpus.
   # `when: always` keeps the failing examples a red run found, which Hypothesis
   # replays first on the next run.
@@ -3644,8 +3670,11 @@ scheduler:fuzz-deep:
     - cd packages/scheduler
     - |
       case "$FUZZ_SHARD" in
-        contract)          set -- tests/test_contract_fuzz.py -k conforms ;;
-        contract-semantic) set -- tests/test_contract_fuzz.py -k "not conforms" ;;
+        contract)          set -- tests/test_contract_fuzz.py -k "conforms and (expand_summary or find_cycle)" ;;
+        contract-2)        set -- tests/test_contract_fuzz.py -k "conforms and (direct_object_api or from_json)" ;;
+        contract-3)        set -- tests/test_contract_fuzz.py -k "conforms and not (expand_summary or find_cycle or direct_object_api or from_json)" ;;
+        contract-semantic) set -- tests/test_contract_fuzz.py -k "not conforms and monte_carlo" ;;
+        contract-semantic-2) set -- tests/test_contract_fuzz.py -k "not conforms and not monte_carlo" ;;
         milestone)         set -- tests/test_milestone_instant.py ;;
         oracle)            set -- tests/test_cpm_oracle.py -k "engine_matches_reference and not large_sparse_network" ;;
         oracle-sparse)     set -- tests/test_cpm_oracle.py -k "engine_matches_reference and large_sparse_network" ;;
@@ -3668,6 +3697,17 @@ scheduler:fuzz-deep:
       - packages/scheduler/.hypothesis/
     expire_in: 30 days
     when: always
+
+# The same job, for the shards with the least room in their 45m budget. They run on
+# `fast`, because the `dell-small` runners are older and slower. Two
+# runners carry that tag (see the note at security:semgrep), so these can queue.
+scheduler:fuzz-deep:fast:
+  extends: scheduler:fuzz-deep
+  tags:
+    - fast
+  parallel:
+    matrix:
+      - FUZZ_SHARD: [contract, contract-2, contract-3, contract-semantic, contract-semantic-2, oracle-2, invariants]
 
 scheduler:mutation:shard:
   # Mutation testing of the scheduler (#2282): coverage proves a line ran under
@@ -3827,7 +3867,9 @@ api:mutation:
   # GATING POSTURE: the nightly schedule gates on MUTATION_MIN (#4268); the MR
   # rules are allow_failure and informational. check_mutation_score.py reads the
   # floor from the MUTATION_MIN environment variable (not from pyproject.toml):
-  # exit 1 below it, exit 2 if nothing could be measured.
+  # exit 1 below it or with over 5% of the mutants `no_tests`, exit 2 if the run
+  # cannot be scored: nothing measured, not every mutant checked, or more timeouts
+  # than a healthy run has (#5533).
   #
   # FLOOR: observed, not chosen, one point under the low end of this record
   # (nightly mutmut-cicd-stats.json, detected / scored; timeouts count as killed):
@@ -3844,13 +3886,29 @@ api:mutation:
   # The first nightly to measure them, 2026-12-25 (job 19305414304), read 91.5%:
   # 951 of 1039, with 529 more mutants `no_tests` because the files testing them
   # were not selected. #5519 selected them and killed survivors; the floor is
-  # unchanged.
+  # unchanged. The four finished runs whose logs were read for #5533 (19107071122,
+  # 19142222661, 19305414304, 19313677973) each count 4 or 5 mutants as killed that
+  # were never tested (see TIMEOUTS), about half a point. A full local run with
+  # the fix detected the same 1,531 of 1,568 as job 19313677973, with 2 timeouts in
+  # place of 6, so that job's four were real kills. The four earlier figures above
+  # were not re-read.
   #
   # RATCHET: a red is answered by killing the survivors or by explaining the new
   # measurement, never by lowering the floor to quiet it. Raise it only from a
   # multi-run record, one point under the new observed low.
   #
-  # Why DB-backed mutation testing is safe here: --max-children=1 (below) runs
+  # TIMEOUTS (#5533): until run_mutation.py fixed the test database name, the first
+  # mutants to touch the database had to migrate a new one inside their 15 s limit.
+  # Each was killed and scored as detected until a migration got through: 4 or 5
+  # mutants in the four finished runs read, 35 (9 min) in job 19314402939, which
+  # reached the former 45m limit, and 94 (28 min) in job 19313108310, canceled at
+  # 44 min. Why the block ran that long in those two is not known. The runner alone
+  # does not explain it: 19314402939 and the passing 19313677973 ran on the same one.
+  # The --reuse-db note in packages/api/pyproject.toml ("migrates the test DB once",
+  # "bounded by the job timeout") holds only for a run started by run_mutation.py,
+  # whose --budget is now the bound.
+  #
+  # Why DB-backed mutation testing is safe here: --max-children=1 (run_mutation.py) runs
   # mutants strictly serially, one pytest-django process at a time against one
   # reused test database (pytest_add_cli_args: --reuse-db in
   # packages/api/pyproject.toml [tool.mutmut]). Parallel mutant workers would
@@ -3858,8 +3916,8 @@ api:mutation:
   # pytest-django's per-test transaction rollback only isolates tests within
   # ONE process. Serial execution is the trade against worker parallelism that
   # keeps a survivor's cause attributable to the mutation, not to another
-  # worker's concurrent writes. The wall time this costs is bounded by the
-  # timeout below.
+  # worker's concurrent writes. The wall time this costs is bounded by
+  # --budget and the timeout below.
   #
   # Scope is set in [tool.mutmut] in packages/api/pyproject.toml:
   # apps/projects/utilization.py only, via only_mutate AND
@@ -3869,6 +3927,11 @@ api:mutation:
   # single line, which pytest-django under mutmut pays PER MUTANT).
   extends: .api
   stage: test
+  # Runner pin: about 20 to 35 min of single-process CPU work, on a budget. The
+  # `dell-small` runners are older and slower. Two runners carry `fast` (see the
+  # note at security:semgrep), so this waits if both are busy or offline.
+  tags:
+    - fast
   needs:
     - job: ci:build-api-image
       optional: true
@@ -3876,12 +3939,13 @@ api:mutation:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     # An MR that
     # changes the measuring instrument itself — the mutmut pin, the
-    # [tool.mutmut] scope, or this score-check script — is measured before it
+    # [tool.mutmut] scope, or either script — is measured before it
     # merges, not the night after.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/api/pyproject.toml
         - packages/api/scripts/check_mutation_score.py
+        - packages/api/scripts/run_mutation.py
       allow_failure: true
     # An MR that changes the measured module itself also runs this job,
     # informationally: it surfaces the score on the diff that moved it rather
@@ -3896,28 +3960,39 @@ api:mutation:
     DATABASE_URL: "postgres://trueppm:trueppm@postgres/trueppm_test"
     REDIS_URL: "redis://valkey:6379"
     MUTATION_MIN: "0.928"
-  # Bounded well under the nightly schedule's shared window. Measured on the
-  # 2026-12-25 nightly: 19 min of script for 1,568 mutants, 1,039 of them run
-  # (the rest were `no_tests` and cost nothing), at 1.17 mutants/s. With all
-  # 1,568 run (#5519) that rate gives ~27 min, an estimate until a nightly
-  # measures it. An earlier 30m timeout cut the job off before the score was
-  # exported, so keep headroom and re-measure when the module grows.
-  timeout: 45m
+  # Bounded well under the nightly schedule's shared window. `--budget` is what
+  # stops a slow run: it covers all of `mutmut run`, and with the 60 s mutmut gets
+  # to stop it leaves 9 min of this limit for the image, the install and the
+  # report. Reaching this limit instead would kill mutmut in the middle of a write
+  # and name no cause. Measured from job logs: the passes before the first mutant
+  # took 5.8 to 7.9 min (three jobs, with the repeated migrations run_mutation.py
+  # removes); all 1,568 mutants took 16.6 min in job 19313677973; the slowest job
+  # read, 19314402939, did 1,382 in 39 min, 9 of them in its timeout block, a pace
+  # of about 35 min for all of them. So about 43 min at worst against 50.
+  # Re-measure when the module grows.
+  timeout: 60m
   script:
     - cd packages/api
+    # First, so a broken instrument fails before the run rather than after it.
+    - python scripts/run_mutation.py --self-test
+    - python scripts/check_mutation_score.py --self-test
     - timeout 30 sh -c 'until pg_isready --dbname "$DATABASE_URL" >/dev/null 2>&1; do sleep 1; done' || echo "warning - postgres not ready after 30s, proceeding"
-    # `|| true` on both, same reasoning as scheduler:mutation: a non-zero exit
-    # from `mutmut run` just means survivors exist, and it also swallows a
-    # stats-collection crash — which check_mutation_score.py's exit 2 below is
-    # what catches, by design (see that script's docstring).
-    - mutmut run --max-children=1 || true
+    # Not `|| true`: survivors do not make this fail. Exit 2 means the run cannot
+    # be scored, and the message above it says why.
+    - python scripts/run_mutation.py --budget 3000
+    # A test that cannot reach the database fails, and a failed test reads as a killed
+    # mutant, so a database that died part way would raise the score. This catches one
+    # that is still down, not a short outage.
+    - |
+      pg_isready --dbname "$DATABASE_URL" || { echo "NOT MEASURED: the database is gone, so tests failed for that reason and not because of a mutant. Rerun the job."; exit 2; }
     - mutmut results || true
     - mutmut export-cicd-stats
-    - python scripts/check_mutation_score.py --self-test
     - python scripts/check_mutation_score.py mutants/mutmut-cicd-stats.json
   artifacts:
     paths:
       - packages/api/mutants/mutmut-cicd-stats.json
+      # Verdict and duration of every mutant, to compare a slow run with a normal one.
+      - packages/api/mutants/src/trueppm_api/apps/projects/utilization.py.meta
     expire_in: 30 days
     when: always
 
@@ -4154,9 +4229,11 @@ perf:load:
   #
   # RELATIVE-regression harness, not a capacity test: it runs against a single
   # in-pipeline uvicorn process on shared runner hardware, so absolute numbers are
-  # noise — the value is the trend across runs and the loose tripwires in the k6
-  # `thresholds`. k6 exits non-zero on a threshold breach, but `allow_failure:
-  # true` keeps a breach a triage signal, never a merge gate.
+  # noise. The value is the trend across runs and the tripwires in the k6
+  # `thresholds`: each endpoint's cost alone, relative to a trivial request sent just
+  # before it, and then the task reads under load (#5536, see perf/README.md). k6
+  # exits non-zero on a threshold breach, but `allow_failure: true` keeps a breach a
+  # triage signal, never a merge gate.
   #
   # Schedule-only and non-gating. Like api:fuzz (which does gate its nightly), it
   # piggybacks on the existing
@@ -4166,6 +4243,10 @@ perf:load:
   # project/group (#2280), so there is no way to gate on a per-schedule flag —
   # piggybacking on the nightly is the working equivalent of api:fuzz's cadence.
   stage: test
+  # Runner pin, so one night compares with the next. Two runners carry `fast` (see
+  # the note at security:semgrep). The budgets in load.js were set on mixed runners.
+  tags:
+    - fast
   allow_failure: true
   image: $CI_REGISTRY_IMAGE/ci-integration:$PLAYWRIGHT_BASE_TAG
   needs:
@@ -4242,8 +4323,9 @@ perf:load:
     # disposable the stack is (#2457). Nothing needs to log in as this owner — the
     # harness authenticates as INTEGRATION_USER_EMAIL — so a throwaway value that
     # exists only for the life of the job is sufficient. `--member-email` is what
-    # grants that identity access; project reads are membership-scoped, so without
-    # it the seeded fixture would be invisible and we would be back to one task.
+    # grants that identity access; project and program reads are membership-scoped,
+    # so without it the seeded fixture would be invisible and we would be back to one
+    # task and an empty program list.
     - export TRUEPPM_CAPACITY_PASSWORD=$(python -c 'import secrets; print(secrets.token_urlsafe(16))')
     - >
       python manage.py seed_capacity
@@ -6294,10 +6376,12 @@ security:semgrep:
   #
   # Runner pin (#3671). Duration swung 57s-218s across 10 sampled main pipelines,
   # tracking which runner the job landed on: nuc-runner-2 (no tags, noisy) vs
-  # gitlab-runner-3-new (128-131s, tight). `fast` is carried only by
-  # gitlab-runner-3-new (checked with `glab api runners/<id>`, 2026-12-20), so this
-  # pins ONE ~2 min job to it. Do not copy this to many jobs: a single-runner tag
-  # serializes them. If that runner goes offline this job stays pending, which is
+  # gitlab-runner-3-new (128-131s, tight). `fast` was carried only by
+  # gitlab-runner-3-new when this pin was made; since 2026-12-25 nuc-runner-2 has it
+  # too (`glab api runners/<id>`), so this may land on either. The other pinned jobs
+  # are perf:load and scheduler:fuzz-deep:fast, both nightly, and api:mutation, which
+  # is nightly and also runs on an MR that changes its setup. Do not copy this to many
+  # jobs: they queue for two runners. If both go offline this job stays pending, which is
   # the failure to look for first. Other CPU-bound jobs (web:test shards, api:fuzz)
   # are deliberately not pinned here.
   stage: security

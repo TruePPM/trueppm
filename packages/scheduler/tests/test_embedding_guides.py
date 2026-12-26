@@ -217,9 +217,15 @@ def test_django_guide_hands_back_milestone_edge(monkeypatch: pytest.MonkeyPatch)
 def test_django_guide_hands_back_the_link_instant_only_when_closed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#5089: ``live_link_on`` is passed for a closed milestone only."""
+    """#5089: the link midnight and its edge are passed for a closed milestone only."""
     ns = _django_namespace(monkeypatch)
-    open_ms = _db_task("open", "M1", duration=timedelta(0), milestone_link_on=date(2026, 1, 10))
+    open_ms = _db_task(
+        "open",
+        "M1",
+        duration=timedelta(0),
+        milestone_link_on=date(2026, 1, 10),
+        milestone_link_at_day_end=True,
+    )
     closed_ms = _db_task(
         "closed",
         "M2",
@@ -228,6 +234,7 @@ def test_django_guide_hands_back_the_link_instant_only_when_closed(
         actual_start=date(2026, 1, 12),
         actual_finish=date(2026, 1, 12),
         milestone_link_on=date(2026, 1, 10),
+        milestone_link_at_day_end=True,
     )
     project = SimpleNamespace(
         pk="p",
@@ -243,6 +250,8 @@ def test_django_guide_hands_back_the_link_instant_only_when_closed(
     by_id = {t.id: t for t in ns["build_scheduler_project"](project).tasks}
     assert by_id["open"].live_link_on is None
     assert by_id["closed"].live_link_on == date(2026, 1, 10)
+    assert by_id["open"].live_link_at_day_end is False
+    assert by_id["closed"].live_link_at_day_end is True
 
 
 # -------------------------------------------------------------------------- FastAPI

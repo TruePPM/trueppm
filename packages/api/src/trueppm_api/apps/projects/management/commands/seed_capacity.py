@@ -39,7 +39,7 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects.models import (
     Dependency,
     Program,
@@ -103,9 +103,9 @@ class Command(BaseCommand):
             "--member-email",
             default=None,
             help=(
-                "Also grant an EXISTING user OWNER membership on every created "
-                "project. Lets a harness that authenticates as some other seeded "
-                "account read the capacity fixture."
+                "Also grant an EXISTING user OWNER membership on the capacity program "
+                "and every created project. Lets a harness that authenticates as some "
+                "other seeded account read the capacity fixture."
             ),
         )
 
@@ -131,6 +131,12 @@ class Command(BaseCommand):
             self._reset(owner)
 
         program = self._build_program(owner)
+        # The program list is membership-scoped like every other read. Without this row
+        # the harness times an empty page and calls it the program list (#5536).
+        if member is not None:
+            ProgramMembership.objects.get_or_create(
+                program=program, user=member, defaults={"role": Role.OWNER}
+            )
 
         total_tasks = 0
         total_edges = 0
@@ -223,11 +229,12 @@ class Command(BaseCommand):
         Deliberately does not create the account. This flag exists so a harness
         that authenticates as some *other* seeded identity can read the capacity
         fixture — ``perf:load`` mints its JWT for ``seed_integration_fixtures``'
-        user and would otherwise get an empty task list, since project reads are
-        membership-scoped. Creating a missing user here would hand that harness a
-        brand-new account it has no password for, so a typo would surface as a
-        silently unreadable fixture — exactly the class of "the number measured
-        nothing" defect this seeding path was changed to fix (#2816). Fail instead.
+        user and would otherwise get an empty task list and an empty program list,
+        since project and program reads are both membership-scoped. Creating a missing
+        user here would hand that harness a brand-new account it has no password for, so
+        a typo would surface as a silently unreadable fixture — exactly the class of
+        "the number measured nothing" defect this seeding path was changed to fix
+        (#2816). Fail instead.
         """
         if email is None:
             return None

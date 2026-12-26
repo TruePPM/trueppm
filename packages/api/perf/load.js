@@ -7,6 +7,33 @@
 // `thresholds` below (a new N+1, a dropped index, an accidental full-table scan).
 // Tighten the thresholds only when this runs against dedicated, quiet hardware.
 //
+// TWO WINDOWS, ONE AFTER THE OTHER (#5536). A closed loop of 20 VUs against one
+// uvicorn process measures queueing: a 25 ms project list that waits behind other
+// VUs' task reads is recorded as seconds. The project_list budget was breached two
+// nights running while that endpoint had not changed; the TASK list had got slower.
+// So each endpoint is now measured twice, and the two windows never overlap:
+//
+//   solo_reads  One VU, one request in flight, for at most SOLO_WINDOW_S. Each read
+//               is divided by a reference request (GET /health/) sent just before
+//               it, so the number is "how many trivial requests does this cost". A
+//               slow or busy runner slows both halves, and most of it cancels out.
+//               This separates what an endpoint costs from what it waits for, and it
+//               gates all five. The budgets are wide: only a large slowdown breaches.
+//   hot_reads   The original 20-VU mix, unchanged, so its rows stay comparable with
+//               every earlier nightly. Only the two task rows keep a budget here, as
+//               a check that the stack does not collapse under load. The list rows
+//               are printed and not gated: their p95 is a wait for other requests.
+//
+// Alternatives weighed: a separate VU pool running at the same time still shares the
+// one process, so it still measures the queue; an absolute budget for the solo window
+// needs nightlies nobody has yet, and would carry the runner's speed in it; comparing
+// against the previous night needs stored state and inherits that night's runner.
+//
+// What the ratio cannot see: a cost added to EVERY request (middleware, the renderer)
+// raises the reference too, and a slower reference makes every multiple smaller. Read
+// the `reference` row for that. It is sent without the token, so a slower
+// authentication path does move the five measured rows.
+//
 // Endpoints mirror QA plan §9: project list (#1482 N+1 path), task list, program
 // list, and the sync delta. The task/sync reads are data-driven off whatever the
 // seed created, so the script adapts to the fixture without hard-coded UUIDs.
@@ -36,12 +63,18 @@
 
 import http from "k6/http";
 import { check, sleep } from "k6";
-import { Gauge } from "k6/metrics";
+import { Gauge, Trend } from "k6/metrics";
 
 const BASE = __ENV.BASE_URL || "http://127.0.0.1:8000";
 const TOKEN = __ENV.PERF_TOKEN || "";
 const PEAK_VUS = Number(__ENV.PERF_VUS || "20");
 const PROJECT_NAME = __ENV.PERF_PROJECT_NAME || "Capacity project 1";
+
+// The solo window ends here whether or not its iterations finished, and the loaded
+// window starts at the same second. Both numbers come from this one constant so that
+// nobody can move one and let the windows overlap.
+const SOLO_WINDOW_S = 90;
+const SOLO_ITERATIONS = 20;
 
 // What the Schedule view actually asks for: `useScheduleTasks` requests page 1 at
 // page_size=200 and fetches the remainder by explicit page number. Measuring the
@@ -52,6 +85,13 @@ const TASK_PAGE_SIZE = 200;
 // perf-summary.json. A p95 without its fixture size is the #2816 defect: a number
 // that looks like a trend line and is not comparable to anything.
 const fixtureTaskCount = new Gauge("fixture_task_count");
+// The same for the two lists. `program_list` timed an empty page until #5536 because
+// the measuring account belonged to no program.
+const fixtureProjectCount = new Gauge("fixture_project_count");
+const fixtureProgramCount = new Gauge("fixture_program_count");
+
+// One sample per solo read: its duration divided by the reference request's.
+const soloCost = new Trend("solo_cost");
 
 const PARAMS = {
   headers: TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {},
@@ -69,10 +109,30 @@ function taggedParams(endpoint) {
 // reporting a meaningless budget of 0.
 const UNTRACKED_EXPR = "p(95)>=0";
 
+// A solo budget: the median multiple of the reference request an endpoint may cost.
+//
+// The median, because a change in what an endpoint does moves every sample, while a
+// busy moment on the runner moves a few. `min>0` is the half that keeps the gate
+// honest: a window that recorded nothing (the endpoint or the reference failed) has a
+// median of 0, which would pass any `med<` test.
+function soloBudget(multiple) {
+  return [`med<${multiple}`, "min>0"];
+}
+
 export const options = {
   scenarios: {
+    solo_reads: {
+      executor: "per-vu-iterations",
+      exec: "soloIteration",
+      vus: 1,
+      iterations: SOLO_ITERATIONS,
+      maxDuration: `${SOLO_WINDOW_S}s`,
+      // The default 30 s grace would run into the loaded window.
+      gracefulStop: "0s",
+    },
     hot_reads: {
       executor: "ramping-vus",
+      startTime: `${SOLO_WINDOW_S}s`,
       startVUs: 0,
       stages: [
         { duration: "15s", target: PEAK_VUS }, // ramp
@@ -85,54 +145,47 @@ export const options = {
     // Loose tripwires — see the file header on why these are not SLAs. k6 exits
     // non-zero if any threshold is breached; the CI job is `allow_failure: true`,
     // so a breach surfaces as a warning + artifact, never a red merge gate.
+    //
+    // Twice on purpose. The solo window adds about 200 requests that hardly ever fail,
+    // so failures under load can stay under 1% of the whole run while they are over 1%
+    // of the loaded one. The run-wide line still covers setup and the solo window.
     http_req_failed: ["rate<0.01"],
-    // Budgets below are re-baselined (#2826) from 15 nightlies against the
-    // 1,000-task fixture, 2026-09-04 through 2026-09-15 (pipelines 2819164217 →
-    // 2850579238, all `main`, all `perf:load` job status `success`,
-    // `http_req_failed` 0.00% every night — no allow_failure job hid a real
-    // failure on any of them). Full per-night p95 (ms):
+    "http_req_failed{scenario:hot_reads}": ["rate<0.01"],
+    // Solo budgets, in multiples of the reference request. PROVISIONAL: they
+    // are twice the highest median seen in repeated runs on one developer machine
+    // (table in README.md), because no nightly has this window yet. Twice is wide
+    // enough for the task and sync rows, whose multiple moved by up to 1.6x on code
+    // that had not changed; the two lists moved by about 1.15x. Re-derive from 15
+    // nightlies of this shape. Until then only a large slowdown breaches: the 1.7x task
+    // list that opened #5536 read about 30x here, against a budget of 50x.
+    "solo_cost{endpoint:program_list}": soloBudget(7),
+    "solo_cost{endpoint:project_list}": soloBudget(9),
+    "solo_cost{endpoint:task_list}": soloBudget(50),
+    "solo_cost{endpoint:task_list_deep}": soloBudget(60),
+    "solo_cost{endpoint:sync_delta}": soloBudget(57),
+    // The same reads in milliseconds, for the digest. Not budgets: they carry the
+    // speed of whichever runner took the job.
+    "http_req_duration{endpoint:solo_reference}": [UNTRACKED_EXPR],
+    "http_req_duration{endpoint:solo_program_list}": [UNTRACKED_EXPR],
+    "http_req_duration{endpoint:solo_project_list}": [UNTRACKED_EXPR],
+    "http_req_duration{endpoint:solo_task_list}": [UNTRACKED_EXPR],
+    "http_req_duration{endpoint:solo_task_list_deep}": [UNTRACKED_EXPR],
+    "http_req_duration{endpoint:solo_sync_delta}": [UNTRACKED_EXPR],
+
+    // Under load. The list rows had budgets (4,700 and 4,400 ms) until #5536; they
+    // gated the length of the queue, so a breach named an endpoint that had not
+    // changed. The rows stay so the trend continues.
+    "http_req_duration{endpoint:project_list}": [UNTRACKED_EXPR],
+    "http_req_duration{endpoint:program_list}": [UNTRACKED_EXPR],
+    // Restricted to this window, so both stay comparable with nightlies that had no
+    // solo window in them.
+    "http_req_duration{scenario:hot_reads}": [UNTRACKED_EXPR],
+    "iterations{scenario:hot_reads}": ["count>=0"],
+    // The two task budgets are the worst p95 of 15 nightlies (#2826, table in
+    // README.md) times about 1.3. Re-derive them from a fresh table the same way
+    // rather than rounding. They measure contention as well, by design: they fail
+    // when the stack stops keeping up, and the solo rows say what a request costs.
     //
-    //   date          iters  program  project  task_list  task_list_deep
-    //   09-04           70     1895     2208      12815       9429
-    //   09-05           36     3097     3256      21345      23602
-    //   09-06           69     2637     3352       5240       6468
-    //   09-07           20      156      493      50447      38850
-    //   09-08           84     1913     1918       6295       3970
-    //   09-09           55     2094     2753      18519      13080
-    //   09-10           79     1394     1582      11919       8623
-    //   09-11 01:32     57     3571     3224       6676       7423
-    //   09-11 05:07     75     1593     1756       9032       9530
-    //   09-12           81     1365     1478      11149       9825
-    //   09-13           47      402      830      11668      13248
-    //   09-14           38      197      450      17018      17727
-    //   09-15 03:24     74     2529     2485       5105       4747
-    //   09-15 05:07     41      389      517      14496      16317
-    //   09-15 12:02     46     2844     3033      18622      11714
-    //
-    // Every budget below is (observed ceiling across the table) * ~1.3 — a
-    // gross-regression tripwire, not an SLA (see file header). Do not re-tighten
-    // by eyeballing a rounder number; re-derive from a fresh table the same way.
-    //
-    // NOT decoupled into its own k6 scenario. !1964 recommended splitting the
-    // light list reads into their own scenario window so their p95 stops being a
-    // measure of queueing behind the heavy task reads. That is the more correct
-    // fix, but it is a harness redesign — a new executor, a separate VU pool, and
-    // re-deriving these same budgets again once the contamination is actually
-    // removed — and belongs in its own issue with an `architect` pass, not folded
-    // into this CI-config chore. Consequence, stated plainly: the program_list
-    // and project_list budgets below gate "something made this nightly slower
-    // than the last 15," not "this endpoint's own cost regressed." A breach is
-    // still a legitimate triage signal (the whole scenario got slower), just not
-    // an attribution to these two endpoints specifically.
-    //
-    // The wider sample also complicates the original throughput story: 09-07 has
-    // both the fewest iterations AND the slowest task reads AND some of the
-    // lowest list p95s, which does not fit "fewer/slower task reads → fewer
-    // concurrent list requests → lower list p95" cleanly. Contention on shared CI
-    // hardware remains the working explanation for the spread; it just is not a
-    // clean function of iteration count once more nights are in the sample.
-    "http_req_duration{endpoint:project_list}": ["p(95)<4400"],
-    "http_req_duration{endpoint:program_list}": ["p(95)<4700"],
     // Ceiling 50,447 ms (09-07). *1.3 would be ~65,600 ms, but k6's default
     // per-request timeout is 60 s (PARAMS sets no override) — a response that
     // actually took 65 s would already have aborted as a request error, counted
@@ -149,11 +202,8 @@ export const options = {
     // references the tag, so without this line `sync_delta` is requested on every
     // iteration and reported nowhere: it never reaches `data.metrics`, never
     // reaches perf-summary.json, and cannot be printed. `p(95)>=0` is true of any
-    // sample, so it buys the submetric — and the trend line the digest prints —
-    // without inventing an SLA for an endpoint we have never actually measured.
-    // sync_delta was out of #2826's scope (only the four table rows above were
-    // re-baselined); a future issue can budget it the same way once it has its
-    // own nightly history.
+    // sample, so it buys the submetric without inventing an SLA. Its cost is gated
+    // in the solo window.
     "http_req_duration{endpoint:sync_delta}": [UNTRACKED_EXPR],
   },
 };
@@ -179,6 +229,27 @@ function listAllProjects() {
   return { projects: projects, ok: true };
 }
 
+// Rows behind a paginated list, or 0 if it could not be read.
+function countOf(path) {
+  const res = http.get(`${BASE}/api/v1${path}`, PARAMS);
+  if (res.status !== 200) {
+    console.warn(`setup: ${path} returned ${res.status}`);
+    return 0;
+  }
+  const body = res.json();
+  return Array.isArray(body) ? body.length : body.count || 0;
+}
+
+function emptyTarget(projectCount, programCount) {
+  return {
+    projectId: null,
+    taskCount: 0,
+    deepPage: 1,
+    projectCount: projectCount,
+    programCount: programCount,
+  };
+}
+
 /**
  * Resolve the target project ONCE, by name, and measure how big it actually is.
  *
@@ -192,9 +263,16 @@ function listAllProjects() {
  */
 export function setup() {
   const listed = listAllProjects();
+  const programCount = countOf("/programs/?page_size=1");
+  if (!programCount) {
+    console.warn(
+      "setup: the authenticated user can see no program, so program_list times an " +
+        "empty page. Check that seed_capacity ran with --member-email.",
+    );
+  }
   if (!listed.ok && !listed.projects.length) {
     console.warn("setup: could not list projects; task/sync reads are skipped");
-    return { projectId: null, taskCount: 0, deepPage: 1 };
+    return emptyTarget(listed.projects.length, programCount);
   }
 
   let target = null;
@@ -221,22 +299,12 @@ export function setup() {
 
   if (!target) {
     console.warn("setup: no visible projects; task/sync reads are skipped");
-    return { projectId: null, taskCount: 0, deepPage: 1 };
+    return emptyTarget(listed.projects.length, programCount);
   }
 
   // One probe read to learn the fixture size, so the digest can publish it and so
   // `task_list_deep` targets the genuinely last page rather than a guessed one.
-  let taskCount = 0;
-  const probe = http.get(
-    `${BASE}/api/v1/tasks/?project=${target.id}&page_size=1`,
-    PARAMS,
-  );
-  if (probe.status === 200) {
-    const body = probe.json();
-    taskCount = Array.isArray(body) ? body.length : body.count || 0;
-  } else {
-    console.warn(`setup: task probe returned ${probe.status}`);
-  }
+  const taskCount = countOf(`/tasks/?project=${target.id}&page_size=1`);
 
   const deepPage = Math.max(1, Math.ceil(taskCount / TASK_PAGE_SIZE));
   console.log(
@@ -244,20 +312,69 @@ export function setup() {
       `deep page ${deepPage} @ page_size=${TASK_PAGE_SIZE})`,
   );
 
-  return { projectId: target.id, taskCount: taskCount, deepPage: deepPage };
+  return {
+    projectId: target.id,
+    taskCount: taskCount,
+    deepPage: deepPage,
+    projectCount: listed.projects.length,
+    programCount: programCount,
+  };
+}
+
+// The measured requests, once, so both windows time the same thing.
+function endpointUrls(data) {
+  const urls = {
+    project_list: `${BASE}/api/v1/projects/`,
+    program_list: `${BASE}/api/v1/programs/`,
+  };
+  if (data.projectId) {
+    const tasks =
+      `${BASE}/api/v1/tasks/?project=${data.projectId}` +
+      `&page_size=${TASK_PAGE_SIZE}`;
+    urls.task_list = tasks;
+    // Same page size, last page. The gap between this and `task_list` IS the
+    // OFFSET cost, so read them as a pair (#2814).
+    urls.task_list_deep = `${tasks}&page=${data.deepPage}`;
+    urls.sync_delta = `${BASE}/api/v1/projects/${data.projectId}/sync/`;
+  }
+  return urls;
+}
+
+/**
+ * One pass over every endpoint with nothing else in flight.
+ *
+ * The reference is re-sent before each read rather than once per pass, so the two
+ * halves of a ratio are milliseconds apart and see the same runner.
+ */
+export function soloIteration(data) {
+  const urls = endpointUrls(data);
+  for (const endpoint of Object.keys(urls)) {
+    const reference = http.get(`${BASE}/api/v1/health/`, {
+      tags: { endpoint: "solo_reference" },
+    });
+    const res = http.get(urls[endpoint], taggedParams(`solo_${endpoint}`));
+    const measured = check(res, {
+      [`solo ${endpoint} 200`]: (r) => r.status === 200,
+    });
+    // An error page is quick to serve. Counting it would make a broken endpoint
+    // look like a fast one.
+    if (measured && reference.status === 200) {
+      soloCost.add(res.timings.duration / reference.timings.duration, {
+        endpoint: endpoint,
+      });
+    }
+  }
 }
 
 export default function vuIteration(data) {
-  const projectList = http.get(
-    `${BASE}/api/v1/projects/`,
-    taggedParams("project_list"),
-  );
+  const urls = endpointUrls(data);
+  fixtureProjectCount.add(data.projectCount);
+  fixtureProgramCount.add(data.programCount);
+
+  const projectList = http.get(urls.project_list, taggedParams("project_list"));
   check(projectList, { "project list 200": (r) => r.status === 200 });
 
-  const programList = http.get(
-    `${BASE}/api/v1/programs/`,
-    taggedParams("program_list"),
-  );
+  const programList = http.get(urls.program_list, taggedParams("program_list"));
   check(programList, { "program list 200": (r) => r.status === 200 });
 
   if (data.projectId) {
@@ -266,25 +383,16 @@ export default function vuIteration(data) {
     // guaranteed to reach `data.metrics` in handleSummary().
     fixtureTaskCount.add(data.taskCount);
 
-    const taskList = http.get(
-      `${BASE}/api/v1/tasks/?project=${data.projectId}&page_size=${TASK_PAGE_SIZE}`,
-      taggedParams("task_list"),
-    );
+    const taskList = http.get(urls.task_list, taggedParams("task_list"));
     check(taskList, { "task list 200": (r) => r.status === 200 });
 
-    // Same page size, last page. The gap between this and `task_list` IS the
-    // OFFSET cost — reading them as a pair is the point (#2814).
     const taskListDeep = http.get(
-      `${BASE}/api/v1/tasks/?project=${data.projectId}` +
-        `&page_size=${TASK_PAGE_SIZE}&page=${data.deepPage}`,
+      urls.task_list_deep,
       taggedParams("task_list_deep"),
     );
     check(taskListDeep, { "task list deep 200": (r) => r.status === 200 });
 
-    http.get(
-      `${BASE}/api/v1/projects/${data.projectId}/sync/`,
-      taggedParams("sync_delta"),
-    );
+    http.get(urls.sync_delta, taggedParams("sync_delta"));
   }
 
   sleep(1);
@@ -293,9 +401,12 @@ export default function vuIteration(data) {
 // Matches the tagged submetric k6 records per endpoint, e.g.
 // `http_req_duration{endpoint:task_list}` → `task_list`.
 const ENDPOINT_METRIC_RE = /^http_req_duration\{endpoint:([^}]+)\}$/;
+const SOLO_METRIC_RE = /^solo_cost\{endpoint:([^}]+)\}$/;
+const SOLO_PREFIX = "solo_";
 
 // Pulls the budget out of a `p(95)<2000`-style threshold expression.
 const P95_BUDGET_RE = /p\(95\)\s*<\s*(\d+(?:\.\d+)?)/;
+const MEDIAN_BUDGET_RE = /med\s*<\s*(\d+(?:\.\d+)?)/;
 
 // goja + k6's pinned Babel is an old target; hand-rolled rather than relying on
 // String.prototype.padStart/padEnd being present.
@@ -312,7 +423,7 @@ function padLeft(value, width) {
 }
 
 /**
- * One digest row per endpoint k6 recorded a tagged submetric for.
+ * One digest row per endpoint k6 recorded a tagged submetric for, under load.
  *
  * Derived from `data.metrics` rather than from a second hard-coded endpoint list:
  * a submetric exists if and only if `options.thresholds` references its tag, so
@@ -322,7 +433,10 @@ function padLeft(value, width) {
 function endpointRows(metrics) {
   const rows = [];
   const names = Object.keys(metrics)
-    .filter((name) => ENDPOINT_METRIC_RE.test(name))
+    .filter((name) => {
+      const match = ENDPOINT_METRIC_RE.exec(name);
+      return match !== null && match[1].indexOf(SOLO_PREFIX) !== 0;
+    })
     .sort((a, b) => a.localeCompare(b));
 
   for (const name of names) {
@@ -375,6 +489,60 @@ function formatRows(rows) {
   });
 }
 
+/**
+ * The solo window: median milliseconds, and the multiple of the reference request
+ * that is actually gated. Walks `solo_cost` for the reason `endpointRows` walks
+ * `http_req_duration`: a gated endpoint cannot be missing from the digest.
+ */
+function soloRows(metrics) {
+  const median = (name) =>
+    metrics[name] && metrics[name].values ? metrics[name].values.med : null;
+  const ms = (endpoint) =>
+    median(`http_req_duration{endpoint:${SOLO_PREFIX}${endpoint}}`);
+  const line = (endpoint, millis, rest) =>
+    "  " +
+    padRight(endpoint, 14) +
+    "  " +
+    padLeft(millis ? millis.toFixed(1) : "n/a", 8) +
+    " ms" +
+    rest;
+
+  const rows = [
+    { breached: false, text: line("reference", ms("reference"), "      1.0x") },
+  ];
+  const names = Object.keys(metrics)
+    .filter((name) => SOLO_METRIC_RE.test(name))
+    .sort((a, b) => a.localeCompare(b));
+  for (const name of names) {
+    const endpoint = SOLO_METRIC_RE.exec(name)[1];
+    const thresholds = metrics[name].thresholds || {};
+    const cost = median(name) || 0;
+    let budget = 0;
+    let breached = false;
+    for (const expr of Object.keys(thresholds)) {
+      const match = MEDIAN_BUDGET_RE.exec(expr);
+      if (match) budget = Number(match[1]);
+      // k6's own verdict, as in endpointRows.
+      if (thresholds[expr] && thresholds[expr].ok === false) breached = true;
+    }
+    let verdict = "ok";
+    if (breached) {
+      verdict = cost
+        ? "BREACH (+" + Math.round((cost / budget - 1) * 100) + "%)"
+        : "BREACH (no samples)";
+    }
+    rows.push({
+      breached: breached,
+      text: line(
+        endpoint,
+        ms(endpoint),
+        `  ${padLeft(cost.toFixed(1), 6)}x  / ${padLeft(budget, 4)}x  ${verdict}`,
+      ),
+    });
+  }
+  return rows;
+}
+
 // Self-contained summary — no jslib import (CI has no outbound network budget for
 // it). Writes the full k6 metrics blob as an artifact and prints a compact digest
 // to the job log.
@@ -390,39 +558,58 @@ export function handleSummary(data) {
   const m = data.metrics;
   const p95 = (name) =>
     m[name] && m[name].values ? Math.round(m[name].values["p(95)"]) : "n/a";
-  const failRate =
-    m.http_req_failed && m.http_req_failed.values
-      ? (m.http_req_failed.values.rate * 100).toFixed(2)
-      : "n/a";
+  const failed = (name) => {
+    const metric = m[name];
+    const thresholds = (metric && metric.thresholds) || {};
+    // k6's own verdict, as in endpointRows.
+    const breached = Object.keys(thresholds).some(
+      (expr) => thresholds[expr].ok === false,
+    );
+    const rate =
+      metric && metric.values ? (metric.values.rate * 100).toFixed(2) : "n/a";
+    return { breached: breached, text: `${rate}%${breached ? "  BREACH" : ""}` };
+  };
+  const failedLoaded = failed("http_req_failed{scenario:hot_reads}");
+  const failedAll = failed("http_req_failed");
   const iterations =
-    m.iterations && m.iterations.values ? m.iterations.values.count : "n/a";
+    m["iterations{scenario:hot_reads}"] &&
+    m["iterations{scenario:hot_reads}"].values
+      ? m["iterations{scenario:hot_reads}"].values.count
+      : "n/a";
   // Printed on every run, breach or not. The p95 rows below are meaningless
   // without it: a task-list latency is only comparable to another night's if both
   // measured the same number of rows (#2816).
-  const fixtureTasks =
-    m.fixture_task_count && m.fixture_task_count.values
-      ? m.fixture_task_count.values.value
-      : "n/a";
+  const gauge = (name) =>
+    m[name] && m[name].values ? m[name].values.value : "n/a";
 
   const rows = endpointRows(m);
-  const breaches = rows.filter((row) => row.breached);
+  const solo = soloRows(m);
+  const breaches = rows
+    .concat(solo, [failedLoaded, failedAll])
+    .filter((row) => row.breached);
 
   const digest = [
     "",
     "=== TruePPM perf/load digest ===",
-    `iterations:            ${iterations}`,
-    `http_req_failed:       ${failRate}%`,
-    `task_list fixture:     ${fixtureTasks} tasks`,
-    `p95 all endpoints:     ${p95("http_req_duration")} ms  (aggregate — not gated)`,
+    `iterations:            ${iterations} (under load)`,
+    `http_req_failed:       ${failedLoaded.text}  (under load)`,
+    `                       ${failedAll.text}  (whole run)`,
+    `task_list fixture:     ${gauge("fixture_task_count")} tasks`,
+    `list fixtures:         ${gauge("fixture_project_count")} projects, ` +
+      `${gauge("fixture_program_count")} programs`,
+    `p95 all endpoints:     ${p95("http_req_duration{scenario:hot_reads}")} ms  ` +
+      "(aggregate under load — not gated)",
     "",
-    "p95 by endpoint (ms):",
+    "Alone, nothing else in flight (median, and multiple of the reference request):",
   ]
+    .concat(solo.map((row) => row.text))
+    .concat(["", "Under load, p95 by endpoint (ms):"])
     .concat(formatRows(rows))
     .concat([
       "",
       breaches.length
         ? `RESULT: ${breaches.length} threshold breach(es) — see above`
-        : "RESULT: all endpoint thresholds within budget",
+        : "RESULT: all thresholds within budget",
       "================================",
       "",
     ])

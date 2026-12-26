@@ -49,7 +49,7 @@ longer matches the generator.
 
 † On per-task calendars an FF/SF link is drawn both between two tasks on the same calendar and across two different calendars, where the predecessor's calendar reads the anchor and the successor's places the finish (ADR-1574, #4639).
 
-‡ A completed milestone with recorded actuals is drawn with the `live_day_end_on` and `live_link_on` hand-backs the API passes and compared against the sign-off pin (#4684). Two corners are not generated, because the reference refuses them: a start-of-day sign-off after non-working time with no `live_link_on` (#5052), and an end-of-day pin on a day the milestone's own calendar does not work (#5406).
+‡ A completed milestone with recorded actuals is drawn with the `live_day_end_on`, `live_link_on` and `live_link_at_day_end` hand-backs the API passes and compared against the sign-off pin (#4684). Two corners are not generated, because the reference refuses them: a start-of-day sign-off after non-working time with no `live_link_on` (#5052), and an end-of-day pin on a day the milestone's own calendar does not work (#5406).
 
 **What the reference refuses, verbatim from the oracle's own documentation:**
 

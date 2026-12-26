@@ -100,7 +100,11 @@ from trueppm_api.apps.scheduling.models import (
     ScheduleRequestReason,
     VelocitySuggestion,
 )
-from trueppm_api.apps.scheduling.project_network import ProjectNetwork, build_project_network
+from trueppm_api.apps.scheduling.project_network import (
+    ProjectNetwork,
+    build_own_project_network,
+    build_project_network,
+)
 from trueppm_api.apps.scheduling.risk_premium import (
     build_risk_premium,
     delta_vs_cpm_days,
@@ -3150,7 +3154,7 @@ def _qualify_whatif_legs(project: Project, task_id: str, legs: tuple[dict[str, A
     return refs.get(task_id, "")
 
 
-def _build_cpm_sched_project(project: Project, pk: str, *, external_links: bool = True) -> Any:
+def _build_cpm_sched_project(project: Project, pk: str) -> Any:
     """Assemble the scheduler ``Project`` for a deterministic CPM derivation run.
 
     Mirrors the input construction of ``scheduling.tasks._run_schedule`` — the
@@ -3174,7 +3178,51 @@ def _build_cpm_sched_project(project: Project, pk: str, *, external_links: bool 
     summary's dates are rolled up from its leaves and were never produced by a CPM pass
     that could be explained.
     """
-    return _build_cpm_sched_inputs(project, pk, external_links=external_links)[0]
+    return _build_cpm_sched_inputs(project, pk)[0]
+
+
+def _cpm_calendar_and_tasks(project: Project) -> tuple[Any, list[Any]]:
+    """The composed calendar and the committed rows a deterministic CPM input is built from."""
+    sched_calendar = compose_project_calendar(project)
+    db_tasks = list(
+        Task.committed.filter(project=project).select_related("sprint").order_by(*ENGINE_TASK_ORDER)
+    )
+    return sched_calendar, db_tasks
+
+
+def _assemble_cpm_sched_project(
+    project: Project, sched_calendar: Any, network: ProjectNetwork
+) -> Any:
+    """The scheduler ``Project`` over ``network``, with the data date and velocity inputs."""
+    from trueppm_scheduler.models import Project as SchedProject
+
+    from trueppm_api.apps.projects.services import scheduler_velocity_inputs
+
+    velocity_samples, sprint_length_days = scheduler_velocity_inputs(
+        project.pk, sched_calendar.working_days
+    )
+    return SchedProject(
+        id=str(project.pk),
+        name=project.name,
+        start_date=project.start_date,
+        tasks=network.graph.tasks,
+        dependencies=network.graph.dependencies,
+        calendar=sched_calendar,
+        calendars=network.calendars,
+        status_date=resolve_cpm_status_date(project),
+        velocity_samples=velocity_samples or None,
+        sprint_length_days=sprint_length_days,
+    )
+
+
+def _build_own_cpm_sched_project(project: Project) -> Any:
+    """:func:`_build_cpm_sched_project` without the other projects' links.
+
+    Runs no engine pass, so a view built on it needs no compute throttle.
+    """
+    sched_calendar, db_tasks = _cpm_calendar_and_tasks(project)
+    network = build_own_project_network(project, db_tasks)
+    return _assemble_cpm_sched_project(project, sched_calendar, network)
 
 
 def _build_cpm_sched_inputs(
@@ -3189,33 +3237,11 @@ def _build_cpm_sched_inputs(
     this one's. The engine sees those only as start constraints and fixed one-day anchor
     tasks, neither of which says whose they are.
     """
-    from trueppm_scheduler.models import Project as SchedProject
-
-    from trueppm_api.apps.projects.services import scheduler_velocity_inputs
-
-    sched_calendar = compose_project_calendar(project)
-    db_tasks = list(
-        Task.committed.filter(project=project).select_related("sprint").order_by(*ENGINE_TASK_ORDER)
-    )
+    sched_calendar, db_tasks = _cpm_calendar_and_tasks(project)
     network = build_project_network(
         project, db_tasks, sched_calendar, external_links=external_links
     )
-    velocity_samples, sprint_length_days = scheduler_velocity_inputs(
-        project.pk, sched_calendar.working_days
-    )
-    sched_project = SchedProject(
-        id=str(project.pk),
-        name=project.name,
-        start_date=project.start_date,
-        tasks=network.graph.tasks,
-        dependencies=network.graph.dependencies,
-        calendar=sched_calendar,
-        calendars=network.calendars,
-        status_date=resolve_cpm_status_date(project),
-        velocity_samples=velocity_samples or None,
-        sprint_length_days=sprint_length_days,
-    )
-    return sched_project, network
+    return _assemble_cpm_sched_project(project, sched_calendar, network), network
 
 
 def _hidden_from_agent(request: Request) -> set[str]:
@@ -3859,7 +3885,7 @@ class ScheduleFeasibilityView(McpReadableViewMixin, APIView):
         try:
             # Only this project's own links: an accepted one from another project adds
             # no loop here, and one that cannot be scheduled must not hide a loop.
-            sched_project = _build_cpm_sched_project(project, pk, external_links=False)
+            sched_project = _build_own_cpm_sched_project(project)
             check = find_cycle(
                 [(d.predecessor_id, d.successor_id) for d in sched_project.dependencies]
             )

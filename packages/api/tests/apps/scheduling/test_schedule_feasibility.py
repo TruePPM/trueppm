@@ -202,7 +202,7 @@ def test_an_input_that_cannot_be_built_answers_422_with_fixed_text(
     def _boom(*_a: object, **_k: object) -> object:
         raise error
 
-    monkeypatch.setattr(views, "_build_cpm_sched_project", _boom)
+    monkeypatch.setattr(views, "_build_own_cpm_sched_project", _boom)
     resp = _client(project, Role.VIEWER).get(url(project.pk))
     assert resp.status_code == 422, resp.content
     assert resp.json() == {"detail": views.SCHEDULE_FEASIBILITY_UNCHECKED_DETAIL}
@@ -220,7 +220,7 @@ def test_an_unexpected_error_is_not_swallowed(
     def _boom(*_a: object, **_k: object) -> object:
         raise KeyError("x")
 
-    monkeypatch.setattr(views, "_build_cpm_sched_project", _boom)
+    monkeypatch.setattr(views, "_build_own_cpm_sched_project", _boom)
     c = _client(project, Role.VIEWER)
     c.raise_request_exception = True
     with pytest.raises(KeyError):
