@@ -186,7 +186,7 @@ log "retagging ${IMAGE_REPO}/{api,web}:${RELEASE_IMAGE_TAG} as ghcr.io/trueppm/*
 for svc in api web; do
   src="${IMAGE_REPO}/${svc}:${RELEASE_IMAGE_TAG}"
   docker pull "${src}" >/dev/null || fail "could not pull ${src} — did ci:build-deploy-images run?"
-  # APP_VERSION is left unset below, so the compose file resolves :latest.
+  # APP_VERSION is set to latest below, so the compose file resolves this tag.
   docker tag "${src}" "ghcr.io/trueppm/${svc}:latest"
 done
 
@@ -214,6 +214,9 @@ set_env() {
   rm -f "${tmp}"
 }
 
+# .env.example pins a stable release; the drill must run the images built from
+# this commit, which were retagged :latest above.
+set_env APP_VERSION latest
 set_env DOMAIN "${PROBE_HOST}"
 # The self-signed lineage is minted at CN=${DOMAIN} and nginx resolves its
 # certificate path from the same variable, so DOMAIN and PROBE_HOST have to be

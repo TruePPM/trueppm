@@ -69,6 +69,16 @@ check "git add block stages every bump_manifest target (CITATION.cff, #5332)" "$
 if awk '/git commit -m "chore\(release\)/{c=NR} /release-assert-clean-tree\.sh/{d=NR} /git tag -a "\$TAG"/{t=NR} END{exit !(c&&d&&t&&c<d&&d<t)}' "$RELEASE_SH"; then r=0; else r=1; fi
 check "dirty-tree guard sits between the release commit and the first tag" "$r"
 
+# .env.example is bumped on stable cuts only, outside the column-0
+# bump_manifest calls Case 1b reads, so it needs its own assertion.
+echo "Case 1b2: .env.example moves on stable cuts only, and is staged"
+if awk '/^if \[\[ "\$IS_PRERELEASE" != true \]\]; then$/{g=1;next} g&&/bump_manifest \.env\.example /{found=1} g&&/^fi$/{g=0} END{exit !found}' "$RELEASE_SH"; then r=0; else r=1; fi
+check "APP_VERSION bump is guarded by the pre-release flag" "$r"
+if [[ "$(grep -c 'bump_manifest \.env\.example ' "$RELEASE_SH")" == 1 ]]; then r=0; else r=1; fi
+check "there is no second, unguarded .env.example bump" "$r"
+if grep -qF '.env.example' <<<"$ADD_BLOCK"; then r=0; else r=1; fi
+check "git add block includes .env.example" "$r"
+
 # --- Case 1c: behavioral — the guard refuses an unstaged bump, before any tag -
 echo "Case 1c: dirty tree after the release commit is refused (#5332)"
 if ! command -v git >/dev/null 2>&1; then
