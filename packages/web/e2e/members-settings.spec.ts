@@ -415,7 +415,11 @@ test.describe('Members Settings — default member role', () => {
     // Danger Zone, …), so more than one "Retry" card can be on the page at
     // once — scope to this setting's own `<section aria-labelledby>` region.
     const setting = page.getByRole('region', { name: /Default role for new members/i });
-    await expect(setting.getByText("Couldn't load this setting.")).toBeVisible();
+    // Two rounds of one retry each (#3005) put ~2 s of backoff before the error
+    // settles; app boot on a CI runner eats the rest of the default 5 s.
+    await expect(setting.getByText("Couldn't load this setting.")).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(
       setting.getByRole('combobox', { name: /default role for new members/i }),
     ).toHaveCount(0);

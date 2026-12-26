@@ -11,7 +11,8 @@
  * offline serves double duty — TanStack Query pauses the write so it stays
  * queued (route mocks intercept before the network, so the app's *reads* keep
  * working exactly as in a real dead zone), and the chunk request, which is not
- * intercepted, genuinely fails.
+ * intercepted, genuinely fails. Background chunk loading is switched off, or it
+ * could fetch that chunk first.
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupCatchAll } from './fixtures';
@@ -57,6 +58,14 @@ const TASK = {
 };
 
 async function setup(page: Page): Promise<void> {
+  // The forced failure needs the Timesheet chunk to still be unfetched, so turn
+  // background chunk loading off (#5543) the way data saver does.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'connection', {
+      configurable: true,
+      value: { saveData: true },
+    });
+  });
   await setupAuth(page);
   await setupCatchAll(page);
 

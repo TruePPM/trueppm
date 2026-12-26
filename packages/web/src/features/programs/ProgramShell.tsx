@@ -1,4 +1,5 @@
 import { Outlet, useMatch } from 'react-router';
+import { useRoutePreload } from '@/lib/routePreload';
 
 /**
  * /programs/:programId — minimal layout shell (ADR-0095).
@@ -20,6 +21,7 @@ import { Outlet, useMatch } from 'react-router';
  * program views scroll the outer container.
  */
 export function ProgramShell() {
+  useRoutePreload('program');
   const isSettingsRoute = useMatch('/programs/:programId/settings/*') != null;
   return (
     <div className="flex h-full flex-col bg-neutral-surface">

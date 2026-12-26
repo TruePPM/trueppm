@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate, Outlet, useNavigate, type RouteObject } from 'react-router';
-import { lazy as reactLazy, Suspense, useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -7,7 +7,7 @@ import { ONBOARDING_PATH, safeLandingPath } from '@/features/me/landing';
 import { lensDefaultView } from '@/features/shell/lensOrder';
 import { ShellGate, SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { HOME_PATH } from '@/features/shell2/homeModel';
-import { useFeatureFlag } from '@/lib/featureFlags';
+import { isFeatureFlagEnabled, useFeatureFlag } from '@/lib/featureFlags';
 import { useDemoMode } from '@/hooks/useDemoMode';
 import { ProjectShell } from '@/features/project/ProjectShell';
 import { ProgramRefBoundary, ProjectRefBoundary } from '@/router/RefBoundary';
@@ -23,182 +23,252 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { RouteLoadingFallback } from '@/components/RouteLoadingFallback';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import type { RouteHandle } from '@/router/routeHandle';
-import { withImportRetry } from '@/lib/chunkReload';
+import { lazyWithPreload as lazy, type PreloadOptions } from '@/lib/preloadableLazy';
 
-// Every route chunk retries a failed import before the one-time chunk reload
-// (ADR-1249, src/lib/chunkReload.ts).
-const lazy: typeof reactLazy = (load) => reactLazy(withImportRetry(load));
+// `lazy` here is `lazyWithPreload`: every route chunk retries a failed import
+// before the one-time chunk reload (ADR-1249), and one already loaded renders
+// without a skeleton (#5543). The `preload` group is the whole list of what is
+// loaded in the background; public, auth and redirect routes carry none.
+const SHELL: PreloadOptions = { preload: 'shell' };
+const PROJECT: PreloadOptions = { preload: 'project' };
+const PROGRAM: PreloadOptions = { preload: 'program' };
+const WORKSPACE_SETTINGS: PreloadOptions = { preload: 'workspace-settings' };
+// Behind RequireWorkspaceAdmin, so only an admin's session loads it (see ShellGate).
+const WORKSPACE_ADMIN: PreloadOptions = { preload: 'workspace-admin' };
+// A page only one shell version renders (the other redirects) or links to is not
+// loaded for the other version. Read when the chunk's turn comes, not here.
+const isShellV2 = () => isFeatureFlagEnabled(SHELL_V2_FLAG);
 
 // Route-level code splitting — each chunk is loaded only when the route is
 // first visited, keeping the initial bundle (login + shell) minimal.
-const ProjectOverviewPage = lazy(() =>
-  import('@/features/project/ProjectOverviewPage').then((m) => ({
-    default: m.ProjectOverviewPage,
-  })),
+const ProjectOverviewPage = lazy(
+  () =>
+    import('@/features/project/ProjectOverviewPage').then((m) => ({
+      default: m.ProjectOverviewPage,
+    })),
+  PROJECT,
 );
-const ScheduleView = lazy(() =>
-  import('@/features/schedule/ScheduleView').then((m) => ({ default: m.ScheduleView })),
+const ScheduleView = lazy(
+  () => import('@/features/schedule/ScheduleView').then((m) => ({ default: m.ScheduleView })),
+  PROJECT,
 );
-const TodayView = lazy(() =>
-  import('@/features/today/TodayView').then((m) => ({ default: m.TodayView })),
+const TodayView = lazy(
+  () => import('@/features/today/TodayView').then((m) => ({ default: m.TodayView })),
+  PROJECT,
 );
-const TaskDetailPage = lazy(() =>
-  import('@/features/schedule/TaskDetailPage').then((m) => ({ default: m.TaskDetailPage })),
+const TaskDetailPage = lazy(
+  () => import('@/features/schedule/TaskDetailPage').then((m) => ({ default: m.TaskDetailPage })),
+  PROJECT,
 );
-const GridView = lazy(() =>
-  import('@/features/grid/GridView').then((m) => ({ default: m.GridView })),
+const GridView = lazy(
+  () => import('@/features/grid/GridView').then((m) => ({ default: m.GridView })),
+  PROJECT,
 );
-const BoardRoute = lazy(() =>
-  import('@/features/board/v2/BoardRoute').then((m) => ({ default: m.BoardRoute })),
+const BoardRoute = lazy(
+  () => import('@/features/board/v2/BoardRoute').then((m) => ({ default: m.BoardRoute })),
+  PROJECT,
 );
-const SprintsView = lazy(() =>
-  import('@/features/sprints/SprintsView').then((m) => ({ default: m.SprintsView })),
+const SprintsView = lazy(
+  () => import('@/features/sprints/SprintsView').then((m) => ({ default: m.SprintsView })),
+  PROJECT,
 );
-const ProductBacklogPage = lazy(() =>
-  import('@/features/project/backlog/ProductBacklogPage').then((m) => ({
-    default: m.ProductBacklogPage,
-  })),
+const ProductBacklogPage = lazy(
+  () =>
+    import('@/features/project/backlog/ProductBacklogPage').then((m) => ({
+      default: m.ProductBacklogPage,
+    })),
+  PROJECT,
 );
-const CalendarView = lazy(() =>
-  import('@/features/calendar/CalendarView').then((m) => ({ default: m.CalendarView })),
+const CalendarView = lazy(
+  () => import('@/features/calendar/CalendarView').then((m) => ({ default: m.CalendarView })),
+  PROJECT,
 );
-const ResourceView = lazy(() =>
-  import('@/features/resource/ResourceView').then((m) => ({ default: m.ResourceView })),
+const ResourceView = lazy(
+  () => import('@/features/resource/ResourceView').then((m) => ({ default: m.ResourceView })),
+  PROJECT,
 );
-const HeatmapPage = lazy(() =>
-  import('@/features/resource/HeatmapPage').then((m) => ({ default: m.HeatmapPage })),
+const HeatmapPage = lazy(
+  () => import('@/features/resource/HeatmapPage').then((m) => ({ default: m.HeatmapPage })),
+  PROJECT,
 );
-const TeamView = lazy(() =>
-  import('@/features/roster/TeamView').then((m) => ({ default: m.TeamView })),
+const TeamView = lazy(
+  () => import('@/features/roster/TeamView').then((m) => ({ default: m.TeamView })),
+  PROJECT,
 );
-const RosterPage = lazy(() =>
-  import('@/features/roster/RosterPage').then((m) => ({ default: m.RosterPage })),
+const RosterPage = lazy(
+  () => import('@/features/roster/RosterPage').then((m) => ({ default: m.RosterPage })),
+  PROJECT,
 );
-const RiskRegisterView = lazy(() =>
-  import('@/features/risk/RiskRegisterView').then((m) => ({ default: m.RiskRegisterView })),
+const RiskRegisterView = lazy(
+  () => import('@/features/risk/RiskRegisterView').then((m) => ({ default: m.RiskRegisterView })),
+  PROJECT,
 );
-const ReportsView = lazy(() =>
-  import('@/features/reports/ReportsView').then((m) => ({ default: m.ReportsView })),
+const ReportsView = lazy(
+  () => import('@/features/reports/ReportsView').then((m) => ({ default: m.ReportsView })),
+  PROJECT,
 );
-const ProjectActivityPage = lazy(() =>
-  import('@/features/project/activity/ProjectActivityPage').then((m) => ({
-    default: m.ProjectActivityPage,
-  })),
+const ProjectActivityPage = lazy(
+  () =>
+    import('@/features/project/activity/ProjectActivityPage').then((m) => ({
+      default: m.ProjectActivityPage,
+    })),
+  PROJECT,
 );
-const ProjectAssetsPage = lazy(() =>
-  import('@/features/assets/AssetsPage').then((m) => ({ default: m.ProjectAssetsPage })),
+const ProjectAssetsPage = lazy(
+  () => import('@/features/assets/AssetsPage').then((m) => ({ default: m.ProjectAssetsPage })),
+  PROJECT,
 );
-const ProgramAssetsPage = lazy(() =>
-  import('@/features/assets/AssetsPage').then((m) => ({ default: m.ProgramAssetsPage })),
+const ProgramAssetsPage = lazy(
+  () => import('@/features/assets/AssetsPage').then((m) => ({ default: m.ProgramAssetsPage })),
+  PROGRAM,
 );
-const MyAssetsPage = lazy(() =>
-  import('@/features/assets/AssetsPage').then((m) => ({ default: m.MyAssetsPage })),
+const MyAssetsPage = lazy(
+  () => import('@/features/assets/AssetsPage').then((m) => ({ default: m.MyAssetsPage })),
+  SHELL,
 );
-const ResourcesPage = lazy(() =>
-  import('@/features/resources/ResourcesPage').then((m) => ({ default: m.ResourcesPage })),
+const ResourcesPage = lazy(
+  () => import('@/features/resources/ResourcesPage').then((m) => ({ default: m.ResourcesPage })),
+  SHELL,
 );
-const MyWorkPage = lazy(() =>
-  import('@/features/me/MyWorkPage').then((m) => ({ default: m.MyWorkPage })),
+const MyWorkPage = lazy(
+  () => import('@/features/me/MyWorkPage').then((m) => ({ default: m.MyWorkPage })),
+  SHELL,
 );
 
-const TimesheetPage = lazy(() =>
-  import('@/features/timesheet/TimesheetPage').then((m) => ({ default: m.TimesheetPage })),
+const TimesheetPage = lazy(
+  () => import('@/features/timesheet/TimesheetPage').then((m) => ({ default: m.TimesheetPage })),
+  SHELL,
 );
 
-const NotificationListPage = lazy(() =>
-  import('@/features/me/NotificationListPage').then((m) => ({ default: m.NotificationListPage })),
+const NotificationListPage = lazy(
+  () =>
+    import('@/features/me/NotificationListPage').then((m) => ({ default: m.NotificationListPage })),
+  SHELL,
 );
 
-const NotificationPreferencesPage = lazy(() =>
-  import('@/features/me/NotificationPreferencesPage').then((m) => ({
-    default: m.NotificationPreferencesPage,
-  })),
+const NotificationPreferencesPage = lazy(
+  () =>
+    import('@/features/me/NotificationPreferencesPage').then((m) => ({
+      default: m.NotificationPreferencesPage,
+    })),
+  SHELL,
 );
 
-const MyGeneralPreferencesPage = lazy(() =>
-  import('@/features/me/MyGeneralPreferencesPage').then((m) => ({
-    default: m.MyGeneralPreferencesPage,
-  })),
+const MyGeneralPreferencesPage = lazy(
+  () =>
+    import('@/features/me/MyGeneralPreferencesPage').then((m) => ({
+      default: m.MyGeneralPreferencesPage,
+    })),
+  SHELL,
 );
 
-const PersonalAccessTokensPage = lazy(() =>
-  import('@/features/me/PersonalAccessTokensPage').then((m) => ({
-    default: m.PersonalAccessTokensPage,
-  })),
+const PersonalAccessTokensPage = lazy(
+  () =>
+    import('@/features/me/PersonalAccessTokensPage').then((m) => ({
+      default: m.PersonalAccessTokensPage,
+    })),
+  SHELL,
 );
-const ConnectedAccountsPage = lazy(() =>
-  import('@/features/me/ConnectedAccountsPage').then((m) => ({
-    default: m.ConnectedAccountsPage,
-  })),
+const ConnectedAccountsPage = lazy(
+  () =>
+    import('@/features/me/ConnectedAccountsPage').then((m) => ({
+      default: m.ConnectedAccountsPage,
+    })),
+  SHELL,
 );
-const ProgramListPage = lazy(() =>
-  import('@/features/programs/ProgramListPage').then((m) => ({ default: m.ProgramListPage })),
+const ProgramListPage = lazy(
+  () => import('@/features/programs/ProgramListPage').then((m) => ({ default: m.ProgramListPage })),
+  SHELL,
 );
-const HomeRoute = lazy(() =>
-  import('@/features/shell2/HomeRoute').then((m) => ({ default: m.HomeRoute })),
+const HomeRoute = lazy(
+  () => import('@/features/shell2/HomeRoute').then((m) => ({ default: m.HomeRoute })),
+  { preload: 'shell', when: isShellV2 },
 );
-const WorkPage = lazy(() =>
-  import('@/features/shell2/WorkPage').then((m) => ({ default: m.WorkPage })),
+const WorkPage = lazy(
+  () => import('@/features/shell2/WorkPage').then((m) => ({ default: m.WorkPage })),
+  { preload: 'shell', when: isShellV2 },
 );
-const PeoplePage = lazy(() =>
-  import('@/features/people/PeoplePage').then((m) => ({ default: m.PeoplePage })),
+const PeoplePage = lazy(
+  () => import('@/features/people/PeoplePage').then((m) => ({ default: m.PeoplePage })),
+  { preload: 'shell', when: isShellV2 },
 );
-const ForecastPage = lazy(() =>
-  import('@/features/shell2/ForecastPage').then((m) => ({ default: m.ForecastPage })),
+const ForecastPage = lazy(
+  () => import('@/features/shell2/ForecastPage').then((m) => ({ default: m.ForecastPage })),
+  { preload: 'project', when: isShellV2 },
 );
 const KitPage = lazy(() =>
   import('@/features/shell2/KitPage').then((m) => ({ default: m.KitPage })),
 );
-const ProgramShell = lazy(() =>
-  import('@/features/programs/ProgramShell').then((m) => ({ default: m.ProgramShell })),
+const ProgramShell = lazy(
+  () => import('@/features/programs/ProgramShell').then((m) => ({ default: m.ProgramShell })),
+  SHELL,
 );
-const ProgramBacklogPage = lazy(() =>
-  import('@/features/programs/backlog/ProgramBacklogPage').then((m) => ({
-    default: m.ProgramBacklogPage,
-  })),
+const ProgramBacklogPage = lazy(
+  () =>
+    import('@/features/programs/backlog/ProgramBacklogPage').then((m) => ({
+      default: m.ProgramBacklogPage,
+    })),
+  PROGRAM,
 );
-const ProgramDecisionsPage = lazy(() =>
-  import('@/features/programs/decisions/ProgramDecisionsPage').then((m) => ({
-    default: m.ProgramDecisionsPage,
-  })),
+const ProgramDecisionsPage = lazy(
+  () =>
+    import('@/features/programs/decisions/ProgramDecisionsPage').then((m) => ({
+      default: m.ProgramDecisionsPage,
+    })),
+  PROGRAM,
 );
-const ProgramLabelsPage = lazy(() =>
-  import('@/features/programs/ProgramLabelsPage').then((m) => ({
-    default: m.ProgramLabelsPage,
-  })),
+const ProgramLabelsPage = lazy(
+  () =>
+    import('@/features/programs/ProgramLabelsPage').then((m) => ({
+      default: m.ProgramLabelsPage,
+    })),
+  PROGRAM,
 );
-const ProgramOverviewPage = lazy(() =>
-  import('@/features/programs/ProgramOverviewPage').then((m) => ({
-    default: m.ProgramOverviewPage,
-  })),
+const ProgramOverviewPage = lazy(
+  () =>
+    import('@/features/programs/ProgramOverviewPage').then((m) => ({
+      default: m.ProgramOverviewPage,
+    })),
+  PROGRAM,
 );
-const ProgramViewProjectsPage = lazy(() =>
-  import('@/features/programs/ProgramProjectsPage').then((m) => ({
-    default: m.ProgramProjectsPage,
-  })),
+const ProgramViewProjectsPage = lazy(
+  () =>
+    import('@/features/programs/ProgramProjectsPage').then((m) => ({
+      default: m.ProgramProjectsPage,
+    })),
+  PROGRAM,
 );
-const ProgramSchedulePage = lazy(() =>
-  import('@/features/programs/schedule/ProgramSchedulePage').then((m) => ({
-    default: m.ProgramSchedulePage,
-  })),
+const ProgramSchedulePage = lazy(
+  () =>
+    import('@/features/programs/schedule/ProgramSchedulePage').then((m) => ({
+      default: m.ProgramSchedulePage,
+    })),
+  PROGRAM,
 );
-const ProgramResourcesPage = lazy(() =>
-  import('@/features/programs/resources/ProgramResourcesPage').then((m) => ({
-    default: m.ProgramResourcesPage,
-  })),
+const ProgramResourcesPage = lazy(
+  () =>
+    import('@/features/programs/resources/ProgramResourcesPage').then((m) => ({
+      default: m.ProgramResourcesPage,
+    })),
+  PROGRAM,
 );
-const ProgramMembersTab = lazy(() =>
-  import('@/features/programs/members/ProgramMembersTab').then((m) => ({
-    default: m.ProgramMembersTab,
-  })),
+const ProgramMembersTab = lazy(
+  () =>
+    import('@/features/programs/members/ProgramMembersTab').then((m) => ({
+      default: m.ProgramMembersTab,
+    })),
+  PROGRAM,
 );
-const AgentsPage = lazy(() =>
-  import('@/features/agents/AgentsPage').then((m) => ({ default: m.AgentsPage })),
+const AgentsPage = lazy(
+  () => import('@/features/agents/AgentsPage').then((m) => ({ default: m.AgentsPage })),
+  SHELL,
 );
-const ProgramAgentsPage = lazy(() =>
-  import('@/features/programs/agents/ProgramAgentsPage').then((m) => ({
-    default: m.ProgramAgentsPage,
-  })),
+const ProgramAgentsPage = lazy(
+  () =>
+    import('@/features/programs/agents/ProgramAgentsPage').then((m) => ({
+      default: m.ProgramAgentsPage,
+    })),
+  PROGRAM,
 );
 
 // ── Redirect-shim retention policy. The `SectionRedirect` legacy-path routes below
@@ -212,10 +282,12 @@ const ProgramAgentsPage = lazy(() =>
 //    renders every section inline; legacy `…/settings/<slug>` paths redirect to
 //    `…/settings#<slug>` via SectionRedirect. The section components are imported
 //    by the shells directly, so they no longer need per-route lazy chunks. ──────
-const ProjectSettingsPage = lazy(() =>
-  import('@/features/settings/ProjectSettingsPage').then((m) => ({
-    default: m.ProjectSettingsPage,
-  })),
+const ProjectSettingsPage = lazy(
+  () =>
+    import('@/features/settings/ProjectSettingsPage').then((m) => ({
+      default: m.ProjectSettingsPage,
+    })),
+  PROJECT,
 );
 const OnboardingPage = lazy(() =>
   import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage })),
@@ -224,10 +296,12 @@ const JoinWorkspacePage = lazy(() =>
   import('@/features/onboarding/JoinWorkspacePage').then((m) => ({ default: m.JoinWorkspacePage })),
 );
 // ── Workspace settings ────────────────────────────────────────────────────────
-const WorkspaceSettingsPage = lazy(() =>
-  import('@/features/settings/workspace/WorkspaceSettingsPage').then((m) => ({
-    default: m.WorkspaceSettingsPage,
-  })),
+const WorkspaceSettingsPage = lazy(
+  () =>
+    import('@/features/settings/workspace/WorkspaceSettingsPage').then((m) => ({
+      default: m.WorkspaceSettingsPage,
+    })),
+  WORKSPACE_ADMIN,
 );
 // Redirect shim for the OSS-removed Connections routes (ADR-0076) — kept so
 // external bookmarks don't 404; Enterprise re-injects the hub via the slot registry.
@@ -236,45 +310,59 @@ const IntegrationsRedirect = lazy(() =>
     default: m.IntegrationsRedirect,
   })),
 );
-const WorkspaceSystemHealthShell = lazy(() =>
-  import('@/features/settings/workspace/WorkspaceSystemHealthShell').then((m) => ({
-    default: m.WorkspaceSystemHealthShell,
-  })),
+const WorkspaceSystemHealthShell = lazy(
+  () =>
+    import('@/features/settings/workspace/WorkspaceSystemHealthShell').then((m) => ({
+      default: m.WorkspaceSystemHealthShell,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const SystemHealthOverviewPage = lazy(() =>
-  import('@/features/settings/workspace/systemHealth/SystemHealthOverviewPage').then((m) => ({
-    default: m.SystemHealthOverviewPage,
-  })),
+const SystemHealthOverviewPage = lazy(
+  () =>
+    import('@/features/settings/workspace/systemHealth/SystemHealthOverviewPage').then((m) => ({
+      default: m.SystemHealthOverviewPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const DeadLetterInspectorPage = lazy(() =>
-  import('@/features/settings/workspace/systemHealth/DeadLetterInspectorPage').then((m) => ({
-    default: m.DeadLetterInspectorPage,
-  })),
+const DeadLetterInspectorPage = lazy(
+  () =>
+    import('@/features/settings/workspace/systemHealth/DeadLetterInspectorPage').then((m) => ({
+      default: m.DeadLetterInspectorPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const RetentionPurgePage = lazy(() =>
-  import('@/features/settings/workspace/systemHealth/RetentionPurgePage').then((m) => ({
-    default: m.RetentionPurgePage,
-  })),
+const RetentionPurgePage = lazy(
+  () =>
+    import('@/features/settings/workspace/systemHealth/RetentionPurgePage').then((m) => ({
+      default: m.RetentionPurgePage,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const WorkspaceTrashPage = lazy(() =>
-  import('@/features/settings/workspace/WorkspaceTrashPage').then((m) => ({
-    default: m.WorkspaceTrashPage,
-  })),
+const WorkspaceTrashPage = lazy(
+  () =>
+    import('@/features/settings/workspace/WorkspaceTrashPage').then((m) => ({
+      default: m.WorkspaceTrashPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const DemoDataPage = lazy(() =>
-  import('@/features/settings/workspace/DemoDataPage').then((m) => ({
-    default: m.DemoDataPage,
-  })),
+const DemoDataPage = lazy(
+  () =>
+    import('@/features/settings/workspace/DemoDataPage').then((m) => ({
+      default: m.DemoDataPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
 const DemoAdminPreviewPage = lazy(() =>
   import('@/features/settings/workspace/DemoAdminPreviewPage').then((m) => ({
     default: m.DemoAdminPreviewPage,
   })),
 );
-const WorkspaceObservabilityPage = lazy(() =>
-  import('@/features/settings/workspace/WorkspaceObservabilityPage').then((m) => ({
-    default: m.WorkspaceObservabilityPage,
-  })),
+const WorkspaceObservabilityPage = lazy(
+  () =>
+    import('@/features/settings/workspace/WorkspaceObservabilityPage').then((m) => ({
+      default: m.WorkspaceObservabilityPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
 const InviteAcceptPage = lazy(() =>
   import('@/features/settings/workspace/InviteAcceptPage').then((m) => ({
@@ -352,10 +440,12 @@ const ResetPasswordExpiredPage = lazy(() =>
 );
 
 // ── Program settings (consolidated, ADR-0146) ──────────────────────────────────
-const ProgramSettingsPage = lazy(() =>
-  import('@/features/settings/ProgramSettingsPage').then((m) => ({
-    default: m.ProgramSettingsPage,
-  })),
+const ProgramSettingsPage = lazy(
+  () =>
+    import('@/features/settings/ProgramSettingsPage').then((m) => ({
+      default: m.ProgramSettingsPage,
+    })),
+  PROGRAM,
 );
 
 /**

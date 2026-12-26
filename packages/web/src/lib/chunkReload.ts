@@ -63,6 +63,11 @@ let installedDeps: ChunkReloadDeps = {};
 // retry short, and the wrapper reloads itself if every retry fails.
 let retryingImports = 0;
 
+// Background preloads in flight, and the errors they failed with (#5543). A
+// chunk nobody asked for must never reload the page someone is reading.
+let backgroundImports = 0;
+const backgroundErrors = new WeakSet<object>();
+
 /**
  * Reloads the page once if the guard allows it.
  *
@@ -110,6 +115,17 @@ export function installChunkReloadHandler(deps: ChunkReloadDeps = {}): () => voi
   installedDeps = deps;
   const onError = (event: Event) => {
     if (retryingImports > 0) return;
+    if (backgroundImports > 0) {
+      // The event does not say whose import failed, and it fires before that
+      // import rejects. Decide a task later: a background load has recorded its
+      // error by then, and any other failure still gets its reload.
+      const { payload } = event as Event & { payload?: unknown };
+      window.setTimeout(() => {
+        const background = typeof payload === 'object' && payload !== null;
+        if (!(background && backgroundErrors.has(payload))) reloadOnceForChunkFailure(deps);
+      }, 0);
+      return;
+    }
     // preventDefault stops Vite rethrowing, but only when we are recovering by
     // reload; otherwise let the error reach the route boundary as before.
     if (reloadOnceForChunkFailure(deps)) event.preventDefault();
@@ -162,4 +178,23 @@ export function withImportRetry<T>(
       retryingImports -= 1;
     }
   };
+}
+
+/**
+ * Runs an `import()` nobody is waiting on. A failure is swallowed: no retry, no
+ * reload, nothing cached, so the next real visit takes the normal path.
+ *
+ * @param load The dynamic import to run ahead of time.
+ * @returns The module, or undefined if it failed to load.
+ */
+export async function importInBackground<T>(load: () => Promise<T>): Promise<T | undefined> {
+  backgroundImports += 1;
+  try {
+    return await load();
+  } catch (err) {
+    if (typeof err === 'object' && err !== null) backgroundErrors.add(err);
+    return undefined;
+  } finally {
+    backgroundImports -= 1;
+  }
 }

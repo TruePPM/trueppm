@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Outlet } from 'react-router';
+import { useRoutePreload } from '@/lib/routePreload';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProject } from '@/hooks/useProject';
 import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
@@ -45,6 +46,7 @@ export function ProjectShellFrame({
  * is rendered as a child route via <Outlet />.
  */
 export function ProjectShell() {
+  useRoutePreload('project');
   const projectId = useProjectId() ?? null;
 
   // Gate every project route on the project record: a deleted (or missing)

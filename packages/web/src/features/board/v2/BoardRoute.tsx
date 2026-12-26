@@ -1,8 +1,12 @@
-import { lazy, Suspense } from 'react';
-import { useFeatureFlag } from '@/lib/featureFlags';
+import { Suspense } from 'react';
+import { isFeatureFlagEnabled, useFeatureFlag } from '@/lib/featureFlags';
+import { lazyWithPreload as lazy } from '@/lib/preloadableLazy';
 import { SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 
-const BoardView = lazy(() => import('../BoardView').then((m) => ({ default: m.BoardView })));
+const BoardView = lazy(() => import('../BoardView').then((m) => ({ default: m.BoardView })), {
+  preload: 'project',
+  when: () => !isFeatureFlagEnabled(SHELL_V2_FLAG),
+});
 
 /**
  * The `/board` route element: the Pass 2 board under `shell_v2`, the v1 board
@@ -14,4 +18,7 @@ export function BoardRoute() {
   return <Suspense fallback={null}>{v2 ? <Board2Lazy /> : <BoardView />}</Suspense>;
 }
 
-const Board2Lazy = lazy(() => import('./Board2Page').then((m) => ({ default: m.Board2Page })));
+const Board2Lazy = lazy(() => import('./Board2Page').then((m) => ({ default: m.Board2Page })), {
+  preload: 'project',
+  when: () => isFeatureFlagEnabled(SHELL_V2_FLAG),
+});

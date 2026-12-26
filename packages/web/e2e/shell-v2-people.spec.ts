@@ -166,6 +166,54 @@ test.describe('shell v2 People destination', () => {
     await expect(page.getByRole('tabpanel')).toBeVisible();
   });
 
+  test('People and Directory show no code skeleton once background loading settles', async ({
+    page,
+  }) => {
+    await setup(page, {});
+    await page.route('**/api/v1/resources/**', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: pj({ count: 0, next: null, previous: null, results: [] }),
+      }),
+    );
+    // Start on a page with no Suspense boundary of its own: the People route then
+    // mounts a new one, which shows its fallback if the chunk suspends at all.
+    // (Between two boundary-wrapped pages the router's transition keeps the old
+    // page up instead, and the route-level assertion would prove nothing.)
+    await page.goto('/no-such-page');
+    await expect(page.locator('html[data-route-preload="idle"]')).toBeAttached({
+      timeout: 30_000,
+    });
+
+    // Record from before the clicks: a skeleton that came and went would pass
+    // any assertion made afterwards. These two labels are the route-level and
+    // Directory-tab Suspense fallbacks.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { codeSkeletons: string[] }).codeSkeletons = seen;
+      const selector = '[role="status"][aria-label="Loading…"], [aria-label="Loading people…"]';
+      new MutationObserver((records) => {
+        for (const node of records.flatMap((r) => [...r.addedNodes])) {
+          if (!(node instanceof Element)) continue;
+          const hit = node.matches(selector) ? node : node.querySelector(selector);
+          if (hit) seen.push(hit.getAttribute('aria-label') ?? '');
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+
+    const destinations = page.getByRole('navigation', { name: 'Destinations' });
+    await destinations.getByRole('link', { name: /People/ }).click();
+    await expect(page.getByRole('grid', { name: 'Load by person and week' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Directory' }).click();
+    await expect(page).toHaveURL(/\/people\?view=directory$/);
+    await expect(page.getByRole('searchbox', { name: 'Search resources' })).toBeVisible();
+
+    expect(
+      await page.evaluate(() => (window as unknown as { codeSkeletons: string[] }).codeSkeletons),
+    ).toEqual([]);
+  });
+
   test('"Make this my home" writes home_override = rm and then reads as a status', async ({
     page,
   }) => {
