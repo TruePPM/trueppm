@@ -7,19 +7,19 @@ You own the backlog and the release forecast. You make prioritization calls, pro
 
 ## Your backlog in TruePPM
 
-The backlog lives in the Sprints workspace as the pool of unprioritized work waiting to enter a sprint. Stories are tasks with story points and (optionally) a parent work package in the WBS. Prioritization is order-based — drag to reorder; the team pulls from the top.
+The backlog is the pool of work waiting to enter a sprint. Stories are tasks with story points and, optionally, a parent work package in the WBS and a parent epic. Prioritization is order-based — drag to reorder; the team pulls from the top.
 
 ### Backlog and WBS: the hybrid view
 
 Work packages and stories are the same underlying task row — see
 [The data model, in 90 seconds](/overview/data-model/) for the mechanics. In
-practice: your epics are the PM's work packages, your stories are their leaf
-children with story points rolling up automatically, and your sprint
+practice: your stories can be leaf children of the PM's work packages, with
+story points rolling up automatically, and your sprint
 commitment feeds the PM's Gantt the moment a story's status changes. You
 don't have to manually maintain two systems.
 
-:::tip[Feature/Epic hierarchy]
-Full epic task type with dedicated backlog and board hierarchy shipped in 0.3: epics have a dedicated view with child story hierarchy, and they remain WBS work packages under the hood, so an epic is still the same row the PM sees as a summary task.
+:::tip[Epics are not work packages]
+The epic work-item type shipped in 0.3. An epic groups stories through a parent-epic link that is independent of the WBS, so it can gather stories from anywhere in the schedule hierarchy. Epics are left out of the schedule (CPM) and capacity math, and their dates and points roll up from their child stories. See [Product backlog](/features/product-backlog/#work-item-types).
 :::
 
 ## Release forecasting
@@ -77,10 +77,12 @@ The most important interface between the PO and the PM:
 
 ## Evaluate it yourself (~10 minutes)
 
+**Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. Open the **Platform Core** project for steps 3–6. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
-Run these steps in order — they start from a machine with nothing running.
 
-1. **Start the stack and seed the demo — load a ready-made sample program with one command.** From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
+Run these steps in order. The local ones start from a machine with nothing running.
+
+1. **Start the stack and seed the demo — load a ready-made sample program with one command.** *(local install)* From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
 
    ```bash
    make up
@@ -89,9 +91,9 @@ Run these steps in order — they start from a machine with nothing running.
 
    The command prints the sample's persona logins (`atlas-alex`, `atlas-priya`, …) and their shared password when it finishes. On a local Docker stack (`DEBUG=True`) that password is `demo`; anywhere else it is `$TRUEPPM_DEMO_PASSWORD` if you set it, otherwise a random token printed once — copy it before you clear the terminal.
 
-2. **Sign in.** Open `http://localhost:5173` and sign in as **`atlas-jordan`** — Jordan Blake, the Product Owner persona: a **Team Member** on Platform Core, where the backlog and sprints live, and **Project Admin** on GTM Readiness. That surface shows the backlog and board the way you work them.
+2. **Sign in.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-jordan`** — Jordan Blake, the Product Owner persona: a **Team Member** on Platform Core, where the backlog and sprints live, and **Project Admin** on GTM Readiness. That surface shows the backlog and board the way you work them.
 
-3. **Open the backlog.** In the left navigation rail, under **Deliver**, click **Backlog** (`/projects/:id/product-backlog`). It's ordered by priority — drag to reorder. The order is your statement of what matters; the team pulls from the top.
+3. **Open the backlog.** In the left navigation rail, under **Deliver**, click **Backlog** (`/projects/:id/product-backlog`). It's ordered by priority; on a local install *(local install)* you can drag to reorder. The order is your statement of what matters; the team pulls from the top.
 
 4. **Open the burn-up chart.** Go to **Deliver → Sprints** (`/projects/:id/sprints`). The total-scope line steps up where scope was added mid-sprint, so "what we committed to" and "what crept in" are visibly different.
 
@@ -131,4 +133,4 @@ This is your one-question filter — *does it tell me when the feature ships, in
 - [Burn charts](/features/burn-charts/) — the release forecasting charts
 - [Product backlog](/features/product-backlog/) — epics, ordering, and the dual backlog
 
-To see the same data from the schedule side, sign in as `atlas-sam` (Sam Okafor, Project Scheduler, **Resource Manager** role) and open **Plan → Schedule** — your stories are child tasks of Sam's work packages, in one hierarchy.
+To see the same data from the schedule side, sign in as `atlas-sam` (Sam Okafor, Project Scheduler, **Resource Manager** role) and open the hybrid **GTM Readiness** project's **Plan → Schedule**, where the sprint work and the CPM schedule live in one project. *(local install)*

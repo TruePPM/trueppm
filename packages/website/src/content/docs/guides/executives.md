@@ -32,7 +32,7 @@ The number you repeat to the board is only as good as the data under it. TruePPM
 TruePPM runs on your infrastructure. No data leaves your network. The community edition supports:
 
 - PostgreSQL for data storage (standard backup/recovery)
-- Valkey (Redis-compatible) for real-time messaging (stateless, no persistent data)
+- Valkey (Redis-compatible) for real-time messaging (holds no authoritative data)
 - JWT authentication with configurable token lifetimes
 - Helm chart for Kubernetes deployment
 - Basic single sign-on (OIDC/OAuth against your own identity provider)
@@ -58,7 +58,7 @@ The features most relevant to an executive sponsor are split across the communit
 | Org identity governance | SAML 2.0 federation, SCIM provisioning, LDAP/AD directory sync, enforced org-wide SSO | Enterprise |
 | Immutable audit trail | Compliance-ready change history | Enterprise |
 | Board-ready exports | Client-ready Gantt PDF (shipped in 0.4) and the reporting suite (planned for 0.8) | Community |
-| Email/Slack notifications | Event notifications by email and Slack webhook shipped in 0.2; a single-program health digest is planned for 0.8 | Community |
+| Email/Slack notifications | Event notifications by email and Slack webhook shipped in 0.2; an opt-in weekly [program health digest](/features/notifications/#the-weekly-digests-and-their-schedule) shipped in 0.4 | Community |
 | Portfolio digests | Proactive risk alerts and status summaries across the portfolio | Enterprise |
 
 :::note[Why enterprise?]
@@ -67,11 +67,25 @@ These features require coordinating across multiple programs and enforcing gover
 
 ## Evaluate it yourself (~5 minutes, no login of your own)
 
-You don't need to learn the tool to judge it — and you shouldn't have to. Hand this section to whoever set up the demo, sit next to them or have them screen-share, and watch.
+You don't need to learn the tool to judge it, and you don't need a terminal.
 
-**They run the setup:**
+### On the hosted demo
 
-1. **Start the stack and seed the demo — load a ready-made sample program with one command.** From the TruePPM checkout:
+1. **Open the demo.** Go to [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample program as a shared, read-only **Team Member**: there is no account to create, and nothing you click can change the data.
+
+**Then look at three things:**
+
+2. **The forecast.** Open the **Migration Tooling** project, then **Plan → Schedule** in the left navigation rail. The **Forecast** bar docked along the bottom is the answer: it reads as a *range with a confidence level* — P50 ≤ P80 ≤ P95 — not a flat "on track / off track." A forecast that won't admit uncertainty is the one that embarrasses you later.
+
+3. **Where it came from.** Ask the one question: *did anyone build this by hand?* No — press **Details ›** and the tornado names the specific tasks and risks driving the spread, computed from the live plan. That's the whole difference from the two-day Excel ritual.
+
+4. **The date you'd actually quote.** P80 is the defensible number to take to the board; P50 is the optimistic one most tools show as "the date."
+
+### On a local install
+
+You only need this to sign in as a named person or to change something. Hand it to whoever runs your servers, then look at the same three things.
+
+1. **Start the stack and seed the demo.** From the TruePPM checkout:
 
    ```bash
    make up
@@ -80,16 +94,8 @@ You don't need to learn the tool to judge it — and you shouldn't have to. Hand
 
    The command prints the persona logins and their shared password when it finishes. On a local Docker stack (`DEBUG=True`) that password is `demo`; anywhere else it is `$TRUEPPM_DEMO_PASSWORD` if set, otherwise a random token printed once.
 
-2. **They sign in as the program manager.** At `http://localhost:5173`, as **`atlas-alex`** — Alex Rivera, Program Manager, **Project Admin** on all three Atlas projects.
+2. **Sign in as the program manager.** At `http://localhost:5173`, as **`atlas-alex`** — Alex Rivera, Program Manager, **Project Admin** on all three Atlas projects.
 
-**Then you watch three things:**
-
-3. **The forecast.** They open **Plan → Schedule** in the left navigation rail. The **Forecast** bar docked along the bottom is the answer: it reads as a *range with a confidence level* — P50 ≤ P80 ≤ P95 — not a flat "on track / off track." A forecast that won't admit uncertainty is the one that embarrasses you later.
-
-4. **Where it came from.** Ask the one question: *did anyone build this by hand?* No — press **Details ›** and the tornado names the specific tasks and risks driving the spread, computed from the live plan. That's the whole difference from the two-day Excel ritual.
-
-5. **The date you'd actually quote.** P80 is the defensible number to take to the board; P50 is the optimistic one most tools show as "the date."
-
-Then judge it the way you actually decide. The technology is open and self-hosted, so your data never leaves your network. The two things you'd most want next — a one-glance portfolio dashboard and a weekly risk digest pushed to your inbox — are honestly still ahead (see "What's coming"); the portfolio view is an enterprise capability, and a single-program health digest is planned for 0.8. If either is a dealbreaker for you today, that's a fair call to make now rather than after rollout.
+Then judge it the way you actually decide. The technology is open and self-hosted, so your data never leaves your network. A weekly [program health digest](/features/notifications/#the-weekly-digests-and-their-schedule) is available today. It is opt-in: each recipient turns it on in their own notification settings, and it covers only the programs they belong to. A one-glance portfolio dashboard is still ahead (see "What's coming") and is an enterprise capability. If that is a dealbreaker for you today, it's a fair call to make now rather than after rollout.
 
 For the deeper architecture and roadmap behind a buying decision, see the [architecture overview](/architecture/overview/) and the [roadmap](/overview/roadmap/).

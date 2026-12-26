@@ -39,7 +39,7 @@ The retrospective panel is attached to the sprint. Each action item carries a **
 
 ## The board
 
-The board is your daily view. Five columns: **Backlog → To Do → In Progress → Review → Done**. Each column has a WIP limit — when a column exceeds its limit, it turns amber (warning) or red (over limit). The default limits are IN_PROGRESS: 5, REVIEW: 3.
+The board is your daily view. Four working columns, **To Do → In Progress → Review → Done**, with the backlog in its own panel beside them. A column can carry a WIP limit: at the limit it turns amber, over it red. The default limits are In Progress: 5 and Review: 3. The limit [warns and does not block](/overview/what-it-does-not-do/#agile-gaps).
 
 ### What you see on each card
 
@@ -134,10 +134,12 @@ Your job is still just: run good sprints, protect the team, facilitate retrospec
 
 ## Evaluate it yourself (~10 minutes)
 
+**Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. Open the **Platform Core** project for steps 3–6. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
-The test: you should never need to open the Gantt. Run these steps in order — they start from a machine with nothing running.
 
-1. **Start the stack and seed the demo — load a ready-made sample program with one command.** From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
+The test: you should never need to open the Gantt. Run these steps in order. The local ones start from a machine with nothing running.
+
+1. **Start the stack and seed the demo — load a ready-made sample program with one command.** *(local install)* From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
 
    ```bash
    make up
@@ -146,7 +148,7 @@ The test: you should never need to open the Gantt. Run these steps in order — 
 
    The command prints the sample's persona logins (`atlas-alex`, `atlas-priya`, …) and their shared password when it finishes. On a local Docker stack (`DEBUG=True`) that password is `demo`; anywhere else it is `$TRUEPPM_DEMO_PASSWORD` if you set it, otherwise a random token printed once — copy it before you clear the terminal.
 
-2. **Sign in as the person running the sprint.** Open `http://localhost:5173` and sign in as **`atlas-jordan`** — Jordan Blake, Atlas's Product Owner, who works Platform Core's active sprint from a **Team Member** seat there (creating, activating, and closing a sprint is open to Team Members). Atlas seeds no dedicated Scrum Master persona; the agile-only **Aurora** sample does (`aurora-sam`), and the evaluation guide walks it.
+2. **Sign in as the Scrum Master.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-sam`** — Sam Okafor, flagged as Scrum Master on the Platform Core and GTM Readiness teams, with the **Resource Manager** project role. Other guides use the same account as the project scheduler. The agile-only **Aurora** sample has its own Scrum Master (`aurora-sam`), and the evaluation guide walks it.
 
 3. **Open the Sprints workspace.** In the left navigation rail, under **Deliver**, click **Sprints** (`/projects/:id/sprints`). Switch the sprint selector to a closed sprint: it carries a real burndown curve, and the velocity bar chart with its rolling average sits in the bottom half of the metrics row's right column — not a single fabricated number. Switch back to the active sprint and it sits mid-window.
 
@@ -168,3 +170,4 @@ If the sprint reads as a first-class container — goal, dates, burndown, veloci
 - [Sprints workspace](/features/sprints/) — the full feature reference
 - [Board](/features/board/) — WIP configuration details
 - [Daily standup](/features/daily-standup/) — walk-the-board mode and the daily delta panel
+- [Agile gaps](/overview/what-it-does-not-do/#agile-gaps) — what TruePPM does not do yet
