@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { DndContext } from '@dnd-kit/core';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { BacklogBand } from './BacklogBand';
@@ -48,5 +48,17 @@ describe('BacklogBand copy by methodology', () => {
     expect(copy.countSentence(1)).toBe('1 task not started');
     expect(copy.countSentence(4)).toBe('4 tasks not started');
     expect(copy.toolbarCount(4)).toBe('4 not started');
+  });
+});
+
+describe('holding-list count filter', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('is described on keyboard focus of the rail count', () => {
+    renderBand('AGILE');
+    const counted = screen.getByRole('img', { name: '0 ideas in the inbox' });
+    expect(counted).toHaveAttribute('tabindex', '0');
+    act(() => counted.focus());
+    expect(counted).toHaveAccessibleDescription(inboxCopyFor('AGILE').countFilter);
   });
 });

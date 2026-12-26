@@ -15,7 +15,7 @@
  * (IC personas) have flagged this scan cost on every board VoC pass since
  * the rail design.
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { BuildModeRowMenu, type RowMenuItem } from '@/features/schedule/buildMode';
 import type { Task, TaskReadiness, TaskStatus } from '@/types';
 import { ReadinessChip } from './ReadinessChip';
@@ -24,6 +24,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { emptyReason } from './boardView/emptyReason';
 import { BoardIcon, ExternalLinkIcon, MilestoneIcon, WarningIcon } from '@/components/Icons';
 import { useInboxCopy } from './inboxCopy';
+import { Tooltip } from '@/components/Tooltip';
 
 /**
  * Per-row promote/demote wiring passed down from the board. `null` when the row
@@ -62,6 +63,10 @@ const GROUP_LABELS: Record<QueueGroupKey, string> = {
   backlog: 'Backlog · needs decision',
   recentlyDone: 'Recently done',
 };
+
+/** What the "ready to pull" count counts. */
+const NEXT_UP_FILTER =
+  'Tasks in Not started status (the To Do column by default). Summary tasks are not counted.';
 
 const EMPTY_COPY: Record<QueueGroupKey, string> = {
   nextUp: 'Nothing ready to pull right now.',
@@ -699,6 +704,17 @@ export interface QueueLayoutProps {
   onReorderGroup?: (entries: { id: string; serverVersion: number }[]) => void;
 }
 
+/** A group count, with its filter on hover and focus where the group has one to state. */
+function QueueCount({
+  filter,
+  children,
+}: {
+  filter?: string;
+  children: ReactElement<Record<string, unknown>>;
+}) {
+  return filter ? <Tooltip content={filter}>{children}</Tooltip> : children;
+}
+
 /** Groups the queue priority-sorts and therefore lets the user promote/demote
     within. Backlog is priority-sorted too but is not reorderable here (it has no
     queue-reorder slot); Recently done is immutable order. */
@@ -781,16 +797,26 @@ export function QueueLayout({
             >
               {group.key === 'backlog' ? copy.queueHeading : group.label}
             </h2>
-            <span
-              className="inline-flex items-center justify-center rounded-full bg-neutral-surface-sunken
-                text-xs font-semibold text-neutral-text-secondary tppm-mono"
-              style={{ minWidth: 18, height: 16, padding: '0 6px' }}
-              role="img"
-              aria-label={`${group.tasks.length} ${group.tasks.length === 1 ? 'task' : 'tasks'}`}
-              data-testid={`queue-group-count-${group.key}`}
+            <QueueCount
+              filter={
+                group.key === 'nextUp'
+                  ? NEXT_UP_FILTER
+                  : group.key === 'backlog'
+                    ? copy.countFilter
+                    : undefined
+              }
             >
-              {group.tasks.length}
-            </span>
+              <span
+                className="inline-flex items-center justify-center rounded-full bg-neutral-surface-sunken
+                text-xs font-semibold text-neutral-text-secondary tppm-mono"
+                style={{ minWidth: 18, height: 16, padding: '0 6px' }}
+                role="img"
+                aria-label={`${group.tasks.length} ${group.tasks.length === 1 ? 'task' : 'tasks'}`}
+                data-testid={`queue-group-count-${group.key}`}
+              >
+                {group.tasks.length}
+              </span>
+            </QueueCount>
           </header>
           {group.tasks.length === 0 ? (
             <div
@@ -802,7 +828,9 @@ export function QueueLayout({
                 ? `${hiddenByGroup.get(group.key)} ${
                     hiddenByGroup.get(group.key) === 1 ? 'task is' : 'tasks are'
                   } hidden by your filters.`
-                : group.emptyCopy}
+                : group.key === 'backlog'
+                  ? copy.queueEmpty
+                  : group.emptyCopy}
             </div>
           ) : (
             <div role="list" aria-label={group.key === 'backlog' ? copy.queueHeading : group.label}>

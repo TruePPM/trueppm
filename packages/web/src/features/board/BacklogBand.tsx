@@ -32,6 +32,7 @@ import type { Task, TaskStatus, TaskReadiness } from '@/types';
 import { IDENTITY_SWATCHES } from '@/lib/identityColors';
 import { ReadinessChip } from './ReadinessChip';
 import { useInboxCopy } from './inboxCopy';
+import { Tooltip } from '@/components/Tooltip';
 
 const STORAGE_KEY = 'trueppm.board.backlogBand.collapsed';
 
@@ -846,32 +847,34 @@ export function BacklogBand({
   // Collapsed: 44px vertical strip with rotated count.
   if (!isExpanded) {
     return (
-      <button
-        type="button"
-        ref={setNodeRef}
-        onClick={() => setCollapsed(false)}
-        aria-expanded={false}
-        aria-controls="backlog-rail-body"
-        aria-label={copy.expandLabel(tasks.length)}
-        data-testid="backlog-band"
-        className={[
-          'flex flex-col items-center gap-3 py-4 cursor-pointer',
-          'border-r border-neutral-border bg-neutral-surface-raised',
-          'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset',
-          overTintClass,
-        ].join(' ')}
-        style={{ width: 44, flexShrink: 0 }}
-      >
-        <span aria-hidden="true" className="text-base text-neutral-text-secondary">
-          ›
-        </span>
-        <span
-          className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary"
-          style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+      <Tooltip content={copy.countFilter}>
+        <button
+          type="button"
+          ref={setNodeRef}
+          onClick={() => setCollapsed(false)}
+          aria-expanded={false}
+          aria-controls="backlog-rail-body"
+          aria-label={copy.expandLabel(tasks.length)}
+          data-testid="backlog-band"
+          className={[
+            'flex flex-col items-center gap-3 py-4 cursor-pointer',
+            'border-r border-neutral-border bg-neutral-surface-raised',
+            'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset',
+            overTintClass,
+          ].join(' ')}
+          style={{ width: 44, flexShrink: 0 }}
         >
-          {copy.stripLabel(tasks.length)}
-        </span>
-      </button>
+          <span aria-hidden="true" className="text-base text-neutral-text-secondary">
+            ›
+          </span>
+          <span
+            className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary"
+            style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+          >
+            {copy.stripLabel(tasks.length)}
+          </span>
+        </button>
+      </Tooltip>
     );
   }
 
@@ -892,18 +895,22 @@ export function BacklogBand({
           <div className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary">
             {copy.eyebrow}
           </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span aria-hidden="true" className="text-lg font-semibold text-neutral-text-primary">
-              {tasks.length}
+          <Tooltip content={copy.countFilter}>
+            {/* Names the rail via aria-labelledby, and takes focus so the filter is reachable. */}
+            <span
+              id="backlog-rail-heading"
+              role="img"
+              aria-label={copy.countSentence(tasks.length)}
+              className="mt-1 inline-flex items-baseline gap-2 rounded-chip focus:outline-none focus:ring-2 focus:ring-brand-primary"
+            >
+              <span className="text-lg font-semibold text-neutral-text-primary">
+                {tasks.length}
+              </span>
+              <span className="text-xs text-neutral-text-secondary">
+                {copy.countNoun(tasks.length)}
+              </span>
             </span>
-            {/* Names the rail via aria-labelledby; aria-label is prohibited on a roleless span. */}
-            <span id="backlog-rail-heading" className="sr-only">
-              {copy.countSentence(tasks.length)}
-            </span>
-            <span aria-hidden="true" className="text-xs text-neutral-text-secondary">
-              {copy.countNoun(tasks.length)}
-            </span>
-          </div>
+          </Tooltip>
         </div>
         <button
           type="button"

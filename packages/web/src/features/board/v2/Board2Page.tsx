@@ -65,6 +65,7 @@ import {
   type ColumnHead,
 } from './board2Model';
 import { inboxCopyFor } from '../inboxCopy';
+import { Tooltip } from '@/components/Tooltip';
 
 const WIP_DEFINITION =
   'Work-in-progress limit: the most cards this column should hold at once. It is advisory; a card can still be dropped over it.';
@@ -819,9 +820,12 @@ export function Board2Page() {
           onDragOver={(e) => canCompose && e.preventDefault()}
           onDrop={() => dragged.current && move(dragged.current, 'BACKLOG')}
         >
-          <h2 className="m-0 mb-2 text-xs font-semibold text-p1-text-2">
-            {copy.listName} · {shownBacklog.length}
-          </h2>
+          <h2 className="m-0 mb-1 text-xs font-semibold text-p1-text-2">{copy.eyebrow}</h2>
+          <p className="m-0 mb-2 text-xs text-p1-text-2">
+            <Tooltip content={copy.countFilter}>
+              <span>{copy.countSentence(shownBacklog.length)}</span>
+            </Tooltip>
+          </p>
           {backlog.length > 0 && shownBacklog.length === 0 ? (
             <p className="m-0 text-sm text-p1-text-2">{copy.paneNoMatch}</p>
           ) : backlog.length === 0 ? (

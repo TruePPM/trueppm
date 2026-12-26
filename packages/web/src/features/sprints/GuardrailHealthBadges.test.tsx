@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders as render } from '@/test/utils';
 import { GuardrailHealthBadges } from './GuardrailHealthBadges';
 import type { SprintHealth, SprintHealthSignal } from '@/hooks/useSprints';
@@ -55,7 +55,11 @@ describe('GuardrailHealthBadges', () => {
 
   it('maps a warn-tone signal to the at-risk badge styling', () => {
     useSprintHealthMock.mockReturnValue({
-      data: { signals: [signal({ key: 'summary_in_sprint', tone: 'warn', detail: '1 parent task in a sprint' })] },
+      data: {
+        signals: [
+          signal({ key: 'summary_in_sprint', tone: 'warn', detail: '1 parent task in a sprint' }),
+        ],
+      },
     });
     render(<GuardrailHealthBadges projectId="p-1" />);
     const badge = screen.getByText('1 parent task in a sprint');
@@ -64,10 +68,16 @@ describe('GuardrailHealthBadges', () => {
 
   it('maps an info-tone signal to the neutral badge styling', () => {
     useSprintHealthMock.mockReturnValue({
-      data: { signals: [signal({ key: 'orphan', tone: 'info', detail: '2 tasks in no sprint and no phase' })] },
+      data: {
+        signals: [
+          signal({ key: 'orphan', tone: 'info', detail: '2 tasks in no sprint and no phase' }),
+        ],
+      },
     });
     render(<GuardrailHealthBadges projectId="p-1" />);
     const badge = screen.getByText('2 tasks in no sprint and no phase');
     expect(badge.className).toContain('text-neutral-text-secondary');
+    fireEvent.focus(badge);
+    expect(badge).toHaveAccessibleDescription(/Summary tasks and milestones are not counted/);
   });
 });

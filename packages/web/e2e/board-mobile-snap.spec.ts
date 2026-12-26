@@ -316,7 +316,7 @@ test.describe('Board mobile — hidden backlog is explained (#4305)', () => {
     await open(page, [...FIXTURE_TASKS, BACKLOG_TASK]);
     const notice = page.getByTestId('mobile-backlog-notice');
     await expect(notice).toBeVisible({ timeout: 10_000 });
-    await expect(notice).toContainText('Backlog hidden on phone (1 item)');
+    await expect(notice).toContainText('Inbox hidden on phone (1 idea)');
     await notice.getByRole('button', { name: 'Switch to Queue' }).click();
     await expect(page.getByText('Parked idea')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('mobile-backlog-notice')).toHaveCount(0);

@@ -53,17 +53,19 @@ export interface InboxCopy {
   paneToggle: string;
   paneNoMatch: string;
   newCardLabel: string;
+  /** What the holding-list count counts, in one sentence. */
+  countFilter: string;
 }
 
 const DEFAULT: InboxCopy = {
   waterfall: false,
   listName: 'Backlog',
   eyebrow: 'Inbox · backlog',
-  countSentence: (n) => `${count(n, 'idea', 'ideas')} in backlog`,
+  countSentence: (n) => `${count(n, 'idea', 'ideas')} in the inbox`,
   countNoun: (n) => (n === 1 ? 'idea' : 'ideas'),
   countShort: (n) => count(n, 'idea', 'ideas'),
-  stripLabel: (n) => `Backlog · ${n}`,
-  expandLabel: (n) => `Expand backlog rail, ${count(n, 'idea', 'ideas')}`,
+  stripLabel: (n) => `Inbox · ${n}`,
+  expandLabel: (n) => `Expand inbox rail, ${count(n, 'idea', 'ideas')}`,
   collapseLabel: 'Collapse backlog rail',
   captureLabel: 'Capture a backlog idea',
   capturePlaceholder: 'Capture an idea…',
@@ -76,7 +78,7 @@ const DEFAULT: InboxCopy = {
   emptyWithCapture: 'No backlog yet — capture an idea above, or drag a card here to defer it.',
   empty: 'No backlog yet — drag a card here to defer it.',
   noMatches: (query) => `No ideas match “${query}”.`,
-  drawerHeading: 'Backlog',
+  drawerHeading: 'Inbox',
   drawerHint: 'Drag a card down to defer it back to backlog',
   stalledLabel: (n) => `${n} stalled ${n === 1 ? 'idea' : 'ideas'}`,
   addTo: 'Add to backlog',
@@ -85,17 +87,19 @@ const DEFAULT: InboxCopy = {
   moved: (name) => `${name} moved to Backlog`,
   demoteTitle: 'Move back to backlog?',
   demoteConfirm: 'Move to backlog',
-  toolbarCount: (n) => `${n} in backlog`,
+  toolbarCount: (n) => `${n} in inbox`,
   layoutLabel: 'Backlog layout',
   densityHeading: 'Backlog cards',
   densityLabel: 'Backlog card density',
   phoneHidden: (n) =>
-    `Backlog hidden on phone (${count(n, 'item', 'items')}) — switch to Queue to see it.`,
-  queueHeading: 'Backlog · needs decision',
-  queueEmpty: 'Nothing in the backlog.',
+    `Inbox hidden on phone (${count(n, 'idea', 'ideas')}) — switch to Queue to see ${n === 1 ? 'it' : 'them'}.`,
+  queueHeading: 'Inbox · needs decision',
+  queueEmpty: 'Nothing in the inbox.',
   paneToggle: 'Backlog pane',
   paneNoMatch: 'No backlog cards match the filter.',
   newCardLabel: 'New backlog card name',
+  countFilter:
+    'Tasks in Backlog status, including any already in a sprint. Summary tasks are not counted.',
 };
 
 const WATERFALL: InboxCopy = {
@@ -139,6 +143,7 @@ const WATERFALL: InboxCopy = {
   paneToggle: 'Not started pane',
   paneNoMatch: 'No not started cards match the filter.',
   newCardLabel: 'New not started card name',
+  countFilter: 'Tasks not yet moved into a board column. Summary tasks are not counted.',
 };
 
 /** The copy for a project's effective methodology; everything but waterfall keeps the inbox. */

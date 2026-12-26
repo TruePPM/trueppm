@@ -1,4 +1,5 @@
 import { useInboxCopy } from './inboxCopy';
+import { Tooltip } from '@/components/Tooltip';
 
 interface MobileBacklogNoticeProps {
   /** Backlog items the phone layout is not showing. */
@@ -25,7 +26,11 @@ export function MobileBacklogNotice({ count, onSwitchToQueue }: MobileBacklogNot
       data-testid="mobile-backlog-notice"
       className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-border bg-neutral-surface-raised px-4 py-2"
     >
-      <p className="m-0 text-xs text-neutral-text-secondary">{copy.phoneHidden(count)}</p>
+      <p className="m-0 text-xs text-neutral-text-secondary">
+        <Tooltip content={copy.countFilter}>
+          <span>{copy.phoneHidden(count)}</span>
+        </Tooltip>
+      </p>
       <button
         type="button"
         onClick={onSwitchToQueue}

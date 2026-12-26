@@ -59,6 +59,11 @@ that are In Progress or beyond cannot be demoted to the backlog.
 On a Waterfall project the Board will call this holding list **Not started**, not the inbox or the backlog. The rail heading, its counts, the toolbar summary, the phone notice, the Queue group and the drag announcements will all use that wording, and counts will read "4 tasks not started". Cards still have the Backlog status. Agile and Hybrid projects keep the inbox wording used on this page.
 :::
 
+From 0.5 the rail, its collapsed strip and the toolbar will count this list as the
+inbox ("4 ideas in the inbox"), and hovering or focusing a count will say what it
+includes. "Backlog" as a count means only the
+[product backlog](/features/product-backlog/#what-backlog-counts).
+
 The backlog rail captures with a **single field** at the top: type a name, press
 <kbd>Enter</kbd>, and the idea is created — the field clears and keeps the caret
 so you can fire off several in a row. A description, an assignee, or a date go in
@@ -501,7 +506,7 @@ The board cadence picker and per-column aging thresholds were added in 0.3.
 Agile and hybrid projects can run their board on one of two cadences, set in **Project → Settings → Workflow & fields → Board cadence** (Resource Manager or above):
 
 - **Sprint-based** (the default) — the board carries the full sprint chrome: the active-sprint panel, burndown, and sprint header.
-- **Continuous flow (Kanban)** — a continuous-flow board with no sprint cadence. The sprint panel, burndown, and sprint header are hidden, and the board leans on the always-present [Flow analytics](/features/flow-analytics/) panel (cycle time, throughput, cumulative flow) instead. That panel also carries a **throughput forecast**: a Monte-Carlo estimate over recent weekly throughput that headlines a P80 "finish in ~N weeks — by &lt;date&gt;" answer for the remaining backlog, so a Kanban team gets a forward delivery date without sprints or velocity. Cards still move through the same working columns.
+- **Continuous flow (Kanban)** — a continuous-flow board with no sprint cadence. The sprint panel, burndown, and sprint header are hidden, and the board leans on the always-present [Flow analytics](/features/flow-analytics/) panel (cycle time, throughput, cumulative flow) instead. That panel also carries a **throughput forecast**: a Monte-Carlo estimate over recent weekly throughput that headlines a P80 "finish in ~N weeks — by &lt;date&gt;" answer for the remaining open work, so a Kanban team gets a forward delivery date without sprints or velocity. Cards still move through the same working columns.
 
 Switching cadence is **non-destructive** — an in-flight sprint is preserved, not deleted, so switching back to sprint-based brings it back verbatim. Waterfall projects don't use sprints, so cadence doesn't apply to them.
 

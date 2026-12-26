@@ -61,9 +61,9 @@ beforeEach(() => {
 });
 
 describe('BacklogDrawer (top strip)', () => {
-  it('renders the "Backlog" eyebrow', () => {
+  it('renders the "Inbox" eyebrow', () => {
     renderDrawer({ tasks: [makeTask()] });
-    expect(screen.getByRole('button', { expanded: true })).toHaveTextContent(/Backlog/);
+    expect(screen.getByRole('button', { expanded: true })).toHaveTextContent(/Inbox/);
   });
 
   it('shows count and singular "idea" copy for one card', () => {

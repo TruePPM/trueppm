@@ -202,7 +202,7 @@ function ThroughputForecastCard({
   return (
     <ForecastFrame>
       <p className="text-sm text-neutral-text-primary" data-testid="throughput-forecast-ready">
-        At current throughput, the remaining backlog
+        At current throughput, the remaining open work
         {data.remaining_count !== null ? (
           <>
             {' '}

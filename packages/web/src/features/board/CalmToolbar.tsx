@@ -592,7 +592,10 @@ export function CalmToolbar(props: CalmToolbarProps) {
           </span>
         )}
         <span className="hidden lg:inline text-neutral-text-secondary tppm-mono whitespace-nowrap">
-          {props.activeCount} active · {copy.toolbarCount(props.backlogCount)}
+          {props.activeCount} active ·{' '}
+          <Tooltip content={copy.countFilter}>
+            <span>{copy.toolbarCount(props.backlogCount)}</span>
+          </Tooltip>
         </span>
       </div>
 

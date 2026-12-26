@@ -150,7 +150,9 @@ describe('CalmToolbar', () => {
   it('renders the identity block with project name and activity stats', () => {
     renderToolbar({ projectName: 'Atlas', activeCount: 14, backlogCount: 6 });
     expect(screen.getByText('Atlas')).toBeInTheDocument();
-    expect(screen.getByText('14 active · 6 in backlog')).toBeInTheDocument();
+    expect(screen.getByText('6 in inbox').parentElement).toHaveTextContent(
+      '14 active · 6 in inbox',
+    );
   });
 
   // #2208 / WCAG 2.5.5 rule 5: the icon-only Columns & WIP button expands to a

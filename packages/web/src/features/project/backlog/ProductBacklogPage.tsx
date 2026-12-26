@@ -122,6 +122,7 @@ import {
 } from './hooks/useProductBacklog';
 import { useOpenWhenLoaded } from './useOpenWhenLoaded';
 import type { EpicGroup, GroomingHealth, ProductBacklog } from './types';
+import { Tooltip } from '@/components/Tooltip';
 
 type BacklogView = 'epic' | 'ranked';
 
@@ -143,10 +144,13 @@ function GroomStat({
   value,
   sub,
   tone,
+  subDescription,
 }: {
   label: string;
   value: string;
   sub: string;
+  /** What the sub-line's count counts, shown on hover and focus. */
+  subDescription?: string;
   tone?: 'onTrack' | 'atRisk';
 }) {
   const valueColor =
@@ -161,7 +165,13 @@ function GroomStat({
         {label}
       </span>
       <span className={`font-mono text-lg font-bold tabular-nums ${valueColor}`}>{value}</span>
-      <span className="text-xs text-neutral-text-secondary">{sub}</span>
+      {subDescription ? (
+        <Tooltip content={subDescription}>
+          <span className="text-xs text-neutral-text-secondary">{sub}</span>
+        </Tooltip>
+      ) : (
+        <span className="text-xs text-neutral-text-secondary">{sub}</span>
+      )}
     </div>
   );
 }
@@ -180,6 +190,7 @@ function HealthStrip({
         label="Definition of Ready"
         value={`${health.dorPct}%`}
         sub={`${health.readyCount} of ${health.storyCount} stories ready`}
+        subDescription="The product backlog: stories in Backlog status with no sprint. Epics and phases are not counted."
         tone={dorTone}
       />
       <GroomStat

@@ -14,6 +14,21 @@ list of the work a team will deliver, expressed in agile vocabulary — epics, s
 acceptance criteria — with no WBS or critical-path jargon required. It lives at
 **Projects → (a project) → Product backlog**.
 
+## What "backlog" counts
+
+As a count, "backlog" means one set: the **product backlog**. It holds the stories in
+Backlog status that are not in a sprint. Epics and phases are not counted. From 0.5,
+the other counts that used the word will have their own names, and each will state its
+filter when you hover or focus it:
+
+| Where | 0.5 wording | What it counts |
+|---|---|---|
+| Product backlog | "X of N stories ready" | The product backlog. |
+| Board rail and toolbar | "N ideas in the inbox" | Tasks in Backlog status, including any already in a sprint; summary tasks are left out. |
+| Overview forecast | "the remaining sprint work (N pts)" | Points of unfinished, non-epic tasks in sprints that are not completed or canceled. |
+| Sprints health badge | "N tasks in no sprint and no phase" | Tasks in any status with neither; summary tasks and milestones are left out. |
+| Board Queue layout | "Next up · ready to pull" | Tasks in Not started status; summary tasks are left out. |
+
 ## Landing here after creation
 
 Applying an agile template from the Start sheet lands the new project directly on

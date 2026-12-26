@@ -1,6 +1,11 @@
+import { Fragment } from 'react';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useSprintHealth } from '@/hooks/useSprints';
 import { RadioDotIcon } from '@/components/Icons';
+import { Tooltip } from '@/components/Tooltip';
+
+const ORPHAN_FILTER =
+  'Tasks in any status with no sprint and no phase above them. Summary tasks and milestones are not counted.';
 
 interface Props {
   /** Project whose sprint-health signals to render. Null disables the fetch. */
@@ -41,20 +46,29 @@ export function GuardrailHealthBadges({ projectId }: Props) {
       aria-label={`${itl.singular} health signals`}
       className="flex flex-wrap items-center gap-1.5"
     >
-      {signals.map((signal) => (
-        <span
-          key={signal.key}
-          className={[
-            'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs',
-            signal.tone === 'warn'
-              ? 'border border-semantic-at-risk/40 text-semantic-at-risk bg-sem-at-risk-bg'
-              : 'border border-neutral-border text-neutral-text-secondary bg-neutral-surface-raised',
-          ].join(' ')}
-        >
-          <RadioDotIcon aria-hidden="true" className="h-2 w-2 shrink-0" />
-          {signal.detail}
-        </span>
-      ))}
+      {signals.map((signal) => {
+        const badge = (
+          <span
+            className={[
+              'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs',
+              signal.tone === 'warn'
+                ? 'border border-semantic-at-risk/40 text-semantic-at-risk bg-sem-at-risk-bg'
+                : 'border border-neutral-border text-neutral-text-secondary bg-neutral-surface-raised',
+            ].join(' ')}
+          >
+            <RadioDotIcon aria-hidden="true" className="h-2 w-2 shrink-0" />
+            {signal.detail}
+          </span>
+        );
+        // The server's line names the count; this states what the orphan filter leaves out.
+        return signal.key === 'orphan' ? (
+          <Tooltip key={signal.key} content={ORPHAN_FILTER}>
+            {badge}
+          </Tooltip>
+        ) : (
+          <Fragment key={signal.key}>{badge}</Fragment>
+        );
+      })}
     </div>
   );
 }
