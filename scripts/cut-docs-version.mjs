@@ -62,7 +62,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SITE_REL = "packages/website";
 const SITE_URL = "https://docs.trueppm.com";
-const REPO_URL = "https://gitlab.com/trueppm/trueppm/-/";
+// Both project paths the docs link to; the suite one is where the code lives.
+const REPO_MAIN_RE =
+  /(https:\/\/gitlab\.com\/trueppm\/trueppm(?:-suite)?\/-\/(?:blob|tree|raw)\/)main(?=[/#?)\s"'`>]|$)/g;
 const SLUG_RE = /^\d+\.\d+$/;
 const SHARED_IMPORTS = new Set(["@astrojs/starlight/components"]);
 
@@ -142,14 +144,13 @@ function freezePage(text, { rel, tag, slug, date, needs }) {
     if (url === SITE_URL || url.startsWith(`${SITE_URL}/`)) {
       return `${SITE_URL}/${slug}${url.slice(SITE_URL.length) || "/"}`;
     }
-    for (const kind of ["blob", "tree", "raw"]) {
-      const live = `${REPO_URL}${kind}/main`;
-      if (url === live || url.startsWith(`${live}/`)) {
-        return `${REPO_URL}${kind}/${tag}${url.slice(live.length)}`;
-      }
-    }
+    const pinned = pinRepo(url);
+    if (pinned !== url) return pinned;
     return /^\.\.?\//.test(url) ? relativeTarget(url) : url;
   };
+  // Applies inside fences too: a `curl` of a raw file on main would hand a
+  // reader of the old docs unreleased content.
+  const pinRepo = (text) => text.replace(REPO_MAIN_RE, `$1${tag}`);
   const freezeProse = (prose) =>
     prose
       .replace(/(\]\(\s*<?)([^)\s>]+)/g, (_, open, url) => open + freezeUrl(url))
@@ -178,7 +179,7 @@ function freezePage(text, { rel, tag, slug, date, needs }) {
       if (marker?.startsWith(fence) && !line.trim().slice(marker.length)) {
         fence = null;
       }
-      return line;
+      return pinRepo(line);
     }
     if (marker) {
       fence = marker;
@@ -464,6 +465,7 @@ title: A
 [page](/features/b/#x) and [rel](../b/) and \`[code](/untouched/)\`
 [abs](https://docs.trueppm.com/features/b/) [out](https://example.com/x)
 [adr](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1.md)
+[suite](https://gitlab.com/trueppm/trueppm-suite/-/blob/main/docs/adr/2.md)
 ![shot](../../../assets/shots/s.webp) <a href="/features/b/">b</a>
 
 [ref]: /features/b/
@@ -475,6 +477,7 @@ Later.
 \`\`\`md
 [fenced](/untouched/)
 :::note[Ships in 0.5]
+curl -sL https://gitlab.com/trueppm/trueppm/-/raw/main/values.yaml
 \`\`\`
 `;
   const home = `---
@@ -536,7 +539,10 @@ import { SHIPPED } from "../_status.mdx";
     );
     expect(
       "repository links are pinned to the tag",
-      a.includes("/-/blob/v0.4.0/docs/adr/1.md"),
+      a.includes("/-/blob/v0.4.0/docs/adr/1.md") &&
+        a.includes("trueppm-suite/-/blob/v0.4.0/docs/adr/2.md") &&
+        a.includes("/-/raw/v0.4.0/values.yaml\n") &&
+        !/\/-\/(raw|blob|tree)\/main/.test(a),
     );
     expect(
       "a future-release callout is retitled and keeps its body",

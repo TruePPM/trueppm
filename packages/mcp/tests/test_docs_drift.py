@@ -46,6 +46,9 @@ async def test_readme_tool_count_matches_registered_surface(settings: Settings) 
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _DOCS_TREE = _REPO_ROOT / "packages/website/src/content/docs"
+# The rglob deliberately includes frozen release snapshots (content/docs/X.Y/): an
+# unsafe publish recipe is a hazard wherever a reader can copy it, and a frozen
+# page is not updated once published.
 _RECIPE_FILES = [
     Path(__file__).resolve().parent.parent / "Dockerfile",
     Path(__file__).resolve().parent.parent / "README.md",

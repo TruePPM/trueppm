@@ -20,15 +20,16 @@ What it checks, over every page under packages/website/src/content/docs/:
      `tree/main` URL into this repository, which is how the site cites ADRs under
      docs/ — names a file or directory that exists.
 
-Why it reads the Markdown source and not dist/. starlight-versions snapshots the
-docs at a version cut: it copies the live tree into src/content/docs/<slug>/ and
-rewrites that copy's internal links to `/<slug>/…`, in the same build. Resolving
+Why it reads the Markdown source and not dist/. A docs version cut
+(scripts/cut-docs-version.mjs) writes a frozen copy of the docs at a release tag
+into src/content/docs/<slug>/ and rewrites that copy's internal links to
+`/<slug>/…`; the copy is committed, so it exists before this gate runs. Resolving
 every link against the URL each *source file* publishes at makes the check
-version-aware without knowing a version exists — a snapshot page linking to
+version-aware without knowing a version exists: a snapshot page linking to
 `/0.4/features/x/` resolves against src/content/docs/0.4/features/x.md, which
-the same cut wrote. There is no window in which a rewritten link exists without
-its target, so the gate cannot fire spuriously during a release cut, which is
-the reason #2846 deferred this rather than shipping a naive checker.
+the same cut wrote. A page and its rewritten links land in one commit, so the
+gate cannot fire spuriously during a release cut, which is the reason #2846
+deferred this rather than shipping a naive checker.
 
 Frozen docs versions (docs/X.Y/, cut by scripts/cut-docs-version.mjs) are checked
 like live pages, plus one rule: a site link on a frozen page must stay under
