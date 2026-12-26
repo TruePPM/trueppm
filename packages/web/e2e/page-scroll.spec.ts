@@ -379,6 +379,91 @@ const UNSCHEDULED = Array.from({ length: 12 }, (_, i) =>
   }),
 );
 
+/** The four full-page reads, each with more rows than a viewport holds. */
+const PROGRAM_SCHEDULE = {
+  program_id: GID,
+  start_date: '2026-03-02',
+  finish_date: '2026-05-01',
+  projects: [{ id: PID, name: 'Page Scroll Fixture', accessible: true, duration: 10 }],
+  tasks: Array.from({ length: 40 }, (_, i) => ({
+    id: `pt-${i}`,
+    name: `Program task ${i + 1}`,
+    hex_id: `PT-${i}`,
+    project_id: PID,
+    is_milestone: false,
+    is_external: false,
+    wbs_path: `1.${i + 1}`,
+    early_start: '2026-03-02',
+    early_finish: '2026-03-13',
+    late_start: '2026-03-02',
+    late_finish: '2026-03-13',
+    total_float_days: 0,
+    is_critical: true,
+    duration: 10,
+  })),
+  links: [],
+  critical_path: [],
+  cross_project_edge_count: 0,
+};
+
+const BACKLOG_ITEMS = Array.from({ length: 40 }, (_, i) => ({
+  id: `item-${i}`,
+  server_version: 1,
+  program: GID,
+  title: `Intake ${i + 1}`,
+  description: '',
+  item_type: 'story',
+  status: 'proposed',
+  tags: [],
+  priority_rank: i + 1,
+  story_points: null,
+  pulled_task: null,
+  pulled_task_project_id: null,
+  pulled_task_project_name: null,
+  pulled_at: null,
+  pulled_by: null,
+  created_by: null,
+  created_at: '2026-05-10T00:00:00Z',
+  updated_at: '2026-05-10T00:00:00Z',
+}));
+
+const AGENTS = Array.from({ length: 40 }, (_, i) => ({
+  id: `agent-${i}`,
+  name: `Agent ${i + 1}`,
+  token_prefix: 'ab12cd34',
+  principal: { id: 1, name: 'Alice' },
+  created_at: '2026-04-01T00:00:00Z',
+  last_used_at: null,
+  expires_at: null,
+  revoked_at: null,
+  paused: null,
+  scope: { schedule: 'read' },
+  effective_scope: { schedule: 'read' },
+  last_action: null,
+  refusals_7d: 0,
+  programs: [],
+  can_manage: true,
+}));
+
+const FAILED_TASKS = Array.from({ length: 40 }, (_, i) => ({
+  id: `ft-${i}`,
+  task_name: 'webhooks.deliver',
+  task_id: `celery-${i}`,
+  project_id: PID,
+  args: [],
+  kwargs: {},
+  exception_type: 'ConnectionError',
+  exception_message: `Connection refused ${i + 1}`,
+  traceback: '',
+  failure_count: 1,
+  first_failed_at: '2026-05-12T09:00:00Z',
+  last_failed_at: '2026-05-12T09:00:00Z',
+  status: 'dead',
+  resolution_note: '',
+  resolved_by_display: null,
+  resolved_at: null,
+}));
+
 const json = (body: unknown) => ({
   status: 200,
   contentType: 'application/json',
@@ -387,16 +472,250 @@ const json = (body: unknown) => ({
 const list = (results: unknown[]) =>
   json({ count: results.length, next: null, previous: null, results });
 
-const NOW = '2026-05-12T10:00:00Z';
 const PAGE = { count: 0, next: null, previous: null, results: [] };
 const CURSOR = { results: [], next_cursor: null };
+
+const NOW = '2026-05-12T10:00:00Z';
+const UNAVAILABLE = { available: false, reason: 'no_budget' };
+const NO_SIMULATION = {
+  available: false,
+  reason: 'no_simulation',
+  as_of: null,
+  n_simulations: null,
+  actual_to_date: null,
+  stale: false,
+};
+const PROJECT_COST = {
+  project_id: PID,
+  currency: 'USD',
+  as_of: NOW,
+  budget: null,
+  actual: '0.00',
+  percent_complete: null,
+  earned_value: null,
+  cost_variance: UNAVAILABLE,
+  budget_utilization: UNAVAILABLE,
+  cpi: UNAVAILABLE,
+  eac: UNAVAILABLE,
+  etc: UNAVAILABLE,
+  vac: UNAVAILABLE,
+  tcpi: UNAVAILABLE,
+  provenance: { computed_by: 'api', contract_version: '1', as_of: NOW, inputs: {}, figures: {} },
+  p50_cost: NO_SIMULATION,
+  p80_cost: NO_SIMULATION,
+  p80_cost_vs_budget: UNAVAILABLE,
+  cost_computable: false,
+  missing_rate_count: 0,
+  cost_people_count: 0,
+  missing_rate_resources: [],
+  logged_hours: '0.00',
+  priced_hours: '0.00',
+  unpriced_hours: '0.00',
+  lines: [],
+  by_role: [],
+  expenses_to_date: '0.00',
+  expenses_at_completion: '0.00',
+  actual_cost: '0.00',
+  definitions: {},
+};
+
+const CHANNELS = { email: false, in_app: true, mobile_push: false, slack: false };
+const NOTIFICATION_PREFERENCES = {
+  matrix: Object.fromEntries(
+    [
+      'budget_alert',
+      'comment_mention',
+      'milestone_reached',
+      'risk_created',
+      'sprint_end',
+      'sprint_start',
+      'status_change',
+      'task_assigned',
+      'task_overdue',
+    ].map((event) => [event, CHANNELS]),
+  ),
+  schema_version: 1,
+  paused: false,
+  quiet_hours_enabled: false,
+  quiet_hours_from: '22:00:00',
+  quiet_hours_until: '07:00:00',
+  quiet_hours_timezone: 'UTC',
+  quiet_hours_timezone_source: 'server',
+  updated_at: NOW,
+  event_delivery: {},
+  channel_delivery: {},
+};
+
+/** Every tab visible: an empty set would be a resolved set that hides them all. */
+const VIEW_SET = {
+  views: [
+    'overview',
+    'today',
+    'schedule',
+    'grid',
+    'calendar',
+    'product-backlog',
+    'sprints',
+    'board',
+    'forecast',
+    'resources',
+    'risk',
+    'reports',
+    'activity',
+    'assets',
+    'settings',
+  ].map((key) => ({
+    key,
+    visible: true,
+    source: 'default',
+    binding: 'advisory',
+    lens: null,
+    at: null,
+  })),
+  lens: 'pm',
+  seeded_lens: null,
+  seed_line: null,
+  lens_offer: null,
+  landing: null,
+  last_layouts: {},
+};
 
 /**
  * Empty but well-formed bodies for the reads the walked pages make, keyed by the
  * path under `/api/v1/`. Without them the catch-all's 404 renders "Couldn't load".
  */
 const EMPTY_READS: Record<string, unknown> = {
+  'admin/failed-tasks/': {
+    count: FAILED_TASKS.length,
+    next: null,
+    previous: null,
+    results: FAILED_TASKS,
+  },
   'agent-actions/': PAGE,
+  'agents/': {
+    agents: AGENTS,
+    truncated: false,
+    areas: [{ key: 'schedule', label: 'Schedule', covers: 'Tasks and dates.' }],
+    grantable_levels: ['none', 'read', 'propose'],
+    can_verify_log: false,
+  },
+  'agents/agent-0/': { ...AGENTS[0], recent_actions: [] },
+  'auth/me/getting-started/': {
+    project_count: 1,
+    teammate_invited: true,
+    schedule_project_id: null,
+    schedule_has_items: true,
+    schedule_has_dependencies: true,
+  },
+  'me/connections/jira/': {
+    name: 'jira',
+    exists: false,
+    base_url: '',
+    deployment: 'cloud',
+    account_email: '',
+    status: 'disconnected',
+    last_synced_at: null,
+    jql: '',
+    project_keys: [],
+    poll_enabled: false,
+    last_sync: null,
+    config: { deployment: 'cloud', account_email: '', jql: '', project_keys: [] },
+  },
+  'me/timer/': { active: false },
+  'project-templates/': PAGE,
+  'project-templates/publish-preview/': {
+    task_count: 30,
+    phase_count: 1,
+    gate_count: 0,
+    milestone_count: 0,
+    dependency_count: 0,
+    three_point_count: 0,
+    methodology: 'HYBRID',
+    carries: [],
+    name_taken: false,
+    next_version: null,
+    existing_template: null,
+  },
+  'workspace/onboarding/': { state: 'completed', stage: 'invite', completed_at: NOW },
+  [`programs/${GID}/backlog-items/`]: {
+    count: BACKLOG_ITEMS.length,
+    next: null,
+    previous: null,
+    results: BACKLOG_ITEMS,
+  },
+  [`programs/${GID}/external-stakeholders/`]: [],
+  [`programs/${GID}/label-catalog/`]: { results: [], withheld_project_count: 0 },
+  [`programs/${GID}/mention-groups/`]: [],
+  [`programs/${GID}/mention-reach/`]: {
+    group_key: 'program',
+    viewer_member_count: 1,
+    external_stakeholder_count: 0,
+  },
+  [`programs/${GID}/schedule/`]: PROGRAM_SCHEDULE,
+  [`projects/${PID}/blocked/`]: { project_id: PID, count: 0, blocked: [], truncated: false },
+  [`projects/${PID}/burn/`]: {
+    chart_type: 'burnup',
+    metric: 'tasks',
+    since: '2026-04-01',
+    until: '2026-05-12',
+    clamped: false,
+    series: [],
+    as_of: NOW,
+    definitions: { burn_series: 'Burn.' },
+  },
+  [`projects/${PID}/cost/`]: PROJECT_COST,
+  [`projects/${PID}/expenses/`]: PAGE,
+  [`projects/${PID}/fields/`]: [],
+  [`projects/${PID}/guardrail-policy/`]: {
+    levels: {},
+    policy_source: 'default',
+    source_label: 'Default',
+    acknowledged_by_team: false,
+    effective_levels: {},
+    server_version: 1,
+  },
+  [`projects/${PID}/imports/`]: PAGE,
+  [`projects/${PID}/mention-groups/`]: [],
+  [`projects/${PID}/monte-carlo/history/`]: { results: [], cap: 50, enabled: true },
+  [`projects/${PID}/notification-preferences/`]: NOTIFICATION_PREFERENCES,
+  [`projects/${PID}/roster-load/`]: {
+    start: '2026-05-11',
+    end: '2026-07-05',
+    weeks: 8,
+    people: [],
+    as_of: NOW,
+    definitions: {},
+  },
+  [`projects/${PID}/schedule/feasibility/`]: {
+    project_id: PID,
+    computable: true,
+    code: null,
+    cycle: [],
+    definition: null,
+    as_of: NOW,
+  },
+  [`projects/${PID}/sprint-health/`]: { signals: [] },
+  [`projects/${PID}/status-updates/`]: PAGE,
+  [`projects/${PID}/velocity/`]: {
+    sprints: [],
+    rolling_avg_points: null,
+    rolling_stdev_points: null,
+    forecast_range_low: null,
+    forecast_range_high: null,
+    rolling_avg_tasks: null,
+    rolling_stdev_tasks: null,
+    team_velocity_per_day: null,
+    excluded_count: 0,
+    velocity_suppressed: false,
+    _provenance: {
+      schema_version: 1,
+      engine_version: '0.5.0',
+      api_version: '0.5.0',
+      input_hash: 'e2e',
+      computed_at: NOW,
+    },
+  },
+  [`projects/${PID}/views/`]: VIEW_SET,
   'assets/': CURSOR,
   'health/retention/': {
     policies: [],
@@ -598,6 +917,9 @@ async function setup(page: Page, shell: 'v1' | 'v2') {
       return route.fulfill(json(EMPTY_READS[path]));
     },
   );
+  await page.route(`**/api/v1/projects/${PID}/visit/`, (route) =>
+    route.fulfill(json({ recorded: true })),
+  );
   await page.route(`**/api/v1/projects/${PID}/monte-carlo/latest/`, (route) =>
     route.fulfill(json(MC_RESULT)),
   );
@@ -609,12 +931,31 @@ async function expectNothingClipped(page: Page, where: string) {
   expect(findings, `${where}\n${formatFindings(findings)}`).toEqual([]);
 }
 
-/** An error page clips nothing, so it must not count as a walked route. */
-async function expectNoErrorPage(page: Page, where: string) {
-  await expect(
-    page.getByText(/Page not found|Couldn.t/i).filter({ visible: true }),
-    where,
-  ).toHaveCount(0);
+/**
+ * A failed read renders an error card, and an error card walks clean. Statuses
+ * are collected rather than error copy matched: every page words it differently,
+ * and the card only appears once React Query has finished retrying.
+ */
+function trackFailedReads(page: Page): { take: () => string[] } {
+  const failed = new Set<string>();
+  page.on('response', (response) => {
+    const { pathname, search } = new URL(response.url());
+    if (pathname.startsWith('/api/v1/') && response.status() >= 400) {
+      failed.add(`${response.status()} ${response.request().method()} ${pathname}${search}`);
+    }
+  });
+  return {
+    take: () => {
+      const taken = [...failed].sort();
+      failed.clear();
+      return taken;
+    },
+  };
+}
+
+/** An unknown route fails no read, so it needs its own check. */
+async function expectNoNotFoundPage(page: Page, where: string) {
+  await expect(page.getByText('Page not found').filter({ visible: true }), where).toHaveCount(0);
 }
 
 /** Pixels the furthest-scrolling region inside `main` can move. */
@@ -690,6 +1031,14 @@ const OTHER = [
   '/settings/demo-data',
 ];
 
+/** Routes whose whole page is one read: they must render it and scroll it. */
+const FULL_PAGE = [
+  `/programs/${GID}/schedule`,
+  `/programs/${GID}/backlog`,
+  '/agents',
+  '/settings/health/dead-letters',
+];
+
 const VIEWPORTS = [
   { label: 'short desktop', size: { width: 1280, height: 480 } },
   { label: 'phone', size: { width: 375, height: 667 } },
@@ -706,6 +1055,7 @@ for (const shell of ['v2', 'v1'] as const) {
       for (const { path, content } of BROKEN) {
         test(`scrolls to the end of ${path.replace(BASE, '')}`, async ({ page }) => {
           // Forecast is a shell v2 view; with the flag off it redirects to Overview.
+          const reads = trackFailedReads(page);
           await page.goto(path);
           await expect(page.getByRole('main')).toBeVisible();
           if (!(shell === 'v1' && path.endsWith('/forecast'))) {
@@ -716,19 +1066,26 @@ for (const shell of ['v2', 'v1'] as const) {
           if (!(label === 'phone' && path.endsWith('/reports'))) {
             await expect.poll(() => scrollRoom(page)).toBeGreaterThan(0);
           }
-          await expectNoErrorPage(page, path);
+          await page.waitForLoadState('networkidle');
+          expect(reads.take(), `failed reads on ${path}`).toEqual([]);
+          await expectNoNotFoundPage(page, path);
           await expectNothingClipped(page, path);
         });
       }
 
       test('no other route clips content', async ({ page }) => {
         test.setTimeout(180_000);
+        const reads = trackFailedReads(page);
         for (const path of OTHER) {
           await page.goto(path);
           await expect(page.getByRole('main').first()).toBeVisible();
           await page.waitForLoadState('networkidle');
-          // The kit page shows an error state on purpose, as one of its specimens.
-          if (!path.endsWith('/shell2-kit')) await expectNoErrorPage(page, path);
+          // Soft, so one run names every route with a failing read.
+          expect.soft(reads.take(), `failed reads on ${path}`).toEqual([]);
+          await expectNoNotFoundPage(page, path);
+          if (FULL_PAGE.includes(path)) {
+            await expect.poll(() => scrollRoom(page), { message: path }).toBeGreaterThan(0);
+          }
           await expectNothingClipped(page, path);
         }
       });
@@ -848,6 +1205,8 @@ for (const shell of ['v2', 'v1'] as const) {
       await page.waitForLoadState('networkidle');
       await navigate('/me/settings/general');
       await expect(page).toHaveURL(/general$/);
+      // The URL moves before the page does, and the old page is scrollable too.
+      await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();
       await expect
         .poll(() => main.evaluate((el) => el.scrollHeight - el.clientHeight))
         .toBeGreaterThan(100);
