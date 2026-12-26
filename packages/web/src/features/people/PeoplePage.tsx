@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, type KeyboardEvent } from 'react';
+import { Suspense, useRef, type KeyboardEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
@@ -12,23 +12,29 @@ import { FOCUS_RING } from '@/components/page2/classes';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { LoadHeatMap } from './LoadHeatMap';
 import { useRateAccess, type RateAccess } from './rates/useRateAccess';
+import { lazyWithPreload as lazy } from '@/lib/preloadableLazy';
 
-const TimesheetApprovalQueue = lazy(() =>
-  import('@/features/timesheet/TimesheetApprovalQueue').then((m) => ({
-    default: m.TimesheetApprovalQueue,
-  })),
+const TimesheetApprovalQueue = lazy(
+  () =>
+    import('@/features/timesheet/TimesheetApprovalQueue').then((m) => ({
+      default: m.TimesheetApprovalQueue,
+    })),
+  { preload: 'shell' },
 );
 
-const ResourcesPage = lazy(() =>
-  import('@/features/resources/ResourcesPage').then((m) => ({ default: m.ResourcesPage })),
+const ResourcesPage = lazy(
+  () => import('@/features/resources/ResourcesPage').then((m) => ({ default: m.ResourcesPage })),
+  { preload: 'shell' },
 );
 
-const RatesPanel = lazy(() =>
-  import('./rates/RatesPanel').then((m) => ({ default: m.RatesPanel })),
+const RatesPanel = lazy(
+  () => import('./rates/RatesPanel').then((m) => ({ default: m.RatesPanel })),
+  { preload: 'shell' },
 );
 
-const GrantsPanel = lazy(() =>
-  import('./rates/GrantsPanel').then((m) => ({ default: m.GrantsPanel })),
+const GrantsPanel = lazy(
+  () => import('./rates/GrantsPanel').then((m) => ({ default: m.GrantsPanel })),
+  { preload: 'shell' },
 );
 
 type PeopleView = 'capacity' | 'directory' | 'rates' | 'timesheets' | 'grants';

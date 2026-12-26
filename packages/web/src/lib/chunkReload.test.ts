@@ -5,6 +5,7 @@ import {
   RELOAD_WINDOW_MS,
   clearChunkReloadGuard,
   IMPORT_RETRY_DELAYS_MS,
+  importInBackground,
   installChunkReloadHandler,
   reloadOnceForChunkFailure,
   withImportRetry,
@@ -99,6 +100,51 @@ describe('chunkReload', () => {
       expect(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)).toBeNull();
       teardown();
       window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('importInBackground (#5543)', () => {
+    const preloadError = (payload: unknown) =>
+      Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload });
+    const nextTask = () => new Promise((r) => window.setTimeout(r, 0));
+
+    it('never reloads for its own failure, as Vite raises it', async () => {
+      const reload = vi.fn();
+      const teardown = installChunkReloadHandler({ reload });
+      const error = new Error('Unable to preload CSS');
+      // Vite dispatches the event and then rejects the import with the same error.
+      const result = await importInBackground(async () => {
+        await Promise.resolve();
+        window.dispatchEvent(preloadError(error));
+        throw error;
+      });
+      await nextTask();
+      expect(result).toBeUndefined();
+      expect(reload).not.toHaveBeenCalled();
+      teardown();
+    });
+
+    it('does not hide another import failing while it is in flight', async () => {
+      const reload = vi.fn();
+      const teardown = installChunkReloadHandler({ reload });
+      let finish = () => {};
+      const background = importInBackground(() => new Promise<void>((r) => (finish = () => r())));
+      window.dispatchEvent(preloadError(new Error('someone else')));
+      await nextTask();
+      expect(reload).toHaveBeenCalledTimes(1);
+      finish();
+      await background;
+      teardown();
+    });
+
+    it('leaves the one-time reload for a later real visit', async () => {
+      const reload = vi.fn();
+      const load = () => Promise.reject(new Error('gone'));
+      await importInBackground(load);
+      expect(window.sessionStorage.getItem(CHUNK_RELOAD_KEY)).toBeNull();
+      void withImportRetry(load, { reload, sleep: () => Promise.resolve() })();
+      await nextTask();
       expect(reload).toHaveBeenCalledTimes(1);
     });
   });

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { hasStoredFlag, useFeatureFlag } from '@/lib/featureFlags';
 import { editionQueryOptions } from '@/hooks/useEdition';
+import { useRoutePreload } from '@/lib/routePreload';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { AppShell } from '@/features/shell/AppShell';
 import { AppShell2 } from './AppShell2';
@@ -23,6 +24,7 @@ export { SHELL_V2_FLAG };
  * failed read settles too and reads as "a normal install".
  */
 export function ShellGate() {
+  useRoutePreload('shell');
   const flag = useFeatureFlag(SHELL_V2_FLAG);
   const { data: edition, isPending } = useQuery(editionQueryOptions);
   const overridden = hasStoredFlag(SHELL_V2_FLAG);

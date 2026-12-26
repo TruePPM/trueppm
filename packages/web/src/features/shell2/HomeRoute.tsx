@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { Navigate } from 'react-router';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -7,13 +7,21 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { SHELL_V2_FLAG } from './shellFlag';
 import { resolveHomeSurface } from './homeModel';
+import { lazyWithPreload as lazy } from '@/lib/preloadableLazy';
 
-const ContributorHome = lazy(() =>
-  import('./homes/ContributorHome').then((m) => ({ default: m.ContributorHome })),
+const ContributorHome = lazy(
+  () => import('./homes/ContributorHome').then((m) => ({ default: m.ContributorHome })),
+  { preload: 'shell' },
 );
-const PmHome = lazy(() => import('./homes/PmHome').then((m) => ({ default: m.PmHome })));
-const ExecHome = lazy(() => import('./homes/ExecHome').then((m) => ({ default: m.ExecHome })));
-const RmHome = lazy(() => import('@/features/homes/RmHome').then((m) => ({ default: m.RmHome })));
+const PmHome = lazy(() => import('./homes/PmHome').then((m) => ({ default: m.PmHome })), {
+  preload: 'shell',
+});
+const ExecHome = lazy(() => import('./homes/ExecHome').then((m) => ({ default: m.ExecHome })), {
+  preload: 'shell',
+});
+const RmHome = lazy(() => import('@/features/homes/RmHome').then((m) => ({ default: m.RmHome })), {
+  preload: 'shell',
+});
 
 /**
  * `/home` — the shell-v2 front door.
