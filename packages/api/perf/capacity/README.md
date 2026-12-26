@@ -139,7 +139,8 @@ wrong number.
 rewrites the tables, so until autovacuum runs the planner works from stale or
 absent statistics. Without the explicit `ANALYZE` a step measures whichever plan
 those statistics produce, and autovacuum landing mid-step moves the answer
-part-way through a sweep.
+part-way through a sweep. `seed_capacity` now ends with its own `ANALYZE`; the harness
+keeps this one because it can drive an image whose seeder predates that.
 
 **Warm-up and sample counts.** Both `tasks` and `full_load` discard
 `WARMUP_REQUESTS` (5) requests before the first measured sample. `full_load`

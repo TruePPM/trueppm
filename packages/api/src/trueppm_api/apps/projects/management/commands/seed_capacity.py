@@ -37,7 +37,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connection, transaction
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects.models import (
@@ -156,6 +156,8 @@ class Command(BaseCommand):
             self.stdout.write(
                 f"  project {index + 1}/{projects}: {created_tasks} tasks, {created_edges} edges"
             )
+
+        self._analyze()
 
         self.stdout.write(
             self.style.SUCCESS(
@@ -279,6 +281,17 @@ class Command(BaseCommand):
         remaining = Project.objects.filter(program=program).count()
         if remaining:
             raise CommandError(f"reset failed: {remaining} capacity project(s) still present")
+
+    def _analyze(self) -> None:
+        """Give the planner statistics for the rows just loaded.
+
+        A bulk load leaves none until autovacuum gets to the tables, up to a minute or
+        so later. A harness that starts straight after the seed therefore times plans
+        chosen blind, and its numbers drop part-way through the run when autovacuum
+        lands. That read as a 4x regression of the task list on unchanged code.
+        """
+        with connection.cursor() as cursor:
+            cursor.execute("ANALYZE")
 
     def _build_program(self, owner: Any) -> Program:
         # ``Program.code`` is unique case-insensitively since ADR-1237, so this

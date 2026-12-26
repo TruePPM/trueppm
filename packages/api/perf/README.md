@@ -93,6 +93,13 @@ The digest also prints how many projects and programs the two lists returned. Un
 before then timed an empty page**. `seed_capacity --member-email` now grants the
 program as well. Do not compare `program_list` across that change.
 
+**The seed ends with `ANALYZE`** (#5539). A bulk load leaves the planner without
+statistics until autovacuum reaches the tables, about a minute later. The first nightly
+with a solo window started inside that minute: on unchanged code `task_list_deep` took
+1.8 to 2.1 s for the first 51 seconds, then 0.3 to 0.4 s, and three medians breached.
+Load a fixture any other way and you must run `ANALYZE` yourself before measuring.
+Nightlies before this change include some of that slow minute in their under-load rows.
+
 If `PERF_PROJECT_NAME` does not match anything, the harness falls back to the
 first visible project and **says so loudly** in the job log. Treat that warning as
 "this run's `task_list` numbers are not comparable to any other night's", not as
