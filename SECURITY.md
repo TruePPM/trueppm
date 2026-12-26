@@ -144,6 +144,10 @@ Dependency advisories cleared: GHSA-6746-99mh-37fc (`axios`), GHSA-rfgr-cjwv-66j
 (`sqlparse`), GHSA-mc5p-3gj7-h877 (`es-toolkit`), and, in test or docs-build tooling only,
 GHSA-42h4-gpjh-8xhf (`domutils`) and GHSA-wp8c-jm64-5g84 (`parse5`).
 
+**If you run the development stack from source**, update it: `vite` moves from 8.1.6 to 8.4.4
+to clear GHSA-p4f5-76q4-ffq7 (critical), remote code execution through a development server
+that is reachable from the network. The published web image does not run that server.
+
 ## Security fixes in 0.5.0-alpha.2
 
 0.5.0-alpha.2 carries these security fixes made since `v0.5.0-alpha.1`. The numbers are

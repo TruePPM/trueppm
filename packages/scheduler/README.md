@@ -1058,7 +1058,7 @@ a ceiling only decides which inputs are refused.
 This package is **`Development Status :: 4 - Beta`** as of 0.4.0b1: the public
 API may still change before 1.0. **Pin an exact version** rather than a range. This copy of the page is for
 the line `main` is on, so its pin is the latest pre-release, which carries everything marked
-"From 0.5" except the `[Unreleased]` changelog entries; the latest stable release is 0.4.0 (`==0.4.0`):
+"From 0.5"; the latest stable release is 0.4.0 (`==0.4.0`):
 
 ```
 trueppm-scheduler==0.5.0a3

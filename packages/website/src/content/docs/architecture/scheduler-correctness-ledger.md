@@ -75,7 +75,7 @@ has no defect.
 | Where a milestone closed at the start of a day after non-working time links from when no `live_link_on` is handed back | Not independently verified | [#5052](https://gitlab.com/trueppm/trueppm/-/issues/5052) | 0.5 |
 | Where a zero-lag successor of a milestone pinned at the end of a day its own calendar does not work starts (the end of that day, or the start of the next) | Not independently verified | [#5406](https://gitlab.com/trueppm/trueppm/-/issues/5406) | 0.5 |
 | Percent-only progress gives SS and SF successors no credit | Deliberate limitation | [#5208](https://gitlab.com/trueppm/trueppm/-/issues/5208) | 0.4, 0.5 |
-| Closing a milestone ahead of an open predecessor moves its lagged successors for a caller that hands nothing back; handing back `live_link_on`, as TruePPM does, moves nothing | Deliberate limitation | [#4740](https://gitlab.com/trueppm/trueppm/-/issues/4740), [`tests/test_closed_milestone_link_hand_back.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_closed_milestone_link_hand_back.py) | 0.5 |
+| Closing a milestone ahead of an open predecessor moves its lagged successors for a caller that hands nothing back; handing back `live_link_on` and `live_link_at_day_end`, as TruePPM does, moves nothing | Deliberate limitation | [#4740](https://gitlab.com/trueppm/trueppm/-/issues/4740), [`tests/test_closed_milestone_link_hand_back.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_closed_milestone_link_hand_back.py) | 0.5 |
 
 ## Milestones
 
