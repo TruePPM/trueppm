@@ -61,5 +61,7 @@ def test_deep_saves_a_failure_under_ci_and_replays_it_first(tmp_path: Path) -> N
 
 
 def test_gate_saves_nothing_and_stays_deterministic_under_ci(tmp_path: Path) -> None:
-    assert _draws(tmp_path, "gate") == _draws(tmp_path, "gate")
+    first_run = _draws(tmp_path, "gate")
+    second_run = _draws(tmp_path, "gate")
+    assert first_run == second_run
     assert not (tmp_path / ".hypothesis" / "examples").exists()
