@@ -104,4 +104,24 @@ describe('route preload (#5543)', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(late).toHaveBeenCalledTimes(1);
   });
+
+  it('asks for nothing while disabled, and stops asking once disabled again', async () => {
+    const sub = declare('settingsSub', 'workspace-settings');
+    const { rerender } = renderHook(
+      ({ enabled }) => useRoutePreload('workspace-settings', enabled),
+      { initialProps: { enabled: false } },
+    );
+    await vi.advanceTimersByTimeAsync(STARTUP_DELAY_MS * 2);
+    expect(idle).toHaveLength(0);
+
+    rerender({ enabled: true });
+    await vi.advanceTimersByTimeAsync(STARTUP_DELAY_MS);
+    rerender({ enabled: false });
+    await runIdle();
+    expect(sub).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+    await runIdle();
+    expect(sub).toHaveBeenCalledTimes(1);
+  });
 });

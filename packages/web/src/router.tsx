@@ -7,7 +7,7 @@ import { ONBOARDING_PATH, safeLandingPath } from '@/features/me/landing';
 import { lensDefaultView } from '@/features/shell/lensOrder';
 import { ShellGate, SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { HOME_PATH } from '@/features/shell2/homeModel';
-import { useFeatureFlag } from '@/lib/featureFlags';
+import { isFeatureFlagEnabled, useFeatureFlag } from '@/lib/featureFlags';
 import { useDemoMode } from '@/hooks/useDemoMode';
 import { ProjectShell } from '@/features/project/ProjectShell';
 import { ProgramRefBoundary, ProjectRefBoundary } from '@/router/RefBoundary';
@@ -32,6 +32,10 @@ import { lazyWithPreload as lazy, type PreloadOptions } from '@/lib/preloadableL
 const SHELL: PreloadOptions = { preload: 'shell' };
 const PROJECT: PreloadOptions = { preload: 'project' };
 const PROGRAM: PreloadOptions = { preload: 'program' };
+const WORKSPACE_SETTINGS: PreloadOptions = { preload: 'workspace-settings' };
+// A page only one shell version renders (the other redirects) or links to is not
+// loaded for the other version. Read when the chunk's turn comes, not here.
+const isShellV2 = () => isFeatureFlagEnabled(SHELL_V2_FLAG);
 
 // Route-level code splitting — each chunk is loaded only when the route is
 // first visited, keeping the initial bundle (login + shell) minimal.
@@ -50,8 +54,9 @@ const TodayView = lazy(
   () => import('@/features/today/TodayView').then((m) => ({ default: m.TodayView })),
   PROJECT,
 );
-const TaskDetailPage = lazy(() =>
-  import('@/features/schedule/TaskDetailPage').then((m) => ({ default: m.TaskDetailPage })),
+const TaskDetailPage = lazy(
+  () => import('@/features/schedule/TaskDetailPage').then((m) => ({ default: m.TaskDetailPage })),
+  PROJECT,
 );
 const GridView = lazy(
   () => import('@/features/grid/GridView').then((m) => ({ default: m.GridView })),
@@ -169,24 +174,26 @@ const ConnectedAccountsPage = lazy(
     })),
   SHELL,
 );
-const ProgramListPage = lazy(() =>
-  import('@/features/programs/ProgramListPage').then((m) => ({ default: m.ProgramListPage })),
+// Linked from the v1 sidebar; the v2 rail goes to `/work` instead.
+const ProgramListPage = lazy(
+  () => import('@/features/programs/ProgramListPage').then((m) => ({ default: m.ProgramListPage })),
+  { preload: 'shell', when: () => !isShellV2() },
 );
 const HomeRoute = lazy(
   () => import('@/features/shell2/HomeRoute').then((m) => ({ default: m.HomeRoute })),
-  SHELL,
+  { preload: 'shell', when: isShellV2 },
 );
 const WorkPage = lazy(
   () => import('@/features/shell2/WorkPage').then((m) => ({ default: m.WorkPage })),
-  SHELL,
+  { preload: 'shell', when: isShellV2 },
 );
 const PeoplePage = lazy(
   () => import('@/features/people/PeoplePage').then((m) => ({ default: m.PeoplePage })),
-  SHELL,
+  { preload: 'shell', when: isShellV2 },
 );
 const ForecastPage = lazy(
   () => import('@/features/shell2/ForecastPage').then((m) => ({ default: m.ForecastPage })),
-  PROJECT,
+  { preload: 'project', when: isShellV2 },
 );
 const KitPage = lazy(() =>
   import('@/features/shell2/KitPage').then((m) => ({ default: m.KitPage })),
@@ -302,45 +309,59 @@ const IntegrationsRedirect = lazy(() =>
     default: m.IntegrationsRedirect,
   })),
 );
-const WorkspaceSystemHealthShell = lazy(() =>
-  import('@/features/settings/workspace/WorkspaceSystemHealthShell').then((m) => ({
-    default: m.WorkspaceSystemHealthShell,
-  })),
+const WorkspaceSystemHealthShell = lazy(
+  () =>
+    import('@/features/settings/workspace/WorkspaceSystemHealthShell').then((m) => ({
+      default: m.WorkspaceSystemHealthShell,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const SystemHealthOverviewPage = lazy(() =>
-  import('@/features/settings/workspace/systemHealth/SystemHealthOverviewPage').then((m) => ({
-    default: m.SystemHealthOverviewPage,
-  })),
+const SystemHealthOverviewPage = lazy(
+  () =>
+    import('@/features/settings/workspace/systemHealth/SystemHealthOverviewPage').then((m) => ({
+      default: m.SystemHealthOverviewPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const DeadLetterInspectorPage = lazy(() =>
-  import('@/features/settings/workspace/systemHealth/DeadLetterInspectorPage').then((m) => ({
-    default: m.DeadLetterInspectorPage,
-  })),
+const DeadLetterInspectorPage = lazy(
+  () =>
+    import('@/features/settings/workspace/systemHealth/DeadLetterInspectorPage').then((m) => ({
+      default: m.DeadLetterInspectorPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const RetentionPurgePage = lazy(() =>
-  import('@/features/settings/workspace/systemHealth/RetentionPurgePage').then((m) => ({
-    default: m.RetentionPurgePage,
-  })),
+const RetentionPurgePage = lazy(
+  () =>
+    import('@/features/settings/workspace/systemHealth/RetentionPurgePage').then((m) => ({
+      default: m.RetentionPurgePage,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const WorkspaceTrashPage = lazy(() =>
-  import('@/features/settings/workspace/WorkspaceTrashPage').then((m) => ({
-    default: m.WorkspaceTrashPage,
-  })),
+const WorkspaceTrashPage = lazy(
+  () =>
+    import('@/features/settings/workspace/WorkspaceTrashPage').then((m) => ({
+      default: m.WorkspaceTrashPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
-const DemoDataPage = lazy(() =>
-  import('@/features/settings/workspace/DemoDataPage').then((m) => ({
-    default: m.DemoDataPage,
-  })),
+const DemoDataPage = lazy(
+  () =>
+    import('@/features/settings/workspace/DemoDataPage').then((m) => ({
+      default: m.DemoDataPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
 const DemoAdminPreviewPage = lazy(() =>
   import('@/features/settings/workspace/DemoAdminPreviewPage').then((m) => ({
     default: m.DemoAdminPreviewPage,
   })),
 );
-const WorkspaceObservabilityPage = lazy(() =>
-  import('@/features/settings/workspace/WorkspaceObservabilityPage').then((m) => ({
-    default: m.WorkspaceObservabilityPage,
-  })),
+const WorkspaceObservabilityPage = lazy(
+  () =>
+    import('@/features/settings/workspace/WorkspaceObservabilityPage').then((m) => ({
+      default: m.WorkspaceObservabilityPage,
+    })),
+  WORKSPACE_SETTINGS,
 );
 const InviteAcceptPage = lazy(() =>
   import('@/features/settings/workspace/InviteAcceptPage').then((m) => ({

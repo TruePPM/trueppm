@@ -16,9 +16,20 @@ vi.mock('@/hooks/useEdition', () => ({
   },
 }));
 
+const mockPreload = vi.fn();
+vi.mock('@/lib/routePreload', () => ({
+  useRoutePreload: (...args: unknown[]) => mockPreload(...args) as unknown,
+}));
+const mockIsAdmin = vi.fn();
+vi.mock('@/hooks/useIsWorkspaceAdmin', () => ({
+  useIsWorkspaceAdmin: () => mockIsAdmin() as unknown,
+}));
+
 describe('ShellGate', () => {
   beforeEach(() => {
     localStorage.clear();
+    mockPreload.mockReset();
+    mockIsAdmin.mockReset();
     mockEdition.mockReset();
     mockEdition.mockResolvedValue({ edition: 'community', demo_read_only: false });
   });
@@ -72,4 +83,26 @@ describe('ShellGate', () => {
     renderWithRouter(<ShellGate />);
     expect(await screen.findByTestId('shell-v1')).toBeInTheDocument();
   });
+
+  it.each([
+    ['/settings', true, true],
+    ['/settings/health/retention', true, true],
+    ['/settings/trash', false, false],
+    ['/settings/trash', null, false],
+  ])('on %s with workspace admin %s, preloads the settings pages: %s', async (path, admin, on) => {
+    mockIsAdmin.mockReturnValue(admin);
+    renderWithRouter(<ShellGate />, { initialEntries: [path] });
+    await screen.findByTestId('shell-v1');
+    expect(mockPreload).toHaveBeenCalledWith('workspace-settings', on);
+  });
+
+  it.each(['/', '/me/settings/general', '/projects/p1/settings'])(
+    'never asks for the workspace settings pages on %s',
+    async (path) => {
+      mockIsAdmin.mockReturnValue(true);
+      renderWithRouter(<ShellGate />, { initialEntries: [path] });
+      await screen.findByTestId('shell-v1');
+      expect(mockPreload).not.toHaveBeenCalledWith('workspace-settings', expect.anything());
+    },
+  );
 });
