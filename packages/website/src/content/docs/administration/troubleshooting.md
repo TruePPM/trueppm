@@ -179,8 +179,10 @@ controller (Helm), on `/api/…` and often on `/` too.
 
 1. **The API process is not listening.** It crashed on a boot guard —
    `settings.prod` refuses to start without `SECRET_KEY`, `ALLOWED_HOSTS`,
-   `INTEGRATION_ENCRYPTION_KEY`, and a storage choice — and the container is in a
-   restart loop.
+   `INTEGRATION_ENCRYPTION_KEY`, and a storage choice. On the production Compose
+   stack the failure is in `api-init`, which `api` waits for: read
+   `docker compose -f docker-compose.prod.yml logs api-init`. On Kubernetes the
+   container is in a restart loop.
 2. **The API pods are all `NotReady`,** so the Service has no endpoints and the
    ingress has nowhere to route. This is almost always a datastore outage: see
    [the 503 case](#every-request-returns-503-and-no-api-pod-is-ready).

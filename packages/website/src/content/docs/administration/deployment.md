@@ -1081,9 +1081,9 @@ cd trueppm
 cp .env.example .env
 ```
 
-Generate the three random values `.env` needs. `.env` is read as plain
-`KEY=value` text, so a `$(...)` written inside it is **not** run; it becomes the
-literal value. Run these in your shell and paste each output into the file:
+Generate the random values `.env` needs. `.env` is read as plain `KEY=value`
+text, so a `$(...)` written inside it is **not** run; it becomes the literal
+value. Run these in your shell and paste each output into the file:
 
 ```bash
 python3 -c "import secrets; print('DB_PASSWORD=' + secrets.token_urlsafe(24))"
@@ -1092,17 +1092,27 @@ python3 -c "import secrets; print('REDIS_PASSWORD=' + secrets.token_urlsafe(24))
 python3 -c "import base64, os; print('INTEGRATION_ENCRYPTION_KEY=' + base64.urlsafe_b64encode(os.urandom(32)).decode())"
 ```
 
+From 0.5 you will be able to skip the third command. When nothing in `.env`
+mentions `INTEGRATION_ENCRYPTION_KEY`, `init-prod.sh` will generate a key and add
+it to the end of the file. If the name appears anywhere, even in a comment or on
+an empty line, the script will change nothing and tell you which line to check, so
+it can never replace a key you set. `SECRET_KEY` will follow the same rule, and
+the 0.5 `.env.example` will name neither. Back up `.env` either way: stored
+integration credentials cannot be read without that key.
+
 Then edit `.env` and fill in all required values:
 
 ```bash
 # Required minimums — see .env.example for full list
 DOMAIN=trueppm.example.com
+# Hosts the API answers to. The shipped example host in .env.example is not yours,
+# so a request for your real domain gets a 400 until you replace it. Keep the two
+# loopback entries: the api container's healthcheck calls http://localhost:8000.
+ALLOWED_HOSTS=trueppm.example.com,localhost,127.0.0.1
 TLS_MODE=letsencrypt
 CERTBOT_EMAIL=ops@example.com
-# SECRET_KEY is left EMPTY here on purpose — init-prod.sh generates one and
-# writes it back to .env. Set it yourself only if you want to control the value;
-# it refuses any documented placeholder either way.
-SECRET_KEY=
+# The Django secret key is not in this list on purpose: init-prod.sh generates it.
+# Do not add a line for it.
 DB_PASSWORD=<paste the generated value>
 REDIS_PASSWORD=<paste the generated value>
 
@@ -1122,17 +1132,21 @@ TRUEPPM_S3_BUCKET_NAME=trueppm-attachments
 # chart-managed allowlist to lean on. Leave it unset unless you have a reason.
 # TRUEPPM_DJANGO_ADMIN_ENABLED=true
 
-# The bare release version, no "v". Find the current tag on the Releases page:
-# https://gitlab.com/trueppm/trueppm/-/releases
+# The bare release version, no "v". From 0.5, .env.example will ship set to the
+# latest stable release; 0.4.0 ships `latest`, which includes pre-releases, so
+# set it. Releases: https://gitlab.com/trueppm/trueppm/-/releases
 APP_VERSION=<version>
 ```
 
 :::caution[Three values the API refuses to start without]
 `SECRET_KEY`, `INTEGRATION_ENCRYPTION_KEY`, and an attachment-storage choice are
-each enforced at import time, not on first use. Omitting any one of them
-crash-loops the `api` container with a `Refusing to start:` message naming the
-missing value — check `docker compose -f docker-compose.prod.yml logs api` if the
-stack does not come up.
+each enforced at import time, not on first use. Omitting one fails the `api-init`
+container, which `api` waits for, with a `Refusing to start:` message naming the
+missing value — check `docker compose -f docker-compose.prod.yml logs api-init`
+if the stack does not come up. In 0.4.0, `init-prod.sh` generates `SECRET_KEY`
+when `.env` leaves it empty, and you set the other two. From 0.5 it will generate
+both keys, each only when nothing in `.env` mentions its name, so only the storage
+choice will be left for you to make.
 
 On the local-disk option: this stack runs the `api` container with a read-only
 root filesystem, and from 0.4 it mounts a named `media` volume at
@@ -1156,11 +1170,41 @@ network. If you repoint the stack at an external database, remove that flag from
 the compose file and put `?sslmode=require` on your own URL — the guard is what
 keeps a database hop across the network from falling back to plaintext.
 
+### Installing v0.4.0 with Let's Encrypt
+
+If you installed from the `v0.4.0` tag, edit `init-prod.sh` before you run it
+with the default `TLS_MODE=letsencrypt`. Two comment lines inside its
+`docker run` command end the command early, so the script exits before it
+requests a certificate or starts the stack. No 0.4.1 release is planned. Delete
+the two lines that start `# Pinned to match the certbot service` and
+`# this run writes the renewal lineage`:
+
+```bash
+sed -i.bak \
+  -e '/^    # Pinned to match the certbot service/d' \
+  -e '/^    # this run writes the renewal lineage/d' \
+  init-prod.sh
+```
+
+The `v0.4.0` script also does not check or generate
+`INTEGRATION_ENCRYPTION_KEY` or the attachment-storage choice. Set both in
+`.env` as shown above.
+
+### Run the setup
+
 Run the one-time setup (obtains a TLS certificate and starts the stack):
 
 ```bash
 chmod +x init-prod.sh
 ./init-prod.sh
+```
+
+From 0.5, the script will stop before starting any container when no
+attachment storage is chosen, and if the stack does not come up it will point you
+to the `api-init` log:
+
+```bash
+docker compose -f docker-compose.prod.yml logs api-init
 ```
 
 Retrieve the admin password:

@@ -767,6 +767,13 @@ bump_manifest packages/helm/Chart.yaml \
 
 echo "  Bumped manifests to $NEW_VERSION (scheduler PyPI: $NEW_PEP440)"
 
+# .env.example pins the image version a new install runs, so it moves on stable
+# cuts only: a pre-release must never become the documented default.
+# scripts/check-env-example-version.sh compares it with CHANGELOG.md.
+if [[ "$IS_PRERELEASE" != true ]]; then
+  bump_manifest .env.example "s/^APP_VERSION=.*/APP_VERSION=${NEW_VERSION}/" "APP_VERSION=${NEW_VERSION}"
+fi
+
 # The package READMEs pin the release they document (`trueppm-scheduler==X`) and
 # are the PyPI long descriptions, but they are not manifests, so the bumps above
 # never touched them. Left at the previous release they fail packages/scheduler's
@@ -1031,6 +1038,7 @@ fi
 # re-records the swept pages in the declaration baseline.
 git add \
   .gitlab-ci.yml \
+  .env.example \
   packages/scheduler/pyproject.toml \
   packages/scheduler/uv.lock \
   packages/scheduler/CHANGELOG.md \
