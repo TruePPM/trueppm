@@ -34,6 +34,8 @@ METHODS = ("get", "post", "put", "patch", "delete")
 _TEST_PART = re.compile(
     r"(^|/)(tests?|__tests__|e2e)/|\.(test|spec)\.[jt]sx?$|(^|/)test_[^/]*\.py$"
 )
+# A frozen docs version documents an old release, so it is not a live reference.
+_FROZEN_DOCS = re.compile(r"^packages/website/src/content/docs/\d+\.\d+/")
 _PARAM = re.compile(r"\$\{(?:[^{}]|\{[^{}]*\})*\}|\{[^{}\n/]*\}|<[^<>\n/]*>|(?<=/):\w+")
 
 
@@ -84,7 +86,9 @@ def source_files(root: Path, dirs: tuple[str, ...]) -> list[Path]:
     return [
         root / n
         for n in names
-        if Path(n).suffix in SUFFIXES and not _TEST_PART.search(n)
+        if Path(n).suffix in SUFFIXES
+        and not _TEST_PART.search(n)
+        and not _FROZEN_DOCS.search(n)
     ]
 
 
@@ -141,6 +145,7 @@ def self_test() -> None:
                 "allowed-called/",
                 "documented/",
                 "tested-only/",
+                "documented-only-in-0-4/",
             )
         }
         files = {
@@ -152,13 +157,18 @@ def self_test() -> None:
             "packages/web/src/a.ts": "get(`/used/${a.id}/child/`); get(`/orphan/${id}/more/`); get('/allowed-called/')",
             "packages/mcp/src/b.py": 'f"/used/{thing_id}/"',
             "packages/web/src/a.test.ts": "'/tested-only/'",
+            "packages/website/src/content/docs/0.4/old.md": "GET /api/v1/documented-only-in-0-4/",
             "docs/guide.md": "GET /api/v1/documented/ and GET /api/v1/allowed-documented/",
         }
         for name, text in files.items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text, encoding="utf-8")
         got, stale, _ = report(root, include_docs=True)
-        assert got == ["/api/v1/orphan/{id}/", "/api/v1/tested-only/"], got
+        assert got == [
+            "/api/v1/documented-only-in-0-4/",
+            "/api/v1/orphan/{id}/",
+            "/api/v1/tested-only/",
+        ], got
         # Documented is not stale; called by a client, or gone, is.
         want_stale = ["/api/v1/allowed-called/", "/api/v1/removed/"]
         assert stale == want_stale, stale

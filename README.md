@@ -260,7 +260,7 @@ All four dependency types (FS/SS/FF/SF), lead/lag on every link, multi-calendar 
 
 ## Documentation
 
-Full documentation at **[docs.trueppm.com](https://docs.trueppm.com)** (published via GitLab Pages on every release tag, and from `main` on every merge — so the site tracks unreleased work; pages documenting behavior that is not in the latest tag carry a "Ships in 0.X" callout).
+Full documentation at **[docs.trueppm.com](https://docs.trueppm.com)** (published via GitLab Pages on every release tag, and from `main` on every merge — so the site tracks unreleased work; pages documenting behavior that is not in the latest tag carry a "Ships in 0.X" callout. If you run a release, pick it in the site's version selector, for example [v0.4](https://docs.trueppm.com/0.4/)).
 
 - **[Try TruePPM](https://docs.trueppm.com/getting-started/try-it/)** — the hosted read-only demo ([try.trueppm.com](https://try.trueppm.com)) and a zero-config local trial, no install required for either
 - **[Installation](https://docs.trueppm.com/getting-started/installation/)** — Docker Compose, Helm/Kubernetes, single-server, or scheduler library

@@ -25,6 +25,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# Frozen docs versions (docs/X.Y/) are checked like live pages: they are built
+# and published by the same job, and can lose a body the same way.
 DOCS_REL="packages/website/src/content/docs"
 DIST_REL="packages/website/dist"
 

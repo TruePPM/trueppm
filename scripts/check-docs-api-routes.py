@@ -66,6 +66,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DOCS_REL = "packages/website/src/content/docs"
+# A frozen docs version (docs/X.Y/) names the routes its release had, and the
+# schema here is the live one, so frozen pages are not scanned.
+FROZEN_VERSION = re.compile(r"\d+\.\d+")
 SCHEMA_REL = "docs/api/openapi.json"
 REMOVED_REL = "scripts/schema-removal-allowlist.txt"
 BASELINE_REL = "scripts/docs-api-reference-unlisted.txt"
@@ -160,7 +163,12 @@ def scan_mentions(
     files = (
         only
         if only is not None
-        else sorted(f for f in docs.rglob("*") if f.suffix in (".md", ".mdx"))
+        else sorted(
+            f
+            for f in docs.rglob("*")
+            if f.suffix in (".md", ".mdx")
+            and not FROZEN_VERSION.fullmatch(f.relative_to(docs).parts[0])
+        )
     )
     found: list[Mention] = []
     for f in files:
@@ -449,6 +457,20 @@ def self_test() -> int:
                 )
                 ok = False
 
+    # The same stale route: ignored on a frozen version's page, caught on a live one.
+    for rel, expected in (("0.4/features/old.md", 0), ("features/old.md", 1)):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _fixture(root, good_page, full_reference, [_POST_DEPENDENCIES])
+            _write(root, f"{DOCS_REL}/{rel}", "GET /api/v1/gone-since-0-4/\n")
+            status = _run_quiet(run_check, root)
+            if status != expected:
+                print(
+                    f"SELF-TEST FAIL: stale route in {rel} — exit {status}, expected {expected}",
+                    file=sys.stderr,
+                )
+                ok = False
+
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         _fixture(root, "No routes here.\n", "Nor here.\n", [])
@@ -479,7 +501,7 @@ def self_test() -> int:
     if not ok:
         return 1
     print(
-        f"SELF-TEST OK: {len(cases) + 2} cases — readable mentions accepted; a missing path, a wrong method, a"
+        f"SELF-TEST OK: {len(cases) + 4} cases — readable mentions accepted; a missing path, a wrong method, a"
         " placeholder over a literal, a new undocumented operation and a stale ratchet line caught;"
         " a vacuous tree refused; --update-baseline round-trips."
     )

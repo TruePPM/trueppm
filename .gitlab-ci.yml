@@ -1567,11 +1567,16 @@ docs:static:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   timeout: 10m
   before_script:
-    - apk add --no-cache bash grep sed findutils python3 perl-utils git
+    # nodejs is for docs:frozen-versions, which evaluates a tag's astro.config.mjs.
+    - apk add --no-cache bash grep sed findutils python3 perl-utils git nodejs
     - git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*'
   script:
     - bash scripts/ci/step.sh docs:internal-links python3 scripts/check-docs-internal-links.py --self-test
     - bash scripts/ci/step.sh docs:internal-links python3 scripts/check-docs-internal-links.py
+    # docs:frozen-versions: every frozen docs version equals its tag. Reads the
+    # tags fetched above.
+    - bash scripts/ci/step.sh docs:frozen-versions node scripts/cut-docs-version.mjs --self-test
+    - bash scripts/ci/step.sh docs:frozen-versions node scripts/cut-docs-version.mjs --check
     - bash scripts/ci/step.sh docs:api-routes python3 scripts/check-docs-api-routes.py --self-test
     - bash scripts/ci/step.sh docs:api-routes python3 scripts/check-docs-api-routes.py
     - bash scripts/ci/step.sh docs:error-codes python3 scripts/check-error-codes-documented.py --self-test

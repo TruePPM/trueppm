@@ -1,6 +1,6 @@
 import { defineCollection, z } from "astro:content";
-import { docsLoader } from "@astrojs/starlight/loaders";
-import { docsSchema } from "@astrojs/starlight/schema";
+import { docsLoader, i18nLoader } from "@astrojs/starlight/loaders";
+import { docsSchema, i18nSchema } from "@astrojs/starlight/schema";
 
 export const collections = {
   docs: defineCollection({
@@ -26,5 +26,13 @@ export const collections = {
         documentedFor: z.string().optional(),
       }),
     }),
+  }),
+  // Wording for the frozen docs versions (src/content/i18n/en.json). The plugin
+  // calls the live tree "the latest version" with "up-to-date documentation";
+  // ours documents unreleased work, so that would send a reader on the current
+  // release to instructions their install does not support.
+  i18n: defineCollection({
+    loader: i18nLoader(),
+    schema: i18nSchema(),
   }),
 };
