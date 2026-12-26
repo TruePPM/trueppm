@@ -1236,6 +1236,10 @@ _ASSET_KINDS = ("file", "link")
 #: tool refuses one instead of returning fewer rows than were asked for.
 _ASSET_MAX_PAGE_SIZE = 100
 
+#: The longest ``q`` the server searches for, measured after it strips the value.
+#: It cuts a longer one without saying so, which would match more than was asked.
+_ASSET_MAX_Q_LEN = 100
+
 
 async def _list_my_assets(
     client: TruePPMClient,
@@ -2307,7 +2311,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         no way to ask about another person. Newest first. File contents are not
         returned. ``url`` is the address of a link or external file, written by a
         project member. ``download_url`` (stored files only) is an API path for the
-        web app, not a link this token can open. Null and empty fields are omitted.
+        web app; a read-only token cannot open it. Null and empty fields are omitted.
 
         Returns ``{items}``, with no total count. When more exist the result carries
         ``truncated: true`` and ``next_cursor``: call again with that ``cursor`` and
@@ -2321,7 +2325,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             provider: Only links from this provider (excludes files).
             label: Only links carrying this exact label (excludes files).
             program_id: Only one program's projects (UUID).
-            q: Case-insensitive text matched against title and URL.
+            q: Case-insensitive text matched against title and URL, at most 100
+                characters.
             cursor: ``next_cursor`` from the previous result, unchanged.
             page_size: Rows per page, 1 to 100. Default 50.
         """
@@ -2331,6 +2336,14 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             _require_uuid("program_id", program_id)
         if page_size is not None and not 1 <= page_size <= _ASSET_MAX_PAGE_SIZE:
             raise ToolError(f"page_size must be between 1 and {_ASSET_MAX_PAGE_SIZE}.")
+        # The server reads a blank value as "not given", which would widen the
+        # answer (a blank label or provider would bring files back) or, for
+        # cursor, restart at the first page. Omitting the argument says that.
+        for name, value in (("q", q), ("label", label), ("provider", provider), ("cursor", cursor)):
+            if value is not None and not value.strip():
+                raise ToolError(f"{name} must not be blank. Omit it instead.")
+        if q is not None and len(q.strip()) > _ASSET_MAX_Q_LEN:
+            raise ToolError(f"q must be {_ASSET_MAX_Q_LEN} characters or fewer.")
         return await _list_my_assets(
             client,
             kind=kind,

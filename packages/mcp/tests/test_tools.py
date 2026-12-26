@@ -1677,6 +1677,14 @@ async def test_list_my_assets_has_no_mine_argument(settings: Settings) -> None:
         ({"program_id": "../projects"}, "program_id must be a UUID"),
         ({"page_size": 0}, "page_size must be between 1 and 100"),
         ({"page_size": 101}, "page_size must be between 1 and 100"),
+        ({"q": "x" * 101}, "q must be 100 characters or fewer"),
+        ({"q": ""}, "q must not be blank"),
+        ({"q": "   "}, "q must not be blank"),
+        ({"label": ""}, "label must not be blank"),
+        ({"label": " \t"}, "label must not be blank"),
+        ({"provider": ""}, "provider must not be blank"),
+        ({"provider": "  "}, "provider must not be blank"),
+        ({"cursor": ""}, "cursor must not be blank"),
     ],
 )
 async def test_list_my_assets_refuses_bad_input_before_any_request(
@@ -1689,6 +1697,21 @@ async def test_list_my_assets_refuses_bad_input_before_any_request(
     async with client:
         with pytest.raises(ToolError, match=message):
             await server.call_tool("list_my_assets", args)
+
+
+async def test_list_my_assets_accepts_q_at_the_server_limit(settings: Settings) -> None:
+    """100 characters pass; the server measures after stripping, so padding is free."""
+    seen: list[str] = []
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.params["q"])
+        return _json({"results": [], "next_cursor": None})
+
+    server, client = _asset_server(settings, route)
+    async with client:
+        await _call_assets(server, q="x" * 100)
+        await _call_assets(server, q=f"  {'x' * 100}  ")
+    assert seen == ["x" * 100, f"  {'x' * 100}  "]
 
 
 @pytest.mark.parametrize("status", [401, 403])
