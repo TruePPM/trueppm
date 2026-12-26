@@ -768,7 +768,7 @@ function ComputedFacts({ rollup }: { rollup: ProgramRollup }) {
                   {' '}
                   · {fmtUtcMedium(milestone.date)} ·{' '}
                 </span>
-                <Link to={`/projects/${milestone.project_id}/overview`} className={linkClass}>
+                <Link to={`/projects/${milestone.project_id}`} className={linkClass}>
                   {milestone.project_name}
                 </Link>
               </>

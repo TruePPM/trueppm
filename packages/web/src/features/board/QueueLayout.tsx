@@ -64,10 +64,6 @@ const GROUP_LABELS: Record<QueueGroupKey, string> = {
   recentlyDone: 'Recently done',
 };
 
-/** What the "ready to pull" count counts. */
-const NEXT_UP_FILTER =
-  'Tasks in Not started status (the To Do column by default). Summary tasks are not counted.';
-
 const EMPTY_COPY: Record<QueueGroupKey, string> = {
   nextUp: 'Nothing ready to pull right now.',
   inFlight: 'No work in flight.',
@@ -800,7 +796,7 @@ export function QueueLayout({
             <QueueCount
               filter={
                 group.key === 'nextUp'
-                  ? NEXT_UP_FILTER
+                  ? copy.nextUpFilter
                   : group.key === 'backlog'
                     ? copy.countFilter
                     : undefined

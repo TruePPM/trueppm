@@ -62,3 +62,16 @@ describe('holding-list count filter', () => {
     expect(counted).toHaveAccessibleDescription(inboxCopyFor('AGILE').countFilter);
   });
 });
+
+describe('Next up count filter', () => {
+  it('does not claim "Not started" on waterfall, where that heads the holding list', () => {
+    const waterfall = inboxCopyFor('WATERFALL');
+    expect(waterfall.queueHeading).toMatch(/^Not started/);
+    expect(waterfall.nextUpFilter).toMatch(/To do column/);
+    expect(waterfall.nextUpFilter).not.toMatch(/Not started/i);
+  });
+
+  it('keeps the status wording on the inbox methodologies', () => {
+    expect(inboxCopyFor('AGILE').nextUpFilter).toMatch(/Not started status/);
+  });
+});

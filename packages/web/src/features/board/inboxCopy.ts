@@ -55,6 +55,8 @@ export interface InboxCopy {
   newCardLabel: string;
   /** What the holding-list count counts, in one sentence. */
   countFilter: string;
+  /** What the Queue's "ready to pull" count counts; on waterfall "Not started" already names the holding list. */
+  nextUpFilter: string;
 }
 
 const DEFAULT: InboxCopy = {
@@ -100,6 +102,8 @@ const DEFAULT: InboxCopy = {
   newCardLabel: 'New backlog card name',
   countFilter:
     'Tasks in Backlog status, including any already in a sprint. Summary tasks are not counted.',
+  nextUpFilter:
+    'Tasks in Not started status (the To Do column by default). Summary tasks are not counted.',
 };
 
 const WATERFALL: InboxCopy = {
@@ -144,6 +148,7 @@ const WATERFALL: InboxCopy = {
   paneNoMatch: 'No not started cards match the filter.',
   newCardLabel: 'New not started card name',
   countFilter: 'Tasks not yet moved into a board column. Summary tasks are not counted.',
+  nextUpFilter: 'Tasks in the To do column, ready to start. Summary tasks are not counted.',
 };
 
 /** The copy for a project's effective methodology; everything but waterfall keeps the inbox. */

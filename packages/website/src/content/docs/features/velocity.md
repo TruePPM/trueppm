@@ -69,7 +69,7 @@ A **backlog delivery forecast** was added in 0.3. It answers "when is the whole 
 Because this is a real simulation — not the deterministic velocity *band* the milestone reforecast uses — the **P50/P80 percentile vocabulary is honest here** and is shown as such. It surfaces in the places below, all reading the same `/sprint-forecast/` endpoint (no duplicate computation):
 
 - **Project overview** — a *Backlog forecast* card: "At current velocity, the remaining sprint work is forecast to clear by *[P50 date]*" (before 0.5 the card says "the remaining backlog"), with the P80 date and sprint counts below.
-- **Board sprint panel** — two compact projection chips beneath the burndown: a **sprint-finish** chip ("on track to finish ahead" / "*N* pts behind at this pace", from the current sprint's burn pace) and a **release-horizon** chip ("at this pace, the backlog clears in ~*N* sprints"). Both link to the overview forecast.
+- **Board sprint panel** — two compact projection chips beneath the burndown: a **sprint-finish** chip ("on track to finish ahead" / "*N* pts behind at this pace", from the current sprint's burn pace) and a **release-horizon** chip ("at this pace, the remaining sprint work clears in ~*N* sprints"). Both link to the overview forecast.
 - **Product backlog** (planned for 0.5) — the same *Backlog forecast* card, beneath the grooming-health strip, so the Product Owner reads it where the backlog is groomed. See [Product backlog](/features/product-backlog/#backlog-forecast).
 
 The velocity trend itself (the last closed sprints, the rolling average and the forecast range) is planned for 0.5 over MCP as `get_sprint_velocity`, behind the same team-private gate. See [MCP server](/features/mcp-server/).

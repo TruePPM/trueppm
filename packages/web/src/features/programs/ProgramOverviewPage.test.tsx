@@ -141,7 +141,7 @@ describe('ProgramOverviewPage (#713)', () => {
     expect(within(facts).getByText(/2027/)).toBeInTheDocument();
     expect(within(facts).getByRole('link', { name: 'Alpha' })).toHaveAttribute(
       'href',
-      '/projects/pr-1/overview',
+      '/projects/pr-1',
     );
     // The facts come before the configure link in reading order.
     const link = within(status).getByRole('link', { name: 'Configure rollup' });

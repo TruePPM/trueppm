@@ -790,9 +790,9 @@ export function resolveScheduleSeeding(input: {
  * Two cases answer no. **Mobile** returns the dedicated `MobileSchedule` surface
  * instead of the split pane (#1670), so there is no panel. And an **AGILE
  * project with nothing scheduled** gets `AgileScheduleEmptyState` full-width: the
- * card says this view is not part of the project's workflow, and a live draft
- * row beside it would invite the author to fill in a form the card just said
- * does not apply.
+ * card says there is nothing to draw yet and points at where agile work is
+ * planned, and a live draft row beside it would invite the author to fill in a
+ * form the card did not offer.
  */
 export function scheduleOutlineRendered(
   isMobile: boolean,

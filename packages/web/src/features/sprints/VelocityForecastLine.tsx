@@ -168,7 +168,7 @@ function BacklogForecast({
     return <ForecastWarmup forecast={forecast} projectId={projectId} />;
   }
   if (remaining <= 0) {
-    return <span>No remaining committed backlog — the current scope is fully delivered.</span>;
+    return <span>No remaining {itl.lower} work — the current scope is fully delivered.</span>;
   }
   const cadence = medianSprintDays(forecast);
   const range = low === high ? `~${low}` : `~${low}–${high}`;

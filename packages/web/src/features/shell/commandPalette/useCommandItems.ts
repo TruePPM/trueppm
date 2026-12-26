@@ -243,8 +243,9 @@ function buildRecentItems(
 // ---- Pinned (cold-only, the caller's own pins) -----------------------------
 // #2390, design §4.6. Sits ABOVE `recent` cold: a pin is a standing intent, a
 // recent visit is an accident of history. Reads the same `/me/pinned/`
-// cache the rail does, so the two can never disagree. Deep-links to overview —
-// the one view every methodology has.
+// cache the rail does, so the two can never disagree. A project pin opens the bare
+// project URL (rule 499), so it lands on the view last used there; a program has
+// no such memory and opens its Overview.
 function buildPinnedItems(pinnedEnabled: boolean, pinned: PinnedData, go: Go): CommandItem[] {
   if (!pinnedEnabled) return [];
   return (pinned ?? []).map((p) => ({
@@ -255,7 +256,7 @@ function buildPinnedItems(pinnedEnabled: boolean, pinned: PinnedData, go: Go): C
     detail: p.program_name ?? undefined,
     keywords: `pinned pin ${p.code ?? ''} ${p.program_name ?? ''}`,
     pinTarget: { kind: p.kind, id: p.id, name: p.name, pinned: true },
-    run: go(p.kind === 'program' ? `/programs/${p.id}/overview` : `/projects/${p.id}/overview`),
+    run: go(p.kind === 'program' ? `/programs/${p.id}/overview` : `/projects/${p.id}`),
   }));
 }
 

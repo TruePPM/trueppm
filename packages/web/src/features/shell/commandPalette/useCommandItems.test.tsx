@@ -764,7 +764,7 @@ describe('useCommandItems — tier assembly', () => {
       items.findIndex((i) => i.group === 'recent'),
     );
     harbor?.run();
-    expect(navigate).toHaveBeenCalledWith('/projects/p9/overview');
+    expect(navigate).toHaveBeenCalledWith('/projects/p9');
   });
 
   it('drops the Pinned strip once a query is typed', () => {

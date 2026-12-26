@@ -116,8 +116,6 @@ for (const shellV2 of [false, true]) {
     test.beforeEach(({ page }) => setup(page, shellV2));
 
     test('Show in Schedule lands on the row, scrolled to and pulsed', async ({ page }) => {
-      // Open: on shell v2 the hash survives but the pulse never fires (the row sits past
-      // the 10-child cap and the deep-link consumer does not reach it).
       await page.goto(`${BASE}/board?task=${TARGET.id}&sprint=${SPRINT_ID}`);
       const link = page.getByRole('link', { name: 'Show in Schedule' });
       await expect(link).toBeVisible({ timeout: 15_000 });
