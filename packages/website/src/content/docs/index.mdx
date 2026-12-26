@@ -17,7 +17,7 @@ hero:
       variant: secondary
     # Hosted read-only demo (#1487, #1775). try.trueppm.com is live (went live
     # with 0.4), but the hero still routes to the /try-it/ page rather than the
-    # domain directly — that page frames the demo (read-only, no login) and
+    # domain directly — that page frames the demo (read-only, no account to create) and
     # offers the local one-command trial and the full install path alongside it.
     - text: Try it
       link: /getting-started/try-it/
@@ -120,6 +120,18 @@ Five claims, each one checkable rather than taken on trust — and one page of t
 | **PMO Directors** | Any | Program coordination, an operational audit log, five-role RBAC, per-project forecasts; portfolio health scores, demand intake, governance in Enterprise | [Guide →](/guides/pmo-directors/) |
 | **Executives** | Any | Monte Carlo confidence intervals per project, read-only share links; portfolio RAG status, board-ready reports in Enterprise | [Guide →](/guides/executives/) |
 
+Running, integrating or embedding TruePPM rather than managing a project with it?
+
+{/* Remove the "0.5" badges here, and the one under "Next steps", in the same sweep that
+    removes the linked pages' "Ships in 0.5" callouts and sidebar badges. */}
+
+| You are | Start here |
+|---------|------------|
+| **Self-hosting operator** | [Operator checklist](/getting-started/operator-first-30-minutes/) <Badge text="0.5" variant="caution" /> |
+| **API developer** | [Your first hour with the API](/api/getting-started/) |
+| **MCP user** connecting an AI assistant | [Connect your MCP client](/features/mcp-connect/) <Badge text="0.5" variant="caution" /> |
+| **Library user** embedding `trueppm-scheduler` | [Standalone usage](/embedding/standalone/) |
+
 For everything shipped so far, release by release, see the [roadmap](/overview/roadmap/).
 
 ## Next steps
@@ -127,6 +139,9 @@ For everything shipped so far, release by release, see the [roadmap](/overview/r
 <CardGrid>
   <Card title="Install" icon="setting">
     [Set up a local instance](/getting-started/installation/) with Docker Compose in under 5 minutes.
+  </Card>
+  <Card title="Build your first project" icon="pencil">
+    In the UI, with your own work: [Waterfall day one](/getting-started/waterfall-day-one/), [Agile day one](/getting-started/agile-day-one/) <Badge text="0.5" variant="caution" />, or [Hybrid setup](/getting-started/hybrid-setup/).
   </Card>
   <Card title="Try the API" icon="document">
     [Create a project and schedule](/getting-started/quickstart/) — tasks, dependencies, and CPM results via curl.
