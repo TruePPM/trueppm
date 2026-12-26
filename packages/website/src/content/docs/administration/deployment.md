@@ -1140,9 +1140,9 @@ APP_VERSION=<version>
 each enforced at import time, not on first use. Omitting one fails the `api-init`
 container, which `api` waits for, with a `Refusing to start:` message naming the
 missing value — check `docker compose -f docker-compose.prod.yml logs api-init`
-if the stack does not come up. From 0.5, `init-prod.sh` will generate `SECRET_KEY`
-and `INTEGRATION_ENCRYPTION_KEY` when they are empty, so only the storage choice
-is yours to make.
+if the stack does not come up. `init-prod.sh` generates `SECRET_KEY` when `.env`
+leaves it empty. From 0.5 it will do the same for `INTEGRATION_ENCRYPTION_KEY`, so
+only the storage choice will be left for you to make.
 
 On the local-disk option: this stack runs the `api` container with a read-only
 root filesystem, and from 0.4 it mounts a named `media` volume at
