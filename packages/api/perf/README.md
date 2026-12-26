@@ -93,6 +93,14 @@ The digest also prints how many projects and programs the two lists returned. Un
 before then timed an empty page**. `seed_capacity --member-email` now grants the
 program as well. Do not compare `program_list` across that change.
 
+**The seed ends with `ANALYZE`** (#5539). A bulk load leaves the planner without
+statistics until autovacuum reaches the tables, about a minute later. The first nightly
+with a solo window started inside that minute: on unchanged code `task_list_deep` took
+1.8 to 2.1 s for the first 51 seconds, then 0.3 to 0.4 s, and three medians breached.
+Load a fixture any other way and you must run `ANALYZE` yourself before measuring.
+Nightlies before the solo window (#5536) went straight from the seed to the loaded
+window, so their under-load rows were probably taken inside that minute too.
+
 If `PERF_PROJECT_NAME` does not match anything, the harness falls back to the
 first visible project and **says so loudly** in the job log. Treat that warning as
 "this run's `task_list` numbers are not comparable to any other night's", not as
@@ -163,7 +171,8 @@ materialize the submetric.
 **Alone.** Each budget is twice the highest median multiple below, rounded. They are
 **provisional**: every number comes from one developer machine (2026-12-25, Apple
 silicon, PostgreSQL in Docker, k6 0.50.0, 20 samples per run), because no nightly has
-run this window yet. Replace them once 15 nightlies have, by the same rule. The runs
+run this window on analyzed tables yet. Replace them once 15 nightlies after #5539 have,
+by the same rule (#5540). The runs
 cover the tree before the #5536 regression and the tree that fixes it.
 
 | Condition | `program_list` | `project_list` | `task_list` | `task_list_deep` | `sync_delta` |

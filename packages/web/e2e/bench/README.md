@@ -21,9 +21,11 @@ python manage.py seed_capacity --projects 1 --tasks 10000 --edge-ratio 1.2 \
 
 # Run CPM once (a Celery worker does not see a bulk seed). Unscheduled tasks all sit at
 # the seed's January 2026 start, and the timeline then opens with no bar in view.
+# ANALYZE after it: CPM rewrites every task, so the seed's statistics are out of date.
 python manage.py shell -c "from trueppm_api.apps.projects.models import Project; \
   from trueppm_api.apps.scheduling.tasks import recalculate_schedule; \
-  recalculate_schedule.apply(args=[str(Project.objects.get(name='Capacity project 1').pk)], throw=True)"
+  recalculate_schedule.apply(args=[str(Project.objects.get(name='Capacity project 1').pk)], throw=True); \
+  from django.db import connection; connection.cursor().execute('ANALYZE')"
 
 # Start the API with CSRF_TRUSTED_ORIGINS=http://127.0.0.1:4173 (the preview origin).
 # `vite preview` rewrites Host when it proxies /api, so without it the API refuses the

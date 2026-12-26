@@ -153,10 +153,11 @@ export const options = {
     "http_req_failed{scenario:hot_reads}": ["rate<0.01"],
     // Solo budgets, in multiples of the reference request. PROVISIONAL: they
     // are twice the highest median seen in repeated runs on one developer machine
-    // (table in README.md), because no nightly has this window yet. Twice is wide
+    // (table in README.md), because no nightly has run this window on analyzed
+    // tables yet; the one before #5539 does not count. Twice is wide
     // enough for the task and sync rows, whose multiple moved by up to 1.6x on code
     // that had not changed; the two lists moved by about 1.15x. Re-derive from 15
-    // nightlies of this shape. Until then only a large slowdown breaches: the 1.7x task
+    // nightlies after #5539 (#5540). Until then only a large slowdown breaches: the 1.7x task
     // list that opened #5536 read about 30x here, against a budget of 50x.
     "solo_cost{endpoint:program_list}": soloBudget(7),
     "solo_cost{endpoint:project_list}": soloBudget(9),

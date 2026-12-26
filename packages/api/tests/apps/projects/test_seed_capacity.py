@@ -15,6 +15,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 
 from trueppm_api.apps.access.models import ProgramMembership, ProjectMembership, Role
 from trueppm_api.apps.projects.management.commands.seed_capacity import (
@@ -293,3 +294,23 @@ def test_seeded_rows_carry_the_insert_path_server_version() -> None:
     assert set(Task.objects.values_list("server_version", flat=True)) == {1}
     assert Dependency.objects.exists()
     assert set(Dependency.objects.values_list("server_version", flat=True)) == {1}
+
+
+@pytest.mark.django_db
+def test_seed_leaves_planner_statistics_behind() -> None:
+    """A harness measures the fixture as soon as this command returns. Without
+    statistics it times plans chosen blind until autovacuum happens to run."""
+    call_command("seed_capacity", tasks=37, projects=1, edge_ratio=1.0)
+
+    # pg_stats is transactional, so rows visible here were written by this seed and not
+    # by an earlier test or by autovacuum, which cannot see uncommitted rows.
+    project_id = Project.objects.get(program__code=CAPACITY_PROGRAM_CODE).pk
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT most_common_vals::text FROM pg_stats "
+            "WHERE schemaname = current_schema() AND tablename = %s AND attname = 'project_id'",
+            [Task._meta.db_table],
+        )
+        row = cursor.fetchone()
+    assert row is not None, "the task table has no statistics"
+    assert str(project_id) in row[0]

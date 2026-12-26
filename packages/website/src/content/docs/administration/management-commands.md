@@ -288,6 +288,10 @@ and a repeated predecessor/successor pair is skipped rather than emitted twice. 
 results recorded before this change used the earlier fixture, which set no start on any
 task and could contain repeated pairs.
 
+From 0.5, the command will finish by running `ANALYZE` on the database. A bulk load leaves
+PostgreSQL without planner statistics until autovacuum runs, so anything measured in the
+first minute or so would time badly chosen plans rather than the endpoint.
+
 Reach for `--member-email` when the thing measuring the fixture signs in as somebody
 other than `capacity@trueppm.local`. Project and program reads are both
 membership-scoped, so without a membership row the caller gets a `200` with an empty page
