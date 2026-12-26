@@ -4,6 +4,7 @@
  */
 import type { ReactElement } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
+import { Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PeoplePage } from '@/features/people/PeoplePage';
@@ -13,19 +14,21 @@ import { setFeatureFlag } from '@/lib/featureFlags';
 import { useAuthStore } from '@/stores/authStore';
 import { renderWithRouter } from '@/test/utils';
 import { BottomBar2 } from './BottomBar2';
-import { MoreMenu } from './ContextHeader2';
-import type { ContextTabsModel } from './contextTabs';
+import { ContextHeader2 } from './ContextHeader2';
 import { Rail2 } from './Rail2';
 import { SHELL_V2_FLAG } from './shellFlag';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn<(url: string) => Promise<unknown>>() }));
+const { get, session } = vi.hoisted(() => ({
+  get: vi.fn<(url: string) => Promise<unknown>>(),
+  session: { home: 'contributor' },
+}));
 vi.mock('@/api/client', () => ({ apiClient: { get, post: vi.fn(), patch: vi.fn() } }));
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     user: {
       id: '1',
       display_name: 'Priya Raman',
-      landing: { home: 'contributor', path: '/me/work' },
+      landing: { home: session.home, path: '/me/work' },
       workspace_role: 400,
     },
     isLoading: false,
@@ -34,6 +37,18 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 
 // The heat map's payload is not under test here.
 vi.mock('@/features/people/LoadHeatMap', () => ({ LoadHeatMap: () => null }));
+
+const EMPTY = {
+  count: 0,
+  next: null,
+  previous: null,
+  results: [],
+  next_cursor: null,
+  weeks: [],
+  people: [],
+  agents: [],
+  areas: [],
+};
 
 const requested = () => get.mock.calls.map((c) => c[0]);
 const rest = () => act(async () => void (await vi.advanceTimersByTimeAsync(INTENT_DWELL_MS)));
@@ -46,14 +61,18 @@ function mount(ui: ReactElement, path = '/me/work') {
 }
 
 /** Press, hover-dwell and focus-dwell must each request `url`, from a cold cache. */
-async function expectIntent(el: () => HTMLElement, url: string, render: () => () => void) {
+async function expectIntent(
+  el: () => HTMLElement,
+  url: string,
+  render: () => (() => void) | Promise<() => void>,
+) {
   const gestures = [
     (node: HTMLElement) => fireEvent.pointerDown(node),
     (node: HTMLElement) => fireEvent.pointerEnter(node, { pointerType: 'mouse' }),
     (node: HTMLElement) => fireEvent.focus(node),
   ];
   for (const gesture of gestures) {
-    const unmount = render();
+    const unmount = await render();
     await rest();
     get.mockClear();
     gesture(el());
@@ -67,20 +86,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   setFeatureFlag(SHELL_V2_FLAG, true);
   useAuthStore.setState({ isAuthenticated: true, sessionExpired: false });
+  session.home = 'contributor';
   get.mockReset();
-  get.mockResolvedValue({
-    data: {
-      count: 0,
-      next: null,
-      previous: null,
-      results: [],
-      next_cursor: null,
-      weeks: [],
-      people: [],
-      agents: [],
-      areas: [],
-    },
-  });
+  get.mockResolvedValue({ data: EMPTY });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -95,6 +103,8 @@ describe('intent prefetch on the v2 surfaces', () => {
     [/People$/, '/me/people-load/', false],
     [/Agents$/, '/agents/', false],
     [/Home$/, '/me/work/', false],
+    [/Inbox/, '/me/notifications/', false],
+    [/Inbox/, '/me/notifications/', true],
     [/People$/, '/me/people-load/', true],
     [/Agents$/, '/agents/', true],
     [/Work$/, '/programs/', true],
@@ -125,11 +135,21 @@ describe('intent prefetch on the v2 surfaces', () => {
   it.each([
     [/Home$/, '/me/work/'],
     [/Work$/, '/programs/'],
+    [/Inbox/, '/me/notifications/'],
   ])('bottom bar %s reads %s', async (name, url) => {
     await expectIntent(link(name), url, () => mount(<BottomBar2 />, '/agents').unmount);
   });
 
   it.each([
+    ['rail', <Rail2 key="rail" collapsed={false} canExpand />],
+    ['bottom bar', <BottomBar2 key="bar" />],
+  ])('%s Home reads the load map for a resource manager', async (_surface, ui) => {
+    session.home = 'rm';
+    await expectIntent(link(/Home$/), '/me/people-load/', () => mount(ui, '/agents').unmount);
+  });
+
+  it.each([
+    ['Capacity', '/me/people-load/'],
     ['Directory', '/resources/?page_size=200'],
     ['Timesheets', '/me/reports/'],
   ])('People tab %s reads %s', async (name, url) => {
@@ -143,6 +163,7 @@ describe('intent prefetch on the v2 surfaces', () => {
   it.each([
     ['My Work', '/me/work/'],
     ['Notifications', '/me/notification-preferences/'],
+    ['Workspace settings', '/workspace/'],
   ])('user menu %s reads %s', async (name, url) => {
     await expectIntent(
       () => screen.getAllByRole('link', { name })[0],
@@ -155,17 +176,71 @@ describe('intent prefetch on the v2 surfaces', () => {
     );
   });
 
-  it('More menu Assets item reads the feed the page opens on', async () => {
-    const model: ContextTabsModel = {
-      tabs: [],
-      more: [{ view: 'assets', label: 'Assets', to: '/projects/p1/assets', active: false }],
-      hidden: [],
-      off: [],
+  describe('context header', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+
+    /** The header's own reads; `views` null leaves the tab row on its unseeded composition. */
+    function serve(views: unknown) {
+      get.mockImplementation((url) => {
+        if (url === `/projects/${id}/` || url === `/programs/${id}/`) {
+          return Promise.resolve({ data: { id, name: 'Atlas', my_role: 400 } });
+        }
+        if (url === `/projects/${id}/views/`) {
+          return views ? Promise.resolve({ data: views }) : Promise.reject(new Error('no set'));
+        }
+        return Promise.resolve({ data: EMPTY });
+      });
+    }
+
+    const header = (scope: 'projects' | 'programs', openMore: boolean) => async () => {
+      const param = scope === 'projects' ? ':projectId' : ':programId';
+      const view = mount(
+        <Routes>
+          <Route path={`${scope}/${param}/*`} element={<ContextHeader2 />} />
+        </Routes>,
+        `/${scope}/${id}/overview`,
+      );
+      await rest();
+      await rest();
+      if (openMore) fireEvent.click(screen.getByRole('button', { name: /More/ }));
+      return view.unmount;
     };
-    const viewIntent = vi.fn(() => ({}));
-    mount(<MoreMenu model={model} viewIntent={viewIntent} />);
-    fireEvent.click(screen.getByRole('button', { name: /More/ }));
-    await rest();
-    expect(viewIntent).toHaveBeenCalledWith('assets');
+
+    it('the Risks tab reads the register', async () => {
+      serve(null);
+      await expectIntent(
+        () => screen.getByRole('link', { name: 'Risks' }),
+        `/projects/${id}/risks/`,
+        header('projects', false),
+      );
+    });
+
+    it.each(['projects', 'programs'] as const)(
+      'the More menu Assets item reads the %s feed',
+      async (scope) => {
+        serve(null);
+        await expectIntent(
+          () => screen.getByRole('menuitem', { name: 'Assets' }),
+          `/${scope}/${id}/assets/`,
+          header(scope, true),
+        );
+      },
+    );
+
+    it('an Assets item hidden from the tabs reads the feed too', async () => {
+      const view = (key: string, visible: boolean) => ({
+        key,
+        visible,
+        source: visible ? 'default' : 'user',
+        binding: 'advisory',
+        lens: null,
+      });
+      serve({ views: [view('overview', true), view('today', true), view('assets', false)] });
+      await expectIntent(
+        () => screen.getByRole('menuitem', { name: /Assets/ }),
+        `/projects/${id}/assets/`,
+        header('projects', true),
+      );
+    });
   });
 });

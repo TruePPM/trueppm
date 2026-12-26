@@ -24,8 +24,9 @@ interface NetworkInformation {
 
 /**
  * Whether a speculative read is welcome now. Refused when the person asked to
- * save data, on 2G or offline, and without a live session: a speculative 401
- * must not be what raises the re-auth gate.
+ * save data, on 2G or offline, when signed out, and once the session is known to
+ * be expired. A token that has lapsed unnoticed is not detected here: that read
+ * goes through the API client's interceptor like any other.
  */
 export function canPrefetch(): boolean {
   const { sessionExpired, isAuthenticated } = useAuthStore.getState();

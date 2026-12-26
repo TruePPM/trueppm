@@ -8,5 +8,5 @@
 - Each destination has a key-parity test: prefetch, mount the page's hook on the same client, assert one request (`destinationPrefetch.test.tsx`).
 - Never prefetch a read with `gcTime: 0` (rates, grants), a read the viewer may not have (gate on an already-loaded verdict; never fetch to find out), or a heavy project read.
 - Do not change a `staleTime` to make a prefetch count. Fresh data is not requested again; data that is stale on mount is the page's business.
-- The trigger dwells on hover and focus, fires at once on press, and does nothing on data saver, 2G, offline or without a live session. A failure is silent.
+- The trigger dwells on hover and focus, fires at once on press, and does nothing on data saver, 2G, offline, when signed out, or once the session is known to be expired. A failure is silent.
 - `Tooltip` replaces its child's pointer and focus handlers, so put the intent handlers on a `contents` wrapper around it.

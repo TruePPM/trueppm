@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { WORKSPACE } from './fixtures/onboarding';
 
 /**
  * Intent prefetch (#5544): hovering a navigation control starts its destination's
@@ -35,7 +36,19 @@ const PEOPLE_LOAD = {
   definitions: { load_pct: 'Booked over capacity.', over_allocated_count: 'People over 100%.' },
 };
 
-/** Set up `/people`, counting the roster reads. The roster answers only once. */
+const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
+
+/** The reads the shell and the Directory tab make besides the two under test. */
+const SHELL_READS: [string, unknown][] = [
+  ['**/api/v1/workspace/', WORKSPACE],
+  ['**/api/v1/me/notifications/**', EMPTY_PAGE],
+  ['**/api/v1/programs/**', EMPTY_PAGE],
+  ['**/api/v1/projects/', EMPTY_PAGE],
+  ['**/api/v1/me/active-sprints/', []],
+  ['**/api/v1/resource-skills/**', EMPTY_PAGE],
+];
+
+/** Set up `/people`, counting the roster reads. */
 async function setup(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -48,6 +61,11 @@ async function setup(page: Page) {
     localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
   });
   await setupCatchAll(page);
+  for (const [url, body] of SHELL_READS) {
+    await page.route(url, (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: pj(body) }),
+    );
+  }
   await page.route('**/api/v1/auth/me/', (r) =>
     r.fulfill({
       status: 200,
