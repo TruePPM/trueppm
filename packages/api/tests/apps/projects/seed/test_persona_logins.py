@@ -73,7 +73,14 @@ def _is_sample_key_fragment(token: str) -> bool:
 
 def _pages() -> list[Path]:
     """Every published docs page, plus the repository pages a new user reads first."""
-    pages = sorted(_DOCS.rglob("*.md")) + sorted(_DOCS.rglob("*.mdx"))
+    # Skip frozen release snapshots (content/docs/X.Y/): they describe the seed
+    # personas as that release shipped them, so a later rename is not a defect
+    # there, and their near-copies would also inflate the "enough tables" count.
+    pages = [
+        p
+        for p in sorted(_DOCS.rglob("*.md")) + sorted(_DOCS.rglob("*.mdx"))
+        if not re.fullmatch(r"\d+\.\d+", p.relative_to(_DOCS).parts[0])
+    ]
     return pages + [_REPO / name for name in _ROOT_PAGES]
 
 

@@ -1,0 +1,5 @@
+{
+  "starlightVersions.outdated.label": "These docs are for {{label}}.",
+  "starlightVersions.link.latest": "The <a href={{link}}>Next</a> docs describe unreleased work.",
+  "starlightVersions.search.link.latest": "Search the <a href={{link}}>Next</a> docs for unreleased work."
+}

@@ -178,6 +178,11 @@ def doc_tables(root: Path) -> tuple[set[str], dict[str, str]]:
     defaults: dict[str, str] = {}
     for d in DOC_DIRS:
         for md in sorted((root / d).rglob("*.md*")):
+            # A frozen docs version (docs/X.Y/) must not vouch for a live setting:
+            # its copy would hide a variable dropped from the live pages, and its
+            # old default would compete with the current one.
+            if re.fullmatch(r"\d+\.\d+", md.relative_to(root / d).parts[0]):
+                continue
             text = md.read_text(encoding="utf-8", errors="replace")
             names.update(re.findall(r"`([A-Z][A-Z0-9_]{2,})`", text))
             # Bare KEY=value lines in code fences also name a variable.
@@ -735,6 +740,13 @@ def self_test() -> int:
             "| `TRUEPPM_DOCUMENTED` | `5` | ok |\n"
             "| `TRUEPPM_DRIFTED` | `true` | wrong |\n"
             "| `TRUEPPM_LEG_DRIFT` | `7` | wrong; legacy `LEG_DRIFT` |\n"
+        )
+        # A frozen docs version naming an undocumented variable documents nothing:
+        # TRUEPPM_UNDOCUMENTED must still be reported below.
+        frozen = root / DOC_DIRS[0] / "0.4" / "administration"
+        frozen.mkdir(parents=True)
+        (frozen / "cfg.md").write_text(
+            "| Variable | Default |\n|---|---|\n| `TRUEPPM_UNDOCUMENTED` | `x` |\n"
         )
         (app / "models.py").write_text(
             "class Thing(models.Model):\n"

@@ -750,6 +750,13 @@ docs-internal-links-check: ## Run the docs:internal-links check (in the docs:sta
 	@python3 scripts/check-docs-internal-links.py --self-test
 	@python3 scripts/check-docs-internal-links.py
 
+docs-frozen-versions-check: ## Run the docs:frozen-versions check (in the docs:static CI job) locally
+	@# Every frozen docs version (content/docs/X.Y/) must still equal its tag. The
+	@# freshness gates skip those pages, so nothing else notices an edit to one.
+	@# Needs the version tags in this clone and node; ~2s, no build, no network.
+	@node scripts/cut-docs-version.mjs --self-test
+	@node scripts/cut-docs-version.mjs --check
+
 docs-api-routes-check: ## Run the docs:api-routes check (in the docs:static CI job) locally (#3753)
 	@# Every `METHOD /api/v1/…` the docs name must exist in docs/api/openapi.json,
 	@# and schema operations missing from the API reference are a shrink-only
@@ -1061,6 +1068,7 @@ pre-push-checks: docs-tree-split-check
 pre-push-checks: ws-event-reachability-check
 pre-push-checks: ws-handler-conformance-check
 pre-push-checks: docs-internal-links-check
+pre-push-checks: docs-frozen-versions-check
 pre-push-checks: docs-api-routes-check
 pre-push-checks: error-codes-documented-check
 pre-push-checks: helm-walkthrough-drift-check

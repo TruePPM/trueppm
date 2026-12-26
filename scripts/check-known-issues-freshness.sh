@@ -75,6 +75,8 @@
 set -euo pipefail
 
 ACK_MARKER='<!-- known-issues-ack:closed -->'
+# The live page only. A frozen docs version (docs/X.Y/) keeps the list as it was
+# at its tag, where an issue closed since then is expected.
 PAGE_DEFAULT="packages/website/src/content/docs/overview/known-issues.md"
 D=packages/website/src/content/docs
 MILESTONE_ONLY_PAGES_DEFAULT="$D/getting-started/bring-your-plan-in.md $D/features/monte-carlo.md $D/administration/backup-restore.md $D/administration/durability.md $D/administration/admin-password.md"

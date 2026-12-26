@@ -163,7 +163,11 @@ def at_risk(line):
 
 total = 0
 files = set()
-for dirpath, _dirnames, filenames in os.walk(docs_root):
+for dirpath, dirnames, filenames in os.walk(docs_root):
+    # A frozen docs version (docs_root/X.Y/) is never swept, so a callout in one
+    # is not at risk from this cut.
+    if dirpath == docs_root:
+        dirnames[:] = [d for d in dirnames if not re.fullmatch(r"\d+\.\d+", d)]
     for fn in sorted(filenames):
         if not (fn.endswith(".md") or fn.endswith(".mdx")):
             continue
@@ -379,6 +383,16 @@ MD
   printf '%s\n' ':::note[Ships in 0.4.0-alpha.1]' 'Now.' ':::' >"$held_docs/x.md"
   case_check "blocks an alpha that reaches a callout's target" \
     "0.4.0-alpha.1" "$shipped" "$held_docs" 2
+  # A frozen docs version is never swept, so its callouts are not at risk. The
+  # same file in the live tree is (the "BLOCKS" case above).
+  local frozen_docs="$tmp/docs-frozen"
+  mkdir -p "$frozen_docs/0.3/features"
+  printf '%s\n' ':::note[Ships in 0.4]' 'Later.' ':::' >"$frozen_docs/0.3/features/x.md"
+  case_check "ignores a callout in a frozen docs version" \
+    "0.4.0-alpha.1" "$shipped" "$frozen_docs" 0
+  mv "$frozen_docs/0.3/features" "$frozen_docs/features"
+  case_check "still blocks on that callout in the live tree" \
+    "0.4.0-alpha.1" "$shipped" "$frozen_docs" 2
   case_check "leading 'v' on the tag is tolerated" \
     "v0.4.0-alpha.1" "$shipped" "$docs" 2
 

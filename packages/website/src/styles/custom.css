@@ -904,3 +904,12 @@ svg[aria-roledescription="block"] .edgeLabel p {
     background: none !important;
   }
 }
+
+/* The version selector's own width cuts "Next (unreleased)" down to "Next …",
+   which hides the word that matters. Size it to its label where the header has
+   room; below that the menu options still show the full text. */
+@media (min-width: 72rem) {
+  starlight-version-select select {
+    width: auto !important;
+  }
+}

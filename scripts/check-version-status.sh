@@ -22,6 +22,10 @@
 #     Underway / Planned versions.
 #   - docs/adr/** — ADRs are design-decision artifacts; forward-tense
 #     statements like "0.X will ship Y" are correct there.
+#   - <docs>/X.Y/** — a frozen docs version (scripts/cut-docs-version.mjs). It
+#     says what was true at its tag, so every check here would misread it. The
+#     declaration baseline does not list its pages either: DECLARATION_DIRS are
+#     directories of the live tree. `cut-docs-version.mjs --check` guards it.
 #
 # Future-tense claims about unshipped versions are fine and must NOT be flagged
 # ("ships in 0.X", "lands in 0.X", "planned for 0.X", "In 0.X the Y *will* Z").
@@ -688,9 +692,10 @@ run_scan() {
 
   # Files to scan: .md / .mdx under docs_root, excluding the roadmap itself.
   # (ADRs live under docs/adr, outside docs_root, so they are excluded already.)
+  # Frozen versions (docs_root/X.Y/) are excluded too; see the header.
   local files
   files="$(find "$docs_root" -type f \( -name '*.md' -o -name '*.mdx' \) \
-    ! -path "$roadmap" 2>/dev/null | drop_ignored_lines | sort)"
+    ! -path "$roadmap" ! -path "$docs_root/[0-9]*.[0-9]*/*" 2>/dev/null | drop_ignored_lines | sort)"
 
   # Plus the opt-in files outside docs_root (#3996). Appended to the same list
   # the three scans below iterate, so they get the tense, pairing and
@@ -1113,6 +1118,25 @@ MD
   else
     echo "SELF-TEST OK: unshipped past-tense claim correctly rejected."
   fi
+
+  # Frozen docs version: the same page is history under docs/0.4/ and a violation
+  # in the live tree. Both checks that read a version are covered: the tense scan
+  # and the callout pairing ("Ships in 0.2" where 0.2 has shipped).
+  local fzdir="$tmp/fz"
+  mkdir -p "$fzdir/0.4/features" "$fzdir/features"
+  cp "$docs/overview/roadmap.md" "$fzdir/"
+  printf '%s\n' 'The picker shipped in 0.3.' ':::note[Ships in 0.2]' 'x' ':::' \
+    >"$fzdir/0.4/features/page.md"
+  if ! run_scan "$fzdir/roadmap.md" "$fzdir" >/dev/null 2>&1; then
+    echo "SELF-TEST FAILED: a frozen docs version was held to the live roadmap." >&2
+    return 1
+  fi
+  mv "$fzdir/0.4/features/page.md" "$fzdir/features/page.md"
+  if run_scan "$fzdir/roadmap.md" "$fzdir" >/dev/null 2>&1; then
+    echo "SELF-TEST FAILED: the frozen page's text was accepted in the live tree." >&2
+    return 1
+  fi
+  echo "SELF-TEST OK: a frozen docs version is skipped; the same live page is rejected."
 
   # Subject form (#3739): the version is the subject of a present-tense verb and
   # no anchor phrase precedes it, so anchor_re alone never sees the claim.

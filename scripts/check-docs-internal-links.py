@@ -20,18 +20,21 @@ What it checks, over every page under packages/website/src/content/docs/:
      `tree/main` URL into this repository, which is how the site cites ADRs under
      docs/ — names a file or directory that exists.
 
-Why it reads the Markdown source and not dist/. starlight-versions snapshots the
-docs at a version cut: it copies the live tree into src/content/docs/<slug>/ and
-rewrites that copy's internal links to `/<slug>/…`, in the same build. Resolving
+Why it reads the Markdown source and not dist/. A docs version cut
+(scripts/cut-docs-version.mjs) writes a frozen copy of the docs at a release tag
+into src/content/docs/<slug>/ and rewrites that copy's internal links to
+`/<slug>/…`; the copy is committed, so it exists before this gate runs. Resolving
 every link against the URL each *source file* publishes at makes the check
-version-aware without knowing a version exists — a snapshot page linking to
+version-aware without knowing a version exists: a snapshot page linking to
 `/0.4/features/x/` resolves against src/content/docs/0.4/features/x.md, which
-the same cut wrote. There is no window in which a rewritten link exists without
-its target, so the gate cannot fire spuriously during a release cut, which is
-the reason #2846 deferred this rather than shipping a naive checker. A snapshot
-link the plugin did NOT rewrite resolves against the live tree: that URL is real
-on the published site, so it is not reported, and whether it should have been
-rewritten is the plugin's concern, not this gate's.
+the same cut wrote. A page and its rewritten links land in one commit, so the
+gate cannot fire spuriously during a release cut, which is the reason #2846
+deferred this rather than shipping a naive checker.
+
+Frozen docs versions (docs/X.Y/, cut by scripts/cut-docs-version.mjs) are checked
+like live pages, plus one rule: a site link on a frozen page must stay under
+/X.Y/. A link that leaves it still resolves, but it moves a reader on the old
+release to unreleased instructions without saying so.
 
 What it cannot see: links built at runtime by a component, and anchors a
 component renders that are not written as `id="…"` in the page source. It
@@ -40,7 +43,8 @@ that silently matches nothing is the failure it exists to prevent.
 
 Exit codes:
   0  every internal link resolves
-  1  a link names a missing page, anchor, asset or source file
+  1  a link names a missing page, anchor, asset or source file, or leaves the
+     frozen docs version its page belongs to
   2  invocation / setup error, including "the scanner matched nothing"
 
 Modes:
@@ -63,6 +67,7 @@ from urllib.parse import unquote
 DOCS_REL = "packages/website/src/content/docs"
 CONFIG_REL = "packages/website/astro.config.mjs"
 SITE = "https://docs.trueppm.com"
+FROZEN_URL = re.compile(r"^/\d+\.\d+/")
 REPO_SOURCE = re.compile(
     r"^https://gitlab\.com/trueppm/trueppm/-/(?:blob|tree)/main/([^#?]+)"
 )
@@ -335,6 +340,12 @@ def _check_link(
                 links_checked=1,
                 violation=f"{where} links to {raw} — no page publishes at {url}",
             )
+        frozen = FROZEN_URL.match(page.url)
+        if frozen and not resolved.url.startswith(frozen.group(0)):
+            return _LinkCheckResult(
+                links_checked=1,
+                violation=f"{where} links to {raw} — a frozen page must link inside {frozen.group(0)}",
+            )
 
     if not anchor:
         return _LinkCheckResult(links_checked=links_delta)
@@ -520,6 +531,13 @@ def self_test() -> int:
             1,
             "snapshot-broken",
         ),
+        (
+            "a snapshot link that leaves its version for the live tree",
+            good,
+            "",
+            1,
+            "snapshot-escape",
+        ),
     ]
     ok = True
     for label, body, redirects, expected, snapshot in cases:
@@ -538,7 +556,7 @@ def self_test() -> int:
                     f"{DOCS_REL}/0.4/api/reference.md",
                     "[old](/0.4/features/retired/#section)\n",
                 )
-            elif snapshot in ("full-snapshot", "snapshot-broken"):
+            elif snapshot is not None:
                 for f in list(docs.rglob("*.md*")):
                     rel = f.relative_to(docs).as_posix()
                     body_text = re.sub(
@@ -559,6 +577,12 @@ def self_test() -> int:
                         root,
                         f"{DOCS_REL}/0.4/api/extra.md",
                         "[gone](/0.4/features/never-existed/)\n",
+                    )
+                if snapshot == "snapshot-escape":
+                    _write(
+                        root,
+                        f"{DOCS_REL}/0.4/api/extra.md",
+                        "[live](/api/reference/)\n",
                     )
             ok &= _expect(label, root, expected)
 

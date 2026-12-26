@@ -81,6 +81,8 @@ is_exempt_source() {
     # This gate's own prose and self-test fixtures must contain the exact
     # strings it looks for, or the cases could not assert anything.
     */check-docs-tree-split.sh|scripts/check-docs-tree-split.sh) return 0 ;;
+    # A frozen docs version cites paths as they were at its tag.
+    */website/src/content/docs/[0-9]*.[0-9]*/*) return 0 ;;
     *) ;;
   esac
   # Engineering artifacts name planned and historical deliverables. A design
@@ -109,7 +111,10 @@ check_shared_basenames() { # <docs_root> <website_root>
 
   local docs_files website_names base match
   docs_files="$(find "$docs_root" "${prune[@]}" -name '*.md' -print 2>/dev/null | sort)"
-  website_names="$(find "$website_root" -name '*.md' -print 2>/dev/null \
+  # Frozen docs versions (website_root/X.Y/) are left out: a page that survives
+  # only there is history, and does not own its name in the live tree.
+  local frozen="$website_root/[0-9]*.[0-9]*/*"
+  website_names="$(find "$website_root" -name '*.md' ! -path "$frozen" -print 2>/dev/null \
     | sed 's|.*/||' | sort -u)"
 
   while IFS= read -r f; do
@@ -117,7 +122,7 @@ check_shared_basenames() { # <docs_root> <website_root>
     is_ignored "$f" && continue
     base="${f##*/}"
     if grep -qxF "$base" <<<"$website_names"; then
-      match="$(find "$website_root" -name "$base" -print 2>/dev/null | sed -n 1p)"
+      match="$(find "$website_root" -name "$base" ! -path "$frozen" -print 2>/dev/null | sed -n 1p)"
       echo "VIOLATION: $f duplicates a published page basename" >&2
       echo "    The published, gated copy is: $match"
       echo "    docs/ is for ADRs, specs and design records -- not a second copy"
@@ -292,6 +297,25 @@ self_test() {
   echo "# page" > "$d/web/features/scheduler.md"
   printf 'Add a row to the table in `docs/features/scheduler.md`.\n' > "$d/pkg/CONTRIBUTING.md"
   _case "code-cites-missing-published-page" expect-fail "$d"
+
+  # A frozen docs version (X.Y/) neither owns a basename nor cites live paths.
+  # Each half is paired with the same content in the live tree, which must still
+  # be rejected ("shared-basename-same-path", "code-cites-missing-published-page"
+  # above cover the live basename and pointer).
+  d="$tmp/frozen-basename"; mkdir -p "$d/docs/plans" "$d/web/0.4/features"
+  echo "# record" > "$d/docs/plans/retired.md"
+  echo "# page as it was" > "$d/web/0.4/features/retired.md"
+  _case "basename-only-in-a-frozen-version" expect-pass "$d"
+  mkdir -p "$d/web/features"; mv "$d/web/0.4/features/retired.md" "$d/web/features/"
+  _case "that-basename-in-the-live-tree" expect-fail "$d"
+
+  d="$tmp/frozen-pointer"
+  local site="$d/packages/website/src/content/docs"
+  mkdir -p "$d/docs/adr" "$d/web" "$site/0.4/features" "$site/features"
+  printf 'See docs/features/moved.md.\n' > "$site/0.4/features/page.md"
+  _case "stale-pointer-in-a-frozen-version" expect-pass "$d"
+  mv "$site/0.4/features/page.md" "$site/features/page.md"
+  _case "that-pointer-in-the-live-tree" expect-fail "$d"
 
   # #3151: a gitignored artifact is not the repository's contents. This is the
   # only case that needs a real worktree -- every fixture above is a bare

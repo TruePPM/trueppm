@@ -184,7 +184,11 @@ CLOSE_WINDOW = 80  # lines to search forward for a matching closing ':::'
 
 def find_docs(root):
     out = []
-    for dirpath, _dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root):
+        # A frozen docs version (root/X.Y/) must keep matching its tag, so a
+        # release never edits one.
+        if dirpath == root:
+            dirnames[:] = [d for d in dirnames if not re.fullmatch(r"\d+\.\d+", d)]
         for fn in filenames:
             if fn.endswith(".md") or fn.endswith(".mdx"):
                 out.append(os.path.join(dirpath, fn))
@@ -738,6 +742,25 @@ The installable PWA follows in 0.5, so this line must not be reported.
     fi
   }
   scan_case_target
+
+  # 11b. A frozen docs version keeps its callouts through a sweep that removes
+  # the identical callout from the live tree.
+  scan_case_frozen() {
+    local d="$tmp/frozen-docs"
+    mkdir -p "$d/0.3/features" "$d/features"
+    printf '%s\n' '# Page' '' ':::note[Ships in 0.4]' 'Later.' ':::' '' 'Body.' \
+      >"$d/features/page.md"
+    cp "$d/features/page.md" "$d/0.3/features/page.md"
+    run_scan "0.4" "apply" "$d" "" >/dev/null
+    if grep -q 'Ships in 0.4' "$d/0.3/features/page.md" \
+      && ! grep -q 'Ships in 0.4' "$d/features/page.md"; then
+      echo "SELF-TEST OK: frozen — only the live copy of the callout is removed."
+    else
+      echo "SELF-TEST FAILED: frozen — expected only the live copy to change." >&2
+      failures=$((failures + 1))
+    fi
+  }
+  scan_case_frozen
 
   # 12. A held callout on a baselined page: the sweep that removes it must
   # re-record the page, or docs:version-accuracy fails on the release commit.

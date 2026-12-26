@@ -1,0 +1,642 @@
+{
+  "tag": "v0.4.0",
+  "sidebar": [
+    {
+      "label": "Overview",
+      "items": [
+        {
+          "slug": "overview"
+        },
+        {
+          "slug": "overview/why-now"
+        },
+        {
+          "slug": "overview/principles"
+        },
+        {
+          "slug": "overview/data-model"
+        },
+        {
+          "slug": "overview/computed-not-guessed"
+        },
+        {
+          "slug": "overview/how-it-compares"
+        },
+        {
+          "slug": "overview/what-it-does-not-do"
+        },
+        {
+          "slug": "overview/known-issues"
+        },
+        {
+          "slug": "overview/sso-is-not-enterprise"
+        },
+        {
+          "slug": "overview/team-ownership-not-surveillance"
+        },
+        {
+          "slug": "overview/how-this-was-built"
+        },
+        {
+          "slug": "overview/roadmap"
+        }
+      ]
+    },
+    {
+      "label": "The Story",
+      "items": [
+        {
+          "slug": "the-story"
+        }
+      ]
+    },
+    {
+      "label": "Getting Started",
+      "items": [
+        {
+          "slug": "getting-started/container-host"
+        },
+        {
+          "slug": "getting-started/installation"
+        },
+        {
+          "slug": "getting-started/quickstart"
+        },
+        {
+          "slug": "getting-started/bring-your-plan-in"
+        },
+        {
+          "slug": "getting-started/waterfall-day-one"
+        },
+        {
+          "slug": "getting-started/migrating-from-project-online"
+        },
+        {
+          "slug": "getting-started/try-it"
+        },
+        {
+          "slug": "getting-started/sample-projects"
+        },
+        {
+          "slug": "getting-started/sample-project-tour"
+        },
+        {
+          "slug": "getting-started/evaluation-guide"
+        },
+        {
+          "slug": "getting-started/upgrade"
+        }
+      ]
+    },
+    {
+      "label": "Guides",
+      "items": [
+        {
+          "slug": "guides/project-managers"
+        },
+        {
+          "slug": "guides/scrum-masters"
+        },
+        {
+          "slug": "guides/product-owners"
+        },
+        {
+          "slug": "guides/agile-coaches"
+        },
+        {
+          "slug": "guides/team-members"
+        },
+        {
+          "slug": "guides/resource-managers"
+        },
+        {
+          "slug": "guides/pmo-directors"
+        },
+        {
+          "slug": "guides/executives"
+        }
+      ]
+    },
+    {
+      "label": "Administration",
+      "items": [
+        {
+          "slug": "administration/deployment"
+        },
+        {
+          "slug": "administration/networking"
+        },
+        {
+          "slug": "administration/openshift"
+        },
+        {
+          "slug": "administration/sizing"
+        },
+        {
+          "slug": "administration/helm-values"
+        },
+        {
+          "slug": "administration/probes"
+        },
+        {
+          "label": "Configuration",
+          "collapsed": true,
+          "items": [
+            {
+              "slug": "administration/configuration",
+              "label": "Overview"
+            },
+            {
+              "slug": "administration/configuration/advanced"
+            },
+            {
+              "slug": "administration/configuration/limits"
+            },
+            {
+              "slug": "administration/configuration/storage-and-networking"
+            },
+            {
+              "slug": "administration/configuration/logging-and-telemetry"
+            }
+          ]
+        },
+        {
+          "slug": "administration/admin-password"
+        },
+        {
+          "slug": "administration/rbac"
+        },
+        {
+          "slug": "administration/security"
+        },
+        {
+          "slug": "administration/project-settings"
+        },
+        {
+          "slug": "administration/program-settings"
+        },
+        {
+          "slug": "administration/management-commands"
+        },
+        {
+          "slug": "administration/data-export"
+        },
+        {
+          "slug": "administration/durability"
+        },
+        {
+          "slug": "administration/beat-liveness"
+        },
+        {
+          "slug": "administration/backup-restore"
+        },
+        {
+          "slug": "administration/valkey-ha"
+        },
+        {
+          "slug": "administration/dead-letter-alerting"
+        },
+        {
+          "slug": "administration/system-health"
+        },
+        {
+          "slug": "administration/troubleshooting"
+        },
+        {
+          "slug": "administration/observability"
+        },
+        {
+          "slug": "administration/retention"
+        },
+        {
+          "slug": "administration/email"
+        },
+        {
+          "slug": "administration/msproject-configuration"
+        },
+        {
+          "slug": "administration/workspace-settings"
+        },
+        {
+          "slug": "administration/single-sign-on"
+        },
+        {
+          "slug": "administration/audit-log"
+        },
+        {
+          "slug": "administration/sharing-and-access"
+        },
+        {
+          "slug": "administration/attachment-policy"
+        },
+        {
+          "slug": "administration/working-calendars"
+        },
+        {
+          "slug": "administration/git-event-automation"
+        },
+        {
+          "slug": "administration/mcp-server"
+        }
+      ]
+    },
+    {
+      "label": "Features",
+      "items": [
+        {
+          "label": "Foundations",
+          "collapsed": false,
+          "items": [
+            {
+              "slug": "features/unified-data-model"
+            },
+            {
+              "slug": "features/interface"
+            },
+            {
+              "slug": "features/task-classification"
+            },
+            {
+              "slug": "features/methodology-preset"
+            },
+            {
+              "slug": "features/view-focus"
+            },
+            {
+              "slug": "features/timezone-and-date-format"
+            },
+            {
+              "slug": "features/programs"
+            },
+            {
+              "slug": "features/calendars"
+            },
+            {
+              "slug": "features/resources"
+            }
+          ]
+        },
+        {
+          "label": "Scheduling",
+          "collapsed": false,
+          "items": [
+            {
+              "label": "Schedule view",
+              "collapsed": true,
+              "items": [
+                {
+                  "slug": "features/schedule",
+                  "label": "Overview"
+                },
+                {
+                  "slug": "features/schedule/dates"
+                },
+                {
+                  "slug": "features/schedule/editing"
+                },
+                {
+                  "slug": "features/schedule/sprint-windows"
+                }
+              ]
+            },
+            {
+              "slug": "features/program-schedule"
+            },
+            {
+              "slug": "features/schedule-toolbar"
+            },
+            {
+              "slug": "features/calendar-view"
+            },
+            {
+              "slug": "features/schedule-build-mode"
+            },
+            {
+              "slug": "features/summary-tasks"
+            },
+            {
+              "slug": "features/subtasks"
+            },
+            {
+              "slug": "features/recurring-tasks"
+            },
+            {
+              "slug": "features/baselines"
+            }
+          ]
+        },
+        {
+          "label": "Agile",
+          "collapsed": false,
+          "items": [
+            {
+              "slug": "features/product-backlog"
+            },
+            {
+              "slug": "features/board"
+            },
+            {
+              "slug": "features/labels"
+            },
+            {
+              "slug": "features/board-sharing"
+            },
+            {
+              "slug": "features/board-sprint-panel"
+            },
+            {
+              "slug": "features/flow-analytics"
+            },
+            {
+              "slug": "features/daily-standup"
+            },
+            {
+              "slug": "features/wip-overload"
+            },
+            {
+              "slug": "features/sprints"
+            },
+            {
+              "slug": "features/plan-sprint"
+            },
+            {
+              "slug": "features/estimation-poker"
+            },
+            {
+              "slug": "features/sprint-backlog"
+            },
+            {
+              "slug": "features/sprint-burndown"
+            },
+            {
+              "slug": "features/sprint-milestone-rollup"
+            },
+            {
+              "slug": "features/capacity-preflight"
+            },
+            {
+              "slug": "features/velocity"
+            },
+            {
+              "slug": "features/velocity-calibration"
+            },
+            {
+              "slug": "features/retrospective"
+            },
+            {
+              "slug": "features/my-work"
+            },
+            {
+              "slug": "features/timesheet"
+            },
+            {
+              "slug": "features/multi-team-lens"
+            }
+          ]
+        },
+        {
+          "label": "Reporting & Risk",
+          "collapsed": false,
+          "items": [
+            {
+              "slug": "features/burn-charts"
+            },
+            {
+              "slug": "features/risk-register"
+            },
+            {
+              "slug": "features/monte-carlo"
+            }
+          ]
+        },
+        {
+          "label": "Collaboration",
+          "collapsed": false,
+          "items": [
+            {
+              "slug": "features/real-time"
+            },
+            {
+              "slug": "features/task-collaboration"
+            },
+            {
+              "slug": "features/notifications"
+            },
+            {
+              "slug": "features/decisions"
+            },
+            {
+              "slug": "features/change-history"
+            },
+            {
+              "slug": "features/project-activity"
+            },
+            {
+              "slug": "features/assets"
+            },
+            {
+              "slug": "features/offline-sync"
+            },
+            {
+              "slug": "features/agent-oversight"
+            },
+            {
+              "slug": "features/project-templates"
+            },
+            {
+              "slug": "features/msproject-import-export"
+            },
+            {
+              "slug": "features/csv-import-export"
+            }
+          ]
+        },
+        {
+          "label": "Settings",
+          "collapsed": false,
+          "items": [
+            {
+              "slug": "features/settings/project-members"
+            },
+            {
+              "slug": "features/settings/project-team"
+            },
+            {
+              "slug": "features/settings/signal-privacy"
+            },
+            {
+              "slug": "features/settings/project-notifications"
+            },
+            {
+              "slug": "features/settings/program-rollup"
+            },
+            {
+              "slug": "features/settings/program-risk-policy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Integrations",
+      "items": [
+        {
+          "slug": "integrations",
+          "label": "Overview"
+        },
+        {
+          "slug": "features/connected-accounts"
+        },
+        {
+          "slug": "features/webhooks"
+        },
+        {
+          "slug": "features/inbound-task-sync"
+        },
+        {
+          "slug": "features/personal-access-tokens"
+        },
+        {
+          "slug": "features/mcp-server"
+        },
+        {
+          "slug": "features/mcp-connect"
+        },
+        {
+          "slug": "features/jira-import"
+        }
+      ]
+    },
+    {
+      "label": "API",
+      "items": [
+        {
+          "label": "API reference",
+          "collapsed": true,
+          "items": [
+            {
+              "slug": "api/reference",
+              "label": "Overview"
+            },
+            {
+              "slug": "api/reference/authentication"
+            },
+            {
+              "slug": "api/reference/projects"
+            },
+            {
+              "slug": "api/reference/programs"
+            },
+            {
+              "slug": "api/reference/tasks"
+            },
+            {
+              "slug": "api/reference/sprints"
+            },
+            {
+              "slug": "api/reference/resources"
+            },
+            {
+              "slug": "api/reference/templates"
+            },
+            {
+              "slug": "api/reference/collaboration"
+            }
+          ]
+        },
+        {
+          "slug": "api/errors"
+        },
+        {
+          "slug": "api/stability"
+        },
+        {
+          "slug": "api/websockets"
+        },
+        {
+          "slug": "api/idempotency"
+        }
+      ]
+    },
+    {
+      "label": "Scheduler Library",
+      "items": [
+        {
+          "slug": "features/scheduler"
+        },
+        {
+          "slug": "features/scheduler-conventions"
+        },
+        {
+          "slug": "embedding/standalone"
+        },
+        {
+          "slug": "embedding/django"
+        },
+        {
+          "slug": "embedding/fastapi"
+        }
+      ]
+    },
+    {
+      "label": "Architecture",
+      "items": [
+        {
+          "slug": "architecture/overview"
+        },
+        {
+          "slug": "architecture/ai-native"
+        },
+        {
+          "slug": "architecture/rbac"
+        },
+        {
+          "slug": "architecture/auth"
+        },
+        {
+          "slug": "architecture/offline-sync"
+        },
+        {
+          "slug": "architecture/broadcast-pipeline"
+        },
+        {
+          "slug": "architecture/decisions"
+        },
+        {
+          "slug": "architecture/websocket-events"
+        },
+        {
+          "slug": "architecture/seed-data-schema"
+        }
+      ]
+    },
+    {
+      "label": "Contributing",
+      "items": [
+        {
+          "slug": "contributing/guide"
+        },
+        {
+          "slug": "contributing/testing"
+        },
+        {
+          "slug": "contributing/ci-images"
+        },
+        {
+          "slug": "contributing/release"
+        }
+      ]
+    },
+    {
+      "label": "About",
+      "items": [
+        {
+          "slug": "about"
+        },
+        {
+          "slug": "license"
+        }
+      ]
+    }
+  ]
+}

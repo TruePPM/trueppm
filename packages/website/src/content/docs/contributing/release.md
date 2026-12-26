@@ -31,9 +31,9 @@ Before cutting any release:
 
    Two more gates belong to the same pass. `bash scripts/check-ws-event-reachability.sh` asserts the published WebSocket taxonomy does not advertise an event no client can subscribe to, and inverts when the channel that makes one deliverable ships. And the **declaration-coverage ratchet** inside `check-version-status.sh` requires every page under `features/`, `administration/` and `getting-started/` to either declare `documentedFor` or be hash-recorded in `packages/website/docs-declaration-baseline.txt` — re-record with `bash scripts/check-version-status.sh --update-baseline` after a release sweep touches those pages.
 
-   Two link gates run on every docs change and matter most at the cut, because the callout sweep and the version snapshot both rewrite pages in bulk. `python3 scripts/check-docs-internal-links.py` (CI `docs:internal-links`) fails on an internal link to a missing page, heading anchor, asset, or repository file; it reads the Markdown source, so run it **after** step 7 commits the snapshot and it checks the frozen tree's `/<version>/…` links against the frozen pages. `python3 scripts/check-docs-api-routes.py` (CI `docs:api-routes`) fails on a documented `METHOD /api/v1/…` route that `docs/api/openapi.json` no longer has — which is what an endpoint removed during the release line leaves behind.
+   Two link gates run on every docs change and matter most at the cut, because the callout sweep rewrites pages in bulk, and a docs version cut adds a whole frozen tree. `python3 scripts/check-docs-internal-links.py` (CI `docs:internal-links`) fails on an internal link to a missing page, heading anchor, asset, or repository file; it reads the Markdown source, so run it again after you cut a docs version (step 7 for the previous minor, or [Cut the docs version](#cut-the-docs-version) after the tag), and it checks the frozen tree's `/<version>/…` links against the frozen pages. `python3 scripts/check-docs-api-routes.py` (CI `docs:api-routes`) fails on a documented `METHOD /api/v1/…` route that `docs/api/openapi.json` no longer has — which is what an endpoint removed during the release line leaves behind.
 6. **Migrations are squashed (minor boundaries only).** At each `0.x → 0.(x+1)` minor cut — not for patch/alpha/beta/RC bumps within a series — collapse each app's migration history with Django's non-destructive `replaces=` squash (`python manage.py squashmigrations <app> <start> <end> --no-optimize`), per the migration-discipline rules in `.claude/rules/migrations.md` (rule 6). **Always pass `--no-optimize`** — without it the optimizer silently drops any `elidable=True` `RunPython`/`RunSQL` data operation from the migrations being replaced, which is how the 0.4 squashes of access, notifications, projects, teams, and webhooks lost real data steps (#4320). `packages/api/tests/test_squash_data_op_parity.py` is the automated backstop that now catches an elided data op if `--no-optimize` is ever skipped again. The originals stay on disk, so fresh installs use the collapsed migration while existing databases upgrade as a no-op — never hand-write a regenerated `0001_initial`, which cannot reproduce the non-regenerable ops (the ltree/pg_trgm/btree_gist extensions, the GiST `wbs_path` index, the `historicaltask` composite index). Before squashing, refresh the list of already-released migrations with `git fetch --tags && python3 scripts/check-migration-constraint-safety.py --update-released` and commit `scripts/released-migrations.txt` if it changed: the constraint-safety gate exempts a `replaces=` squash only when every migration it replaces is on that list. After squashing, run `ruff check --fix <migrations> && ruff format <migrations>` and confirm `python manage.py makemigrations --check --dry-run` reports *No changes detected*. Any deferred per-app squash work is tracked in the milestone issue for the cut (e.g. #1360 for 0.4).
-7. **Docs version is cut (minor boundaries only).** At each `0.x → 0.(x+1)` minor cut — **starting with 0.4**, the first frozen version — freeze the shipped docs as a [`starlight-versions`](https://github.com/HiDeoo/starlight-versions) snapshot, so users on the released version keep accurate docs while the live site tracks the next release as "Next (unreleased)". After prerequisite 5 has bumped the release-status SSOT to the new version, edit `packages/website/astro.config.mjs` to add the entry to the `versions` array (e.g. `{ slug: "0.4", label: "v0.4" }`), run `npm run build` in `packages/website` once so the plugin archives the current docs tree into `src/content/docs/<version>/`, then commit the generated snapshot. Not done for patch/alpha/beta/RC bumps within a series. The full recipe lives in the comment above `const versions` in `astro.config.mjs`.
+7. **The previous minor's docs version is cut.** The version selector must already offer the last stable minor, because this release moves the live docs further past it. If `node scripts/cut-docs-version.mjs --check` does not list it, do [Cut the docs version](#cut-the-docs-version) for that tag first. Not needed for a patch, alpha, beta or RC within a series.
 
 ## Version scheme
 
@@ -111,6 +111,36 @@ The `git push origin main v0.2.0` command triggers the CI **publish stage**:
 Since the 0.4 beta, **GHCR is the public release target**, not an optional mirror. The image/chart publish jobs push to GHCR in addition to the internal GitLab container registry, and a missing `GHCR_USER`/`GHCR_TOKEN` **fails the job** rather than skipping — so a release tag can never appear to succeed without the public artifacts landing. Cosign signing is keyless (Sigstore via the GitLab `SIGSTORE_ID_TOKEN` OIDC audience) and needs no key material. Configure `GHCR_USER` + `GHCR_TOKEN` (Masked + Protected) before pushing a release tag.
 
 Additionally, pushing the `scheduler-v*` tag triggers `scheduler:build`, `scheduler:wheel-smoke`, then `scheduler:publish`, which publishes `trueppm-scheduler` to PyPI.
+
+### Cut the docs version
+
+Do this once per minor, after the stable `vX.Y.0` tag is pushed. It freezes the docs as they stood at that tag under `/X.Y/`, so people on that release can pick it in the version selector while the live site moves on as "Next (unreleased)".
+
+1. From the repository root, on a branch, run the script with the tag and the version:
+
+   ```bash
+   git fetch origin tag v0.4.0 --no-tags
+   node scripts/cut-docs-version.mjs v0.4.0 0.4
+   ```
+
+   It reads the tag, not your checkout, so it does not matter how far `main` has moved. It writes the pages, their images, the sidebar and the imported partials, and prefixes the pages' links with the version. It stops with an error if a page uses something it has no rule for.
+2. Commit the generated files on their own, so a reviewer can skip them.
+3. Add the entry to `versions` in `packages/website/astro.config.mjs`, for example `{ slug: "0.4", label: "v0.4" }`. Always run the script first: with an entry but no snapshot, the next build copies the current docs instead.
+4. Check the result:
+
+   ```bash
+   node scripts/cut-docs-version.mjs --check
+   python3 scripts/check-docs-internal-links.py
+   (cd packages/website && npm run build)
+   ```
+
+Do not edit a frozen version by hand. `--check` runs in CI (`docs:frozen-versions`) and fails when a file differs from its tag. The checks that keep live docs current skip frozen versions; the link, build and diagram checks still cover them. To pick up docs fixes from a patch release, delete the version's three locations and run the script again with the patch tag, for example `v0.4.1 0.4`:
+
+- `packages/website/src/content/docs/X.Y/`
+- `packages/website/src/content/versions/X.Y.json`
+- `packages/website/src/assets/*/X.Y/`
+
+A page added after the tag does not exist in the frozen version, so switching to that version from such a page shows the 404 page.
 
 ## Scheduler releases
 
