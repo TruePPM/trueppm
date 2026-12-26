@@ -171,7 +171,8 @@ materialize the submetric.
 **Alone.** Each budget is twice the highest median multiple below, rounded. They are
 **provisional**: every number comes from one developer machine (2026-12-25, Apple
 silicon, PostgreSQL in Docker, k6 0.50.0, 20 samples per run), because no nightly has
-run this window yet. Replace them once 15 nightlies have, by the same rule. The runs
+run this window on analyzed tables yet. Replace them once 15 nightlies after #5539 have,
+by the same rule (#5540). The runs
 cover the tree before the #5536 regression and the tree that fixes it.
 
 | Condition | `program_list` | `project_list` | `task_list` | `task_list_deep` | `sync_delta` |
