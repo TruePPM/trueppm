@@ -1003,6 +1003,38 @@ def _load_external_links(
     )
 
 
+def _own_graph(project: Project, db_tasks: list[Any]) -> tuple[list[Any], list[Any], SchedGraph]:
+    """This project's tasks as engine tasks, its stored links, and the graph of both."""
+    sched_tasks = build_sched_tasks(
+        db_tasks, suggest_approve=project.estimation_mode == EstimationMode.SUGGEST_APPROVE
+    )
+    deps = build_sched_deps(str(project.pk), {t.id for t in sched_tasks})
+    return sched_tasks, deps, build_sched_graph(db_tasks, sched_tasks, deps)
+
+
+def build_own_project_network(project: Project, db_tasks: list[Any]) -> ProjectNetwork:
+    """The network of this project's own links, with the other projects left out.
+
+    For a reader that asks only about those links; its dates are not the stored ones.
+    Separate from :func:`build_project_network` rather than a flag on it because reading
+    external links runs an engine pass (:func:`_closed_milestone_instants`), and a view
+    built on this function must have no path to one: the throttle-coverage scan
+    (``test_inline_compute_throttle_coverage``) reads calls, not argument values.
+
+    Raises:
+        InvalidScheduleInput: when the engine refuses the summary expansion.
+    """
+    _, deps, graph = _own_graph(project, db_tasks)
+    return ProjectNetwork(
+        db_tasks=db_tasks,
+        deps=deps,
+        graph=dataclasses.replace(graph, tasks=_apply_floors(graph.tasks, None)),
+        own_tasks=graph.tasks,
+        external=None,
+        imposed=None,
+    )
+
+
 def build_project_network(
     project: Project, db_tasks: list[Any], calendar: Any, *, external_links: bool = True
 ) -> ProjectNetwork:
@@ -1012,21 +1044,16 @@ def build_project_network(
         project: The project, with the calendar relations its caller prefetched.
         db_tasks: Its ``Task.committed`` rows, ``sprint`` selected.
         calendar: Its composed engine calendar (``compose_project_calendar``).
-        external_links: False leaves the other projects out, for a reader that asks only
-            about this project's own links. Its dates are then not the stored ones.
+        external_links: False answers with :func:`build_own_project_network`.
 
     Raises:
         InvalidScheduleInput: when the engine refuses the summary expansion or the
             accepted external links. A ``ValueError``: callers answer 400.
     """
-    sched_tasks = build_sched_tasks(
-        db_tasks, suggest_approve=project.estimation_mode == EstimationMode.SUGGEST_APPROVE
-    )
-    deps = build_sched_deps(str(project.pk), {t.id for t in sched_tasks})
-    graph = build_sched_graph(db_tasks, sched_tasks, deps)
-    external = (
-        _load_external_links(project, sched_tasks, graph, calendar) if external_links else None
-    )
+    if not external_links:
+        return build_own_project_network(project, db_tasks)
+    sched_tasks, deps, graph = _own_graph(project, db_tasks)
+    external = _load_external_links(project, sched_tasks, graph, calendar)
     sf_linked = {d.successor_id for d in graph.dependencies if str(d.dep_type) == "SF"}
     imposed = external.impose(graph.tasks, sf_linked) if external is not None else None
     if imposed is not None and imposed.anchors:
