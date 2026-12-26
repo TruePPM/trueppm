@@ -1126,11 +1126,11 @@ def _backward_successor_terms(
         if dep_type == DependencyType.SF:
             # An SF link anchors on the working day *before* this task's start
             # (#4145), so the latest start it allows is one working day past the
-            # retreated bound — ``engine._sf_latest_start``, not a bare retreat. A
-            # positive lag anchors on the day before the start itself (#4333), so
-            # the raw bound is ``W + 1 - lag`` and only the snap back is added.
-            if lag > timedelta(0):
-                raw = _safe_offset(succ_finish, timedelta(days=1) - lag)
+            # retreated bound — ``engine._sf_latest_start``, not a bare retreat.
+            # That extra day belongs to the link, not the calendar, so the raw
+            # bound is ``W + 1 - lag`` at every lag (#4333, #5571) and
+            # ``calendar_days_added`` counts only what the calendar moved.
+            raw = _safe_offset(succ_finish, timedelta(days=1) - lag)
             imposed = _sf_latest_start(succ_finish, lag, cal, link_cal)
         if milestone_day is not None:
             # This task is a milestone (#4079): the bound is on its instant, and
