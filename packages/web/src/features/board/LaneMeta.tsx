@@ -151,7 +151,7 @@ export function LaneMeta({
         // makes the same claim here as it does on the outline's ghost row, and
         // two spellings of one claim is the drift `rowVocabulary` exists to stop.
         ROW_VOCABULARY.create.phaseHasNoRows
-      : `No committed work yet — ${countIdeas(taskCount)}`;
+      : `No committed work yet — ${waterfall ? countRows(taskCount) : countIdeas(taskCount)}`;
 
   return (
     <div className="relative">
