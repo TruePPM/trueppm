@@ -777,7 +777,7 @@ chart README.
 `demo.interactive` publishes a real login and lets a visitor tour the whole app,
 read-only. It is a different shape from the plain [share-link demo](/0.4/administration/helm-values/#public-read-only-demo-mode)
 (`demo.enabled`), which publishes no login at all — see
-[ADR-1197](https://gitlab.com/trueppm/trueppm-suite/-/blob/main/docs/adr/1197-interactive-demo-read-only-is-a-deployment-mode-not-a-role.md)
+[ADR-1197](https://gitlab.com/trueppm/trueppm-suite/-/blob/v0.4.0/docs/adr/1197-interactive-demo-read-only-is-a-deployment-mode-not-a-role.md)
 for the full design. Four layers combine to make it safe to expose:
 
 1. **The write fence is server-side and role-independent.** `DemoReadOnlyMiddleware`

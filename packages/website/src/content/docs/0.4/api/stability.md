@@ -112,7 +112,7 @@ stable element becomes necessary, the intent is for it to go through a
 deprecation window rather than being removed outright:
 
 1. **Announcement.** The deprecation will be called out in the
-   [changelog](https://gitlab.com/trueppm/trueppm-suite/-/blob/main/CHANGELOG.md)
+   [changelog](https://gitlab.com/trueppm/trueppm-suite/-/blob/v0.4.0/CHANGELOG.md)
    under a `Changed` or `Deprecated` heading, and the affected endpoint or
    field will be marked `deprecated` in the OpenAPI schema.
 2. **Runtime signal.** The plan is for responses from a deprecated endpoint to
@@ -141,7 +141,7 @@ deprecation window rather than being removed outright:
    removed outright from `GET /api/v1/auth/me/` and `PATCH /api/v1/auth/me/profile/`
    with no deprecation window. Removing a field is **Breaking** by the table above, so
    this is a policy exception and is recorded as one rather than as routine. The
-   reasoning ([ADR-0942](https://gitlab.com/trueppm/trueppm-suite/-/blob/main/docs/adr/0942-project-rail-verb-bands-and-a-workspace-scope-band.md)
+   reasoning ([ADR-0942](https://gitlab.com/trueppm/trueppm-suite/-/blob/v0.4.0/docs/adr/0942-project-rail-verb-bands-and-a-workspace-scope-band.md)
    §3): the field was display-only — no rollup, report, export, schedule computation
    or webhook read it — so the deprecation window would have preserved nothing but the
    field's own ability to round-trip a value that changed nothing. Marking it

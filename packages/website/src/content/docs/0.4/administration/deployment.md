@@ -228,7 +228,7 @@ deep-merges them: your `my-values.yaml` (written below) overrides the template
 key by key, so you never edit the template itself:
 
 ```bash
-curl -sL https://gitlab.com/trueppm/trueppm/-/raw/main/packages/helm/values-prod.yaml \
+curl -sL https://gitlab.com/trueppm/trueppm/-/raw/v0.4.0/packages/helm/values-prod.yaml \
   -o values-prod.yaml
 ```
 
