@@ -98,7 +98,8 @@ statistics until autovacuum reaches the tables, about a minute later. The first 
 with a solo window started inside that minute: on unchanged code `task_list_deep` took
 1.8 to 2.1 s for the first 51 seconds, then 0.3 to 0.4 s, and three medians breached.
 Load a fixture any other way and you must run `ANALYZE` yourself before measuring.
-Nightlies before this change include some of that slow minute in their under-load rows.
+Nightlies before the solo window (#5536) went straight from the seed to the loaded
+window, so their under-load rows were probably taken inside that minute too.
 
 If `PERF_PROJECT_NAME` does not match anything, the harness falls back to the
 first visible project and **says so loudly** in the job log. Treat that warning as

@@ -4430,13 +4430,17 @@ web:schedule-bench:
     # Schedule the fixture once: no worker runs here, and unscheduled tasks all sit
     # at the project's fixed January 2026 start, so once today is past them the
     # timeline opens with no bar in view and first bar never fires (#5263).
+    # ANALYZE again afterwards: this rewrites every task, so the statistics that
+    # seed_capacity left describe columns that were still NULL (#5539).
     - >
       python manage.py shell -c
       "from trueppm_api.apps.projects.models import Project, Task;
       from trueppm_api.apps.scheduling.tasks import recalculate_schedule;
       p = Project.objects.get(name='$BENCH_PROJECT_NAME');
       recalculate_schedule.apply(args=[str(p.pk)], throw=True);
-      assert not Task.objects.filter(project=p, early_start=None).exists(), 'CPM did not run'"
+      assert not Task.objects.filter(project=p, early_start=None).exists(), 'CPM did not run';
+      from django.db import connection;
+      connection.cursor().execute('ANALYZE')"
     - >
       PYTHONPATH=src uvicorn trueppm_api.asgi:application
       --host 127.0.0.1 --port 8000 &

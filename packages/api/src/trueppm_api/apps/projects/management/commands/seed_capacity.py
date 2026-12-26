@@ -288,7 +288,7 @@ class Command(BaseCommand):
         A bulk load leaves none until autovacuum gets to the tables, up to a minute or
         so later. A harness that starts straight after the seed therefore times plans
         chosen blind, and its numbers drop part-way through the run when autovacuum
-        lands. That read as a 4x regression of the task list on unchanged code.
+        lands. That read as a regression of several times on unchanged code.
         """
         with connection.cursor() as cursor:
             cursor.execute("ANALYZE")
