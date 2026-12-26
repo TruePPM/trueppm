@@ -79,6 +79,20 @@ Judged equivalent for the #5571 survivors:
   only for a milestone with a late instant, of which there are none.
 * ``_ScheduleIndex._held`` ``if project.tasks or True``: differs only for a project
   emptied after :func:`schedule`, which ``derive_value`` leaves undefined.
+* ``_derive_scheduled_start`` ``full_days > 0`` → ``>= 0``: at ``full_days == 0``
+  the added branch elapses no days and ``engine._compute_scheduled_start`` (whose
+  own guard is still ``> 0``) makes the same ``_start_from_finish(early_finish, 0,
+  cal)`` call the line above it made.
+* ``_milestone_context`` ``late_refs`` ``_reads_instant(task, None)``: differs only
+  for a detached-start task on an SS or SF link, and ``_derive_backward`` drops
+  those successors before ``late_refs`` sees them.
+* ``_milestone_context`` ``early_refs`` ``_reads_instant(...) or True`` /
+  ``_reads_instant(task, None)``: same pair, and ``_derive_free_float`` skips an SS
+  or SF link from a detached-start task before calling ``early_refs``.
+* ``_milestone_context`` the ``instants.get(p.id)`` default of
+  ``link_instants.get`` dropped or replaced: ``engine._forward_pass`` writes a link
+  instant for every instant it writes, and nothing else writes either map, so the
+  default is never returned.
 """
 
 from __future__ import annotations
@@ -1142,3 +1156,29 @@ def test_a_recorded_start_link_does_not_hide_the_milestone_links_after_it() -> N
         None,
         False,
     )
+
+
+def test_a_milestones_total_float_is_measured_between_its_instants(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A (1d) -> M, beside a 3d tail: M is shown at the end of Monday with a late
+    # date of Wednesday, but engine._compute_floats measures between the instants,
+    # the midnights opening Tuesday and Thursday (#4079). derive_value must hand
+    # total float those, not the two displayed dates. The working-day count is the
+    # same either way here (no network searched made it differ), so the pair itself
+    # is what is asserted.
+    project = _project([_task("A", 1), _task("M", 0), _task("B", 3)], [_dep("A", "M")])
+    result = schedule(project)
+    seen: list[tuple[date, date] | None] = []
+
+    def spy(
+        task: Task, cal: Calendar, instants: tuple[date, date] | None = None
+    ) -> tuple[int, list[DerivationContribution]]:
+        seen.append(instants)
+        return _derive_total_float(task, cal, instants)
+
+    monkeypatch.setattr("trueppm_scheduler.derive._derive_total_float", spy)
+    milestone = next(t for t in result.tasks if t.id == "M")
+    assert (milestone.early_start, milestone.late_start) == (MON, date(2026, 1, 7))
+    assert derive_value(project, "M", Quantity.TOTAL_FLOAT, result).value == 2
+    assert seen == [(date(2026, 1, 6), date(2026, 1, 8))]
