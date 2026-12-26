@@ -171,8 +171,9 @@ cp .env.example .env
 # and one attachment-storage choice (the API will not start without it):
 #   TRUEPPM_DEFAULT_FILE_STORAGE + TRUEPPM_S3_BUCKET_NAME, or
 #   TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true
-# SECRET_KEY and INTEGRATION_ENCRYPTION_KEY are also required; leave them empty
-# and the script generates them.
+# SECRET_KEY and INTEGRATION_ENCRYPTION_KEY are also required. The script adds
+# each one to .env when nothing in the file mentions its name; if you add either
+# yourself, give it a value.
 chmod +x init-prod.sh
 ./init-prod.sh         # obtains a TLS cert and starts the stack
 ```

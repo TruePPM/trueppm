@@ -1,9 +1,9 @@
 # Production stack — pull images from the registry, nginx on 80/443.
 #
 # FIRST RUN IS MANDATORY: ./init-prod.sh
-#   It is not a convenience wrapper. It generates SECRET_KEY, obtains or mints
-#   the TLS certificate, and RENDERS nginx/active.conf.template — which the
-#   nginx service bind-mounts and which does NOT exist in a fresh checkout. Run
+#   It is not a convenience wrapper. It generates the keys listed below, obtains
+#   or mints the TLS certificate, and RENDERS nginx/active.conf.template — which
+#   the nginx service bind-mounts and which does NOT exist in a fresh checkout. Run
 #   `docker compose -f docker-compose.prod.yml up -d` first and Docker creates a
 #   DIRECTORY at that path, after which nginx dies with "Is a directory" — a
 #   failure that reads like a bug in the image (#3189).
@@ -27,7 +27,9 @@
 #   CERTBOT_EMAIL=ops@example.com  (required only when TLS_MODE=letsencrypt)
 #   ALLOWED_HOSTS=trueppm.example.com
 #   INTEGRATION_ENCRYPTION_KEY=<Fernet key — the api container refuses to start
-#                without it (#1002). init-prod.sh generates one when empty.>
+#                without it (#1002).>
+#   init-prod.sh generates SECRET_KEY and INTEGRATION_ENCRYPTION_KEY, each only
+#                when nothing in .env mentions its name.
 #   An attachment-storage choice (the api container refuses to start until one
 #                is made, #775): either TRUEPPM_DEFAULT_FILE_STORAGE +
 #                TRUEPPM_S3_BUCKET_NAME, or

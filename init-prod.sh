@@ -9,7 +9,7 @@
 #   none         — serve over plain HTTP (no TLS)
 #
 # Usage:
-#   cp .env.example .env   # fill in DOMAIN, TLS_MODE, SECRET_KEY, etc.
+#   cp .env.example .env   # fill in DOMAIN, TLS_MODE, passwords, etc.
 #   chmod +x init-prod.sh
 #   ./init-prod.sh
 # ---------------------------------------------------------------------------
@@ -18,6 +18,13 @@ set -euo pipefail
 # Load .env so DOMAIN, TLS_MODE, etc. are available.
 if [[ ! -f .env ]]; then
   echo "ERROR: .env file not found. Copy .env.example and fill in the required values." >&2
+  exit 1
+fi
+# A NUL byte means the file was saved as UTF-16 or is not text at all. Compose
+# cannot read it, and every text tool below would misread or shorten it.
+if [[ "$(LC_ALL=C tr -d '\000' < .env | wc -c)" -ne "$(wc -c < .env)" ]]; then
+  echo "ERROR: .env is not a plain text file (it contains NUL bytes, as a UTF-16 file does)." >&2
+  echo "  Save it as UTF-8 and run this again. Nothing was changed." >&2
   exit 1
 fi
 # Parse .env as KEY=VALUE, never `source` it (#3189).
@@ -38,16 +45,21 @@ fi
 # of quotes only when they surround the WHOLE value — so `CSP_CONNECT_SRC='self'
 # wss:` keeps the quotes CSP syntax actually requires.
 load_env_file() {
+  local LC_ALL=C                               # bytes, so a Latin-1 file reads the same
   local file="$1" line key value
   while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#$'\xef\xbb\xbf'}"             # tolerate a UTF-8 byte order mark
     line="${line%$'\r'}"                       # tolerate CRLF-saved .env files
     [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
     [[ "$line" == *=* ]] || continue
     key="${line%%=*}"
     key="${key#"${key%%[![:space:]]*}"}"       # ltrim
     key="${key%"${key##*[![:space:]]}"}"       # rtrim
+    if [[ "$key" =~ ^export[[:space:]]+(.*)$ ]]; then key="${BASH_REMATCH[1]}"; fi
     # Anything that is not a shell-legal name is not a variable assignment.
     [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    # Valid in .env, but read-only in bash, where assigning one ends the script.
+    case "$key" in BASHOPTS|BASH_VERSINFO|EUID|PPID|SHELLOPTS|UID) continue ;; esac
     value="${line#*=}"
     if [[ ${#value} -ge 2 && "$value" == \"*\" ]]; then
       value="${value:1:${#value}-2}"
@@ -59,6 +71,9 @@ load_env_file() {
   done < "$file"
 }
 
+# Judge the secrets by the file alone. A value that is only exported in your shell
+# never reaches a container through env_file.
+unset SECRET_KEY INTEGRATION_ENCRYPTION_KEY
 load_env_file .env
 
 : "${DOMAIN:?Set DOMAIN=yourdomain.com in .env}"
@@ -68,35 +83,42 @@ load_env_file .env
 # ---------------------------------------------------------------------------
 # .env helpers
 # ---------------------------------------------------------------------------
-# Rewrite through a temp file and `cat` it back rather than `mv`, so .env keeps
-# the 0600 permissions the operator set on it instead of inheriting mktemp's.
-#
-# Only for a setting this script owns. It discards whatever KEY held, so never use
-# it on a value the operator may have written; settle_secret is for those.
-upsert_env_var() {
-  local key="$1" value="$2" tmp
-  tmp="$(mktemp)"
-  grep -v -E "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*[=:]" .env > "${tmp}" || true
-  printf '%s=%s\n' "${key}" "${value}" >> "${tmp}"
-  cat "${tmp}" > .env
-  rm -f "${tmp}"
-  # Export too: this script sourced .env before rewriting it, so without this
-  # the stale value in our own environment would take precedence over the file
-  # for the `docker compose up` below.
-  export "${key}=${value}"
+# .env is the operator's file and may hold the only copy of a secret, so this
+# script never edits, moves or removes a line in it. The one write is an append.
+append_env_line() {
+  local lead=""
+  # Without this, an append would run on from a last line that has no newline.
+  if [[ -n "$(LC_ALL=C tail -c 1 .env)" ]]; then lead=$'\n'; fi
+  printf '%s%s\n' "${lead}" "$1" >> .env
 }
 
-# Drop KEY from .env only when it currently holds exactly EXPECTED, so an
-# operator who set the variable to something of their own is never clobbered.
-remove_env_var_if() {
-  local key="$1" expected="$2" tmp current
-  current="$(grep -E "^[[:space:]]*${key}=" .env | tail -n 1 | cut -d= -f2- || true)"
-  [[ "${current}" == "${expected}" ]] || return 0
-  tmp="$(mktemp)"
-  grep -v -E "^[[:space:]]*${key}=" .env > "${tmp}" || true
-  cat "${tmp}" > .env
-  rm -f "${tmp}"
-  unset "${key}"
+# The line numbers in .env that mention KEY as a whole word, anywhere: a comment
+# and the inside of another value count too. Deliberately not a parser. "Not
+# mentioned" is the only answer that proves no value can be there to override.
+env_lines_naming() {
+  local found rc=0
+  found="$(LC_ALL=C grep -nE "(^|[^A-Za-z0-9_])$1([^A-Za-z0-9_]|\$)" .env)" || rc=$?
+  # 1 is "no match". Anything higher is a failed read, not an absent key.
+  if (( rc > 1 )); then
+    echo "ERROR: could not read .env. Nothing was changed." >&2
+    return 1
+  fi
+  printf '%s' "${found}" | LC_ALL=C cut -d: -f1 | tr '\n' ' ' | sed 's/ *$//'
+}
+
+# A best-effort reading of the last plain assignment of KEY, for settings that are
+# not secret. Only checks and the renewal profile use it.
+env_file_value() {
+  local LC_ALL=C bom=$'\xef\xbb\xbf' v
+  v="$(LC_ALL=C sed -nE "s/^(${bom})?[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*[=:](.*)\$/\\3/p" .env | tail -n 1)"
+  v="${v%$'\r'}"
+  v="${v#"${v%%[![:space:]]*}"}"
+  case "${v}" in
+    \"*) v="${v#?}"; v="${v%%\"*}" ;;
+    \'*) v="${v#?}"; v="${v%%\'*}" ;;
+    *) v="${v%% \#*}"; v="${v%"${v##*[![:space:]]}"}" ;;
+  esac
+  printf '%s' "${v}"
 }
 
 # ---------------------------------------------------------------------------
@@ -116,7 +138,7 @@ remove_env_var_if() {
 reject_placeholder() {
   local name="$1" value="$2" gen="$3" minlen="$4"
   local lower
-  lower="$(printf '%s' "${value}" | tr '[:upper:]' '[:lower:]')"
+  lower="$(printf '%s' "${value}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
   case "${lower}" in
     replace-with*|change-me*|changeme|password|postgres|trueppm|secret|django-insecure-*)
       echo "ERROR: ${name} is still a placeholder ('${value}'). Generate a real one:" >&2
@@ -133,211 +155,46 @@ reject_placeholder() {
 
 _TOKEN_GEN='python3 -c "import secrets; print(secrets.token_urlsafe(50))"'
 
-# Every assignment of KEY in .env, one record per line and in file order:
-#   <line number> <state> <value>
-#
-#   set      Docker Compose reads a non-empty value
-#   empty    Compose reads an empty value, and the line holds nothing else
-#   unsure   the value depends on something outside the line, or on spelling this
-#            reader does not model, so nothing may be changed on the strength of it
-#   quoted   the text of an assignment, but inside another key's multi-line value
-#   broken   Compose refuses the file because of this line. A forgotten closing
-#            quote shows up here, and it hides every assignment it swallowed
-#
-# The states follow Compose's own dotenv reader, not shell rules: `KEY: value` and
-# `export KEY=` are assignments, ` #` starts a comment only after an unquoted
-# value (so a key may begin with `#`), a quoted value ends at its first unescaped
-# quote and may span lines. <value> is for checks and messages. Never write it
-# back to .env: it has lost the quoting that made it mean what it does.
-#
-# The script's own environment is not consulted, because a variable that is only
-# exported in your shell never reaches a container through env_file.
-env_assignments() {
-  local LC_ALL=C                 # match bytes, so no character class is locale-dependent
-  local key="$1" n=0 line name raw value quote="" escaped opened=0 later state re
-  local stmt='^[[:space:]]*(export[[:space:]]+)?([^=:]*)[=:](.*)$'
-  local names="(^|[^A-Za-z0-9_.-])${key}([^A-Za-z0-9_.-]|\$)"
-  local dq='^(([^"\]|\\.)*)"(.*)$'
-  local sq="^(([^'\\]|\\\\.)*)'(.*)\$"
-  # Nothing certain to print: only variable references, whose values are not known
-  # here, and bytes outside ASCII, some of which Compose trims as spaces.
-  local refs='^([^[:graph:]]|\$[A-Za-z_][A-Za-z0-9_]*)*(\$[{].*)?$'
-  # ASCII that Compose does not accept in a name. It says nothing about a name that
-  # also has other bytes (odd).
-  local refused="[ !\"#\$%&'()*+,/;<>?@\\^\`{|}~]" odd='[^[:print:][:space:]]'
-
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    n=$((n + 1))
-    if [[ "$n" -eq 1 ]]; then line="${line#$'\xef\xbb\xbf'}"; fi
-    line="${line%$'\r'}"
-    later=false
-    if [[ -n "$quote" ]]; then
-      if [[ "$quote" == '"' ]]; then re="$dq"; else re="$sq"; fi
-      if [[ ! "$line" =~ $re ]]; then
-        if [[ "$line" =~ $names ]]; then printf '%s quoted \n' "$n"; fi
-        continue
-      fi
-      line="${BASH_REMATCH[3]}"
-      quote=""
-      later=true
-    fi
-
-    # Compose reads whatever follows a closing quote as the next assignment, so
-    # one line can hold several.
-    while [[ ! "$line" =~ ^[[:space:]]*(#|$) ]]; do
-      if [[ ! "$line" =~ $stmt ]]; then
-        # A bare `KEY` takes its value from the shell that runs Compose.
-        if [[ "$line" =~ $names ]]; then printf '%s unsure \n' "$n"; fi
-        if [[ "$line" =~ $refused && ! "$line" =~ $odd ]]; then printf '%s broken \n' "$n"; fi
-        break
-      fi
-      name="${BASH_REMATCH[2]}"
-      raw="${BASH_REMATCH[3]}"
-      name="${name%"${name##*[![:space:]]}"}"
-      value="${raw#"${raw%%[![:space:]]*}"}"
-      line=""
-      state="set"
-      case "$value" in
-        \"*|\'*)
-          quote="${value:0:1}"
-          value="${value:1}"
-          if [[ "$quote" == '"' ]]; then re="$dq"; else re="$sq"; fi
-          if [[ "$value" =~ $re ]]; then
-            value="${BASH_REMATCH[1]}"
-            line="${BASH_REMATCH[3]}"
-            if [[ -z "$value" ]]; then
-              # Deleting this line would delete what follows the quote as well.
-              [[ "$line" =~ ^[[:space:]]*(#|$) ]] || state=unsure
-            elif [[ "$quote" == '"' && "$value" =~ $refs ]]; then
-              state=unsure
-            fi
-            escaped="\\${quote}"
-            value="${value//"$escaped"/$quote}"
-            quote=""
-          else
-            opened="$n"
-            state=unsure
-          fi
-          ;;
-        *)
-          # `KEY= # note` reads like an empty key with a comment, but Compose
-          # hands the container the comment.
-          if [[ "$value" == \#* && "$raw" != \#* ]]; then state=unsure; fi
-          value="${value%% \#*}"
-          value="${value%"${value##*[![:space:]]}"}"
-          if [[ -n "$value" && "$value" =~ $refs ]]; then state=unsure; fi
-          ;;
-      esac
-      if [[ "$name" == "$key" ]]; then
-        if [[ "$state" == set && -z "$value" ]]; then state=empty; fi
-        if [[ "$later" == true ]]; then state=unsure; fi
-        printf '%s %s %s\n' "$n" "$state" "$value"
-      elif [[ "$name" =~ $names ]]; then
-        printf '%s unsure \n' "$n"
-      fi
-      if [[ "$name" =~ $refused && ! "$name" =~ $odd ]]; then printf '%s broken \n' "$n"; fi
-      later=true
-    done
-  done < .env
-  if [[ -n "$quote" ]]; then printf '%s broken \n' "$opened"; fi
-}
-
-# The value Compose will hand the containers for KEY: the last assignment.
-env_file_value() {
-  local last
-  last="$(env_assignments "$1" | sed '/^[0-9]* quoted /d' | tail -n 1)"
-  last="${last#* }"
-  printf '%s' "${last#* }"
-}
-
-# Delete the given line numbers from .env, then append NEW when there is one.
-# Every other line is copied byte for byte.
-rewrite_env_lines() {
-  local drop="$1" new="${2:-}" tmp
-  tmp="$(mktemp)"
-  LC_ALL=C awk -v drop=" ${drop} " 'index(drop, " " NR " ") == 0' .env > "${tmp}"
-  if [[ -n "${new}" ]]; then printf '%s\n' "${new}" >> "${tmp}"; fi
-  cat "${tmp}" > .env
-  rm -f "${tmp}"
-}
-
-# Make sure .env gives the containers a value for the secret KEY, running
-# GENERATOR (python3 source) only when .env holds none. Sets settled_state to
-# set, generated or unsure, and settled_value to the value for later checks.
-#
-# A value the operator wrote is never rewritten, moved or removed: the only lines
-# this deletes are ones Compose reads as empty. Judging by the last line alone
-# would treat a real value above a blank `KEY=` (a filled .env.example with the
-# shipped line still at the bottom) as unset and replace it.
-settle_secret() {
-  local key="$1" hint="$2" generator="$3" rec n state last="" empties="" unsure="" inner=""
-  settled_state=""
-  settled_value=""
-  while IFS= read -r rec; do
-    n="${rec%% *}"
-    rec="${rec#* }"
-    state="${rec%% *}"
-    case "${state}" in
-      set) settled_value="${rec#* }" ;;
-      empty) empties="${empties:+${empties} }${n}" ;;
-      unsure) unsure="${unsure:+${unsure} }${n}" ;;
-      quoted) inner="${inner:+${inner} }${n}"; continue ;;
-      *)
-        echo "ERROR: Docker Compose cannot read .env: line ${n} has a space or symbol in a name," >&2
-        echo "  or a quote that is missing its other half. Fix that line. Nothing was changed." >&2
-        exit 1
-        ;;
-    esac
-    last="${state}"
-  done < <(env_assignments "${key}")
-
-  # Compose does not read these, but the operator probably meant them, so do not
-  # generate a value over them.
-  if [[ -z "${settled_value}" && -n "${inner}" ]]; then unsure="${unsure:+${unsure} }${inner}"; fi
-
-  if [[ "${last}" != set && -n "${unsure}" ]]; then
-    settled_state=unsure
-    echo "NOTE: cannot tell whether .env gives ${key} a value (line ${unsure// /, })."
-    echo "  Left it as it is. If the stack does not start, write ${key}=<value> on its own line."
+# Append a generated KEY to .env, but only when nothing in the file mentions KEY.
+# Otherwise change nothing and say where to look: deciding whether an existing line
+# holds a value would mean parsing .env exactly as Compose does, and a mistake
+# there replaces a real secret. Sets named_on to the line numbers, empty when a
+# value was generated.
+ensure_secret() {
+  local key="$1" hint="$2" generator="$3" value
+  named_on="$(env_lines_naming "${key}")" || exit 1
+  if [[ -n "${named_on}" ]]; then
+    echo "NOTE: .env already mentions ${key} (line ${named_on// /, }), so it was left as it is."
+    echo "  Make sure it has a non-empty value there, and delete any duplicate or empty line"
+    echo "  yourself. This script generates a value only when nothing in .env mentions the name."
     return 0
   fi
-
-  if [[ -n "${settled_value}" ]]; then
-    settled_state="set"
-    if [[ "${last}" == empty ]]; then
-      rewrite_env_lines "${empties}"
-      echo "NOTE: ${key} was assigned more than once in .env, with an empty line last."
-      echo "  Kept the value you set and removed the empty assignment (line ${empties// /, })."
-    fi
-  else
-    if ! command -v python3 >/dev/null 2>&1; then
-      echo "ERROR: ${key} is empty and python3 is not available to generate one." >&2
-      echo "  Set ${key} in .env to ${hint}." >&2
-      exit 1
-    fi
-    settled_value="$(python3 -c "${generator}")"
-    settled_state=generated
-    rewrite_env_lines "${empties}" "${key}=${settled_value}"
-    echo "Generated ${key} and wrote it to .env (it was empty)."
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "ERROR: .env has no ${key} and python3 is not available to generate one." >&2
+    echo "  Set ${key} in .env to ${hint}." >&2
+    exit 1
   fi
-  # load_env_file exported its own reading of KEY. Drop it, so that Compose takes
-  # the value from the file and never from this script's environment.
-  unset "${key}"
+  value="$(python3 -c "${generator}")"
+  append_env_line "${key}=${value}"
+  echo "Generated ${key} and added it to the end of .env."
 }
 
-# SECRET_KEY is GENERATED when absent or empty, and only then. It is the one
-# secret here with no external coupling: rotating it invalidates sessions and
-# issued JWTs but nothing persisted, so minting one on first run is safe.
-# DB_PASSWORD and REDIS_PASSWORD are NOT generated for exactly that reason
-# inverted — by the time this script runs a second time the datastore volumes may
-# already hold the old credential, and silently minting a new one would lock the
-# stack out of its own database.
-settle_secret SECRET_KEY 'a long random string (at least 32 characters)' \
+# SECRET_KEY has no external coupling: a new one invalidates sessions and issued
+# JWTs but nothing persisted, so generating it on first run is safe. DB_PASSWORD
+# and REDIS_PASSWORD are NOT generated for exactly that reason inverted: by the
+# time this script runs a second time the datastore volumes may already hold the
+# old credential, and a new one would lock the stack out of its own database.
+ensure_secret SECRET_KEY 'a long random string (at least 32 characters)' \
   'import secrets; print(secrets.token_urlsafe(50))'
-# When that was unsure, the check below runs on what load_env_file saw.
-if [[ "${settled_state}" != unsure ]]; then SECRET_KEY="${settled_value}"; fi
-
-reject_placeholder SECRET_KEY "${SECRET_KEY:-}" "${_TOKEN_GEN}" 32
+# Report an empty, short or placeholder key now rather than in the api-init log,
+# but only when it is certain: one line names it, and its value is plain. The API
+# checks every other case itself when it starts.
+if [[ -n "${named_on}" && "${named_on}" != *" "* && -n "${SECRET_KEY+set}" ]]; then
+  case "${SECRET_KEY}" in
+    *\$*|\"*|\'*) ;;
+    *) reject_placeholder SECRET_KEY "${SECRET_KEY}" "${_TOKEN_GEN}" 32 ;;
+  esac
+fi
 # JWT_SIGNING_KEY is optional and defaults to SECRET_KEY; only check an explicit one.
 if [[ -n "${JWT_SIGNING_KEY:-}" ]]; then
   reject_placeholder JWT_SIGNING_KEY "${JWT_SIGNING_KEY}" "${_TOKEN_GEN}" 32
@@ -348,23 +205,26 @@ for _cred in DB_PASSWORD REDIS_PASSWORD; do
 done
 unset _cred
 
-# INTEGRATION_ENCRYPTION_KEY is GENERATED when .env holds no value, and only
-# then: it encrypts stored integration credentials, so replacing an existing one
-# would make them unreadable. A Fernet key is 32 random bytes, URL-safe base64,
-# which needs only the standard library. It is never printed.
-settle_secret INTEGRATION_ENCRYPTION_KEY '32 random bytes, URL-safe base64 encoded' \
+# INTEGRATION_ENCRYPTION_KEY encrypts stored integration credentials, so replacing
+# one that is in use would make them unreadable. A Fernet key is 32 random bytes,
+# URL-safe base64, which needs only the standard library. It is never printed.
+ensure_secret INTEGRATION_ENCRYPTION_KEY '32 random bytes, URL-safe base64 encoded' \
   'import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'
-if [[ "${settled_state}" == generated ]]; then
+if [[ -z "${named_on}" ]]; then
   echo "  Back up .env: stored integration credentials cannot be read without this key."
 fi
-unset settled_state settled_value
+# load_env_file exported its own reading of both. Drop it, so that Compose takes
+# them from the file and never from this script's environment.
+unset named_on SECRET_KEY INTEGRATION_ENCRYPTION_KEY
 
 # Attachment storage is the operator's decision, so this stops rather than
 # choosing. The API refuses to start without one; say so here, before any
 # container runs, instead of only in the api-init log.
 _is_true() {
-  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+  case "$(printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]')" in
     true|on|ok|y|yes|1) return 0 ;;
+    # A reference to another variable cannot be judged here. The API checks it.
+    *\$*) return 0 ;;
   esac
   return 1
 }
@@ -477,14 +337,22 @@ fi
 # flag. A --profile here would have activated renewal for this one command and
 # nothing else, which is how the certificate silently expired at ~90 days
 # (#2804).
+#
+# Like the secrets, it is only ever appended: Compose uses the last assignment, so
+# a new line overrides an older one without touching it.
 if [[ "${TLS_MODE}" == "letsencrypt" ]]; then
-  upsert_env_var COMPOSE_PROFILES letsencrypt
-  echo "Enabled COMPOSE_PROFILES=letsencrypt in .env (certbot renewal service)."
-else
-  # Switching away from Let's Encrypt: drop the profile so a certbot with no
-  # lineage to renew is not left running. Only removed when it still holds the
-  # exact value this script wrote.
-  remove_env_var_if COMPOSE_PROFILES letsencrypt
+  if [[ "$(env_file_value COMPOSE_PROFILES)" != letsencrypt ]]; then
+    append_env_line COMPOSE_PROFILES=letsencrypt
+    echo "Enabled COMPOSE_PROFILES=letsencrypt in .env (certbot renewal service)."
+  fi
+  # The value load_env_file exported may predate that line, and would win over it.
+  unset COMPOSE_PROFILES
+elif [[ "$(env_file_value COMPOSE_PROFILES)" == letsencrypt ]]; then
+  # Switching away from Let's Encrypt: turn the profile off so a certbot with no
+  # lineage to renew is not left running. An operator's own value is left alone.
+  append_env_line COMPOSE_PROFILES=
+  unset COMPOSE_PROFILES
+  echo "Turned off COMPOSE_PROFILES in .env (no certificate to renew)."
 fi
 
 # ---------------------------------------------------------------------------

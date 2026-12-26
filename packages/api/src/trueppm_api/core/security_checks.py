@@ -66,7 +66,7 @@ _ID_SOFT_DELETE_RETENTION = "trueppm.E016"
 #: deployment guide both instruct) yielded a production install whose
 #: token-signing key was published in this repository.
 #:
-#: The real fix is that the key now ships empty and ``init-prod.sh`` generates it;
+#: The real fix is that no key ships at all and ``init-prod.sh`` generates it;
 #: this list is the backstop for an operator who reaches a deploy some other way,
 #: and for the docs' own strings if they are ever copied verbatim again. Kept
 #: deliberately short and prefix-matched, for the same reason

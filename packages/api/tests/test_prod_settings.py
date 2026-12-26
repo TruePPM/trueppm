@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib
 import logging
 import os
+import re
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -577,12 +578,18 @@ def _parse_env_example() -> dict[str, str]:
     return env
 
 
-def test_env_example_documents_every_boot_guard_key() -> None:
-    """Each import-time boot guard's env var must appear in .env.example so a
-    fresh copy can't silently omit it and crash-loop the deploy (#1354)."""
+def test_env_example_leaves_every_boot_guard_key_to_init_prod() -> None:
+    """init-prod.sh generates a key only when nothing in .env mentions its name,
+    so that it can never override one the operator wrote. A fresh copy that names
+    a key, even in a comment, would therefore never get one and would crash-loop
+    the deploy (#1354). The file has to say so and link to where the names are."""
     text = _ENV_EXAMPLE.read_text()
     for key in _BOOT_GUARD_ENV_KEYS:
-        assert key in text, f"{key} is missing from .env.example"
+        assert not re.search(rf"(?<![A-Za-z0-9_]){key}(?![A-Za-z0-9_])", text), (
+            f".env.example names {key}, so init-prod.sh will not generate it"
+        )
+    assert "init-prod.sh generates each one" in text
+    assert "/administration/configuration/#required-in-production" in text
     # Storage is a required *choice* between two vars — at least one must be
     # documented so the operator knows the local default refuses to boot.
     assert any(key in text for key in _STORAGE_CHOICE_KEYS), (
@@ -599,22 +606,12 @@ def test_env_example_ships_no_usable_secret_material() -> None:
     production install whose JWT signing key was published in this repository,
     because JWT_SIGNING_KEY defaults to SECRET_KEY.
 
-    Empty is the only acceptable shipped value — init-prod.sh generates
-    SECRET_KEY and refuses a placeholder in any of them. A non-empty value here
-    must at minimum be one the validator rejects.
+    SECRET_KEY and INTEGRATION_ENCRYPTION_KEY are not in the file at all (see the
+    test above). Any other non-empty value here must at minimum be one the
+    validator rejects.
     """
     active = _parse_env_example()
 
-    # SECRET_KEY must be EMPTY, not merely rejectable. init-prod.sh generates it
-    # when empty, so shipping anything at all only trades a working first run for
-    # a crash the operator has to diagnose — and a shipped value is one edit away
-    # from being a passing one again.
-    assert active.get("SECRET_KEY", "") == "", (
-        ".env.example ships a non-empty SECRET_KEY; it must ship empty so "
-        "init-prod.sh generates one (#3187)"
-    )
-
-    # The rest must at least be values the app refuses to boot on.
     for key in ("JWT_SIGNING_KEY", "DB_PASSWORD", "REDIS_PASSWORD"):
         value = active.get(key, "")
         if not value:
@@ -626,16 +623,8 @@ def test_env_example_ships_no_usable_secret_material() -> None:
 
 
 def test_env_example_derived_prod_config_boots() -> None:
-    """The documented happy path must clear every boot guard once the operator
-    fills the REQUIRED-but-empty keys the file calls out (#1354)."""
-    active = _parse_env_example()
-    # SECRET_KEY ships as a placeholder to replace; INTEGRATION_ENCRYPTION_KEY
-    # ships empty for the operator to generate. Confirm that shape, then mirror
-    # the completed state with valid values and a documented storage choice.
-    assert "SECRET_KEY" in active
-    assert active.get("INTEGRATION_ENCRYPTION_KEY", "x") == "", (
-        "INTEGRATION_ENCRYPTION_KEY should ship empty so the operator generates it"
-    )
+    """The documented happy path must clear every boot guard once init-prod.sh has
+    added the generated keys and the operator has chosen storage (#1354)."""
     # Pick storage option (b) — local opt-in — and confirm prod boots.
     prod = _load_prod(backend=_LOCAL, allow_local=True, encryption_key=_VALID_FERNET_KEY)
     assert prod.DEBUG is False

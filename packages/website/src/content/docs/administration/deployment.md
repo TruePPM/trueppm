@@ -1081,12 +1081,9 @@ cd trueppm
 cp .env.example .env
 ```
 
-Generate the random values `.env` needs. From 0.5, `init-prod.sh` will generate
-`INTEGRATION_ENCRYPTION_KEY` itself when `.env` leaves it empty, and will never
-replace a value you set, so you can skip the third command. Back up `.env`
-either way: stored integration credentials cannot be read without that key. `.env` is read as plain
-`KEY=value` text, so a `$(...)` written inside it is **not** run; it becomes the
-literal value. Run these in your shell and paste each output into the file:
+Generate the random values `.env` needs. `.env` is read as plain `KEY=value`
+text, so a `$(...)` written inside it is **not** run; it becomes the literal
+value. Run these in your shell and paste each output into the file:
 
 ```bash
 python3 -c "import secrets; print('DB_PASSWORD=' + secrets.token_urlsafe(24))"
@@ -1094,6 +1091,14 @@ python3 -c "import secrets; print('REDIS_PASSWORD=' + secrets.token_urlsafe(24))
 # A Fernet key: 32 random bytes, URL-safe base64. Standard library only.
 python3 -c "import base64, os; print('INTEGRATION_ENCRYPTION_KEY=' + base64.urlsafe_b64encode(os.urandom(32)).decode())"
 ```
+
+From 0.5 you will be able to skip the third command. When nothing in `.env`
+mentions `INTEGRATION_ENCRYPTION_KEY`, `init-prod.sh` will generate a key and add
+it to the end of the file. If the name appears anywhere, even in a comment or on
+an empty line, the script will change nothing and tell you which line to check, so
+it can never replace a key you set. `SECRET_KEY` will follow the same rule, and
+the 0.5 `.env.example` will name neither. Back up `.env` either way: stored
+integration credentials cannot be read without that key.
 
 Then edit `.env` and fill in all required values:
 
@@ -1106,10 +1111,8 @@ DOMAIN=trueppm.example.com
 ALLOWED_HOSTS=trueppm.example.com,localhost,127.0.0.1
 TLS_MODE=letsencrypt
 CERTBOT_EMAIL=ops@example.com
-# SECRET_KEY is left EMPTY here on purpose — init-prod.sh generates one and
-# writes it back to .env. Set it yourself only if you want to control the value;
-# it refuses any documented placeholder either way.
-SECRET_KEY=
+# The Django secret key is not in this list on purpose: init-prod.sh generates it.
+# Do not add a line for it.
 DB_PASSWORD=<paste the generated value>
 REDIS_PASSWORD=<paste the generated value>
 
@@ -1140,9 +1143,10 @@ APP_VERSION=<version>
 each enforced at import time, not on first use. Omitting one fails the `api-init`
 container, which `api` waits for, with a `Refusing to start:` message naming the
 missing value — check `docker compose -f docker-compose.prod.yml logs api-init`
-if the stack does not come up. `init-prod.sh` generates `SECRET_KEY` when `.env`
-leaves it empty. From 0.5 it will do the same for `INTEGRATION_ENCRYPTION_KEY`, so
-only the storage choice will be left for you to make.
+if the stack does not come up. In 0.4.0, `init-prod.sh` generates `SECRET_KEY`
+when `.env` leaves it empty, and you set the other two. From 0.5 it will generate
+both keys, each only when nothing in `.env` mentions its name, so only the storage
+choice will be left for you to make.
 
 On the local-disk option: this stack runs the `api` container with a read-only
 root filesystem, and from 0.4 it mounts a named `media` volume at
