@@ -440,6 +440,13 @@ From a clone, use `packages/helm` in place of the `oci://…` reference and
 `--version`. For the bundled-datastore evaluation install, pass only
 `-f my-values.yaml`.
 
+As written, the command returns once Kubernetes has accepted the objects, while
+the pods are still starting. If you add `--wait`, Helm prints nothing until the
+pods are Ready. On a first install that silence is expected, because the images
+are pulled and every database migration runs first. Add `--timeout 15m` with it,
+since Helm's default is 5 minutes. See
+[Watching a first install](#watching-a-first-install).
+
 If anything required is still missing, the install's own output says so: the
 chart's post-install notes name the exact keys the app will refuse to start
 without, and `helm upgrade --reuse-values` fixes it without a reinstall.
@@ -489,6 +496,81 @@ kubectl get secret trueppm-trueppm-connection -n trueppm \
 kubectl get pods -n trueppm
 # All pods should be Running / Completed
 ```
+
+### Watching a first install
+
+This applies to `helm install` and `helm upgrade --install` alike. With `--wait`,
+Helm prints nothing after the chart reference and digest until the pods are
+Ready. Watch from a second shell. These commands assume the release `trueppm` in
+the namespace `trueppm`:
+
+```bash
+kubectl get pods -n trueppm -w
+
+# Progress of the database migrations
+kubectl logs -n trueppm deploy/trueppm-api -c migrate -f
+
+# From 0.5: what the Celery worker is waiting for (for beat, use celery-beat)
+kubectl logs -n trueppm deploy/trueppm-celery-worker -c wait-for-migrations
+```
+
+Name the container with `-c`. With `--all-containers`, `kubectl` also reaches
+containers that have not started and reports `PodInitializing`, which looks like
+an error. `deploy/trueppm-api` picks one api pod, so if there are several, check
+the others by name.
+
+These states are normal on a first install:
+
+| What you see | What it is waiting for |
+|---|---|
+| `Pending`, `ContainerCreating` or `PodInitializing` | Scheduling, volumes, image pulls and container start |
+| api pod `Init:0/3` | The image pull, then `migrate`: the database, then the migrations |
+| api pod `Init:1/3`, then `Init:2/3` | `bootstrap` (the admin account), then `collectstatic` |
+| Celery worker and beat `Init:0/1` | The image pull, then `wait-for-migrations`, until the api pod's migrations finish |
+| `migrate` log: `Waiting for the database: ...` | PostgreSQL to accept connections, for up to 120 seconds |
+| `migrate` log: `Waiting for the migration advisory lock…` | Another pod to finish migrating, for up to 600 seconds |
+| Worker or beat log: `migrations not applied yet` | The same migrations. A connection error above it is expected while PostgreSQL starts |
+| `kubectl logs` says `is waiting to start: PodInitializing` | The image pull, or an earlier init container. Run the command again in a minute |
+| api pod `Running` but `0/1` | The readiness check |
+
+The `migrate` log can stay empty while it waits, and its waiting messages can
+show up later.
+
+:::note[Ships in 0.5]
+The `wait-for-migrations` step and the database wait ship in 0.5. On 0.4 the
+worker and beat pods have no init container, and `migrate` exits on a refused
+connection and is restarted.
+:::
+
+**Slow or stuck?** A slow install keeps moving: pod states advance and the
+`migrate` log adds `Applying ...` lines, though one long migration can leave the
+last line unchanged for a while.
+
+A few `migrate` restarts while PostgreSQL starts are normal, even if the pod
+briefly shows `CrashLoopBackOff` or, from 0.5, the log says
+`The database was still unavailable`. They mean stuck only if they continue after
+the PostgreSQL pod is Ready.
+
+These also mean it is stuck:
+
+- `ImagePullBackOff`: see
+  [Image pull failure](/administration/troubleshooting/#image-pull-failure).
+- A pod that stays `Pending` or in `CreateContainerConfigError` (usually a
+  missing Secret): run `kubectl describe pod -n trueppm <pod>` and read the
+  events. In [operator mode](#the-operator-mode), the error can appear briefly
+  until CloudNativePG creates the `<fullname>-pg-app` Secret.
+- `CrashLoopBackOff`, `Init:Error`, a restart count that keeps climbing, or a log
+  line starting `Refusing to start:`: see
+  [A pod never becomes ready](/administration/troubleshooting/#a-pod-never-becomes-ready-or-migrations-are-pending).
+
+**If Helm times out**, do not uninstall. Helm marks the release `failed`, but the
+pods stay and keep working. Wait until they are Ready, then run the same command
+again. If you ran `helm install`, change it to `helm upgrade --install` with the
+same arguments, because a second `helm install` is refused. Do not add `--atomic`
+(`--rollback-on-failure` in Helm 4), which removes a first install that times
+out. In demo mode, read
+[Public read-only demo mode](/administration/helm-values/#public-read-only-demo-mode)
+before you rerun.
 
 ### Verifying image and chart signatures
 

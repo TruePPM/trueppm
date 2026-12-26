@@ -19,7 +19,8 @@ yourself. Each step names the page that explains it.
 
 1. **Install the chart.** Run `helm install` against the OCI chart, with your own
    values file kept separate from the chart defaults. See
-   [Deployment](/administration/deployment/).
+   [Deployment](/administration/deployment/). The first start takes a while; see
+   [Watching a first install](/administration/deployment/#watching-a-first-install).
 2. **Set the required secrets.** The application Secret must carry `SECRET_KEY`,
    `ALLOWED_HOSTS` and `INTEGRATION_ENCRYPTION_KEY`, plus one attachment-storage
    choice. Everything else (`JWT_SIGNING_KEY`, SMTP password, OTLP headers) is

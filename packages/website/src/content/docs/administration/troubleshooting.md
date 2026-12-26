@@ -529,9 +529,9 @@ anything](#celery-is-not-processing-anything) above if the worker is
 
 ## A pod never becomes ready, or migrations are pending
 
-**What you see.** `READY 0/1` indefinitely, or `Init:0/2`, or an init container
-in `CrashLoopBackOff`. On Compose, the API logs loop on `migrate failed (database
-not ready yet, or a transient error such as a lock deadlock ...)` or exit during
+**What you see.** `READY 0/1` indefinitely, or `Init:0/3` on an api pod, or an
+init container in `CrashLoopBackOff`. On Compose, the API logs loop on
+`migrate failed (database not ready yet, or a transient error such as a lock deadlock ...)` or exit during
 `migrate`; the traceback printed just above each retry line says which. Through
 0.4 that line reads `DB not ready yet (DNS or connection)` whatever the cause,
 including a `deadlock detected` from a worker querying a table the migration
@@ -548,6 +548,12 @@ example on a very slow first migration or a `migrate` that keeps failing.
 `make up` and `scripts/smoke-test.sh` will fail the same way, because both run
 that command. Check the log with `docker compose logs api`, fix the cause if the
 log shows one, then run `docker compose up -d` again.
+
+**On a first install, rule out a normal start.** `Init:0/3` on the api pod is
+expected for a while, with or without `--wait`. So are, from 0.5, `Init:0/1` on
+the worker and beat pods and `Waiting for the database` in the `migrate` log. See
+[Watching a first install](/administration/deployment/#watching-a-first-install)
+for how to tell slow from stuck.
 
 **Likely causes, in order.**
 
@@ -569,12 +575,14 @@ log shows one, then run `docker compose up -d` again.
    database has not applied — normal *during* a rollout, a stuck migrate init
    container if it persists. `ahead` means the database is newer than this image,
    which is what a rollback without a schema restore looks like.
-3. **Concurrent `migrate` at two or more replicas.** Every API pod runs the
-   `migrate` init container, and Django takes no cross-process lock. Losing pods
-   can exit non-zero and restart until the winner finishes — expect a few init
-   restarts on the first rollout at `replicaCount >= 2`, and see [Singletons and
-   one-per-pod work](/administration/durability/#singletons-and-one-per-pod-work)
-   before an upgrade carrying a long migration.
+3. **Waiting behind another pod's migration.** Every API pod runs the `migrate`
+   init container, and a PostgreSQL advisory lock lets one of them migrate at a
+   time. At `replicaCount >= 2` the others log `Waiting for the migration
+   advisory lock…`, which is normal. A pod that waits 600 s (`--lock-timeout`)
+   exits with `Timed out after 600s waiting for the migration advisory lock` and
+   is restarted. See [Singletons and one-per-pod
+   work](/administration/durability/#singletons-and-one-per-pod-work) before an
+   upgrade carrying a long migration.
 4. **A boot guard.** `settings.prod` refuses to import without `SECRET_KEY`,
    `ALLOWED_HOSTS`, `INTEGRATION_ENCRYPTION_KEY`, and a storage choice — and the
    guard fires in the **init containers too**, so the pod dies before the `api`

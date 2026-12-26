@@ -243,6 +243,10 @@ helm install trueppm packages/helm \
   -f my-values.yaml
 ```
 
+For what a first start looks like, and how to watch it, see
+[Watching a first install](/administration/deployment/#watching-a-first-install)
+(use `oc` in place of `kubectl`).
+
 No `oc adm policy add-scc-to-user` call is needed for the api/web/worker/beat
 tiers — every service account in a normal OpenShift project already has
 `restricted-v2` available, and the chart never creates or references a custom
