@@ -393,7 +393,7 @@ schedule forensics stays enterprise.
 
 **The program as one view** *(currently 0.8)* — one timeline across a program's projects,
 cross-project dependency lines, program rollup, and risk-slip
-propagation, plus an opt-in read-only RAG health digest at the program level. This is also
+propagation. (The opt-in weekly program health digest already shipped, in 0.4.) This is also
 where the five `program_*` WebSocket events become deliverable (#836). The single-program
 **resource leveling** engine this view surfaces is sequenced earlier, at 0.6 (#1442).
 Cross-*program* portfolio rollups stay enterprise.

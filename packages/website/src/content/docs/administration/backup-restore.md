@@ -178,16 +178,21 @@ mapping. `docker compose run` starts a one-off container from a service's
 image/config, attached to the same project network as the running stack, so
 `db:5432` resolves exactly as it does for the `api` container:
 
+You do not need to load `.env` into your shell, and you should not: `source`
+executes the file, so a password containing `$(...)` or a backtick runs as a
+command. Compose reads `.env` itself and hands the database password to the `db`
+service as `POSTGRES_PASSWORD`. The commands below read it there, inside the
+container, and pass it to the Postgres tools as `PGPASSWORD`, so it needs no
+URL encoding.
+
 ```bash
 # From the repo root, with the production stack already up
-# (docker compose -f docker-compose.prod.yml up -d). Reads DB_PASSWORD from .env.
-set -a; source .env; set +a
-
+# (docker compose -f docker-compose.prod.yml up -d).
 docker compose -f docker-compose.prod.yml run --rm --no-deps \
   -v "$(pwd)/scripts:/scripts:ro" \
   -v "$(pwd)/backups:/backups" \
-  -e DATABASE_URL="postgres://trueppm:${DB_PASSWORD}@db:5432/trueppm" \
-  db bash /scripts/backup.sh --output-dir /backups
+  -e DATABASE_URL="postgres://trueppm@db:5432/trueppm" \
+  db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec bash /scripts/backup.sh --output-dir /backups'
 ```
 
 `--no-deps` stops this from restarting `db`'s own dependencies (it has none,
@@ -213,12 +218,9 @@ manifest, retention pruning, and the S3 upload leg, `exec` into the already-runn
 `db` container directly:
 
 ```bash
-set -a; source .env; set +a
-
-docker compose -f docker-compose.prod.yml exec -T \
-  -e DATABASE_URL="postgres://trueppm:${DB_PASSWORD}@localhost:5432/trueppm" \
-  db sh -c 'exec pg_dump --format=custom --no-owner --no-privileges \
-    -d "$DATABASE_URL"' > backups/trueppm-$(date -u +%Y%m%dT%H%M%SZ).dump
+docker compose -f docker-compose.prod.yml exec -T db \
+  sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec pg_dump --format=custom \
+    --no-owner --no-privileges -h localhost -U trueppm -d trueppm' > backups/trueppm-$(date -u +%Y%m%dT%H%M%SZ).dump
 ```
 
 (`localhost` is correct here — `exec` runs inside the already-running `db`
@@ -292,14 +294,12 @@ from the `db` service, with `scripts/` and the artifact's directory
 bind-mounted and `DATABASE_URL` pointing at `db` by its Compose network name:
 
 ```bash
-set -a; source .env; set +a
-
 docker compose -f docker-compose.prod.yml run --rm --no-deps \
   -v "$(pwd)/scripts:/scripts:ro" \
   -v "$(pwd)/backups:/backups" \
-  -e DATABASE_URL="postgres://trueppm:${DB_PASSWORD}@db:5432/trueppm" \
-  db bash /scripts/restore.sh \
-    --artifact /backups/trueppm-backup-<UTC>.tar.gz --yes
+  -e DATABASE_URL="postgres://trueppm@db:5432/trueppm" \
+  db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec bash /scripts/restore.sh \
+    --artifact /backups/trueppm-backup-<UTC>.tar.gz --yes'
 ```
 
 Restart the stack afterward so every container picks up the restored schema
@@ -316,15 +316,13 @@ invocation — it extracts `media.tar.gz` from that **same** artifact once the
 database restore and extension checks pass:
 
 ```bash
-set -a; source .env; set +a
-
 docker compose -f docker-compose.prod.yml run --rm --no-deps \
   -v "$(pwd)/scripts:/scripts:ro" \
   -v "$(pwd)/backups:/backups" \
   -v media:/media \
-  -e DATABASE_URL="postgres://trueppm:${DB_PASSWORD}@db:5432/trueppm" \
-  db bash /scripts/restore.sh \
-    --artifact /backups/trueppm-backup-<UTC>.tar.gz --media-dir /media --yes
+  -e DATABASE_URL="postgres://trueppm@db:5432/trueppm" \
+  db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec bash /scripts/restore.sh \
+    --artifact /backups/trueppm-backup-<UTC>.tar.gz --media-dir /media --yes'
 ```
 
 This **overwrites** files already in the volume (it extracts on top of

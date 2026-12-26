@@ -55,20 +55,19 @@ zero.
 
 ### Broker persistence, per artifact
 
-Three deployment artifacts ship Valkey and **they do not agree**, so read the row
-that matches what you run:
+Three deployment artifacts ship Valkey and they do not all persist the same way,
+so read the row that matches what you run:
 
 | Artifact | Persistence | Effective broker RPO |
 |---|---|---|
 | **Helm chart** (`charts/valkey`) | `valkey-server --appendonly yes` on a **2Gi PVC** (`valkey.persistence.size`). | Valkey's default `appendfsync everysec` → **~1 second** of appended commands at risk on an unclean stop. |
-| **`docker-compose.prod.yml`** | **None.** `/data` is a `tmpfs` and AOF is not enabled. | **Total.** Every queue entry is gone on container restart. |
+| **`docker-compose.prod.yml`** | `valkey-server --appendonly yes` on the **`valkey_data` volume**. | Valkey's default `appendfsync everysec` → **~1 second** of appended commands at risk on an unclean stop. |
 | **`docker-compose.yml`** (dev) | A `valkey_data` volume, but **no AOF flag** — only whatever periodic RDB snapshot Valkey's built-in defaults produce. | Best-effort. Do not plan against it. |
 
 None of this changes the contract above — the outbox is what makes the work
 durable, and the AOF file is a latency optimization on top of it. But it does mean
-"restart the Valkey container" is a materially different action on Compose-prod
-than on Helm, and the pages that used to say Valkey "does not store persistent
-data" were describing the Compose case only.
+"restart the Valkey container" is a different action on the dev stack, which has
+no AOF, than on Compose-prod or Helm.
 
 ### Attachments are their own durability decision
 
@@ -151,10 +150,9 @@ buy you very little while the datastores under them are still single bundled pod
 - **Changes:** none.
 - **Costs:** nothing.
 - **Buys:** a working instance. Every tier is one replica, both datastores are
-  bundled, and on `docker-compose.prod.yml` the broker is a `tmpfs`.
+  bundled, and each is a single instance on a single volume.
 - **Do not** put a real program on this. Any node loss is a full outage of
-  indeterminate length, and on the Compose-prod path a broker restart drops the
-  queue.
+  indeterminate length.
 
 ### Rung 2 — Bundled datastores, sized PVCs, and a real backup
 
