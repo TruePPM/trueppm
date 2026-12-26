@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from trueppm_scheduler import Calendar, DeliveryMode, Dependency, Project, Task
-from trueppm_scheduler.cli import main
+from trueppm_scheduler.cli import _explain_collapse, _has_three_point_estimate, _print_note, main
 
 # Exact human-output fragments (see cli._cmd_schedule / _cmd_monte_carlo).
 _SCHEDULE_HEADER = (
@@ -858,3 +858,131 @@ def test_monte_carlo_collapse_counts_velocity_sampled_tasks_as_uncertain(
     out = capsys.readouterr().out
     assert "even though 1 task is sampled from velocity history" in " ".join(out.split())
     assert "no uncertainty" not in out
+
+
+# ---------------------------------------------------------------------------
+# Notes under the Monte Carlo summary, and help text (#5571)
+# ---------------------------------------------------------------------------
+
+
+def _note(capsys: pytest.CaptureFixture[str]) -> str:
+    """The printed note with its wrapping undone."""
+    return " ".join(capsys.readouterr().out.split())
+
+
+def _collapse_project(tasks: list[Task], **kwargs: object) -> Project:
+    return Project(id="p", name="p", start_date=date(2026, 3, 2), tasks=tasks, **kwargs)  # type: ignore[arg-type]
+
+
+def _estimated(tid: str) -> Task:
+    day = timedelta(days=1)
+    return Task(
+        id=tid,
+        name=tid,
+        duration=day,
+        optimistic_duration=day,
+        most_likely_duration=day,
+        pessimistic_duration=day,
+    )
+
+
+def _story(tid: str) -> Task:
+    return Task(
+        id=tid,
+        name=tid,
+        duration=timedelta(days=1),
+        delivery_mode=DeliveryMode.SCRUM,
+        story_points=5,
+    )
+
+
+def test_collapse_off_the_cpm_finish_names_both_dates(capsys: pytest.CaptureFixture[str]) -> None:
+    _explain_collapse(_collapse_project([]), date(2026, 3, 6), date(2026, 3, 4))
+    assert _note(capsys) == (
+        "Every run finished on the same date, 2026-03-06. That is not the deterministic CPM "
+        "finish (2026-03-04), which takes each task at its planned duration."
+    )
+
+
+@pytest.mark.parametrize(
+    ("tasks", "count_and_cause"),
+    [
+        ([_estimated("a")], "1 task carries a three-point estimate"),
+        ([_estimated("a"), _estimated("b")], "2 tasks carry a three-point estimate"),
+        ([_story("a")], "1 task is sampled from velocity history or a three-point estimate"),
+        (
+            [_story("a"), _story("b")],
+            "2 tasks are sampled from velocity history or a three-point estimate",
+        ),
+    ],
+)
+def test_collapse_counts_the_uncertain_tasks(
+    capsys: pytest.CaptureFixture[str], tasks: list[Task], count_and_cause: str
+) -> None:
+    project = _collapse_project(tasks, velocity_samples=[10, 12], sprint_length_days=10)
+    _explain_collapse(project, date(2026, 3, 4), date(2026, 3, 4))
+    assert _note(capsys) == (
+        f"Every run finished on the same date even though {count_and_cause}: none of that "
+        "work moves the finish (for example it has float, its samples do not exceed its "
+        "duration, or it is complete), so the simulation collapsed onto the deterministic "
+        "CPM finish."
+    )
+
+
+@pytest.mark.parametrize("field", ["optimistic_duration", "pessimistic_duration"])
+def test_a_partial_three_point_estimate_does_not_count(field: str) -> None:
+    task = Task(id="a", name="a", duration=timedelta(days=1))
+    setattr(task, field, timedelta(days=1))
+    assert _has_three_point_estimate(task) is False
+
+
+def test_note_wraps_at_80_columns_and_keeps_hyphenated_words_whole(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _print_note("a" * 66 + " three-point")
+    assert capsys.readouterr().out == f"\n  {'a' * 66}\n  three-point\n"
+    # 2 indent + 70 + space + 6 = 79 columns, one past the wrap width.
+    _print_note("a" * 70 + " bbbbbb")
+    assert capsys.readouterr().out == f"\n  {'a' * 70}\n  bbbbbb\n"
+
+
+def test_a_p50_past_the_cpm_finish_is_labeled_as_no_commitment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    twelve = timedelta(days=12)
+    task = Task(
+        id="a",
+        name="a",
+        duration=timedelta(days=10),
+        optimistic_duration=twelve,
+        most_likely_duration=twelve,
+        pessimistic_duration=twelve,
+    )
+    path = tmp_path / "late.json"
+    path.write_text(_collapse_project([task]).to_json())
+    monkeypatch.setattr(sys, "argv", ["trueppm-scheduler", "monte-carlo", str(path)])
+    main()
+    lines = capsys.readouterr().out.splitlines()
+    p50 = next(line for line in lines if line.startswith("  P50 (median):"))
+    assert p50.endswith("   midpoint — later than the CPM finish, not a commitment")
+
+
+@pytest.mark.parametrize("command", [[], ["schedule"], ["monte-carlo"]])
+def test_help_keeps_the_example_project_file_line_for_line(
+    command: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["trueppm-scheduler", *command, "--help"])
+    with pytest.raises(SystemExit):
+        main()
+    assert (
+        "project file (JSON), minimal example:\n"
+        "\n"
+        '  {"id": "p", "name": "Demo", "start_date": "2026-01-05",\n'
+        '   "tasks": [{"id": "a", "name": "Design", "duration": 432000},\n'
+    ) in capsys.readouterr().out
+
+
+# Judged equivalent among the #5571 survivors: ``_display``'s ``< 0x100`` and
+# ``< 0x10000`` boundaries (neither code point needs escaping, so the branch is not
+# reached), ``_load_project``'s ``"UTF-8-SIG"`` (codec names ignore case) and
+# ``_print_note``'s ``break_on_hyphens=None`` (falsy, same as ``False``).

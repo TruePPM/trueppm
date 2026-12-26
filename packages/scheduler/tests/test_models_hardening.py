@@ -39,11 +39,19 @@ from trueppm_scheduler import (
     Task,
     schedule,
 )
+from trueppm_scheduler.calendar import next_working_day
 from trueppm_scheduler.models import (
+    _children_map_shape_error,
+    _count,
+    _date_repr,
+    _error_text,
     _parse_timedelta,
     _reject_duplicate_keys,
     _require_str,
     _serialize,
+    _short_list,
+    _short_repr,
+    _summary_repr,
 )
 
 
@@ -1105,3 +1113,161 @@ def test_span_date_inputs_are_task_date_fields() -> None:
     from trueppm_scheduler.models import _TASK_DATE_FIELDS
 
     assert set(_TASK_DATE_FIELDS) >= _SPAN_DATE_INPUTS
+
+
+# ---------------------------------------------------------------------------
+# Bounded error text and summarizing reprs (#5571)
+# ---------------------------------------------------------------------------
+
+
+class Unprintable:
+    """A value whose ``repr`` raises, so the type-only description is used."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no")
+
+
+def test_short_list_counts_what_it_left_out() -> None:
+    assert _short_list(range(10)) == "0, 1, 2, 3, 4, 5, 6, 7, 8, 9"
+    assert _short_list(range(11)) == "0, 1, 2, 3, 4, 5, 6, 7, 8, 9, … (+1 more)"
+    assert _short_list(range(13)) == "0, 1, 2, 3, 4, 5, 6, 7, 8, 9, … (+3 more)"
+
+
+def test_count_separates_thousands_up_to_64_bits() -> None:
+    assert _count(1_234_567) == "1,234,567"
+    assert _count(2**63) == "9,223,372,036,854,775,808"
+    assert _count(2**64) == "18446744073709551616"
+
+
+def test_error_text_escapes_control_characters_and_marks_a_cut() -> None:
+    assert _error_text(ValueError("café\x1b")) == "café\\x1b"
+    assert _error_text(ValueError("a" * 200)) == "a" * 200
+    assert _error_text(ValueError("a" * 201)) == "a" * 200 + "…"
+
+
+def test_date_repr_of_a_non_date_is_a_short_repr_of_that_value() -> None:
+    assert _date_repr(date(2026, 1, 5)) == "2026-01-05"
+    assert _date_repr("soon") == "'soon'"
+    assert _date_repr("x" * 100) == "'" + "x" * 38 + "…"
+
+
+def test_short_repr_limits_and_fallbacks() -> None:
+    # A repr exactly at the limit is shown whole.
+    assert _short_repr("a" * 198) == "'" + "a" * 198 + "'"
+    assert _short_repr("abc", 1) == "…"
+    assert _short_repr(10**5000) == f"<int of {(10**5000).bit_length()} bits>"
+    assert _short_repr(Unprintable()) == "<Unprintable>"
+
+
+def test_summary_repr_shows_capped_ids_and_marks_only_what_it_hides() -> None:
+    assert _summary_repr("abc") == "'abc'"
+    assert _summary_repr("x" * 100) == "'" + "x" * 38 + "…"
+    assert _summary_repr([1, 2, 3]) == "<3: 1, 2, 3>"
+    assert _summary_repr([1, 2, 3, 4]) == "<4: 1, 2, 3, …>"
+    long_id = Task(id="i" * 100, name="n", duration=timedelta(days=1))
+    assert _summary_repr([long_id]) == "<1: '" + "i" * 38 + "…>"
+
+
+def test_project_repr_caps_its_id_and_name() -> None:
+    project = Project(id="i" * 100, name="n" * 100, start_date=date(2026, 1, 5))
+    text = repr(project)
+    assert "id='" + "i" * 38 + "…, name='" + "n" * 38 + "…, start_date=2026-01-05" in text
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ([], "children_map must be a dict of summary id -> child ids or None (got list)."),
+        ({1: []}, "children_map contains a non-string summary id 1."),
+        ({"s": "a"}, "children_map['s'] must be a list of child ids (got str)."),
+        ({"s": [2]}, "children_map['s'] contains a non-string child id 2."),
+    ],
+)
+def test_children_map_shape_error_names_the_offender(value: object, message: str) -> None:
+    assert _children_map_shape_error(value) == message
+
+
+@pytest.mark.parametrize("mode", [5, "zigzag"])
+def test_bad_delivery_mode_names_the_value(mode: object) -> None:
+    with pytest.raises(InvalidScheduleInput) as info:
+        Task.from_dict({"id": "a", "name": "a", "duration": 0, "delivery_mode": mode})
+    assert str(info.value).startswith(f"Invalid delivery_mode {mode!r}; must be one of: ")
+
+
+@pytest.mark.parametrize("dep_type", [5, "XX"])
+def test_bad_dependency_type_is_named_from_dict(dep_type: object) -> None:
+    with pytest.raises(InvalidScheduleInput) as info:
+        Dependency.from_dict({"predecessor_id": "a", "successor_id": "b", "dep_type": dep_type})
+    assert str(info.value).startswith(f"Invalid dependency type {dep_type!r}; must be one of: ")
+
+
+def test_non_finite_literal_is_named() -> None:
+    with pytest.raises(InvalidScheduleInput, match=r"Non-finite JSON literal 'NaN' is not"):
+        Project.from_json('{"id": NaN}')
+
+
+@pytest.mark.parametrize("key", ["live_link_at_day_end", "milestone_link_at_day_end"])
+def test_link_instant_flags_must_be_bools(key: str) -> None:
+    with pytest.raises(InvalidScheduleInput, match=rf"{key} must be a"):
+        Task.from_dict({"id": "a", "name": "a", "duration": 0, key: "yes"})
+
+
+def test_null_percent_complete_is_refused_by_name() -> None:
+    with pytest.raises(InvalidScheduleInput) as info:
+        Task.from_dict({"id": "a", "name": "a", "duration": 0, "percent_complete": None})
+    assert str(info.value).endswith("percent_complete must be a number, got NoneType: None.")
+
+
+def _one_task_project(**task_fields: object) -> Project:
+    task = Task(id="a", name="a", duration=timedelta(days=1))
+    for name, value in task_fields.items():
+        setattr(task, name, value)
+    return Project(id="p", name="p", start_date=date(2026, 1, 5), tasks=[task])
+
+
+def test_summary_at_day_end_error_names_task_and_value() -> None:
+    with pytest.raises(InvalidScheduleInput) as info:
+        schedule(_one_task_project(summary_at_day_end="yes"))
+    assert str(info.value) == "Task 'a' summary_at_day_end must be a bool or None (got 'yes')."
+
+
+@pytest.mark.parametrize("length", [0, -1])
+def test_sprint_length_must_be_positive(length: int) -> None:
+    project = _one_task_project()
+    project.sprint_length_days = length
+    with pytest.raises(InvalidScheduleInput) as info:
+        project.to_dict()
+    assert str(info.value) == f"sprint_length_days must be a positive integer (got {length})."
+
+
+def test_a_lag_that_cannot_round_trip_through_seconds_is_refused() -> None:
+    # Far enough out that a float of seconds drops the last microsecond.
+    lag = timedelta(days=999_999_999, microseconds=1)
+    dependency = Dependency(predecessor_id="a", successor_id="b", lag=lag)
+    with pytest.raises(InvalidScheduleInput, match="cannot be represented exactly"):
+        dependency.to_dict()
+
+
+def test_an_invalid_calendar_is_named_calendar() -> None:
+    calendar = Calendar()
+    calendar.working_days = 200
+    with pytest.raises(InvalidScheduleInput) as info:
+        next_working_day(date(2026, 1, 5), calendar)
+    assert str(info.value).startswith("Calendar working_days must be")
+
+
+# Judged equivalent among the #5571 survivors (no input distinguishes them):
+#
+# * ``optional=None``/omitted/``False`` passed to a field check where the original
+#   passes ``False``, or where the call is guarded by ``is not None``: ``None`` is
+#   falsy and the ``optional`` branch is unreachable for a present value
+#   (``_validate_task_fields``, ``_validate_calendar_fields``,
+#   ``_validate_dependency_fields``, ``_validate_project_scalar_fields``,
+#   ``_timedelta_field_fast``).
+# * ``type(None) is ...`` and ``or`` for ``and`` in the fast-path guards of those
+#   functions: only the shortcut is lost, and the full check accepts the same values.
+# * ``_check_timedelta_field`` ``exact = None``: falsy, same refusal.
+# * ``_error_text`` ``"UNICODE_ESCAPE"`` / ``"ASCII"``: codec names ignore case.
+# * ``_mask_days_between`` ``n < 0``: zero days count zero either way.
+# * ``_short_repr`` ``len(value) >= limit``: slicing to ``limit`` is then a no-op.
+# * ``Calendar._exception_intervals`` ``zip(strict=...)``: the lists are one length.

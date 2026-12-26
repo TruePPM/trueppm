@@ -63,10 +63,27 @@ them:
   the replay was keyed on the target's neighbors, and this mutant was the one
   that exposed a terminal milestone's finish instant going unseen
   (``test_milestone_instant``'s #4157 tests now pin that defect).
+
+Judged equivalent for the #5571 survivors:
+
+* ``_derive_free_float`` ``detached`` ``and`` → ``or``: it is read only for a
+  recorded start, where a ``milestone`` task is work with nothing remaining, so
+  ``_reads_instant`` is already false for every start-fixed link.
+* ``_derive_scheduled_start`` ``percent_complete or 1.0``: a falsy percent returned
+  earlier. ``_derive_total_float`` ``is_binding=False`` omitted: the field default.
+* ``_forward_floor_contribs`` ``include_project_start=False`` default: the one
+  caller always passes it.
+* ``_ScheduleIndex.describes`` ``zip(strict=...)``: both tuples come from ``_held``.
+* ``_ScheduleIndex._milestone_maps`` with no instants: a falsy ``finish_instant``
+  is replaced by the same ``project_finish + 1`` seed, and ``successors`` is read
+  only for a milestone with a late instant, of which there are none.
+* ``_ScheduleIndex._held`` ``if project.tasks or True``: differs only for a project
+  emptied after :func:`schedule`, which ``derive_value`` leaves undefined.
 """
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import date, timedelta
 
 import pytest
@@ -79,6 +96,7 @@ from trueppm_scheduler import (
     Project,
     Quantity,
     Task,
+    UnknownTaskError,
     derive_value,
     schedule,
 )
@@ -87,6 +105,8 @@ from trueppm_scheduler.derive import (
     _backward_successor_terms,
     _cal_for,
     _derive_backward,
+    _derive_backward_finish_fallback,
+    _derive_backward_start_fallback,
     _derive_forward,
     _derive_free_float,
     _derive_scheduled_start,
@@ -380,6 +400,10 @@ def test_the_late_window_floor_cites_each_side_at_its_own_early_date() -> None:
     assert start.imposed_date == date(2026, 1, 10)
     assert finish is not None and finish.kind == "late_window_floor"
     assert finish.imposed_date == date(2026, 1, 12)
+    assert start.is_binding is True and finish.is_binding is True
+    # No candidate term reproduces either date, so each side's fallback is the floor.
+    assert _derive_backward_start_fallback(a, lf, ls, cal) == [start]
+    assert _derive_backward_finish_fallback(a, lf, ls, cal) == [finish]
 
 
 def test_ss_from_a_status_dated_recorded_start_cites_the_actual() -> None:
@@ -753,3 +777,368 @@ def test_milestone_context_early_refs_refuse_an_unscheduled_successor() -> None:
     mctx = _milestone_context(project, result, task, [], Calendar(), index)
     with pytest.raises(InvalidScheduleInput, match="in the supplied result"):
         mctx.early_refs(_half("S", early_finish=_D), DependencyType.FS, timedelta(0))
+
+
+# ---------------------------------------------------------------------------
+# Networks for the #5571 survivors (found by differential search, then reduced)
+# ---------------------------------------------------------------------------
+
+_CALENDARS = {"four": FOUR, "six": SIX}
+
+
+def _day(n: int) -> date:
+    return date(2026, 1, n)
+
+
+def test_an_sf_late_bound_is_inverted_on_the_link_calendar() -> None:
+    project = _project(
+        [_task("t0", 5, calendar_id="six"), _task("t1", 5)],
+        [_dep("t0", "t1", DependencyType.SF)],
+        calendars=_CALENDARS,
+    )
+    assert _rows(project, "t0", Quantity.LATE_START)[1][1] == (
+        "successor_sf",
+        "t1",
+        "2026-01-12",
+        None,
+        False,
+    )
+    assert _rows(project, "t0", Quantity.FREE_FLOAT) == (
+        0,
+        [("successor_free_slack", "t1", "2026-01-05", 0, True)],
+    )
+
+
+def test_a_completed_started_task_without_a_data_date_term_is_laid_forward() -> None:
+    project = _project(
+        [
+            _task("t0", 0, calendar_id="four", planned_start=_day(9)),
+            _task(
+                "t1",
+                2,
+                calendar_id="four",
+                planned_start=_day(11),
+                actual_start=_day(2),
+                percent_complete=100.0,
+            ),
+        ],
+        [_dep("t0", "t1", DependencyType.SF)],
+        calendars=_CALENDARS,
+        status_date=_day(7),
+    )
+    assert _rows(project, "t1", Quantity.EARLY_START) == (
+        "2026-01-02",
+        [
+            ("actual_start", None, "2026-01-02", None, True),
+            ("duration_from_early_start", None, "2026-01-06", 2, False),
+        ],
+    )
+
+
+def test_a_link_from_a_recorded_start_does_not_stop_the_later_links() -> None:
+    project = _project(
+        [
+            _task("t0", 3, actual_start=_day(10), percent_complete=90),
+            _task("t1", 1),
+            _task("t2", 5, actual_start=_day(12), percent_complete=90, zero_remaining=True),
+        ],
+        [_dep("t0", "t1", DependencyType.SF, 2), _dep("t0", "t2", DependencyType.FF, 4)],
+    )
+    assert _rows(project, "t0", Quantity.FREE_FLOAT) == (
+        0,
+        [("successor_free_slack", "t2", "2026-01-12", 0, True)],
+    )
+
+
+def test_free_slack_reads_each_successor_on_the_calendar_of_its_link() -> None:
+    project = _project(
+        [
+            _task("t0", 0, calendar_id="six", planned_start=_day(8)),
+            _task("t1", 1, calendar_id="four", percent_complete=50, zero_remaining=True),
+        ],
+        [_dep("t0", "t1", DependencyType.SF, -1)],
+        calendars=_CALENDARS,
+        status_date=_day(15),
+    )
+    assert _rows(project, "t0", Quantity.FREE_FLOAT)[1][0] == (
+        "successor_free_slack",
+        "t1",
+        "2026-01-15",
+        1,
+        False,
+    )
+
+
+def test_free_float_inverts_a_link_on_the_predecessors_own_calendar() -> None:
+    project = _project(
+        [
+            _task("t0", 5, calendar_id="six", planned_start=_day(4)),
+            _task("t1", 5, calendar_id="six", planned_start=_day(12)),
+        ],
+        [_dep("t0", "t1", DependencyType.FF)],
+        calendars=_CALENDARS,
+    )
+    assert _rows(project, "t0", Quantity.FREE_FLOAT) == (
+        6,
+        [("successor_free_slack", "t1", "2026-01-16", 6, True)],
+    )
+
+
+@pytest.mark.parametrize(
+    ("project", "days", "start"),
+    [
+        # One day, all of it elapsed rounds to none left to back off.
+        (
+            _project(
+                [
+                    _task(
+                        "t0",
+                        1,
+                        calendar_id="four",
+                        planned_start=date(2026, 1, 16),
+                        percent_complete=99,
+                        zero_remaining=True,
+                    )
+                ],
+                [],
+                calendars=_CALENDARS,
+            ),
+            0,
+            "2026-01-19",
+        ),
+        (
+            _project(
+                [_task("t0", 3, percent_complete=99, zero_remaining=True)],
+                [],
+                status_date=date(2026, 1, 13),
+            ),
+            2,
+            "2026-01-09",
+        ),
+    ],
+)
+def test_a_span_with_no_remaining_work_counts_its_elapsed_days(
+    project: Project, days: int, start: str
+) -> None:
+    d = derive_value(project, "t0", Quantity.SCHEDULED_START)
+    assert d.value == start
+    assert d.binding is not None
+    assert d.binding.slack_days == days
+
+
+def test_an_ss_link_into_a_milestone_is_inverted_from_the_milestones_instant() -> None:
+    project = _project(
+        [
+            _task("t0", 0, calendar_id="six"),
+            _task("t1", 1, calendar_id="six", planned_start=_day(10)),
+        ],
+        [_dep("t0", "t1", DependencyType.SS, -3)],
+        calendars=_CALENDARS,
+        status_date=_day(6),
+    )
+    assert _rows(project, "t0", Quantity.FREE_FLOAT)[1][0] == (
+        "successor_free_slack",
+        "t1",
+        "2026-01-10",
+        6,
+        False,
+    )
+
+
+def test_milestone_total_float_stops_where_its_inheritors_would_move_the_finish() -> None:
+    project = _project(
+        [
+            _task("t0", 1, calendar_id="four", percent_complete=100.0),
+            _task("t1", 0, calendar_id="six"),
+            _task("t2", 0, actual_start=_day(11), percent_complete=90),
+            _task("t3", 0, actual_start=_day(3), percent_complete=25),
+        ],
+        [
+            _dep("t0", "t1", DependencyType.FF, 4),
+            _dep("t0", "t3", DependencyType.SF, -1),
+            _dep("t1", "t2", DependencyType.FF),
+        ],
+        calendars=_CALENDARS,
+    )
+    assert _rows(project, "t1", Quantity.TOTAL_FLOAT) == (
+        0,
+        [
+            ("early_start", None, "2026-01-09", 0, True),
+            ("late_start", None, "2026-01-09", None, False),
+        ],
+    )
+
+
+def test_a_milestone_reads_its_predecessors_instant_across_a_weekend() -> None:
+    project = _project(
+        [
+            _task("t0", 3, actual_start=_day(3), percent_complete=50, zero_remaining=True),
+            _task("t1", 2, percent_complete=10, zero_remaining=True),
+            _task("t2", 0),
+        ],
+        [_dep("t0", "t1", DependencyType.FF, -1), _dep("t0", "t2", DependencyType.SS, -1)],
+    )
+    assert _rows(project, "t2", Quantity.EARLY_START)[1][1] == (
+        "predecessor_ss",
+        "t0",
+        "2026-01-05",
+        None,
+        False,
+    )
+
+
+def test_an_ss_predecessor_of_a_milestone_is_not_itself_read_as_one() -> None:
+    project = _project(
+        [_task("t0", 5, calendar_id="four"), _task("t1", 0)],
+        [_dep("t0", "t1", DependencyType.SS)],
+        calendars=_CALENDARS,
+    )
+    assert _rows(project, "t0", Quantity.LATE_START)[1][1] == (
+        "successor_ss",
+        "t1",
+        "2026-01-12",
+        None,
+        False,
+    )
+
+
+def test_a_link_measured_from_a_start_does_not_feed_the_finish_instant() -> None:
+    project = _project(
+        [
+            _task("t0", 1, actual_start=_day(6), percent_complete=90, zero_remaining=True),
+            _task("t1", 0, calendar_id="four", percent_complete=10),
+            _task("t2", 3, calendar_id="six"),
+            _task("t3", 0, calendar_id="four"),
+        ],
+        [
+            _dep("t0", "t1", DependencyType.SF, 2),
+            _dep("t0", "t3", DependencyType.SS),
+            _dep("t1", "t2", DependencyType.FF, 2),
+        ],
+        calendars=_CALENDARS,
+    )
+    assert _rows(project, "t0", Quantity.LATE_START) == (
+        "2026-01-09",
+        [("project_finish", None, "2026-01-09", None, True)],
+    )
+
+
+def test_a_result_that_is_not_one_is_refused_by_type() -> None:
+    project = _project([_task("A", 1)], [])
+    with pytest.raises(InvalidScheduleInput) as info:
+        derive_value(project, "A", Quantity.EARLY_START, "soon")  # type: ignore[arg-type]
+    assert str(info.value) == "result must be a ScheduleResult or None (got str)."
+
+
+@pytest.mark.parametrize("quantity", [7, "slack"])
+def test_an_unknown_quantity_lists_the_allowed_ones(quantity: object) -> None:
+    project = _project([_task("A", 1)], [])
+    with pytest.raises(InvalidScheduleInput) as info:
+        derive_value(project, "A", quantity)  # type: ignore[arg-type]
+    assert str(info.value) == (
+        "quantity must be one of early_start, early_finish, late_start, late_finish, "
+        f"total_float, free_float, scheduled_start (got {quantity!r})."
+    )
+
+
+def test_a_link_to_a_row_the_result_lacks_names_both_tasks() -> None:
+    project = _project([_task("A", 1), _task("B", 1)], [_dep("A", "B")])
+    result = schedule(project)
+    result.tasks = [t for t in result.tasks if t.id != "A"]
+    with pytest.raises(UnknownTaskError) as info:
+        derive_value(project, "B", Quantity.EARLY_START, result)
+    assert str(info.value) == (
+        "Dependency of task 'B' references task 'A', which is not in the supplied result."
+    )
+
+
+# The index kept on a result (#5571): it is rebuilt when a container's last element
+# is replaced, and an empty project is refused rather than indexed out of range.
+
+
+def test_replacing_the_last_task_is_seen_by_the_kept_index() -> None:
+    project = _project([_task("A", 6), _task("B", 1)], [], calendars=_CALENDARS)
+    result = schedule(project)
+    assert derive_value(project, "B", Quantity.TOTAL_FLOAT, result).value == 5
+    project.tasks[-1] = _task("B", 1, calendar_id="six")
+    assert derive_value(project, "B", Quantity.TOTAL_FLOAT, result).value == 6
+
+
+def test_replacing_the_last_result_row_is_seen_by_the_kept_index() -> None:
+    project = _project([_task("A", 6), _task("B", 1)], [])
+    result = schedule(project)
+    assert derive_value(project, "B", Quantity.TOTAL_FLOAT, result).value == 5
+    result.tasks[-1] = dataclasses.replace(result.tasks[-1], late_start=_day(6))
+    assert derive_value(project, "B", Quantity.TOTAL_FLOAT, result).value == 1
+
+
+def test_a_result_with_no_rows_is_an_unknown_task() -> None:
+    project = _project([_task("A", 1)], [])
+    result = schedule(project)
+    result.tasks = []
+    with pytest.raises(UnknownTaskError, match="Task 'A' is not in the project"):
+        derive_value(project, "A", Quantity.TOTAL_FLOAT, result)
+
+
+def test_a_completed_task_finishing_on_the_data_date_is_not_capped_by_it() -> None:
+    project = _project([_task("A", 3, percent_complete=100.0)], [], status_date=date(2026, 1, 7))
+    assert _rows(project, "A", Quantity.EARLY_FINISH) == (
+        "2026-01-07",
+        [
+            ("project_start", None, "2026-01-05", None, False),
+            ("duration_from_early_start", None, "2026-01-07", 3, True),
+        ],
+    )
+
+
+def test_a_milestone_successors_late_start_carries_what_it_passes_on() -> None:
+    project = _project(
+        [
+            _task("t0", 0),
+            _task("t1", 0, calendar_id="four"),
+            _task("t2", 0, calendar_id="six"),
+            _task("t3", 0, calendar_id="four", actual_start=_day(10), percent_complete=50),
+        ],
+        [
+            _dep("t0", "t1", DependencyType.SF),
+            _dep("t0", "t2", DependencyType.SF),
+            _dep("t0", "t3"),
+            _dep("t1", "t2", DependencyType.FF, -1),
+            _dep("t2", "t3", DependencyType.FF),
+        ],
+        calendars=_CALENDARS,
+    )
+    assert _rows(project, "t1", Quantity.LATE_START) == (
+        "2026-01-08",
+        [
+            ("project_finish", None, "2026-01-08", None, False),
+            ("successor_ff", "t2", "2026-01-08", None, True),
+        ],
+    )
+
+
+def test_a_recorded_start_link_does_not_hide_the_milestone_links_after_it() -> None:
+    project = _project(
+        [
+            _task("t0", 0, calendar_id="four", planned_start=_day(9)),
+            _task("t1", 5, actual_start=_day(16), percent_complete=25, zero_remaining=True),
+            _task("t2", 0, calendar_id="six", actual_start=_day(9), percent_complete=90),
+            _task("t3", 5, calendar_id="six", percent_complete=99),
+            _task("t4", 0, calendar_id="four", planned_start=_day(15)),
+        ],
+        [
+            _dep("t0", "t3", DependencyType.SS),
+            _dep("t1", "t2", DependencyType.SF),
+            _dep("t1", "t3", DependencyType.SF, -1),
+            _dep("t2", "t3", DependencyType.SS),
+            _dep("t2", "t4", DependencyType.SS),
+        ],
+        calendars=_CALENDARS,
+    )
+    assert _rows(project, "t2", Quantity.LATE_START)[1][0] == (
+        "project_finish",
+        None,
+        "2026-01-15",
+        None,
+        False,
+    )
