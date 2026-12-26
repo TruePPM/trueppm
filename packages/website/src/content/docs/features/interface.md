@@ -431,8 +431,10 @@ Shell v2 separates two questions the current chrome answers in one place:
   A tab opens on the first layout it has, so your methodology shapes the
   default by deciding which layouts exist; it never moves a view between tabs,
   and Board is under Deliver on every project. **Every project has Plan, and
-  Plan always offers Schedule**, including Agile projects. A view you hid in
-  your own settings stays hidden.
+  Plan always offers Schedule**, including Agile projects. On an Agile project
+  the Plan tab itself opens on **Grid**, with Schedule one click away in the
+  toggle row; if you hid Grid, it opens on the first layout you still have. A
+  view you hid in your own settings stays hidden.
 
 Other changes you will notice with the flag on:
 

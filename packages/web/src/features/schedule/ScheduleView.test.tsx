@@ -1086,10 +1086,11 @@ describe('ScheduleView — empty state', () => {
     mockLinks = [];
     mockEffectiveMethodology = 'AGILE';
     renderSchedule();
-    expect(screen.getByText("Schedule isn't part of this project's workflow")).toBeInTheDocument();
+    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
     expect(screen.queryByText(/no items yet/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go to Grid' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Go to Sprints' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Change methodology' })).toBeInTheDocument();
+    expect(screen.queryByText(/part of this project/i)).not.toBeInTheDocument();
     // …and no outline beside it (#2960). The card says this view does not apply
     // to this project; a live draft row next to it would invite the author to
     // fill in a form the card just said is not part of their workflow.
@@ -1110,7 +1111,7 @@ describe('ScheduleView — empty state', () => {
     expect(screen.getByTestId('task-list-panel')).toBeInTheDocument();
     // Disjointness: the banner and the empty state never co-occur.
     expect(
-      screen.queryByText("Schedule isn't part of this project's workflow"),
+      screen.queryByText("No dated work to show yet"),
     ).not.toBeInTheDocument();
   });
 
@@ -1125,7 +1126,7 @@ describe('ScheduleView — empty state', () => {
     mockLinks = [];
     mockEffectiveMethodology = 'AGILE';
     renderSchedule();
-    expect(screen.getByText("Schedule isn't part of this project's workflow")).toBeInTheDocument();
+    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Review methodology' })).not.toBeInTheDocument();
   });
 
@@ -1150,7 +1151,7 @@ describe('ScheduleView — empty state', () => {
     mockLinks = [];
     renderSchedule(['/?ms=1']);
     // The filter emptied the rendered set…
-    expect(screen.getByText("Schedule isn't part of this project's workflow")).toBeInTheDocument();
+    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
     // …but the project still HAS a schedule, so the banner must stand.
     expect(
       screen.getByText(/This project is configured as Agile, but it already has a schedule/),
@@ -1166,7 +1167,7 @@ describe('ScheduleView — empty state', () => {
     expect(screen.getByRole('button', { name: 'commit-draft' })).toBeInTheDocument();
     expect(screen.getByText(/this project/i)).toBeInTheDocument();
     expect(
-      screen.queryByText("Schedule isn't part of this project's workflow"),
+      screen.queryByText("No dated work to show yet"),
     ).not.toBeInTheDocument();
     // The counterpart to the AGILE case above: an empty NON-agile project keeps
     // its outline, so the AGILE suppression cannot regress into "never render

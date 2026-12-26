@@ -194,7 +194,7 @@ import { ScheduleModeChip } from './toolbar/ScheduleModeChip';
 import { ImportModal } from '@/components/import/ImportModal';
 import { CsvImportWizard } from '@/components/import/CsvImportWizard';
 import { EmptyState } from '@/components/EmptyState';
-import { MethodologyEmptyState } from '@/features/shell/MethodologyEmptyState';
+import { AgileScheduleEmptyState } from './AgileScheduleEmptyState';
 import { MethodologyMismatchBanner } from '@/features/shell/MethodologyMismatchBanner';
 import { Button } from '@/components/Button';
 import { QueryErrorState } from '@/components/QueryErrorState';
@@ -789,7 +789,7 @@ export function resolveScheduleSeeding(input: {
  *
  * Two cases answer no. **Mobile** returns the dedicated `MobileSchedule` surface
  * instead of the split pane (#1670), so there is no panel. And an **AGILE
- * project with nothing scheduled** gets `MethodologyEmptyState` full-width: the
+ * project with nothing scheduled** gets `AgileScheduleEmptyState` full-width: the
  * card says this view is not part of the project's workflow, and a live draft
  * row beside it would invite the author to fill in a form the card just said
  * does not apply.
@@ -7709,24 +7709,6 @@ function ScheduleMainAreaEmptyState({
   | 'handleAddPhase'
   | 'setShowAddForm'
 > & { itl: ReturnType<typeof useIterationLabel> }) {
-  if (effectiveMethodology === 'AGILE') {
-    // AGILE hides this view's nav entry (methodologyTabs.ts), but the route
-    // stays reachable by direct URL on purpose (issue #2619). This
-    // methodology mismatch takes priority over build mode — an AGILE
-    // project has no schedule to build regardless of surface.
-    return (
-      <MethodologyEmptyState
-        className="h-full bg-neutral-surface"
-        projectId={projectId}
-        icon={GanttIcon}
-        title="Schedule isn't part of this project's workflow"
-        description={`This project runs on ${itl.lowerPlural}, not a phase-gated schedule.`}
-        adminHint={`If a full CPM schedule fits better here, switch the methodology in Settings.`}
-        primaryLabel={`Go to ${itl.plural}`}
-        primaryTo={projectId ? `/projects/${projectId}/sprints` : '#'}
-      />
-    );
-  }
   if (scheduleSeeding) {
     // #3312: a template apply is still writing. Fully replaces the blank
     // canvas rather than layering over it. That canvas's whole sentence is
@@ -7738,6 +7720,12 @@ function ScheduleMainAreaEmptyState({
     // larger element. AGILE keeps priority above: that project has no
     // schedule to build regardless of what is being written into it.
     return <ScheduleSeedingState />;
+  }
+  if (effectiveMethodology === 'AGILE') {
+    // After the seeding wait, which is a truer answer while a template is still
+    // writing. No blank canvas or build affordances here: an Agile team plans in
+    // the Grid and in iterations.
+    return <AgileScheduleEmptyState projectId={projectId} iterationPlural={itl.plural} />;
   }
   if (buildModeActive) {
     // #2733: a blank project is a canvas, not a card. The horizon draws

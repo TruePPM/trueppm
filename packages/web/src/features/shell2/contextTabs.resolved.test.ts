@@ -99,3 +99,25 @@ describe('resolveContextTabs with a server-resolved set (ADR-1478)', () => {
     expect(model.hidden).toEqual([]);
   });
 });
+
+describe('resolveContextTabs — Agile Plan default with a resolved set', () => {
+  it('opens Grid, and Schedule stays one toggle away', () => {
+    const model = resolveContextTabs({
+      ...base,
+      methodology: 'AGILE',
+      resolved: views({ calendar: { visible: false, source: 'methodology' } }),
+    });
+    const plan = model.tabs.find((t) => t.key === 'plan');
+    expect(plan?.to).toBe('/projects/ATL/grid');
+    expect(plan?.toggles.map((t) => t.view)).toEqual(['schedule', 'grid']);
+  });
+
+  it('skips a Grid the server resolved as hidden', () => {
+    const model = resolveContextTabs({
+      ...base,
+      methodology: 'AGILE',
+      resolved: views({ grid: { visible: false, source: 'user' } }),
+    });
+    expect(model.tabs.find((t) => t.key === 'plan')?.to).toBe('/projects/ATL/schedule');
+  });
+});

@@ -8,7 +8,7 @@ import { useToggleComplete } from '@/hooks/useTaskMutations';
 import { toast } from '@/components/Toast';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { EmptyState } from '@/components/EmptyState';
-import { MethodologyEmptyState } from '@/features/shell/MethodologyEmptyState';
+import { AgileScheduleEmptyState } from '../AgileScheduleEmptyState';
 import { MethodologyMismatchBanner } from '@/features/shell/MethodologyMismatchBanner';
 import { ScheduleSeedingState } from '../ScheduleSeedingState';
 import { Button } from '@/components/Button';
@@ -217,26 +217,12 @@ export function MobileSchedule({
         }
       />
     );
-  } else if (tasks.length === 0 && effectiveMethodology === 'AGILE') {
-    // AGILE hides this view's nav entry (methodologyTabs.ts), but the route
-    // stays reachable by direct URL on purpose (issue #2619).
-    body = (
-      <MethodologyEmptyState
-        className="h-full bg-neutral-surface"
-        projectId={projectId}
-        icon={CalendarIcon}
-        title="Schedule isn't part of this project's workflow"
-        description={`This project runs on ${itl.lowerPlural}, not a phase-gated schedule.`}
-        adminHint={`If a full CPM schedule fits better here, switch the methodology in Settings.`}
-        primaryLabel={`Go to ${itl.plural}`}
-        primaryTo={projectId ? `/projects/${projectId}/sprints` : '#'}
-      />
-    );
   } else if (tasks.length === 0 && seeding) {
-    // A template apply is still writing (#3312). After the AGILE branch, which
-    // says this view does not apply at all, and after `error`, which is a real
+    // A template apply is still writing (#3312). After `error`, which is a real
     // failure rather than a wait.
     body = <ScheduleSeedingState />;
+  } else if (tasks.length === 0 && effectiveMethodology === 'AGILE') {
+    body = <AgileScheduleEmptyState projectId={projectId} iterationPlural={itl.plural} />;
   } else if (tasks.length === 0) {
     body = (
       <EmptyState

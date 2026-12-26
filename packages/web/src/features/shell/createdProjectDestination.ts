@@ -43,9 +43,9 @@ import type { CreatedProjectIntent } from './NewProjectModal';
  * - Everything else (import way) → Overview.
  *
  * The AGILE split is not cosmetic. `methodologyTabs.ts` hides the Schedule's nav
- * entry for an AGILE project and `ScheduleView` answers a direct URL with
- * "Schedule isn't part of this project's workflow" (#2619) — so routing every
- * blank create there would trade one wrong landing for a dead end.
+ * entry for an AGILE project and an undated `ScheduleView` there is only an empty
+ * state pointing elsewhere (#2619) — so routing every blank create there would
+ * trade one wrong landing for a dead end.
  *
  * The seeded branches are mutually exclusive by construction: `way` is one of
  * `'template' | 'blank' | 'import'`, so `importCsv`, a template application and

@@ -438,6 +438,9 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
     carriedSearch,
     resolved: viewSet.data?.views,
     allows,
+    // `project` is loaded here (the header renders nothing until it is), so the
+    // Plan tab never retargets under a pointer.
+    methodology: project.effective_methodology,
   });
   return (
     <div className="shrink-0 border-b border-p1-hairline px-3 pt-3 md:px-6 md:pt-4">
