@@ -1,7 +1,10 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { setFeatureFlag } from '@/lib/featureFlags';
+import { WORKSPACE_ADMIN_ROLE } from '@/lib/workspaceRoles';
 import { ShellGate, SHELL_V2_FLAG } from './ShellGate';
 
 vi.mock('@/features/shell/AppShell', () => ({ AppShell: () => <div data-testid="shell-v1" /> }));
@@ -20,16 +23,27 @@ const mockPreload = vi.fn();
 vi.mock('@/lib/routePreload', () => ({
   useRoutePreload: (...args: unknown[]) => mockPreload(...args) as unknown,
 }));
-const mockIsAdmin = vi.fn();
-vi.mock('@/hooks/useIsWorkspaceAdmin', () => ({
-  useIsWorkspaceAdmin: () => mockIsAdmin() as unknown,
-}));
+/** Renders the gate over a cache holding `role`; `undefined` means `/auth/me/` is unresolved. */
+function renderGateAs(path: string, role: number | null | undefined) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (role !== undefined) client.setQueryData(['current-user'], { workspace_role: role });
+  const router = createMemoryRouter([{ path: '*', element: <ShellGate /> }], {
+    initialEntries: [path],
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return client;
+}
+
+const MEMBER = 100;
 
 describe('ShellGate', () => {
   beforeEach(() => {
     localStorage.clear();
     mockPreload.mockReset();
-    mockIsAdmin.mockReset();
     mockEdition.mockReset();
     mockEdition.mockResolvedValue({ edition: 'community', demo_read_only: false });
   });
@@ -85,24 +99,32 @@ describe('ShellGate', () => {
   });
 
   it.each([
-    ['/settings', true, true],
-    ['/settings/health/retention', true, true],
-    ['/settings/trash', false, false],
-    ['/settings/trash', null, false],
-  ])('on %s with workspace admin %s, preloads the settings pages: %s', async (path, admin, on) => {
-    mockIsAdmin.mockReturnValue(admin);
-    renderWithRouter(<ShellGate />, { initialEntries: [path] });
-    await screen.findByTestId('shell-v1');
-    expect(mockPreload).toHaveBeenCalledWith('workspace-settings', on);
-  });
-
-  it.each(['/', '/me/settings/general', '/projects/p1/settings'])(
-    'never asks for the workspace settings pages on %s',
-    async (path) => {
-      mockIsAdmin.mockReturnValue(true);
-      renderWithRouter(<ShellGate />, { initialEntries: [path] });
+    ['/', WORKSPACE_ADMIN_ROLE, true, false],
+    ['/projects/p1/settings', WORKSPACE_ADMIN_ROLE, true, false],
+    ['/settings', WORKSPACE_ADMIN_ROLE, true, true],
+    ['/settings/health/retention', WORKSPACE_ADMIN_ROLE, true, true],
+    ['/', MEMBER, false, false],
+    ['/settings/trash', MEMBER, false, false],
+    ['/', null, false, false],
+    ['/settings/trash', undefined, false, false],
+  ])(
+    'on %s with workspace role %s, preloads the settings page: %s, its sub-pages: %s',
+    async (path, role, page, subPages) => {
+      renderGateAs(path, role);
       await screen.findByTestId('shell-v1');
-      expect(mockPreload).not.toHaveBeenCalledWith('workspace-settings', expect.anything());
+      expect(mockPreload).toHaveBeenLastCalledWith('workspace-settings', subPages);
+      expect(mockPreload).toHaveBeenCalledWith('workspace-admin', page);
+      expect(mockPreload).not.toHaveBeenCalledWith('workspace-admin', !page);
     },
   );
+
+  it('asks once the role arrives, and never fetches it', async () => {
+    const client = renderGateAs('/', undefined);
+    await screen.findByTestId('shell-v1');
+    expect(client.getQueryState(['current-user'])?.fetchStatus).toBe('idle');
+    act(() => {
+      client.setQueryData(['current-user'], { workspace_role: WORKSPACE_ADMIN_ROLE });
+    });
+    await waitFor(() => expect(mockPreload).toHaveBeenCalledWith('workspace-admin', true));
+  });
 });

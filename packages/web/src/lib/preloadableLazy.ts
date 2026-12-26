@@ -15,8 +15,13 @@
 import { lazy, type LazyExoticComponent } from 'react';
 import { importInBackground, withImportRetry } from '@/lib/chunkReload';
 
-/** Which shell must be mounted before a chunk is worth loading in the background. */
-export type PreloadGroup = 'shell' | 'project' | 'program' | 'workspace-settings';
+/** What must be asking before a chunk is worth loading in the background. */
+export type PreloadGroup =
+  | 'shell'
+  | 'project'
+  | 'program'
+  | 'workspace-settings'
+  | 'workspace-admin';
 
 export interface PreloadOptions {
   preload?: PreloadGroup;

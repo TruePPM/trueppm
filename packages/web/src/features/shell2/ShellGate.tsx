@@ -3,7 +3,8 @@ import { matchPath, useLocation } from 'react-router';
 import { hasStoredFlag, useFeatureFlag } from '@/lib/featureFlags';
 import { editionQueryOptions } from '@/hooks/useEdition';
 import { useRoutePreload } from '@/lib/routePreload';
-import { useIsWorkspaceAdmin } from '@/hooks/useIsWorkspaceAdmin';
+import type { CurrentUser } from '@/hooks/useCurrentUser';
+import { WORKSPACE_ADMIN_ROLE } from '@/lib/workspaceRoles';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { AppShell } from '@/features/shell/AppShell';
 import { AppShell2 } from './AppShell2';
@@ -13,11 +14,18 @@ import { SHELL_V2_FLAG } from './shellFlag';
 export { SHELL_V2_FLAG };
 
 /**
- * Asks for the other workspace settings pages, for a workspace admin only. The
- * gate mounts it just while a `/settings` page is open.
+ * Asks for the workspace settings code, for a workspace admin only: the
+ * `/settings` page from anywhere in the app, its sub-pages while a `/settings`
+ * page is open. The role is read from the cached `/auth/me/` answer the app
+ * already holds; this observer is disabled, so it never fetches one, and an
+ * unresolved role asks for nothing.
  */
-function WorkspaceSettingsPreload() {
-  useRoutePreload('workspace-settings', useIsWorkspaceAdmin() === true);
+function WorkspaceSettingsPreload({ onSettings }: { onSettings: boolean }) {
+  const { data: user } = useQuery<CurrentUser>({ queryKey: ['current-user'], enabled: false });
+  const role = user?.workspace_role;
+  const admin = typeof role === 'number' && role >= WORKSPACE_ADMIN_ROLE;
+  useRoutePreload('workspace-admin', admin);
+  useRoutePreload('workspace-settings', admin && onSettings);
   return null;
 }
 
@@ -50,7 +58,7 @@ export function ShellGate() {
   const v2 = flag || (!overridden && edition?.demo_read_only === true);
   return (
     <>
-      {onWorkspaceSettings && <WorkspaceSettingsPreload />}
+      <WorkspaceSettingsPreload onSettings={onWorkspaceSettings} />
       {v2 ? <AppShell2 /> : <AppShell />}
     </>
   );

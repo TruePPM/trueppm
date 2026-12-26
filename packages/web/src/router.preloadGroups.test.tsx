@@ -42,7 +42,7 @@ const V2_ONLY = [
   'RmHome',
   'Board2Page',
 ];
-const V1_ONLY = ['BoardView', 'ProgramListPage'];
+const V1_ONLY = ['BoardView'];
 const WORKSPACE_SETTINGS = [
   'WorkspaceSystemHealthShell',
   'SystemHealthOverviewPage',
@@ -80,6 +80,19 @@ describe('route preload declarations (#5543)', () => {
       .filter(({ options }) => options.preload === 'workspace-settings')
       .map(({ name }) => name);
     expect(grouped.sort()).toEqual([...WORKSPACE_SETTINGS].sort());
+  });
+
+  // The v2 command palette, Work page and PM home link to `/programs` too.
+  it.each([false, true])('loads the Programs page with shell_v2 %s', (flag) => {
+    setFeatureFlag('shell_v2', flag);
+    expect(wanted().has('ProgramListPage')).toBe(true);
+  });
+
+  it('keeps the guarded workspace settings page in the admin-only group', () => {
+    const grouped = declared
+      .filter(({ options }) => options.preload === 'workspace-admin')
+      .map(({ name }) => name);
+    expect(grouped).toEqual(['WorkspaceSettingsPage']);
   });
 
   it('loads the task page with the project tabs', () => {

@@ -22,7 +22,13 @@ export const PRELOAD_STATE_ATTR = 'data-route-preload';
 
 // The pages beside the one being read (a project's or program's tabs, the other
 // workspace settings pages) are a likelier next click than the shell's.
-const PRIORITY: readonly PreloadGroup[] = ['project', 'program', 'workspace-settings', 'shell'];
+const PRIORITY: readonly PreloadGroup[] = [
+  'project',
+  'program',
+  'workspace-settings',
+  'shell',
+  'workspace-admin',
+];
 
 const mounted = new Map<PreloadGroup, number>();
 const attempted = new Set<PreloadEntry>();
@@ -104,8 +110,8 @@ function onOnline(): void {
 /**
  * Asks for a shell's pages to be loaded in the background while it is mounted.
  *
- * @param group What is open: the app shell, a project, a program or the
- *   workspace settings.
+ * @param group What is open (the app shell, a project, a program or the
+ *   workspace settings) or who is signed in (a workspace admin).
  * @param enabled False asks for nothing (e.g. a viewer who cannot use the group).
  */
 export function useRoutePreload(group: PreloadGroup, enabled = true): void {

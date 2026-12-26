@@ -33,6 +33,8 @@ const SHELL: PreloadOptions = { preload: 'shell' };
 const PROJECT: PreloadOptions = { preload: 'project' };
 const PROGRAM: PreloadOptions = { preload: 'program' };
 const WORKSPACE_SETTINGS: PreloadOptions = { preload: 'workspace-settings' };
+// Behind RequireWorkspaceAdmin, so only an admin's session loads it (see ShellGate).
+const WORKSPACE_ADMIN: PreloadOptions = { preload: 'workspace-admin' };
 // A page only one shell version renders (the other redirects) or links to is not
 // loaded for the other version. Read when the chunk's turn comes, not here.
 const isShellV2 = () => isFeatureFlagEnabled(SHELL_V2_FLAG);
@@ -174,10 +176,9 @@ const ConnectedAccountsPage = lazy(
     })),
   SHELL,
 );
-// Linked from the v1 sidebar; the v2 rail goes to `/work` instead.
 const ProgramListPage = lazy(
   () => import('@/features/programs/ProgramListPage').then((m) => ({ default: m.ProgramListPage })),
-  { preload: 'shell', when: () => !isShellV2() },
+  SHELL,
 );
 const HomeRoute = lazy(
   () => import('@/features/shell2/HomeRoute').then((m) => ({ default: m.HomeRoute })),
@@ -300,7 +301,7 @@ const WorkspaceSettingsPage = lazy(
     import('@/features/settings/workspace/WorkspaceSettingsPage').then((m) => ({
       default: m.WorkspaceSettingsPage,
     })),
-  SHELL,
+  WORKSPACE_ADMIN,
 );
 // Redirect shim for the OSS-removed Connections routes (ADR-0076) — kept so
 // external bookmarks don't 404; Enterprise re-injects the hub via the slot registry.
