@@ -13,6 +13,9 @@ A running instance ([Installation](/getting-started/installation/)) and a projec
 methodology is **Agile** or **Hybrid**. A Waterfall project hides Sprints. Check
 **Project settings → Methodology** ([methodology preset](/features/methodology-preset/)).
 
+Check [what TruePPM does not do for agile teams](/overview/what-it-does-not-do/#agile-gaps)
+before you commit a team to it.
+
 ## 1. Build the product backlog
 
 1. Open the project and select the **Backlog** view.

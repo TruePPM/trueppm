@@ -104,6 +104,32 @@ hybrid human/AI scheduling work.
 Buffer management and critical-chain scheduling are planned for the enterprise
 edition after 1.0. The OSS core is CPM plus Monte Carlo.
 
+## Agile gaps
+
+### Definition of Done — not implemented
+
+Stories have a Definition of Ready. There is nothing equivalent for done: no shared
+checklist a team agrees on, and nothing checks one when a task is completed. Designing
+one is tracked in [#2497](https://gitlab.com/trueppm/trueppm/-/issues/2497), in the
+0.6 milestone.
+
+### WIP limits warn, they do not block
+
+The board asks "Move anyway?" before a move that would take a column over its limit,
+and proceeds if you accept. A status change sent through the REST API is not checked
+against the limit. Hard enforcement is tracked in
+[#277](https://gitlab.com/trueppm/trueppm/-/issues/277), in the 0.7 milestone.
+
+### Statuses are fixed
+
+Board columns can be renamed, but the set of statuses cannot be extended and there are
+no transition rules. See [Workflow](#workflow--six-fixed-task-statuses).
+
+### No per-epic forecast
+
+The [backlog forecast](/features/product-backlog/#backlog-forecast) covers the whole
+committed backlog, not a single epic.
+
 ## Cost and earned value — not present
 
 There is no cost model. No resource rates, no budgets, no actual-cost tracking, no
