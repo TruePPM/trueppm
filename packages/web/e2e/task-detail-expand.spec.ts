@@ -6,7 +6,7 @@
  * registry-driven sections with a back link to the schedule.
  */
 import { test, expect, type Page } from './fixtures/coverage';
-import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setupAuth, setupApiMocks, setupCatchAll, holdRoute } from './fixtures';
 
 const PROJECT_ID = 'e2e-expand-0000-0000-0000-000000000013';
 const TASK_ID = 'exp1';
@@ -263,14 +263,18 @@ test.describe('Task page over the slim Schedule bootstrap (#3382)', () => {
   }) => {
     // Hold the full list back so the Schedule really paints from the slim rows first
     // (an instant mock would land before the bootstrap and it would be skipped).
-    await page.route('**/api/v1/tasks/**', async (route) => {
-      const url = new URL(route.request().url());
-      if (route.request().method() === 'GET' && url.pathname.endsWith('/api/v1/tasks/')) {
-        await new Promise((resolve) => setTimeout(resolve, 1_500));
-      }
-      await route.fallback();
-    });
-    const drawer = await openDrawer(page);
+    // The pattern matches the list only, not `/tasks/{id}/`.
+    const releaseList = await holdRoute(page, /\/api\/v1\/tasks\/(\?.*)?$/);
+    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+    const grid = page.getByRole('treegrid', { name: 'Item list' });
+    await grid.getByRole('button', { name: 'Open properties for Foundation' }).click();
+    // The slot waits on the full row, which proves the click landed on a slim paint.
+    await expect(page.getByRole('complementary', { name: 'Task detail' })).toContainText(
+      'Loading task…',
+    );
+    releaseList();
+    const drawer = page.getByRole('dialog', { name: /Foundation/ }).first();
+    await expect(drawer).toBeVisible();
     expect(bootstrapReads).toBe(1);
     await drawer.getByRole('button', { name: 'Expand to full page' }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/tasks/${TASK_ID}`));

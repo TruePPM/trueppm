@@ -44,3 +44,26 @@ export async function delayRoute(
     await route.fallback();
   });
 }
+
+/**
+ * Hold matching responses until the spec releases them.
+ *
+ * Use this, not {@link delayRoute}, when an assertion after the response has a
+ * time limit (#5538). A page can read one endpoint more than once in series (the
+ * Schedule reads `/tasks/` twice against the page-number mock), so a fixed delay
+ * is charged once per read, out of that limit. A gate charges nothing.
+ *
+ * Registration order and `fallback()` behave as in {@link delayRoute}. Returns
+ * the release function: held requests continue, later ones are not held.
+ */
+export async function holdRoute(page: Page, urlPattern: string | RegExp): Promise<() => void> {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(urlPattern, async (route) => {
+    await released;
+    await route.fallback();
+  });
+  return release;
+}

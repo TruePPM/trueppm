@@ -26,6 +26,7 @@ import {
   setupCatchAll,
   setupScheduleDisplayOptions,
   useFullToolbar,
+  holdRoute,
 } from './fixtures';
 
 const FIXTURE_PROJECT_ID = 'e2e-phase-00000000-0000-0000-0000-000000001754';
@@ -482,21 +483,18 @@ test.describe('Phase-in-waiting hint layout (#3057)', () => {
       ],
     });
 
-    // Hold the tasks answer back so ScheduleView is guaranteed to mount and run its
-    // effects first. That ordering is what a cold load looks like on a real network,
-    // and it is the state the cleanup effect used to read as "these rows are gone" —
-    // deleting the remembered set and persisting the deletion, so nothing restored it
-    // when the tasks did land. Registered after setupApiMocks so it wins the match and
-    // falls through to the fixture handler.
+    // Hold the tasks answer until ScheduleView has mounted without it. That is what
+    // a cold load looks like on a real network, and it is the state the cleanup
+    // effect used to read as "these rows are gone" — deleting the remembered set and
+    // persisting the deletion, so nothing restored it when the tasks did land.
+    // Registered after setupApiMocks so it wins the match and falls through to the
+    // fixture handler.
     //
     // Deliberately deterministic rather than load-dependent: the layout test above
     // exercises the same code path only when a contended runner happens to lose the
     // race (12/40 at --workers=12 before the guard), which is how this shipped
     // unnoticed for five days and then red main twice in one afternoon.
-    await page.route('**/api/v1/tasks/**', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      await route.fallback();
-    });
+    const releaseTasks = await holdRoute(page, '**/api/v1/tasks/**');
 
     await page.addInitScript(
       ([key, ids]: [string, string[]]) => {
@@ -509,6 +507,12 @@ test.describe('Phase-in-waiting hint layout (#3057)', () => {
     );
 
     await page.goto(BASE_URL);
+    // The skeleton is ScheduleView's own early return, so it proves a commit with no
+    // rows. React runs that commit's effects before it renders the next update, so
+    // the cleanup effect has seen the empty state before any render sees the rows.
+    await expect(page.getByRole('status', { name: 'Loading Schedule' })).toBeVisible();
+    releaseTasks();
+
     const grid = page.getByRole('treegrid', { name: 'Item list' });
     await expect(grid.getByTestId('phase-in-waiting-hint')).toBeVisible();
   });
