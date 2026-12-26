@@ -104,6 +104,7 @@ import pytest
 
 from trueppm_scheduler import (
     Calendar,
+    ContributionKind,
     Dependency,
     DependencyType,
     InvalidScheduleInput,
@@ -1182,3 +1183,35 @@ def test_a_milestones_total_float_is_measured_between_its_instants(
     assert (milestone.early_start, milestone.late_start) == (MON, date(2026, 1, 7))
     assert derive_value(project, "M", Quantity.TOTAL_FLOAT, result).value == 2
     assert seen == [(date(2026, 1, 6), date(2026, 1, 8))]
+
+
+@pytest.mark.parametrize(
+    ("lag", "imposed", "added", "late_day", "binding"),
+    [
+        # At -2 the raw bound is Saturday the 17th, snapped to Monday.
+        (-2, date(2026, 1, 19), 2, 14, ContributionKind.DURATION_FROM_LATE_FINISH),
+        (-1, date(2026, 1, 16), 0, 14, ContributionKind.DURATION_FROM_LATE_FINISH),
+        (0, date(2026, 1, 15), 0, 14, ContributionKind.DURATION_FROM_LATE_FINISH),
+        (1, date(2026, 1, 14), 0, 14, ContributionKind.SUCCESSOR_SF),
+        (2, date(2026, 1, 13), 0, 13, ContributionKind.SUCCESSOR_SF),
+    ],
+)
+def test_an_sf_term_counts_only_the_days_the_calendar_added(
+    lag: int, imposed: date, added: int, late_day: int, binding: ContributionKind
+) -> None:
+    # A (1d) -SF-> B (5d), beside an 8d tail. The link's own extra day (#4145) is
+    # part of the raw bound, so it is not reported as a calendar snap (#5571). The
+    # late dates and the binding term stay the engine's.
+    project = _project(
+        [_task("a", 1), _task("b", 5), _task("c", 8)],
+        [_dep("a", "b", DependencyType.SF, lag)],
+    )
+    result = schedule(project)
+    derivation = derive_value(project, "a", Quantity.LATE_START, result)
+    term = next(c for c in derivation.contributions if c.source_task_id == "b")
+    assert (term.imposed_date, term.calendar_days_added) == (imposed, added)
+    late = next(t for t in result.tasks if t.id == "a")
+    day = date(2026, 1, late_day)
+    assert (late.late_start, late.late_finish, derivation.value) == (day, day, day.isoformat())
+    assert derivation.binding is not None
+    assert derivation.binding.kind == binding
