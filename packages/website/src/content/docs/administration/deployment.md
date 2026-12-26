@@ -1100,6 +1100,10 @@ Then edit `.env` and fill in all required values:
 ```bash
 # Required minimums — see .env.example for full list
 DOMAIN=trueppm.example.com
+# Hosts the API answers to. The shipped example host in .env.example is not yours,
+# so a request for your real domain gets a 400 until you replace it. Keep the two
+# loopback entries: the api container's healthcheck calls http://localhost:8000.
+ALLOWED_HOSTS=trueppm.example.com,localhost,127.0.0.1
 TLS_MODE=letsencrypt
 CERTBOT_EMAIL=ops@example.com
 # SECRET_KEY is left EMPTY here on purpose — init-prod.sh generates one and
@@ -1133,10 +1137,12 @@ APP_VERSION=<version>
 
 :::caution[Three values the API refuses to start without]
 `SECRET_KEY`, `INTEGRATION_ENCRYPTION_KEY`, and an attachment-storage choice are
-each enforced at import time, not on first use. Omitting any one of them
-crash-loops the `api` container with a `Refusing to start:` message naming the
-missing value — check `docker compose -f docker-compose.prod.yml logs api` if the
-stack does not come up.
+each enforced at import time, not on first use. Omitting one fails the `api-init`
+container, which `api` waits for, with a `Refusing to start:` message naming the
+missing value — check `docker compose -f docker-compose.prod.yml logs api-init`
+if the stack does not come up. From 0.5, `init-prod.sh` will generate `SECRET_KEY`
+and `INTEGRATION_ENCRYPTION_KEY` when they are empty, so only the storage choice
+is yours to make.
 
 On the local-disk option: this stack runs the `api` container with a read-only
 root filesystem, and from 0.4 it mounts a named `media` volume at

@@ -73,7 +73,7 @@ load_env_file .env
 upsert_env_var() {
   local key="$1" value="$2" tmp
   tmp="$(mktemp)"
-  grep -v -E "^[[:space:]]*${key}=" .env > "${tmp}" || true
+  grep -v -E "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*[=:]" .env > "${tmp}" || true
   printf '%s=%s\n' "${key}" "${value}" >> "${tmp}"
   cat "${tmp}" > .env
   rm -f "${tmp}"
@@ -130,6 +130,59 @@ reject_placeholder() {
 
 _TOKEN_GEN='python3 -c "import secrets; print(secrets.token_urlsafe(50))"'
 
+# Every assignment of KEY in .env, one parsed value per line, in file order: the
+# `export KEY=` and `KEY: value` spellings load_env_file skips are included, and
+# so are empty ones. The script's own environment is not consulted, because a
+# variable that is only exported in your shell never reaches a container through
+# env_file.
+env_file_values() {
+  local key="$1" line value re
+  re="^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*[=:](.*)$"
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ $re ]] || continue
+    value="${BASH_REMATCH[2]}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    case "$value" in
+      \"*) value="${value#\"}"; value="${value%%\"*}" ;;
+      \'*) value="${value#\'}"; value="${value%%\'*}" ;;
+      \#*) value="" ;;
+      *) value="${value%%[[:space:]]#*}"
+         value="${value%"${value##*[![:space:]]}"}" ;;
+    esac
+    printf '%s\n' "$value"
+  done < .env
+}
+
+# The value Compose will hand the containers for KEY: the last assignment.
+env_file_value() {
+  local last
+  last="$(env_file_values "$1" | tail -n 1)"
+  printf '%s' "$last"
+}
+
+# The last NON-EMPTY value of KEY, or nothing. A secret is generated only when
+# this is empty: judging by the last line alone would treat a real value that
+# sits above a blank `KEY=` (a filled .env.example with the shipped line still
+# at the bottom) as unset, and the rewrite would delete it.
+env_file_nonempty_value() {
+  local v
+  v="$(env_file_values "$1" | grep -v '^$' | tail -n 1 || true)"
+  printf '%s' "$v"
+}
+
+# A real value exists but the last assignment is empty, so Compose would hand
+# the container an empty one. Collapse to a single line holding the real value
+# and say so; the value itself is never printed.
+heal_duplicate_env_var() {
+  local key="$1" real
+  real="$(env_file_nonempty_value "${key}")"
+  [[ -n "${real}" && -z "$(env_file_value "${key}")" ]] || return 0
+  upsert_env_var "${key}" "${real}"
+  echo "NOTE: ${key} was assigned more than once in .env, with an empty line last."
+  echo "  Kept the value you set and removed the duplicates."
+}
+
 # SECRET_KEY is GENERATED when absent or empty, and only then. It is the one
 # secret here with no external coupling: rotating it invalidates sessions and
 # issued JWTs but nothing persisted, so minting one on first run is safe.
@@ -137,6 +190,11 @@ _TOKEN_GEN='python3 -c "import secrets; print(secrets.token_urlsafe(50))"'
 # inverted — by the time this script runs a second time the datastore volumes may
 # already hold the old credential, and silently minting a new one would lock the
 # stack out of its own database.
+if [[ -z "${SECRET_KEY:-}" && -n "$(env_file_nonempty_value SECRET_KEY)" ]]; then
+  SECRET_KEY="$(env_file_nonempty_value SECRET_KEY)"
+  heal_duplicate_env_var SECRET_KEY
+  export SECRET_KEY
+fi
 if [[ -z "${SECRET_KEY:-}" ]]; then
   if ! command -v python3 >/dev/null 2>&1; then
     echo "ERROR: SECRET_KEY is empty and python3 is not available to generate one." >&2
@@ -159,34 +217,13 @@ for _cred in DB_PASSWORD REDIS_PASSWORD; do
 done
 unset _cred
 
-# The value Compose will hand the containers for KEY: the last assignment in
-# .env, including the `export KEY=` and `KEY: value` spellings load_env_file
-# skips. The script's own environment is not consulted, because a variable that
-# is only exported in your shell never reaches a container through env_file.
-env_file_value() {
-  local key="$1" line value="" re
-  re="^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*[=:](.*)$"
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    [[ "$line" =~ $re ]] || continue
-    value="${BASH_REMATCH[2]}"
-    value="${value#"${value%%[![:space:]]*}"}"
-    case "$value" in
-      \"*) value="${value#\"}"; value="${value%%\"*}" ;;
-      \'*) value="${value#\'}"; value="${value%%\'*}" ;;
-      \#*) value="" ;;
-      *) value="${value%%[[:space:]]#*}"
-         value="${value%"${value##*[![:space:]]}"}" ;;
-    esac
-  done < .env
-  printf '%s' "$value"
-}
-
 # INTEGRATION_ENCRYPTION_KEY is GENERATED when .env holds no value, and only
 # then: it encrypts stored integration credentials, so replacing an existing one
 # would make them unreadable. A Fernet key is 32 random bytes, URL-safe base64,
 # which needs only the standard library. It is never printed.
-if [[ -z "$(env_file_value INTEGRATION_ENCRYPTION_KEY)" ]]; then
+if [[ -n "$(env_file_nonempty_value INTEGRATION_ENCRYPTION_KEY)" ]]; then
+  heal_duplicate_env_var INTEGRATION_ENCRYPTION_KEY
+else
   if ! command -v python3 >/dev/null 2>&1; then
     echo "ERROR: INTEGRATION_ENCRYPTION_KEY is empty and python3 is not available to generate one." >&2
     echo "  Set it in .env to 32 random bytes, URL-safe base64 encoded." >&2

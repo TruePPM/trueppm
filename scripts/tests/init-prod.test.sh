@@ -125,6 +125,45 @@ STUB_UP_FAILS=1 run "$D"
 grep -q 'docker compose -f docker-compose.prod.yml logs api-init' "$D/out"; check "names the api-init log command" $?
 if grep -q 'Stack started' "$D/out"; then r=1; else r=0; fi; check "does not claim the stack started" "$r"
 
+echo "Case 7: a real key next to an empty assignment is never lost"
+# The shipped .env.example carries an empty INTEGRATION_ENCRYPTION_KEY= line, so a
+# real key pasted elsewhere in the file makes two assignments. Compose uses the
+# last one; the script must keep the real value either way.
+dup() { # dup <name> <real-line> <empty-line> <real-first|real-last> <expect-note yes|no>
+  D="$TMP/dup"; rm -rf "$D"; mkinstall "$D"; set_env "$D" TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE true
+  grep -v -E '^[[:space:]]*(export[[:space:]]+)?INTEGRATION_ENCRYPTION_KEY[[:space:]]*[=:]' "$D/.env" > "$D/e"
+  if [[ "$4" == real-first ]]; then printf '%s\n%s\n' "$2" "$3" > "$D/pair"; else printf '%s\n%s\n' "$3" "$2" > "$D/pair"; fi
+  cat "$D/pair" "$D/e" > "$D/.env"
+  run "$D"
+  local live
+  live="$(grep -E '^[[:space:]]*(export[[:space:]]+)?INTEGRATION_ENCRYPTION_KEY[[:space:]]*[=:]' "$D/.env")"
+  [[ "$rc" -eq 0 ]]; check "$1: exits 0" $?
+  grep -qF -- 'operator-key' <<<"$live"; check "$1: the real key survives" $?
+  # Compose reads the last assignment, so it must not be the empty one.
+  [[ "$(tail -n 1 <<<"$live")" == *operator-key* ]]; check "$1: the last assignment holds the key" $?
+  if grep -q 'Generated INTEGRATION_ENCRYPTION_KEY' "$D/out"; then r=1; else r=0; fi
+  check "$1: nothing is generated over it" "$r"
+  if grep -qF -- 'operator-key' "$D/out"; then r=1; else r=0; fi
+  check "$1: the key is never printed" "$r"
+  if [[ "$5" == yes ]]; then grep -q 'assigned more than once' "$D/out"; check "$1: the duplicate is named" $?; fi
+}
+dup "real above blank" 'INTEGRATION_ENCRYPTION_KEY=operator-key' 'INTEGRATION_ENCRYPTION_KEY=' real-first yes
+dup "real below blank" 'INTEGRATION_ENCRYPTION_KEY=operator-key' 'INTEGRATION_ENCRYPTION_KEY=' real-last no
+dup "quoted above blank" 'INTEGRATION_ENCRYPTION_KEY="operator-key"' 'INTEGRATION_ENCRYPTION_KEY=' real-first yes
+dup "export above blank" 'export INTEGRATION_ENCRYPTION_KEY=operator-key' 'INTEGRATION_ENCRYPTION_KEY=' real-first yes
+dup "colon above blank" 'INTEGRATION_ENCRYPTION_KEY: operator-key' 'INTEGRATION_ENCRYPTION_KEY=' real-first yes
+dup "real above colon blank" 'INTEGRATION_ENCRYPTION_KEY=operator-key' 'INTEGRATION_ENCRYPTION_KEY:' real-first yes
+
+echo "Case 8: a real SECRET_KEY above an empty one is kept"
+D="$TMP/skdup"; mkinstall "$D"; set_env "$D" TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE true
+grep -v '^SECRET_KEY=' "$D/.env" > "$D/e"
+OPERATOR_SK="operator-secret-$(printf '%s' 0123456789 0123456789 abcdef | tr -d ' ')"
+{ echo "SECRET_KEY=${OPERATOR_SK}"; cat "$D/e"; echo 'SECRET_KEY='; } > "$D/.env"
+run "$D"
+[[ "$rc" -eq 0 && "$(value_of "$D" SECRET_KEY)" == "$OPERATOR_SK" ]]
+check "the real SECRET_KEY is the one left in .env" $?
+if grep -q 'Generated SECRET_KEY' "$D/out"; then r=1; else r=0; fi; check "no SECRET_KEY is generated" "$r"
+
 echo
 echo "init-prod.test.sh: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
