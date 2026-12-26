@@ -1073,22 +1073,24 @@ for (const shell of ['v2', 'v1'] as const) {
         });
       }
 
-      test('no other route clips content', async ({ page }) => {
-        test.setTimeout(180_000);
-        const reads = trackFailedReads(page);
-        for (const path of OTHER) {
+      // One test per route: a single walk over every route shares one timeout, and
+      // outgrows it on a loaded CI runner without any page being slow.
+      for (const path of OTHER) {
+        test(`clips nothing on ${path.replace(BASE, '<project>').replace(GID, '<program>')}`, async ({
+          page,
+        }) => {
+          const reads = trackFailedReads(page);
           await page.goto(path);
           await expect(page.getByRole('main').first()).toBeVisible();
           await page.waitForLoadState('networkidle');
-          // Soft, so one run names every route with a failing read.
-          expect.soft(reads.take(), `failed reads on ${path}`).toEqual([]);
+          expect(reads.take(), `failed reads on ${path}`).toEqual([]);
           await expectNoNotFoundPage(page, path);
           if (FULL_PAGE.includes(path)) {
             await expect.poll(() => scrollRoom(page), { message: path }).toBeGreaterThan(0);
           }
           await expectNothingClipped(page, path);
-        }
-      });
+        });
+      }
     });
   }
 }
@@ -1129,8 +1131,10 @@ test.describe('page scroll behavior, shell v2', () => {
     await expect.poll(async () => Math.abs((await header.boundingBox())!.y - top)).toBeLessThan(2);
   });
 
-  test('a page that owns its scroller gives the shell nothing to scroll', async ({ page }) => {
-    for (const view of ['schedule', 'grid', 'today', 'calendar', 'risk', 'settings']) {
+  for (const view of ['schedule', 'grid', 'today', 'calendar', 'risk', 'settings']) {
+    test(`a page that owns its scroller gives the shell nothing to scroll: ${view}`, async ({
+      page,
+    }) => {
       await page.goto(`${BASE}/${view}`);
       await expect(page.getByRole('main')).toBeVisible();
       await page.waitForLoadState('networkidle');
@@ -1138,8 +1142,8 @@ test.describe('page scroll behavior, shell v2', () => {
       await expect
         .poll(() => body.evaluate((el) => el.scrollHeight - el.clientHeight), { message: view })
         .toBeLessThanOrEqual(1);
-    }
-  });
+    });
+  }
 
   test('the keyboard can focus the scroll region and page through it', async ({ page }) => {
     await page.goto(`${BASE}/overview`);
