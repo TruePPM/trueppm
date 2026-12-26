@@ -1,6 +1,7 @@
 ---
 title: Assets
 description: A single Assets surface that aggregates every task's files and external links across a project — or across a program's projects — into one newest-first, filterable feed. Answer "what specs, PRs, and reference docs exist here?" without opening tasks one at a time.
+documentedFor: "0.5"
 ---
 
 **Assets** is for a PM, Scrum Master, or anyone on the team who needs to find
@@ -31,6 +32,23 @@ tasks one at a time.
 Program Assets is deliberately scoped to a single program's projects. Rolling
 assets up *across* programs, at the portfolio level, is an Enterprise concern and
 is out of scope for the community edition.
+
+## My Assets
+
+**My Assets** (`/me/assets`) lists the files and links on tasks assigned to you,
+across every project you can read. It shows only your own tasks' assets; there
+is no way to open another person's list.
+
+:::note[Ships in 0.5]
+In the current release, open it from **My Assets** in the sidebar. From 0.5 you
+can also get there two more ways, which work whether or not your shell has that
+sidebar entry:
+
+- the **My Assets** link in the header of [My Work](/features/my-work/), on a
+  phone or a desktop;
+- the [command palette](/features/interface/#the-command-palette-k): search for
+  **My Assets**, or for *files*, *links*, *attachments* or *documents*.
+:::
 
 ## Reading the feed
 

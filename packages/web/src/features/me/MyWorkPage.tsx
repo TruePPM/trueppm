@@ -30,7 +30,7 @@
  * with header ``X-Source: my_work`` (see ``useMyWorkStatusUpdate``).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { type MyWorkGroup, type MyWorkTask, type MyWorkExternalItem } from '@/hooks/useMyWork';
 import { useTimeRollup } from '@/hooks/useTimeEntry';
 import { useMyWorkWithOfflineSnapshot } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
@@ -328,6 +328,14 @@ export function MyWorkPage() {
           >
             {dateChip(now)}
           </span>
+          {/* Your files and links across projects (#5568). Lives in the header so
+              it is there in the loading, error and empty states too. */}
+          <Link
+            to="/me/assets"
+            className="inline-flex min-h-11 items-center rounded-control px-1 md:-my-2 text-sm font-medium text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+          >
+            My Assets
+          </Link>
         </div>
       </header>
 

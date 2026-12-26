@@ -127,6 +127,12 @@ while you are in that project), and disappears once you type.
 - **Run actions** in context.
 
 :::note[Ships in 0.5]
+The palette will list **My Assets**, the files and links on your own tasks. You
+can also find it by searching for *files*, *links*, *attachments* or *documents*.
+See [My Assets](/features/assets/#my-assets).
+:::
+
+:::note[Ships in 0.5]
 **Log time on your last task** is not in the current release. It lands in 0.5: the palette
 will offer a **Log time on *\<task name\>*** action whenever you have opened a task
 and you are a Member or above on its project (Viewers never see it). Pick it and the

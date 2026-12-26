@@ -305,6 +305,16 @@ function buildJumps(
 ): CommandItem[] {
   const jumps: CommandItem[] = [
     { id: 'jump:my-work', label: 'My Work', group: 'jump', tag: 'View', run: go('/me/work') },
+    // The cross-project files-and-links page (#5568). Shell v2 has no rail row for
+    // it, so this and the My Work header link are its in-app routes.
+    {
+      id: 'jump:my-assets',
+      label: 'My Assets',
+      group: 'jump',
+      tag: 'View',
+      keywords: 'files links attachments documents assets',
+      run: go('/me/assets'),
+    },
     {
       id: 'jump:inbox',
       label: 'Notifications',
