@@ -185,6 +185,7 @@ async def test_server_registers_read_tool_surface(settings: Settings) -> None:
         "get_sprint_burndown",
         "get_sprint_close_request",
         "list_my_work",
+        "list_my_assets",
         "list_programs",
         "get_program_health",
         "list_program_backlog",

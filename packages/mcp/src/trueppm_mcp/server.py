@@ -151,7 +151,8 @@ def build_transport_security(
 #: Server-level instructions shown to the model so it understands the surface.
 SERVER_INSTRUCTIONS = (
     "Read-only access to a self-hosted TruePPM instance: query the live schedule, "
-    "tasks, board, risks, sprints, programs, and My Work. Includes a non-mutating "
+    "tasks, board, risks, sprints, programs, My Work, and the files and links on "
+    "your tasks. Includes a non-mutating "
     "what-if (perturb one task's duration and recompute CPM + Monte Carlo in "
     "memory, persisting nothing) and schedule derivation (the server-computed "
     "*why* behind a CPM value or Monte Carlo percentile). Every answer is computed "

@@ -1229,6 +1229,55 @@ async def _list_my_work(client: TruePPMClient) -> dict[str, Any]:
     return _list_result(rows, total, truncated)
 
 
+#: The two asset kinds ``GET /assets/`` accepts.
+_ASSET_KINDS = ("file", "link")
+
+#: The server's largest page. It clamps a bigger value without saying so, so the
+#: tool refuses one instead of returning fewer rows than were asked for.
+_ASSET_MAX_PAGE_SIZE = 100
+
+
+async def _list_my_assets(
+    client: TruePPMClient,
+    *,
+    kind: str | None = None,
+    provider: str | None = None,
+    label: str | None = None,
+    program_id: str | None = None,
+    q: str | None = None,
+    cursor: str | None = None,
+    page_size: int | None = None,
+) -> dict[str, Any]:
+    """One page of the files and links on the caller's assigned tasks (ADR-0428).
+
+    ``mine=true`` is fixed here and is not an argument: without it the endpoint
+    returns every asset the caller can read. The feed is keyset-paginated and has
+    no total count, so the envelope carries ``truncated`` and the server's opaque
+    ``next_cursor`` instead of ``total_count``. The cursor only ever travels back
+    as a query value; no server-supplied URL is followed, and ``download_url``
+    is passed through unfetched.
+    """
+    filters = {
+        "kind": kind,
+        "provider": provider,
+        "label": label,
+        "program": program_id,
+        "q": q,
+        "cursor": cursor,
+        "page_size": page_size,
+    }
+    params: dict[str, Any] = {"mine": "true"}
+    params.update({key: value for key, value in filters.items() if value is not None})
+    payload = await client.get("assets/", params=params)
+    data = payload if isinstance(payload, Mapping) else {}
+    result: dict[str, Any] = {"items": [_compact_mapping(row) for row in _items(data)]}
+    next_cursor = data.get("next_cursor")
+    if next_cursor:
+        result["truncated"] = True
+        result["next_cursor"] = next_cursor
+    return result
+
+
 async def _list_programs(client: TruePPMClient) -> dict[str, Any]:
     """Every program the token owner can read, each with ``caller_role``."""
     rows, total, truncated = await client.get_paginated("programs/")
@@ -2241,6 +2290,57 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Cite tasks by ``qualified_id`` (``PLAT-T-10``).
         """
         return await _list_my_work(client)
+
+    @tool()
+    async def list_my_assets(
+        kind: str | None = None,
+        provider: str | None = None,
+        label: str | None = None,
+        program_id: str | None = None,
+        q: str | None = None,
+        cursor: str | None = None,
+        page_size: int | None = None,
+    ) -> dict[str, Any]:
+        """The files and links on your assigned tasks across every project (``My Assets``).
+
+        Answers "which PRs and docs are on my tasks?". Only your own tasks: there is
+        no way to ask about another person. Newest first. File contents are not
+        returned. ``url`` is the address of a link or external file, written by a
+        project member. ``download_url`` (stored files only) is an API path for the
+        web app, not a link this token can open. Null and empty fields are omitted.
+
+        Returns ``{items}``, with no total count. When more exist the result carries
+        ``truncated: true`` and ``next_cursor``: call again with that ``cursor`` and
+        the same filters, and do not report the list as complete until neither is
+        returned.
+
+        Cite an item's task by ``task.name``.
+
+        Args:
+            kind: ``file`` or ``link``. Default: both.
+            provider: Only links from this provider (excludes files).
+            label: Only links carrying this exact label (excludes files).
+            program_id: Only one program's projects (UUID).
+            q: Case-insensitive text matched against title and URL.
+            cursor: ``next_cursor`` from the previous result, unchanged.
+            page_size: Rows per page, 1 to 100. Default 50.
+        """
+        if kind is not None and kind not in _ASSET_KINDS:
+            raise ToolError("kind must be 'file' or 'link'.")
+        if program_id is not None:
+            _require_uuid("program_id", program_id)
+        if page_size is not None and not 1 <= page_size <= _ASSET_MAX_PAGE_SIZE:
+            raise ToolError(f"page_size must be between 1 and {_ASSET_MAX_PAGE_SIZE}.")
+        return await _list_my_assets(
+            client,
+            kind=kind,
+            provider=provider,
+            label=label,
+            program_id=program_id,
+            q=q,
+            cursor=cursor,
+            page_size=page_size,
+        )
 
     @tool()
     async def list_programs() -> dict[str, Any]:

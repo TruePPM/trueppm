@@ -20,6 +20,8 @@ from typing import Any
 
 import httpx
 import pytest
+from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 
 from tests.conftest import SAMPLE_API_URL
 from trueppm_mcp.client import ApiError, AuthError, TruePPMClient
@@ -55,6 +57,7 @@ from trueppm_mcp.tools import (
     _list_baselines,
     _list_calendars,
     _list_dependencies,
+    _list_my_assets,
     _list_my_work,
     _list_phases,
     _list_program_backlog,
@@ -1545,6 +1548,155 @@ async def test_list_my_work_compacts_rows(settings: Settings) -> None:
         "items": [{"id": "t-1", "name": "Mine", "due": "2026-07-05"}],
         "total_count": 1,
     }
+
+
+def _asset_server(settings: Settings, route: RouteValue) -> tuple[FastMCP, TruePPMClient]:
+    client = _client(settings, {"assets/": route})
+    return build_server(client), client
+
+
+async def _call_assets(server: FastMCP, **args: object) -> Any:
+    tool = server._tool_manager.get_tool("list_my_assets")
+    assert tool is not None
+    return await tool.fn(**args)
+
+
+async def test_list_my_assets_happy_path_sends_mine_and_compacts(settings: Settings) -> None:
+    seen: list[dict[str, str]] = []
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        row = {
+            "kind": "link",
+            "id": "a-1",
+            "title": "PR 12",
+            "url": "https://git.example.test/pr/12",
+            "download_url": None,
+            "labels": [],
+            "task": {"id": "t-1", "name": "Pour slab"},
+        }
+        return _json({"results": [row], "next_cursor": None})
+
+    async with _client(settings, {"assets/": route}) as client:
+        result = await _list_my_assets(client)
+    assert seen == [{"mine": "true"}]
+    assert result == {
+        "items": [
+            {
+                "kind": "link",
+                "id": "a-1",
+                "title": "PR 12",
+                "url": "https://git.example.test/pr/12",
+                "task": {"id": "t-1", "name": "Pour slab"},
+            }
+        ]
+    }
+
+
+async def test_list_my_assets_forwards_every_filter(settings: Settings) -> None:
+    seen: list[dict[str, str]] = []
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return _json({"results": [], "next_cursor": None})
+
+    server, client = _asset_server(settings, route)
+    async with client:
+        await _call_assets(
+            server,
+            kind="link",
+            provider="github",
+            label="design",
+            program_id="123e4567-e89b-12d3-a456-426614174004",
+            q="slab",
+            page_size=5,
+        )
+    assert seen == [
+        {
+            "mine": "true",
+            "kind": "link",
+            "provider": "github",
+            "label": "design",
+            "program": "123e4567-e89b-12d3-a456-426614174004",
+            "q": "slab",
+            "page_size": "5",
+        }
+    ]
+
+
+async def test_list_my_assets_pages_with_the_opaque_cursor(settings: Settings) -> None:
+    """A second page is reachable, and a URL-shaped cursor stays a query value."""
+    hostile = "https://evil.example.test/x?mine=false"
+    seen: list[httpx.URL] = []
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url)
+        first = "cursor" not in request.url.params
+        return _json(
+            {
+                "results": [{"id": "a-1" if first else "a-2"}],
+                "next_cursor": hostile if first else None,
+            }
+        )
+
+    server, client = _asset_server(settings, route)
+    async with client:
+        first = await _call_assets(server)
+        second = await _call_assets(server, cursor=first["next_cursor"])
+    assert first == {"items": [{"id": "a-1"}], "truncated": True, "next_cursor": hostile}
+    assert second == {"items": [{"id": "a-2"}]}
+    assert seen[1].host == seen[0].host
+    assert seen[1].path == seen[0].path
+    assert dict(seen[1].params) == {"mine": "true", "cursor": hostile}
+
+
+async def test_list_my_assets_empty(settings: Settings) -> None:
+    async with _client(settings, {"assets/": _json({"results": [], "next_cursor": None})}) as c:
+        assert await _list_my_assets(c) == {"items": []}
+
+
+async def test_list_my_assets_has_no_mine_argument(settings: Settings) -> None:
+    """A caller passing ``mine=false`` cannot widen the read past their own tasks."""
+    seen: list[dict[str, str]] = []
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return _json({"results": [], "next_cursor": None})
+
+    server, client = _asset_server(settings, route)
+    async with client:
+        await server.call_tool("list_my_assets", {"mine": False})
+    assert seen == [{"mine": "true"}]
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ({"kind": "folder"}, "kind must be 'file' or 'link'"),
+        ({"kind": ""}, "kind must be 'file' or 'link'"),
+        ({"program_id": "../projects"}, "program_id must be a UUID"),
+        ({"page_size": 0}, "page_size must be between 1 and 100"),
+        ({"page_size": 101}, "page_size must be between 1 and 100"),
+    ],
+)
+async def test_list_my_assets_refuses_bad_input_before_any_request(
+    settings: Settings, args: dict[str, object], message: str
+) -> None:
+    def route(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"request sent: {request.url}")
+
+    server, client = _asset_server(settings, route)
+    async with client:
+        with pytest.raises(ToolError, match=message):
+            await server.call_tool("list_my_assets", args)
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_list_my_assets_surfaces_a_refused_token(settings: Settings, status: int) -> None:
+    server, client = _asset_server(settings, httpx.Response(status, json={"detail": "no"}))
+    async with client:
+        with pytest.raises(ToolError, match=f"HTTP {status}"):
+            await server.call_tool("list_my_assets", {})
 
 
 async def test_list_programs_surfaces_caller_role(settings: Settings) -> None:

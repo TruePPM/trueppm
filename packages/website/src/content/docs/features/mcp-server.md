@@ -24,7 +24,8 @@ The `get_schedule_driving_chain` tool and the endpoint behind it
 ([`GET /api/v1/projects/{id}/schedule/driving-chain/`](/api/reference/scheduling/#driving-chain-feasibility-and-bug-report-export)) ship in 0.5. In 0.4,
 assemble a chain by calling `get_schedule_derivation` once per hop — each call is
 a full CPM pass, and a chain rebuilt from stored dependencies misses links that
-run through a summary task. Every other tool on this page is in 0.4.
+run through a summary task. Other tools marked as planned for or shipping in 0.5
+on this page are not in 0.4 either.
 :::
 
 :::note[Edition]
@@ -126,7 +127,7 @@ the [MCP server administration guide](/administration/mcp-server/).
 
 Comments on tasks and risks are not readable by agents yet; they are user-authored text and mentions, and a later release (0.5 or after) will decide whether to open them.
 
-The server registers **19 read-only tools** (twenty-two more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_project_history`, `get_project_views`, `get_workspace_capabilities`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_scope_changes`, `get_sprint_velocity`, `get_sprint_burndown`, `get_resource_allocation`, `get_resource_contention`, `get_resource_utilization`, `get_allocation_check`, and `resolve_reference`), each mapping to one existing REST
+The server registers **19 read-only tools** (twenty-three more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_project_history`, `get_project_views`, `get_workspace_capabilities`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_scope_changes`, `get_sprint_velocity`, `get_sprint_burndown`, `get_resource_allocation`, `get_resource_contention`, `get_resource_utilization`, `get_allocation_check`, `resolve_reference`, and `list_my_assets`), each mapping to one existing REST
 endpoint and returning only what your role permits. Results are compacted for an
 LLM context budget: empty and null fields are omitted, long free-text fields are
 truncated (with a `"truncated": true` marker), and project/program results carry
@@ -134,7 +135,8 @@ a `caller_role` field — your own authoritative role, passed straight through f
 the API.
 
 Every `list_*` tool returns an `{ "items": [...], "total_count": N }` envelope
-rather than a bare list. The API paginates at 50 rows per page, so the server
+rather than a bare list (`list_my_assets`, planned for 0.5, pages by cursor
+instead; see its row below). The API paginates at 50 rows per page, so the server
 follows the pages for you up to a 1,000-row cap; if more rows still exist than
 were returned, the envelope adds `"truncated": true` so the assistant knows it is
 looking at a partial set and should narrow the query (a filter, a smaller scope)
@@ -160,6 +162,7 @@ Planned for 0.5: `get_project` will return the server's own `health_band` (`on_t
 | `get_task` | `task_id` | Full detail for one task (dates, assignee, acceptance criteria, sprint, and the agent-task fields `executor_kind`, `agent_state`, `agent_refusal_reason` and `on_behalf_of`), plus a compact `why` — whether the task is on the critical path and how much total float it has. |
 | `get_board_state` | `project_id` | The board's columns and their task cards for one project. |
 | `list_my_work` | — | Your assigned tasks across every project you belong to. |
+| `list_my_assets` | optional `kind` (`file` or `link`), `provider`, `label`, `program_id`, `q` (text in the title or URL), `cursor`, `page_size` (1–100, default 50) | The files and links on your assigned tasks across every project you belong to, newest first: title, address, provider, status, labels, the task, project and program, who added a file, and when. Always your own tasks only, and never file contents. Projects closed to agent reads are left out. `provider` and `label` match links only, so they exclude files. A stored file has a `download_url`, which is an API path for the web app: it is not a signed link, and a read-only token cannot open it. There is no total count: when more rows exist the result carries `truncated: true` and a `next_cursor` to pass back as `cursor` with the same filters. Ships in 0.5. |
 
 The `list_tasks` keys `q`, `owner`, `label`, `due`, `epic`, `critical` and `blocked`
 will need a server from the release that ships them, 0.5. An older server will ignore
