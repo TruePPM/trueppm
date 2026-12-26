@@ -1048,18 +1048,13 @@ class Visibility(models.TextChoices):
 class DefaultView(models.TextChoices):
     """Stated landing-view preference for a project (issue #520).
 
-    **Nothing navigational reads this.** Opening ``/projects/:id`` redirects on
-    the *viewer's own* role-context lens (``lensDefaultView(user.role_context)``
-    — PM to Schedule, Scrum Master to Board, ADR-0162), which is a per-user frame
-    and never consults this column. The only consumer is cosmetic: the web
-    blank-schedule facts strip names the value beside the horizon so an empty
-    ruler has something to explain it.
-
-    The field stays writable rather than disabled because it is a real
-    project-level statement of intent and the copy now says what it does and does
-    not do (#3376). Whether it should take precedence over the per-user lens is a
-    design question with three defensible answers, not a wiring bug — #3380 owns
-    it. Until that lands, do not describe this as "drives which tab loads first."
+    **A hint only; nothing navigational reads this.** ``/projects/:id`` opens the
+    view the viewer last used there, else their role-context lens's default, else
+    Overview (ADR-0162): the viewer's own place and lens win over any project-wide
+    preference. The only consumer is cosmetic: the web blank-schedule facts strip
+    names the value beside the horizon so an empty ruler has something to explain
+    it. The field stays writable because it is a real project-level statement of
+    intent; do not describe it as driving which tab loads first.
     """
 
     SCHEDULE = "SCHEDULE", "Schedule"
@@ -1765,8 +1760,8 @@ class Project(VersionedModel):
     # claimed all three; none was ever wired.
     # Stored as free text — full IANA validation is a future change.
     timezone = models.CharField(max_length=64, blank=True, default="")
-    # Stated landing-view preference (issue #520). Read by nothing navigational —
-    # see the ``DefaultView`` docstring for the reader inventory and #3380.
+    # Stated landing-view preference (issue #520). A hint: the viewer's last view
+    # and lens decide where a project opens. See the ``DefaultView`` docstring.
     default_view = models.CharField(
         max_length=16,
         choices=DefaultView.choices,

@@ -78,7 +78,10 @@ The **General** page edits the project's identity:
 - **Default view** — the view this project states it leads with. TruePPM does **not**
   route on it: opening a project takes you to the view your own
   [view focus](/features/view-focus/) prefers, so two people opening the same project
-  land in different places regardless of what is set here. The value is saved, returned
+  land in different places regardless of what is set here. From 0.5 the view you last
+  used on the project will come first
+  ([Role-based landing](/features/interface/#role-based-landing)); this setting stays
+  a hint. The value is saved, returned
   by the API, and shown on an empty schedule among the project's stated facts. From 0.5
   the API will say so itself: `surface_consumers.default_view` will be `false`.
 - **Public sharing** and **guest access** — these inherit from the workspace (or the

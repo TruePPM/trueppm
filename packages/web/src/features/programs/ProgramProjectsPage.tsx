@@ -255,7 +255,7 @@ export function ProgramProjectsPage() {
                 </span>
               ) : (
                 <Link
-                  to={projectPath(p, 'overview')}
+                  to={projectPath(p)}
                   className="min-w-0 flex-1 truncate text-sm font-medium text-neutral-text-primary
                     hover:text-brand-primary
                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"

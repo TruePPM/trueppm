@@ -1237,7 +1237,7 @@ function PinnedTier({
               openTaskCount={p.openTaskCount}
               pinned
               isDraft={p.isDraft}
-              onOpen={() => go(projectPath(p, 'overview'))}
+              onOpen={() => go(projectPath(p))}
             />
           ))}
         </>
@@ -1706,7 +1706,7 @@ function BrowseContent({
                       openTaskCount={p.openTaskCount}
                       pinned={p.isPinned ?? false}
                       isDraft={p.lifecycle === 'draft'}
-                      onOpen={() => go(projectPath(p, 'overview'))}
+                      onOpen={() => go(projectPath(p))}
                     />
                   ))
                 )}
@@ -1729,7 +1729,7 @@ function BrowseContent({
               openTaskCount={p.openTaskCount}
               pinned={p.isPinned ?? false}
               isDraft={p.lifecycle === 'draft'}
-              onOpen={() => go(projectPath(p, 'overview'))}
+              onOpen={() => go(projectPath(p))}
             />
           ))}
         </>

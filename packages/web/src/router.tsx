@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { ONBOARDING_PATH, safeLandingPath } from '@/features/me/landing';
-import { lensDefaultView } from '@/features/shell/lensOrder';
+import { ProjectLanding } from '@/features/shell/ProjectLanding';
 import { ShellGate, SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { HOME_PATH } from '@/features/shell2/homeModel';
 import { isFeatureFlagEnabled, useFeatureFlag } from '@/lib/featureFlags';
@@ -516,14 +516,12 @@ export function RootRedirect() {
 }
 
 /**
- * Project-entry redirect (issue 1263, ADR-0162). `/projects/:id` lands on the view the
- * user's role-context lens prefers — PM → Schedule, Scrum Master → Board, Unified
- * → Overview (the historical default). Holds (renders nothing — the ProjectShell
- * chrome stays painted) until `me` resolves, then redirects once, so the user
- * never sees Overview flash before bouncing to their lens's view. On a warm
- * `['current-user']` cache (the common case — TopBar fetched it on shell mount)
- * the redirect is synchronous. The lens is presentation-only: this only changes
- * where you *start*, never what you may access.
+ * Project-entry redirect (issue 1263, ADR-0162). `/projects/:id` — what a rail row,
+ * a pin and every other "open this project" link targets — lands on the view last
+ * used there if still visible, else the role lens's default, else Overview
+ * (`ProjectLanding`). Holds until `me` resolves, then redirects once, so the user
+ * never sees one view flash before bouncing to another. A URL that names a view
+ * never comes through here.
  */
 export function ProjectIndexRedirect() {
   const { user, isLoading, isError, refetch } = useCurrentUser();
@@ -544,7 +542,7 @@ export function ProjectIndexRedirect() {
     );
   }
   if (isLoading || !user) return null;
-  return <Navigate to={lensDefaultView(user.role_context)} replace />;
+  return <ProjectLanding user={user} />;
 }
 
 /**

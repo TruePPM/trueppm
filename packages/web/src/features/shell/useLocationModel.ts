@@ -222,7 +222,7 @@ export function useLocationModel(): LocationModel {
         options: list.map((p) => ({
           id: p.id,
           name: p.name,
-          to: projectPath(p, 'overview'),
+          to: projectPath(p),
         })),
         currentId: undefined,
         currentName: undefined,

@@ -6,7 +6,7 @@
  * touches RBAC, the methodology filter, or the hidden-views set; both compose
  * strictly on top of whatever views the user is already allowed to see. The
  * `unified` lens is the identity (canonical order, default project view), so an
- * unconfigured user gets exactly today's behavior.
+ * unconfigured user lands on the Today view.
  *
  * Kept as a standalone module (not folded into `methodologyTabs.ts`) so the
  * canonical view registry is never edited — the lens is a layer over its output.
@@ -43,7 +43,7 @@ const LENS_PRIORITY: Record<RoleContext, readonly string[]> = {
   scrum_master: ['board', 'sprints', 'product-backlog'],
 };
 
-/** Resolve the project view a lens opens on (Overview for the neutral default). */
+/** The project view a lens opens on when there is no last view (Today for `unified`). */
 export function lensDefaultView(lens: RoleContext): string {
   return LENS_DEFAULT_VIEW[lens] ?? LENS_DEFAULT_VIEW.unified;
 }

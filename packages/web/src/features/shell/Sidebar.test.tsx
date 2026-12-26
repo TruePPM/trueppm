@@ -1371,7 +1371,7 @@ describe('Sidebar rail — Tier 3 create / import / overflow actions', () => {
     openSwitcher();
     fireEvent.click(screen.getByRole('button', { name: /Expand Artemis/ }));
     fireEvent.click(screen.getByRole('button', { name: /Alpha Platform, at risk, 7 open tasks/ }));
-    expect(navigateSpy).toHaveBeenCalledWith('/projects/p1/overview');
+    expect(navigateSpy).toHaveBeenCalledWith('/projects/p1');
   });
 
   it('navigates to a standalone (no-program) project and can pin it from the switcher', () => {
@@ -1380,7 +1380,7 @@ describe('Sidebar rail — Tier 3 create / import / overflow actions', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /Standalone Site, health unknown, 4 open tasks/ }),
     );
-    expect(navigateSpy).toHaveBeenCalledWith('/projects/p3/overview');
+    expect(navigateSpy).toHaveBeenCalledWith('/projects/p3');
 
     // Re-open (navigation dismissed it) and pin the standalone project.
     openSwitcher();
@@ -1420,7 +1420,7 @@ describe('Sidebar rail — pinned-band navigation and pin writes', () => {
     mockPinned = [{ kind: 'project', id: 'p1', name: 'Alpha Platform', code: null }];
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: /Alpha Platform, at risk, 7 open tasks/ }));
-    expect(navigateSpy).toHaveBeenCalledWith('/projects/p1/overview');
+    expect(navigateSpy).toHaveBeenCalledWith('/projects/p1');
   });
 
   it('unpinning a pinned program sends next:false', () => {

@@ -49,7 +49,7 @@ export function workRows(input: WorkRowsInput): { pinned: WorkRow[]; programs: W
       to:
         p.kind === 'program'
           ? programPath({ id: p.id, code: p.code }, 'overview')
-          : projectPath({ id: p.id, code: p.code }, 'overview'),
+          : projectPath({ id: p.id, code: p.code }),
     }));
   const programs: WorkRow[] = [];
   for (const program of input.programs) {
@@ -66,7 +66,7 @@ export function workRows(input: WorkRowsInput): { pinned: WorkRow[]; programs: W
       programs.push({
         key: `project:${pr.id}`,
         label: pr.name,
-        to: projectPath(pr, 'overview'),
+        to: projectPath(pr),
         indent: true,
         kind: 'project',
         parentKey: key,
@@ -78,7 +78,7 @@ export function workRows(input: WorkRowsInput): { pinned: WorkRow[]; programs: W
     programs.push({
       key: `project:${pr.id}`,
       label: pr.name,
-      to: projectPath(pr, 'overview'),
+      to: projectPath(pr),
       kind: 'project',
     });
   }

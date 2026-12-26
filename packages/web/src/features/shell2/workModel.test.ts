@@ -15,7 +15,7 @@ const projects = [
 describe('workRows', () => {
   it('nests projects under their program, lists standalone projects after, and links by key', () => {
     const { pinned, programs: rows } = workRows({ q: '', pins, programs, projects });
-    expect(pinned.map((r) => r.to)).toEqual(['/projects/p2/overview']);
+    expect(pinned.map((r) => r.to)).toEqual(['/projects/p2']);
     expect(rows.map((r) => [r.label, r.indent ?? false])).toEqual([
       ['Platform Modernization', false],
       ['Atlas Migration', true],
@@ -23,7 +23,7 @@ describe('workRows', () => {
       ['Customer Platform', false],
       ['Standalone Cleanup', false],
     ]);
-    expect(rows[1].to).toBe('/projects/ATL/overview');
+    expect(rows[1].to).toBe('/projects/ATL');
     expect(rows[0].to).toBe('/programs/pm/overview');
   });
 

@@ -236,7 +236,7 @@ function buildRecentItems(
     tag: 'Project',
     detail: [rp.program_name, formatRelative(new Date(rp.visited_at))].filter(Boolean).join(' · '),
     keywords: `recent recently visited project ${rp.program_name ?? ''}`,
-    run: go(`/projects/${rp.id}/overview`),
+    run: go(`/projects/${rp.id}`),
   }));
 }
 
@@ -357,8 +357,8 @@ function buildJumps(
         name: project.name,
         pinned: project.isPinned ?? false,
       },
-      // Overview is the one view present for every methodology — a safe default.
-      run: go(projectPath(project, 'overview')),
+      // The bare project URL resolves the view (last used, lens default, Overview).
+      run: go(projectPath(project)),
     });
   }
   // Cold-visible top-level landings (#2298). Workspace settings + Trash are

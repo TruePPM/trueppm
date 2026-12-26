@@ -28,6 +28,12 @@ There are three focuses, and **Unified Today** is the default:
   focus cares about — the Schedule in PM focus, the Board in Scrum Master focus, the
   **Today** split view in Unified Today. You can still navigate anywhere; this only
   changes where you *start*.
+
+  :::note[Ships in 0.5]
+  From 0.5 your focus will decide only where a project you have not opened in this
+  browser starts. After that, the project will reopen on the view you last used
+  there ([Role-based landing](/features/interface/#role-based-landing)).
+  :::
 - **Emphasizes your views.** Your focus moves its priority views to the front of the
   navigation rail, so the views you reach for most are first. Reordering hides and
   removes nothing — the same views are all there, just reordered. Unified Today keeps the

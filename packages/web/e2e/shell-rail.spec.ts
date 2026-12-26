@@ -425,7 +425,7 @@ test.describe('Left-rail 3-tier restructure (#1642)', () => {
 
     // Selecting a destination is terminal: the route changes AND the popover
     // dismisses itself (#1964) — no manual close needed.
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/overview`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/today`));
     await expect(rail.getByRole('link', { name: /Resources catalog/i })).toHaveCount(0);
   });
 });

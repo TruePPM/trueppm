@@ -120,8 +120,8 @@ describe('useLocationModel (#1643)', () => {
     expect(result.current.project?.currentName).toBeUndefined();
     expect(result.current.project?.currentMethodologyLabel).toBeUndefined();
     expect(result.current.project?.options.map((o) => o.to)).toEqual([
-      '/projects/p1/overview',
-      '/projects/p2/overview',
+      '/projects/p1',
+      '/projects/p2',
     ]);
     expect(result.current.leaf).toBe('My Work');
   });

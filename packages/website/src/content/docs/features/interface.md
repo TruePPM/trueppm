@@ -359,6 +359,16 @@ PM lands on the Schedule, a Scrum Master on the Board, and the neutral default
 lands on Today. The lens is presentation only: it never changes your
 permissions or what anyone else sees.
 
+:::note[Ships in 0.5]
+From 0.5, a project will open on the view you last used there. A rail row, a pin,
+the command palette and the bare project URL will all follow the same order: your
+last view on that project if you can still see it, then your View focus view, then
+Overview. A link that names a view will always open that view. The last view will
+be kept in your browser, per user, so it will not follow you to another device. A
+project's **Default view** setting will not change where it opens. In the current
+release, a project row opens the Dashboard and the bare URL follows View focus.
+:::
+
 ## Light, Dark, and Auto
 
 The whole interface supports Light, Dark, and Auto themes via a single toggle in

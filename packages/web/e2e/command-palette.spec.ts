@@ -42,15 +42,15 @@ test.describe('command palette', () => {
 
     await paletteSearch(page).fill('borealis');
     // "borealis" now also matches the v2 Backlog/Board targets (issue 647); the
-    // jump-to-overview option is the project row specifically (label + Project chip).
+    // open-project option is the project row specifically (label + Project chip).
     await expect(
       dialog.getByRole('option', { name: 'Borealis Platform Project', exact: true }),
     ).toBeVisible();
     await expect(dialog.getByRole('option', { name: /Apollo Redesign/ })).toHaveCount(0);
 
-    // The jump-to-project row is the first match → Enter navigates to its overview.
+    // The jump-to-project row is the first match → Enter opens the project.
     await paletteSearch(page).press('Enter');
-    await expect(page).toHaveURL(/\/projects\/cmdk-proj-borealis\/overview/);
+    await expect(page).toHaveURL(/\/projects\/cmdk-proj-borealis(\/|$)/);
   });
 
   test('opens from the visible trigger and shows the no-match empty state', async ({ page }) => {
@@ -124,7 +124,7 @@ test.describe('command palette', () => {
     await expect(page).toHaveURL(/\/resources\?q=Ann/);
   });
 
-  test('recent group: cold, surfaces recently-visited projects that jump to overview (#1557)', async ({
+  test('recent group: cold, surfaces recently-visited projects that open the project (#1557)', async ({
     page,
   }) => {
     await setupAuth(page);
@@ -160,7 +160,7 @@ test.describe('command palette', () => {
 
     // Selecting it navigates to the project overview.
     await recentRow.click();
-    await expect(page).toHaveURL(/\/projects\/cmdk-proj-borealis\/overview/);
+    await expect(page).toHaveURL(/\/projects\/cmdk-proj-borealis(\/|$)/);
   });
 
   test('epic/story tier: a typed query surfaces breadcrumbed Epic ▸ Story results and navigates (#2103)', async ({
@@ -450,7 +450,7 @@ test.describe('command palette', () => {
     await expect(options.first()).toHaveAccessibleName('Platform Core Project');
 
     await paletteSearch(page).press('Enter');
-    await expect(page).toHaveURL(/\/projects\/cmdk-proj-pc\/overview/);
+    await expect(page).toHaveURL(/\/projects\/cmdk-proj-pc(\/|$)/);
   });
 
   test('a view no match here lists the views other projects have (#4504)', async ({ page }) => {
@@ -503,7 +503,7 @@ test.describe('command palette — phone quick-find (#1592)', () => {
     await expect(dialog).toBeVisible();
     await paletteSearch(page).fill('borealis');
     await dialog.getByRole('option', { name: 'Borealis Platform Project', exact: true }).click();
-    await expect(page).toHaveURL(/\/projects\/cmdk-proj-borealis\/overview/);
+    await expect(page).toHaveURL(/\/projects\/cmdk-proj-borealis(\/|$)/);
   });
 
   test('offline, the palette says it searches what is already on the device', async ({

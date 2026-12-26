@@ -291,7 +291,7 @@ export function MyWorkTaskRow({ task }: Props) {
         </div>
         <p className="mt-0.5 text-xs text-neutral-text-secondary truncate">
           <Link
-            to={`/projects/${task.project_id}/overview`}
+            to={`/projects/${task.project_id}`}
             className="hover:underline focus-visible:outline-none focus-visible:ring-2
               focus-visible:ring-brand-primary focus-visible:ring-offset-1 rounded-control"
           >
