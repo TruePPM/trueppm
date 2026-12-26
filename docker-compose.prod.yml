@@ -11,7 +11,8 @@
 # Subsequent starts: docker compose -f docker-compose.prod.yml up -d
 #
 # Required .env variables:
-#   APP_VERSION=0.4.0-rc.1 (image tag; defaults to "latest". NO leading "v"
+#   APP_VERSION=<version> (image tag; .env.example pins the latest stable
+#                release. Defaults to "latest" when unset. NO leading "v"
 #                — the release pipeline strips it before pushing to GHCR
 #                (`VERSION="${CI_COMMIT_TAG#v}"`), so `v0.4.0` does not exist
 #                there. The v-prefixed form is the GitLab registry's
@@ -26,15 +27,13 @@
 #   CERTBOT_EMAIL=ops@example.com  (required only when TLS_MODE=letsencrypt)
 #   ALLOWED_HOSTS=trueppm.example.com
 #   INTEGRATION_ENCRYPTION_KEY=<Fernet key — the api container refuses to start
-#                without it (#1002). Generate with: python3 -c "from
-#                cryptography.fernet import Fernet;
-#                print(Fernet.generate_key().decode())">
+#                without it (#1002). init-prod.sh generates one when empty.>
 #   An attachment-storage choice (the api container refuses to start until one
 #                is made, #775): either TRUEPPM_DEFAULT_FILE_STORAGE +
 #                TRUEPPM_S3_BUCKET_NAME, or
 #                TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true. See .env.example
-#                — note that local storage is EPHEMERAL on this stack (the api
-#                container is read-only with no attachments volume).
+#                — local storage lives in the `media` volume on this server,
+#                so backing it up is yours to do.
 #   COMPOSE_PROFILES=letsencrypt   (required when TLS_MODE=letsencrypt, so the
 #                certbot renewal service is created — init-prod.sh writes this
 #                line for you; without it TLS expires at ~90 days)
