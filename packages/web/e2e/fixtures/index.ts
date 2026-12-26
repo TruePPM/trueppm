@@ -13,7 +13,7 @@ export {
   assignmentVerdict,
   type AssignmentCheckMock,
 } from './assignment-check';
-export { delayRoute, COLD_LOAD_DELAY_MS } from './cold-load';
+export { delayRoute, holdRoute, COLD_LOAD_DELAY_MS } from './cold-load';
 export { setupScheduleDisplayOptions } from './schedule-display-options';
 export {
   setupApiMocks,
