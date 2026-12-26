@@ -89,7 +89,7 @@ export function CumulativeFlowChart({ cfd }: { cfd: FlowMetrics['cfd'] }) {
   const points = cfd.map((row) => ({ date: row.date, ...row.counts }));
   const last = cfd.at(-1)?.counts;
   const summary = last
-    ? `Cumulative flow over ${cfd.length} days. Latest: ${last.COMPLETE} complete, ${last.REVIEW} in review, ${last.IN_PROGRESS} in progress, ${last.NOT_STARTED} to do, ${last.BACKLOG} in backlog.`
+    ? `Cumulative flow over ${cfd.length} days. Latest: ${last.COMPLETE} complete, ${last.REVIEW} in review, ${last.IN_PROGRESS} in progress, ${last.NOT_STARTED} to do, ${last.BACKLOG} in Backlog status.`
     : 'Cumulative flow diagram. No data in the window.';
   return (
     <ChartFrame title="Cumulative flow" summary={summary} footer={<CfdLegend />}>

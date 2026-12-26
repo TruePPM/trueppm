@@ -43,6 +43,7 @@ export function ForecastHorizonHelp({
   const velocity = basis === 'velocity';
   const unit = velocity ? 'sprint' : 'week';
   const source = velocity ? "your team's closed-sprint velocity" : 'your recent weekly throughput';
+  const remaining = velocity ? 'remaining sprint work' : 'remaining work';
   return (
     <FieldHelp
       // Lowercase deliberately: the popover heading renders `uppercase` via CSS, so
@@ -56,8 +57,8 @@ export function ForecastHorizonHelp({
         <div className="flex flex-col gap-2">
           <p>
             This range is simulated from {source} — each run re-samples past{' '}
-            {velocity ? 'sprints' : 'weeks'} and counts how many it takes to clear the
-            remaining backlog.
+            {velocity ? 'sprints' : 'weeks'} and counts how many it takes to clear the{' '}
+            {remaining}.
           </p>
           <p>
             Every run stops at a fixed {unit} horizon. Runs that have not finished by then

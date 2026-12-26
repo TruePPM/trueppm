@@ -123,7 +123,7 @@ describe('UnscheduledGutter — two-section tray', () => {
     expect(within(todoSection).getByText('Wire login')).toBeInTheDocument();
     expect(within(todoSection).queryByText('Spike auth')).not.toBeInTheDocument();
 
-    const backlogSection = screen.getByRole('group', { name: /Backlog, 2 items/i });
+    const backlogSection = screen.getByRole('group', { name: /Ideas, 2 items/i });
     expect(within(backlogSection).getByText('Spike auth')).toBeInTheDocument();
     expect(within(backlogSection).getByText('Idea three')).toBeInTheDocument();
   });
@@ -134,14 +134,14 @@ describe('UnscheduledGutter — two-section tray', () => {
       makeTask({ id: 'b', status: 'BACKLOG' }),
     ]);
     expect(screen.getByText('To Do · Unscheduled (1)')).toBeInTheDocument();
-    expect(screen.getByText('Backlog (1)')).toBeInTheDocument();
+    expect(screen.getByText('Ideas · Unscheduled (1)')).toBeInTheDocument();
   });
 
   it('keeps the Backlog section with a status empty row while To Do has items', () => {
     renderGutter([makeTask({ id: 'a', status: 'NOT_STARTED' })]);
 
-    const backlogSection = screen.getByRole('group', { name: /Backlog, 0 items/i });
-    expect(within(backlogSection).getByRole('status')).toHaveTextContent('No backlog items');
+    const backlogSection = screen.getByRole('group', { name: /Ideas, 0 items/i });
+    expect(within(backlogSection).getByRole('status')).toHaveTextContent('No unscheduled ideas');
   });
 
   it('keeps the To Do section with a status empty row while Backlog has items', () => {
@@ -220,7 +220,7 @@ describe('UnscheduledGutter — sprint-assigned backlog groups (#1790)', () => {
       [makeSprint({ id: 's3', name: 'Build Sprint 3' })],
     );
 
-    const backlogSection = screen.getByRole('group', { name: /Backlog, 1 item/i });
+    const backlogSection = screen.getByRole('group', { name: /Ideas, 1 item/i });
     expect(within(backlogSection).getByText('No-sprint idea')).toBeInTheDocument();
     expect(within(backlogSection).queryByText('Sprint idea')).not.toBeInTheDocument();
     // Header count is the sum across all sections (1 no-sprint + 1 sprint-assigned).
@@ -1328,7 +1328,7 @@ describe('UnscheduledGutter — sprint rows follow dates_locked_by_sprint (#4938
       [makeSprint({ id: 's2', name: 'Build Sprint 2', state: 'ACTIVE' })],
     );
     expect(screen.queryByRole('group', { name: /Targeted for Build Sprint 2/i })).toBeNull();
-    const backlog = screen.getByRole('group', { name: /^Backlog,/i });
+    const backlog = screen.getByRole('group', { name: /^Ideas,/i });
     expect(within(backlog).getByText('Datable idea')).toBeInTheDocument();
   });
 

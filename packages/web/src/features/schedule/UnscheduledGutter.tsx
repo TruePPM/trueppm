@@ -95,6 +95,10 @@ const COLLAPSED_KEY = 'trueppm.gantt.unscheduledGutter.collapsed';
  * report, so a closed sprint's rows stay read-only here regardless. A row from a
  * payload that predates the field keeps the old rule: every sprint row is locked.
  */
+/** What the Ideas count holds, so it is never read as the product backlog's count. */
+const IDEAS_COUNT_FILTER =
+  'Tasks in Backlog status with no dates that you can still schedule. Tasks locked to a sprint are listed under their sprint.';
+
 export function isSprintReadOnlyRow(
   task: Pick<Task, 'datesLockedBySprint'>,
   sprint: Pick<ApiSprint, 'state'> | undefined,
@@ -688,16 +692,18 @@ export function UnscheduledGutter({
               )}
             </section>
 
-            {/* Backlog section */}
+            {/* Ideas section: Backlog-status tasks the server would accept a date for */}
             <section
               role="group"
-              aria-label={`Backlog, ${countRows(backlogTasks.length)}`}
+              aria-label={`Ideas, ${countRows(backlogTasks.length)}`}
               className="border-t border-neutral-border"
             >
               <div className="sticky top-0 z-10 bg-neutral-surface-sunken flex items-baseline gap-2 px-4 py-1.5">
-                <h3 className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary">
-                  Backlog ({backlogTasks.length})
-                </h3>
+                <Tooltip content={IDEAS_COUNT_FILTER}>
+                  <h3 className="text-xs font-semibold tracking-widest uppercase text-neutral-text-secondary">
+                    Ideas · Unscheduled ({backlogTasks.length})
+                  </h3>
+                </Tooltip>
                 {backlogTasks.length > 0 && (
                   <span className="hidden lg:inline ml-auto text-xs italic text-neutral-text-secondary">
                     drag onto the timeline to promote &amp; schedule
@@ -709,7 +715,7 @@ export function UnscheduledGutter({
                   role="status"
                   className="px-4 py-2 text-xs italic text-neutral-text-secondary"
                 >
-                  No backlog items
+                  No unscheduled ideas
                 </div>
               ) : (
                 backlogTasks.map((task) => (

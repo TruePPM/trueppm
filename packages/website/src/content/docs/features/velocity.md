@@ -53,7 +53,7 @@ The active-sprint panel at the top of the **Board** carries a compact version of
 - **History chart with a range band:** the 8-sprint bars sit behind a shaded **min–max band** with a dashed **P50 (median)** line, so the typical throughput reads at a glance.
 - **Delivery forecast line:** a one-line answer to "when does it ship?" —
   - if the active sprint is bound to a milestone, the milestone's reforecast delivery **estimate** (from the sprint-close reforecast bridge, ADR-0106) — labeled a *velocity-based estimate, not a simulation*, because the bridge reforecast is a deterministic velocity-band heuristic; true probabilistic P50/P80 lands once agile-aware Monte Carlo backs it;
-  - otherwise the remaining committed backlog re-paced into "~N–M more sprints to clear X pts (by ~date)";
+  - otherwise the remaining sprint work re-paced into "~N–M more sprints to clear X pts (by ~date)";
   - falling back to "Need at least 3 closed sprints to forecast delivery" until there is enough history.
 - **Team-private by default:** velocity is gated by the team-signal privacy ladder (ADR-0104). When the reader's tier is below the velocity audience, the card shows a "Velocity is team-private" state and the forecast is not fetched — never a misleading empty chart.
 
@@ -64,7 +64,7 @@ The active-sprint panel at the top of the **Board** carries a compact version of
 
 ## Backlog delivery forecast
 
-A **backlog delivery forecast** was added in 0.3. It answers "when is the whole backlog done?" without spreadsheet math, from a **velocity Monte Carlo**: it bootstrap-samples the team's historical per-sprint throughput a thousand times to clear the remaining committed backlog, and reports **P50 / P80** sprint counts and calendar dates.
+A **backlog delivery forecast** was added in 0.3. It answers "when is the remaining sprint work done?" without spreadsheet math, from a **velocity Monte Carlo**: it bootstrap-samples the team's historical per-sprint throughput a thousand times to clear the remaining sprint work, and reports **P50 / P80** sprint counts and calendar dates.
 
 Because this is a real simulation — not the deterministic velocity *band* the milestone reforecast uses — the **P50/P80 percentile vocabulary is honest here** and is shown as such. It surfaces in the places below, all reading the same `/sprint-forecast/` endpoint (no duplicate computation):
 

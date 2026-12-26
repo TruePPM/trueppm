@@ -19,7 +19,9 @@ acceptance criteria — with no WBS or critical-path jargon required. It lives a
 As a count, "backlog" means one set: the **product backlog**. It holds the stories in
 Backlog status that are not in a sprint. Epics and phases are not counted. From 0.5,
 the other counts that used the word will have their own names, and each will state its
-filter when you hover or focus it:
+filter when you hover or focus it. "Backlog forecast" is the name of the Overview card, a
+feature name and not a count; it forecasts the remaining sprint work, not the product
+backlog:
 
 | Where | 0.5 wording | What it counts |
 |---|---|---|
@@ -27,6 +29,7 @@ filter when you hover or focus it:
 | Board rail and toolbar | "N ideas in the inbox" | Tasks in Backlog status, including any already in a sprint; summary tasks are left out. |
 | Overview forecast | "the remaining sprint work (N pts)" | Points of unfinished, non-epic tasks in sprints that are not completed or canceled. |
 | Sprints health badge | "N tasks in no sprint and no phase" | Tasks in any status with neither; summary tasks and milestones are left out. |
+| Schedule tray | "Ideas · Unscheduled (N)" | Tasks in Backlog status with no dates that you can still schedule; tasks locked to a sprint are listed under their sprint. |
 | Board Queue layout | "Next up · ready to pull" | Tasks in Not started status; summary tasks are left out. |
 
 ## Landing here after creation
@@ -79,10 +82,10 @@ panel's release-horizon chip.
 :::
 
 Beneath the grooming-health strip, a **Backlog forecast** card answers "when is the
-committed backlog done?" from a Monte Carlo over the team's velocity: the P50 date,
+remaining sprint work done?" from a Monte Carlo over the team's velocity: the P50 date,
 the P80 date, and the sprint counts behind each. It is the same answer the
 `get_release_forecast` [MCP tool](/features/mcp-server/) returns, so you can read it
-here rather than asking an assistant. The card covers the **whole committed backlog**,
+here rather than asking an assistant. The card covers **all the remaining sprint work**,
 not a single epic. A per-epic forecast is not available.
 
 - Until two sprints have closed, the card says so instead of showing a date.

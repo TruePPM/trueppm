@@ -52,7 +52,7 @@ describe('TaskViewLinks', () => {
     expect(link('Show in Schedule')).toBeNull();
   });
 
-  it.each([{ isSummary: true }, { status: 'BACKLOG' as const }, { taskType: 'epic' as const }])(
+  it.each([{ isSummary: true }, { status: 'BACKLOG' as const }, { status: 'ON_HOLD' as const }, { taskType: 'epic' as const }])(
     'offers no Board link for a task with no card: %o',
     (over) => {
       renderAt('grid', over);

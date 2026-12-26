@@ -16,7 +16,8 @@ The task drawer will link a task between the Schedule and the Board. From a
 desktop-width drawer, **Show in Schedule** will open the Schedule at that task's row, and
 **Show on Board** will open the Board at its card with the drawer open. A link will not
 appear for the view you are on, for a view you have hidden, or (for the Board) on a
-summary, an epic or a backlog task. Unsaved edits will be kept until you save or discard
+summary, an epic, an on-hold task or a backlog task. The Board has no way to hide a column, but a filter you
+have set there can still leave the task's card off the page; clear the filter to see it. Unsaved edits will be kept until you save or discard
 them. The Board opens scoped to the task's sprint. A task in no sprint opens it with every
 task on the classic Board, and on the shell v2 Board with a "Sprint: none" filter chip.
 Removing the chip will show every task, not only the active sprint's.

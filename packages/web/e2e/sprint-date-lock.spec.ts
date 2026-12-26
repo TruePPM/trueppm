@@ -248,7 +248,7 @@ test.describe('Sprint date lock (#4938)', () => {
       timeout: 10_000,
     });
 
-    const backlog = page.getByRole('group', { name: /^Backlog, / });
+    const backlog = page.getByRole('group', { name: /^Ideas, / });
     await expect(backlog.getByText('Datable idea', { exact: true })).toBeVisible();
     // Only a draggable row carries the row actions (promote / pick a date).
     await expect(backlog.getByRole('button', { name: 'Actions for Datable idea' })).toBeVisible();

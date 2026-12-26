@@ -8,8 +8,8 @@ import { requestLeave } from './leaveGuard';
 /**
  * "Show in Schedule" / "Show on Board" for the task drawer. A link renders only
  * when its view is one this user can open, is not the view they are on, and can
- * actually show the task: the Board has no card for a summary or an epic, and a
- * backlog card sits in a band or pane that may be closed.
+ * actually show the task: the Board has no card for a summary, an epic or an on-hold
+ * task, and a backlog card sits in a band or pane that may be closed.
  */
 export function TaskViewLinks({ task, projectId }: { task: Task; projectId: string }) {
   const navigate = useNavigate();
@@ -17,7 +17,11 @@ export function TaskViewLinks({ task, projectId }: { task: Task; projectId: stri
   const { visibleViews, isPending } = useVisibleProjectViews(projectId);
   if (isPending) return null;
 
-  const boardCard = !task.isSummary && task.taskType !== 'epic' && task.status !== 'BACKLOG';
+  const boardCard =
+    !task.isSummary &&
+    task.taskType !== 'epic' &&
+    task.status !== 'BACKLOG' &&
+    task.status !== 'ON_HOLD';
   const links = [
     {
       view: 'schedule',

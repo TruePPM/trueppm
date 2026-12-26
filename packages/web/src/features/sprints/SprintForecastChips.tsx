@@ -109,7 +109,7 @@ function Chip({
   return (
     <Link
       to={to}
-      aria-label={`${label} — open the backlog forecast`}
+      aria-label={`${label} — open the Backlog forecast`}
       className={`inline-flex items-center gap-1 rounded border border-neutral-border
         bg-neutral-surface px-2 py-1 text-xs ${toneClass}
         hover:bg-chrome-row-hover

@@ -177,3 +177,45 @@ def test_reject_at_sprint_close_tells_the_requester(
     (notice,) = _notices(member)
     assert notice.subject == "A task you added to Sprint 4 was rejected by Dana"
     assert notice.body == '"Spike" was rejected when Sprint 4 closed.'
+
+
+def _long_sprint(project: Project) -> Sprint:
+    return Sprint.objects.create(
+        project=project,
+        name="S" * 240,
+        start_date=date(2026, 1, 5),
+        finish_date=date(2026, 1, 16),
+        state=SprintState.ACTIVE,
+    )
+
+
+def test_a_long_sprint_name_still_tells_the_requester(
+    project: Project, admin: Any, member: Any
+) -> None:
+    # 240 characters plus the sentence overflows the 255-character subject column;
+    # the insert used to fail inside the best-effort notice and nobody was told.
+    long = _long_sprint(project)
+    accept_scope_change(_inject(long, member), admin)
+    (notice,) = _notices(member)
+    limit = Notification._meta.get_field("subject").max_length
+    assert len(notice.subject) == limit
+    assert notice.subject.endswith("…")
+    assert notice.subject.startswith("A task you added to SSSS")
+
+
+def test_a_long_sprint_name_still_tells_the_accept_authority(
+    project: Project, admin: Any, member: Any
+) -> None:
+    long = _long_sprint(project)
+    _inject(long, member)
+    (notice,) = Notification.objects.filter(
+        recipient=admin, event_type=NotificationEventType.SPRINT_SCOPE_CHANGE_REQUESTED
+    )
+    assert len(notice.subject) == Notification._meta.get_field("subject").max_length
+    assert notice.subject.endswith("…")
+
+
+def test_a_short_subject_is_left_alone() -> None:
+    from trueppm_api.apps.projects.commitment_risk import _notice_subject
+
+    assert _notice_subject("Sprint 4") == "Sprint 4"
