@@ -1,4 +1,5 @@
 import { FieldHelp } from '@/components/FieldHelp';
+import { useIterationLabel } from '@/hooks/useIterationLabel';
 
 /** Which bootstrap input the forecast under this affordance was sampled from. */
 export type ForecastHorizonBasis = 'velocity' | 'throughput';
@@ -41,9 +42,10 @@ export function ForecastHorizonHelp({
   saturated?: boolean | null;
 }) {
   const velocity = basis === 'velocity';
-  const unit = velocity ? 'sprint' : 'week';
-  const source = velocity ? "your team's closed-sprint velocity" : 'your recent weekly throughput';
-  const remaining = velocity ? 'remaining sprint work' : 'remaining work';
+  const itl = useIterationLabel();
+  const unit = velocity ? itl.lower : 'week';
+  const source = velocity ? `your team's closed-${itl.lower} velocity` : 'your recent weekly throughput';
+  const remaining = velocity ? `remaining ${itl.lower} work` : 'remaining work';
   return (
     <FieldHelp
       // Lowercase deliberately: the popover heading renders `uppercase` via CSS, so
@@ -57,7 +59,7 @@ export function ForecastHorizonHelp({
         <div className="flex flex-col gap-2">
           <p>
             This range is simulated from {source} — each run re-samples past{' '}
-            {velocity ? 'sprints' : 'weeks'} and counts how many it takes to clear the{' '}
+            {velocity ? itl.lowerPlural : 'weeks'} and counts how many it takes to clear the{' '}
             {remaining}.
           </p>
           <p>
@@ -74,7 +76,7 @@ export function ForecastHorizonHelp({
             <p className="text-xs text-neutral-text-secondary">
               That makes the upper percentiles a <strong className="text-neutral-text-primary">floor</strong>:
               the true P80 and P95 are this date or later, never earlier. The gap widens the
-              more {velocity ? 'your velocity varies sprint to sprint' : 'your weekly throughput varies'}.
+              more {velocity ? `your velocity varies ${itl.lower} to ${itl.lower}` : 'your weekly throughput varies'}.
             </p>
           )}
           <p className="text-xs text-neutral-text-secondary">

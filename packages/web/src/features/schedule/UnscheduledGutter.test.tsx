@@ -17,6 +17,7 @@ import {
   render as rtlRender,
 } from '@testing-library/react';
 import { renderWithProviders as render } from '@/test/utils';
+import userEvent from '@testing-library/user-event';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRef, type ReactElement, type RefObject } from 'react';
@@ -73,10 +74,14 @@ function renderGutter(
   sprints?: ApiSprint[],
   onScheduleMany?: (ids: string[]) => void,
   onWalkToUnscheduled?: () => void,
+  methodology?: string,
 ): ReturnType<typeof render> {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  if (methodology) {
+    qc.setQueryData(['project', 'proj1'], { id: 'proj1', effective_methodology: methodology });
+  }
   const canvasScrollRef = createRef<HTMLDivElement>();
   const ui: ReactElement = (
     <QueryClientProvider client={qc}>
@@ -105,6 +110,43 @@ beforeEach(() => {
   // store; without a reset it force-expands a collapsed tray in later tests.
   act(() => {
     useScheduleStore.setState({ revealGutterSprint: null, scheduleActionToast: null });
+  });
+});
+
+describe('UnscheduledGutter — holding section wording per methodology', () => {
+  const tasks = [
+    makeTask({ id: 'a', status: 'NOT_STARTED' }),
+    makeTask({ id: 'b', status: 'BACKLOG' }),
+  ];
+
+  it('names the section Ideas on an agile project and explains the count', async () => {
+    renderGutter(tasks, undefined, undefined, undefined, 'AGILE');
+    expect(screen.getByText('Ideas · Unscheduled (1)')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Ideas, 1 item' })).toBeInTheDocument();
+    await userEvent.hover(screen.getByText('Ideas · Unscheduled (1)'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Tasks in Backlog status with no dates that you can still schedule.',
+    );
+  });
+
+  it('says Not started on a waterfall project, apart from the To Do section', async () => {
+    renderGutter(tasks, undefined, undefined, undefined, 'WATERFALL');
+    expect(screen.getByText('Not started · Unscheduled (1)')).toBeInTheDocument();
+    expect(screen.getByText('To Do · Unscheduled (1)')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Not started, 1 item' })).toBeInTheDocument();
+    expect(screen.queryByText(/Ideas/)).not.toBeInTheDocument();
+    await userEvent.hover(screen.getByText('Not started · Unscheduled (1)'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Tasks in Not started status with no dates that you can still schedule.',
+    );
+  });
+
+  it('uses the waterfall empty text, with no idea wording', () => {
+    renderGutter([makeTask({ id: 'a', status: 'NOT_STARTED' })], undefined, undefined, undefined, 'WATERFALL');
+    const section = screen.getByRole('group', { name: 'Not started, 0 items' });
+    expect(within(section).getByRole('status')).toHaveTextContent(
+      'No unscheduled tasks that are not started',
+    );
   });
 });
 
