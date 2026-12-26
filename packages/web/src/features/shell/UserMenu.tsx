@@ -19,6 +19,8 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { RoleContextMenuRow } from '@/features/shell/RoleContextMenuRow';
 import { useShortcutsModalStore } from '@/stores/shortcutsModalStore';
 import { GettingStartedMenuRow } from '@/features/shell/gettingStarted/GettingStartedMenuRow';
+import { useIntentPrefetch } from '@/hooks/useIntentPrefetch';
+import { prefetch } from '@/hooks/destinationPrefetch';
 
 // ---------------------------------------------------------------------------
 // Menu content — shared between desktop dropdown and mobile bottom sheet
@@ -61,6 +63,7 @@ function MenuContent({
   canAccessProjectSettings,
   canAccessWorkspaceSettings,
 }: MenuContentProps) {
+  const intent = useIntentPrefetch();
   const rowBase = isMobile
     ? 'flex items-center px-4 min-h-[52px]'
     : 'flex items-center px-4 min-h-[36px]';
@@ -106,6 +109,7 @@ function MenuContent({
       <NavLink
         to="/me/work"
         onClick={onClose}
+        {...intent(prefetch.myWork)}
         className={`${rowInteractive} text-sm text-neutral-text-primary no-underline`}
       >
         My Work
@@ -142,6 +146,7 @@ function MenuContent({
         <NavLink
           to="/settings#members"
           onClick={onClose}
+          {...intent(prefetch.workspaceSettings)}
           className={`${rowInteractive} text-sm text-neutral-text-primary no-underline`}
         >
           Workspace settings
@@ -187,6 +192,7 @@ function MenuContent({
         <NavLink
           to="/me/settings/notifications"
           onClick={onClose}
+          {...intent(prefetch.notificationPreferences)}
           className={`${rowInteractive} text-sm text-neutral-text-primary no-underline`}
         >
           Notifications

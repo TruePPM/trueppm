@@ -18,6 +18,10 @@ export type NotificationFilter = 'all' | 'unread' | 'archived' | 'snoozed';
 /** Category axis — orthogonal to read-state; maps to the `?category=` filter. */
 export type NotificationCategory = 'all' | 'mentions' | 'tasks' | 'signals' | 'project';
 
+/** What the Inbox page shows on arrival; the intent prefetch reads the same pair. */
+export const INBOX_DEFAULT_FILTER: NotificationFilter = 'unread';
+export const INBOX_DEFAULT_CATEGORY: NotificationCategory = 'all';
+
 export const READ_STATE_FILTERS: { value: NotificationFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'unread', label: 'Unread' },

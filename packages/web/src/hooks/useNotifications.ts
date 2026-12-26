@@ -11,6 +11,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  infiniteQueryOptions,
 } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { apiClient } from '@/api/client';
@@ -114,9 +115,7 @@ interface ListResult {
  * up over the day.
  */
 function useDocumentVisible(): boolean {
-  const [visible, setVisible] = useState(
-    typeof document !== 'undefined' ? !document.hidden : true,
-  );
+  const [visible, setVisible] = useState(typeof document !== 'undefined' ? !document.hidden : true);
   useEffect(() => {
     if (typeof document === 'undefined') return;
     function onVis() {
@@ -162,6 +161,32 @@ interface UseNotificationsOptions {
 }
 
 /**
+ * The read behind {@link useNotifications}.
+ * Shared by the page's hook and the intent prefetch so the key and params cannot
+ * drift apart: a prefetch under another key adds a request and saves nothing.
+ */
+export function notificationsQueryOptions(
+  filter: NotificationFilter,
+  category: NotificationCategory = 'all',
+) {
+  return infiniteQueryOptions({
+    queryKey: [...NOTIFICATIONS_KEY, filter, category],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }): Promise<ListResult> => {
+      const params: Record<string, string | number> = { page: pageParam };
+      if (filter === 'unread') params.unread_only = 'true';
+      if (filter === 'archived') params.archived = 'true';
+      if (filter === 'snoozed') params.snoozed = 'true';
+      if (category !== 'all') params.category = category;
+      const res = await apiClient.get<ListResult>('/me/notifications/', { params });
+      return res.data;
+    },
+    // DRF returns a full `next` URL; presence means there is another page.
+    getNextPageParam: (lastPage, allPages) => (lastPage.next ? allPages.length + 1 : undefined),
+  });
+}
+
+/**
  * GET /me/notifications/ — filter-scoped inbox list.
  *
  * Page-number pagination accumulated via `useInfiniteQuery` so the slide-out
@@ -174,27 +199,7 @@ interface UseNotificationsOptions {
  * (ADR-0216 §4).
  */
 export function useNotifications({ filter, category = 'all' }: UseNotificationsOptions) {
-  const query = useInfiniteQuery<
-    ListResult,
-    Error,
-    { pages: ListResult[] },
-    string[],
-    number
-  >({
-    queryKey: [...NOTIFICATIONS_KEY, filter, category],
-    initialPageParam: 1,
-    queryFn: async ({ pageParam }) => {
-      const params: Record<string, string | number> = { page: pageParam };
-      if (filter === 'unread') params.unread_only = 'true';
-      if (filter === 'archived') params.archived = 'true';
-      if (filter === 'snoozed') params.snoozed = 'true';
-      if (category !== 'all') params.category = category;
-      const res = await apiClient.get<ListResult>('/me/notifications/', { params });
-      return res.data;
-    },
-    // DRF returns a full `next` URL; presence means there is another page.
-    getNextPageParam: (lastPage, allPages) => (lastPage.next ? allPages.length + 1 : undefined),
-  });
+  const query = useInfiniteQuery(notificationsQueryOptions(filter, category));
 
   return {
     notifications: query.data?.pages.flatMap((p) => p.results) ?? [],
@@ -233,9 +238,7 @@ export function useMarkAllRead() {
   const queryClient = useQueryClient();
   return useMutation<{ updated: number }, Error, void>({
     mutationFn: async () => {
-      const res = await apiClient.post<{ updated: number }>(
-        '/me/notifications/mark-all-read/',
-      );
+      const res = await apiClient.post<{ updated: number }>('/me/notifications/mark-all-read/');
       return res.data;
     },
     onSuccess: () => {
@@ -268,10 +271,7 @@ export function useSnoozeNotification() {
       const body: { preset?: NotificationSnoozePreset; until?: string | null } = {};
       if (preset !== undefined) body.preset = preset;
       if (until !== undefined) body.until = until;
-      const res = await apiClient.post<NotificationRow>(
-        `/me/notifications/${id}/snooze/`,
-        body,
-      );
+      const res = await apiClient.post<NotificationRow>(`/me/notifications/${id}/snooze/`, body);
       return res.data;
     },
     onSuccess: () => {

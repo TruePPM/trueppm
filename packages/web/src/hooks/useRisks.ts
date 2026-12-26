@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, queryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { Risk, RiskComment, PaginatedResponse } from '@/api/types';
 import { optimisticListAppend } from '@/lib/optimisticCache';
@@ -26,9 +26,13 @@ export interface UseRisksResult {
   error: Error | null;
 }
 
-/** GET /api/v1/projects/{id}/risks/ — fetch all risks for a project. */
-export function useRisks(projectId: string | null): UseRisksResult {
-  const query = useQuery({
+/**
+ * The read behind {@link useRisks}.
+ * Shared by the page's hook and the intent prefetch so the key and params cannot
+ * drift apart: a prefetch under another key adds a request and saves nothing.
+ */
+export function risksQueryOptions(projectId: string | null) {
+  return queryOptions({
     queryKey: ['risks', projectId],
     queryFn: async () => {
       const res = await apiClient.get<PaginatedResponse<Risk>>(`/projects/${projectId}/risks/`);
@@ -36,6 +40,11 @@ export function useRisks(projectId: string | null): UseRisksResult {
     },
     enabled: !!projectId,
   });
+}
+
+/** GET /api/v1/projects/{id}/risks/ — fetch all risks for a project. */
+export function useRisks(projectId: string | null): UseRisksResult {
+  const query = useQuery(risksQueryOptions(projectId));
 
   return {
     risks: query.data ?? [],

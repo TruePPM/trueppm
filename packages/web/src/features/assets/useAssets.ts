@@ -9,7 +9,7 @@
  * the client only echoes it back.
  */
 
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, infiniteQueryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toApiRelativePath } from '@/api/pagination';
 
@@ -100,8 +100,17 @@ export function assetParams(filters: AssetFilterState): Record<string, string> {
 
 type AssetScope = 'projects' | 'programs';
 
-function useAssetFeed(scope: AssetScope, id: string | undefined, filters: AssetFilterState) {
-  return useInfiniteQuery({
+/**
+ * The first and later pages of a project or program Assets feed.
+ * Shared by the page's hook and the intent prefetch so the key and params cannot
+ * drift apart: a prefetch under another key adds a request and saves nothing.
+ */
+export function assetFeedQueryOptions(
+  scope: AssetScope,
+  id: string | undefined,
+  filters: AssetFilterState,
+) {
+  return infiniteQueryOptions({
     queryKey: ['assets', scope, id, filters.kind, filters.label, filters.provider, filters.q],
     queryFn: async ({ pageParam }) => {
       const params = assetParams(filters);
@@ -114,6 +123,10 @@ function useAssetFeed(scope: AssetScope, id: string | undefined, filters: AssetF
     enabled: !!id,
     staleTime: 15 * 1000,
   });
+}
+
+function useAssetFeed(scope: AssetScope, id: string | undefined, filters: AssetFilterState) {
+  return useInfiniteQuery(assetFeedQueryOptions(scope, id, filters));
 }
 
 /** Infinite Assets feed for a single project. */

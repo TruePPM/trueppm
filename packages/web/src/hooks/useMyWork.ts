@@ -14,6 +14,7 @@ import {
   useQueryClient,
   type InfiniteData,
   useInfiniteQuery,
+  infiniteQueryOptions,
 } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toApiRelativePath } from '@/api/pagination';
@@ -298,22 +299,16 @@ export interface MyWorkPage {
 }
 
 /**
- * Paginated fetch of the user's tasks across all projects.
- *
- * Returns a flat task list plus minimal active-sprint cards (for group
- * headers) and a `due_today_count` used by the Sidebar badge. Subsequent
- * pages are fetched via TanStack Query's `useInfiniteQuery` cursor model.
- *
- * `refetchOnWindowFocus` is on so a user returning from another tab — where
- * they may have changed task state — sees fresh data without a manual reload.
+ * The read behind {@link useMyWork}.
+ * Shared by the page's hook and the intent prefetch so the key and params cannot
+ * drift apart: a prefetch under another key adds a request and saves nothing.
  */
-export function useMyWork({ enabled = true }: { enabled?: boolean } = {}) {
-  return useInfiniteQuery<MyWorkPage>({
-    enabled,
+export function myWorkQueryOptions() {
+  return infiniteQueryOptions({
     queryKey: ['me', 'work'],
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => {
-      const url = (pageParam as string | null) ?? '/me/work/';
+    queryFn: async ({ pageParam }): Promise<MyWorkPage> => {
+      const url = pageParam ?? '/me/work/';
       const res = await apiClient.get<MyWorkPage>(url);
       return res.data;
     },
@@ -326,6 +321,20 @@ export function useMyWork({ enabled = true }: { enabled?: boolean } = {}) {
     refetchOnWindowFocus: true,
     staleTime: 30_000,
   });
+}
+
+/**
+ * Paginated fetch of the user's tasks across all projects.
+ *
+ * Returns a flat task list plus minimal active-sprint cards (for group
+ * headers) and a `due_today_count` used by the Sidebar badge. Subsequent
+ * pages are fetched via TanStack Query's `useInfiniteQuery` cursor model.
+ *
+ * `refetchOnWindowFocus` is on so a user returning from another tab — where
+ * they may have changed task state — sees fresh data without a manual reload.
+ */
+export function useMyWork({ enabled = true }: { enabled?: boolean } = {}) {
+  return useInfiniteQuery({ ...myWorkQueryOptions(), enabled });
 }
 
 interface StatusUpdateArgs {

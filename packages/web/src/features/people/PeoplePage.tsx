@@ -11,6 +11,8 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { LoadHeatMap } from './LoadHeatMap';
+import { useIntentPrefetch } from '@/hooks/useIntentPrefetch';
+import { PEOPLE_TAB_PREFETCH } from '@/hooks/destinationPrefetch';
 import { useRateAccess, type RateAccess } from './rates/useRateAccess';
 import { lazyWithPreload as lazy, type PreloadOptions } from '@/lib/preloadableLazy';
 
@@ -82,6 +84,7 @@ function PeoplePageBody() {
   };
   const tabs = VIEWS.filter((v) => visible[v.key]);
   const tabRefs = useRef(new Map<PeopleView, HTMLButtonElement>());
+  const intent = useIntentPrefetch();
 
   const select = (next: PeopleView, focus = false) => {
     setParams(next === 'capacity' ? {} : { view: next }, { replace: true });
@@ -122,6 +125,7 @@ function PeoplePageBody() {
             tabIndex={view === v.key || (!visible[view] && i === 0) ? 0 : -1}
             onClick={() => select(v.key)}
             onKeyDown={onTabKey}
+            {...intent(PEOPLE_TAB_PREFETCH[v.key])}
             className="-mb-px h-11 border-b-2 border-transparent px-3 text-sm text-p1-text-2 hover:text-p1-text-1 focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset aria-selected:border-p1-brand aria-selected:font-medium aria-selected:text-p1-text-1"
           >
             {v.label}

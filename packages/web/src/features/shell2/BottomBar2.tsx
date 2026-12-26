@@ -7,6 +7,9 @@ import { Tooltip } from '@/components/Tooltip';
 import { resolveRailItems } from './railItems';
 import { QuickLogSheet } from './QuickLogSheet';
 import { HOME_PATH } from './homeModel';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useIntentPrefetch } from '@/hooks/useIntentPrefetch';
+import { railPrefetch } from '@/hooks/destinationPrefetch';
 
 const TAB =
   'relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-md text-xs text-p1-text-2 no-underline ' +
@@ -24,6 +27,8 @@ const TAB =
 export function BottomBar2() {
   const { pathname } = useLocation();
   const { count: inboxCount } = useUnreadNotificationCount();
+  const { user } = useCurrentUser();
+  const intent = useIntentPrefetch();
   const [logOpen, setLogOpen] = useState(false);
   const logRef = useRef<HTMLButtonElement>(null);
   const openPalette = useCommandPaletteStore((s) => s.setOpen);
@@ -45,6 +50,7 @@ export function BottomBar2() {
         to={item.to}
         aria-current={item.active ? 'page' : undefined}
         className={TAB}
+        {...intent(railPrefetch(item.key, user?.landing))}
       >
         <Icon
           className={`h-[22px] w-[22px] ${item.active ? 'text-p1-brand' : ''}`}

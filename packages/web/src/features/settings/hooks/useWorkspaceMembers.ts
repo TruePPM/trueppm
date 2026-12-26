@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { fetchAllPages } from '@/api/pagination';
 import type { WorkspaceMember, PendingInvite } from '@/api/types';
 
@@ -80,12 +80,11 @@ function mapInviteToPending(raw: WorkspaceInviteRaw): PendingInvite {
 }
 
 /**
- * Returns workspace members and pending invites in the shape that
- * WorkspaceMembersPage consumes. Keeps the legacy { members, pendingInvites,
- * isLoading } return shape so the existing component tree doesn't change.
+ * The member read behind {@link useWorkspaceMembers}, shared with the intent
+ * prefetch so the key cannot drift between them.
  */
-export function useWorkspaceMembers() {
-  const membersQuery = useQuery({
+export function workspaceMembersQueryOptions() {
+  return queryOptions({
     queryKey: ['workspace-members'],
     queryFn: async () => {
       // /workspace/members/ is cursor-paginated (issue 1317); page through so the
@@ -94,8 +93,11 @@ export function useWorkspaceMembers() {
       return raw.map(mapMember);
     },
   });
+}
 
-  const invitesQuery = useQuery({
+/** The pending-invite read behind {@link useWorkspaceMembers}; shared as above. */
+export function workspaceInvitesQueryOptions() {
+  return queryOptions({
     queryKey: ['workspace-invites'],
     queryFn: async () => {
       // /workspace/invites/ now returns the standard page-number envelope (issue 1355);
@@ -103,6 +105,16 @@ export function useWorkspaceMembers() {
       return fetchAllPages<WorkspaceInviteRaw>('/workspace/invites/');
     },
   });
+}
+
+/**
+ * Returns workspace members and pending invites in the shape that
+ * WorkspaceMembersPage consumes. Keeps the legacy { members, pendingInvites,
+ * isLoading } return shape so the existing component tree doesn't change.
+ */
+export function useWorkspaceMembers() {
+  const membersQuery = useQuery(workspaceMembersQueryOptions());
+  const invitesQuery = useQuery(workspaceInvitesQueryOptions());
 
   const members = membersQuery.data ?? [];
   const pendingInvites: PendingInvite[] = (invitesQuery.data ?? []).map(mapInviteToPending);

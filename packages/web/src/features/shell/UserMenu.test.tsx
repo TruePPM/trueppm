@@ -71,7 +71,8 @@ vi.mock('@/lib/queryClient', () => ({
   clearUserData: vi.fn(),
 }));
 
-vi.mock('@/lib/pwa/pwaStore', () => ({
+vi.mock('@/lib/pwa/pwaStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/pwa/pwaStore')>()),
   purgePwaUserData: mockPurgePwa,
 }));
 
