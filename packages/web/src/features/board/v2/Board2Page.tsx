@@ -48,6 +48,7 @@ import { useProjectId } from '@/hooks/useProjectId';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { useUrlSelectedId } from '@/hooks/useUrlSelectedId';
+import { useScrollLinkedCardIntoView } from '../useScrollLinkedCardIntoView';
 import { TaskDetailDrawer } from '@/features/schedule/TaskDetailDrawer';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useCreateTask } from '@/hooks/useTaskMutations';
@@ -212,6 +213,7 @@ export function Board2Page() {
   useBoardOffline(projectIdOrNull);
   const { tasks, isLoading, error, dataUpdatedAt } = useScheduleTasks();
   const [selectedTaskId, setSelectedTaskId] = useUrlSelectedId('task');
+  useScrollLinkedCardIntoView();
   const updateStatus = useUpdateTaskStatus();
   const createTask = useCreateTask(projectIdOrNull);
   const online = useOnlineStatus();

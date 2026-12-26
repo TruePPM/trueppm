@@ -60,6 +60,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectCustomFields, type ProjectCustomField } from '@/hooks/useProjectCustomFields';
 import { useUrlSelectedId } from '@/hooks/useUrlSelectedId';
+import { useScrollLinkedCardIntoView } from './useScrollLinkedCardIntoView';
 import { taskDndAnnouncements } from '@/lib/dndAnnouncements';
 import { useSpaceDragPan, SpaceAwarePointerSensor } from '@/hooks/useSpaceDragPan';
 import { useHasScrollBelow } from '@/hooks/useHasScrollBelow';
@@ -1864,6 +1865,7 @@ export function BoardView() {
   // The shared hook seeds from the initializer and mirrors back with the guard
   // that stops the mount write from clobbering `?sprint=`.
   const [selectedTaskId, setSelectedTaskId] = useUrlSelectedId('task');
+  useScrollLinkedCardIntoView();
   // Board activity feed panel (ADR-0160, issue 1261) — open state persisted per project,
   // mirroring the SprintPanel/FlowAnalyticsPanel disclosure convention.
   const activityStorageKey = `trueppm.board.${projectId}.activityPanel.open`;

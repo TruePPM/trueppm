@@ -11,6 +11,15 @@ move across them as work progresses) and stays in sync with the Schedule view in
 real time — moving a card here updates the task's status everywhere else in
 TruePPM.
 
+:::note[Ships in 0.5]
+The task drawer will link a task between the Schedule and the Board. From a
+desktop-width drawer, **Show in Schedule** will open the Schedule at that task's row, and
+**Show on Board** will open the Board at its card with the drawer open. A link will not
+appear for the view you are on, for a view you have hidden, or (for the Board) on a
+summary, an epic or a backlog task. Unsaved edits will be kept until you save or discard
+them.
+:::
+
 ## Board layout
 
 The board has two zones:

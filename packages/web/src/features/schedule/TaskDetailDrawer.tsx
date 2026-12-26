@@ -30,6 +30,7 @@ import {
 import { TaskDraftProvider, type TaskDraftBinding } from './TaskDraftContext';
 import { ComposerDirtyProvider } from './ComposerDirtyContext';
 import { useLeaveGuard } from './leaveGuard';
+import { TaskViewLinks } from './TaskViewLinks';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useUpdateTask } from '@/hooks/useTaskMutations';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
@@ -1008,6 +1009,7 @@ export function TaskDetailDrawer({
             closeButtonRef={closeButtonRef}
             onRequestClose={requestClose}
             onExpand={handleExpand}
+            showViewLinks={desktopShell}
             tabs={visibleTabs}
             activeTab={activeTab}
             onTabChange={changeTab}
@@ -1167,6 +1169,8 @@ interface DrawerContentProps {
   closeButtonRef: RefObject<HTMLButtonElement | null>;
   onRequestClose: () => void;
   onExpand: () => void;
+  /** Desktop shell only: the phone layouts cannot scroll to a row or card. */
+  showViewLinks: boolean;
   tabs: ReadonlyArray<{ id: DrawerSectionTab; label: string }>;
   activeTab: DrawerSectionTab;
   onTabChange: (tab: DrawerSectionTab) => void;
@@ -1268,6 +1272,7 @@ function DrawerContent({
   closeButtonRef,
   onRequestClose,
   onExpand,
+  showViewLinks,
   tabs,
   activeTab,
   onTabChange,
@@ -1495,6 +1500,8 @@ function DrawerContent({
             </span>
           )}
         </div>
+
+        {showViewLinks && <TaskViewLinks task={task} projectId={projectId} />}
 
         {/* Tabs — arrow-key handling lives on each focusable tab button rather
             than the tablist (the tablist itself is not a tab stop). */}
