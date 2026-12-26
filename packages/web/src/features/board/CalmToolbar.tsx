@@ -56,6 +56,7 @@ import {
   ToolbarOverflowMenu,
   type ToolbarOverflowItem,
 } from '@/components/toolbar/ToolbarOverflowMenu';
+import { useInboxCopy } from './inboxCopy';
 
 // ---------------------------------------------------------------------------
 // Reusable atoms
@@ -231,10 +232,11 @@ const LAYOUTS: ReadonlyArray<{ id: BoardLayoutVariant; label: string }> = [
 /** Three-way segmented control for backlog layout variants.
  *  All three persist; rail is the only rendered variant until #383/#384 land. */
 export function LayoutSwitcher({ layout, onChange }: LayoutSwitcherProps) {
+  const copy = useInboxCopy();
   return (
     <div
       role="group"
-      aria-label="Backlog layout"
+      aria-label={copy.layoutLabel}
       className="inline-flex rounded-full border border-neutral-border bg-neutral-surface p-0.5"
     >
       {LAYOUTS.map(({ id, label }) => {
@@ -517,13 +519,13 @@ const BACKLOG_DENSITY_OPTIONS = [
   {
     value: 'compact' as BacklogDensity,
     label: 'Compact',
-    ariaLabel: 'Backlog card density: Compact',
+    ariaLabel: 'Compact',
     icon: DensityCompactIcon,
   },
   {
     value: 'comfortable' as BacklogDensity,
     label: 'Comfortable',
-    ariaLabel: 'Backlog card density: Comfortable',
+    ariaLabel: 'Comfortable',
     icon: DensityComfortableIcon,
   },
   {
@@ -531,12 +533,13 @@ const BACKLOG_DENSITY_OPTIONS = [
     // the board's third tier.
     value: 'full' as BacklogDensity,
     label: 'Detailed',
-    ariaLabel: 'Backlog card density: Detailed',
+    ariaLabel: 'Detailed',
     icon: DensityDetailedIcon,
   },
 ] as const;
 
 export function CalmToolbar(props: CalmToolbarProps) {
+  const copy = useInboxCopy();
   const [openChip, setOpenChip] = useState<'group' | 'sort' | 'density' | 'more' | null>(null);
   const toggle = (chip: typeof openChip) => setOpenChip((prev) => (prev === chip ? null : chip));
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -589,7 +592,7 @@ export function CalmToolbar(props: CalmToolbarProps) {
           </span>
         )}
         <span className="hidden lg:inline text-neutral-text-secondary tppm-mono whitespace-nowrap">
-          {props.activeCount} active · {props.backlogCount} in backlog
+          {props.activeCount} active · {copy.toolbarCount(props.backlogCount)}
         </span>
       </div>
 
@@ -667,11 +670,14 @@ export function CalmToolbar(props: CalmToolbarProps) {
           </fieldset>
           <fieldset className="flex flex-col gap-0.5 border-t border-neutral-border pt-2">
             <legend className="px-2 py-1 text-xs font-semibold text-neutral-text-secondary uppercase tracking-wide">
-              Backlog cards
+              {copy.densityHeading}
             </legend>
             <ChipRadioGroup
-              ariaLabel="Backlog card density"
-              options={BACKLOG_DENSITY_OPTIONS}
+              ariaLabel={copy.densityLabel}
+              options={BACKLOG_DENSITY_OPTIONS.map((o) => ({
+                ...o,
+                ariaLabel: `${copy.densityLabel}: ${o.ariaLabel}`,
+              }))}
               selected={props.backlogDensity}
               onChange={props.onBacklogDensityChange}
             />
@@ -894,7 +900,9 @@ export function CalmToolbar(props: CalmToolbarProps) {
                 🗑 Recently deleted…
               </MoreItem>
             )}
-            <MoreItem onClick={closeMoreThen(props.onOpenCheatsheet)}>? Keyboard shortcuts</MoreItem>
+            <MoreItem onClick={closeMoreThen(props.onOpenCheatsheet)}>
+              ? Keyboard shortcuts
+            </MoreItem>
             {showQuietTogglesInline && (
               <MoreItem
                 onClick={() => props.onExportPdf('download')}

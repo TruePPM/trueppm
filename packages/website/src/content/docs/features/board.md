@@ -55,6 +55,10 @@ comfortable on a touch screen. Dragging a To Do card back to the backlog opens a
 confirmation dialog — demoting committed work is a deliberate decision. Cards
 that are In Progress or beyond cannot be demoted to the backlog.
 
+:::note[Waterfall wording — ships in 0.5]
+On a Waterfall project the Board will call this holding list **Not started**, not the inbox or the backlog. The rail heading, its counts, the toolbar summary, the phone notice, the Queue group and the drag announcements will all use that wording, and counts will read "4 tasks not started". Cards still have the Backlog status. Agile and Hybrid projects keep the inbox wording used on this page.
+:::
+
 The backlog rail captures with a **single field** at the top: type a name, press
 <kbd>Enter</kbd>, and the idea is created — the field clears and keeps the caret
 so you can fire off several in a row. A description, an assignee, or a date go in

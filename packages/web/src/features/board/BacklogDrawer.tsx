@@ -23,6 +23,7 @@ import {
   ageInDays,
   type BacklogCardDensity,
 } from './BacklogBand';
+import { useInboxCopy } from './inboxCopy';
 
 const STORAGE_KEY = 'trueppm.board.backlogDrawer.open';
 
@@ -89,6 +90,7 @@ export function BacklogDrawer({
   onCardClick,
   readOnly = false,
 }: BacklogDrawerProps) {
+  const copy = useInboxCopy();
   const [open, setOpen] = useDrawerOpen();
   const { setNodeRef } = useDroppable({ id: BACKLOG_BAND_DROPPABLE_ID });
 
@@ -114,7 +116,7 @@ export function BacklogDrawer({
     return at < bt ? 1 : -1;
   });
 
-  const headerLabel = `${tasks.length} ${tasks.length === 1 ? 'idea' : 'ideas'}`;
+  const headerLabel = copy.countShort(tasks.length);
   const stalledLabel = stalled > 0 ? `${stalled} stalled` : null;
 
   return (
@@ -150,7 +152,7 @@ export function BacklogDrawer({
           id="backlog-drawer-heading"
           className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary"
         >
-          Backlog
+          {copy.drawerHeading}
         </span>
         <span aria-hidden="true" className="text-neutral-text-disabled">
           ·
@@ -164,7 +166,7 @@ export function BacklogDrawer({
             <span
               className="text-xs text-semantic-at-risk"
               role="img"
-              aria-label={`${stalled} stalled ${stalled === 1 ? 'idea' : 'ideas'}`}
+              aria-label={copy.stalledLabel(stalled)}
             >
               {stalledLabel}
             </span>
@@ -172,7 +174,7 @@ export function BacklogDrawer({
         )}
         <span className="flex-1" />
         <span className="text-xs italic text-neutral-text-disabled hidden md:inline">
-          Drag a card down to defer it back to backlog
+          {copy.drawerHint}
         </span>
       </button>
 
@@ -181,7 +183,7 @@ export function BacklogDrawer({
       <div
         id="backlog-drawer-body"
         role="list"
-        aria-label="Backlog cards"
+        aria-label={copy.cardsLabel}
         hidden={!isExpanded}
         className="grid gap-2 px-4 pb-3"
         style={{
@@ -198,7 +200,7 @@ export function BacklogDrawer({
               className="flex items-center justify-center rounded-card border border-dashed border-neutral-border text-xs italic text-neutral-text-secondary py-3"
               role="status"
             >
-              No backlog yet — drag a card here to defer it.
+              {copy.empty}
             </div>
           </div>
         ) : (

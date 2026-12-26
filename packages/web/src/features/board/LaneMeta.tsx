@@ -26,6 +26,7 @@ import { type ReactNode } from 'react';
 
 import { Tooltip } from '@/components/Tooltip';
 import { ROW_VOCABULARY, countRows } from '@/features/schedule/rowVocabulary';
+import { useInboxCopy } from './inboxCopy';
 
 export interface LaneMetaProps {
   phaseId: string;
@@ -77,8 +78,7 @@ export interface LaneMetaProps {
  * The uncommitted slot's accessible name. Named once because it is asserted in
  * three test layers and drifting it silently would leave the tab stop unnamed.
  */
-const NO_PROGRESS_LABEL =
-  'Phase progress: not applicable — no committed work in this phase';
+const NO_PROGRESS_LABEL = 'Phase progress: not applicable — no committed work in this phase';
 
 /**
  * `n` uncommitted cards — `1 idea`, `4 ideas`.
@@ -121,6 +121,7 @@ export function LaneMeta({
   // omitting it means zero, never taskCount — see the prop docblock (#3148).
   const committed = committedTaskCount ?? 0;
   const measurable = committed > 0;
+  const { waterfall } = useInboxCopy();
 
   // The count word switches with the state, because it is the one place the
   // header names what kind of work it holds: a lane of committed delivery holds
@@ -129,7 +130,7 @@ export function LaneMeta({
   // cannot come to disagree about the neutral noun — the module exports it for
   // exactly this, so a count-bearing sentence reaches the same word the
   // outline's buttons do instead of agreeing with them by luck.
-  const countLabel = measurable ? countRows(taskCount) : countIdeas(taskCount);
+  const countLabel = measurable || waterfall ? countRows(taskCount) : countIdeas(taskCount);
 
   // The percentage the visible row no longer carries. Three carriers, so no
   // fact lives only in a tooltip: hover for a sighted pointer user, focus for a
@@ -170,7 +171,6 @@ export function LaneMeta({
 
       {/* Content — inset from rail */}
       <div className="pl-[11px] pr-[14px] pt-[14px] pb-[14px] flex flex-col gap-2">
-
         {/* Header row: name + add button */}
         <div className="flex items-center gap-2 min-w-0">
           {collapseToggle}
@@ -198,7 +198,16 @@ export function LaneMeta({
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
                 before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-[30px] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']"
             >
-              <svg aria-hidden="true" width={10} height={10} viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round">
+              <svg
+                aria-hidden="true"
+                width={10}
+                height={10}
+                viewBox="0 0 10 10"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+              >
                 <line x1="5" y1="1" x2="5" y2="9" />
                 <line x1="1" y1="5" x2="9" y2="5" />
               </svg>

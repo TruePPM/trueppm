@@ -168,6 +168,7 @@ import {
   boardPdfFileName,
   type BoardExportDestination,
 } from './export/exportBoardPdf';
+import { inboxCopyFor, InboxCopyContext, useInboxCopy, type InboxCopy } from './inboxCopy';
 
 // ---------------------------------------------------------------------------
 // Sort helper
@@ -1192,6 +1193,7 @@ function PhaseLaneImpl({
   onComposeCommit,
   onComposeClose,
 }: PhaseLaneProps) {
+  const copy = useInboxCopy();
   const avg = phaseProgress(phase);
   const committedTaskCount = phase.tasks.filter(isTaskScheduled).length;
   const color = useContext(PhaseColorContext)(phase.id);
@@ -1288,7 +1290,7 @@ function PhaseLaneImpl({
               committedTaskCount={committedTaskCount}
               railColor={color}
               onAddTask={onAddTask ? () => onAddTask(phase.id, phase.name, isSynthetic) : undefined}
-              addTaskLabel={isSynthetic ? 'Add to backlog' : undefined}
+              addTaskLabel={isSynthetic ? copy.addTo : undefined}
               collapseToggle={collapseToggle}
               focusToggle={focusToggle}
               showCost={showCost}
@@ -1594,10 +1596,11 @@ function useBoardDensity() {
 
 function composeDestinationLabelFor(
   isQueueLayout: boolean,
+  copy: InboxCopy,
   mobileActiveStatus: TaskStatus,
   columns: ReadonlyArray<{ status: TaskStatus; label: string }>,
 ): string {
-  if (isQueueLayout) return 'Backlog';
+  if (isQueueLayout) return copy.listName;
   return columns.find((c) => c.status === mobileActiveStatus)?.label ?? 'Board';
 }
 
@@ -1678,17 +1681,21 @@ function BoardContexts({
   crumbs,
   colorFor,
   epicNames,
+  copy,
   children,
 }: {
   crumbs: ComponentProps<typeof LaneCrumbProvider>['value'];
   colorFor: (id: string) => string;
   epicNames: ReadonlyMap<string, string>;
+  copy: InboxCopy;
   children: ReactNode;
 }) {
   return (
     <PhaseColorContext.Provider value={colorFor}>
       <LaneCrumbProvider value={crumbs}>
-        <EpicNameProvider value={epicNames}>{children}</EpicNameProvider>
+        <InboxCopyContext.Provider value={copy}>
+          <EpicNameProvider value={epicNames}>{children}</EpicNameProvider>
+        </InboxCopyContext.Provider>
       </LaneCrumbProvider>
     </PhaseColorContext.Provider>
   );
@@ -2137,6 +2144,7 @@ export function BoardView() {
     activeSprintId,
   );
   const { projectName, methodology, boardCadence } = boardProjectMeta(projectDetail);
+  const copy = inboxCopyFor(projectDetail?.effective_methodology ?? methodology);
 
   // The task payload carries no color; the phases read (the one Settings writes
   // through, so the cache is shared) does. Until it resolves, rails are hashed.
@@ -2743,7 +2751,7 @@ export function BoardView() {
       // BACKLOG would erase momentum/history. The card simply doesn't move;
       // we announce via the live region so the keyboard/SR path isn't silent.
       if (task.status === 'IN_PROGRESS' || task.status === 'REVIEW' || task.status === 'COMPLETE') {
-        announce(`${task.name} cannot move to backlog — work has already started.`);
+        announce(copy.cannotMoveBack(task.name));
         return;
       }
       // NOT_STARTED (TO DO): committed but not started — open the deliberate-
@@ -2756,9 +2764,9 @@ export function BoardView() {
       // ON_HOLD (legacy) follows the same guard pattern as a backlog item —
       // it's not a committed delivery, so demote it without confirmation.
       updateStatus.mutate({ projectId, taskId: task.id, status: 'BACKLOG' });
-      announce(`${task.name} moved to Backlog`);
+      announce(copy.moved(task.name));
     },
-    [announce, projectId, readOnly, updateStatus],
+    [announce, copy, projectId, readOnly, updateStatus],
   );
 
   // Drop into a `${phaseId}:${status}` grid cell — the status move, plus the
@@ -2949,7 +2957,7 @@ export function BoardView() {
       setComposeTarget({
         phaseId,
         trackKey: composeTrackKey(status, laneKey),
-        laneName: isSynthetic ? 'the backlog' : phaseName,
+        laneName: isSynthetic ? copy.inSentence : phaseName,
         // Name the LANE when the column has one, for the same reason a drop
         // announcement does: "lands in Review" is not honest about Review · QA.
         destinationLabel: laneLabel ? `${columnLabel} · ${laneLabel}` : columnLabel,
@@ -2958,7 +2966,7 @@ export function BoardView() {
     // `COLUMNS` is a memo, not a module constant — the lane set is reconfigurable
     // (#2967), so closing over a stale one would file into a lane that no longer
     // exists. It is the reason this dependency array is not empty.
-    [COLUMNS],
+    [COLUMNS, copy],
   );
 
   const handleComposeClose = useCallback(() => setComposeTarget(null), []);
@@ -3075,6 +3083,7 @@ export function BoardView() {
   const composeStatus: TaskStatus = effectiveLayout === 'queue' ? 'BACKLOG' : mobileActiveStatus;
   const composeDestinationLabel = composeDestinationLabelFor(
     effectiveLayout === 'queue',
+    copy,
     mobileActiveStatus,
     COLUMNS,
   );
@@ -3390,6 +3399,7 @@ export function BoardView() {
     <BoardContexts
       crumbs={laneCrumbs}
       colorFor={colorFor}
+      copy={copy}
       epicNames={groupMode === 'epic' ? NO_EPIC_CHIPS : epicNameById}
     >
       {/* aria-live region for status change announcements (rule 105) */}
@@ -3669,7 +3679,7 @@ export function BoardView() {
           setBacklogDemoteCandidate(null);
           updateStatus.mutate({ projectId, taskId: target.id, status: 'BACKLOG' });
           if (ariaLiveRef.current) {
-            ariaLiveRef.current.textContent = `${target.name} moved to Backlog`;
+            ariaLiveRef.current.textContent = copy.moved(target.name);
           }
         }}
         wipMoveCandidate={wipMoveCandidate}

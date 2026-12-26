@@ -23,6 +23,7 @@ import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { emptyReason } from './boardView/emptyReason';
 import { BoardIcon, ExternalLinkIcon, MilestoneIcon, WarningIcon } from '@/components/Icons';
+import { useInboxCopy } from './inboxCopy';
 
 /**
  * Per-row promote/demote wiring passed down from the board. `null` when the row
@@ -719,6 +720,7 @@ export function QueueLayout({
   canReorder = false,
   onReorderGroup,
 }: QueueLayoutProps) {
+  const copy = useInboxCopy();
   const groups = useMemo(() => groupTasksForQueue(tasks, now), [tasks, now]);
   // A group that is empty only because a lens hid its tasks must not read as an empty
   // group: "Nothing in the backlog." is false while My tasks hides the backlog.
@@ -777,7 +779,7 @@ export function QueueLayout({
               id={`queue-group-${group.key}`}
               className="text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary"
             >
-              {group.label}
+              {group.key === 'backlog' ? copy.queueHeading : group.label}
             </h2>
             <span
               className="inline-flex items-center justify-center rounded-full bg-neutral-surface-sunken
@@ -803,7 +805,7 @@ export function QueueLayout({
                 : group.emptyCopy}
             </div>
           ) : (
-            <div role="list" aria-label={group.label}>
+            <div role="list" aria-label={group.key === 'backlog' ? copy.queueHeading : group.label}>
               {group.tasks.map((task, index) => {
                 const phaseId = task.parentId ?? 'root';
                 const canReorderGroup =

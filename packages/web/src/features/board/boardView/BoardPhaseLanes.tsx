@@ -11,6 +11,7 @@ import {
   type EmptyReason,
   type IterationScope,
 } from './emptyReason';
+import { useInboxCopy } from '../inboxCopy';
 
 /** A swimlane as the lane list needs it. */
 export interface LaneShape {
@@ -103,6 +104,7 @@ function EmptyLanes({
   onAddTask,
   onOpenSchedule,
 }: EmptyLanesProps) {
+  const copy = useInboxCopy();
   const createActions = canCreate ? (
     <>
       <Button onClick={onAddTask}>+ Add task</Button>
@@ -137,7 +139,7 @@ function EmptyLanes({
     const inIteration = reason.scope === 'iteration' && iteration !== null;
     const name = inIteration ? iterationName(iteration) : 'this board';
     const title = reason.inBacklogOnly
-      ? `Every card ${inIteration ? 'in' : 'on'} ${name} is in the backlog`
+      ? `Every card ${inIteration ? 'in' : 'on'} ${name} is in ${copy.inSentence}`
       : `${name.charAt(0).toUpperCase()}${name.slice(1)} has no cards to show`;
     return (
       <EmptyState
@@ -146,8 +148,8 @@ function EmptyLanes({
         title={title}
         description={
           reason.inBacklogOnly
-            ? 'Cards appear here once they leave the backlog.'
-            : 'Its cards are in the backlog, on hold or in a hidden column.'
+            ? `Cards appear here once they leave ${copy.inSentence}.`
+            : `Its cards are in ${copy.inSentence}, on hold or in a hidden column.`
         }
         action={inIteration ? showAllTasks : createActions}
       />
@@ -159,7 +161,9 @@ function EmptyLanes({
         className="flex flex-col items-center justify-center py-16 gap-3 text-neutral-text-secondary text-sm"
         role="status"
       >
-        <p className="px-4 text-center">{mineEmptyCopy(reason.places, iteration)}</p>
+        <p className="px-4 text-center">
+          {mineEmptyCopy(reason.places, iteration, copy.inSentence)}
+        </p>
         <Link
           to="/me/work"
           data-testid="my-tasks-empty-all-projects-link"

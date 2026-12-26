@@ -64,6 +64,7 @@ import {
   summarizeLane,
   type ColumnHead,
 } from './board2Model';
+import { inboxCopyFor } from '../inboxCopy';
 
 const WIP_DEFINITION =
   'Work-in-progress limit: the most cards this column should hold at once. It is advisory; a card can still be dropped over it.';
@@ -366,13 +367,14 @@ export function Board2Page() {
     ],
     [backlogOpen, isDesktop, columns],
   );
-  const labelOf = (s: TaskStatus) =>
-    s === 'BACKLOG' ? 'Backlog' : (columns.find((c) => c.status === s)?.label ?? s);
 
   // Export PDF reuses the v1 print surface (ADR-0159): it mounts off-screen only while
   // an export runs, from the same filtered lanes the board shows, so the PDF honors
   // the active filter and lane grouping with no second derivation.
   const { data: projectDetail } = useProject(projectIdOrNull);
+  const copy = inboxCopyFor(projectDetail?.effective_methodology ?? projectDetail?.methodology);
+  const labelOf = (s: TaskStatus) =>
+    s === 'BACKLOG' ? copy.listName : (columns.find((c) => c.status === s)?.label ?? s);
   const { user: currentUser } = useCurrentUser();
   // The PDF carries only the filtered cards, so its footer has to say what narrowed them.
   const facetSummary = [
@@ -569,7 +571,7 @@ export function Board2Page() {
           aria-pressed={backlogOpen}
           onClick={() => setBacklogOpen((v) => !v)}
         >
-          Backlog pane
+          {copy.paneToggle}
         </button>
       )}
       <Popover
@@ -811,17 +813,17 @@ export function Board2Page() {
       </div>
       {backlogOpen && (
         <aside
-          aria-label="Backlog"
+          aria-label={copy.listName}
           data-testid="board2-backlog"
           className="w-[248px] shrink-0 rounded-md border border-p1-hairline p-2"
           onDragOver={(e) => canCompose && e.preventDefault()}
           onDrop={() => dragged.current && move(dragged.current, 'BACKLOG')}
         >
           <h2 className="m-0 mb-2 text-xs font-semibold text-p1-text-2">
-            Backlog · {shownBacklog.length}
+            {copy.listName} · {shownBacklog.length}
           </h2>
           {backlog.length > 0 && shownBacklog.length === 0 ? (
-            <p className="m-0 text-sm text-p1-text-2">No backlog cards match the filter.</p>
+            <p className="m-0 text-sm text-p1-text-2">{copy.paneNoMatch}</p>
           ) : backlog.length === 0 ? (
             <div
               data-testid="board2-backlog-empty"
@@ -835,7 +837,7 @@ export function Board2Page() {
                   className={PAGE_BUTTON}
                   onClick={() => setAdding('BACKLOG')}
                 >
-                  Add to backlog
+                  {copy.addTo}
                 </Button>
               )}
               {canImport && (
@@ -965,14 +967,14 @@ export function Board2Page() {
           >
             <input
               ref={newInput}
-              aria-label={adding === 'BACKLOG' ? 'New backlog card name' : 'New card name'}
+              aria-label={adding === 'BACKLOG' ? copy.newCardLabel : 'New card name'}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setAdding(null)}
               className={`h-9 min-w-0 flex-1 rounded-md border border-p1-hairline bg-p1-surface-1 px-2 text-sm text-p1-text-1 max-md:h-11 ${FOCUS_RING}`}
             />
             <Button size="sm" type="submit" className={PAGE_BUTTON}>
-              {adding === 'BACKLOG' ? 'Add to backlog' : 'Add'}
+              {adding === 'BACKLOG' ? copy.addTo : 'Add'}
             </Button>
           </form>
         )}
