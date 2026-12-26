@@ -55,12 +55,19 @@ const TARGET = task('t-target', 'Target card', '2.41', { parent_id: 'phase-1', s
 // No sprint: the Board link must still show it, whatever the default sprint scope is.
 const UNSPRINTED = task('t-free', 'Unsprinted card', '2.42', { parent_id: 'phase-1' });
 const PHASE = task('phase-1', 'Delivery', '2', { is_summary: true, duration: 50 });
-const PHASE_2 = task('phase-2', 'Hardening', '1', { is_summary: true });
-const UNDER_PHASE_2 = task('t-nested', 'Nested card', '2.1', {
-  parent_id: 'phase-2',
+const PHASE_1 = task('phase-0', 'Discovery', '1', { is_summary: true });
+const UNDER_PHASE_1 = task('t-first', 'First card', '1.1', {
+  parent_id: 'phase-0',
   sprint: SPRINT_ID,
 });
-const TASKS = [PHASE_2, UNDER_PHASE_2, PHASE, ...FILLER, TARGET, UNSPRINTED];
+// Shell v2 opens with only the current (here, first) phase expanded, so this one
+// starts collapsed there. The v1 shell starts with everything expanded.
+const PHASE_3 = task('phase-3', 'Hardening', '3', { is_summary: true });
+const NESTED = task('t-nested', 'Nested card', '3.1', {
+  parent_id: 'phase-3',
+  sprint: SPRINT_ID,
+});
+const TASKS = [PHASE_1, UNDER_PHASE_1, PHASE, ...FILLER, TARGET, UNSPRINTED, PHASE_3, NESTED];
 
 const SPRINT = {
   id: SPRINT_ID,
@@ -111,24 +118,20 @@ for (const shellV2 of [false, true]) {
     test('Show in Schedule lands on the row, scrolled to and pulsed', async ({ page }) => {
       // Open: on shell v2 the hash survives but the pulse never fires (the row sits past
       // the 10-child cap and the deep-link consumer does not reach it).
-      test.fixme(shellV2, 'shell v2 Schedule does not scroll to or pulse a row past the child cap');
       await page.goto(`${BASE}/board?task=${TARGET.id}&sprint=${SPRINT_ID}`);
-      const drawer = page.getByRole('dialog').or(page.getByRole('complementary')).first();
       const link = page.getByRole('link', { name: 'Show in Schedule' });
       await expect(link).toBeVisible({ timeout: 15_000 });
       await expect(page.getByRole('link', { name: 'Show on Board' })).toHaveCount(0);
       await link.click();
 
-      await expect(page).toHaveURL(new RegExp(`/schedule#task-${TARGET.id}$`));
-      await page.waitForTimeout(1500);
-      await expect(page).toHaveURL(new RegExp(`/schedule#task-${TARGET.id}$`));
       await expect(page.getByTestId('milestone-pulse-latch')).toHaveAttribute(
         'data-pulsed-task-id',
         TARGET.id,
         { timeout: 15_000 },
       );
       await expect(page.locator(`[data-row-id="${TARGET.id}"]`).first()).toBeInViewport();
-      void drawer;
+      // After the pulse, so it also proves the page did not rewrite the link away.
+      await expect(page).toHaveURL(new RegExp(`/schedule#task-${TARGET.id}$`));
     });
 
     test('Show on Board lands on the card, scrolled to, with its drawer open', async ({ page }) => {
@@ -148,7 +151,6 @@ for (const shellV2 of [false, true]) {
     });
 
     test('a task in no sprint still shows its card, with the scope named', async ({ page }) => {
-      test.fixme(shellV2, 'shell v2 Board lands on sprint=none without the unsprinted card');
       await page.goto(`${BASE}/schedule?task=${UNSPRINTED.id}`);
       await page.getByRole('link', { name: 'Show on Board' }).click();
       await expect(page).toHaveURL(/\/board\?.*sprint=none/);
@@ -158,7 +160,9 @@ for (const shellV2 of [false, true]) {
       // The v1 board reads "none" as All tasks. Shell v2 reads it as a filter and shows
       // it as a chip the user can remove, which brings the sprint's cards back.
       if (shellV2) {
+        await expect(card(TARGET.id)).toHaveCount(0);
         await page.getByRole('button', { name: 'Remove Sprint: none filter' }).click();
+        await expect(card(TARGET.id)).toBeAttached();
         await expect(card(UNSPRINTED.id)).toBeVisible();
       } else {
         await expect(card(TARGET.id)).toBeAttached();
@@ -166,27 +170,37 @@ for (const shellV2 of [false, true]) {
     });
 
     test('Show in Schedule opens a collapsed summary to reach the row', async ({ page }) => {
-      test.fixme(true, 'in-app card click does not open the drawer link in this flow yet');
       await page.goto(`${BASE}/schedule`);
-      const nested = page.locator(`[data-row-id="${UNDER_PHASE_2.id}"]`);
-      await expect(nested.first()).toBeVisible({ timeout: 15_000 });
-      await page
-        .locator(`[data-row-id="${PHASE_2.id}"]`)
-        .first()
-        .getByRole('button', { name: /collapse/i })
-        .click();
+      const phase = page.locator(`[data-row-id="${PHASE_3.id}"]`).first();
+      const nested = page.locator(`[data-row-id="${NESTED.id}"]`);
+      if (!shellV2) {
+        // Below 42 expanded rows, so not mounted until the phase above is folded.
+        await page.getByRole('button', { name: /^Collapse Delivery/ }).click();
+        await phase.getByRole('button', { name: /^Collapse Hardening/ }).click();
+      }
+      await expect(phase.getByRole('button', { name: /^Expand Hardening/ })).toBeVisible({
+        timeout: 15_000,
+      });
       await expect(nested).toHaveCount(0);
 
-      // In-app from here, so the collapsed state survives the trip to the Board and back.
-      await page.getByRole('link', { name: 'Board', exact: true }).first().click();
+      // In-app from here: a click on the card, not a URL, opens the drawer.
       await page
-        .locator(
-          `[data-board-card="${UNDER_PHASE_2.id}"], [data-board2-card="${UNDER_PHASE_2.id}"]`,
-        )
+        .getByRole('link', { name: shellV2 ? 'Deliver' : 'Board', exact: true })
         .first()
         .click();
+      await page
+        .locator(`[data-board-card="${NESTED.id}"], [data-board2-card="${NESTED.id}"]`)
+        .first()
+        .click();
+      // The v1 card opens a popover first; its "Open detail" opens the drawer.
+      if (!shellV2) await page.getByRole('button', { name: 'Open detail' }).click();
       await page.getByRole('link', { name: 'Show in Schedule' }).click();
-      await expect(nested.first()).toBeInViewport({ timeout: 15_000 });
+      await expect(page.getByTestId('milestone-pulse-latch')).toHaveAttribute(
+        'data-pulsed-task-id',
+        NESTED.id,
+        { timeout: 15_000 },
+      );
+      await expect(nested.first()).toBeInViewport();
     });
   });
 }

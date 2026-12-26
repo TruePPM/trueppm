@@ -143,6 +143,18 @@ describe('useBoardSprintScope — default kept out of the URL', () => {
   it('sprint=none is a filter, not a scope', () => {
     expect(mount('sprint=none').hook.result.current.selectedSprintId).toBeNull();
   });
+
+  it('removing the sprint=none filter widens to All tasks, not to the default sprint', () => {
+    const { result, rerender } = renderHook(
+      ({ params }) =>
+        useBoardSprintScope('project-1', new URLSearchParams(params), vi.fn(), {
+          defaultInUrl: false,
+        }),
+      { initialProps: { params: 'sprint=none' } },
+    );
+    rerender({ params: '' });
+    expect(result.current.selectedSprintId).toBeNull();
+  });
 });
 
 describe('useBoardSprintScope — sprint=none on the v1 board', () => {

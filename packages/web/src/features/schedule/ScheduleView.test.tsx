@@ -4,7 +4,7 @@ import { formatChord } from '@/lib/platform';
 import { render, screen, cleanup, waitFor, act, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FIXTURE_TASKS, FIXTURE_LINKS } from '@/fixtures/tasks';
 import { setFeatureFlag } from '@/lib/featureFlags';
@@ -796,7 +796,11 @@ vi.mock('./ZoomControl', () => ({ ZoomControl: () => null }));
 vi.mock('./ScheduleLegend', () => ({ ScheduleLegend: () => null }));
 vi.mock('./ScheduleLegendToggle', () => ({ ScheduleLegendToggle: () => null }));
 vi.mock('./MonteCarloGanttMarkers', () => ({ MonteCarloGanttMarkers: () => null }));
-vi.mock('./MilestonePulseOverlay', () => ({ MilestonePulseOverlay: () => null }));
+vi.mock('./MilestonePulseOverlay', () => ({
+  MilestonePulseOverlay: ({ triggerId }: { triggerId: string | null }) => (
+    <span data-testid="pulse-stub" data-trigger={triggerId ?? ''} />
+  ),
+}));
 vi.mock('./MilestoneDeltaTooltip', () => ({
   MilestoneDeltaTooltip: () => null,
   MilestoneDeltaAnchor: () => null,
@@ -1086,7 +1090,7 @@ describe('ScheduleView — empty state', () => {
     mockLinks = [];
     mockEffectiveMethodology = 'AGILE';
     renderSchedule();
-    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
+    expect(screen.getByText('No dated work to show yet')).toBeInTheDocument();
     expect(screen.queryByText(/no items yet/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Go to Grid' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Go to Sprints' })).toBeInTheDocument();
@@ -1110,9 +1114,7 @@ describe('ScheduleView — empty state', () => {
     // The work itself is never hidden — the route stays reachable by design.
     expect(screen.getByTestId('task-list-panel')).toBeInTheDocument();
     // Disjointness: the banner and the empty state never co-occur.
-    expect(
-      screen.queryByText("No dated work to show yet"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('No dated work to show yet')).not.toBeInTheDocument();
   });
 
   it('shows no banner on a populated schedule under HYBRID', () => {
@@ -1126,7 +1128,7 @@ describe('ScheduleView — empty state', () => {
     mockLinks = [];
     mockEffectiveMethodology = 'AGILE';
     renderSchedule();
-    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
+    expect(screen.getByText('No dated work to show yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Review methodology' })).not.toBeInTheDocument();
   });
 
@@ -1151,7 +1153,7 @@ describe('ScheduleView — empty state', () => {
     mockLinks = [];
     renderSchedule(['/?ms=1']);
     // The filter emptied the rendered set…
-    expect(screen.getByText("No dated work to show yet")).toBeInTheDocument();
+    expect(screen.getByText('No dated work to show yet')).toBeInTheDocument();
     // …but the project still HAS a schedule, so the banner must stand.
     expect(
       screen.getByText(/This project is configured as Agile, but it already has a schedule/),
@@ -1166,9 +1168,7 @@ describe('ScheduleView — empty state', () => {
     // The horizon and the project's own facts, not a card.
     expect(screen.getByRole('button', { name: 'commit-draft' })).toBeInTheDocument();
     expect(screen.getByText(/this project/i)).toBeInTheDocument();
-    expect(
-      screen.queryByText("No dated work to show yet"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('No dated work to show yet')).not.toBeInTheDocument();
     // The counterpart to the AGILE case above: an empty NON-agile project keeps
     // its outline, so the AGILE suppression cannot regress into "never render
     // the panel when empty" with both tests still green (#2960).
@@ -1629,6 +1629,138 @@ describe('ScheduleView — shared filter keys on shell v1', () => {
     await screen.findByText('Frontend Build');
     expect(screen.getByTestId('canvas-timeline')).toHaveAttribute('data-dimmed', '');
     expect(matchAsked).toEqual([]);
+  });
+});
+
+describe('ScheduleView — #task- deep link reveals and pulses its row', () => {
+  const scales = { start: new Date('2026-01-01T00:00:00Z'), pxPerMs: 1e-7 };
+  const engine = fakeEngine as unknown as { scales: unknown };
+  const parent = () => FIXTURE_TASKS.find((t) => t.id === 't1')!;
+  const row = (id: string, over: Partial<Task>): Task => ({
+    ...FIXTURE_TASKS.find((t) => t.id === 't2')!,
+    id,
+    name: id,
+    plannedStart: '2026-03-02',
+    ...over,
+  });
+  const summary = (id: string, wbs: string): Task => ({ ...parent(), id, name: id, wbs });
+  /** Two root phases of 13. Shell v2 opens the first only, ten rows of it. */
+  const plan = () => [
+    summary('p1', '1'),
+    ...Array.from({ length: 13 }, (_, i) =>
+      row(`a${i + 1}`, { wbs: `1.${i + 1}`, parentId: 'p1' }),
+    ),
+    summary('p2', '2'),
+    ...Array.from({ length: 13 }, (_, i) =>
+      row(`b${i + 1}`, { wbs: `2.${i + 1}`, parentId: 'p2' }),
+    ),
+  ];
+  const pulsed = () => screen.getByTestId('pulse-stub').getAttribute('data-trigger');
+
+  beforeEach(() => {
+    act(() => setFeatureFlag('shell_v2', true));
+    mockTasks = plan();
+    mockLinks = [];
+    engine.scales = scales;
+  });
+  afterEach(() => {
+    act(() => setFeatureFlag('shell_v2', false));
+    engine.scales = null;
+  });
+
+  it.each(['a13', 'b13'])('reveals %s past the cap, in an open or a closed phase', async (id) => {
+    renderSchedule([`/#task-${id}`]);
+    expect(await screen.findByText(id)).toBeInTheDocument();
+    await waitFor(() => expect(pulsed()).toBe(id));
+    // The cap still hides the rows nobody linked to.
+    expect(screen.queryByText(id.replace('13', '12'))).toBeNull();
+  });
+
+  it('keeps the row once the store scroll target has been spent', async () => {
+    renderSchedule(['/#task-a13']);
+    await screen.findByText('a13');
+    act(() => useScheduleStore.getState().scrollToTask(null));
+    expect(screen.getByText('a13')).toBeInTheDocument();
+  });
+
+  it('waits for the render that carries the scale the canvas is on', async () => {
+    const zoomed = { ...scales, pxPerMs: 2e-7 };
+    let emit: ((e: { scales: unknown }) => void) | undefined;
+    (fakeEngine.on as unknown as { mockImplementation: (fn: unknown) => void }).mockImplementation(
+      (evt: string, cb: (e: { scales: unknown }) => void) => {
+        if (evt === 'scales-change') {
+          emit = cb;
+          engine.scales = zoomed; // zoomed after the view read the old scale
+        }
+        return vi.fn();
+      },
+    );
+    renderSchedule(['/#task-a13']);
+    await screen.findByText('a13');
+    expect(pulsed()).toBe('');
+    act(() => emit?.({ scales: zoomed }));
+    await waitFor(() => expect(pulsed()).toBe('a13'));
+    expect(fakeEngine.scrollToDate).toHaveBeenLastCalledWith('2026-03-02', 'instant');
+  });
+
+  it('is not held up by a scale the engine rebuilt at the same zoom', async () => {
+    (fakeEngine.on as unknown as { mockImplementation: (fn: unknown) => void }).mockImplementation(
+      () => {
+        engine.scales = { ...scales }; // setTasks does this without an event
+        return vi.fn();
+      },
+    );
+    renderSchedule(['/#task-a13']);
+    await waitFor(() => expect(pulsed()).toBe('a13'));
+  });
+
+  it('is not pulled off the linked dates by the opening frame', async () => {
+    const setPxPerDay = vi.fn();
+    Object.assign(fakeEngine, { setPxPerDay });
+    // jsdom has no layout; the frame only runs on a canvas that can scroll.
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(5000);
+    renderSchedule(['/#task-a13']);
+    await waitFor(() => expect(pulsed()).toBe('a13'));
+    await waitFor(() => expect(setPxPerDay).toHaveBeenCalled());
+    // The frame scrolls two animation frames later.
+    await act(async () => {
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+    });
+    expect(fakeEngine.scrollToDate.mock.calls).toEqual([['2026-03-02', 'instant']]);
+    width.mockRestore();
+    Reflect.deleteProperty(fakeEngine, 'setPxPerDay');
+  });
+
+  it('keeps the hash in the URL on arrival', async () => {
+    const At = () => <p data-testid="at-hash">{useLocation().hash}</p>;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/#task-a13']}>
+          <ScheduleView />
+          <At />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(pulsed()).toBe('a13'));
+    expect(screen.getByTestId('at-hash')).toHaveTextContent('#task-a13');
+  });
+
+  it('leaves a phase the user collapses afterwards closed', async () => {
+    renderSchedule(['/#task-b13']);
+    await screen.findByText('b13');
+    act(() => useWbsStore.getState().toggle('p2'));
+    await waitFor(() => expect(screen.queryByText('b13')).toBeNull());
+    expect(useWbsStore.getState().expandedIds.has('p2')).toBe(false);
+  });
+
+  it('opens the phase again when a later load resets the opening state', async () => {
+    const view = renderSchedule(['/#task-b13']);
+    await screen.findByText('b13');
+    mockTasks = [...plan(), row('c1', { wbs: '3', parentId: null })];
+    act(() => useWbsStore.getState().expand([])); // re-render with the new rows
+    expect(await screen.findByText('c1')).toBeInTheDocument();
+    expect(screen.getByText('b13')).toBeInTheDocument();
+    view.unmount();
   });
 });
 

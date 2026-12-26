@@ -470,6 +470,9 @@ If you are a viewer, or you are not in build mode, none of this changes: `Enter`
 
 The [Advancing-to-Milestone card](/features/sprints/) on the Sprints view links into this Schedule view scrolled to a specific milestone task via the URL hash (`#task-<uuid>`). That's how the Sprints workspace bridges back to the Schedule without forcing the user to find the milestone manually.
 
+From 0.5, a linked row will also be revealed when it sits in a folded phase or past a
+phase's first ten children, and the timeline will open on that task's dates.
+
 ## On the hosted interactive demo
 
 :::note[Ships in 0.5]

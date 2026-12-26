@@ -83,6 +83,11 @@ export function useBoardSprintScope(
   // All tasks on both boards: a link to an unsprinted task must not leave the default sprint
   // scope, or a sprint id nothing matches, hiding the card it points at.
   const noSprint = urlSprintId === SPRINT_NONE;
+  // Removing that filter widens to All tasks. Falling back to the default sprint would
+  // hide the very cards the filter was showing.
+  useEffect(() => {
+    if (noSprint) setAllTasksFor(projectId);
+  }, [noSprint, projectId]);
   const selectedSprintId = noSprint ? null : (urlSprintId ?? appliedDefault);
   const selectedSprint = useMemo(
     () => sprints.find((s) => s.id === selectedSprintId) ?? null,

@@ -897,6 +897,11 @@ function commitCreateLink(
   );
 }
 
+/** The task a `#task-<id>` deep link names, or null. */
+function taskIdFromHash(hash: string): string | null {
+  return /^#task-(.+)$/.exec(hash)?.[1] ?? null;
+}
+
 /**
  * Deep-link scroll + pulse (issue 734). Scrolls the `#task-<id>` target into view
  * (horizontally to its date, vertically to its row) and fires the milestone pulse.
@@ -913,14 +918,18 @@ function runTaskHashDeepLink(ctx: {
   setPulsingMilestoneAt: (v: { x: number; y: number }) => void;
   setPulsingMilestoneId: (id: string) => void;
 }) {
-  const match = /^#task-(.+)$/.exec(ctx.hash);
-  if (!match) {
+  const taskId = taskIdFromHash(ctx.hash);
+  if (!taskId) {
     ctx.handledHashRef.current = null;
     return;
   }
   if (ctx.handledHashRef.current === ctx.hash) return;
   if (!ctx.engine || !ctx.scheduleScales) return;
-  const taskId = match[1];
+  // The opening frame can change the zoom in this same pass. Wait for the render that
+  // carries the new scale: until then the canvas is the old width, so the scroll would
+  // clamp and the pulse would be placed on the old scale.
+  // Compared by zoom, not identity: a task load rebuilds the engine's scale unannounced.
+  if (ctx.engine.scales?.pxPerMs !== ctx.scheduleScales.pxPerMs) return;
   const rowIdx = ctx.visibleTasks.findIndex((t) => t.id === taskId);
   if (rowIdx < 0) return; // task/tree not loaded yet — retry on next render
   const target = ctx.allTasks.find((t) => t.id === taskId);
@@ -1176,6 +1185,14 @@ export function ScheduleView() {
   const capHiddenIdsRef = useRef<ReadonlySet<string>>(new Set());
   const { selectedForCap: selectedTaskIdForCap, scrollTargetForCap: scrollTargetIdForCap } =
     useCapExemptIds(shellV2 && !noStartOnly, capHiddenIdsRef);
+  // The row a `#task-<id>` link names is exempt from the cap too, for as long as this
+  // page is open. The store's scroll target cannot carry that: the list clears it on its
+  // next pass, often before the canvas is ready to scroll, and the row would be capped
+  // again. Kept after the hash goes, so opening a drawer does not take the row away.
+  const { hash } = useLocation();
+  const hashTaskId = taskIdFromHash(hash);
+  const [linkedRowId, setLinkedRowId] = useState(hashTaskId);
+  if (hashTaskId !== null && hashTaskId !== linkedRowId) setLinkedRowId(hashTaskId);
 
   // Sprint lookup for the Duplicate Undo affordance (#477) and the blast-radius
   // hint (#480). The first page holds the oldest sprints, so the live ones are
@@ -1447,7 +1464,7 @@ export function ScheduleView() {
       const exempt = new Set<string>();
       for (const [id, state] of rowFilter.stateById) if (state !== 'dim') exempt.add(id);
       const byId = new Map(filtered.map((t) => [t.id, t]));
-      for (const id of [selectedTaskIdForCap, scrollTargetIdForCap]) {
+      for (const id of [selectedTaskIdForCap, scrollTargetIdForCap, linkedRowId]) {
         for (let cur = id ? byId.get(id) : undefined; cur; ) {
           exempt.add(cur.id);
           cur = cur.parentId ? byId.get(cur.parentId) : undefined;
@@ -1485,6 +1502,7 @@ export function ScheduleView() {
     showAllChildren,
     selectedTaskIdForCap,
     scrollTargetIdForCap,
+    linkedRowId,
     allTasks,
     expandedIds,
     showCriticalOnly,
@@ -1618,6 +1636,16 @@ export function ScheduleView() {
     expandAll(allIds.filter((id) => !doneSummaryIds.has(id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allTasks.length, isDemoReadOnly]);
+
+  // Open the phases above a deep-linked row. Must stay below the effect above and share
+  // its deps: that one replaces the whole expanded set, so each time it runs the linked
+  // row's phases have to be opened again. Never on a plain collapse, which is the user's.
+  useEffect(() => {
+    if (hashTaskId === null) return;
+    const ancestors = ancestorIdsOf(allTasks, [hashTaskId]);
+    if (ancestors.length > 0) expand(ancestors);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hashTaskId, allTasks.length, isDemoReadOnly]);
 
   const unscheduledTasks = useUnscheduledTasks(allTasks);
 
@@ -2129,6 +2157,9 @@ export function ScheduleView() {
       didInitialFrameRef.current = true;
       const w = openingWindow(todayIso, container.clientWidth);
       engine.setPxPerDay(w.pxPerDay);
+      // A deep link scrolls to its own task's dates; centering on today would undo it.
+      const linked = allTasks.find((t) => t.id === hashTaskId);
+      if (linked?.plannedStart ?? linked?.finish) return;
       // The spacer grows on the scales-change re-render; scroll after it lands or
       // the browser clamps the assignment (#2004).
       requestAnimationFrame(() => requestAnimationFrame(() => engine.scrollToDate(w.centerIso)));
@@ -2175,7 +2206,16 @@ export function ScheduleView() {
     } else {
       container.scrollLeft = framing.scrollLeft;
     }
-  }, [engine, scheduleScales, visibleTasks, rowHeight, isDemoReadOnly, shellV2]);
+  }, [
+    engine,
+    scheduleScales,
+    visibleTasks,
+    allTasks,
+    hashTaskId,
+    rowHeight,
+    isDemoReadOnly,
+    shellV2,
+  ]);
 
   // ADR-0132's data date (#2813): the floor the server applies to every
   // not-yet-finished task on the next CPM run. Read from the server's resolved
@@ -4398,23 +4438,7 @@ export function ScheduleView() {
   // arbitrary scroll position. Guarded by a ref so it fires once per hash and
   // only after the task tree + scales are ready (it re-attempts on the render
   // where they load, then latches).
-  const { hash } = useLocation();
   const handledHashRef = useRef<string | null>(null);
-  // A row under a collapsed summary, or past the shell v2 child cap, is not in
-  // `visibleTasks`, so the scroll below would wait for it forever. Open its ancestors
-  // and exempt it from the cap once per hash; the scroll then finds the row.
-  const expandedForHashRef = useRef<string | null>(null);
-  useEffect(() => {
-    const match = /^#task-(.+)$/.exec(hash);
-    if (!match || expandedForHashRef.current === hash) return;
-    if (visibleTasks.some((t) => t.id === match[1])) return;
-    if (!allTasks.some((t) => t.id === match[1])) return;
-    expandedForHashRef.current = hash;
-    const ancestors = ancestorIdsOf(allTasks, [match[1]]);
-    if (ancestors.length > 0) expand(ancestors);
-    // The shell v2 child cap hides rows too; a scroll target is exempt from it.
-    scrollToTask(match[1]);
-  }, [hash, visibleTasks, allTasks, expand, scrollToTask]);
   useEffect(() => {
     runTaskHashDeepLink({
       hash,
