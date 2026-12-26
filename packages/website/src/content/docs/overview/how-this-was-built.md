@@ -28,9 +28,10 @@ suites, coverage measurement, what is excluded from the denominator and why — 
 
 ## What actually blocks a merge
 
-Claims about quality are cheap. This is the enforced list — a merge request that
-fails any of these cannot merge, because GitLab is configured with
-`only_allow_merge_if_pipeline_succeeds`:
+Claims about quality are cheap. This is the list every merge request's pipeline
+runs. They block a merge only while the GitLab project setting
+`only_allow_merge_if_pipeline_succeeds` is on, and this pipeline design requires
+it on: main does not re-run what the merge request pipeline already proved.
 
 | Gate | What it proves |
 | --- | --- |

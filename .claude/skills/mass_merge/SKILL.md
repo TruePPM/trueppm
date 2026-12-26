@@ -420,6 +420,24 @@ of the next MR may overlap the current merge's main-pipeline wait (see below).
 > N+1 is simply not merged — the push cost nothing. In series each MR waits
 > `main(N) + MR(N+1)`; overlapped it waits `max(main(N), MR(N+1))`.
 
+> **Under the reduced main pipeline (#5086), MR(N+1) green is the test-suite
+> gate; main(N) no longer has to finish first.** Once the project merges with
+> "Merge commit with semi-linear history" and "Pipelines must succeed"
+> (`glab api projects/trueppm%2Ftrueppm` shows `merge_method: rebase_merge` and
+> `only_allow_merge_if_pipeline_succeeds: true`), MR(N+1) cannot merge until it
+> contains main(N), so its own pipeline already tested the tree that will land,
+> and main(N)'s merge-push pipeline runs only the kept set (deploy drills,
+> `pages`, registry feeders, tracker gates, and `main:merge-provenance`, which
+> reds main(N) if the merge bypassed a green MR pipeline; see
+> `docs/harness/reduced-main-pipeline.md`), not the suites. So merge N+1 as soon
+> as MR(N+1) is green **and main(N) has not failed**: a main(N) still running is
+> fine, a red one is still the hard stop below, because what it can red on now
+> (`helm:demo-upgrade`, a drill, a tracker gate) is real signal the MR pipeline
+> never ran. Before the final report, poll every batch main pipeline to a
+> terminal state. If the settings are not on, or main(N) ran the full suite
+> (a direct push, or a merge commit whose message lost "See merge request"),
+> keep the strict main(N)-green rule above.
+
 **First, locate the source branch's working copy.** A batch MR's source branch
 is very often already checked out in a **parallel worktree** (that is how the
 work was done). `glab mr checkout <iid>` then fails with `git: exit status 128`

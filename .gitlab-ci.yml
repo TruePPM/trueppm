@@ -186,6 +186,26 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED != "true" && $SSO_NIGHTLY != "true" && $REGISTRY_NIGHTLY != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    # Reduced main pipeline for MR merge commits (#5086). Under semi-linear
+    # history ("Merge commit with semi-linear history" + "Pipelines must
+    # succeed"), an MR cannot merge until it contains the tip of main, so the
+    # merge commit's tree is byte-identical to the MR head its MR pipeline
+    # already tested. Re-running that suite on main proved nothing new, so this
+    # rule flags the push and every job the MR pipeline covers carries
+    # `!reference [.skip-on-main-merge, rules]`. Only GitLab's default
+    # merge-commit message carries "See merge request trueppm/trueppm!N"; the
+    # direct-push release commit (`chore(release): ...`), schedules and web/API
+    # runs on main fall through to the next rule and keep the full set.
+    # A job missing the skip still runs here: the failure mode is over-running.
+    # scripts/check-main-merge-skip.py (lint:repo-static) holds the keep-list and fails
+    # a skip whose MR arm does not cover its main arm. Do NOT narrow the
+    # SONAR_SCHEDULED nightly's job set: it is now the only full suite on main
+    # (docs/harness/reduced-main-pipeline.md).
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_MESSAGE =~ /See merge request trueppm\/trueppm!\d+/'
+      variables:
+        MAIN_MERGE_PUSH: "true"
+      auto_cancel:
+        on_new_commit: none
     - if: '$CI_COMMIT_BRANCH == "main"'
       auto_cancel:
         on_new_commit: none
@@ -234,6 +254,9 @@ workflow:
 # to its parent, which already ran them. The main pipeline for a diff thus has
 # the same shape as the MR pipeline for that diff, so every `needs:` edge it
 # relies on is already exercised on MRs.
+# An MR merge push (MAIN_MERGE_PUSH) now runs only the kept subset of that
+# shape (#5086, .skip-on-main-merge below); schedules, web runs and the release
+# commit still run all of it.
 #
 # Full coverage still comes from non-push pipelines: GitLab evaluates
 # `changes:` as true for schedules and manual runs, so the nightly SonarCloud
@@ -257,8 +280,56 @@ workflow:
 # on web:test. (Python SCA itself is now security:osv, which uses no needs.)
 # ---------------------------------------------------------------------------
 
+# Prepend to a job's rules with `- !reference [.skip-on-main-merge, rules]` to
+# keep it off MR merge pushes on main (#5086; MAIN_MERGE_PUSH is set in
+# workflow:rules). Every package anchor below except .rules-website starts with
+# it, because the MR pipeline already ran those jobs on the identical tree;
+# .rules-website is exempt because `pages` deploys from main and needs
+# website:build. Prepend only when the job's MR arm covers its main arm (same
+# paths or wider): scripts/check-main-merge-skip.py enforces that and lists the
+# jobs that deliberately keep running.
+.skip-on-main-merge:
+  rules:
+    - if: '$MAIN_MERGE_PUSH == "true"'
+      when: never
+
+main:merge-provenance:
+  # The guard that makes the reduced main pipeline honest (#5086, ADR-1600). It
+  # runs ONLY on an MR merge push (MAIN_MERGE_PUSH) and asserts that the merged
+  # tree is the one a green MR pipeline tested: HEAD has 2 parents, HEAD^1 is
+  # CI_COMMIT_BEFORE_SHA, HEAD^1 is an ancestor of HEAD^2, HEAD's tree equals
+  # HEAD^2's, and the MR named in the message has a successful
+  # merge_request_event pipeline on HEAD^2. A spoofed "See merge request"
+  # message, a branch-probe head pipeline, a skip-CI rebase or a merge method
+  # quietly reverted to `merge` therefore reds main loudly instead of
+  # under-validating silently. Remedy on failure: `glab ci run -b main` (the full
+  # set). Never allow_failure: scripts/check-main-merge-skip.py enforces that.
+  # API: fails closed, bounded retries; MERGE_PROVENANCE_TOKEN or
+  # ISSUES_API_TOKEN as PRIVATE-TOKEN, else anonymous (the project is public).
+  # Never CI_JOB_TOKEN (unverified for this endpoint; #3043). Main-only, so an
+  # MR cannot run it: the --self-test also runs in lint:repo-static.
+  # GIT_DEPTH 0: the ancestry check must not hit a shallow boundary.
+  stage: lint
+  image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  needs: []
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$MAIN_MERGE_PUSH == "true"'
+  interruptible: false
+  timeout: 10m
+  before_script:
+    - apk add --no-cache git python3
+    # The checkout is owned by the runner's uid, not root, so git refuses it as
+    # "dubious ownership" and every ancestry/tree check would fail (#5086).
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+  script:
+    - python3 scripts/check-merge-provenance.py --self-test
+    - python3 scripts/check-merge-provenance.py
+
 .rules-api: &rules-api
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/api/**/*
@@ -272,6 +343,7 @@ workflow:
 
 .rules-web: &rules-web
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/web/**/*
@@ -296,6 +368,7 @@ workflow:
 
 .rules-mobile: &rules-mobile
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/mobile/**/*
@@ -315,6 +388,7 @@ workflow:
 
 .rules-wasm: &rules-wasm
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/wasm-scheduler/**/*
@@ -329,6 +403,7 @@ workflow:
 
 .rules-helm: &rules-helm
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/helm/**/*
@@ -341,6 +416,7 @@ workflow:
 
 .rules-mcp: &rules-mcp
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/mcp/**/*
@@ -722,6 +798,7 @@ scripts:test:
     # osv-severity-gate.test.sh and scorecard-report.test.sh need jq (they classify JSON with it).
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git jq
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - scripts/rotate-scheduler-changelog.sh
@@ -755,7 +832,8 @@ scripts:test:
         - "scripts/tests/{wt-prune,wt-sweep}.test.sh"
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
-        - scripts/tests/git-env-isolation.test.sh
+        # git-env-isolation.test.sh discovers self-tests anywhere under scripts/ (#5198).
+        - "scripts/{*,*/*}.{sh,py}"
         - scripts/tests/wt-testdb.test.sh
         - scripts/tests/osv-severity-gate.test.sh
         - scripts/tests/backup-s3.test.sh
@@ -810,7 +888,8 @@ scripts:test:
         - "scripts/tests/{wt-prune,wt-sweep}.test.sh"
         - scripts/tests/wt-reserve.test.sh
         - scripts/tests/wt-stash.test.sh
-        - scripts/tests/git-env-isolation.test.sh
+        # git-env-isolation.test.sh discovers self-tests anywhere under scripts/ (#5198).
+        - "scripts/{*,*/*}.{sh,py}"
         - scripts/tests/wt-testdb.test.sh
         - scripts/tests/osv-severity-gate.test.sh
         - scripts/tests/backup-s3.test.sh
@@ -1034,6 +1113,7 @@ lint:repo-static:
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   timeout: 15m
@@ -1159,6 +1239,14 @@ lint:repo-static:
     # continuation reached sh as a line of its own (web:schedule-bench, #5258).
     - bash scripts/ci/step.sh lint:ci-script-continuations python3 scripts/check-ci-script-continuations.py --self-test
     - bash scripts/ci/step.sh lint:ci-script-continuations python3 scripts/check-ci-script-continuations.py
+    # The reduced main pipeline (#5086): every job with a main arm carries
+    # .skip-on-main-merge or is on the script's KEEP list, no skipped job's main
+    # arm is wider than its MR arm, and no kept job needs a skipped one.
+    - bash scripts/ci/step.sh lint:main-merge-skip python3 scripts/check-main-merge-skip.py --self-test
+    - bash scripts/ci/step.sh lint:main-merge-skip python3 scripts/check-main-merge-skip.py
+    # main:merge-provenance runs only on main merge pushes; prove its assertions
+    # and its fail-closed API handling on every MR too (#5086).
+    - bash scripts/ci/step.sh lint:merge-provenance python3 scripts/check-merge-provenance.py --self-test
     # scheduler:fuzz-deep's timeout-to-failure mapping, exercised with a stand-in command (#5258).
     - bash scripts/ci/step.sh lint:fuzz-deep-run sh scripts/fuzz-deep-run.sh --self-test
     # scheduler:conformance-report's artifact resolver, against a fake API (#5331).
@@ -1187,6 +1275,7 @@ suppressions:check:
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   before_script:
@@ -1238,6 +1327,7 @@ lint:todo-grep:
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -1259,6 +1349,7 @@ lint:claude-md-stale-issues:
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -1361,6 +1452,7 @@ lint:semgrep-freshness:
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
   allow_failure:
@@ -1435,6 +1527,7 @@ lint:adr-collisions:
   variables:
     GIT_DEPTH: "0"
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -1469,6 +1562,7 @@ docs:static:
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   timeout: 10m
@@ -1561,6 +1655,7 @@ docs:known-issues-freshness:
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -1601,6 +1696,7 @@ lint:scheduler-readme-limitations:
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
@@ -2007,6 +2103,7 @@ ci:static:
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - .gitlab-ci.yml
@@ -2076,6 +2173,7 @@ helm:metric-names:
   stage: lint
   image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   script:
@@ -2113,6 +2211,7 @@ nginx:headers:
     name: alpine/helm:3.22.2@sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca
     entrypoint: [""]
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - nginx/**/*
@@ -2170,6 +2269,7 @@ nginx:syntax:
   variables:
     DOCKER_TLS_CERTDIR: "/certs"
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/helm/**/*
@@ -2920,6 +3020,7 @@ mcp:registry-validate:
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   needs: []
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/mcp/server.json
@@ -2992,6 +3093,7 @@ api:static:
     - job: ci:build-api-image
       optional: true
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   before_script: []
@@ -3044,6 +3146,7 @@ api:nginx-parity:
   extends: .api
   stage: analyze
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - nginx/**/*
@@ -3126,6 +3229,7 @@ api:schema-drift:
     - job: ci:build-api-image
       optional: true
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/api/**/*
@@ -3161,6 +3265,7 @@ api:wheel-install-probe:
     matrix:
       - PROBE_MODE: [wheel, locked, lowest]
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/api/pyproject.toml
@@ -3252,6 +3357,7 @@ api:image-lock-check:
   # job only needs the repo checkout, same as ci:arm64-smoke.
   needs: []
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
@@ -3360,6 +3466,7 @@ lock:check:
   image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
   needs: []
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/scheduler/**/*
@@ -5526,6 +5633,7 @@ web:e2e:report:
     - job: ci:mirror-playwright-base
       optional: true
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/web/**/*
@@ -5565,6 +5673,13 @@ web:flaky-ledger:
   # NOT be proven on an MR pipeline; the first main run after merge is its test.
   # The CI_JOB_TOKEN read of the jobs API is likewise unproven until then — if
   # GitLab refuses it the script logs the HTTP status and the job stays green.
+  #
+  # Fed by the nightly SONAR_SCHEDULED run on main (#5086): an MR merge push no
+  # longer runs web:e2e (MAIN_MERGE_PUSH skips it), so a merge-push ledger run
+  # would have no report to read and the ledger would starve. The nightly runs
+  # the full web:e2e on main, and its artifact is still the `main` ref's, so the
+  # download below keeps carrying the ledger forward. The job-level-retry signal
+  # now has nightly cadence.
   stage: test
   image: node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202
   needs:
@@ -5572,7 +5687,7 @@ web:flaky-ledger:
       artifacts: true
       optional: true
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
   allow_failure: true
   script:
     - cd packages/web
@@ -6065,6 +6180,7 @@ security:osv:
     exit_codes:
       - 2
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
   before_script:
@@ -6238,6 +6354,7 @@ security:checkov:helm:
   image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
   needs: []
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/helm/**/*
@@ -6272,6 +6389,7 @@ security:trivy:config:
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   needs: []
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/**/Dockerfile
@@ -6325,6 +6443,7 @@ security:static:
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   needs: []
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   before_script:
@@ -6396,6 +6515,7 @@ security:semgrep:
     entrypoint: [""]
   needs: []
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - packages/web/src/**/*
@@ -6574,6 +6694,7 @@ license:check:py:
     <<: *api-cache
     policy: pull
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
@@ -6611,6 +6732,7 @@ license:check:web:
     <<: *web-cache
     policy: pull
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
@@ -6675,6 +6797,7 @@ license:check:website:
       - .cache/npm/
     policy: pull
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
@@ -6711,6 +6834,7 @@ license:check:mobile:
     <<: *mobile-cache
     policy: pull
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
@@ -6738,6 +6862,7 @@ license:check:mcp:
   needs: []
   image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
   rules:
+    - !reference [.skip-on-main-merge, rules]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:

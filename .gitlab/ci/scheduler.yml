@@ -151,7 +151,9 @@ scheduler:test:
     - scheduler:lint
     - job: ci:build-scheduler-image
       optional: true
-  <<: *rules-scheduler
+  rules:
+    - !reference [.skip-on-main-merge, rules]
+    - !reference [.rules-scheduler, rules]
   variables:
     # test_restamp_carries_a_changelog_fragment diffs against the merge base with
     # origin/main; the default GIT_DEPTH=20 loses it on long branches (see
@@ -320,7 +322,9 @@ scheduler:post-test:
     - scheduler:test
     - job: ci:build-scheduler-image
       optional: true
-  <<: *rules-scheduler
+  rules:
+    - !reference [.skip-on-main-merge, rules]
+    - !reference [.rules-scheduler, rules]
   script:
     - cd packages/scheduler
     # The two benchmarks at MAX_DEPENDENCIES (about 50s together) run on scheduled
@@ -411,6 +415,7 @@ scheduler:snapshot-regression:
     - job: scheduler:lint
       optional: true
   rules:
+    - !reference [.skip-on-main-merge, rules]
     # .rules-scheduler plus the shared fixtures; same main/MR split (#5319).
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
