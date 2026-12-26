@@ -26,6 +26,8 @@ Moving a task into a column that would push it past its limit:
 
 Both drag-and-drop and the keyboard "Move to…" menu route through the same guard. Declining cancels; accepting proceeds with the existing status mutation.
 
+The limit is advisory. A status change sent through the REST API is not checked against it.
+
 ## Trend arrow — catching creep before the breach
 
 The at/over chips catch a column that is *already* full. To catch the creep building toward it, 0.4 added a tiny trend arrow to the column header, next to the breach chip. It reads the column's recent occupancy from the [flow-analytics](/features/flow-analytics/) daily series and shows direction:

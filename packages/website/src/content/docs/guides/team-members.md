@@ -17,7 +17,7 @@ someone standing up their own instance to try TruePPM out — skip it.
 
 ## Where to start: the board
 
-The board is your primary view. Five columns: **Backlog → To Do → In Progress → Review → Done**. Your sprint's stories are here. Move a card to the right when its status changes.
+The board is your primary view. Four working columns, **To Do → In Progress → Review → Done**, with the backlog in its own panel beside them. Your sprint's stories are here. Move a card to the right when its status changes.
 
 When you move a card, that update propagates everywhere automatically — the PM's Gantt re-forecasts, the Scrum Master's burndown updates, and any connected clients see the change in real time. You did one thing. Everything else updated.
 
@@ -27,7 +27,7 @@ Each card shows the task name, your avatar (if assigned), story points, the spri
 
 ### WIP limits
 
-Each column has a WIP limit. When a column is over its limit, it turns amber or red. This is intentional — the limit is there to stop work from piling up in one state. If you see a red column, the right move is to help finish something already in flight before starting something new.
+A column can carry a WIP limit. At the limit it turns amber; over it, red. This is intentional — the limit is there to stop work from piling up in one state. If you see a red column, the right move is to help finish something already in flight before starting something new.
 
 → See [Board](/features/board/), [WIP overload detection](/features/wip-overload/)
 
@@ -96,9 +96,11 @@ curl -s "http://localhost:8000/api/v1/tasks/?project=$PROJECT_ID&sprint=$SPRINT_
 
 ## Evaluate it yourself (~5 minutes)
 
-The only question that matters: does this remove a click, or add one? Run these steps in order — they start from a machine with nothing running.
+**Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. You can browse any project's board there. The demo account has no assigned tasks, so its **My Work** is empty. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
-1. **Start the stack and seed the demo — load a ready-made sample program with one command.** From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
+The only question that matters: does this remove a click, or add one? Run these steps in order. The local ones start from a machine with nothing running.
+
+1. **Start the stack and seed the demo — load a ready-made sample program with one command.** *(local install)* From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
 
    ```bash
    make up
@@ -107,13 +109,13 @@ The only question that matters: does this remove a click, or add one? Run these 
 
    The command prints the sample's persona logins (`atlas-alex`, `atlas-priya`, …) and their shared password when it finishes. On a local Docker stack (`DEBUG=True`) that password is `demo`; anywhere else it is `$TRUEPPM_DEMO_PASSWORD` if you set it, otherwise a random token printed once — copy it before you clear the terminal.
 
-2. **Sign in as a team member.** Open `http://localhost:5173` and sign in as **`atlas-tom`** — Tom Becker, Engineer, a **Team Member** on Platform Core and Migration Tooling, carrying work in the active sprint.
+2. **Sign in as a team member.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-tom`** — Tom Becker, Engineer, a **Team Member** on Platform Core and Migration Tooling, carrying work in the active sprint.
 
-3. **Open My Work.** Click **My Work**, pinned at the top of the left sidebar (`/me/work`). Everything assigned to you, across every project, active-sprint tasks first. Update status right here — you never have to open the full project.
+3. **Open My Work.** *(local install)* Click **My Work**, pinned at the top of the left sidebar (`/me/work`). Everything assigned to you, across every project, active-sprint tasks first. Update status right here — you never have to open the full project.
 
-4. **Move a card on the board.** Open a project, then **Deliver → Board** in the left rail, and drag one of your cards to the next column. That one action updates the burndown, the work package, the schedule, and every other open browser. Check it: open **Deliver → Sprints** and the burndown has already redrawn.
+4. **Move a card on the board.** *(local install)* Open a project, then **Deliver → Board** in the left rail, and drag one of your cards to the next column. That one action updates the burndown, the work package, the schedule, and every other open browser. Check it: open **Deliver → Sprints** and the burndown has already redrawn.
 
-5. **Notice what you don't have to do.** No status report, no Friday-afternoon timesheet, no project-management vocabulary to learn.
+5. **Notice what you don't have to do.** No status report and no project-management vocabulary to learn. Logging time is separate: if your team tracks hours, there is a [weekly timesheet](/features/timesheet/) with a **Submit week** button.
 
 :::note[If your card won't move]
 Cards with a red border have an unresolved dependency, and the **Member** role can move cards but not restructure the schedule. Both are deliberate — see [your role and what you can do](#your-role-and-what-you-can-do).

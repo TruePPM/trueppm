@@ -34,10 +34,12 @@ When a scheduler changes the plan — re-sequences tasks or adjusts durations �
 
 ## Evaluate it yourself (~10 minutes)
 
+**Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. There you can see capacity preflight (step 3, on **Platform Core**). The roster view in step 4 needs a scheduling role. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
-Run these steps in order — they start from a machine with nothing running.
 
-1. **Start the stack and seed the demo — load a ready-made sample program with one command.** From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
+Run these steps in order. The local ones start from a machine with nothing running.
+
+1. **Start the stack and seed the demo — load a ready-made sample program with one command.** *(local install)* From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
 
    ```bash
    make up
@@ -46,11 +48,11 @@ Run these steps in order — they start from a machine with nothing running.
 
    The command prints the sample's persona logins (`atlas-alex`, `atlas-priya`, …) and their shared password when it finishes. On a local Docker stack (`DEBUG=True`) that password is `demo`; anywhere else it is `$TRUEPPM_DEMO_PASSWORD` if you set it, otherwise a random token printed once — copy it before you clear the terminal.
 
-2. **Sign in as the resource manager.** Open `http://localhost:5173` and sign in as **`atlas-sam`** — Sam Okafor, Project Scheduler, seeded as **Resource Manager** on every Atlas project — the role that holds the plan and its assignments. No Atlas persona has resource manager as a job title.
+2. **Sign in as the resource manager.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-sam`** — Sam Okafor, Project Scheduler, seeded as **Resource Manager** on every Atlas project — the role that holds the plan and its assignments. No Atlas persona has resource manager as a job title.
 
 3. **Open capacity preflight.** In the left navigation rail, under **Deliver**, click **Sprints** (`/projects/:id/sprints`). The **capacity preflight** panel is in the top half of the metrics row's right column. It surfaces an over-allocated member before the sprint is activated — that's your core test, *catch the conflict before it's locked in*, at project scope.
 
-4. **Look at an assignment.** Open **People → Resources** (`/projects/:id/resources`) for the roster, then open any assigned task from the board or schedule and read its assignment in the drawer. Units and work hours are fractional, not a binary 100% / 0% — the demo seeds a 0.8 DevOps engineer, a 0.5 program manager, and a 0.2 solutions architect, so the roster is not everyone-at-100%.
+4. **Look at an assignment.** *(local install)* Open **People → Resources** (`/projects/:id/resources`) for the roster, then open any assigned task from the board or schedule and read its assignment in the drawer. Units and work hours are fractional, not a binary 100% / 0% — the demo seeds a 0.8 DevOps engineer, a 0.5 program manager, and a 0.2 solutions architect, so the roster is not everyone-at-100%.
 
 Be clear-eyed about the gap. Your top two criteria — one view of a person across *all* their projects, and a pre-commit warning that fires across projects — land in **0.5**. Today the conflict check is per-project. A pre-0.5 evaluation should expect that; it's sequenced on the roadmap, not an oversight.
 

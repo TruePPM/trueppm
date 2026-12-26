@@ -18,11 +18,9 @@ schedule:
 Prefer not to open a third-party host at all? Run the same demo locally instead
 — the next section is one command and makes no outbound connection.
 
-It is served through TruePPM's own tokenized, **read-only share link** (the same
-mechanism the product gives you for [sharing a schedule or board](/administration/sharing-and-access/)).
-There is no login and no write path — you are looking at a live instance, not a
-screenshot tour, but nothing you do can change it. The demo is `noindex`, resource
--capped, and reachable only at the share URL.
+There is no account to create: click **Explore the demo** to enter as a shared,
+read-only **Member**. You are looking at a live instance, not a screenshot tour,
+but nothing you do can change it.
 
 ### Previewing the admin screens
 

@@ -43,10 +43,12 @@ Each project carries a Monte Carlo forecast — P50 / P80 / P95 — instead of a
 
 ## Evaluate it yourself (~10 minutes)
 
+**Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. There you can open the program's **Overview** and **Schedule** (steps 4 and 5) without signing in as anyone else. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
-Run these steps in order — they start from a machine with nothing running.
 
-1. **Start the stack and load the program data set.** From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
+Run these steps in order. The local ones start from a machine with nothing running.
+
+1. **Start the stack and load the program data set.** *(local install)* From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
 
    ```bash
    make up
@@ -55,19 +57,19 @@ Run these steps in order — they start from a machine with nothing running.
 
    **Atlas is the bundled data set that contains an actual program** — three related projects under one lead, which is what steps 4 and 5 are about. The command prints the sample's persona logins (`atlas-alex`, `atlas-priya`, …) and their shared password when it finishes. On a local Docker stack (`DEBUG=True`) that password is `demo`; anywhere else it is `$TRUEPPM_DEMO_PASSWORD` if you set it, otherwise a random token printed once — copy it before you clear the terminal.
 
-2. **Sign in as the person who spans two teams.** Open `http://localhost:5173` and sign in as **`atlas-jordan`** — Jordan Blake, Product Owner, who holds unfinished stories in both of Atlas's active sprints: Platform Core's **Sprint 5** and GTM Readiness's **Enablement 2**.
+2. **Sign in as the person who spans two teams.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-jordan`** — Jordan Blake, Product Owner, who holds unfinished stories in both of Atlas's active sprints: Platform Core's **Sprint 5** and GTM Readiness's **Enablement 2**.
 
-3. **Open the multi-team sprints lens.** In the left navigation rail, under **Deliver**, click **Sprints** (`/projects/:id/sprints`), then flip the **`[ This project | My Teams (2) ]`** toggle in the breadcrumb row to **My Teams**. It aggregates the active sprints across projects into one view — day-of-sprint, remaining points, capacity, trend, and forecast, sorted most-behind first — without opening each project.
+3. **Open the multi-team sprints lens.** *(local install)* In the left navigation rail, under **Deliver**, click **Sprints** (`/projects/:id/sprints`), then flip the **`[ This project | My Teams (2) ]`** toggle in the breadcrumb row to **My Teams**. It aggregates the active sprints across projects into one view — day-of-sprint, remaining points, capacity, trend, and forecast, sorted most-behind first — without opening each project.
 
    :::note[The lens is per person, not per program]
    The toggle appears only for someone who owns unfinished work in two or more *simultaneously active* sprints — it aggregates *your* sprints, so it is a delivery lead's view rather than a PMO rollup. That is why this step signs in as Jordan and not as the PMO director; the program-level picture is steps 4 and 5. Signed in as anyone else, the control stays hidden until you assign yourself a task in each project's active sprint.
    :::
 
-4. **Open the program view.** Sign in as **`atlas-alex`** (the Atlas program lead) and use the top-bar location switcher to select the **Atlas Platform Launch** *program* rather than a project inside it. Open its **Overview** (`/programs/:id/overview`) — the rollup across its three projects, the cross-project picture a program manager works from.
+4. **Open the program view.** On a local install, sign in as **`atlas-alex`** (the Atlas program lead). Use the top-bar location switcher to select the **Atlas Platform Launch** *program* rather than a project inside it. Open its **Overview** (`/programs/:id/overview`) — the rollup across its three projects, the cross-project picture a program manager works from.
 
 5. **Follow the cross-project critical path.** Click **Schedule** in the same rail (`/programs/:id/schedule`). Platform Core gates Migration, which gates the public-launch milestone — one critical path running straight through three project boundaries.
 
-6. **Open the audit log** at **Settings → Audit log**, signed in as the **`admin`** account you created at install. Confirm that operational changes are recorded with who and when. The audit log needs the **workspace** Admin or Owner role, and the sample data grants none: every Atlas persona — including `atlas-priya`, who is a Program Manager on Atlas — is an ordinary workspace member, while the install's superuser is the implicit workspace Owner.
+6. **Open the audit log** *(local install)* at **Settings → Audit log**, signed in as the **`admin`** account you created at install. Confirm that operational changes are recorded with who and when. The audit log needs the **workspace** Admin or Owner role, and the sample data grants none: every Atlas persona — including `atlas-priya`, who is a Program Manager on Atlas — is an ordinary workspace member, while the install's superuser is the implicit workspace Owner.
 
 Then judge it against your real bar. Your top criteria — a one-glance portfolio dashboard across 40 projects, enforced org-wide SSO with directory sync, and an audit trail you can show an auditor — are **enterprise**, and intentionally not in this repo. Precisely: the community edition already ships a tamper-evident, hash-chained record of agent actions (see [Agent oversight](/features/agent-oversight/)); the workspace and admin audit trail's immutability, signing and retention, and external notarization of the agent chain, are Enterprise. The honest question for the community edition is narrower: *does a single program run cleanly on the open core, so adoption can start before the portfolio layer is bought?*
 

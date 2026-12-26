@@ -15,6 +15,9 @@ This page adds no new content. It puts the existing operator pages in the order 
 will want them on a new Kubernetes install, so you do not have to sequence them
 yourself. Each step names the page that explains it.
 
+Running Docker Compose instead? Start at
+[Installation](/getting-started/installation/); this checklist is for Kubernetes.
+
 ## The checklist
 
 1. **Install the chart.** Run `helm install` against the OCI chart, with your own

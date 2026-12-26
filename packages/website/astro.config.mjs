@@ -567,6 +567,7 @@ export default defineConfig({
         {
           label: "API",
           items: [
+            { slug: "api/getting-started" },
             {
               label: "API reference",
               collapsed: true,

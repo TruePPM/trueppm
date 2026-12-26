@@ -33,9 +33,10 @@ not a second system reporting in.
   around its existing CPM date. The band is written automatically; the
   durations behind the CPM date are not — those change only when the PM
   accepts a suggestion.
-- **An epic is a work package too.** The epic/story hierarchy the Product
-  Owner sees and the WBS the PM sees are the same tree, viewed from either
-  end.
+- **An epic is a separate grouping.** A story's parent epic is independent of
+  its place in the WBS, so an epic can gather stories from anywhere in the
+  schedule hierarchy. Epics are left out of the schedule (CPM) and capacity
+  math; their dates and points roll up from their stories.
 
 ## Go deeper
 

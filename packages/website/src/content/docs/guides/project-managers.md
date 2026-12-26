@@ -120,9 +120,11 @@ When a scheduler or admin changes the plan, all connected browsers update immedi
 
 ## Evaluate it yourself (~10 minutes)
 
-The fastest way to judge TruePPM as a PM is to watch the schedule react to a change. Run these steps in order — they start from a machine with nothing running.
+**Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. Open the **Migration Tooling** project for steps 3, 5 and 6. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
-1. **Start the stack and seed the demo — load a ready-made sample program with one command.** From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
+The fastest way to judge TruePPM as a PM is to watch the schedule react to a change. Run these steps in order. The local ones start from a machine with nothing running.
+
+1. **Start the stack and seed the demo — load a ready-made sample program with one command.** *(local install)* From your TruePPM checkout (if you have not installed yet, start with [Installation](/getting-started/installation/)):
 
    ```bash
    make up
@@ -131,11 +133,11 @@ The fastest way to judge TruePPM as a PM is to watch the schedule react to a cha
 
    The command prints the sample's persona logins (`atlas-alex`, `atlas-priya`, …) and their shared password when it finishes. On a local Docker stack (`DEBUG=True`) that password is `demo`; anywhere else it is `$TRUEPPM_DEMO_PASSWORD` if you set it, otherwise a random token printed once — copy it before you clear the terminal.
 
-2. **Sign in as the scheduler who holds the plan.** Open `http://localhost:5173` and sign in as **`atlas-sam`** — Sam Okafor, Project Scheduler, seeded as **Resource Manager** on every Atlas project and holding the Migration Tooling CPM plan.
+2. **Sign in as the scheduler who holds the plan.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-sam`** — Sam Okafor, Project Scheduler, seeded as **Resource Manager** on every Atlas project and holding the Migration Tooling CPM plan.
 
 3. **Open the Schedule.** In the left navigation rail, under **Plan**, click **Schedule** (`/projects/:id/schedule`). The critical path is lit up and milestones are marked. This is the plan TruePPM keeps current for you — no "Update Project" button anywhere.
 
-4. **Change something.** Drag a task bar on the timeline, or click a row and edit its duration in the drawer. Downstream tasks shift on their own, and the critical path re-highlights if it moved.
+4. **Change something.** *(local install)* Drag a task bar on the timeline, or click a row and edit its duration in the drawer. Downstream tasks shift on their own, and the critical path re-highlights if it moved.
 
 5. **Read the forecast.** Look at the **Forecast** bar docked along the bottom of the Schedule — the chips should climb P50 ≤ P80 ≤ P95. Press **Details ›** for the full distribution and the tornado of top drivers. P80 is the date to commit to a client; the gap between P80 and your CPM date is your schedule risk, measured in days.
 
@@ -145,7 +147,7 @@ The fastest way to judge TruePPM as a PM is to watch the schedule react to a cha
 **Capture baseline** and **Baselines…** live in the Schedule's **Actions** menu and are gated at **Project Manager** or above. `atlas-sam` is a Resource Manager, so Sam reads baseline variance but cannot capture a new one — sign in as `atlas-alex` (Alex Rivera, Program Manager, **Project Admin** on all three Atlas projects) to try the capture flow on the same plan.
 :::
 
-One honest note against your own test — *"does this work on my phone with no signal?"* — not yet. The installable PWA lands in **0.5** (add to home screen, offline time entry and reads), and the native offline mobile editor lands in **0.6**. Today this is a desktop/web evaluation, and that's the right thing to wait for if mobile is your dealbreaker.
+One honest note against your own test — *"does this work on my phone with no signal?"* — not yet. The installable PWA lands in **0.5** (add to home screen, offline time entry and reads), and a native mobile app is not currently scheduled. Today this is a desktop/web evaluation, and that's the right thing to wait for if mobile is your dealbreaker.
 
 → For a guided, sample-by-sample walkthrough across four programs, see the [evaluation guide](/getting-started/evaluation-guide/).
 
@@ -165,11 +167,11 @@ One honest note against your own test — *"does this work on my phone with no s
 | Hybrid velocity → CPM forecast | Shipped |
 | MS Project import/export | Shipped (UI + API, 0.2) |
 | Gantt drag-to-reschedule (live CPM preview) | Shipped — the drag preview approximates a standard Mon–Fri calendar; the server's authoritative CPM (custom calendars, holidays) reconciles exact dates on commit. Stepping on the project's own calendar, holidays included, lands in 0.5 ([#4170](https://gitlab.com/trueppm/trueppm/-/issues/4170)) |
-| Baseline capture + comparison UI | Roadmap (0.4) |
+| Baseline capture + comparison UI | Shipped (0.4) |
 | Structured rebaseline reasons + change control | Roadmap (0.5) |
-| Time tracking (running timer, weekly timesheet) | Roadmap (0.4) |
+| Time tracking (running timer, weekly timesheet) | Shipped (0.4) |
 | Timesheet approval + non-project time | Roadmap (0.5) |
-| EVM (CPI / SPI / BCWP) | Roadmap (post-1.0) |
+| EVM (CPI / SPI / BCWP) | Roadmap (EV-lite in 0.8) |
 
 ## Where to go next
 

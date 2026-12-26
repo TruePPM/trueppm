@@ -448,9 +448,8 @@ work](/administration/durability/#why-losing-the-broker-does-not-lose-the-work).
 **The bundled Valkey does persist**, which is a separate question from
 availability. `charts/valkey` runs `valkey-server --appendonly yes` against a 2Gi
 PVC, so AOF at the default `appendfsync everysec` puts roughly **one second** of
-appended commands at risk on an unclean stop. `docker-compose.prod.yml` is the
-opposite: `/data` is a `tmpfs` with no AOF, so a container restart drops the queue
-entirely. The [per-artifact
+appended commands at risk on an unclean stop. `docker-compose.prod.yml` does the
+same on its `valkey_data` volume. The [per-artifact
 table](/administration/durability/#broker-persistence-per-artifact) states all
 three shapes.
 
