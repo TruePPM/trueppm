@@ -844,10 +844,12 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
   it('shows the baseline drift panel, except on an Agile project', async () => {
     const view = renderPage();
     expect(await screen.findByTestId('baseline-drift-summary')).toBeInTheDocument();
+    expect(await screen.findByText('Critical tasks')).toBeInTheDocument();
     view.unmount();
     h.methodology = 'AGILE';
     renderPage();
     await screen.findByTestId('overview2-tiles');
     expect(screen.queryByTestId('baseline-drift-summary')).not.toBeInTheDocument();
+    expect(screen.queryByText('Critical tasks')).not.toBeInTheDocument();
   });
 });

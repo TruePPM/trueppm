@@ -601,9 +601,9 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
   const shellStats = useShellStats().data;
   const projectQuery = useProject(projectId);
   const archived = projectQuery.data?.is_archived === true;
-  // Same gate as the current Overview (#1765): drift is a CPM artifact, so it
-  // follows the Schedule tab and is absent on an Agile project.
-  const showBaselineDrift = isTabVisibleForMethodology(
+  // Same gate as the current Overview (#1765): drift and the critical-task count
+  // are CPM artifacts, so they follow the Schedule tab and are absent on Agile.
+  const showScheduleFigures = isTabVisibleForMethodology(
     'schedule',
     projectQuery.data?.effective_methodology ?? 'HYBRID',
   );
@@ -614,18 +614,22 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
   // absent figure drops its tile, and a fixed four-column grid would leave a gap.
   // Literal class names so Tailwind's scanner keeps all three.
   const tileCount = o
-    ? 2 + (o.over_allocated_count != null ? 1 : 0) + (o.open_risk_count != null ? 1 : 0)
+    ? (showScheduleFigures ? 2 : 1) +
+      (o.over_allocated_count != null ? 1 : 0) +
+      (o.open_risk_count != null ? 1 : 0)
     : 0;
   const lgCols =
     tileCount >= 4 ? 'lg:grid-cols-4' : tileCount === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2';
   const tiles = o ? (
     <div className={`grid grid-cols-2 gap-3 ${lgCols}`} data-testid="overview2-tiles">
-      <Tile
-        term="Critical tasks"
-        definition={o.definitions?.critical_task_count}
-        asOf={o.as_of}
-        value={String(o.critical_task_count)}
-      />
+      {showScheduleFigures && (
+        <Tile
+          term="Critical tasks"
+          definition={o.definitions?.critical_task_count}
+          asOf={o.as_of}
+          value={String(o.critical_task_count)}
+        />
+      )}
       <Tile
         term="Complete"
         definition={o.definitions?.complete_tasks}
@@ -780,7 +784,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
           </>
         )}
 
-        {showBaselineDrift && <BaselineDriftSummary projectId={projectId} shellV2 />}
+        {showScheduleFigures && <BaselineDriftSummary projectId={projectId} shellV2 />}
 
         <StatusUpdatesSection
           projectId={projectId}

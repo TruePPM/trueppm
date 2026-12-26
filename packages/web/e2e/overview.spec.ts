@@ -897,3 +897,30 @@ test.describe('Project overview — seeded rows still unconfirmed (#3086)', () =
     await expect(page.getByTestId('seed-unconfirmed-note')).toHaveCount(0);
   });
 });
+
+test.describe('Project overview — a methodology that hides the Schedule tab', () => {
+  test('AGILE shows no critical-path count and links Schedule health to Sprints', async ({
+    page,
+  }) => {
+    await setupRoutes(page);
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ...FIXTURE_PROJECTS[0],
+          health: 'AUTO',
+          methodology: 'AGILE',
+          effective_methodology: 'AGILE',
+        }),
+      }),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/overview`);
+
+    const link = page.getByRole('link', { name: /schedule health.*view sprints/i });
+    await expect(link).toHaveAttribute('href', new RegExp(`/projects/${PROJECT_ID}/sprints$`));
+    // The header line, which carries the owner, has rendered without the count.
+    await expect(page.getByText(/Owner: /)).toBeVisible();
+    await expect(page.getByText(/on critical path/)).toHaveCount(0);
+  });
+});
