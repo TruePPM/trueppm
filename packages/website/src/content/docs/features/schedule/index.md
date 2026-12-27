@@ -494,8 +494,9 @@ mid-session:
 - **No demo bar.** A marker in the top bar discloses the demo and opens a short
   explainer, so the toolbar stays directly under the project header. See
   [the hosted read-only demo](/getting-started/try-it/#how-the-demo-says-it-is-read-only).
-  The sample-project strip, how-to bar, suggestions strip and docked forecast
-  bar are not shown; the project header carries the P80 finish.
+  The sample-project strip, how-to bar and suggestions strip are not shown. In
+  the [new interface](/features/interface/) the docked forecast bar is not shown
+  either, and the project header carries the P80 finish.
 - **Read mode, every time.** The demo opens in **Read** even if someone on that
   browser previously chose Author — the demo login is shared, so a stored
   preference is the last visitor's choice, not yours. Switch to Author from the

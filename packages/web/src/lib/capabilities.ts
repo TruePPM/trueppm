@@ -35,9 +35,13 @@ const AREA_ROUTES: ReadonlyArray<[WorkspaceCapabilityKey, RegExp]> = [
   ['agents', /^\/programs\/[^/]+\/agents(\/|$)/],
 ];
 
-/** The area that owns `path` (query and hash ignored), or null. */
+/** The area that owns `path` (the hash, and all queries but the one below, ignored). */
 export function areaForPath(path: string): WorkspaceCapabilityKey | null {
-  const pathname = path.split(/[?#]/)[0] ?? '';
+  const [pathname = '', query = ''] = (path.split('#')[0] ?? '').split('?');
+  // The timesheet approval queue is a People view, but it belongs to Time & cost.
+  if (/^\/people\/?$/.test(pathname) && new URLSearchParams(query).get('view') === 'timesheets') {
+    return 'time_cost';
+  }
   return AREA_ROUTES.find(([, re]) => re.test(pathname))?.[0] ?? null;
 }
 

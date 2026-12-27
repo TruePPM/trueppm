@@ -12,6 +12,8 @@ describe('areaForPath', () => {
     ['/people#x', 'resources'],
     ['/me/timesheet', 'time_cost'],
     ['/agents', 'agents'],
+    ['/people?view=timesheets', 'time_cost'],
+    ['/people?view=directory', 'resources'],
     ['/programs/PM/agents', 'agents'],
   ])('%s belongs to %s', (path, area) => {
     expect(areaForPath(path)).toBe(area);

@@ -16,6 +16,7 @@ import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
 import { useShellStats } from '@/hooks/useShellStats';
 import { useActiveSprint, useProjectVelocity } from '@/hooks/useSprints';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useCurrentSprintTargets, type SprintJumpTarget } from '@/hooks/useCurrentSprintTargets';
 import { useMonteCarloResult } from '@/hooks/useMonteCarloResult';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -38,6 +39,15 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { REPORTED_HEALTH_TITLE } from '@/features/project/projectHealth';
 import { HEALTH_BAND_LABEL, type HealthBand } from '@/lib/healthBand';
 import type { HealthBandSource } from '@/types';
+
+const AGILE_SEGMENTS: ReadonlySet<string> = new Set([
+  'sprint',
+  'sprintEmpty',
+  'sprintUnknown',
+  'points',
+  'velocity',
+  'velocityGated',
+]);
 
 interface Props {
   /** Selects + scrolls to a task and routes to the schedule (owned by TopBar). */
@@ -470,7 +480,12 @@ function VelocityGatedRow({ iterationLower }: { iterationLower: string }): React
         <LockGlyph />
         Velocity
       </span>
-      <SignalPrivacyNote subject="velocity" variant="chip" icon={false} testId="health-velocity-gated" />
+      <SignalPrivacyNote
+        subject="velocity"
+        variant="chip"
+        icon={false}
+        testId="health-velocity-gated"
+      />
     </div>
   );
 }
@@ -1144,6 +1159,7 @@ export function HealthCluster({ onTaskNavigate }: Props) {
   // Sprint-jump targets (issue 1594) folded into the popover's sprint row (#1680) —
   // one source shared with the ⌘K "Current sprint" action (web-rule 214).
   const sprintTargets = useCurrentSprintTargets(projectId);
+  const agileOff = useCapabilities().off.has('agile');
   const {
     data: mcResult,
     isLoading: mcLoading,
@@ -1320,7 +1336,7 @@ export function HealthCluster({ onTaskNavigate }: Props) {
 
   // Default to HYBRID (richest cluster) until the project loads — mirrors ViewTabs.
   const methodology = project?.methodology ?? 'HYBRID';
-  const segments = healthClusterModel({
+  const modelSegments = healthClusterModel({
     methodology,
     stats,
     activeSprint,
@@ -1332,6 +1348,10 @@ export function HealthCluster({ onTaskNavigate }: Props) {
     addedTime,
     now: new Date(),
   });
+  // Sprint, points and velocity rows are Agile-area content (ADR-1460).
+  const segments = agileOff
+    ? modelSegments.filter((s) => !AGILE_SEGMENTS.has(s.kind))
+    : modelSegments;
 
   // The chip word is the server's band for the whole project, independent of
   // which segments this methodology renders (see deriveChipState) and never

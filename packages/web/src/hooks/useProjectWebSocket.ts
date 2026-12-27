@@ -937,8 +937,9 @@ function registerBulkAndBacklogHandlers(on: OnFn, deps: WsHandlerDeps): void {
       // This is cheap: invalidation only marks the query stale, and only an
       // observer that is mounted right now (roster, capacity view) refetches.
       // The ids do not say which rows were deleted, so the poker card refreshes too.
+      // It can also move tasks into or out of a sprint, which changes the sprint totals.
       if (event_type === 'tasks_bulk_mutated') {
-        scheduleInvalidate('project-resource-pool', ...POKER_CARD_KEYS);
+        scheduleInvalidate('project-resource-pool', 'sprints', ...POKER_CARD_KEYS);
       }
     },
   );

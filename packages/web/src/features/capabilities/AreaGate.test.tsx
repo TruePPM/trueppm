@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AreaGate } from './AreaGate';
+import { AreaGate, LocationAreaGate } from './AreaGate';
 
 const settings = vi.hoisted(() => ({ data: undefined as unknown }));
 const account = vi.hoisted(() => ({ user: null as unknown }));
@@ -64,5 +64,29 @@ describe('AreaGate', () => {
       '/settings#areas',
     );
     expect(screen.getByText('Turned off Dec 1 by Dana.')).toBeInTheDocument();
+  });
+});
+
+describe('LocationAreaGate', () => {
+  const at = (entry: string) =>
+    render(
+      <MemoryRouter initialEntries={[entry]}>
+        <LocationAreaGate>
+          <p>the page</p>
+        </LocationAreaGate>
+      </MemoryRouter>,
+    );
+  const offOnly = (key: string) => ({ name: 'Acme', capabilities: [{ key, enabled: false }] });
+
+  it('keeps the approval queue reachable while Resources is off', () => {
+    settings.data = offOnly('resources');
+    at('/people?view=timesheets');
+    expect(screen.getByText('the page')).toBeInTheDocument();
+  });
+
+  it('explains the queue while Time & cost is off', () => {
+    settings.data = offOnly('time_cost');
+    at('/people?view=timesheets');
+    expect(screen.getByRole('heading', { name: 'Time & cost is off in Acme' })).toBeInTheDocument();
   });
 });

@@ -507,14 +507,15 @@ Other changes you will notice with the flag on:
 - **One breadcrumb.** Program / project / view, with a single separator, is the
   only place the app states where you are.
 - **One status pill** in the top bar replaces the stacked status banners: it
-  shows the highest-priority condition (offline, signed out, demo read-only,
+  shows the highest-priority condition (offline, signed out,
   rate limiting off, offline changes that were not saved, failed writes, paused
   live updates, syncing) and folds the rest behind a "+N" you can hover or focus.
   Changes made offline and still waiting to send count toward "Offline · n
   changes pending" and, once you reconnect, "Syncing n…". When nothing is wrong
-  it reads "Synced". The signed-out bar with its **Sign in again** button and the demo
-  bar's project switcher still appear when they apply — they carry actions,
-  not just status.
+  it reads "Synced". The signed-out bar with its **Sign in again** button still
+  appears when it applies, because it carries an action, not just status. A
+  read-only demo is not a pill condition: a marker in the top bar
+  [says so](/getting-started/try-it/#how-the-demo-says-it-is-read-only).
 - **A visible route to every project at laptop width.** Between 768px and
   1279px the rail is a 64px icon rail; hovering **Work**, or pressing the right
   arrow key on it, opens a flyout with a search box, your pins, and every

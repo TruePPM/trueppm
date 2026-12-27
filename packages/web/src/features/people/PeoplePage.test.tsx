@@ -3,7 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { areaForPath } from '@/lib/capabilities';
 import { PeoplePage } from './PeoplePage';
+
+const areas = vi.hoisted(() => ({ off: [] as string[] }));
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({
+    off: new Set(areas.off),
+    isPathOff: (path: string) => areas.off.includes(areaForPath(path) ?? ''),
+  }),
+}));
 
 const load = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 const home = vi.hoisted(() => ({
@@ -68,6 +77,7 @@ const data = {
 describe('PeoplePage', () => {
   beforeEach(() => {
     localStorage.clear();
+    areas.off = [];
     home.landing = { home: 'pm' };
     home.me = { workspace_role: 100 };
     home.isError = false;
@@ -75,6 +85,21 @@ describe('PeoplePage', () => {
     home.mutate.mockClear();
     setFeatureFlag(SHELL_V2_FLAG, true);
     load.current = { data, isLoading: false, isError: false, refetch: vi.fn() };
+  });
+
+  it('keeps only the approval queue while Resources is off and Time & cost is on', async () => {
+    areas.off = ['resources'];
+    renderWithRouter(<PeoplePage />, { initialEntries: ['/people?view=timesheets'] });
+    expect(await screen.findByText('queue-surface')).toBeInTheDocument();
+    expect(tabNames()).toEqual(['Timesheets']);
+    expect(screen.queryByRole('button', { name: 'Make this my home' })).not.toBeInTheDocument();
+  });
+
+  it('hides the Timesheets tab while Time & cost is off', () => {
+    areas.off = ['time_cost'];
+    renderWithRouter(<PeoplePage />, { initialEntries: ['/people'] });
+    expect(tabNames()).toContain('Capacity');
+    expect(tabNames()).not.toContain('Timesheets');
   });
 
   it('lands on Capacity, with the server over-capacity count and the heat map', () => {

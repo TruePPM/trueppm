@@ -997,6 +997,15 @@ describe('useBulkUpdateTasks (#2756 pt.2)', () => {
     );
   });
 
+  it('refreshes the sprint totals, which a batch can move', async () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(() => useBulkUpdateTasks('p1'), { wrapper: makeWrapper(qc) });
+    result.current.mutate([{ op: 'update', id: 't1', data: {} }]);
+    await waitFor(() =>
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['sprints', 'p1'] }),
+    );
+  });
+
   it('refreshes history only for rows the server actually changed', async () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     const { result } = renderHook(() => useBulkUpdateTasks('p1'), { wrapper: makeWrapper(qc) });

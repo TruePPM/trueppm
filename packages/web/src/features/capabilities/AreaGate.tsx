@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import type { WorkspaceCapabilityKey } from '@/api/types';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
-import { AREA_LABEL } from '@/lib/capabilities';
+import { AREA_LABEL, areaForPath } from '@/lib/capabilities';
 import { WORKSPACE_ADMIN_ROLE } from '@/lib/workspaceRoles';
 import { useCapabilities } from './useCapabilities';
 
@@ -70,4 +70,11 @@ export function AreaGate({
 }) {
   const { off } = useCapabilities();
   return off.has(area) ? <AreaOffPage area={area} /> : <>{children}</>;
+}
+
+/** Route guard for a page whose views belong to different areas: the URL decides. */
+export function LocationAreaGate({ children }: { children: ReactNode }) {
+  const { pathname, search } = useLocation();
+  const area = areaForPath(`${pathname}${search}`);
+  return area ? <AreaGate area={area}>{children}</AreaGate> : <>{children}</>;
 }

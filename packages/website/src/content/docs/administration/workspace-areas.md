@@ -19,9 +19,9 @@ changes something.
 
 | Area | Key | What turning it off will hide |
 |---|---|---|
-| Agile | `agile` | Product backlog, Sprints and Board in every project. |
-| Resources | `resources` | Team, People, the resource catalog and program resource views. |
-| Time & cost | `time_cost` | The timesheet and the log-time actions in navigation and the palette. |
+| Agile | `agile` | Product backlog, Sprints and Board in every project, and the sprint links and sprint rows that lead to them. |
+| Resources | `resources` | Team, People, the resource catalog and program resource views. The timesheet approval queue on People stays. |
+| Time & cost | `time_cost` | The timesheet, the timesheet approval queue on People, and the log-time actions in navigation and the palette. |
 | Agents | `agents` | The Agents pages. **Also refuses every MCP token** (the existing `mcp_enabled` switch). |
 
 To change a switch, open **Workspace settings → Areas**. In the web app, an off area

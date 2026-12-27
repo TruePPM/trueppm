@@ -13,7 +13,7 @@ import { ProjectShell } from '@/features/project/ProjectShell';
 import { ProgramRefBoundary, ProjectRefBoundary } from '@/router/RefBoundary';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
-import { AreaGate } from '@/features/capabilities/AreaGate';
+import { AreaGate, LocationAreaGate } from '@/features/capabilities/AreaGate';
 import { RequireAdminSettings } from '@/features/settings/RequireAdminSettings';
 import { RequireWorkspaceAdmin } from '@/features/settings/RequireWorkspaceAdmin';
 import { SectionRedirect } from '@/features/settings/SectionRedirect';
@@ -1141,11 +1141,11 @@ export const routes: RouteObject[] = [
               {
                 path: 'people',
                 element: (
-                  <AreaGate area="resources">
+                  <LocationAreaGate>
                     <Suspense fallback={<RouteLoadingFallback />}>
                       <PeoplePage />
                     </Suspense>
-                  </AreaGate>
+                  </LocationAreaGate>
                 ),
                 handle: { title: 'People' } satisfies RouteHandle,
               },
