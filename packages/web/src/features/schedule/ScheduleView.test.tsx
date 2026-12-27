@@ -3041,6 +3041,31 @@ describe('ScheduleView — build mode (default on desktop, #2682)', () => {
 describe('ScheduleView — apply a template from the blank canvas (#3423)', () => {
   const offer = () => screen.queryByRole('button', { name: 'Apply a template' });
 
+  it.each(['pending', 'running', undefined, 'failed'])(
+    'after the 60s exit, offers it only once the apply has ended (status %s)',
+    (status) => {
+      // The skeleton gives up at 60s but the job may still write, and picking another
+      // template then would write both.
+      vi.useFakeTimers();
+      try {
+        mockTasks = [];
+        mockLinks = [];
+        mockRole = ROLE_ADMIN;
+        mockApplicationStatus = status;
+        renderSchedule(['/?templateApplication=app-1']);
+        act(() => {
+          vi.advanceTimersByTime(60_000);
+        });
+        expect(
+          screen.getByRole('complementary', { name: /ways to fill this project/i }),
+        ).toBeInTheDocument();
+        expect(offer() !== null).toBe(status === 'failed');
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('offers it to a Project Manager on an empty project, and opens the gallery', async () => {
     mockTasks = [];
     mockLinks = [];

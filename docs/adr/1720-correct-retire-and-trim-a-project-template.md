@@ -60,6 +60,11 @@ Project Manager (Admin) and above, on a project that is not archived. It uses th
 gallery as the New project sheet, and hands the application to the same seeding state, seed
 banner and failure banner as `?templateApplication=`.
 
+The entry point is also withheld while the application this page is following is `pending`
+or `running`, including after the seeding state gives up at 60 seconds. The server queues a
+second, different template (#3015), so a stalled job that recovers would write both. This
+covers the page that started the apply. A reload forgets the application.
+
 **A project that already has rows gets no entry point.** The server does not refuse it: an
 apply there appends the template after the existing rows (#3061), and undo removes exactly
 what it wrote. That stays as it is for API clients. The UI does not offer it because the
@@ -114,9 +119,10 @@ preview shows, and the preview schedules the whole shape.
   the shape. If no such project is left, the template cannot be brought back.
 - A template whose source project was deleted, and a bundled starter, are on no project's
   Settings page. Retiring those is an API call.
-- **Not decided here:** the 0.4 seeding migration matches bundled starters by name only, so
-  a workspace that already had a template with a starter's name was never given that
-  starter. The migration has shipped and is not changed.
+- The 0.4 seeding migration matches bundled starters by name only, so a workspace that
+  already had a template with a starter's name was silently never given that starter. The
+  migration has shipped and is not changed. The open question is tracked in #5580
+  (Refs #5580).
 
 ### Durable execution
 

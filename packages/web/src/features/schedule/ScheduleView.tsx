@@ -840,6 +840,10 @@ function resolveEffectiveViewMode(
  *
  * `taskCount` is every row, not the visible ones: a filter that hides them all also draws
  * the blank canvas, and a template is not offered to that project (ADR-1720).
+ *
+ * `applicationInFlight` outlasts the seeding skeleton's 60s exit on purpose: a stalled
+ * worker writes its rows when it recovers, and the server queues a second, different
+ * template rather than refusing it, so both would be written.
  */
 function resolveTemplateApply(
   project: ReturnType<typeof useProject>['data'],
@@ -847,15 +851,18 @@ function resolveTemplateApply(
     currentRole,
     taskCount,
     isDemoReadOnly,
+    applicationInFlight,
     onApplied,
   }: {
     currentRole: number | null;
     taskCount: number;
     isDemoReadOnly: boolean;
+    applicationInFlight: boolean;
     onApplied: (applicationId: string) => void;
   },
 ): ComponentProps<typeof BlankProjectStart>['templateApply'] {
   if (!project || project.is_archived || taskCount > 0 || isDemoReadOnly) return undefined;
+  if (applicationInFlight) return undefined;
   if (currentRole === null || currentRole < ROLE_ADMIN) return undefined;
   return {
     projectId: project.id,
@@ -2868,6 +2875,11 @@ export function ScheduleView() {
     currentRole,
     taskCount: allTasks.length,
     isDemoReadOnly,
+    applicationInFlight:
+      seedApplicationId !== null &&
+      (seedApplicationLoading ||
+        seedApplication?.status === 'pending' ||
+        seedApplication?.status === 'running'),
     onApplied: handleSeedStarted,
   });
 
