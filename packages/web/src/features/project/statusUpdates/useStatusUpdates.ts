@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { StatusUpdate } from '@/api/types';
 import type { Rag } from '@/lib/ragBand';
+import { saveBlob } from '@/lib/saveBlob';
 import { shareLinksKey } from '@/features/settings/hooks/useShareLinks';
 
 interface StatusUpdatePage {
@@ -79,16 +80,7 @@ export async function downloadStatusUpdatePdf(
     params: { size },
     responseType: 'blob',
   });
-  const url = URL.createObjectURL(res.data);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = statusUpdatePdfFilename(update.seq, size, code);
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  // Deferred: some browsers start the download after click() returns, and a URL
-  // revoked in the same tick saves nothing.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  saveBlob(res.data, statusUpdatePdfFilename(update.seq, size, code));
 }
 
 /** What the one-time mint returns that the row shows: the raw token's path, once. */
@@ -96,6 +88,8 @@ export interface StatusUpdateShareLink {
   id: string;
   share_path: string;
   expires_at: string | null;
+  /** Whether the page carries cost totals, which the server decides at mint (#4810). */
+  show_cost: boolean;
 }
 
 export interface StatusUpdateShareInput {

@@ -51,6 +51,18 @@ export interface PublicStatusUpdate {
       }[]
     | null;
   decisions: { title: string; due_date: string | null; owner: string | null }[] | null;
+  /**
+   * Project cost totals, frozen when the link was made. Null when the link shows no
+   * cost; the server gives no reason. Actual and P80 cost arrive already rounded.
+   */
+  cost: {
+    currency: string;
+    as_of: string;
+    budget: string | null;
+    actual_cost: string;
+    p80_cost: string | null;
+    p80_as_of: string | null;
+  } | null;
   show_assignees: boolean;
   show_milestone_dates: boolean;
   show_risks: boolean;

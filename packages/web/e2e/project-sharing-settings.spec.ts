@@ -108,7 +108,11 @@ test.describe('Project Settings → Sharing (#283 / #1486)', () => {
   test('golden path — renders an active board share link', async ({ page }) => {
     await setup(page);
     await page.route(`**/api/v1/projects/${PROJECT_ID}/share-links/`, (r) =>
-      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([FIXTURE_LINK]) }),
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([FIXTURE_LINK]),
+      }),
     );
 
     await page.goto(`/projects/${PROJECT_ID}/settings#sharing`);
@@ -165,6 +169,7 @@ test.describe('Project Settings → Sharing (#283 / #1486)', () => {
       status_update_seq: 3,
       show_risks: false,
       show_decisions: false,
+      show_cost: true,
       expires_at: '2099-01-01T00:00:00Z',
     };
     await page.route(`**/api/v1/projects/${PROJECT_ID}/share-links/`, (r) =>
@@ -190,8 +195,11 @@ test.describe('Project Settings → Sharing (#283 / #1486)', () => {
     await page.goto(`/projects/${PROJECT_ID}/settings#sharing`);
 
     const sharing = page.getByRole('region', { name: 'Sharing', exact: true });
-    await expect(sharing.getByRole('heading', { name: /Status update links/ })).toBeVisible(FIRST_RENDER);
+    await expect(sharing.getByRole('heading', { name: /Status update links/ })).toBeVisible(
+      FIRST_RENDER,
+    );
     await expect(sharing.getByText(/update 3/)).toBeVisible();
+    await expect(sharing.getByText(/cost shown/)).toBeVisible();
     await sharing.getByRole('button', { name: 'Revoke', exact: true }).click();
     await sharing.getByRole('button', { name: 'Confirm' }).click();
     await expect(sharing.getByText(/No share links yet/i)).toBeVisible();

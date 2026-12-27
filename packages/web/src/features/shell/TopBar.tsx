@@ -17,6 +17,7 @@ import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { SyncStatusBadge } from './SyncStatusBadge';
 import { NotificationBell } from './NotificationBell';
 import { UserMenu } from './UserMenu';
+import { ProjectExportMenu } from '@/features/project/export/ProjectExportMenu';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectPresence } from '@/hooks/useProjectPresence';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -276,6 +277,9 @@ export function TopBar({ onHamburgerClick }: Props) {
 
           {/* Context-aware "+ New" (ADR-0131) — self-gates by route + RBAC. */}
           <CreateMenu />
+
+          {/* One-page project summary PDF (#1200): project routes, members only. */}
+          {projectId && <ProjectExportMenu projectId={projectId} look="chrome" />}
 
           {/* Background operations indicator — visible only when runs are active. */}
           <TaskRunIndicator />

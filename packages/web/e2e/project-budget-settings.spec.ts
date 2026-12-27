@@ -26,7 +26,12 @@ async function open(page: Page, { role = 300, missing = 0 } = {}) {
     tasks: [],
     user: { ...DEFAULT_USER, workspace_role: 300, can_access_admin_settings: true },
   });
-  const seen = { budget: null as string | null, patches: [] as unknown[], costReads: 0 };
+  const seen = {
+    shares: false,
+    budget: null as string | null,
+    patches: [] as unknown[],
+    costReads: 0,
+  };
   const json = (body: unknown) => ({
     status: 200,
     contentType: 'application/json',
@@ -45,11 +50,15 @@ async function open(page: Page, { role = 300, missing = 0 } = {}) {
   };
   await page.route(`**/api/v1/projects/${PID}/`, async (r) => {
     if (r.request().method() === 'PATCH') {
-      const body = r.request().postDataJSON() as { budget: string | null };
+      const body = r.request().postDataJSON() as {
+        budget?: string | null;
+        show_cost_on_share_links?: boolean;
+      };
       seen.patches.push(body);
-      seen.budget = body.budget === null ? null : `${body.budget}.00`;
+      if (body.budget !== undefined) seen.budget = body.budget && `${body.budget}.00`;
+      seen.shares = body.show_cost_on_share_links ?? seen.shares;
     }
-    await r.fulfill(json(detail));
+    await r.fulfill(json({ ...detail, show_cost_on_share_links: seen.shares }));
   });
   await page.route(`**/api/v1/projects/${PID}/members/**`, (r) =>
     r.fulfill(json([{ id: 'self', role }])),
@@ -99,6 +108,24 @@ test.describe('project settings: Budget (#4810)', () => {
     await expect.poll(() => seen.patches).toEqual([{ budget: '394000' }]);
     await expect(page.getByText('Unsaved changes in Budget')).toHaveCount(0);
     await expect(input).toHaveValue('394000');
+    await expectNoA11yViolations(page, testInfo);
+  });
+
+  test('cost on share links is off until it is switched on and saved', async ({
+    page,
+  }, testInfo) => {
+    const seen = await open(page);
+    const toggle = page.getByRole('switch', { name: 'Show cost on share links' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await toggle.click();
+    expect(seen.patches).toEqual([]);
+    await page.getByRole('button', { name: /Save changes/ }).click();
+    await expect.poll(() => seen.patches).toEqual([{ show_cost_on_share_links: true }]);
+    await expect(page.getByText('Unsaved changes in Budget')).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(
+      page.getByText(/anyone holding a status-update link that shows cost/),
+    ).toBeVisible();
     await expectNoA11yViolations(page, testInfo);
   });
 

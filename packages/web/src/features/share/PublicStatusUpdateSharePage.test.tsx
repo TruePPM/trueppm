@@ -43,6 +43,7 @@ const SHARE: PublicStatusUpdate = {
   ],
   risks: null,
   decisions: null,
+  cost: null,
   show_assignees: false,
   show_milestone_dates: true,
   show_risks: false,
@@ -119,5 +120,46 @@ describe('statusUpdateShareApi helpers', () => {
   it('splits paragraphs and drops empties', () => {
     expect(narrativeParagraphs('a\n\n\nb\nc  \n')).toEqual(['a', 'b', 'c']);
     expect(narrativeParagraphs('   ')).toEqual([]);
+  });
+});
+
+describe('cost on a shared update (#4810)', () => {
+  const COST = {
+    currency: 'USD',
+    as_of: '2026-11-25T09:00:00Z',
+    budget: '48500.25',
+    actual_cost: '29000.00',
+    p80_cost: null,
+    p80_as_of: null,
+  };
+  const open = (cost: PublicStatusUpdate['cost']) => {
+    h.get.mockResolvedValue({ data: { ...SHARE, cost } });
+    render(
+      <MemoryRouter initialEntries={['/share/status-update/tok']}>
+        <Routes>
+          <Route path="/share/status-update/:token" element={<PublicStatusUpdateSharePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  };
+
+  it('shows the totals, says which are rounded and when they were taken', async () => {
+    open(COST);
+    const section = await screen.findByTestId('share-cost');
+    expect(section).toHaveTextContent('$48,500.25');
+    // No cents on a rounded total: they would claim precision the figure does not have.
+    expect(section).toHaveTextContent('About $29,000');
+    expect(section).not.toHaveTextContent('29,000.00');
+    expect(section).toHaveTextContent('P80 costNot computed');
+    expect(section).toHaveTextContent('when this link was made');
+    // The totals are not part of what was frozen with the update.
+    expect(screen.getByTestId('share-frozen-note')).toHaveTextContent('Apart from cost');
+  });
+
+  it('shows no section and no explanation when the link carries no cost', async () => {
+    open(null);
+    expect(await screen.findByTestId('share-frozen-note')).toHaveTextContent(/^These facts were/);
+    expect(screen.queryByTestId('share-cost')).toBeNull();
+    expect(screen.queryByText(/cost/i)).toBeNull();
   });
 });

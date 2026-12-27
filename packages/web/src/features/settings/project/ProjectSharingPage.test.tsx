@@ -378,3 +378,19 @@ describe('ProjectSharingPage — failed GET (#3542)', () => {
     expect(revokeMutate).toHaveBeenCalledWith('u1', expect.anything());
   });
 });
+
+describe('cost on a status-update link (#4810)', () => {
+  it('says whether each status-update link shows cost, and never says it of a board link', () => {
+    sharedLinksResult = {
+      isLoading: false,
+      data: [
+        link({ id: 'a', contentKind: 'status_update', statusUpdateSeq: 3, showCost: true }),
+        link({ id: 'b', contentKind: 'status_update', statusUpdateSeq: 2, showCost: false }),
+        link({ id: 'c', contentKind: 'board' }),
+      ],
+    };
+    render(<ProjectSharingPage />);
+    expect(screen.getAllByText(/cost shown/)).toHaveLength(1);
+    expect(screen.getAllByText(/cost hidden/)).toHaveLength(1);
+  });
+});

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { shareLinksKey } from '@/features/settings/hooks/useShareLinks';
 import { apiClient } from '@/api/client';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import type {
@@ -171,6 +172,8 @@ export interface UpdateProjectPayload {
   /** Budget at completion, a decimal string in the workspace currency (ADR-1324).
    *  `null` clears it. Project Admin and Owner only server-side. */
   budget?: string | null;
+  /** Show cost on share links (#4810). Signed-in project Admin and Owner only. */
+  show_cost_on_share_links?: boolean;
   /** Forecast-history overrides (ADR-0144, issue 1232). `null` clears the override so
    *  the project inherits the program/workspace value. Admin+-only server-side. */
   mc_history_enabled?: boolean | null;
@@ -246,9 +249,13 @@ export function useUpdateProject(projectId: string | null | undefined) {
       const res = await apiClient.patch<ApiProject>(`/projects/${projectId}/`, payload);
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (_project, payload) => {
       if (projectId) {
         void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
+        // Turning cost off removes it from links the Sharing section lists on the same page.
+        if (payload.show_cost_on_share_links !== undefined) {
+          void queryClient.invalidateQueries({ queryKey: shareLinksKey(projectId) });
+        }
         // `Project.timezone` is an input to a value the server computes on a
         // DIFFERENT endpoint: the notification-preference document reports the
         // resolved `quiet_hours_timezone` and the tier that supplied it (#3377).

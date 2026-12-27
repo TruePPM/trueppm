@@ -45,7 +45,11 @@ const UPDATE: StatusUpdate = {
   live_diff: { 'forecast.p80': { value: '2026-12-14', as_of: null } },
 };
 
-function renderSection(canPost = true, derivedBand: string | null = null) {
+function renderSection(
+  canPost = true,
+  derivedBand: string | null = null,
+  sharesCost: boolean | undefined = undefined,
+) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -57,6 +61,7 @@ function renderSection(canPost = true, derivedBand: string | null = null) {
         canPost={canPost}
         liveRows={[]}
         derivedBand={derivedBand}
+        sharesCost={sharesCost}
       />
     </QueryClientProvider>,
   );
@@ -125,6 +130,31 @@ describe('StatusUpdatesSection', () => {
     expect(alert).toHaveTextContent('Clear “Include open decisions” to share the rest.');
     expect(alert).not.toHaveTextContent('Try again');
   });
+
+  it.each([
+    [undefined, false, /Cost is not shown/, /^The page shows no cost\.$/],
+    [true, true, /can also show the budget/, /shows the project’s budget and rounded cost/],
+    [true, false, /can also show the budget/, /fewer than three people have priced time/],
+  ])(
+    'says whether the page shows cost (setting %s, link %s) (#4810)',
+    async (sharesCost, showCost, before, after) => {
+      h.list = [UPDATE];
+      h.post.mockResolvedValue({
+        data: {
+          id: 'l1',
+          share_path: '/share/status-update/t',
+          expires_at: null,
+          show_cost: showCost,
+        },
+      });
+      renderSection(true, null, sharesCost);
+      await userEvent.click(await screen.findByTestId('status-update-row'));
+      await userEvent.click(screen.getByTestId('status-update-share'));
+      expect(screen.getByTestId('status-update-share-form')).toHaveTextContent(before);
+      await userEvent.click(screen.getByRole('button', { name: 'Create link' }));
+      expect(await screen.findByTestId('status-update-share-cost')).toHaveTextContent(after);
+    },
+  );
 
   it('a failed post keeps the call and narrative as a draft and names the update', async () => {
     h.list = [UPDATE];

@@ -287,7 +287,16 @@ function FrozenSnapshot({ update }: { update: StatusUpdate }) {
 const EXPIRY_DAYS = [7, 30, 90] as const;
 
 /** Mint a read-only link to ONE update and reveal it once (#4805). Admin+ only. */
-function ShareLinkPanel({ projectId, update }: { projectId: string; update: StatusUpdate }) {
+function ShareLinkPanel({
+  projectId,
+  update,
+  sharesCost,
+}: {
+  projectId: string;
+  update: StatusUpdate;
+  /** The project's "Show cost on share links" setting. */
+  sharesCost: boolean;
+}) {
   const mint = useCreateStatusUpdateShareLink(projectId);
   const formId = useId();
   const [days, setDays] = useState<number>(30);
@@ -328,6 +337,13 @@ function ShareLinkPanel({ projectId, update }: { projectId: string; update: Stat
             ? ` It stops working on ${formatInstantDate(link.expires_at, 'medium')}.`
             : ''}
         </p>
+        <p className="text-xs text-p1-text-2" data-testid="status-update-share-cost">
+          {link.show_cost
+            ? 'The page shows the project’s budget and rounded cost totals.'
+            : sharesCost
+              ? 'The page shows no cost: it can’t be computed yet, or fewer than three people have priced time.'
+              : 'The page shows no cost.'}
+        </p>
       </div>
     );
   }
@@ -346,7 +362,10 @@ function ShareLinkPanel({ projectId, update }: { projectId: string; update: Stat
     >
       <p className="text-xs text-p1-text-2">
         Anyone with the link can read this update’s frozen snapshot without signing in. People’s
-        names are not shown.
+        names are not shown.{' '}
+        {sharesCost
+          ? 'This project shows cost on share links, so the page can also show the budget and rounded cost totals.'
+          : 'Cost is not shown.'}
       </p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <label className="flex min-h-[44px] items-center gap-2 text-sm text-p1-text-1">
@@ -420,8 +439,10 @@ function UpdateActions({
   projectCode,
   update,
   canShare,
+  sharesCost,
 }: {
   projectId: string;
+  sharesCost: boolean;
   projectCode: string | null;
   update: StatusUpdate;
   canShare: boolean;
@@ -482,7 +503,9 @@ function UpdateActions({
           {pdfError}
         </p>
       )}
-      {sharing && canShare && <ShareLinkPanel projectId={projectId} update={update} />}
+      {sharing && canShare && (
+        <ShareLinkPanel projectId={projectId} update={update} sharesCost={sharesCost} />
+      )}
     </div>
   );
 }
@@ -497,6 +520,8 @@ interface SectionProps {
   archived?: boolean;
   /** The project's code, for the downloaded PDF's file name. */
   projectCode?: string | null;
+  /** The project's "Show cost on share links" setting, for the share panel's wording. */
+  sharesCost?: boolean;
   liveRows: SnapshotRow[];
   /**
    * status-summary's band when the counts decided it (never a manual report), so the
@@ -516,6 +541,7 @@ export function StatusUpdatesSection({
   canPost,
   archived = false,
   projectCode = null,
+  sharesCost = false,
   liveRows,
   derivedBand = null,
 }: SectionProps) {
@@ -610,6 +636,7 @@ export function StatusUpdatesSection({
                       <UpdateActions
                         projectId={projectId}
                         projectCode={projectCode}
+                        sharesCost={sharesCost}
                         update={u}
                         // Minting is Admin+ and refused on an archived project, like a post.
                         canShare={canPost && !archived}

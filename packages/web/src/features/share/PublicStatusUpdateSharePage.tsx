@@ -6,6 +6,7 @@ import { HealthBandChip, StatusChip, BAND_TONE } from '@/components/page2/Status
 import { useMinWidth } from '@/features/shell2/useMinWidth';
 import { snapshotRows } from '@/features/project/statusUpdates/statusUpdateModel';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
+import { formatMoney, formatMoneyWhole } from '@/lib/formatMoney';
 import { RAG_BAND, asHealthBand, ragLabel } from '@/lib/ragBand';
 import {
   classifyStatusUpdateShareError,
@@ -82,6 +83,47 @@ function variance(days: number | null): string {
   if (days == null) return '—';
   if (days === 0) return 'On commitment';
   return days > 0 ? `+${days}d` : `${days}d`;
+}
+
+/** A total the server rounded: no cents, which would claim precision it does not have. */
+function rounded(amount: string, currency: string): string {
+  return `About ${Number(amount) >= 100 ? formatMoneyWhole(amount, currency) : formatMoney(amount, currency)}`;
+}
+
+/**
+ * Project totals, apart from the snapshot panel because they were taken at another time:
+ * when the link was made, not when the update was posted.
+ */
+function CostSection({ cost }: { cost: NonNullable<PublicStatusUpdate['cost']> }) {
+  const rows = [
+    ['Budget', cost.budget === null ? 'Not set' : formatMoney(cost.budget, cost.currency)],
+    ['Actual cost', rounded(cost.actual_cost, cost.currency)],
+    ['P80 cost', cost.p80_cost === null ? 'Not computed' : rounded(cost.p80_cost, cost.currency)],
+  ];
+  return (
+    <section
+      aria-labelledby="share-cost-h"
+      className="flex flex-col gap-2 rounded-lg border border-p1-hairline bg-p1-surface-1 p-4"
+      data-testid="share-cost"
+    >
+      <h2 id="share-cost-h" className="text-sm font-semibold text-p1-text-1">
+        Cost
+      </h2>
+      <dl className="flex flex-col gap-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <dt className="text-sm text-p1-text-2">{label}</dt>
+            <dd className="font-mono text-sm tabular-nums text-p1-text-1">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-p1-text-2">
+        Taken on {fmtUtcMedium(cost.as_of)}, when this link was made. Actual and P80 cost are
+        rounded. The P80 cost has an 80% chance of not being exceeded
+        {cost.p80_as_of ? `, from the forecast of ${fmtUtcMedium(cost.p80_as_of)}` : ''}.
+      </p>
+    </section>
+  );
 }
 
 function ShareBody({ data }: { data: PublicStatusUpdate }) {
@@ -207,9 +249,10 @@ function ShareBody({ data }: { data: PublicStatusUpdate }) {
             </div>
           )}
         </SnapshotPanel>
+        {data.cost && <CostSection cost={data.cost} />}
         <p className="text-xs text-p1-text-2" data-testid="share-frozen-note">
-          These facts were frozen when update {data.seq} was posted and do not change when the plan
-          moves.
+          {data.cost ? 'Apart from cost, these facts were' : 'These facts were'} frozen when update{' '}
+          {data.seq} was posted and do not change when the plan moves.
         </p>
       </main>
     </div>
@@ -264,4 +307,3 @@ export function PublicStatusUpdateSharePage() {
   }
   return <ShareBody data={data} />;
 }
-

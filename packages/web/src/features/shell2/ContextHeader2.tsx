@@ -18,6 +18,7 @@ import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { ROLE_ADMIN } from '@/lib/roles';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { formatRelative } from '@/lib/formatRelative';
+import { ProjectExportMenu } from '@/features/project/export/ProjectExportMenu';
 import { programPath, projectPath, segmentAfterRef } from '@/lib/refPath';
 import { ChevronDownIcon } from '@/components/Icons';
 import { HealthBandChip } from '@/components/page2/StatusChip';
@@ -507,6 +508,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
         >
           Forecast
         </Link>
+        <ProjectExportMenu projectId={projectId} look="shell2" />
       </div>
       <div className="mt-1.5">
         {viewSet.isPending ? (

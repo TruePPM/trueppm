@@ -98,7 +98,7 @@ printed, because its footer would be untrue.
 
 ## Exporting a project summary
 
-**Export** in the project header offers a one-page **Project summary** on Letter or A4. It is in both the current interface and the new one, on screens 768 pixels wide or more, for every project member.
+**Export** in the project header offers a one-page **Project summary** on Letter or A4. Every project member can use it. It shows in the current interface on screens 1024 pixels wide or more, and in the new one from 768 pixels. It is not in the phone layout.
 
 - When the project has a posted update, the file is the latest update's PDF, described above.
 - When it has none, the server draws the same page from the live plan: the computed health, P50 and P80, the milestones and the top risks. It is titled "Project summary", says that no status update has been posted, and prints when the facts were read. Exporting never posts an update.
