@@ -14,12 +14,12 @@ from django.contrib.postgres.search import SearchHeadline, SearchQuery, SearchRa
 from django.db.models import Q, QuerySet, Value
 from django.db.models.functions import Concat
 from drf_spectacular.utils import (
-    OpenApiParameter,
     OpenApiResponse,
     extend_schema,
     extend_schema_serializer,
 )
 from rest_framework import generics, serializers
+from rest_framework.filters import BaseFilterBackend
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -35,7 +35,7 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.projects.serializers import _MentionAuthorMiniSerializer
 
 # A longer term is cut, not refused, matching ``me/search/``.
-NOTE_SEARCH_MAX_Q = 200
+NOTE_SEARCH_MAX_TERM = 200
 # Below this length the term is not matched against author names: one letter would
 # return every note of most authors.
 _MIN_AUTHOR_TERM = 2
@@ -117,10 +117,10 @@ def _matching_author_ids(project_pk: str, term: str) -> list[int]:
     )
 
 
-def search_notes(project_pk: str, term: str) -> QuerySet[TaskNote]:
-    """Live notes of the project matching ``term``, best match first."""
+def search_notes(notes: QuerySet[TaskNote], project_pk: str, term: str) -> QuerySet[TaskNote]:
+    """The live notes of the project matching ``term``, best match first."""
     if not term:
-        return TaskNote.objects.none()
+        return notes.none()
     # websearch_to_tsquery accepts any input, so no term can raise a syntax error.
     # A term of only stop words is an empty query and matches no body.
     query = SearchQuery(term, config=TASK_NOTE_SEARCH_CONFIG, search_type="websearch")
@@ -129,7 +129,7 @@ def search_notes(project_pk: str, term: str) -> QuerySet[TaskNote]:
     if author_ids:
         match |= Q(author_id__in=author_ids)
     return (
-        TaskNote.objects.annotate(search=TASK_NOTE_SEARCH_VECTOR)
+        notes.annotate(search=TASK_NOTE_SEARCH_VECTOR)
         .filter(
             match,
             task__project_id=project_pk,
@@ -157,41 +157,55 @@ def _ancestors_by_task(project_pk: str, tasks: list[Task]) -> dict[Any, list[dic
     return {pk: [by_path[p] for p in paths if p in by_path] for pk, paths in prefixes.items()}
 
 
+def _search_term(request: Request) -> str:
+    # A NUL byte never gets here: the request middleware refuses it with a 400.
+    return request.query_params.get("search", "").strip()[:NOTE_SEARCH_MAX_TERM].strip()
+
+
+class NoteSearchFilter(BaseFilterBackend):
+    """Reads ``search`` as a full-text query and ranks the matches.
+
+    DRF's own ``SearchFilter`` reads the same parameter as substrings, which would
+    neither stem, rank nor use the index.
+    """
+
+    def filter_queryset(
+        self, request: Request, queryset: QuerySet[Any], view: Any
+    ) -> QuerySet[Any]:
+        return search_notes(queryset, view.kwargs["project_pk"], _search_term(request))
+
+    def get_schema_operation_parameters(self, view: Any) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": "search",
+                "in": "query",
+                "required": False,
+                "schema": {"type": "string"},
+                "description": (
+                    "Search term in web search syntax (quoted phrase, `or`, `-word`). Also "
+                    "matched as one string against author names. Cut to 200 characters. An "
+                    "empty term returns no results."
+                ),
+            }
+        ]
+
+
 class ProjectNoteSearchView(generics.ListAPIView[TaskNote]):
-    """``GET /api/v1/projects/{project_pk}/notes/search/?q=``."""
+    """``GET /api/v1/projects/{project_pk}/notes/search/?search=``."""
 
     serializer_class = NoteSearchResultSerializer
     permission_classes = (IsAuthenticated, IsProjectMember, IsProjectNotArchived)
     throttle_classes = (ScopedRateThrottle,)
     throttle_scope = "omni_search"
-    # Results are ranked by the search itself. The default ordering backend would
-    # advertise an `ordering` parameter that does nothing.
-    filter_backends = ()
-
-    def _term(self) -> str:
-        # A NUL byte never gets here: the request middleware refuses it with a 400.
-        raw = self.request.query_params.get("q", "")
-        return str(raw).strip()[:NOTE_SEARCH_MAX_Q].strip()
-
-    def get_queryset(self) -> QuerySet[TaskNote]:
-        if getattr(self, "swagger_fake_view", False):
-            return TaskNote.objects.none()
-        notes = search_notes(self.kwargs["project_pk"], self._term())
-        return notes.select_related("author", "task")
+    # The search ranks its own results. The default ordering backend would advertise an
+    # `ordering` parameter that does nothing.
+    filter_backends = (NoteSearchFilter,)
+    # What `search` covers.
+    search_fields = ("body", "author__username", "author__first_name", "author__last_name")
+    queryset = TaskNote.objects.select_related("author", "task")
 
     @extend_schema(
         summary="Search the task notes of a project",
-        parameters=[
-            OpenApiParameter(
-                "q",
-                str,
-                description=(
-                    "Search term in web search syntax (quoted phrase, `or`, `-word`). Also "
-                    "matched as one string against author names. Cut to 200 characters. An "
-                    "empty term returns no results."
-                ),
-            )
-        ],
         responses={
             200: NoteSearchResultSerializer(many=True),
             401: OpenApiResponse(description="Authentication required."),
@@ -199,14 +213,16 @@ class ProjectNoteSearchView(generics.ListAPIView[TaskNote]):
         },
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        page = self.paginate_queryset(self.get_queryset()) or []
+        page = self.paginate_queryset(self.filter_queryset(self.get_queryset())) or []
         rows = self._rows(page)
         return self.get_paginated_response(self.get_serializer(rows, many=True).data)
 
     def _rows(self, page: list[TaskNote]) -> list[dict[str, Any]]:
         if not page:
             return []
-        query = SearchQuery(self._term(), config=TASK_NOTE_SEARCH_CONFIG, search_type="websearch")
+        query = SearchQuery(
+            _search_term(self.request), config=TASK_NOTE_SEARCH_CONFIG, search_type="websearch"
+        )
         # Headlines only for the rows on this page: ts_headline re-parses the body.
         headlines = dict(
             TaskNote.objects.filter(pk__in=[note.pk for note in page])

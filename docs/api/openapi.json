@@ -46340,7 +46340,7 @@
         "/api/v1/projects/{project_pk}/notes/search/": {
             "get": {
                 "operationId": "v1_projects_notes_search_list",
-                "description": "``GET /api/v1/projects/{project_pk}/notes/search/?q=``.",
+                "description": "``GET /api/v1/projects/{project_pk}/notes/search/?search=``.",
                 "summary": "Search the task notes of a project",
                 "parameters": [
                     {
@@ -46363,8 +46363,9 @@
                         "description": "Unique identifier of the project."
                     },
                     {
+                        "name": "search",
                         "in": "query",
-                        "name": "q",
+                        "required": false,
                         "schema": {
                             "type": "string"
                         },

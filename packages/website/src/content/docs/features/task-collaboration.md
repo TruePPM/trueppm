@@ -89,7 +89,7 @@ will not have a screen for it, and the search box above will keep filtering one
 card.
 :::
 
-`GET /api/v1/projects/{project_id}/notes/search/?q=` will search the note log of
+`GET /api/v1/projects/{project_id}/notes/search/?search=` will search the note log of
 every task in one project and return the best matches first, 50 per page.
 
 - **Who can use it.** Every project member, Viewer and up: the same people who can
@@ -470,7 +470,7 @@ findings and omits the links.
 The full REST surface is documented in [docs/api/](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/api/openapi.json).
 Brief tour of the new endpoints:
 
-- `GET /api/v1/projects/{project_id}/notes/search/?q=` — full-text search over the
+- `GET /api/v1/projects/{project_id}/notes/search/?search=` — full-text search over the
   project's task notes (ships in 0.5; see [Searching notes across a
   project](#searching-notes-across-a-project))
 - `GET /api/v1/projects/{project_id}/tasks/{task_id}/attachments/` — list
