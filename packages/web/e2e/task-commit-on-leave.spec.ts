@@ -82,6 +82,14 @@ async function setup(page: Page) {
       json(route.request().url().includes('self=true') ? [self] : page1([self])),
     );
   });
+  // Accept and hold the project socket open (#5422). Unanswered, the reconnects fail
+  // and the slot turns `sync-stale`, so `Synced` held only while the test ran fast.
+  await page.route('**/api/v1/ws/ticket/', (route) =>
+    route.fulfill(json({ ticket: 'e2e-ticket', expires_in: 30 })),
+  );
+  await page.routeWebSocket('**/ws/v1/projects/**', () => {
+    /* accept and hold open */
+  });
   return setupTaskStore(page, {
     tasks: [task('t1', '1', 'Permit submission'), task('t2', '2', 'Vendor install')],
   });
