@@ -124086,6 +124086,10 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "template_retired": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "project": {
                         "type": "string",
                         "format": "uuid",
@@ -124167,6 +124171,7 @@
                     "status",
                     "template",
                     "template_name",
+                    "template_retired",
                     "template_version",
                     "undo_blocked_reason",
                     "undone_at"
@@ -124205,6 +124210,10 @@
                     },
                     "template_version": {
                         "type": "integer",
+                        "readOnly": true
+                    },
+                    "template_retired": {
+                        "type": "boolean",
                         "readOnly": true
                     },
                     "project": {
@@ -124310,6 +124319,7 @@
                     "status",
                     "template",
                     "template_name",
+                    "template_retired",
                     "template_version",
                     "undo",
                     "undo_blocked_reason",

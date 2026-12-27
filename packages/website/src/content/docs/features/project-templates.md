@@ -187,13 +187,15 @@ You have three ways forward:
 - **Try again** re-applies the same template to the same project. It appears for
   **Project Manager** and above, and only while the template still exists — if it
   is no longer available, the banner says so rather than offering a button that
-  cannot work.
+  cannot work. From 0.5 a retired template will be treated the same way: no
+  **Try again**, and the banner will say it was retired.
 - **Keep the empty project.** The ordinary blank schedule — or empty backlog — is
   right there under the banner with the first row waiting for you. Nothing was
   written, so this project is no different from any other new one.
 - **Start again from a different template** by creating a new project from the
   gallery. From 0.5 you will also be able to choose another template for this same
-  project: see [Apply a template to an empty project](#apply-a-template-to-an-empty-project).
+  project on a desktop screen, unless the project is agile: see
+  [Apply a template to an empty project](#apply-a-template-to-an-empty-project).
 
 Dismiss the banner with **×** once you have decided. It appears on phones too,
 above the "No items yet" card on the Schedule and the empty-backlog card on the
@@ -209,6 +211,9 @@ A project that has no rows yet will not need the new project sheet to use a temp
 The blank Schedule's **Ways to fill this project** panel will offer **Apply a
 template**. It will open the same gallery, scoped to the project's program, and the
 rows will arrive the same way, with the same banner and the same undo.
+
+The entry will be on the desktop Schedule only. Phone-sized screens will not offer it, and
+neither will an agile project.
 
 - You will need the **Project Manager** role or above on the project. An archived
   project will not offer it.

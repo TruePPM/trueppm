@@ -165,6 +165,9 @@ there is no half-applied state for a client to detect or clean up, `undo` has
 nothing to reverse, and `created_task_ids` stays empty. Poll for `error_detail`
 and surface it; that is the whole recovery surface.
 
+From 0.5 the application will also report `template_retired`. When it is `true`, a new
+apply of the same template returns `409`, so do not offer a retry.
+
 Because apply is asynchronous, a project archived *after* a `202` is refused at
 seeding time rather than at request time: the application lands on
 `status: "failed"` with `error_detail` naming the archived project, and no rows

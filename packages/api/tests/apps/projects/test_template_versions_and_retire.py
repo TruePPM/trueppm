@@ -280,6 +280,34 @@ def test_apply_accepts_a_superseded_version(
     assert response.status_code == 202, response.data
 
 
+@pytest.mark.django_db
+def test_the_application_read_says_the_template_was_retired(
+    client: APIClient, publisher: Any, project: Project
+) -> None:
+    [template] = _chain(publisher, 1)
+    application = TemplateApplication.objects.create(
+        template=template,
+        template_name=template.name,
+        template_version=1,
+        project=project,
+        applied_by=publisher,
+        status=TemplateApplicationStatus.FAILED,
+    )
+    url = f"/api/v1/template-applications/{application.pk}/"
+    assert client.get(url).json()["template_retired"] is False
+
+    assert client.post(f"{URL}{template.pk}/retire/").status_code == 200
+    body = client.get(url)
+    assert body.json()["template_retired"] is True
+    assert_response_matches_schema(
+        load_committed_schema(), body, "/api/v1/template-applications/{id}/", "get"
+    )
+
+    # A deleted template is gone, not retired: `template: null` already says so.
+    TemplateApplication.objects.filter(pk=application.pk).update(template=None)
+    assert client.get(url).json()["template_retired"] is False
+
+
 @pytest.mark.django_db(transaction=True)
 def test_a_seeded_project_outlives_the_retirement(
     client: APIClient, publisher: Any, project: Project

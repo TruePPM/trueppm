@@ -130,6 +130,8 @@ export interface TemplateApplication {
   template: string | null;
   template_name: string;
   template_version: number;
+  /** The template was retired after this apply, so applying it again is refused. */
+  template_retired?: boolean;
   project: string;
   status: 'pending' | 'running' | 'success' | 'failed' | 'undone';
   /** May THIS caller undo it now (#4294)? `true` exactly when `undo_blocked_reason` is `''`. */

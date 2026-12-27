@@ -108,6 +108,7 @@ const APPLICATION_SUCCESS = {
   template: 'tpl-1',
   template_name: 'Delivery skeleton',
   template_version: 1,
+  template_retired: false,
   project: PROJECT_ID,
   status: 'success',
   excluded_phases: [],
@@ -125,6 +126,7 @@ async function setup(
     tasks?: typeof FIXTURE_TASKS;
     /** `null` stands for a template deleted since the apply (#3348). */
     template?: string | null;
+    templateRetired?: boolean;
     errorDetail?: string;
   } = {},
 ) {
@@ -141,6 +143,7 @@ async function setup(
         ...APPLICATION_SUCCESS,
         status,
         template: opts.template === undefined ? APPLICATION_SUCCESS.template : opts.template,
+        template_retired: opts.templateRetired ?? false,
         // A real `failed` row always carries a reason (or an empty string); the
         // success fixture's '' would make the verbatim-surfacing assertion vacuous.
         error_detail:
@@ -401,6 +404,17 @@ test.describe('Seeded landing (#2731, ADR-0799)', () => {
     await expect(page.getByTestId('seed-failure-banner-retry')).toBeHidden();
     await expect(page.getByTestId('seed-failure-banner-recovery')).toHaveText(
       "This template no longer exists, so it can't be applied again. Start building this project below.",
+    );
+  });
+
+  test('a failed apply whose template was retired offers no retry', async ({ page }) => {
+    await setup(page, { applicationStatus: 'failed', tasks: [], templateRetired: true });
+    await page.goto(SCHEDULE_URL);
+
+    await expect(page.getByTestId('seed-failure-banner')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('seed-failure-banner-retry')).toBeHidden();
+    await expect(page.getByTestId('seed-failure-banner-recovery')).toHaveText(
+      "This template has been retired, so it can't be applied again. Start building this project below.",
     );
   });
 

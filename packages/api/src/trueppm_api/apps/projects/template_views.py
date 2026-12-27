@@ -737,6 +737,7 @@ class TemplateApplicationSerializer(
     excluded_phases = ExcludedPhaseSerializer(
         many=True, read_only=True, help_text="Top-level rows left out of this apply."
     )
+    template_retired = serializers.SerializerMethodField()
 
     class Meta:
         model = TemplateApplication
@@ -745,6 +746,7 @@ class TemplateApplicationSerializer(
             "template",
             "template_name",
             "template_version",
+            "template_retired",
             "project",
             "applied_by",
             "status",
@@ -758,6 +760,14 @@ class TemplateApplicationSerializer(
             "undone_at",
         ]
         read_only_fields = fields
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_template_retired(self, obj: TemplateApplication) -> bool:
+        """The template has been retired since, so applying it again would 409.
+
+        ``False`` when ``template`` is null: that template is gone, not retired.
+        """
+        return obj.template is not None and obj.template.retired_at is not None
 
     def status_block_reason(self, obj: Any) -> str:
         if obj.status == TemplateApplicationStatus.UNDONE:
@@ -1028,12 +1038,13 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         if source_kind == TemplateSource.COMMUNITY and not is_workspace_admin(request.user):
             raise PermissionDenied("Only a workspace admin can publish a community template.")
 
-        # Republishing writes a NEW row and leaves the old one selectable, rather
-        # than editing in place (#2909). The projects already created from v1 are
-        # the only audit trail a PMO has for why they look the way they do, and a
-        # version mutated under them turns that trail into a lie. So a name that
-        # is already taken is a decision, not an error to swallow: either publish
-        # a new version of that template, or pick a different name.
+        # Republishing writes a NEW row, rather than editing in place (#2909). The
+        # gallery then hides the old one, which stays readable by id (ADR-1720).
+        # The projects already created from v1 are the only audit trail a PMO has
+        # for why they look the way they do, and a version mutated under them turns
+        # that trail into a lie. So a name that is already taken is a decision, not
+        # an error to swallow: either publish a new version of that template, or
+        # pick a different name.
         #
         # The lookup is scoped to the pool the publisher can actually SEE (#3309),
         # matching ``get_queryset``'s own narrowing (this program's templates plus
@@ -1358,7 +1369,9 @@ class TemplateApplicationViewSet(
         member_project_ids = ProjectMembership.objects.filter(
             user=cast("Any", self.request.user), is_deleted=False, project__is_deleted=False
         ).values_list("project_id", flat=True)
-        qs = TemplateApplication.objects.filter(project_id__in=member_project_ids)
+        qs = TemplateApplication.objects.filter(project_id__in=member_project_ids).select_related(
+            "template"
+        )
         project_id = self.request.query_params.get("project")
         if project_id:
             qs = qs.filter(project_id=project_id)
