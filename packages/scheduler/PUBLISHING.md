@@ -29,9 +29,9 @@ clears the substantive bars:
   project-scheduling mathematics, not a thin wrapper.
 - **Tests.** A broad pytest suite, including
   property-based contract fuzzing and a public-surface stability suite.
-- **Documentation.** README with quick-start, per-task-calendar guide, error
-  and input-limit reference, API-stability policy, and runnable notebooks
-  (`notebooks/`); hosted docs at docs.trueppm.com.
+- **Documentation.** README with quick-starts and API-stability policy; a
+  library guide (per-task calendars) and reference (errors and input limits) on
+  docs.trueppm.com; runnable notebooks (`notebooks/`).
 - **License.** Apache-2.0 (OSI-approved).
 - **Packaging.** Independently installable from PyPI with a typed
   (`py.typed`, `mypy --strict`) public API.

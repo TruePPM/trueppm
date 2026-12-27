@@ -47,7 +47,7 @@ start** or run purely on **computed** CPM dates, and the app flags the second
 case where it matters. That is about *provenance* — who put the date there.
 This section is about *probability* — how likely any date is to hold. A
 committed date is no more likely to be met than a computed one. The provenance
-axis is covered in full below:
+axis is covered in full:
 [Committed vs computed start dates](/features/schedule/dates/#committed-vs-computed-start-dates).
 :::
 
@@ -129,6 +129,7 @@ moved](/features/schedule/dates/#why-is-this-date-here-and-why-did-it-move).
 ## If a date looks wrong
 
 Start with **why this date** on the task, which names the predecessor, lag or constraint that set it. If the date is still wrong, or the schedule will not recalculate, see [A date looks wrong](/administration/troubleshooting/#a-date-looks-wrong) and [A recalculation failed](/administration/troubleshooting/#a-recalculation-failed-or-the-schedule-is-marked-as-refused), and [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
+
 ## In this section
 
 - [Schedule view reference](/features/schedule/view/) — layout, filtering, phone, toolbar, bar types, zoom, drag and resize, PDF export and accessibility.

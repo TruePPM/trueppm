@@ -619,7 +619,8 @@ class TestReleaseMetadataConsistency:
 
         ``.zenodo.json`` is published verbatim by a Zenodo archive action and
         ``paper.md`` is the JOSS submission, so a wrong lag claim becomes a
-        permanent record. The README table is the oracle for the real rule.
+        permanent record. The library guide (``embedding/scheduler-guide.md`` on the
+        docs site) is the oracle for the real rule.
         """
         forbidden = (
             "working-time lag",
@@ -643,9 +644,10 @@ class TestReleaseMetadataConsistency:
             for phrase in forbidden:
                 assert phrase not in text, (
                     f"{name} contains '{phrase}'. Lag is counted in calendar days and "
-                    f"only the resulting date is snapped to a working day (README "
-                    f"'Duration and lag are counted in different units'); seeded runs "
-                    f"are reproducible only on the same numpy and scheduler versions."
+                    f"only the resulting date is snapped to a working day (see "
+                    f"'Duration and lag are counted in different units' in "
+                    f"embedding/scheduler-guide.md); seeded runs are reproducible only "
+                    f"on the same numpy and scheduler versions."
                 )
 
 

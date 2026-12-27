@@ -88,7 +88,7 @@ estimated = Project(
 
 forecast = monte_carlo(estimated, runs=2_000, seed=42)
 print(schedule(estimated).project_finish)  # 2026-01-23: the CPM finish, the optimistic date
-print(forecast.p50, forecast.p80, forecast.p95)  # 2026-01-27 2026-01-29 2026-02-03
+print(forecast.p50, forecast.p80, forecast.p95)  # 2026-01-27 2026-01-29 2026-02-03 (0.4.0, the latest stable, prints P95 2026-02-02)
 ```
 
 P80 is the date to commit to; see [Interpreting the output](/embedding/scheduler-guide/#interpreting-the-output).

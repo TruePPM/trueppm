@@ -423,6 +423,6 @@ mid-session:
 - [ADR-0030](/architecture/decisions/) — Schedule rename (Gantt → Schedule), tab order
 - [ADR-0040](/architecture/decisions/) — Wave/3 Schedule: bar render, task drawer, unscheduled gutter, canvas rationale
 - [ADR-0027](/architecture/decisions/) — Incremental CPM recompute (subgraph delta strategy)
-- [ADR-0752](/architecture/decisions/) — Task span (`scheduled_start`) vs. the remaining-work window (`early_start`); the bar/Duration-chip treatment above
+- [ADR-0752](/architecture/decisions/) — Task span (`scheduled_start`) vs. the remaining-work window (`early_start`); [the bar/Duration-chip treatment](/features/schedule/dates/#the-bar-vs-the-remaining-work-window)
 - [ADR-1197](/architecture/decisions/) — Read-only interactive demo as a deployment mode, not a role — what the demo landing above is gated on
 - [ADR-0803](/architecture/decisions/) — Sprint window bands on the schedule canvas — row attribution, the shared delivery-mode vocabulary, why it is not a second view, and (amended by #3012) why the window's name moved from the band onto the time axis

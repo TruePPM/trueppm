@@ -77,7 +77,7 @@ estimated = Project(
 
 forecast = monte_carlo(estimated, runs=2_000, seed=42)
 print(schedule(estimated).project_finish)  # 2026-01-23: the CPM finish, the optimistic date
-print(forecast.p50, forecast.p80, forecast.p95)  # 2026-01-27 2026-01-29 2026-02-03
+print(forecast.p50, forecast.p80, forecast.p95)  # 2026-01-27 2026-01-29 2026-02-03 (0.4.0, the latest stable, prints P95 2026-02-02)
 ```
 
 The [notebooks](https://gitlab.com/trueppm/trueppm/-/tree/main/packages/scheduler/notebooks) are executable versions of these examples.
@@ -274,7 +274,7 @@ A bare `pip install` takes the newest final release (0.4.0); pre-releases need `
 
 ## Performance
 
-On an Apple M5 Pro, `schedule()` on a 5,000-task chain took under 50 ms. These are measurements, not guarantees: [method and full results](https://docs.trueppm.com/embedding/scheduler-performance/).
+On `main` (0.5), on an Apple M5 Pro, `schedule()` on a 5,000-task chain took under 50 ms. These are measurements, not guarantees: [method and full results](https://docs.trueppm.com/embedding/scheduler-performance/).
 
 | Tasks (chain) | 1,000 | 5,000 |
 |---|--:|--:|

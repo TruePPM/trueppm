@@ -331,8 +331,7 @@ the forecast in.
 **Agile (Scrum) tasks are the exception** — a task delivered as sprint work
 draws its uncertainty from team velocity rather than a three-point estimate, so
 it does not need O/M/P values set. See
-[Agile tasks: velocity-based sampling](/features/monte-carlo-method/#agile-tasks-velocity-based-sampling)
-below.
+[Agile tasks: velocity-based sampling](/features/monte-carlo-method/#agile-tasks-velocity-based-sampling).
 
 **Focus your effort on critical path tasks.** Tasks with float do not drive the
 finish date; uncertainty in their durations has little effect on the output.

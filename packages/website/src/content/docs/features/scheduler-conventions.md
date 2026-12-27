@@ -818,6 +818,9 @@ lag, still open).
 
 - A task with no live successor falls back to its total float, and completed
   successors are skipped.
+- Across a lead or a calendar-day lag, free float can read short of the slip that
+  would first move a successor. A 7-day task from a Monday, with a `-2cd` lead into a milestone,
+  can read zero and still slip one day without moving it.
 - A slip that leaves a milestone on the same midnight but changes the edge of the day
   it is shown on still moves it. When a milestone sits at the end of Wednesday and an
   SS link would place it at the start of Thursday, the same instant, free float
