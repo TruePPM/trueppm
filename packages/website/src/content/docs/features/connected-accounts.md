@@ -225,7 +225,8 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
   spends only your own Jira rate budget. The pull it makes is the same read-only,
   one-way pull as **Sync now**; nothing is written back either way. The setting
   survives reconnecting with a new token, so rotating an expired credential does
-  not silently stop the automatic check.
+  not silently stop the automatic check. From 0.5, TruePPM will not check a source
+  whose owner's account is deactivated.
 - **When automatic checking is paused** — a connection that needs a **Reconnect**
   or an **Update filter** stops being checked automatically until you fix it, even
   with the switch on. The card says so beside the switch rather than claiming a

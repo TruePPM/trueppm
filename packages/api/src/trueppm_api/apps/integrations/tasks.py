@@ -162,14 +162,22 @@ def _do_sync(request_id: str) -> None:
             # Already processed by the winning dispatch — idempotent skip.
             return
 
-        cred = IntegrationCredential.objects.filter(
-            user_id=req.user_id, kind=CredentialKind.EXTERNAL_SOURCE, provider=req.source
-        ).first()
+        cred = (
+            IntegrationCredential.objects.select_related("user")
+            .filter(user_id=req.user_id, kind=CredentialKind.EXTERNAL_SOURCE, provider=req.source)
+            .first()
+        )
         source_cls = EXTERNAL_TASK_SOURCES.get(req.source)
         if cred is None or source_cls is None:
             # The connection was deleted (or its source de-registered) after the
             # pull was queued. Nothing to sync; retire the row.
             _mark_dead(req, "connection no longer exists")
+            return
+        if not cred.user.is_active:
+            # Deactivated after the pull was queued (or parked by a rate limit). Their
+            # token must not be used once they are off-boarded. Not a failed pull, so
+            # the connection's own status is left alone.
+            _mark_dead(req, "owner is deactivated")
             return
 
         try:
@@ -624,7 +632,7 @@ def _do_drain() -> None:
 
 
 # ---------------------------------------------------------------------------
-# poll_external_sources — opt-in low-frequency poll
+# poll_external_sources — low-frequency poll, on for a new connection
 # ---------------------------------------------------------------------------
 
 
@@ -647,6 +655,8 @@ def poll_external_sources(self: object) -> None:
     (``PATCH /me/connections/{source}/``). A connection made before that default, whose
     owner never turned it on, stays off. An install with no connected source fans out
     zero pulls.
+
+    The connection of a deactivated owner is skipped while the account is inactive.
     """
     _do_poll()
 
@@ -659,8 +669,8 @@ def _do_poll() -> None:
     if not source_keys:
         return
     # Push the gates into the DB so a tick returns only the rows it will pull
-    # rather than every registered-source credential: poll_enabled must be truthy
-    # and the connection must be in neither auth_failed nor invalid_filter — the
+    # rather than every registered-source credential: poll_enabled must be true,
+    # the owner active, and the connection in neither auth_failed nor invalid_filter — the
     # two states a retry cannot clear without the user reconnecting, so polling them
     # just burns a pull per tick.
     # The Python re-check below is belt-and-suspenders for the rare config shapes
@@ -669,6 +679,7 @@ def _do_poll() -> None:
     blocked_statuses = (STATUS_AUTH_FAILED, STATUS_INVALID_FILTER)
     candidates = (
         IntegrationCredential.objects.filter(
+            user__is_active=True,
             kind=CredentialKind.EXTERNAL_SOURCE,
             provider__in=source_keys,
             config__poll_enabled=True,

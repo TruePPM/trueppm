@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 # §Resolution #5 "per-user cooldown ≥60 s"). The partial-unique constraint
 # already coalesces a burst onto one in-flight pull; this outer bound also
 # rate-limits back-to-back refreshes *after* a pull completes, so a user
-# hammering the button cannot walk Jira's rate budget. The opt-in poll and the
+# hammering the button cannot walk Jira's rate budget. The periodic poll and the
 # on-open refresh are exempt — they are already low-frequency by construction.
 MANUAL_SYNC_COOLDOWN_SECONDS = 60
 
@@ -124,7 +124,7 @@ def enqueue_external_sync(
         # "backoff that respects Retry-After" promise, broken by the trigger rather
         # than by the backoff.
         #
-        # This became routine with the background-poll opt-in (#3104): the poll
+        # This is routine, because a new connection polls by default (#2707): the poll
         # ticks every 15 minutes and ``_RATE_LIMIT_MAX_BACKOFF`` is also 15
         # minutes, so an always-on connection reliably ticks inside an active
         # backoff window with nobody touching the UI. ``drain_external_sync``

@@ -504,6 +504,57 @@ def test_poll_skips_auth_failed_connections(user: AbstractBaseUser) -> None:
     assert ExternalSyncRequest.objects.filter(user=user).count() == 0
 
 
+def test_poll_skips_a_deactivated_owner_until_the_account_is_active_again(
+    user: AbstractBaseUser,
+) -> None:
+    cred = _connect(user)
+    cred.config = {**cred.config, "poll_enabled": True}
+    cred.save(update_fields=["config"])
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+
+    tasks._do_poll()
+    assert not ExternalSyncRequest.objects.filter(user=user).exists()
+
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+    tasks._do_poll()
+    assert ExternalSyncRequest.objects.filter(user=user).count() == 1
+
+
+def test_a_queued_pull_is_retired_when_its_owner_was_deactivated(
+    user: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The token must not be used, and the connection is not marked as failing."""
+    cred = _connect(user)
+    config = dict(cred.config)
+    req = _pending_request(user)
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+
+    def _never(*a: object, **k: object) -> http.EgressResponse:
+        raise AssertionError("a deactivated member's token reached the wire")
+
+    monkeypatch.setattr(http, "get", _never)
+    monkeypatch.setattr(tasks, "decrypt_secret", _never)
+
+    tasks._do_sync(str(req.id))
+
+    req.refresh_from_db()
+    cred.refresh_from_db()
+    assert req.status == ExternalSyncRequestStatus.DEAD
+    assert req.last_error == "owner is deactivated"
+    assert cred.config == config
+    assert cred.last_used_at is None
+
+    # The retired row does not stand in the way once the account is active again.
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+    again = enqueue_external_sync(user.pk, "jira", reason=ExternalSyncRequestReason.POLL)
+    assert again is not None
+    assert again.id != req.id
+
+
 # ---------------------------------------------------------------------------
 # REST endpoints
 # ---------------------------------------------------------------------------
