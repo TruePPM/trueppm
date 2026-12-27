@@ -103,6 +103,10 @@
         }
       ],
       "description": "Optional WBS: summary task id to the ids of its direct children. Summary rows stay in tasks; the engine schedules the leaves."
+    },
+    "format_version": {
+      "const": 1,
+      "description": "Optional version of this document format, written as the integer 1, not 1.0; absent means 1, the only version. The engine refuses any other value, and to_json() does not write it."
     }
   },
   "required": [
@@ -110,6 +114,7 @@
     "name",
     "start_date"
   ],
+  "additionalProperties": false,
   "$defs": {
     "DateRange": {
       "type": "object",
@@ -128,7 +133,8 @@
       "required": [
         "start",
         "end"
-      ]
+      ],
+      "additionalProperties": false
     },
     "Task": {
       "type": "object",
@@ -442,7 +448,8 @@
       "required": [
         "predecessor_id",
         "successor_id"
-      ]
+      ],
+      "additionalProperties": false
     },
     "Calendar": {
       "type": "object",
@@ -468,7 +475,8 @@
           "type": "string",
           "description": "Reserved: round-trips but changes no date."
         }
-      }
+      },
+      "additionalProperties": false
     }
   }
 }

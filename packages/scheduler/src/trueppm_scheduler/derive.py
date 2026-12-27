@@ -33,6 +33,7 @@ import weakref
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from operator import attrgetter
 from typing import Any
 
 from trueppm_scheduler._slots import pickle_as_field_dict
@@ -90,6 +91,7 @@ from trueppm_scheduler.models import (
     DependencyType,
     Project,
     Task,
+    _short_list,
     _short_repr,
 )
 
@@ -1789,15 +1791,72 @@ def _milestone_context(
     )
 
 
+#: The task inputs schedule() copies onto a result row and derive a date from. A result
+#: made from this version of the project carries the same values.
+_ROW_INPUTS = (
+    "duration",
+    "planned_start",
+    "percent_complete",
+    "actual_start",
+    "actual_finish",
+    "calendar_id",
+    "zero_remaining",
+    "live_day_end_on",
+    "live_link_on",
+    "live_link_at_day_end",
+)
+_row_inputs = attrgetter(*_ROW_INPUTS)
+
+
+def _check_result_matches(project: Project, result: ScheduleResult) -> None:
+    """Refuse a result made for another project or from other task inputs (#5025).
+
+    Such a result used to answer with its own dates and ``project``'s links, so the
+    binding constraint could explain a value ``project`` does not have. The task ids
+    must be the same both ways: a task that is linked to nothing still moves
+    ``project_finish``, and with it every late date and float. The result keeps no copy
+    of the links, the calendars, ``start_date`` or ``status_date``, so a change to one
+    of those cannot be seen.
+    """
+    if result.project_id != project.id:
+        raise InvalidScheduleInput(
+            f"The supplied result is for project {_short_repr(result.project_id)}, "
+            f"not {_short_repr(project.id)}."
+        )
+    rows = {row.id: row for row in result.tasks}
+    project_ids = {task.id for task in project.tasks}
+    if rows.keys() != project_ids:
+        parts = []
+        if missing := [task.id for task in project.tasks if task.id not in rows]:
+            parts.append("in project but not result: " + _short_list(missing))
+        if extra := [row_id for row_id in rows if row_id not in project_ids]:
+            parts.append("in result but not project: " + _short_list(extra))
+        raise UnknownTaskError(
+            "The supplied result does not match the project: task ids differ ("
+            + "; ".join(parts)
+            + "). Re-run schedule()."
+        )
+    for task in project.tasks:
+        row = rows[task.id]
+        if _row_inputs(row) == _row_inputs(task):
+            continue
+        name = next(n for n in _ROW_INPUTS if getattr(row, n) != getattr(task, n))
+        raise InvalidScheduleInput(
+            f"The supplied result does not match the project: task {_short_repr(task.id)} "
+            f"has {name} {_short_repr(getattr(task, name))} in the project and "
+            f"{_short_repr(getattr(row, name))} in the result. Re-run schedule()."
+        )
+
+
 def _resolve_result(project: Project, result: object) -> ScheduleResult:
     """``result``, or :func:`schedule` of ``project`` when it is ``None``.
 
     A supplied result skips the schedule() that validates ``project``, so refuse here
-    what schedule() refuses, before anything reads the project (#4837). That
-    validation reads the whole project on every call. A result schedule() made from
-    this very object was validated already and skips it. With the index kept on that
-    result (:class:`_ScheduleIndex`), the first value explained costs time proportional
-    to the tasks and links, and each one after it to its own task's links.
+    what schedule() refuses, before anything reads the project (#4837), and then a
+    result that is not this project's (#5025). Both checks read the whole project on
+    every call. A result schedule() made from this very object skips them. With the index
+    kept on that result (:class:`_ScheduleIndex`), the first value explained costs time
+    proportional to the tasks and links, and each one after it to its own task's links.
     """
     if result is None:
         return schedule(project)
@@ -1807,6 +1866,7 @@ def _resolve_result(project: Project, result: object) -> ScheduleResult:
         )
     if not _scheduled_from(result, project):
         _validate_project(project)
+        _check_result_matches(project, result)
     return result
 
 
@@ -1832,19 +1892,25 @@ def derive_value(
             task costs one scan of the project plus each task's own links. It must
             come from ``schedule(project)`` on this same ``project`` object,
             unchanged since that call: a ``project`` mutated in place after
-            scheduling yields stale derived values.
+            scheduling yields stale derived values, with no error. A result from
+            anywhere else (unpickled, or made from another object) is compared with
+            ``project`` first and refused when its ``project_id``, its set of task
+            ids or a task's inputs differ. It keeps no copy of the links, the
+            calendars (``calendar`` and ``calendars``), ``start_date`` or
+            ``status_date``, so a change to one of those is not detected and also
+            yields stale values.
 
     Returns:
         A :class:`Derivation` naming the binding constraint, every candidate
         contribution, and which pass set the value.
 
     Raises:
-        UnknownTaskError: If ``task_id`` names no task in the project, or the
-            derivation has to read a task that ``result`` has no row for: a
-            dependency of ``task_id`` or, when a milestone replay runs, a successor
-            of a milestone anywhere in ``project``. A ``result`` from another or an
-            older project that holds every row read is accepted, and its dates are
-            used as given.
+        UnknownTaskError: If ``task_id`` names no task in the project, or ``result``
+            and ``project`` do not hold the same task ids (the message names the
+            ids that differ). When ``project`` gained tasks in place after
+            :func:`schedule` returned ``result`` for it, the ids are not compared,
+            and this is raised only if the derivation has to read a task that
+            ``result`` has no row for.
         CyclicDependencyError: If ``result`` was supplied and the derivation reaches
             the milestone replay (the project has a zero-duration task) over a
             ``project`` that has gained a dependency cycle since ``result`` was
@@ -1854,7 +1920,8 @@ def derive_value(
             ``quantity`` is not a known quantity (the message lists the allowed
             values), or ``result`` is neither a :class:`ScheduleResult` nor ``None``,
             or a row the derivation reads lacks the date it needs (a result built by
-            hand, never scheduled).
+            hand, never scheduled), or ``result`` is for another project or was
+            computed from other task inputs (see ``result`` above).
             Also raised, from 0.5, when ``result`` is supplied and ``project`` is one
             :func:`schedule` would reject (for example a non-finite
             ``percent_complete``, a non-list ``tasks`` or a non-timedelta

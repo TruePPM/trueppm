@@ -624,3 +624,61 @@ def test_workspace_mine_no_n_plus_one_across_projects(
         resp = _client(user).get(WORKSPACE_URL, {"mine": "true", "page_size": 50})
     assert resp.status_code == 200
     assert len(resp.data["results"]) == 16
+
+
+# ---------------------------------------------------------------------------
+# Deleted tasks (#5570)
+# ---------------------------------------------------------------------------
+
+
+def _feed_ids(user: Any, url: str) -> set[str]:
+    resp = _client(user).get(url)
+    assert resp.status_code == 200, resp.content
+    return {row["id"] for row in resp.data["results"]}
+
+
+def test_deleted_task_assets_leave_every_feed_and_return_on_restore(
+    project: Project, program: Program, task: Task, member: Any, project_membership: None
+) -> None:
+    ProgramMembership.objects.create(program=program, user=member, role=Role.MEMBER)
+    task.assignee = member
+    task.save()
+    att = _make_file(task, name="spec.pdf", uploader=member, when=_at(1))
+    link = _make_link(task, url="https://github.com/o/r/pull/1", when=_at(2))
+    both = {str(att.pk), str(link.pk)}
+    urls = (
+        "/api/v1/assets/",
+        "/api/v1/assets/?mine=true",
+        f"/api/v1/projects/{project.pk}/assets/",
+        f"/api/v1/programs/{program.pk}/assets/",
+    )
+    for url in urls:
+        assert _feed_ids(member, url) == both, url
+
+    task.soft_delete()
+
+    for url in urls:
+        assert _feed_ids(member, url) == set(), url
+    nested = f"/api/v1/projects/{project.pk}/tasks/{task.pk}/attachments/"
+    assert _client(member).get(f"{nested}{att.pk}/signed-url/").status_code == 404
+
+    # Through the endpoint: it is what brings the links back with the task.
+    resp = _client(member).post(f"/api/v1/tasks/{task.pk}/restore/")
+    assert resp.status_code == 200, resp.content
+
+    for url in urls:
+        assert _feed_ids(member, url) == both, url
+
+
+def test_live_link_on_a_deleted_task_is_not_listed(
+    project: Project, task: Task, member: Any, project_membership: None
+) -> None:
+    """The backstop: a link row that the task delete's sweep never reached."""
+    task.soft_delete()
+    _make_link(task, url="https://github.com/o/r/pull/2", when=_at(1))
+    assert _feed_ids(member, f"/api/v1/projects/{project.pk}/assets/") == set()
+    nested = f"/api/v1/projects/{project.pk}/tasks/{task.pk}/links/"
+    resp = _client(member).get(nested)
+    assert resp.status_code == 200
+    rows = resp.data["results"] if isinstance(resp.data, dict) else resp.data
+    assert rows == []

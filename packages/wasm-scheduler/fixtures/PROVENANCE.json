@@ -1106,6 +1106,46 @@
       "issue": null,
       "evidence": "e2fcb33de: added; no regeneration or hand-derivation statement in history"
     },
+    "parse_rejects/calendar_exception_unknown_key.json": {
+      "provenance": "hand-verified",
+      "issue": "#5029",
+      "evidence": "written by hand: a valid two-task document plus one key the format does not define; both engines must refuse it while parsing"
+    },
+    "parse_rejects/calendar_registry_unknown_key.json": {
+      "provenance": "hand-verified",
+      "issue": "#5029",
+      "evidence": "written by hand: a valid two-task document plus one key the format does not define; both engines must refuse it while parsing"
+    },
+    "parse_rejects/calendar_unknown_key.json": {
+      "provenance": "hand-verified",
+      "issue": "#5029",
+      "evidence": "written by hand: a valid two-task document plus one key the format does not define; both engines must refuse it while parsing"
+    },
+    "parse_rejects/dependency_unknown_key.json": {
+      "provenance": "hand-verified",
+      "issue": "#5029",
+      "evidence": "written by hand: a valid two-task document plus one key the format does not define; both engines must refuse it while parsing"
+    },
+    "parse_rejects/project_format_version_float.json": {
+      "provenance": "hand-verified",
+      "issue": "#5029",
+      "evidence": "written by hand: a valid two-task document plus format_version 1.0; both engines must refuse it while parsing"
+    },
+    "parse_rejects/project_format_version_unsupported.json": {
+      "provenance": "hand-verified",
+      "issue": "#5029",
+      "evidence": "written by hand: a valid two-task document plus one unsupported format_version; both engines must refuse it while parsing"
+    },
+    "parse_rejects/project_unknown_key.json": {
+      "provenance": "hand-verified",
+      "issue": "#5029",
+      "evidence": "written by hand: a valid two-task document plus one key the format does not define; both engines must refuse it while parsing"
+    },
+    "parse_rejects/task_unknown_key.json": {
+      "provenance": "hand-verified",
+      "issue": "#5029",
+      "evidence": "written by hand: a valid two-task document plus one key the format does not define; both engines must refuse it while parsing"
+    },
     "per_task_calendar_backward_float.json": {
       "provenance": "unknown",
       "issue": "#1504",

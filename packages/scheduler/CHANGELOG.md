@@ -16,8 +16,38 @@ change between releases. Pin an exact version (e.g.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: a project document with an unknown key is refused**
+  ([#5029](https://gitlab.com/trueppm/trueppm/-/issues/5029)). `Project`,
+  `Dependency`, `Calendar` and `DateRange` `from_dict()` dropped a key they did not know,
+  so a misspelled `lag` or `dep_type` gave a wrong schedule with no warning; only `Task`
+  refused one. All five now raise `InvalidScheduleInput` and name the key. Remove your
+  own extra keys (a comment, a holiday name) before you load a document. Everything
+  `to_dict()` writes still loads.
+- **Breaking: `derive_value(result=...)` refuses a result from another project**, or one
+  computed from other task inputs, with `InvalidScheduleInput`, and one that does not hold
+  the same task ids with `UnknownTaskError`
+  ([#5025](https://gitlab.com/trueppm/trueppm/-/issues/5025)). It used to
+  return that result's dates explained by this project's links. A changed link, calendar,
+  `start_date` or `status_date`, and a project edited in place after `schedule()`, are
+  still not detected: schedule again after any change.
+
+### Added
+
+- **`format_version` on the project document**, optional, and the constant
+  `PROJECT_FORMAT_VERSION` (1)
+  ([#5029](https://gitlab.com/trueppm/trueppm/-/issues/5029)). A document without
+  the key is version 1; another version is refused. `to_dict()` does not write the key.
+
 ### Fixed
 
+- **Parse errors name the field and the object it is on**
+  ([#5028](https://gitlab.com/trueppm/trueppm/-/issues/5028)). A refused document
+  now says `tasks[1] (id 'b'): optimistic_duration must be a number` or
+  `missing required field 'start_date'`, where it said "Duration must be a number" or
+  showed Python's own error text. `GraphExport.from_dict()` names the node or the edge and
+  a missing key in the same way.
 - Behavioral: `derive_value` now reports the right `calendar_days_added` for an SF
   successor term with zero or negative lag
   ([#5571](https://gitlab.com/trueppm/trueppm/-/issues/5571)). It was one day too

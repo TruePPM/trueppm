@@ -344,6 +344,7 @@ _ALL_ADDED_IN_05 = (
     "GraphExport",
     "GraphNode",
     "MAX_PROJECT_WORK_DAYS",
+    "PROJECT_FORMAT_VERSION",
     "MC_TARGET_CAP",
     "MonteCarloSamples",
     "SimulationTimeExceeded",

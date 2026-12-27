@@ -297,6 +297,7 @@ class NotificationViewSet(
         qs = Notification.objects.filter(recipient=user).select_related(
             "mention",
             "mention__task_comment",
+            "mention__task_comment__task",
             "mention__mentioner",
             "mention__mentioned_user",
             "project",
