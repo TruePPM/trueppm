@@ -350,7 +350,12 @@ export function UnlinkedTray({
     onDismiss: () => setForm(null),
   });
   const { triggerRef, popoverRef, reposition } = popover;
-  const trapRef = useFocusTrap<HTMLDivElement>(form !== null && popover.popoverStyle !== null);
+  // The submit button disables while the act is out, so focus is seated again (rule 362).
+  const trapRef = useFocusTrap<HTMLDivElement>(
+    form !== null && popover.popoverStyle !== null,
+    undefined,
+    actions.isPending,
+  );
   useLayoutEffect(() => {
     triggerRef.current = form?.from ?? null;
     if (!form) return;
