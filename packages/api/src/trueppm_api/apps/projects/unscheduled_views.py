@@ -287,7 +287,9 @@ class UnscheduledAcceptView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView)
         task_ids = [str(t) for t in body.validated_data["task_ids"]]
         caller: Any = request.user
         role = (
-            ProjectMembership.objects.filter(project_id=project.pk, user=caller, is_deleted=False)
+            ProjectMembership.objects.filter(
+                project_id=project.pk, project__is_deleted=False, user=caller, is_deleted=False
+            )
             .values_list("role", flat=True)
             .first()
         )
