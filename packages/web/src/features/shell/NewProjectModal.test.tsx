@@ -738,7 +738,7 @@ describe('NewProjectModal — the Start sheet (#2728)', () => {
     opts.onSuccess({ id: 'new-proj-1' });
 
     expect(applyTemplateMutateMock).toHaveBeenCalledWith(
-      { templateId: 'tmpl-a', projectId: 'new-proj-1' },
+      { templateId: 'tmpl-a', projectId: 'new-proj-1', excludePhases: [] },
       expect.anything(),
     );
   });

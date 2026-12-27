@@ -11,6 +11,7 @@ import {
   useDeleteUntouchedSeededTasks,
   useTemplateApplication,
   useUndoTemplateApplication,
+  type TemplateApplication,
 } from '@/hooks/useProjectTemplates';
 import { ROLE_ADMIN } from '@/lib/roles';
 import type { Task } from '@/types';
@@ -24,6 +25,23 @@ interface SeedBannerProps {
   /** The caller's role on this project; `null` while loading. */
   currentRole: number | null;
   onDismiss: () => void;
+}
+
+/**
+ * What the adopter left out, and the links that went with it (#3087), or `null`.
+ *
+ * The links are the part worth saying: they are not bridged, so a phase that waited on a
+ * left-out one now starts free, and nothing else on the Schedule would tell the reader.
+ */
+function describeLeftOut(application: TemplateApplication): string | null {
+  const phases = application.excluded_phases ?? [];
+  if (phases.length === 0) return null;
+  const dropped = application.result_summary.dependencies_excluded ?? 0;
+  const links =
+    dropped === 0
+      ? ''
+      : ` ${dropped} link${dropped === 1 ? '' : 's'} went with ${phases.length === 1 ? 'it' : 'them'}, so check what the remaining phases wait on.`;
+  return `Left out: ${phases.map((p) => p.name).join(', ')}.${links}`;
 }
 
 /**
@@ -141,6 +159,8 @@ export function SeedBanner({
     `scheduled on ${calendarName}`,
   ].filter((x): x is string => x !== null);
 
+  const leftOut = describeLeftOut(application);
+
   return (
     <section
       data-testid="seed-banner"
@@ -150,7 +170,7 @@ export function SeedBanner({
       {/* Always present once mounted, so the region is in the accessibility tree
           before its text can change (mirrors ScheduleReconcileStrip's rationale). */}
       <span role="status" aria-live="polite" data-testid="seed-banner-live" className="sr-only">
-        {`Skeleton written from "${application.template_name}". ${countParts.join(', ')}.`}
+        {`Skeleton written from "${application.template_name}". ${countParts.join(', ')}.${leftOut ? ` ${leftOut}` : ''}`}
       </span>
 
       <div className="flex flex-wrap items-start gap-3">
@@ -169,6 +189,14 @@ export function SeedBanner({
           >
             {countParts.join(' · ')}
           </p>
+          {leftOut && (
+            <p
+              data-testid="seed-banner-left-out"
+              className="mt-0.5 break-words text-xs text-neutral-text-secondary"
+            >
+              {leftOut}
+            </p>
+          )}
         </div>
         <button
           type="button"

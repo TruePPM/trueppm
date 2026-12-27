@@ -8,11 +8,12 @@ documentedFor: "0.5"
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/project-templates/` | Gallery (filters: `?program=`, `?source_project=`) |
+| GET | `/api/v1/project-templates/` | Gallery (filters: `?program=`, `?source_project=`, `?all_versions=`) |
 | GET | `/api/v1/project-templates/{id}/` | One template, plus `outline` — the row names it writes |
 | POST | `/api/v1/project-templates/{id}/preview/` | Schedule and forecast it without creating anything (ships in 0.5) |
 | POST | `/api/v1/project-templates/publish/` | Freeze a project's shape as a template |
 | POST | `/api/v1/project-templates/{id}/apply/` | Apply to a project — returns `202` |
+| POST | `/api/v1/project-templates/{id}/retire/` | Withdraw it from the gallery (ships in 0.5) |
 | GET | `/api/v1/template-applications/` | Adoption records (filter: `?project=`) |
 | POST | `/api/v1/template-applications/{id}/undo/` | Reverse one application |
 
@@ -25,12 +26,38 @@ program's templates plus the workspace-wide ones, and `?source_project=` keeps t
 templates published from one project. A malformed id in either is a `400`. Neither can
 surface a program-scoped template from a program you are not a member of.
 
-The detail read adds `outline`, a list of `{name, kind, depth}` in WBS order, where
+The detail read adds `outline`, a list of `{name, kind, depth, wbs_path}` in WBS order, where
 `kind` is `phase`, `gate`, `milestone` or `task` and `depth` is 0 for a top-level
 row. It is read off the same frozen document `apply` writes from. The list endpoint
 leaves it out, so the gallery stays small however large its templates are, and
 neither endpoint returns the document itself.
 :::
+
+### Versions and retiring
+
+:::note[Ships in 0.5]
+In the current release the gallery lists every version, `?all_versions=`, `versions`,
+`retired_at` and `can_retire` do not exist, and a template cannot be retired. All of this
+ships in 0.5.
+
+- **The gallery lists one version of each template**: the newest one that is not retired.
+  `?all_versions=true` adds superseded and retired rows. With `?source_project=` that is one
+  project's publishing history.
+- **The detail read reaches every version.** `versions` lists the chain, newest first, as
+  `{id, version, published_at, retired_at}`. `is_superseded` is `true` when a later version
+  replaced this one. A superseded version can still be applied by id.
+- **`POST /project-templates/{id}/retire/`** takes no body and returns the template with
+  `retired_at` set. It also retires every earlier version, and never a later one. Retiring
+  twice changes nothing. It returns `403` unless you published the template or are a
+  workspace admin; `can_retire` on each row says which, for you.
+- **Nothing is deleted.** Applications of a retired template can still be read and undone,
+  and one that was already queued still runs. A new `apply` or `preview` returns `409` with
+  `code: template_retired`.
+- **The name stays taken.** `publish` with `new_version: true` continues the chain, which
+  puts the template back in the gallery.
+:::
+
+### Publish and apply
 
 Both writes take a JSON body. `publish` requires `project` and `name`; `apply`
 requires `project`:
@@ -48,6 +75,29 @@ requires `project`:
 // POST /api/v1/project-templates/{id}/apply/
 {"project": "<uuid>"}            // required — the project to seed
 ```
+
+:::note[Ships in 0.5]
+`apply` will also take an optional `exclude_phases`: a list of the `wbs_path` of each
+top-level row to leave out, as the template's `outline` reports it.
+
+```json
+{"project": "<uuid>", "exclude_phases": ["2", "5"]}
+```
+
+Those rows, everything under them and every link touching them will not be written. Links
+will not be bridged across the gap. The remaining rows keep the paths the template gave
+them. Leave the field out, or send `[]`, to apply the whole template.
+
+- An unknown path, a nested path, a value that is not a list of strings, or a list that
+  leaves nothing to write will be a **`400`** on `exclude_phases`. Nothing is queued.
+- The application will report `excluded_phases`, a list of `{wbs_path, name}`. When it is
+  not empty, `result_summary` will also carry `tasks_excluded` and `dependencies_excluded`.
+- A second `apply` of the same template while the first is still running returns the first
+  application, but only when both leave out the same rows. Otherwise it will be a **`409`**
+  with `code: apply_in_progress`.
+- [Template divergence](/features/project-templates/#template-divergence) will return the
+  same `excluded_phases`. They are never part of `removed`.
+:::
 
 `name` and `description` are **truncated**, not rejected, when they exceed their
 limits. `new_version` is read permissively: `true`, `"true"` and `"1"` all enable
@@ -114,6 +164,9 @@ materialization share one transaction, so any failure rolls the whole seed back 
 there is no half-applied state for a client to detect or clean up, `undo` has
 nothing to reverse, and `created_task_ids` stays empty. Poll for `error_detail`
 and surface it; that is the whole recovery surface.
+
+From 0.5 the application will also report `template_retired`. When it is `true`, a new
+apply of the same template returns `409`, so do not offer a retry.
 
 Because apply is asynchronous, a project archived *after* a `202` is refused at
 seeding time rather than at request time: the application lands on

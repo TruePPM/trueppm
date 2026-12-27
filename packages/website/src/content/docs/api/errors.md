@@ -623,6 +623,8 @@ capped sample naming them:
 | `not_revealed` | `409` | The planning-poker round has not been revealed yet | — |
 | `sprint_not_planned` | `409` | The sprint is not in the PLANNED state | — |
 | `name_taken` | `409` | A template with this name already exists in the pool you can see. If `next_version` is present, resend `publish` with `new_version: true` to extend that template's chain; otherwise choose a different name. Starting with 0.5 it will be omitted when you may not publish a new version of that template, and `template` and `version` will be omitted when that template belongs to a program you cannot see | `template`, `version`, `next_version` |
+| `apply_in_progress` | `409` | Ships in 0.5. `POST /project-templates/{id}/apply/` refused: this template is still being applied to the project with a different `exclude_phases`. Wait for that application to finish | — |
+| `template_retired` | `409` | Ships in 0.5. `POST /project-templates/{id}/apply/` or `/preview/` refused: the template was retired from the gallery. Trying again cannot succeed; pick a template the gallery still lists | — |
 | `seed_replace_required` | `409` | A live program you own already uses this seed's slug as its code, and the import did not confirm the replacement | `conflict` |
 | `seed_replace_mismatch` | `409` | `expected_program_id` does not name the program that would actually be replaced | `conflict` |
 | `seed_replace_ambiguous` | `409` | Two live programs you own already share this seed's slug as their `code` — a reload can't tell which one to replace | — |

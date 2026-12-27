@@ -102,6 +102,28 @@ needs only authentication — for a workspace-wide template. A template publishe
 from inside a program is offered only to that program's members; everyone else's
 gallery simply omits it.
 
+### Leave phases out
+
+:::note[Ships in 0.5]
+This choice is not in the current release.
+:::
+
+A template often fits except for one phase. From 0.5 you will be able to leave whole phases
+out before you apply it. Choose the template, open **Leave phases out**, and clear the
+phases you do not want. Both the new project sheet and the blank Schedule will offer it.
+
+- A phase you leave out will not be written, and neither will anything under it.
+- Every link to a row in that phase will be left out too. TruePPM will not draw a new link
+  across the gap. A phase that waited on the missing one will start free, and the banner
+  will say how many links went.
+- At least one top-level row has to stay.
+- [Template divergence](#template-divergence) will name what you left out. It will not count
+  it as **Removed**.
+- Undo will work as it does for a whole template, and **Try again** after a failed apply
+  will make the same choice.
+
+You will choose whole phases only. To trim inside a phase, apply it and edit the rows.
+
 ## Landing on a seeded schedule
 
 For a waterfall or hybrid template, applying it lands you straight on the
@@ -165,17 +187,44 @@ You have three ways forward:
 - **Try again** re-applies the same template to the same project. It appears for
   **Project Manager** and above, and only while the template still exists — if it
   is no longer available, the banner says so rather than offering a button that
-  cannot work.
+  cannot work. From 0.5 a retired template will be treated the same way: no
+  **Try again**, and the banner will say it was retired.
 - **Keep the empty project.** The ordinary blank schedule — or empty backlog — is
   right there under the banner with the first row waiting for you. Nothing was
   written, so this project is no different from any other new one.
 - **Start again from a different template** by creating a new project from the
-  gallery. Applying a *different* template to a project that already exists is not
-  something you can do yet.
+  gallery. From 0.5 you will also be able to choose another template for this same
+  project on a desktop screen, unless the project is agile: see
+  [Apply a template to an empty project](#apply-a-template-to-an-empty-project).
 
 Dismiss the banner with **×** once you have decided. It appears on phones too,
 above the "No items yet" card on the Schedule and the empty-backlog card on the
 Product Backlog.
+
+### Apply a template to an empty project
+
+:::note[Ships in 0.5]
+This entry point is not in the current release.
+:::
+
+A project that has no rows yet will not need the new project sheet to use a template.
+The blank Schedule's **Ways to fill this project** panel will offer **Apply a
+template**. It will open the same gallery, scoped to the project's program, and the
+rows will arrive the same way, with the same banner and the same undo.
+
+The entry will be on the desktop Schedule only. Phone-sized screens will not offer it, and
+neither will an agile project.
+
+- You will need the **Project Manager** role or above on the project. An archived
+  project will not offer it.
+- It will be there after an apply that failed, and after an apply that you undid, as
+  long as the undo left no rows behind.
+- It will be withheld while an apply that this page started is still running, or while
+  its status cannot be read. Reloading the page will bring it back, even if the apply
+  has not finished (#5581 tracks that limit).
+- A project that already has rows will not offer it. A template writes a whole plan's
+  shape. Added to a plan that is under way, it would put a second set of phases under
+  the first.
 
 ### The Next strip
 
@@ -269,8 +318,8 @@ field asks who the template is *for* rather than what it contains.
 ### Republishing writes a new version
 
 A name that is already taken comes back as a conflict, not a silent overwrite,
-and offers to publish the next version instead. The earlier version stays
-published and selectable, marked **superseded**.
+and offers to publish the next version instead. In 0.4 the earlier version stays
+in the gallery beside the new one, marked **superseded**.
 
 :::note[Ships in 0.5]
 The current release does not check who published the earlier version: anyone with
@@ -311,6 +360,32 @@ working.
 
 A project can carry at most 2,000 rows into a template.
 
+### Correcting and retiring a template
+
+:::note[Ships in 0.5]
+The gallery behavior and **Retire** below ship in 0.5. In 0.4 the gallery lists every
+version, and there is no way to take a template out of it.
+:::
+
+A published template is never edited. When the process it describes changes, publish the
+corrected shape under the **same name**. The gallery will list only the newest version, so
+nobody has to be told which one is current. Earlier versions will stay on **Project →
+Settings → Templates** of the project they came from, marked **superseded**, and projects
+created from them will not change.
+
+When a template should no longer be used at all, choose **Retire** next to its newest
+version on that page. The template will leave the gallery together with its earlier
+versions, so no older edition takes its place. Nothing is deleted: a project created from it
+will keep its rows, its [divergence summary](#template-divergence) and its undo. An apply
+that is already running will finish.
+
+Retiring will take the same standing as publishing a new version: you published it, or you
+are a workspace admin. A retired name stays taken. Publish the name again and the template
+returns to the gallery as its next version. There is no other way to bring one back.
+
+See [Correct a template after the process changes](/administration/project-settings/#correct-a-template-after-the-process-changes)
+for the steps.
+
 ## Template divergence
 
 Once a template has been applied, **Project → Settings → Template divergence**
@@ -329,8 +404,8 @@ applied it and when. That line does not depend on the template still being
 available: the name and version are recorded on the project's adoption record, so
 "this came from Delivery Skeleton v3" outlives v3. If the template row itself is
 ever missing, the page says the template is no longer available and reports the
-counts as usual. TruePPM has no way to delete or unpublish a template, so in
-practice this happens only after direct changes to the database.
+counts as usual. TruePPM has no way to delete a template (retiring one keeps it), so
+in practice this happens only after direct changes to the database.
 
 A project that was never created from a template says so, and reports nothing else.
 

@@ -67,9 +67,13 @@ export interface ProjectTemplate {
   /** '' once the source project is deleted — the provenance line drops, the template works. */
   source_project_name?: string;
   supersedes?: string | null;
-  /** A later version replaced this. It stays selectable: projects already
-   *  created from it are why it must remain legible. */
+  /** A later version replaced this, so the gallery no longer lists it. It stays
+   *  readable by id: projects already created from it are why it must remain legible. */
   is_superseded?: boolean;
+  /** Set once withdrawn (ADR-1720): out of the gallery, and closed to new applications. */
+  retired_at?: string | null;
+  /** May THIS reader retire it now? The server's own rule for the action. */
+  can_retire?: boolean;
 }
 
 /**
@@ -85,6 +89,14 @@ export interface TemplateOutlineItem {
   kind: 'phase' | 'gate' | 'milestone' | 'task';
   /** WBS depth, 0 for a top-level row. */
   depth: number;
+  /** Position in the template; for a top-level row, what `exclude_phases` takes. */
+  wbs_path: string;
+}
+
+/** One top-level row left out of an apply. */
+export interface ExcludedPhase {
+  wbs_path: string;
+  name: string;
 }
 
 /** `GET /project-templates/{id}/` — the gallery row plus its outline. */
@@ -118,11 +130,15 @@ export interface TemplateApplication {
   template: string | null;
   template_name: string;
   template_version: number;
+  /** The template was retired after this apply, so applying it again is refused. */
+  template_retired?: boolean;
   project: string;
   status: 'pending' | 'running' | 'success' | 'failed' | 'undone';
   /** May THIS caller undo it now (#4294)? `true` exactly when `undo_blocked_reason` is `''`. */
   is_undoable: boolean;
   undo_blocked_reason: '' | 'already_undone' | 'not_completed' | 'project_archived' | 'forbidden';
+  /** Top-level rows the adopter left out (#3087). Empty for a whole-template apply. */
+  excluded_phases: ExcludedPhase[];
   /**
    * `tasks_created`/`milestones_created`/`dependencies_created` are read off what
    * `materialize_structure` already built in memory at apply time (ADR-0799 §2) —
@@ -134,6 +150,9 @@ export interface TemplateApplication {
     tasks_created?: number;
     milestones_created?: number;
     dependencies_created?: number;
+    /** Only when phases were left out: rows and links that were not written with them. */
+    tasks_excluded?: number;
+    dependencies_excluded?: number;
     undo?: { deleted: number; kept: number };
     /** Edges or rows the apply skipped (e.g. a Start-to-Start link out of a summary). */
     warnings?: string[];
@@ -238,10 +257,18 @@ export function useTemplatePreview(
  */
 export function useApplyTemplate() {
   return useMutation({
-    mutationFn: async (vars: { templateId: string; projectId: string }) => {
+    mutationFn: async (vars: {
+      templateId: string;
+      projectId: string;
+      /** `wbs_path` of each top-level row to leave out (#3087). */
+      excludePhases?: readonly string[];
+    }) => {
       const res = await apiClient.post<{ queued: boolean; application: string }>(
         `/project-templates/${vars.templateId}/apply/`,
-        { project: vars.projectId },
+        {
+          project: vars.projectId,
+          ...(vars.excludePhases?.length ? { exclude_phases: vars.excludePhases } : {}),
+        },
       );
       return res.data;
     },
@@ -368,7 +395,7 @@ export interface TemplateNameTaken {
  * `POST /project-templates/publish/` — freeze a project's shape.
  *
  * A taken name comes back as a **409**, not a silent overwrite: republishing
- * writes a new row and leaves the old one selectable, because the projects
+ * writes a new row and leaves the old one readable, because the projects
  * already created from v1 are the only audit trail a PMO has for why they look
  * the way they do. Pass `newVersion` to take that branch deliberately.
  */
@@ -417,6 +444,8 @@ export interface TemplateDivergence {
   applied_at: string | null;
   /** '' once the adopter's account is deleted — never a fabricated placeholder. */
   applied_by_name: string;
+  /** Left out when the template was applied (#3087). Never part of the counts below. */
+  excluded_phases: ExcludedPhase[];
   seeded_row_count: number;
   /** Seeded, still here, nobody has touched it. */
   unchanged: number;
@@ -454,6 +483,28 @@ export function useTemplateDivergence(
   });
 }
 
+/**
+ * `POST /project-templates/{id}/retire/` — withdraw a template from the gallery.
+ *
+ * Every earlier version goes with it, so no older one takes its place. Nothing is
+ * deleted: a project created from it keeps its record, its divergence summary and undo.
+ */
+export function useRetireTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (templateId: string) => {
+      const res = await apiClient.post<ProjectTemplate>(
+        `/project-templates/${templateId}/retire/`,
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['project-templates'] });
+      void queryClient.invalidateQueries({ queryKey: ['project-templates-from'] });
+    },
+  });
+}
+
 /** Templates published from one project — the Settings page's version list. */
 export function useTemplatesFromProject(
   projectId: string | null,
@@ -465,9 +516,11 @@ export function useTemplatesFromProject(
       // Filtered by the server (#3316). The old client-side filter ran over page 1
       // of the whole workspace gallery, so once that passed one page a project's own
       // published versions silently dropped off its own Settings page.
+      // `all_versions`: this is the publishing history, so it shows the superseded and
+      // retired rows the gallery leaves out.
       const res = await apiClient.get<PaginatedResponse<ProjectTemplate> | ProjectTemplate[]>(
         '/project-templates/',
-        { params: { source_project: projectId } },
+        { params: { source_project: projectId, all_versions: true } },
       );
       const data = res.data;
       return Array.isArray(data) ? data : data.results;

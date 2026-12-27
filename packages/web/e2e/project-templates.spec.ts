@@ -248,12 +248,57 @@ test.describe('Template way-in is never empty (#2909)', () => {
 
 test.describe('Row names before Apply (#3084)', () => {
   const OUTLINE = [
-    { name: 'Initiate', kind: 'phase', depth: 0 },
-    { name: 'Charter and business case', kind: 'task', depth: 1 },
-    { name: 'Gate 1 — approved to plan', kind: 'gate', depth: 1 },
-    { name: 'Plan', kind: 'phase', depth: 0 },
-    { name: 'Gate 2 — approved to execute', kind: 'gate', depth: 1 },
+    { name: 'Initiate', kind: 'phase', depth: 0, wbs_path: '1' },
+    { name: 'Charter and business case', kind: 'task', depth: 1, wbs_path: '1.1' },
+    { name: 'Gate 1 — approved to plan', kind: 'gate', depth: 1, wbs_path: '1.2' },
+    { name: 'Plan', kind: 'phase', depth: 0, wbs_path: '2' },
+    { name: 'Gate 2 — approved to execute', kind: 'gate', depth: 1, wbs_path: '2.1' },
   ];
+
+  test('a phase left out in the sheet is left out of the apply (#3087)', async ({ page }) => {
+    await setup(page);
+    await page.route(`**/api/v1/project-templates/${TEMPLATE.id}/`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: pj({ ...TEMPLATE, outline: OUTLINE }),
+      }),
+    );
+    const dialog = await openStartSheet(page);
+    await dialog.getByRole('radio', { name: /^template/i }).click();
+    await dialog.getByRole('radio', { name: /Delivery skeleton/i }).click();
+    await dialog.getByRole('button', { name: /Leave phases out/ }).click();
+    await dialog.getByRole('checkbox', { name: /^Plan/ }).uncheck();
+    // The one that is left cannot go too: the server refuses an apply that writes nothing.
+    await expect(dialog.getByRole('checkbox', { name: /^Initiate/ })).toBeDisabled();
+
+    const applyRequest = page.waitForRequest(
+      (req) =>
+        req.url().includes(`/project-templates/${TEMPLATE.id}/apply/`) && req.method() === 'POST',
+    );
+    await dialog.getByRole('button', { name: /create project/i }).click();
+    expect((await applyRequest).postDataJSON()).toEqual({
+      project: NEW_PID,
+      exclude_phases: ['2'],
+    });
+  });
+
+  test('phases that cannot be read still leave the whole template to apply (#3087)', async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.route(`**/api/v1/project-templates/${TEMPLATE.id}/`, (r) =>
+      r.fulfill({ status: 500, contentType: 'application/json', body: pj({ detail: 'x' }) }),
+    );
+    const dialog = await openStartSheet(page);
+    await dialog.getByRole('radio', { name: /^template/i }).click();
+    await dialog.getByRole('radio', { name: /Delivery skeleton/i }).click();
+    await dialog.getByRole('button', { name: /Leave phases out/ }).click();
+    await expect(dialog.getByText('You can still apply the whole template.')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(dialog.getByRole('button', { name: /create project/i })).toBeEnabled();
+  });
 
   test('a card expands to the phase and gate names the template writes', async ({ page }) => {
     await setup(page);

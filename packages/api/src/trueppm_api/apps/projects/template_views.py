@@ -12,7 +12,8 @@ caller regardless of program membership.
 Publishing a **new version** of an existing template needs more than Admin on the
 source project, which any account can give itself by creating one (#5302): the
 caller must also be that row's publisher or a workspace admin, and the new row
-must land in the same pool (same program, or both workspace-wide).
+must land in the same pool (same program, or both workspace-wide). **Retiring** a
+template takes the same authority over the row, and no project role (ADR-1720).
 """
 
 from __future__ import annotations
@@ -66,15 +67,23 @@ from trueppm_api.apps.projects.project_templates import (
     OUTLINE_KIND_MILESTONE,
     OUTLINE_KIND_PHASE,
     OUTLINE_KIND_TASK,
+    PhaseExclusionError,
     TemplateStructureError,
     extract_structure,
     outline_structure,
+    resolve_excluded_phases,
     summarize_structure,
     validate_structure,
 )
 from trueppm_api.apps.projects.refusal_codes import BatchUndoBlockedReason
+from trueppm_api.apps.projects.serializers import ExcludedPhaseSerializer
 from trueppm_api.apps.projects.template_services import (
+    APPLY_IN_PROGRESS_CODE,
+    TEMPLATE_RETIRED_CODE,
     enqueue_template_apply,
+    refuse_retired_template,
+    retire_template,
+    template_versions,
     undo_template_application,
 )
 from trueppm_api.apps.workspace.models import AuditEventType
@@ -153,6 +162,18 @@ def _publish_inputs(data: Any) -> tuple[Any, str, Any]:
     return project_id, name, raw_description
 
 
+def _may_revise_template(template: ProjectTemplate, user: Any) -> bool:
+    """Whether ``user`` holds authority over ``template`` itself: supersede it, or retire it.
+
+    Its publisher, or a workspace admin. ``owner`` stands in when ``published_by`` is
+    empty; a row with neither (a bundled starter) is a workspace admin's alone. The
+    admin test is the stored workspace role, not the self-grantable ``IsOrgAdmin``
+    derivation.
+    """
+    publisher_id = template.published_by_id or template.owner_id
+    return publisher_id == user.pk or is_workspace_admin(user)
+
+
 def _supersede_refusal(existing: ProjectTemplate, program: Any, user: Any) -> str | None:
     """Why ``user`` may not publish a new version of ``existing``; None when they may.
 
@@ -162,18 +183,14 @@ def _supersede_refusal(existing: ProjectTemplate, program: Any, user: Any) -> st
     * **Same pool only**, for every caller including a workspace admin. A
       program-scoped successor to a workspace-wide row would mark the original
       superseded for everyone while the replacement is visible to one program.
-    * **Publisher or workspace admin.** ``owner`` stands in when ``published_by``
-      is empty; a row with neither (a bundled starter) is a workspace admin's
-      alone. The admin test is the stored workspace role, not the self-grantable
-      ``IsOrgAdmin`` derivation.
+    * **Publisher or workspace admin**: :func:`_may_revise_template`.
     """
     if existing.program_id != (program.pk if program is not None else None):
         return (
             f"“{existing.name}” is a workspace-wide template, and a project inside a "
             "program cannot publish a new version of it. Give this one a different name."
         )
-    publisher_id = existing.published_by_id or existing.owner_id
-    if publisher_id == user.pk or is_workspace_admin(user):
+    if _may_revise_template(existing, user):
         return None
     return (
         f"Only the publisher of “{existing.name}” or a workspace admin can publish a "
@@ -191,7 +208,10 @@ def _name_collision(program: Any, name: str) -> ProjectTemplate | None:
     Shared by ``publish`` and ``publish_preview`` so the preview cannot report a row
     the publish itself would never consider (#5306). The pool is this program's
     templates plus the workspace-wide ones (#3309); own-program rows outrank
-    workspace-wide ones so a program extends ITS chain on a tie.
+    workspace-wide ones so a program extends ITS chain on a tie. A retired row still
+    holds its name: projects seeded from "Rollout v3" name it that way forever, so a
+    second, unrelated "Rollout v1" would make that record ambiguous. Publishing the name
+    again continues the chain instead (ADR-1720).
     """
     return (
         ProjectTemplate.objects.filter(Q(program=program) | Q(program__isnull=True), name=name)
@@ -282,8 +302,29 @@ _ApplyRequestSerializer = inline_serializer(
     name="ProjectTemplateApply",
     fields={
         "project": serializers.UUIDField(help_text="Project to seed from this template. Required."),
+        "exclude_phases": serializers.ListField(
+            child=serializers.CharField(),
+            required=False,
+            help_text=(
+                "`wbs_path` of each top-level row to leave out, as the template's `outline` "
+                "reports it. The row, everything under it and every link touching it are not "
+                "written. Omit it, or send an empty list, to apply the whole template."
+            ),
+        ),
     },
 )
+
+
+def _exclude_phases_input(body: Any) -> list[str]:
+    """``exclude_phases`` from an apply body, or a ``400`` naming the field.
+
+    Checked by type rather than coerced: a bare string is iterable, so ``"12"`` would
+    otherwise be read as the two rows ``1`` and ``2``.
+    """
+    value = body.get("exclude_phases", [])
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValidationError({"exclude_phases": "Must be a list of WBS paths."})
+    return value
 
 
 def _uuid_query_param(request: Request | None, name: str) -> uuid.UUID | None:
@@ -303,12 +344,40 @@ def _uuid_query_param(request: Request | None, name: str) -> uuid.UUID | None:
         raise ValidationError({name: "Must be an id (UUID)."}) from exc
 
 
+def current_versions(qs: QuerySet[ProjectTemplate]) -> QuerySet[ProjectTemplate]:
+    """Narrow ``qs`` to what the gallery offers: the newest version of each live chain.
+
+    Drops retired rows and rows a later version replaced. One hop is enough:
+    :func:`retire_template` stamps every earlier version too, so a retired successor
+    never has a live predecessor to bring back.
+    """
+    return qs.filter(~_has_successor(), retired_at__isnull=True)
+
+
+def _has_successor() -> Exists:
+    """Whether a later version replaced this row, for everyone who can see this row.
+
+    The successor must be in the same pool or workspace-wide. Before #3309 a program
+    could supersede a row it did not own, and such a link must not hide the original
+    from readers who cannot see its replacement.
+    """
+    return Exists(
+        ProjectTemplate.objects.filter(
+            Q(program__isnull=True) | Q(program=OuterRef("program")),
+            supersedes=OuterRef("pk"),
+            is_published=True,
+        )
+    )
+
+
 def visible_to(qs: QuerySet[ProjectTemplate], user: Any) -> QuerySet[ProjectTemplate]:
-    """Narrow ``qs`` to the published templates ``user`` may see, and so apply.
+    """Narrow ``qs`` to the published templates ``user`` may see.
 
     Workspace-wide templates, plus those of a program the user is a live member of; a
     workspace admin sees every one. Shared by the gallery, ``apply`` and the preview, so
-    a template that is a 404 on one is a 404 on all of them. An unauthenticated or
+    a template that is a 404 on one is a 404 on all of them. Superseded and retired rows
+    are included: they stay readable by id, and ``apply`` refuses a retired one with a
+    code rather than a 404. An unauthenticated or
     unresolvable caller gets the workspace-wide pool only, the most restrictive branch.
     """
     qs = qs.filter(is_published=True)
@@ -351,6 +420,7 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
     published_by_name = serializers.SerializerMethodField()
     source_project_name = serializers.SerializerMethodField()
     is_superseded = serializers.SerializerMethodField()
+    can_retire = serializers.SerializerMethodField()
 
     class Meta:
         model = ProjectTemplate
@@ -374,6 +444,8 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
             "source_project_name",
             "supersedes",
             "is_superseded",
+            "retired_at",
+            "can_retire",
             "counts",
             "usage_count",
         ]
@@ -402,6 +474,8 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
             "source_project_name",
             "supersedes",
             "is_superseded",
+            "retired_at",
+            "can_retire",
             "counts",
             "usage_count",
         ]
@@ -465,12 +539,31 @@ class ProjectTemplateSerializer(serializers.ModelSerializer[ProjectTemplate]):
         return obj.source_project.name if obj.source_project else ""
 
     def get_is_superseded(self, obj: ProjectTemplate) -> bool:
-        """A later version replaced this one. It stays selectable on purpose —
-        projects already created from it are why it must remain legible."""
+        """A later version replaced this one, so the gallery no longer offers it.
+
+        It stays readable by id: projects already created from it are why it must
+        remain legible."""
         annotated = getattr(obj, "has_successor", None)
         if annotated is not None:
             return bool(annotated)
-        return obj.superseded_by.exists()
+        return ProjectTemplate.objects.filter(_has_successor(), pk=obj.pk).exists()
+
+    def get_can_retire(self, obj: ProjectTemplate) -> bool:
+        """Whether this caller may retire it now: the ``retire`` action's own rule.
+
+        False once retired, and for a caller who is neither its publisher nor a
+        workspace admin. The admin lookup is memoized per response, so a gallery page
+        costs one query for it and not one per row.
+        """
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if obj.retired_at is not None or user is None or not user.is_authenticated:
+            return False
+        if (obj.published_by_id or obj.owner_id) == user.pk:
+            return True
+        if "_is_workspace_admin" not in self.context:
+            cast("dict[str, Any]", self.context)["_is_workspace_admin"] = is_workspace_admin(user)
+        return bool(self.context["_is_workspace_admin"])
 
     def get_task_count(self, obj: ProjectTemplate) -> int:
         """How many rows adopting this would write — the one number that decides adoption.
@@ -566,6 +659,22 @@ _OUTLINE_ITEMS = inline_serializer(
         "depth": serializers.IntegerField(
             help_text="WBS depth, 0 for a top-level row.", min_value=0
         ),
+        "wbs_path": serializers.CharField(
+            allow_blank=True,
+            help_text="Position in the template. What `exclude_phases` takes for a top-level row.",
+        ),
+    },
+)
+
+
+_VERSION_ITEMS = inline_serializer(
+    name="ProjectTemplateVersion",
+    many=True,
+    fields={
+        "id": serializers.UUIDField(),
+        "version": serializers.IntegerField(),
+        "published_at": serializers.DateTimeField(),
+        "retired_at": serializers.DateTimeField(allow_null=True),
     },
 )
 
@@ -587,10 +696,32 @@ class ProjectTemplateDetailSerializer(ProjectTemplateSerializer):
     # to ``MAX_TEMPLATE_NODES`` rows, which would multiply the gallery's payload
     # by its largest template for a list the card shows collapsed by default.
     outline = serializers.SerializerMethodField()
+    versions = serializers.SerializerMethodField()
 
     class Meta(ProjectTemplateSerializer.Meta):
-        fields = [*ProjectTemplateSerializer.Meta.fields, "outline"]  # noqa: RUF012
-        read_only_fields = [*ProjectTemplateSerializer.Meta.read_only_fields, "outline"]  # noqa: RUF012
+        fields = [*ProjectTemplateSerializer.Meta.fields, "outline", "versions"]  # noqa: RUF012
+        read_only_fields = [  # noqa: RUF012
+            *ProjectTemplateSerializer.Meta.read_only_fields,
+            "outline",
+            "versions",
+        ]
+
+    @extend_schema_field(_VERSION_ITEMS)
+    def get_versions(self, obj: ProjectTemplate) -> list[dict[str, Any]]:
+        """The whole supersede chain, newest first, this row included.
+
+        How a reader gets from the version the gallery offers to the one an older
+        project was seeded from, which the gallery no longer lists.
+        """
+        return [
+            {
+                "id": str(row.pk),
+                "version": row.version,
+                "published_at": row.published_at,
+                "retired_at": row.retired_at,
+            }
+            for row in template_versions(obj)
+        ]
 
     @extend_schema_field(_OUTLINE_ITEMS)
     def get_outline(self, obj: ProjectTemplate) -> list[dict[str, Any]]:
@@ -603,6 +734,11 @@ class TemplateApplicationSerializer(
 ):
     """The adoption record — also what the Start sheet polls while seeding runs."""
 
+    excluded_phases = ExcludedPhaseSerializer(
+        many=True, read_only=True, help_text="Top-level rows left out of this apply."
+    )
+    template_retired = serializers.SerializerMethodField()
+
     class Meta:
         model = TemplateApplication
         fields = [  # noqa: RUF012
@@ -610,11 +746,13 @@ class TemplateApplicationSerializer(
             "template",
             "template_name",
             "template_version",
+            "template_retired",
             "project",
             "applied_by",
             "status",
             "is_undoable",
             "undo_blocked_reason",
+            "excluded_phases",
             "result_summary",
             "error_detail",
             "created_at",
@@ -622,6 +760,14 @@ class TemplateApplicationSerializer(
             "undone_at",
         ]
         read_only_fields = fields
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_template_retired(self, obj: TemplateApplication) -> bool:
+        """The template has been retired since, so applying it again would 409.
+
+        ``False`` when ``template`` is null: that template is gone, not retired.
+        """
+        return obj.template is not None and obj.template.retired_at is not None
 
     def status_block_reason(self, obj: Any) -> str:
         if obj.status == TemplateApplicationStatus.UNDONE:
@@ -697,26 +843,36 @@ class TemplateApplicationUndoSerializer(TemplateApplicationSerializer):
                     "list."
                 ),
             ),
+            OpenApiParameter(
+                "all_versions",
+                OpenApiTypes.BOOL,
+                description=(
+                    "Also list superseded and retired versions. By default only the "
+                    "newest version of each template that is not retired is listed. "
+                    "Combine with `source_project` for one project's publishing history."
+                ),
+            ),
         ],
     ),
     retrieve=extend_schema(
         responses={200: ProjectTemplateDetailSerializer},
         description=(
             "One template, plus `outline`: the names of the rows applying it would "
-            "write, in WBS order."
+            "write, in WBS order, and `versions`: its other versions, newest first. "
+            "Superseded and retired versions stay readable here."
         ),
     ),
 )
 class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[ProjectTemplate]):
-    """Templates available to the caller, plus publish and apply.
+    """Templates available to the caller, plus publish, apply and retire.
 
     **ReadOnly** on purpose, not for lack of ambition. A ``ModelViewSet`` here would
     inherit create / update / destroy under this class's ``IsAuthenticated``, which
     is the wrong gate for all three: any authenticated user could mint an empty
     template, or rename and delete somebody else's. Publishing has exactly one door
     (``publish``, Admin+ on the source project) and it is the door that runs the
-    extraction. Editing and unpublishing are deliberately not in this issue —
-    absent is safer than present-and-ungated.
+    extraction. A published row is never edited: a correction is a new version, and
+    ``retire`` (its publisher, or a workspace admin) withdraws one (ADR-1720).
 
     Apply is throttled on the existing ``seed_import`` scope rather than a new one
     (ADR-0789 §Context 3). Template apply is a third background seeding path
@@ -759,9 +915,7 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
             # gallery renders every template at once, so a SerializerMethodField
             # doing its own query is N+1 by construction (#2909).
             # One EXISTS in the list query instead of one per row (#4309).
-            .annotate(
-                has_successor=Exists(ProjectTemplate.objects.filter(supersedes=OuterRef("pk")))
-            )
+            .annotate(has_successor=_has_successor())
             .annotate(
                 adoption_count=Count(
                     "applications",
@@ -806,6 +960,10 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         source_project_id = _uuid_query_param(self.request, "source_project")
         if source_project_id:
             qs = qs.filter(source_project_id=source_project_id)
+        # The list only: every detail action has to reach a superseded or retired row,
+        # to read it for an audit or to refuse it with a reason.
+        if self.action == "list" and not _flag(self.request.query_params.get("all_versions")):
+            qs = current_versions(qs)
         return qs
 
     def _require_project_admin(self, project: Project) -> None:
@@ -880,12 +1038,13 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         if source_kind == TemplateSource.COMMUNITY and not is_workspace_admin(request.user):
             raise PermissionDenied("Only a workspace admin can publish a community template.")
 
-        # Republishing writes a NEW row and leaves the old one selectable, rather
-        # than editing in place (#2909). The projects already created from v1 are
-        # the only audit trail a PMO has for why they look the way they do, and a
-        # version mutated under them turns that trail into a lie. So a name that
-        # is already taken is a decision, not an error to swallow: either publish
-        # a new version of that template, or pick a different name.
+        # Republishing writes a NEW row, rather than editing in place (#2909). The
+        # gallery then hides the old one, which stays readable by id (ADR-1720).
+        # The projects already created from v1 are the only audit trail a PMO has
+        # for why they look the way they do, and a version mutated under them turns
+        # that trail into a lie. So a name that is already taken is a decision, not
+        # an error to swallow: either publish a new version of that template, or
+        # pick a different name.
         #
         # The lookup is scoped to the pool the publisher can actually SEE (#3309),
         # matching ``get_queryset``'s own narrowing (this program's templates plus
@@ -911,7 +1070,8 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
                     "detail": refusal
                     or (
                         f"“{existing.name}” already exists in this workspace "
-                        f"(v{existing.version}). Publish a new version of it, or "
+                        f"(v{existing.version}{', retired' if existing.retired_at else ''}). "
+                        f"Publish a new version of it, or "
                         f"give this one a different name."
                     ),
                     "template": str(existing.pk),
@@ -960,6 +1120,37 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
             self.get_serializer(template).data,
             status=status.HTTP_201_CREATED,
         )
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: ProjectTemplateSerializer,
+            403: OpenApiResponse(
+                description="The caller is neither this template's publisher nor a workspace admin."
+            ),
+        },
+        description=(
+            "Withdraw a template from the gallery, with every earlier version of it. "
+            "Nothing is deleted: it stays readable by id, and projects already created "
+            "from it keep their record, their divergence summary and their undo. New "
+            "applications are refused. Retiring it again changes nothing. To bring the "
+            "name back, publish a new version."
+        ),
+    )
+    @action(detail=True, methods=["post"], url_path="retire")
+    def retire(self, request: Request, pk: str | None = None) -> Response:
+        """Retire this template and the versions before it (ADR-1720).
+
+        Authority over the row, not over a project: Admin on a project is
+        self-grantable by creating one (#5302), and retiring is workspace-visible.
+        """
+        template = self.get_object()
+        if not _may_revise_template(template, request.user):
+            raise PermissionDenied(
+                f"Only the publisher of “{template.name}” or a workspace admin can retire it."
+            )
+        retire_template(template, retired_by=request.user)
+        return Response(self.get_serializer(self.get_object()).data, status=status.HTTP_200_OK)
 
     @extend_schema(
         responses={
@@ -1071,6 +1262,14 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
                 description="Seeding was queued; poll the template application.",
             ),
             403: OpenApiResponse(description=_ARCHIVED_403),
+            409: OpenApiResponse(
+                description=(
+                    f"Nothing was queued. ``{TEMPLATE_RETIRED_CODE}``: the template is "
+                    "retired, so pick one the gallery still lists. "
+                    f"``{APPLY_IN_PROGRESS_CODE}``: this template is still being applied to "
+                    "the project with a different ``exclude_phases``, so wait for that one."
+                )
+            ),
         },
         description="Apply this template to a project. Returns 202; seeding runs async.",
     )
@@ -1090,7 +1289,8 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         commits, and it is what the Start sheet polls.
         """
         template = self.get_object()
-        project_id = object_body(request).get("project")
+        body = object_body(request)
+        project_id = body.get("project")
         if not project_id:
             raise ValidationError({"project": "This field is required."})
         try:
@@ -1117,6 +1317,7 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
         # archived flag makes a plan read-only, and extracting a template from one is
         # a read of it.
         assert_project_not_archived(project)
+        refuse_retired_template(template)
 
         # Re-validate here, not only at publish: `structure` is a JSONB column, so
         # the row can be edited by any path that reaches the database, and this is
@@ -1125,9 +1326,16 @@ class ProjectTemplateViewSet(IdempotencyMixin, viewsets.ReadOnlyModelViewSet[Pro
             validate_structure(template.structure)
         except TemplateStructureError as exc:
             raise ValidationError({"template": str(exc)}) from exc
+        try:
+            excluded = resolve_excluded_phases(template.structure, _exclude_phases_input(body))
+        except PhaseExclusionError as exc:
+            raise ValidationError({"exclude_phases": str(exc)}) from exc
 
         application = enqueue_template_apply(
-            template, project, applied_by=cast("Any", request.user)
+            template,
+            project,
+            applied_by=cast("Any", request.user),
+            excluded_phases=excluded,
         )
         return Response(
             {"queued": True, "application": str(application.id)},
@@ -1161,7 +1369,13 @@ class TemplateApplicationViewSet(
         member_project_ids = ProjectMembership.objects.filter(
             user=cast("Any", self.request.user), is_deleted=False, project__is_deleted=False
         ).values_list("project_id", flat=True)
-        qs = TemplateApplication.objects.filter(project_id__in=member_project_ids)
+        # The join is only for ``template.retired_at``. This route is polled every 2s, and
+        # ``structure`` is the whole frozen plan.
+        qs = (
+            TemplateApplication.objects.filter(project_id__in=member_project_ids)
+            .select_related("template")
+            .defer("template__structure")
+        )
         project_id = self.request.query_params.get("project")
         if project_id:
             qs = qs.filter(project_id=project_id)

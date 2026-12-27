@@ -75,16 +75,19 @@ export function SeedFailureBanner({
   const applyMutation = useApplyTemplate();
 
   const templateId = application?.template ?? null;
+  // The same choice again: a retry that wrote the phases left out would not be a retry.
+  const excludedPhases = application?.excluded_phases;
   const canManage = currentRole !== null && currentRole >= ROLE_ADMIN;
-  // Both must hold. A deleted template makes retry structurally impossible whatever
+  const retired = application?.template_retired === true;
+  // All must hold. A deleted or retired template makes retry structurally impossible whatever
   // the role, and below Admin the endpoint would 403 — a control that would refuse
   // must never read as actionable (rule 373(c)), so it is OMITTED, not disabled.
-  const canRetry = canManage && templateId !== null;
+  const canRetry = canManage && templateId !== null && !retired;
 
   const handleRetry = useCallback(() => {
     if (templateId === null) return;
     applyMutation.mutate(
-      { templateId, projectId },
+      { templateId, projectId, excludePhases: excludedPhases?.map((p) => p.wbs_path) },
       {
         // No success toast: the seeding skeleton replacing this banner IS the
         // confirmation, and a toast on top of it would be redundant noise.
@@ -102,7 +105,7 @@ export function SeedFailureBanner({
         },
       },
     );
-  }, [applyMutation, templateId, projectId, onRetried]);
+  }, [applyMutation, templateId, projectId, excludedPhases, onRetried]);
 
   // Gate on the terminal value EXPLICITLY (rule 301): an unmapped future status must
   // fall through to the ordinary empty state, never into a red failure banner.
@@ -114,12 +117,15 @@ export function SeedFailureBanner({
   const detail = application.error_detail?.trim() ?? '';
   const reasonText = detail ? `Reason: ${detail}` : NO_REASON;
 
-  // A deleted template outranks the role: telling somebody to ask an admin to do an
+  // A deleted or retired template outranks the role: telling somebody to ask an admin to do an
   // impossible thing is worse than saying nothing about it.
   let recovery: string;
   if (templateId === null) {
     recovery =
       "This template no longer exists, so it can't be applied again. Start building this project below.";
+  } else if (retired) {
+    recovery =
+      "This template has been retired, so it can't be applied again. Start building this project below.";
   } else if (canManage) {
     recovery = 'Try again, or just start building this project below.';
   } else {

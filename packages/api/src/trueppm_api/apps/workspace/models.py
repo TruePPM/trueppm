@@ -906,6 +906,9 @@ class AuditEventType(models.TextChoices):
     # what the house template resolves to for every future adopter. Both are
     # Admin-gated; neither was legible afterwards.
     TEMPLATE_PUBLISHED = "template_published", "Template published"
+    # ADR-1720: the other end of the same line. Retiring changes what every PM in the
+    # pool can start from, and leaves no trace in the gallery it empties.
+    TEMPLATE_RETIRED = "template_retired", "Template retired"
     SETTINGS_CHANGED = "workspace_settings_changed", "Workspace settings changed"
     # ADR-1460, #4888: a workspace area switch turned on or off. metadata carries
     # ``key``, ``enabled`` and the optional ``reason``; ``GET /workspace/`` reads the

@@ -281,6 +281,39 @@ administration settings, so the full picture — what a template carries, what i
 strips, and how divergence is computed and reported — lives in
 [Project templates](/features/project-templates/).
 
+### Correct a template after the process changes
+
+:::note[Ships in 0.5]
+In 0.4 you can publish a new version, but the gallery keeps listing the old one next to it,
+and a template cannot be retired. The steps below ship in 0.5.
+:::
+
+A phase was renamed, a gate was added, or a step is no longer required. A published
+template is never edited, so the correction is a new version:
+
+1. Open a project that has the corrected shape. You can start one from the current version
+   of the template and change it.
+2. Go to **Settings → Templates** and choose **Publish as template…**.
+3. Enter the **same name** as the template you are correcting, then publish it as the next
+   version when the form offers it.
+
+The gallery will then list only the new version. Projects created from the earlier one will
+not change, and their divergence page will still name the version they came from.
+
+You can publish the new version if you published the one it replaces, or if you are a
+workspace admin. The source project must also be in the same program as the template, or in
+no program when the template is workspace-wide.
+
+To withdraw a template with no replacement, open **Settings → Templates** on the project it
+was published from and choose **Retire** next to its newest version. It will leave the
+gallery together with its earlier versions. Projects already created from it will not
+change. To bring it back, publish the same name again.
+
+Two kinds of template are on no project's Settings page: the bundled starters, and a
+template whose source project was deleted. Retire those through the API, with
+`POST /api/v1/project-templates/{id}/retire/`. A bundled starter has no publisher, so this
+takes a workspace admin.
+
 ## Workflow & fields
 
 A block within [How this team works](#how-this-team-works).

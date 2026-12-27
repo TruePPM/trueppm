@@ -15,14 +15,17 @@
  * filled in.
  */
 import { Button } from '@/components/Button';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useProject } from '@/hooks/useProject';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { ROLE_ADMIN } from '@/lib/roles';
 import { SettingsPageTitle } from '../SettingsShell';
+import { toast } from '@/components/Toast/toast';
+import { describeWriteRefusal } from '@/lib/writeRefusal';
 import {
   usePublishPreview,
+  useRetireTemplate,
   useTemplatesFromProject,
   type ProjectTemplate,
 } from '@/hooks/useProjectTemplates';
@@ -37,8 +40,45 @@ function Stat({ value, label }: { value: string | number; label: string }) {
   );
 }
 
-function VersionRow({ template }: { template: ProjectTemplate }) {
+/** Where this version stands. '' for the one the gallery offers. */
+function versionStanding(template: ProjectTemplate): string {
+  if (template.retired_at) return ' · retired';
+  return template.is_superseded ? ' · superseded' : '';
+}
+
+/**
+ * One published version, with Retire on the row the gallery offers.
+ *
+ * Only that row: retiring it takes the earlier versions with it, so a button on each of
+ * them would offer several ways to do one thing. `can_retire` is the server's own rule,
+ * so a reader who would be refused sees no control.
+ */
+function VersionRow({
+  template,
+  onRetired,
+}: {
+  template: ProjectTemplate;
+  onRetired: (template: ProjectTemplate) => void;
+}) {
   const used = template.usage_count ?? 0;
+  const [confirming, setConfirming] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const retire = useRetireTemplate();
+  const canRetire = Boolean(template.can_retire) && !template.is_superseded;
+
+  // Opening the confirmation unmounts the button that opened it. Focus goes to the answer
+  // that changes nothing.
+  useEffect(() => {
+    if (confirming) keepRef.current?.focus();
+  }, [confirming]);
+
+  function cancel() {
+    setConfirming(false);
+    // After the render that brings the trigger back.
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  }
+
   return (
     <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-neutral-border px-3 py-2 text-sm first:border-t-0">
       <span className="font-medium text-neutral-text-primary">{template.name}</span>
@@ -48,8 +88,65 @@ function VersionRow({ template }: { template: ProjectTemplate }) {
       <span className="text-xs text-neutral-text-secondary">{template.methodology}</span>
       <span className="ml-auto text-xs text-neutral-text-secondary">
         {used} project{used === 1 ? '' : 's'}
-        {template.is_superseded ? ' · superseded' : ''}
+        {versionStanding(template)}
       </span>
+      {canRetire && !confirming && (
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="min-h-11"
+          aria-label={`Retire ${template.name} v${template.version}…`}
+          onClick={() => setConfirming(true)}
+        >
+          Retire…
+        </Button>
+      )}
+      {canRetire && confirming && (
+        <div
+          role="group"
+          aria-label={`Retire ${template.name}`}
+          className="flex w-full flex-wrap items-center gap-2 rounded-control bg-neutral-surface-raised p-3"
+        >
+          <p className="min-w-0 flex-1 basis-64 text-sm text-neutral-text-primary">
+            Nobody will be able to start a project from it or its earlier versions. Projects
+            already created from it don&rsquo;t change. To bring the name back, publish a new
+            version.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            className="min-h-11"
+            ref={keepRef}
+            onClick={cancel}
+            disabled={retire.isPending}
+          >
+            Keep it
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            className="min-h-11"
+            disabled={retire.isPending}
+            onClick={() =>
+              retire.mutate(template.id, {
+                onSuccess: () => {
+                  setConfirming(false);
+                  toast.success(`Retired ${template.name}.`);
+                  onRetired(template);
+                },
+                onError: (error) => {
+                  const refusal = describeWriteRefusal(error, "Couldn't retire the template.");
+                  if (refusal) toast.error(refusal.message);
+                },
+              })
+            }
+          >
+            {retire.isPending ? 'Retiring…' : 'Retire template'}
+          </Button>
+        </div>
+      )}
     </li>
   );
 }
@@ -59,6 +156,7 @@ export function ProjectTemplatesPage() {
   const { data: project } = useProject(projectId);
   const { role, isLoading: roleLoading, isError: roleError } = useCurrentUserRole(projectId);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const versionsHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const canPublish = role != null && role >= ROLE_ADMIN;
   // Only fetched for someone who could act on it: the dry run runs a full
@@ -151,7 +249,9 @@ export function ProjectTemplatesPage() {
         <section aria-labelledby="published-from-here">
           <h3
             id="published-from-here"
-            className="mb-2 text-sm font-medium text-neutral-text-primary"
+            ref={versionsHeadingRef}
+            tabIndex={-1}
+            className="mb-2 rounded-control text-sm font-medium text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
           >
             Published from this project
           </h3>
@@ -160,12 +260,17 @@ export function ProjectTemplatesPage() {
               look the way they do. */}
           <ul className="rounded-card border border-neutral-border">
             {published.map((t) => (
-              <VersionRow key={t.id} template={t} />
+              <VersionRow
+                key={t.id}
+                template={t}
+                // The control that had focus is gone with the retirement.
+                onRetired={() => versionsHeadingRef.current?.focus()}
+              />
             ))}
           </ul>
           <p className="mt-2 text-xs text-neutral-text-secondary">
-            A version is never edited in place — republishing writes a new one and leaves the old
-            one selectable.
+            A version is never edited in place. Publishing the same name again writes a new
+            version, and the gallery offers only the newest one.
           </p>
         </section>
       )}

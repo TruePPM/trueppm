@@ -41,6 +41,18 @@ const PREVIEW = {
   existing_template: null,
 };
 
+/** The counts a gallery row carries: the dry run without its name check. */
+const COUNTS = {
+  task_count: 82,
+  phase_count: 6,
+  gate_count: 4,
+  milestone_count: 5,
+  dependency_count: 14,
+  three_point_count: 0,
+  methodology: 'AGILE',
+  carries: ['structure', 'dependencies', 'durations'],
+};
+
 const ADMIN_MEMBERSHIP = {
   id: 'mem-self',
   server_version: 1,
@@ -188,5 +200,93 @@ test.describe('publishing a project as a template', () => {
       page.getByText('Publishing a template needs Project Manager role'),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Publish as template…' })).toHaveCount(0);
+  });
+});
+
+test.describe('retiring a template (#3039)', () => {
+  const version = (n: number, over: Record<string, unknown> = {}) => ({
+    id: `00000000-0000-4000-8000-00000000303${n}`,
+    name: 'House scrum shape',
+    description: '',
+    source_kind: 'workspace',
+    provenance: 'Workspace',
+    origin: 'workspace',
+    carries: PREVIEW.carries,
+    methodology: 'AGILE',
+    task_count: 82,
+    version: n,
+    program: null,
+    is_published: true,
+    published_at: '2026-12-01T00:00:00Z',
+    published_by: 1,
+    published_by_name: 'Alice',
+    source_project: null,
+    source_project_name: '',
+    supersedes: null,
+    is_superseded: n === 1,
+    retired_at: null,
+    can_retire: true,
+    counts: { ...COUNTS },
+    usage_count: 0,
+    ...over,
+  });
+
+  async function setupVersions(page: Page, opts: { refuse?: boolean } = {}) {
+    await setup(page, {});
+    const state = { retired: false, posts: 0 };
+    const rows = () =>
+      [2, 1].map((n) =>
+        version(
+          n,
+          state.retired ? { retired_at: '2026-12-27T00:00:00Z', can_retire: false } : {},
+        ),
+      );
+    await page.route('**/api/v1/project-templates/?*', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: pj({ count: 2, next: null, previous: null, results: rows() }),
+      }),
+    );
+    await page.route('**/api/v1/project-templates/*/retire/', async (r) => {
+      state.posts += 1;
+      if (opts.refuse) {
+        await r.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: pj({ detail: 'Only the publisher of “House scrum shape” can retire it.' }),
+        });
+        return;
+      }
+      state.retired = true;
+      await r.fulfill({ status: 200, contentType: 'application/json', body: pj(rows()[0]) });
+    });
+    await page.goto(`/projects/${PROJECT_ID}/settings#templates`);
+    return state;
+  }
+
+  test('the newest version is retired after a confirmation, and every version says so', async ({
+    page,
+  }) => {
+    const state = await setupVersions(page);
+    await page.getByRole('button', { name: 'Retire House scrum shape v2…' }).click();
+    const confirm = page.getByRole('group', { name: 'Retire House scrum shape' });
+    await expect(confirm).toBeVisible();
+    expect(state.posts).toBe(0);
+
+    await confirm.getByRole('button', { name: 'Retire template' }).click();
+
+    await expect(page.getByText('· retired')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: /^Retire House/ })).toHaveCount(0);
+    expect(state.posts).toBe(1);
+  });
+
+  test('a refused retirement says why and leaves the template listed', async ({ page }) => {
+    await setupVersions(page, { refuse: true });
+    await page.getByRole('button', { name: 'Retire House scrum shape v2…' }).click();
+    await page.getByRole('button', { name: 'Retire template' }).click();
+
+    await expect(page.getByText('Only the publisher of “House scrum shape”')).toBeVisible();
+    await expect(page.getByText('· retired')).toHaveCount(0);
   });
 });

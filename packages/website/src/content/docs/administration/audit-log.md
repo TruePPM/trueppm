@@ -50,6 +50,7 @@ will write no row.
 | `project_restored` | A soft-deleted project is restored from Trash | The project | — |
 | `program_split` *(0.5)* | A program is split into sub-programs, which closes the original | The original program | `splits` (each new program's `program_id`, `program_name` and `projects`), `remaining_projects` (what stayed on the closed program); each project is an `id` and a `name` |
 | `template_published` | A project is published as a workspace template | The template | — |
+| `template_retired` *(0.5)* | A template is [retired](/features/project-templates/#correcting-and-retiring-a-template) from the gallery | The template | `version`, `retired_versions` (every version withdrawn with it) |
 | `workspace_settings_changed` | Workspace General settings are saved | The workspace | `fields` (the names of the settings), `fields_basis` *(0.5)* (`changed` when `fields` holds only settings whose value changed), `via_api_token` *(0.5)* (`true`; present only when an API token made the change) |
 | `workspace_capability_changed` *(0.5)* | An Owner/Admin turns a [workspace area](/administration/workspace-areas/) on or off | The workspace | `key` (the area), `enabled` (the new value), `reason` (empty when none was given) |
 | `workspace_export_triggered` | A workspace export is started | The export job | — |

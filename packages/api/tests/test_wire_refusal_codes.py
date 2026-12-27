@@ -87,6 +87,7 @@ def test_a_top_level_array_is_left_alone() -> None:
 SELF_RENDERED_CODES = frozenset(
     {
         "allocation_check_unavailable",
+        "apply_in_progress",
         "conflict",
         "cross_project_dependencies",
         "guardrail_blocked",
@@ -99,6 +100,7 @@ SELF_RENDERED_CODES = frozenset(
         "sprint_committed_dates_locked",
         "structure_role_contradicted",
         "sync_conflict",
+        "template_retired",
         "timesheet_state_conflict",
         "timesheet_week_approved",
         "zero_duration_not_milestone",

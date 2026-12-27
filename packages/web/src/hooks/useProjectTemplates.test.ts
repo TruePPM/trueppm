@@ -50,6 +50,7 @@ function application(status: TemplateApplication['status']): TemplateApplication
     status,
     is_undoable: status === 'success',
     undo_blocked_reason: status === 'success' ? '' : 'not_completed',
+    excluded_phases: [],
     result_summary: {},
     error_detail: '',
     created_at: '2026-04-01T00:00:00Z',
@@ -99,7 +100,7 @@ describe('useTemplatesFromProject', () => {
     const { result } = renderHook(() => useTemplatesFromProject('p1'), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(getMock).toHaveBeenCalledWith('/project-templates/', {
-      params: { source_project: 'p1' },
+      params: { source_project: 'p1', all_versions: true },
     });
     expect(result.current.data?.map((t) => t.id)).toEqual(['tpl1']);
   });

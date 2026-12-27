@@ -19,7 +19,7 @@ without a broker.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -79,6 +79,9 @@ class MaterializeResult:
     #: only an SS/SF link out of a summary, which ADR-0370 forbids and the CPM refuses
     #: (#4830). Surfaced in ``result_summary["warnings"]`` so the skip is not silent.
     warnings: list[str] = field(default_factory=list)
+    #: What the adopter's ``exclude_phases`` left out. Zero for a whole-template apply.
+    tasks_excluded: int = 0
+    dependencies_excluded: int = 0
 
 
 def _three_point(source: Callable[[str], Any]) -> dict[str, int]:
@@ -299,7 +302,8 @@ def outline_structure(structure: dict[str, Any]) -> list[dict[str, Any]]:
     before applying are the names that will land in their project. There is
     deliberately no second, hand-maintained list of phase or gate names anywhere.
 
-    Each entry carries only ``name``, ``kind`` and ``depth`` (0 for a top-level row).
+    Each entry carries only ``name``, ``kind``, ``depth`` (0 for a top-level row) and
+    ``wbs_path``, which is what an adopter sends back to leave a top-level row out.
     Durations, notes and dependency edges stay out: the card answers "what will this
     call things", and the rest of the shape is already summarized by the counts.
     """
@@ -313,9 +317,72 @@ def outline_structure(structure: dict[str, Any]) -> list[dict[str, Any]]:
                 "name": str(node["name"]),
                 "kind": node_kind(node, parents),
                 "depth": path.count(".") if path else 0,
+                "wbs_path": path,
             }
         )
     return outline
+
+
+class PhaseExclusionError(ValueError):
+    """The rows an adopter asked to leave out are not ones this template can drop."""
+
+
+def _root_label(node: dict[str, Any]) -> str:
+    return str(node.get("wbs_path") or "").split(".", 1)[0]
+
+
+def resolve_excluded_phases(structure: dict[str, Any], paths: list[str]) -> list[dict[str, str]]:
+    """Check ``paths`` against the frozen document and name the rows they leave out.
+
+    Returned in WBS order without duplicates, so two requests for the same choice give
+    equal values however they were written. Only a top-level row can be left out: dropping
+    a row inside a phase would change the shape of a phase the project keeps, and that is
+    an edit to make in the project (ADR-1720).
+
+    Raises:
+        PhaseExclusionError: a path is unknown or nested, or nothing would be left.
+    """
+    if not paths:
+        return []
+    nodes = structure["tasks"]
+    by_path = {str(node.get("wbs_path") or ""): node for node in nodes}
+    for path in paths:
+        if not path or path not in by_path:
+            raise PhaseExclusionError(f"This template has no row at “{path[:50]}”.")
+        if "." in path:
+            raise PhaseExclusionError(
+                f"“{path[:50]}” is inside a phase. Only a top-level row can be left out."
+            )
+    wanted = set(paths)
+    if all(_root_label(node) in wanted for node in nodes):
+        raise PhaseExclusionError("At least one top-level row has to stay.")
+    return [
+        {"wbs_path": str(node["wbs_path"]), "name": str(node.get("name") or "")}
+        for node in sorted(nodes, key=wbs_sort_key)
+        if str(node.get("wbs_path") or "") in wanted
+    ]
+
+
+def exclude_phases(structure: dict[str, Any], paths: set[str]) -> dict[str, Any]:
+    """``structure`` without the subtrees under ``paths`` and every link touching them.
+
+    A dropped link is not bridged. Joining the predecessor of a removed phase to its
+    successor would invent a dependency nobody drew, and the schedule would then rest on
+    it. The rows that stay keep the document's paths.
+    """
+    if not paths:
+        return structure
+    tasks = [node for node in structure["tasks"] if _root_label(node) not in paths]
+    kept = {str(node["ref"]) for node in tasks}
+    return {
+        **structure,
+        "tasks": tasks,
+        "dependencies": [
+            edge
+            for edge in structure.get("dependencies") or []
+            if str(edge.get("predecessor")) in kept and str(edge.get("successor")) in kept
+        ],
+    }
 
 
 def _validate_structure_envelope(structure: Any) -> tuple[dict[str, Any], list[Any]]:
@@ -661,6 +728,7 @@ def materialize_structure(
     project: Project,
     *,
     applied_by: Any = None,
+    excluded_paths: Iterable[str] = (),
 ) -> MaterializeResult:
     """Write ``template``'s shape into ``project`` and return what was written.
 
@@ -689,7 +757,8 @@ def materialize_structure(
     )
     from trueppm_api.apps.sync.sequence import allocate_for_projects
 
-    structure = validate_structure(template.structure)
+    document = validate_structure(template.structure)
+    structure = exclude_phases(document, set(excluded_paths))
     nodes = structure["tasks"]
     if not nodes:
         return MaterializeResult(task_ids=[], milestones_created=0, dependencies_created=0)
@@ -750,4 +819,7 @@ def materialize_structure(
         milestones_created=sum(1 for row in rows if row.is_milestone),
         dependencies_created=len(edges),
         warnings=built.warnings,
+        tasks_excluded=len(document["tasks"]) - len(nodes),
+        dependencies_excluded=len(document.get("dependencies") or [])
+        - len(structure.get("dependencies") or []),
     )

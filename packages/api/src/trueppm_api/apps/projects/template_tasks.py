@@ -131,6 +131,7 @@ def apply_template(self: Any, application_id: str) -> dict[str, Any]:
                 application.template,
                 application.project,
                 applied_by=application.applied_by,
+                excluded_paths=[row["wbs_path"] for row in application.excluded_phases],
             )
             created = result.task_ids
             application.created_task_ids = created
@@ -144,6 +145,10 @@ def apply_template(self: Any, application_id: str) -> dict[str, Any]:
                 "milestones_created": result.milestones_created,
                 "dependencies_created": result.dependencies_created,
             }
+            if application.excluded_phases:
+                # What the choice cost, so the seed banner can say links went with it.
+                application.result_summary["tasks_excluded"] = result.tasks_excluded
+                application.result_summary["dependencies_excluded"] = result.dependencies_excluded
             if result.warnings:
                 # Edges the document carried but this apply did not write (#4830).
                 application.result_summary["warnings"] = result.warnings

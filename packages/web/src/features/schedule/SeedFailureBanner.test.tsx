@@ -81,6 +81,20 @@ describe('SeedFailureBanner (#3348)', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['an admin', ROLE_ADMIN],
+    ['a member', ROLE_ADMIN - 1],
+  ])('offers %s no retry once the template is retired', async (_who, currentRole) => {
+    mockApplication({ template_retired: true });
+    renderBanner({ currentRole });
+
+    await screen.findByTestId('seed-failure-banner');
+    expect(screen.queryByTestId('seed-failure-banner-retry')).not.toBeInTheDocument();
+    expect(screen.getByTestId('seed-failure-banner-recovery')).toHaveTextContent(
+      "This template has been retired, so it can't be applied again.",
+    );
+  });
+
   it('surfaces error_detail verbatim', async () => {
     mockApplication({ error_detail: 'connection to server at "db" failed: timeout' });
     renderBanner();
@@ -120,6 +134,19 @@ describe('SeedFailureBanner (#3348)', () => {
     expect(banner).toHaveTextContent('Try again, or just start building this project below.');
     // No sr-only twin restating what the container already announces.
     expect(screen.queryByTestId('seed-failure-banner-live')).not.toBeInTheDocument();
+  });
+
+  it('retries with the phases that were left out the first time (#3087)', async () => {
+    mockApplication({ excluded_phases: [{ wbs_path: '2', name: 'Plan' }] });
+    postMock.mockResolvedValue({ data: { queued: true, application: 'app-2' } });
+    renderBanner();
+    fireEvent.click(await screen.findByTestId('seed-failure-banner-retry'));
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/project-templates/tmpl-1/apply/', {
+        project: 'proj-1',
+        exclude_phases: ['2'],
+      }),
+    );
   });
 
   it('puts the recovery control before the dismiss in the DOM', async () => {

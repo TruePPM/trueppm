@@ -149,7 +149,7 @@ def test_outline_of_the_stage_gate_starter_names_every_gate_in_wbs_order() -> No
     assert sum(1 for r in outline if r["kind"] == "phase") == counts["phase_count"]
     assert len(gates) == counts["gate_count"]
     assert outline[0]["depth"] == 0
-    assert all(set(row) == {"name", "kind", "depth"} for row in outline)
+    assert all(set(row) == {"name", "kind", "depth", "wbs_path"} for row in outline)
 
 
 def test_outline_sorts_numerically_and_puts_pathless_rows_last() -> None:

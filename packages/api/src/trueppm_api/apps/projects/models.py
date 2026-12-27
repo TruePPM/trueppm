@@ -11300,6 +11300,11 @@ class ProjectTemplate(models.Model):
     # "which templates contain a task named X" (ADR-0789 Alternatives).
     structure = models.JSONField(default=dict, blank=True)
     is_published = models.BooleanField(default=True, db_index=True)
+    # Withdrawn from the gallery and closed to new applications (ADR-1720). Not a
+    # delete and not ``is_published=False``: the row stays readable by id, because the
+    # projects already seeded from it are why it has to stay legible. Set on the whole
+    # chain up to the retired version, so an older version never comes back in its place.
+    retired_at = models.DateTimeField(null=True, blank=True)
     published_at = models.DateTimeField(auto_now_add=True)
     published_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -11381,6 +11386,13 @@ class TemplateApplication(models.Model):
     # rather than an FK table: it must survive the tasks being hard-deleted by the
     # tombstone reap, and it is only ever read whole.
     created_task_ids = ArrayField(models.UUIDField(), default=list, blank=True)
+    # The top-level rows the adopter left out, as ``[{"wbs_path", "name"}]`` in WBS order
+    # (ADR-1720). Written with the row rather than passed to the job, so a re-dispatch by
+    # the drain makes the same choice. The name is kept so the record still reads once
+    # the template is gone.
+    excluded_phases = models.JSONField(
+        default=list, db_default=Value([], output_field=models.JSONField()), blank=True
+    )
     result_summary = models.JSONField(default=dict, blank=True)
     error_detail = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

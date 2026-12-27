@@ -127,6 +127,7 @@ def compute_template_divergence(project: Project) -> dict[str, Any]:
             "template_available": False,
             "applied_at": None,
             "applied_by_name": "",
+            "excluded_phases": [],
             "seeded_row_count": 0,
             "unchanged": 0,
             "adapted": 0,
@@ -158,6 +159,10 @@ def compute_template_divergence(project: Project) -> dict[str, Any]:
         "template_available": headline.template_id is not None,
         "applied_at": headline.completed_at or headline.created_at,
         "applied_by_name": _display_name(headline.applied_by),
+        # Named, never counted: these rows were never written, so they are neither
+        # removed nor part of the total. Leaving a phase out is a choice made when the
+        # template was applied, not drift since (ADR-1720).
+        "excluded_phases": headline.excluded_phases,
         # Derived, not stored: the three parts are counted from the same predicate,
         # so the total can never disagree with them the way a snapshot would.
         "seeded_row_count": live_seeded + removed,

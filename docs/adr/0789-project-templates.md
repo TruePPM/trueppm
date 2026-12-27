@@ -243,3 +243,9 @@ be able to see what skeletons exist without being able to fire one.
    > writes, on its own transaction. The Start sheet surfaces `error_detail` via
    > `SeedFailureBanner` (#3348). Pinned by
    > `test_a_failure_after_rows_are_written_keeps_no_partial_rows`.
+
+## Amendment (2026-12-27, #3039, #3087, #3423): correct, retire and trim
+
+See [ADR-1720](1720-correct-retire-and-trim-a-project-template.md). The gallery lists only
+the newest version that is not retired. A version can be retired, which closes it to new
+applications without deleting it. An apply can leave out whole top-level rows.

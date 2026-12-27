@@ -36,6 +36,7 @@ from trueppm_api.apps.projects.template_preview import (
     preview_payload,
     schedule_preview,
 )
+from trueppm_api.apps.projects.template_services import refuse_retired_template
 from trueppm_api.apps.projects.template_views import OUTLINE_KIND_CHOICES, visible_to
 from trueppm_api.apps.scheduling.serializers import (
     _WORKING_TIME_DELTA_HELP,
@@ -194,6 +195,11 @@ class ProjectTemplatePreviewView(IdempotencyMixin, APIView):
                 )
             ),
             404: OpenApiResponse(description="No such template, or the caller cannot see it."),
+            409: OpenApiResponse(
+                description=(
+                    "The template is retired (`code: template_retired`), as `apply` answers."
+                )
+            ),
             503: OpenApiResponse(
                 response=OpenApiTypes.OBJECT,
                 description=(
@@ -227,6 +233,9 @@ class ProjectTemplatePreviewView(IdempotencyMixin, APIView):
             visible_to(ProjectTemplate.objects.all(), request.user),
             pk=pk,
         )
+        # Same refusal as `apply`: a preview is only worth showing for a template that
+        # can still be applied.
+        refuse_retired_template(template)
         body = TemplatePreviewRequestSerializer(data=object_body(request))
         body.is_valid(raise_exception=True)
         calendar = body.validated_data.get("calendar")
