@@ -1,4 +1,3 @@
-import { AxiosError, type AxiosResponse } from 'axios';
 import { deleteTrailHandle } from '@/features/taskDelete/deleteSession';
 import { makeReceipt } from '@/features/taskDelete/testReceipt';
 import type { DeleteHandlers } from '@/features/taskDelete/useTaskDelete';
