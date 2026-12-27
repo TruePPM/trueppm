@@ -271,3 +271,23 @@ def test_link_stops_revealing_when_the_publisher_leaves_the_program(
     body = _share(token)
     assert body["decisions"] is None
     assert body["show_decisions"] is False
+
+
+def test_live_summary_pdf_prints_decisions_only_for_program_members(
+    project: Project, program: Program, pm: Any
+) -> None:
+    """The header's Export with nothing posted reads decisions live, under the same rule."""
+    task = Task.objects.create(project=project, name="Contract", duration=3)
+    ProgramDecision.objects.create(program=program, title=TITLE, linked_task=task)
+
+    def text(user: Any) -> bytes:
+        resp = _client(user).get(f"/api/v1/projects/{project.pk}/summary/pdf/")
+        assert resp.status_code == 200
+        m = re.search(rb"stream\n(.*?)\nendstream", resp.content, re.S)
+        assert m is not None
+        return zlib.decompress(m.group(1))
+
+    assert TITLE.encode() in text(pm)
+    withheld = text(_user("viewer", project, Role.VIEWER))
+    assert TITLE.encode() not in withheld
+    assert b"program" in withheld  # says they are withheld, not that there are none
