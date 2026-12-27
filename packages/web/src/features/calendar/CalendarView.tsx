@@ -610,7 +610,6 @@ export function CalendarView() {
       {showAddForm && projectId && (
         <TaskFormModal
           projectId={projectId}
-          task={null}
           isMobile={breakpoint === 'sm'}
           onClose={() => setShowAddForm(false)}
         />

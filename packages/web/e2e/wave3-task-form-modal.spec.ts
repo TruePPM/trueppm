@@ -217,8 +217,8 @@ async function openCreateModal(page: import('@playwright/test').Page) {
   return dialog;
 }
 
-test.describe('Task create/edit modal (#305)', () => {
-  test('the create CTA opens the unified modal in create mode', async ({ page }) => {
+test.describe('Task create modal (#305)', () => {
+  test('the create CTA opens the create modal', async ({ page }) => {
     await setup(page);
     const dialog = await openCreateModal(page);
     await expect(dialog.getByText('NEW TASK', { exact: true })).toBeVisible();
@@ -357,17 +357,3 @@ test.describe('Task create/edit modal (#305)', () => {
     await expect(dialog).toBeVisible();
   });
 });
-
-// Edit-mode integration (popover → modal) and the destructive Delete confirm
-// flow are covered by:
-// - BoardView.test.tsx > "clicking 'Edit' opens the unified TaskFormModal in
-//   edit mode (#305)" — popover wiring + edit-mode dialog accessible name.
-// - TaskFormModal.test.tsx > "opens the destructive confirm dialog when
-//   Delete is clicked" + "calls deleteTask.mutateAsync on confirm and notifies
-//   onDeleted" — Delete gate, confirm UX, mutation dispatch, onDeleted side
-//   effect across the role matrix.
-//
-// The deeper e2e counterparts deterministically land on the Login screen at
-// jsdom's auth-state-flake threshold (same flake as wave3-card-info-popover's
-// mobile test; documented in feedback_playwright_e2e). Unit-level coverage is
-// sufficient — the wiring under test is local component state.

@@ -14,7 +14,7 @@ The **Classification** controls were added in **0.3** (the agile team). The fiel
 
 ## Where you will set it
 
-The task create/edit dialog has a **Classification** group with three selects — Type, Governance class, and Delivery mode — each with a one-line description of the selected value. The group is hidden when you create a milestone (a milestone is a zero-duration marker, not typed or governed work — its `is_milestone` flag is what matters there).
+The dialog that creates a task has a **Classification** group with three selects — Type, Governance class, and Delivery mode — each with a one-line description of the selected value. The group is hidden when you create a milestone (a milestone is a zero-duration marker, not typed or governed work — its `is_milestone` flag is what matters there).
 
 Since **0.4**, each of the three fields also carries an info (ⓘ) button next to its label. Clicking it opens a short popover that lists *every* option for that field with its one-line meaning — so you can compare all the choices before you pick, rather than selecting each in turn to read its description — plus a **Learn more** link back to the relevant section of this page. The inline description of the current selection stays put; the popover is additive.
 
@@ -23,12 +23,12 @@ The controls are read-only for Viewers and non-owning Members; the server remain
 ### In the task drawer and on the task page
 
 :::note[Ships in 0.5]
-The two fields in the drawer, and everything on this page about the outline's **Mode**
+The three fields in the drawer, and everything on this page about the outline's **Mode**
 column, the **Now** block and the server preview, arrive in **0.5**. Until then the
-create/edit dialog above is the only place to read or change them.
+dialog above is the only place to read or change them.
 :::
 
-The drawer's **Details** tab and the task page will show both fields for every task,
+The drawer's **Details** tab and the task page will show **Type**, **Delivery mode** and **Governance** for every task,
 including one that is still on the project's default. On a phone they are the same fields.
 
 - **Delivery mode** will save as soon as you pick a value. It reads *project default* when

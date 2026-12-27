@@ -721,40 +721,6 @@ describe('useUpdateTask', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(toastActionMock).toHaveBeenCalled();
   });
-
-  it('suppresses the conflict toast when suppressConflictToast is set (#2036)', async () => {
-    qc.setQueryData<Task[]>(['tasks', 'p1'], [baseTask]);
-    patchMock.mockRejectedValueOnce(makeConflictError());
-    const { result } = renderHook(() => useUpdateTask(), { wrapper: makeWrapper(qc) });
-    result.current.mutate({
-      id: 't1',
-      projectId: 'p1',
-      name: 'X',
-      baseVersion: 2,
-      suppressConflictToast: true,
-    });
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    // The caller (TaskFormModal) renders its own banner instead.
-    expect(toastActionMock).not.toHaveBeenCalled();
-    // Rollback still runs.
-    const [t] = qc.getQueryData<Task[]>(['tasks', 'p1']) ?? [];
-    expect(t.name).toBe('Task 1');
-  });
-
-  it('never sends the suppressConflictToast flag to the API (#2036)', async () => {
-    const { result } = renderHook(() => useUpdateTask(), { wrapper: makeWrapper(qc) });
-    result.current.mutate({
-      id: 't1',
-      projectId: 'p1',
-      name: 'X',
-      baseVersion: 2,
-      suppressConflictToast: true,
-    });
-    await waitFor(() => expect(patchMock).toHaveBeenCalled());
-    const body = patchMock.mock.calls[0][1] as Record<string, unknown>;
-    expect(body).not.toHaveProperty('suppressConflictToast');
-    expect(body).not.toHaveProperty('baseVersion');
-  });
 });
 
 describe('useIndentTask / useOutdentTask', () => {

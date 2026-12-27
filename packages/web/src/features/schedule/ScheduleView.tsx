@@ -5487,7 +5487,6 @@ export function ScheduleView() {
       {showAddForm && projectId && (
         <TaskFormModal
           projectId={projectId}
-          task={null}
           parentId={inferredParentId}
           phaseName={inferredParentName ?? undefined}
           isMobile={isMobile}
@@ -5501,7 +5500,6 @@ export function ScheduleView() {
       {showAddMilestone && projectId && (
         <TaskFormModal
           projectId={projectId}
-          task={null}
           parentId={inferredParentId}
           phaseName={inferredParentName ?? undefined}
           isMilestone

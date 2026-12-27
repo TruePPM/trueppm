@@ -1,13 +1,11 @@
 /**
  * E2E for sync conflict hardening (ADR-0217, #322) and its #2036 follow-up.
  *
- * Two PMs edit the same task. When their edits are disjoint the server merges
- * (200) and the edit lands silently. When they overlap the server returns 409.
- * Before #2036 the modal closed and discarded the loser's edits; now it stays
- * open with an inline banner that names the conflicting fields and offers
- * "Keep my edits & save" (rebase onto the server version and re-save) — no
- * silent data loss. We drive one browser and mock the *other* PM's write as the
- * server response (200 merge / 409 conflict), which is the deterministic seam.
+ * Two PMs edit the same task. When their edits are disjoint the server merges (200) and
+ * the edit lands silently. When they overlap the server returns 409, and the loser's text
+ * stays in the field with the reason; Retry sends it again on the version that beat it.
+ * We drive one browser and mock the *other* PM's write as the server response, which is
+ * the deterministic seam.
  */
 import { test, expect } from './fixtures/coverage';
 import type { Page, Route } from '@playwright/test';
@@ -210,10 +208,8 @@ async function setup(
   );
 }
 
-/** Open the task's edit modal: card → info popover → Edit → TaskFormModal.
- * The card's kebab "Actions" menu has Move/Reject but no Edit; the Edit
- * affordance lives in the card popover footer (mirrors wave3-card-info-popover). */
-async function openEditModal(page: Page) {
+/** Open the task the way the board does: card, info popover, Edit, drawer. */
+async function openDrawer(page: Page) {
   await page.goto(`${BASE_URL}/board`);
   // Gate on the card being rendered (board reads resolved) before touching chrome.
   const card = page.getByRole('button', { name: /^Build feature, \d+% complete/ });
@@ -222,101 +218,65 @@ async function openEditModal(page: Page) {
   // The card info popover (role=dialog, named after the task) exposes Edit.
   const popover = page.getByRole('dialog', { name: /^Build feature$/ });
   await popover.getByRole('button', { name: 'Edit' }).click();
-  const dialog = page.getByRole('dialog', { name: /Build feature/ });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  const name = page.getByRole('textbox', { name: 'Task name' });
+  await expect(name).toBeVisible();
+  return name;
 }
 
 test.describe('Sync conflict — field-level merge (#322)', () => {
-  test('overlapping edit keeps the modal open with an inline banner, not a toast (#2036)', async ({
+  test('an overlapping edit keeps the typed name, and Retry sends it on the winning version', async ({
     page,
   }) => {
-    await setup(page, (route) =>
-      route.fulfill({
-        status: 409,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          code: 'sync_conflict',
-          detail: 'Someone else changed this.',
-          conflict_fields: ['name'],
-          server_value: { name: 'Their edit' },
-          client_value: { name: 'My edit' },
-          server_version: 6,
-        }),
-      }),
-    );
-    const dialog = await openEditModal(page);
-    await dialog.getByLabel(/Task name/).fill('My edit');
-    await dialog.getByRole('button', { name: 'Save changes' }).click();
-
-    // New behavior: an inline banner inside the modal names the conflicting
-    // field; the modal stays open with the user's edit preserved.
-    const banner = dialog.getByRole('alert');
-    await expect(banner).toContainText(/Someone else changed/);
-    await expect(banner).toContainText('Name');
-    await expect(banner).toContainText('Their edit');
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel(/Task name/)).toHaveValue('My edit');
-    // The old toast Reload affordance is gone — the banner is the single signal.
-    await expect(page.getByRole('button', { name: /^Reload$/ })).toHaveCount(0);
-  });
-
-  test('"Keep my edits & save" rebases onto the server version and re-saves (#2036)', async ({
-    page,
-  }) => {
-    let calls = 0;
+    const bases: (string | null)[] = [];
     await setup(page, async (route) => {
-      calls += 1;
-      if (calls === 1) {
-        // First save: overlapping conflict.
-        await route.fulfill({
+      bases.push(await route.request().headerValue('x-base-version'));
+      if (bases.length === 1) {
+        return route.fulfill({
           status: 409,
-          contentType: 'application/json',
-          body: JSON.stringify({
+          json: {
             code: 'sync_conflict',
             detail: 'Someone else changed this.',
             conflict_fields: ['name'],
             server_value: { name: 'Their edit' },
             client_value: { name: 'My edit' },
             server_version: 6,
-          }),
-        });
-      } else {
-        // Retry after rebase: accepted.
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ ...TASK, name: 'My edit', server_version: 7 }),
+          },
         });
       }
+      return route.fulfill({ json: { ...TASK, name: 'My edit', server_version: 7 } });
     });
-    const dialog = await openEditModal(page);
-    await dialog.getByLabel(/Task name/).fill('My edit');
-    await dialog.getByRole('button', { name: 'Save changes' }).click();
-    await expect(dialog.getByRole('alert')).toContainText(/Someone else changed/);
+    const name = await openDrawer(page);
+    await name.fill('My edit');
+    await name.blur();
 
-    await dialog.getByRole('button', { name: 'Keep my edits & save' }).click();
+    await expect(page.getByText(/Someone else changed this/).first()).toBeVisible();
+    await expect(name).toHaveValue('My edit');
+    // The field is the single signal: no toast asks for a Reload that would drop the text.
+    await expect(page.getByRole('button', { name: /^Reload$/ })).toHaveCount(0);
 
-    // The rebased retry is accepted → the modal closes with no lost work.
-    await expect(dialog).toBeHidden();
-    expect(calls).toBe(2);
+    const drawer = page.getByRole('dialog').filter({ has: name });
+    await drawer.getByRole('button', { name: /^Retry/ }).first().click();
+    await expect.poll(() => bases.length).toBe(2);
+    expect(bases[1]).toBe('6');
+    await expect(page.getByText(/Someone else changed this/)).toHaveCount(0);
   });
 
-  test('disjoint edit merges (200) and closes the modal with no error', async ({ page }) => {
-    await setup(page, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
+  test('a disjoint edit merges (200) with nothing to resolve', async ({ page }) => {
+    let calls = 0;
+    await setup(page, (route) => {
+      calls += 1;
+      return route.fulfill({
         headers: { 'X-Merged-Concurrent-Fields': 'status' },
-        body: JSON.stringify({ ...TASK, name: 'My edit', server_version: 6 }),
-      }),
-    );
-    const dialog = await openEditModal(page);
-    await dialog.getByLabel(/Task name/).fill('My edit');
-    await dialog.getByRole('button', { name: /Save/ }).click();
-
-    // Merge succeeded: the dialog closes and no conflict toast appears.
-    await expect(dialog).toBeHidden();
+        json: { ...TASK, name: 'My edit', server_version: 6 },
+      });
+    });
+    const name = await openDrawer(page);
+    await name.fill('My edit');
+    await name.blur();
+    await expect.poll(() => calls).toBe(1);
     await expect(page.getByText(/Someone else changed this/)).toHaveCount(0);
+    await expect(
+      page.getByRole('dialog').filter({ has: name }).getByRole('button', { name: /^Retry/ }),
+    ).toHaveCount(0);
   });
 });

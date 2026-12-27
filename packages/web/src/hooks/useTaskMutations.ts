@@ -248,14 +248,6 @@ export interface UpdateTaskPayload {
    */
   baseVersion?: number;
   /**
-   * Suppress the default "Someone else changed this" conflict toast (#2036).
-   * A caller that renders its own inline conflict UI — e.g. TaskFormModal's
-   * banner that keeps the modal open and preserves the user's edits — sets this
-   * so the toast doesn't stack on top of the banner. Rollback still runs.
-   * Never sent to the API.
-   */
-  suppressConflictToast?: boolean;
-  /**
    * Set by `sendFieldWrite`: this PATCH is one field's commit, and its outcome is
    * reported against that field. Never sent to the API.
    */
@@ -355,7 +347,6 @@ export function useUpdateTask() {
       id,
       projectId: _projectId,
       baseVersion,
-      suppressConflictToast: _suppressConflictToast,
       fieldWrite,
       ...data
     }: UpdateTaskPayload) => {
@@ -456,9 +447,6 @@ export function useUpdateTask() {
         extractRejectReason(err),
         () => mutateRef.current?.(variables),
       );
-      // A caller with its own inline conflict UI (TaskFormModal's banner, #2036)
-      // opts out of the toast so the two don't stack; rollback above still runs.
-      if (variables.suppressConflictToast && isSyncConflict(err)) return;
       // On an overlapping concurrent edit (409), surface the conflict toast with a
       // Reload action that refetches the server's current state (ADR-0217, issue 322).
       handleSyncConflict(err, () => {
