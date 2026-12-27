@@ -126,8 +126,9 @@ preview shows, and the preview schedules the whole shape.
   Settings page. Retiring those is an API call.
 - The 0.4 seeding migration matches bundled starters by name only, so a workspace that
   already had a template with a starter's name was silently never given that starter. The
-  migration has shipped and is not changed. The open question is tracked in #5580
-  (Refs #5580).
+  migration has shipped and is not changed. Migration `0217` adds each starter lost that way
+  as `<name> (bundled)`, so the workspace's own template keeps a name that publishing can
+  still resolve to one row (#5580).
 
 ### Durable execution
 

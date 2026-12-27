@@ -290,6 +290,14 @@ estimates to starters you have left as shipped. A starter that a project was
 already created from will get them as version 2, and a starter you retired or
 replaced will stay as it is.
 
+:::note[Ships in 0.5]
+In 0.4, an upgrade skips a starter without a message if the workspace already has
+a template with the same name.
+:::
+
+The upgrade to 0.5 will add each starter that was skipped that way, with
+`(bundled)` after its name. Your own template will keep its name.
+
 ## Publishing a template
 
 A project whose dependencies form a cycle, or link a summary task to one of its own

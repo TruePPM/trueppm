@@ -33,9 +33,12 @@ the ones worth reading first.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 #: Names are the identity: the seeding migration is idempotent on them, so
 #: renaming one here creates a second row rather than editing the first.
@@ -255,3 +258,54 @@ def seed_bundled_templates(template_model: Any) -> None:
                 "program": None,
             },
         )
+
+
+#: Appended to a starter's name when :func:`seed_blocked_bundled_templates` writes it.
+#: The workspace's own template keeps the plain name: publishing matches by name, so
+#: two rows sharing one would make the next publish pick between them.
+BLOCKED_STARTER_SUFFIX = " (bundled)"
+
+
+def seed_blocked_bundled_templates(template_model: Any) -> None:
+    """Write the starters :func:`seed_bundled_templates` skipped over a name clash (#5580).
+
+    Called by migration ``projects.0217``. 0145 matched on name alone, so a template
+    of the workspace's own with a starter's name stopped that starter being written.
+    That leaves one signature: the name is held, and no bundled row has it. A starter
+    that was retired or revised still has its bundled row and is left alone.
+    """
+    if not settings.TRUEPPM_SEED_BUNDLED_TEMPLATES:
+        return
+    for name, description, build in BUNDLED_TEMPLATES:
+        holders = template_model.objects.filter(name=name)
+        if not holders.exists() or holders.filter(source_kind="community").exists():
+            continue
+        new_name = name + BLOCKED_STARTER_SUFFIX
+        structure = build()
+        row, created = template_model.objects.get_or_create(
+            name=new_name,
+            defaults={
+                "description": description,
+                "source_kind": "community",
+                "structure": structure,
+                "carries": structure.get("carries", []),
+                "is_published": True,
+                "owner": None,
+                "published_by": None,
+                "program": None,
+            },
+        )
+        if created:
+            logger.warning(
+                "Bundled starter template %r was never seeded because a template already "
+                "has that name; added it as %r.",
+                name,
+                new_name,
+            )
+        elif row.source_kind != "community":
+            logger.warning(
+                "Bundled starter template %r is not seeded: templates already use that "
+                "name and %r.",
+                name,
+                new_name,
+            )
