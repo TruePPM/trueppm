@@ -411,20 +411,6 @@ function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderP
             />
           )}
           <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            title="Report export is planned — tracked in issue 1200 (milestone 0.5)"
-            className="text-xs border border-neutral-border rounded-control px-3 h-7 font-medium
-              text-neutral-text-primary hover:bg-neutral-surface-raised
-              disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary
-              disabled:border-neutral-border/55 disabled:cursor-not-allowed disabled:hover:bg-neutral-surface-sunken
-              focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
-              focus-visible:outline-none"
-          >
-            Export
-          </button>
-          <button
             ref={statusButtonRef}
             type="button"
             onClick={() => setStatusDialogOpen(true)}
