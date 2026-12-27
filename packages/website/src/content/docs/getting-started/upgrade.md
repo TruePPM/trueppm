@@ -318,7 +318,8 @@ commitment, not from counting critical and at-risk tasks (ADR-1464). Expect thes
 - **API clients:** `health_band` gains the value `not_computable`. Treat any value you
   don't know the same way. `?health_basis=float_counts` returns the old rule during 0.5,
   with `Deprecation` and `Sunset` headers. **0.6 will remove `?health_basis=float_counts`.**
-- **API tokens can no longer write `health`.** A script that sets it will get a 403.
+- **API tokens can no longer write `health`.** A script that sets it will get a 403,
+  and so will a token importing a program document that carries a health report.
 
 The migration (`projects.0215`) adds three columns to the project table and its history
 table, and changes no existing rows.

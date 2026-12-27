@@ -392,6 +392,22 @@ def test_a_token_is_refused_and_the_refusal_outlives_the_rollback(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("field", [{"commitment_date": "2026-06-12"}, {"health": "ON_TRACK"}])
+def test_a_token_cannot_import_what_it_may_not_write(field: dict[str, str]) -> None:
+    owner = User.objects.create_user(username="hb-import", password="pw")
+    seed = {"program": {"slug": "p"}, "projects": [{"slug": "a", "name": "A", **field}]}
+    resp = _bearer(_token(owner)).post("/api/v1/programs/import/", seed, format="json")
+    assert resp.status_code == 403, resp.data
+    assert "requires a person" in str(resp.data)
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 1
+
+    # Without either field the same document reaches the validator, for a token too.
+    del seed["projects"][0][next(iter(field))]
+    resp = _bearer(_token(owner)).post("/api/v1/programs/import/", seed, format="json")
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db(transaction=True)
 def test_a_token_may_still_change_other_fields() -> None:
     owner = User.objects.create_user(username="hb-token2", password="pw")
     project = _project(Calendar.objects.create(name="C"), "P", owner)

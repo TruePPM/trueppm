@@ -68,7 +68,6 @@ NonProjectTimeEntryCreateCategoryEnum
 NullEnum
 OnFailureEnum
 OpEnum
-P80DeltaVsCommitmentReasonEnum
 PendingDispositionEnum
 PeopleLoadReasonEnum
 PointsEnum

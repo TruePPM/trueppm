@@ -57899,17 +57899,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ReconfirmHealthRequestRequest"
+                                "$ref": "#/components/schemas/ReconfirmHealthRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/ReconfirmHealthRequestRequest"
+                                "$ref": "#/components/schemas/ReconfirmHealthRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ReconfirmHealthRequestRequest"
+                                "$ref": "#/components/schemas/ReconfirmHealthRequest"
                             }
                         }
                     },
@@ -89840,16 +89840,6 @@
                 "description": "* `sparse_dependency_network` - Fewer than half of tasks are linked\n* `no_sprints` - The project has no sprints\n* `no_scheduled_tasks` - No task has scheduled dates\n* `dependency_network` - At least half of tasks are linked\n* `no_velocity_forecast` - Not enough velocity history\n* `velocity_withheld` - Velocity is not shared with this caller",
                 "x-trueppm-enum": "open"
             },
-            "Health049Enum": {
-                "enum": [
-                    "on_track",
-                    "at_risk",
-                    "critical"
-                ],
-                "type": "string",
-                "description": "* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical",
-                "x-trueppm-enum": "open"
-            },
             "HealthBandEnum": {
                 "enum": [
                     "on_track",
@@ -89879,15 +89869,6 @@
                 ],
                 "type": "string",
                 "description": "* `AUTO` - Auto\n* `ON_TRACK` - On track\n* `AT_RISK` - At risk\n* `CRITICAL` - Critical",
-                "x-trueppm-enum": "open"
-            },
-            "HealthReasonEnum": {
-                "enum": [
-                    "no_commitment",
-                    "no_forecast"
-                ],
-                "type": "string",
-                "description": "* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
                 "x-trueppm-enum": "open"
             },
             "HealthResponse": {
@@ -90942,16 +90923,6 @@
                 ],
                 "type": "string",
                 "description": "* `on-track` - on-track\n* `at-risk` - at-risk\n* `critical` - critical",
-                "x-trueppm-enum": "open"
-            },
-            "LoadHealthEnum": {
-                "enum": [
-                    "on_track",
-                    "at_risk",
-                    "critical"
-                ],
-                "type": "string",
-                "description": "* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical",
                 "x-trueppm-enum": "open"
             },
             "LoadSampleBodyRequest": {
@@ -93077,7 +93048,7 @@
                         "description": "Why the delta is null (rule 119): `no_commitment` — no rule supplied a commitment date; `no_forecast` — the run has no P80. Null when the delta is set.\n\n* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
                         "oneOf": [
                             {
-                                "$ref": "#/components/schemas/HealthReasonEnum"
+                                "$ref": "#/components/schemas/P80DeltaVsCommitmentReasonEnum"
                             },
                             {
                                 "$ref": "#/components/schemas/NullEnum"
@@ -94719,6 +94690,15 @@
                 "required": [
                     "new_owner_user_id"
                 ]
+            },
+            "P80DeltaVsCommitmentReasonEnum": {
+                "enum": [
+                    "no_commitment",
+                    "no_forecast"
+                ],
+                "type": "string",
+                "description": "* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
+                "x-trueppm-enum": "open"
             },
             "PaginatedAcceptanceCriterionList": {
                 "type": "object",
@@ -100908,7 +100888,7 @@
                 "type": "object",
                 "properties": {
                     "rule": {
-                        "$ref": "#/components/schemas/RuleEnum"
+                        "$ref": "#/components/schemas/ProgramHealthRuleEnum"
                     },
                     "driver_project": {
                         "allOf": [
@@ -101030,6 +101010,23 @@
                 ],
                 "type": "string",
                 "description": "* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical\n* `unknown` - unknown",
+                "x-trueppm-enum": "open"
+            },
+            "ProgramHealthReasonEnum": {
+                "enum": [
+                    "no_projects",
+                    "no_child_computable"
+                ],
+                "type": "string",
+                "description": "* `no_projects` - no_projects\n* `no_child_computable` - no_child_computable",
+                "x-trueppm-enum": "open"
+            },
+            "ProgramHealthRuleEnum": {
+                "enum": [
+                    "worst"
+                ],
+                "type": "string",
+                "description": "* `worst` - worst",
                 "x-trueppm-enum": "open"
             },
             "ProgramImportJob": {
@@ -101958,7 +101955,7 @@
                         "description": "Why health_band is not_computable; null when it was computed.\n\n* `no_projects` - no_projects\n* `no_child_computable` - no_child_computable",
                         "oneOf": [
                             {
-                                "$ref": "#/components/schemas/ProgramRollupHealthReasonEnum"
+                                "$ref": "#/components/schemas/ProgramHealthReasonEnum"
                             },
                             {
                                 "$ref": "#/components/schemas/NullEnum"
@@ -102115,7 +102112,7 @@
                     "health": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/Health049Enum"
+                                "$ref": "#/components/schemas/ThreeLevelBandEnum"
                             }
                         ],
                         "readOnly": true,
@@ -102237,15 +102234,6 @@
                     "health_band",
                     "program_health"
                 ]
-            },
-            "ProgramRollupHealthReasonEnum": {
-                "enum": [
-                    "no_projects",
-                    "no_child_computable"
-                ],
-                "type": "string",
-                "description": "* `no_projects` - no_projects\n* `no_child_computable` - no_child_computable",
-                "x-trueppm-enum": "open"
             },
             "ProgramRollupKpiEntry": {
                 "type": "object",
@@ -102617,7 +102605,7 @@
                         "nullable": true,
                         "oneOf": [
                             {
-                                "$ref": "#/components/schemas/HealthReasonEnum"
+                                "$ref": "#/components/schemas/P80DeltaVsCommitmentReasonEnum"
                             },
                             {
                                 "$ref": "#/components/schemas/NullEnum"
@@ -105799,7 +105787,7 @@
                         "description": "Why engine_band is not_computable; null when it was computed.\n\n* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
                         "oneOf": [
                             {
-                                "$ref": "#/components/schemas/HealthReasonEnum"
+                                "$ref": "#/components/schemas/P80DeltaVsCommitmentReasonEnum"
                             },
                             {
                                 "$ref": "#/components/schemas/NullEnum"
@@ -108756,7 +108744,7 @@
                         "description": "Why engine_band is not_computable; null when it was computed.\n\n* `no_commitment` - no_commitment\n* `no_forecast` - no_forecast",
                         "oneOf": [
                             {
-                                "$ref": "#/components/schemas/HealthReasonEnum"
+                                "$ref": "#/components/schemas/P80DeltaVsCommitmentReasonEnum"
                             },
                             {
                                 "$ref": "#/components/schemas/NullEnum"
@@ -109882,7 +109870,7 @@
                     "load_health": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/LoadHealthEnum"
+                                "$ref": "#/components/schemas/ThreeLevelBandEnum"
                             }
                         ],
                         "readOnly": true,
@@ -111163,7 +111151,7 @@
                     "visited_at"
                 ]
             },
-            "ReconfirmHealthRequestRequest": {
+            "ReconfirmHealthRequest": {
                 "type": "object",
                 "properties": {
                     "project_ids": {
@@ -111204,7 +111192,7 @@
                     "status": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/ReconfirmHealthResultStatusEnum"
+                                "$ref": "#/components/schemas/ReconfirmHealthStatusEnum"
                             }
                         ],
                         "description": "reconfirmed: health_reported_at was reset. no_report: the project's health is AUTO, so there is nothing to confirm. forbidden: the caller is a member below Project Manager. archived: the project is read-only. not_found: no such project, or the caller is not a member of it.\n\n* `reconfirmed` - reconfirmed\n* `no_report` - no_report\n* `forbidden` - forbidden\n* `archived` - archived\n* `not_found` - not_found"
@@ -111221,7 +111209,7 @@
                     "status"
                 ]
             },
-            "ReconfirmHealthResultStatusEnum": {
+            "ReconfirmHealthStatusEnum": {
                 "enum": [
                     "reconfirmed",
                     "no_report",
@@ -112984,14 +112972,6 @@
                     "id",
                     "username"
                 ]
-            },
-            "RuleEnum": {
-                "enum": [
-                    "worst"
-                ],
-                "type": "string",
-                "description": "* `worst` - worst",
-                "x-trueppm-enum": "open"
             },
             "SampleCatalogEntry": {
                 "type": "object",
@@ -128003,6 +127983,16 @@
                 ],
                 "type": "string",
                 "description": "* `inherit` - Inherit\n* `suggest` - Suggest\n* `enforce` - Enforce",
+                "x-trueppm-enum": "open"
+            },
+            "ThreeLevelBandEnum": {
+                "enum": [
+                    "on_track",
+                    "at_risk",
+                    "critical"
+                ],
+                "type": "string",
+                "description": "* `on_track` - on_track\n* `at_risk` - at_risk\n* `critical` - critical",
                 "x-trueppm-enum": "open"
             },
             "TimeEntry": {

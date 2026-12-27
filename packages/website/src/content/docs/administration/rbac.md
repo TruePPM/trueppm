@@ -79,7 +79,8 @@ From 0.5 two project facts take a **person** who is project **Admin** or **Owner
 health report (with its note) and the project's commitment date. Scheduler, Member and
 Viewer are refused, and so is every API token whatever its owner's role, because the
 commitment is the date the health band is measured against. A refused token attempt is
-recorded in the agent actions log. Confirming reports in bulk applies the same rule to
+recorded in the agent actions log. A program import is held to the same rule: a token can't
+import a document that sets either one. Confirming reports in bulk applies the same rule to
 each project separately.
 
 ### The one program fact a project role reaches

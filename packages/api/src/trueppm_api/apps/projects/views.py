@@ -5131,7 +5131,7 @@ class ProjectViewSet(
     @extend_schema(
         summary="Reconfirm the health reports on several projects",
         request=inline_serializer(
-            name="ReconfirmHealthRequest",
+            name="ReconfirmHealth",
             fields={
                 "project_ids": serializers.ListField(
                     child=serializers.UUIDField(),

@@ -45,6 +45,7 @@ from rest_framework.throttling import UserRateThrottle
 from trueppm_api.apps.access.models import ProgramMembership, Role
 from trueppm_api.apps.access.permissions import (
     IsNotTokenAuthenticated,
+    IsNotTokenForHealthReport,
     IsProgramAdmin,
     IsProgramMember,
     IsProgramMemberOrWorkspaceVisible,
@@ -334,6 +335,20 @@ class _SeedPayloadProblem:
 #: Request-level control fields that ride alongside a seed document but are not
 #: part of it (ADR-0726 §1). Declared by ``SeedImportRequestSerializer``.
 _SEED_CONTROL_FIELDS = frozenset({"replace", "expected_program_id"})
+
+
+def _seed_sets_human_only_fields(payload: Any) -> bool:
+    """Whether a seed document files a health report or a commitment for any project.
+
+    Runs before validation, so it reads the untrusted document defensively and answers
+    False for a shape the validator is about to reject.
+    """
+    projects = payload.get("projects") if isinstance(payload, dict) else None
+    return any(
+        isinstance(p, dict)
+        and (p.get("commitment_date") is not None or p.get("health", "AUTO") != "AUTO")
+        for p in (projects if isinstance(projects, list) else [])
+    )
 
 
 def _seed_concurrency_refusal(user: Any) -> Response | None:
@@ -1685,6 +1700,14 @@ class ProgramViewSet(
         payload, problem = _read_seed_payload(request)
         if problem is not None:
             return Response({"detail": problem.detail}, status=status.HTTP_400_BAD_REQUEST)
+
+        # A seed can carry a health report or a commitment date for each project. Those
+        # take a person here exactly as they do on the project itself, or a token could
+        # import what it may not write (ADR-1464).
+        if _seed_sets_human_only_fields(payload):
+            guard = IsNotTokenForHealthReport()
+            if not guard.has_permission(request, self):
+                self.permission_denied(request, message=guard.message)
 
         options = SeedImportRequestSerializer(data=request.data)
         options.is_valid(raise_exception=True)
