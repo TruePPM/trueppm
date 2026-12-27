@@ -1,4 +1,4 @@
-# Rule 502 — A value left blank because it is the default is the server's default, and the surface says what blank means
+# Rule 504 — A value left blank because it is the default is the server's default, and the surface says what blank means
 
 > **Invariant.** Indexed from [`packages/web/CLAUDE.md`](../../../packages/web/CLAUDE.md), section *Signal encoding*. The index carries the rule's headline; this file carries its full text (#3744, ADR-0653 amendment). Binding everywhere, not only on the surface that produced it.
 
