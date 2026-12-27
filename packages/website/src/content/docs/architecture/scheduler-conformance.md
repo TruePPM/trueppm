@@ -106,6 +106,11 @@ modules listed above; the `pytest-benchmark` timings for CPM and Monte Carlo; an
 the Python/Rust parity corpus size. The generator refuses to write a report
 when any of those inputs is missing rather than publishing a partial page.
 
+The mutation score and the benchmark timings are read from the newest successful run
+of each job on `main`, so they can predate the tagged commit. A newer weekly mutation
+run that failed its score floor is passed over for the last one that succeeded. The
+job log names the runs the report used.
+
 ## What this page does not claim
 
 - It is not a proof of correctness. The reference implementation is independent of

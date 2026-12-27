@@ -15,7 +15,10 @@ This resolves the pipeline explicitly: the newest ``main`` pipeline (any status)
 successful job list contains the named job with an unexpired artifact (restricted to scheduled pipelines for the
 weekly job), then downloads that job's artifact by id. It fails, naming the job and
 how far it looked, rather than return a partial set (the report generator's ``--strict``
-is the second line of defense). An expired artifact (30-day retention) is the same
+is the second line of defense). Because success is judged per job, a newest run whose job
+*failed* (the weekly mutation job under its score floor) is passed over for the newest one
+that succeeded, so a published number can predate the tagged commit; the fetch log names the
+job and pipeline it used. An expired artifact (30-day retention) is the same
 failure: a stale mutation score must not be published as current.
 
 Credentials: ``CONFORMANCE_API_TOKEN`` or ``ISSUES_API_TOKEN`` (a ``read_api`` token sent
@@ -477,6 +480,29 @@ def _self_test() -> int:
         lambda: find_job_id(get_status, "7", "scheduler:mutation", "schedule", fixed),
         "scheduler:mutation",
         "all artifacts expired",
+    )
+
+    # The newest run's job failed (the weekly job under its floor, #5331): the success
+    # scope leaves it out and the older successful run is used.
+    by_status: dict[int, list[dict[str, object]]] = {
+        3: [{**art(31, "scheduler:mutation"), "status": "failed"}],
+        2: [{**art(21, "scheduler:mutation"), "status": "success"}],
+    }
+
+    def get_scoped(path: str) -> tuple[bytes, str]:
+        if "/pipelines?" in path:
+            return json.dumps(pipes).encode(), ""
+        for pid, js in by_status.items():
+            if f"/pipelines/{pid}/jobs" in path:
+                if "scope[]=success" in path:
+                    js = [j for j in js if j["status"] == "success"]
+                return json.dumps(js).encode(), ""
+        raise FetchError("HTTP 404 for " + path)
+
+    check(
+        find_job_id(get_scoped, "7", "scheduler:mutation", "schedule", fixed)
+        == (2, 21),
+        "a failed newest job is passed over for the older successful one",
     )
 
     # Missing credentials: a clean FetchError naming variables.
