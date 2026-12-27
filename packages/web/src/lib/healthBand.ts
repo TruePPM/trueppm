@@ -5,11 +5,11 @@
  * A health band is a **server fact**, and this module deliberately holds no way
  * to compute one. `GET /projects/health-summary/` and
  * `GET /projects/{id}/status-summary/` both return it as `health_band`, from the
- * one `views.py::compute_health_band` — the manual `Project.health` override
- * when it is not AUTO, otherwise counts-first: `critical_count > 0` → critical,
- * else `at_risk_count > 0` → at_risk, else on_track. A surface that prints a
+ * one `health_band.py::compute_health_band` — the manual `Project.health` override
+ * when it is not AUTO, otherwise the P80 against the commitment, or
+ * `not_computable` when either is missing (ADR-1464). A surface that prints a
  * band word should read `HEALTH_BAND_LABEL` rather than a literal, so the
- * product cannot grow a fourth word for a three-value vocabulary.
+ * product cannot grow a second word for one reading.
  *
  * This module used to export a `deriveHealthBand(criticalCount, atRiskCount)`
  * for the shell chip, whose payload carried the counts but not the band. It was
