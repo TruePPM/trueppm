@@ -1016,7 +1016,7 @@ class TestPublishPreview:
 
 @pytest.mark.django_db
 class TestRepublishVersioning:
-    """Republishing writes a new version and leaves the old one selectable.
+    """Republishing writes a new version and leaves the old one readable by id.
 
     The projects already created from v1 are the only audit trail a PMO has for
     why they look the way they do; a version edited under them makes that a lie.
