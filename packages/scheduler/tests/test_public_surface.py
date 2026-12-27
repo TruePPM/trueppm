@@ -91,13 +91,27 @@ class TestExportedNames:
         assert "SchedulerError" in ts.__all__
         assert ts.SchedulerError is SchedulerError
 
-    def test_every_exported_name_appears_in_readme(self) -> None:
-        # The README is the PyPI long description. DateRange, the type you build to
-        # populate Calendar.exceptions, went unmentioned while the README promised
-        # holiday support, so a name can ship exported yet undiscoverable.
-        readme = (Path(__file__).resolve().parents[1] / "README.md").read_text()
-        missing = [n for n in ts.__all__ if not re.search(rf"\b{re.escape(n)}\b", readme)]
-        assert not missing, f"Exported but never mentioned in README.md: {missing}"
+    def test_every_exported_name_appears_in_the_library_docs(self) -> None:
+        # DateRange, the type you build to populate Calendar.exceptions, went
+        # unmentioned while the README promised holiday support, so a name can ship
+        # exported yet undiscoverable. Since #5490 the README is a short overview,
+        # so the library pages on the docs site count too.
+        root = Path(__file__).resolve()
+        docs = next(
+            (
+                candidate
+                for parent in root.parents
+                if (candidate := parent / "website/src/content/docs/embedding").is_dir()
+            ),
+            None,
+        )
+        if docs is None:
+            pytest.skip("website docs tree is not present (standalone scheduler package)")
+        text = (root.parents[1] / "README.md").read_text()
+        for page in sorted(docs.glob("*.md")):
+            text += page.read_text()
+        missing = [n for n in ts.__all__ if not re.search(rf"\b{re.escape(n)}\b", text)]
+        assert not missing, f"Exported but never mentioned in the README or docs: {missing}"
 
 
 class TestExceptionHierarchy:
@@ -681,7 +695,7 @@ def test_implementation_unit_ceilings_are_declared_provisional(param: str, const
     """A ceiling counted in implementation cells says it is provisional where callers read it.
 
     Locking ``max_lag_delta_cells`` into 1.x would force any Monte Carlo rewrite to
-    keep a knob whose meaning is today's table layout. The README's API-stability
+    keep a knob whose meaning is today's table layout. The reference page's API-stability
     section and the parameter's own docstring entry both have to say so, and the
     constant must still be the parameter's default, so the pair moves together.
     """
@@ -697,10 +711,24 @@ def test_implementation_unit_ceilings_are_declared_provisional(param: str, const
     entry = doc[start.start() : next_entry.start() if next_entry else len(doc)]
     assert "Provisional" in entry, f"monte_carlo's {param} entry does not say it is provisional"
 
-    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text()
-    stability = readme[readme.index("## API stability and versioning") :]
+    # The API-stability section lives on the docs site since #5490; a standalone
+    # package tree has no website, so only the docstring half is checked there.
+    page = next(
+        (
+            candidate
+            for parent in Path(__file__).resolve().parents
+            if (
+                candidate := parent / "website/src/content/docs/embedding/scheduler-reference.md"
+            ).is_file()
+        ),
+        None,
+    )
+    if page is None:
+        pytest.skip("website docs tree is not present (standalone scheduler package)")
+    reference = page.read_text()
+    stability = reference[reference.index("## API stability and versioning") :]
     stability = stability[: stability.index("\n### ")]
     flat = " ".join(stability.split())
     assert "provisional" in flat.lower()
     for name in (f"`monte_carlo({param}=…)`", f"`{constant}`"):
-        assert name in flat, f"README API-stability section does not name {name} as provisional"
+        assert name in flat, f"API-stability section does not name {name} as provisional"

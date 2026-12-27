@@ -24,8 +24,8 @@ project file (JSON), minimal example:
 
 Durations, lags and floats are SECONDS, not days: 5 days is 432000 (5 x 86400).
 "duration": 5 is five seconds and is refused. Dates are YYYY-MM-DD. The full schema
-is project.schema.json in the installed package; see also the README's
-"The project document JSON Schema" section.
+is project.schema.json in the installed package; see also
+https://docs.trueppm.com/embedding/scheduler-reference/
 """
 
 _PROJECT_ARG_HELP = "Path to project JSON file (durations in seconds; example below)"

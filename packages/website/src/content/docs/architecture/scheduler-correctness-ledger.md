@@ -140,6 +140,107 @@ has no defect.
 | Dates stay the same from one release to the next on the frozen corpus (stability, not correctness) | Not independently verified | [`tests/test_result_stability.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_result_stability.py) | 0.5 |
 | Date-for-date conformance with MS Project or Primavera P6 on a broad corpus | Not independently verified | [#4745](https://gitlab.com/trueppm/trueppm/-/issues/4745) | 0.4, 0.5 |
 
+## Library status and open limitations
+
+What the test suites check, and what they do not, is laid out in the
+[scheduler conformance and verification](/architecture/scheduler-conformance/)
+page — the oracle coverage matrix, the shapes the reference refuses, and the fuzzing budgets.
+
+**0.4 — the latest stable release.** The CPM pass (all four dependency types,
+calendar-day lag snapped to working days, cycle detection) and Monte Carlo simulation (PERT-Beta,
+velocity sampling, `derive_value()` explainability) are stable and exercised
+by the fuzz, mutation, and MS-Project-parity suites described in
+[CONTRIBUTING.md](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CONTRIBUTING.md).
+
+**Known limitations open against 0.4 and `main`**, grouped by area — every item below is
+an open issue. Nothing in this list is fixed on `main` yet, except where a bullet
+says a 0.5 change bounds it (the Scale bullet); a fix scheduled for a later release
+is still open:
+
+- **CPM correctness** — without the `live_link_on` hand-back (from 0.5; neither it nor
+  `milestone_link_on` exists in 0.4.0), a calendar-day
+  lag out of a milestone closed at the start of its day, or an SF link out of it
+  even with no lag, can count from an
+  earlier equivalent midnight read from its completed predecessors, so a change
+  to completed work can move those successors, in the same direction as
+  the change (a later finish or a longer lag never moves them earlier); from 0.5, pass the
+  previous run's `milestone_link_on` back as `live_link_on` (and
+  `milestone_link_at_day_end` as `live_link_at_day_end`) and it cannot (the
+  same hand-back keeps the live link of a milestone closed ahead of an open
+  predecessor, which without it links from the start of its recorded day);
+  and several
+  MS-Project-parity cases — SF out of a milestone, mixed SF+FS/SS/FF at the
+  project-start floor — remain unverified against a real MS Project export
+  ([#4327](https://gitlab.com/trueppm/trueppm/-/issues/4327),
+  [#4319](https://gitlab.com/trueppm/trueppm/-/issues/4319)). Moving the
+  project start later can still move a floored milestone's successors earlier
+  ([#5055](https://gitlab.com/trueppm/trueppm/-/issues/5055)). A milestone
+  pinned at the end of a day its own calendar does not work shows a zero-lag FS
+  successor on a seven-day calendar at the start of the next day, not at the end
+  of that day — only a direct library caller can produce this input
+  ([#5406](https://gitlab.com/trueppm/trueppm/-/issues/5406)). On the project
+  start's day, a completed milestone with an incoming SF link also has its
+  handed-back instant clamped into the recorded day and the non-working run
+  before it, unlike other completed milestones; that rule is still to be
+  confirmed
+  ([#5407](https://gitlab.com/trueppm/trueppm/-/issues/5407)).
+- **Scale / performance** — from 0.5 the engine will bound the longest dependency chain, not
+  the task count, so a 100,000-task project of ordinary parallel work will schedule;
+  only the total work ceiling (`MAX_PROJECT_WORK_DAYS`, see [Project work](/embedding/scheduler-reference/#errors-and-input-limits))
+  will apply to it. In 0.4 the span guard sums every task's duration. Scale benchmarks above
+  5,000 tasks are tracked with the task-envelope work
+  ([#3825](https://gitlab.com/trueppm/trueppm/-/issues/3825)); from 0.5, Monte Carlo
+  will run its forward pass over chunks of runs, a project with a milestone or
+  zero-duration task recorded as started on a non-working day included, and above 32M cells (runs × tasks)
+  will replay the float64 sampled-duration matrix a row block at a time instead of
+  holding it, with seeded results byte-identical. Measured at 50,000 tasks × 1,000
+  runs: about 475 MB peak RSS (about 785 MB with the matrix held, 2.1 GB unchunked),
+  at the price of a slower run, about 6 s to about 9 s, because each sampled column is
+  drawn three times. A milestone's or zero-duration task's per-run instant will be
+  held for those columns only, not for every task, and for a non-working actual
+  start those columns hold `runs x (2k + 1)` float64 for `k` such tasks, so their
+  memory grows with runs, not with the chunk size. The floor that remains is one
+  forward chunk (8M cells, about 130 MB of start and finish offsets) plus the
+  project's own graph; the under-250 MB target and `MC_TASK_CAP` are tracked in
+  [#4953](https://gitlab.com/trueppm/trueppm/-/issues/4953). From 0.5 the sprint
+  backlog and throughput forecasts will still clamp at a fixed horizon, so their
+  P80/P95 is a lower bound whenever `horizon_saturated` is true
+  ([#5239](https://gitlab.com/trueppm/trueppm/-/issues/5239)).
+
+**Committed for 0.5.** 0.5 will run a hardening pass over the engine
+([#3988](https://gitlab.com/trueppm/trueppm/-/issues/3988)) rather than ship
+new scheduling features. The
+[roadmap](/overview/roadmap/) is the current list of
+what 0.5 commits to.
+
+May also land in 0.5, but not yet committed (reserve, stretch, or not yet
+triaged): the calendar-day-versus-working-day lag question
+([#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535)), deadline-driven
+negative float, shown as "behind committed date" in CPM output
+([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)), and the remaining
+MS-Project-parity gaps
+([#4327](https://gitlab.com/trueppm/trueppm/-/issues/4327),
+[#4319](https://gitlab.com/trueppm/trueppm/-/issues/4319)).
+
+**Later — a sequence, not a schedule.** Versions past 0.5 carry no date; what
+ships and in what order is set by evidence from the 0.4 beta and 0.5, not by
+this list (full rationale on the
+[roadmap](/overview/roadmap/)). 0.6 will open the write
+surface safely — an engine-as-referee that will refuse any agent write which
+would create an impossible schedule, building on the 0.5 plan-mode dry run —
+and will start the hybrid human/AI engine depth begun in 0.5: sub-day scheduling,
+an explicit effort-vs-duration split, and a probabilistic human-fallback
+branch for agent-delivered work. 0.6 is also planned to bring the OSS resource-leveling
+pass: CPM assumes infinite resources today, and leveling will resolve the
+conflicts the 0.5 pre-commit warning only flags, including partial allocation
+such as someone at 60%
+([#84](https://gitlab.com/trueppm/trueppm/-/issues/84),
+[#744](https://gitlab.com/trueppm/trueppm/-/issues/744)). 0.7 is planned to bring
+resource-constrained Monte Carlo once the sampler's own correctness checks are
+in place, and probabilistic branching (conditional
+paths sampled per run). 0.8 is planned to add task splitting (interruptible,
+resumable duration).
+
 ## Keeping this page current
 
 `scripts/check-correctness-ledger.py` (CI check `docs:correctness-ledger`) fails when a cited test file or

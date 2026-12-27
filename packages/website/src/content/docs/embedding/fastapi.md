@@ -38,7 +38,7 @@ app = FastAPI(title="Scheduler API")
 _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="cpm")
 
 # Bounds for an endpoint that takes untrusted input. The engine has no task or
-# run cap of its own (see "Limits for embedders" in the package README), so a
+# run cap of its own (see "Limits for embedders" in the library reference), so a
 # public endpoint must set its own. Tune these to your workload.
 MAX_TASKS = 500
 MAX_DEPS_PER_REQUEST = 2_000

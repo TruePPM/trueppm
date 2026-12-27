@@ -935,8 +935,8 @@ committed to fixing, and the capability sequence beyond that are tracked in
 one canonical place — the scheduler package's own README, since that is what
 an embedder (`pip install trueppm-scheduler`) reads first:
 
-[**Status and roadmap**](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/README.md#status-and-roadmap)
-in `packages/scheduler/README.md`.
+[**Status and roadmap**](/architecture/scheduler-correctness-ledger/#library-status-and-open-limitations)
+on the correctness ledger.
 
 In short: the CPM pass and Monte Carlo simulation are stable. 0.5 will run a
 committed hardening pass over the engine

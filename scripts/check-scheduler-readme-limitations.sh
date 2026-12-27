@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Scheduler README "Known limitations" tracker-sync gate (#4720).
 #
-# packages/scheduler/README.md ships as the PyPI page. Its "Known limitations
+# The section lives on architecture/scheduler-correctness-ledger.md (#5490; it was
+# in packages/scheduler/README.md before). Its "Known limitations
 # open against 0.4" section and the "May also land in 0.5, but not committed"
 # paragraph were written by hand for #4534 and nothing re-synced them: by
 # 2026-10-31 six committed wrong-result bugs were missing and six issues the
@@ -72,7 +73,7 @@
 
 set -euo pipefail
 
-README_DEFAULT="packages/scheduler/README.md"
+README_DEFAULT="packages/website/src/content/docs/architecture/scheduler-correctness-ledger.md"
 START_RE='^[*][*]Known limitations open against'
 END_RE='^[*][*]Later'
 NC_RE='^May also land in .*but not (yet )?committed'
@@ -435,7 +436,7 @@ if [ "$MODE" = drift ]; then
     [ -z "$id" ] && continue
     if grep -qE "$EXEMPT_TYPE_RE" <<<"$title"; then continue; fi
     if ! tracker_gate_has "$id" "$section_ids"; then
-      echo "ERROR: open scheduler+correctness issue #$id (\"$title\") is not referenced in the README Known limitations section — add it to its area list." >&2
+      echo "ERROR: open scheduler+correctness issue #$id (\"$title\") is not referenced in the Known limitations section of $README — add it to its area list." >&2
       violations=$((violations + 1))
     fi
   done <<<"$open_rows"
@@ -472,7 +473,7 @@ else
   done
   for id in $removed; do
     if is_required "$id"; then
-      echo "ERROR: this change removes #$id (\"$(col_of "$id" 3)\") from the README Known limitations section, but it is still an open scheduler+correctness defect and the change does not close it — keep the entry." >&2
+      echo "ERROR: this change removes #$id (\"$(col_of "$id" 3)\") from the Known limitations section of $README, but it is still an open scheduler+correctness defect and the change does not close it — keep the entry." >&2
       violations=$((violations + 1))
     fi
   done
